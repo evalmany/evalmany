@@ -1,0 +1,23 @@
+{
+  "name": "@trialkit/core",
+  "version": "0.0.0",
+  "description": "Eval runner core with no dependencies: trials, outcomes, statistics, set checks and events.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

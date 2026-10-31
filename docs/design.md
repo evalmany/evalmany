@@ -1,0 +1,535 @@
+# Neutral eval library: design and plan
+
+- Status: draft, 2026-10-30.
+- Name: `trialkit`. npm packages `@trialkit/*`; PyPI distributions `trialkit-*`, imported as `trialkit.*`. (`evalkit` is taken on npm and PyPI, and someone else published `@evalkit/core`.)
+
+## 1. Problem
+
+To test an LLM feature in TypeScript, a team either writes a judge and a retry loop by hand, or adopts a tool that bundles a runner, a dataset store and a UI. The bundle causes the pain:
+
+- **A second runner** next to the test framework (the promptfoo CLI, the evalite CLI). Its loader often cannot import the app's code (for example TypeScript decorators), so each component eval needs a special entry module.
+- **Large dependency trees.** promptfoo 0.125.0 adds 321 packages to a workspace and changes 31 hoisted root packages.
+- **Pins on the test framework.** vitest-evals 0.17.0 needs `vitest >=4 <5`. evalite 0.19.0 and allure-vitest 3.x import `@vitest/runner`, which Vitest 5 merged into `vitest`.
+- **Results that live on one platform** (Braintrust, LangSmith, MLflow, Confident AI).
+- **Python-only evaluation** (MLflow GenAI, DeepEval, Ragas, Inspect).
+
+What is missing is a small set of parts: grading functions, a repeat-and-rate policy, and ports for models, test runners and result backends.
+
+## 2. Prior art
+
+| Tool | Idea to keep | Coupling to avoid |
+| --- | --- | --- |
+| promptfoo | The llm-rubric prompt and verdict rules; a provider matrix; rerun only the failed cases | Its own runner and YAML; a large dependency tree |
+| autoevals (Braintrust) | Scorers as plain functions; a classifier built from a prompt template | Fixed prompts per scorer; an OpenAI-style client |
+| Braintrust `Eval()` | The data, task and scores triple | Results go to Braintrust |
+| LangSmith `evaluate()` | Dataset, target and evaluators | Datasets and results in LangSmith |
+| vitest-evals | Evals as Vitest tests | `vitest <5`; the Vercel `ai` SDK as a peer |
+| evalite | Vitest-based; a local results UI | Its own CLI, web server and SQLite; `@vitest/runner` 4 |
+| MLflow `genai.evaluate` | Scorers; results linked to traces | Python only; the TypeScript SDK has tracing only |
+| DeepEval | pytest-native `assert_test` | Python; a hosted platform |
+| Inspect | Task = dataset + solver + scorer; a model abstraction; logs as data | Python |
+| Ragas | RAG metrics (faithfulness, context precision) | Python; a reference-free metric cannot see a wrong total that the context supports |
+| DeepEval for TypeScript (beta) | A Vitest matcher (`toPass()`); judge prompts in one language-neutral bundle that the Python package shares | 20 dependencies (OpenTelemetry SDK and exporters, `posthog-node`, `axios`, `openai`); peer `@langchain/core` pinned exactly; its own CLI with a metric cache |
+| Arize `@arizeai/phoenix-evals` | Standalone TypeScript judges and classifiers | `ai` and `@opentelemetry/api` are dependencies, not peers |
+| viteval | Vitest-based; deterministic scorers | `vitest ^4` and `@vitest/runner ^4`; its own CLI and UI; `openai` and `autoevals` in core |
+| openevals, agentevals (LangChain) | Prebuilt judges in TypeScript and Python | `langchain`, `langsmith` and `@langchain/openai` are dependencies |
+| pydantic-evals | Python: dataset, case, evaluator; an LLM judge; reports | Its own `evaluate()` runner, not pytest; `pydantic-ai-slim`, `logfire-api` and `rich` are dependencies |
+| Mastra, VoltAgent, Genkit evals | Scorers | Tied to their agent frameworks; `@mastra/evals` needs `vitest <5` |
+
+### What goes wrong: dependencies
+
+Direct dependencies on npm, 2026-10-30. A direct count understates the tree: promptfoo 0.125.0 added 321 packages to one workspace.
+
+| Package | Version | Dependencies | Optional | Peers |
+| --- | --- | --- | --- | --- |
+| promptfoo | 0.125.1 | 76 | 24 | 13 |
+| braintrust | 3.42.0 | 28 | 7 | 2 |
+| evalite | 0.19.0 | 13 | 0 | 0 |
+| @mlflow/core | 0.4.0 | 9 | 1 | 0 |
+| autoevals | 0.4.1 | 8 | 0 | 1 |
+| vitest-evals | 0.17.0 | 2 | 0 | 4 |
+| langsmith | 0.11.5 | 1 | 0 | 5, all optional |
+| deepeval (TypeScript) | 0.9.24 | 20 | 2 | 11, all optional |
+| @arizeai/phoenix-evals | 2.7.1 | 7 | 0 | 0 |
+| openevals | 0.2.3 | 4 | 0 | 3 (1 optional) |
+| viteval | 0.5.9 | 5 (`@viteval/core` adds 15) | 0 | 0 |
+| `@trialkit/core` (this design) | - | 0 | 0 | 0 |
+
+Each kind of conflict, with a case seen:
+
+| Conflict | What happens | Seen in |
+| --- | --- | --- |
+| A second copy of a shared SDK | `instanceof` checks and TypeScript types stop matching across the copies. Code that needs one module identity breaks. | promptfoo needs `openai ^7.20.0` and pins `@anthropic-ai/sdk` 0.133.0 exactly. autoevals needs `openai ^6.7.0`. A workspace on `openai` 6.5.0 gets a second copy from either. In one monorepo, adding promptfoo broke another package's build because two axios copies stopped deduping. |
+| Hoisting churn | The new tree moves the app's own production dependencies to other versions, with no change to the app | promptfoo 0.125.0 as a workspace devDependency changed 31 hoisted root packages, 30 of them non-dev (for example `@aws-sdk/client-s3` 3.996 to 3.1156) |
+| A pinned test framework | The eval cannot run in the app's runner version, or it installs a second runner runtime | vitest-evals: peer `vitest >=4 <5`. evalite: `@vitest/runner ^4` and `@vitest/utils ^4`, which Vitest 5 merged into `vitest`. |
+| Global singletons | The OpenTelemetry API keeps one global tracer provider. A second SDK copy cannot register its own, so spans go to the provider that registered first. | @mlflow/core: `@opentelemetry/sdk-node ^0.205.0` (a caret on 0.x matches 0.205.x only). promptfoo: `@opentelemetry/core` 2.12.0 exactly, with its own trace SDK and exporter. |
+| Native and per-platform binaries | An install needs a build toolchain or a prebuilt binary, and CI caches grow | evalite: `better-sqlite3`. braintrust: `esbuild` 0.28.1 exactly and 7 optional `@braintrust/bt-*` binaries. promptfoo: optional `sharp`. |
+| Servers and bundlers in a test dependency | More packages to audit, and more advisories in the app's security scan | braintrust: `express`, `cors`, `esbuild`, `unplugin`. evalite: `fastify` with static files and websockets. promptfoo: `express`, `hono`. |
+| A vendor SDK inside the eval tool | The platform's client comes along whether or not the app uses the platform | @mlflow/core: `@databricks/sdk-experimental` 0.15.0 exactly, and optional `@kubernetes/client-node` |
+| A high Node.js floor | With `engine-strict` the install fails on an older LTS; without it, it warns | promptfoo: `node >=22.22.0` |
+| Peers the app does not use | The app installs a framework only to satisfy the eval tool | vitest-evals: peer `ai` (the Vercel AI SDK) |
+
+langsmith shows that a platform SDK can be light: one dependency (`p-queue`), with `openai` and OpenTelemetry as optional peers. Its coupling is the platform, not the tree.
+
+### What goes wrong: design
+
+| Problem | Seen in | This design |
+| --- | --- | --- |
+| Its own runner and loader: an eval cannot import some app code (decorators, path aliases), cannot reuse the test setup, and cannot be selected by changed imports | The promptfoo CLI (its loader cannot import `sequelize-typescript` decorators); the evalite CLI (`jiti`); `braintrust eval` (bundles with esbuild) | Evals run in the app's own test runner (section 10) |
+| Results on one platform only | Braintrust, LangSmith, MLflow, Confident AI | A JSON Lines record, with reporters and uploaders (section 11) |
+| A judge response cache that is on by default, so repeated attempts reuse a verdict | promptfoo assertions: 31 of 141 verdicts came from the cache in one run | No cache by default (section 8) |
+| Lenient judge parsing: a YAML-style or truncated reply parses, and a reply with no `pass` field can pass | promptfoo 0.121.11 llm-rubric | A strict schema or strict JSON; an unreadable reply is an `error` (section 8) |
+| An infrastructure error counts as a quality failure | A judge 5xx failed cases in a promptfoo-graded run | The `error` outcome (section 7) |
+| A default pass-rate threshold of 100% for a nondeterministic subject, so a red exit code means little | The promptfoo CLI | An explicit policy, and set checks with intervals (section 7) |
+| A fixed prompt per named scorer, so verdicts do not stay comparable after a switch | autoevals | Judge prompts are versioned data (section 8) |
+| Python only: a TypeScript app can be reached only through its public interface, so every eval is black-box | MLflow GenAI, DeepEval, Ragas, Inspect | A TypeScript core and a Python core with one shared event schema and shared judge templates (section 5) |
+| Reference-free metrics only: they cannot see a wrong total that the context supports | Ragas faithfulness and context metrics; MLflow RetrievalGroundedness | Expected values per case and reference-based scorers; judges are optional |
+| Reporting from hooks: a message sent from `beforeAll` or `afterAll` is copied to every test of the file | allure-vitest 3.x (a reporter, not an eval tool) | Set checks run as a last test, and reporters read events (sections 7 and 10) |
+
+npm metadata for promptfoo, braintrust, langsmith, @mlflow/core, autoevals, vitest-evals, evalite, deepeval, @arizeai/phoenix-evals, viteval and openevals, and PyPI metadata for pydantic-evals, deepeval, inspect-ai, ragas and openevals, was checked on 2026-10-30. The measured trees, cache counts and parsing behavior come from use in one TypeScript monorepo. The Python tools come from public docs.
+
+## 3. Goals and non-goals
+
+**Goals**
+
+- A core with no runtime dependencies. It uses only standard JavaScript: promises, async iterables, `AbortSignal`, `performance.now`.
+- Any model provider, through one small port.
+- Any test framework, through thin adapters. The core also runs without a test framework.
+- Any results backend, through reporters that read one event stream.
+- Any app framework: the subject under test is a plain async function, so it can wrap a raw SDK call, LangChain, LlamaIndex or an HTTP request.
+- Explicit nondeterminism: trials, pass rates, intervals, early stop, and outcomes that keep infrastructure errors apart from quality failures.
+- Easy component evals: an eval imports the production code and runs in the app's own test runner.
+- Comparable results: each result records the dataset hash, the judge model, the judge prompt version and the library version.
+
+**Non-goals**
+
+- A web UI or a hosted store. Reporters write to tools that already have one.
+- A dataset editor or an annotation tool.
+- Prompt management.
+- Red-team input generators (a possible plugin later).
+- Choosing which evals to run for a change. The runner does that (see section 10).
+
+## 4. Concepts
+
+| Term | Meaning |
+| --- | --- |
+| Case | One input, an optional expected value, an id, tags and metadata |
+| Dataset | An ordered list of cases, with an id and a content hash |
+| Subject | The thing under test: `(input, ctx) => Promise<Output>` |
+| Trial | One call of the subject for one case, with its scores |
+| Scorer | A function from a case and an output to a score |
+| Score | A name, a value from 0 to 1, a pass flag, a reason and optional data |
+| Judge | A scorer that calls a model |
+| ModelClient | The port to a model provider, used by judges |
+| TrialPolicy | How many trials a case gets, and how they become one verdict |
+| Outcome | `pass`, `fail`, `error`, `skip`, `xfail` or `xpass` |
+| SetCheck | A check over many cases, for example a pass rate in one slice |
+| Event | A typed record of one step of a run |
+| Reporter | A consumer of events |
+| RunResult | The summary of a run, with a schema version |
+
+## 5. Architecture
+
+```
+TypeScript (packages/)
+@trialkit/core             no dependencies: types, runEval, runCase, policies, outcomes, stats, set checks, events
+@trialkit/scorers          core: exact, regex, includes, numeric tolerance, set match, edit distance, a schema check that takes the app's validator
+@trialkit/judge            core: rubric and classifier judges, versioned templates, calibration
+@trialkit/model-openai     peer openai
+@trialkit/model-anthropic  peer @anthropic-ai/sdk
+@trialkit/model-ai-sdk     peer ai (every provider that the Vercel AI SDK supports)
+@trialkit/model-databricks no peer (Unity Gateway unified API over fetch)
+@trialkit/vitest           peer vitest ^4 || ^5 (first runner adapter)
+@trialkit/jest             peer jest
+@trialkit/node-test        no peer (node:test)
+@trialkit/report-junit     no peer
+@trialkit/report-allure    peer allure-js-commons
+@trialkit/report-otel      peer @opentelemetry/api
+@trialkit/report-datadog   no peer (HTTP API)
+@trialkit/report-mlflow    no peer (MLflow REST API: open-source MLflow and Databricks)
+@trialkit/cli              compare two result files
+
+Python (python/, a uv workspace; PEP 420 namespace `trialkit`)
+trialkit-core              no dependencies: the same concepts, events and stats as @trialkit/core
+trialkit-scorers           core
+trialkit-judge             core
+trialkit-pytest            pytest adapter
+trialkit-model-databricks  no dependencies (Unity Gateway over the standard library's HTTP client)
+trialkit-model-*           one per provider SDK
+trialkit-report-mlflow     no dependencies (MLflow REST API over the standard library's HTTP client)
+trialkit-report-*          one per backend
+
+Shared (spec/)
+event and result JSON Schemas, judge templates as data, fixtures that both languages test against
+```
+
+- One integration package per technology (a model SDK, a runner, a backend), so an app installs only the peers it uses. One package covers every supported major version of its technology; there is no package per major.
+- The two languages share contracts, not code. A contract changes in `spec/` first, and both implementations change in the same commit. DeepEval uses the same approach for its judge prompts.
+- Each language follows its own conventions: camelCase options objects in TypeScript, snake_case keyword arguments in Python. Event field names come from `spec/` and are the same in both.
+- Order: the TypeScript core and the Vitest adapter come first (section 14). The Python track follows the TypeScript milestones.
+
+**Dependency policy.** Each rule blocks a release:
+
+- `core`, `scorers` and `judge` have no runtime dependencies. An adapter imports `core` and its own peer only.
+- Anything the app may also install is a peer: model SDKs, test frameworks, `@opentelemetry/api`, `allure-js-commons`, schema validators. Peer ranges cover every supported major version.
+- No exact version pins in a published package.
+- No native modules, no per-platform binaries, no `postinstall` scripts.
+- No HTTP server, no bundler, no TypeScript loader.
+- No global state. The library never registers a tracer provider, patches `fetch` or reads environment variables. The app passes settings in options, and the OpenTelemetry adapter uses the app's own provider.
+- An adapter does not import another adapter and does not re-export its peer.
+- The Node.js floor is the oldest maintained LTS.
+- **CI gate:** install each package into fixture workspaces at the lowest and the highest supported peer versions. The gate fails when `npm ls` shows a second copy of a peer, or when a package adds more packages than its budget (0 for `core`, `scorers` and `judge`).
+- Python: `trialkit-core`, `trialkit-scorers` and `trialkit-judge` have no runtime dependencies. Python has no peer dependencies, so an adapter declares its SDK as a dependency with a range that covers every supported major version, never an exact pin. The Python floor is the oldest Python version that is not end-of-life.
+
+## 6. Core API (sketch)
+
+```ts
+export interface EvalCase<I, E = unknown> {
+  id: string;
+  input: I;
+  expected?: E;
+  tags?: string[];
+  metadata?: Record<string, string | number | boolean>;
+}
+
+export interface TrialContext {
+  caseId: string;
+  attempt: number;                            // 1-based
+  signal: AbortSignal;                        // run abort or trial timeout
+  attach(name: string, value: unknown): void; // becomes an Attachment event
+  traceId?: string;                           // set by a tracing adapter
+}
+
+export type Subject<I, O> = (input: I, ctx: TrialContext) => Promise<O>;
+
+export interface Score {
+  name: string;
+  value: number; // 0..1
+  pass: boolean;
+  reason?: string;
+  data?: unknown;
+}
+
+export interface ScoreArgs<I, O, E> {
+  evalCase: EvalCase<I, E>;
+  output: O;
+  ctx: TrialContext;
+}
+
+export interface Scorer<I, O, E = unknown> {
+  name: string;
+  version: string;
+  score(args: ScoreArgs<I, O, E>): Score | Promise<Score>;
+}
+
+export interface EvalDefinition<I, O, E = unknown> {
+  name: string;
+  dataset: Dataset<I, E>;
+  subject: Subject<I, O>;
+  scorers: Scorer<I, O, E>[];
+  policy?: TrialPolicy; // default: one attempt
+  checks?: SetCheck[];
+}
+
+export interface RunOptions {
+  concurrency?: number;    // cases in parallel; trials of one case run in sequence
+  trialTimeoutMs?: number;
+  reporters?: Reporter[];
+  filter?: CaseFilter;     // by id, tag or metadata
+  budget?: Budget;         // token or cost limit; the run aborts when it is reached
+  signal?: AbortSignal;
+}
+
+export function defineEval<I, O, E>(definition: EvalDefinition<I, O, E>): EvalDefinition<I, O, E>;
+export function runEval<I, O, E>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<RunResult>;
+// What a runner adapter calls once per test.
+export function runCase<I, O, E>(definition: EvalDefinition<I, O, E>, evalCase: EvalCase<I, E>, options?: RunOptions): Promise<CaseResult>;
+```
+
+**Streams.** A streaming subject becomes a promise subject:
+
+```ts
+export function fromStream<I, C, O>(
+  stream: (input: I, ctx: TrialContext) => AsyncIterable<C>,
+  collect: (chunks: C[]) => O,
+): Subject<I, O>;
+```
+
+- It records the first-chunk latency and the total latency on the trial.
+- It stops reading when the signal aborts.
+- An SDK stream, a parsed server-sent-event stream or an event emitter wrapped as an async iterable all fit.
+
+## 7. Trials, outcomes and statistics
+
+**Outcomes**
+
+- `pass` and `fail`: the scorers decided.
+- `error`: the subject or a judge threw (a timeout, or a 5xx after the transport retries). This is not a quality result.
+- `skip`: the case did not run (filtered out, or its setup failed), with a reason.
+- `xfail` and `xpass`: the case is marked as known-failing. It failed as expected, or it now passes. An `xpass` tells you to remove the mark.
+
+**Policy**
+
+```ts
+export interface TrialPolicy {
+  attempts: number;                                 // most trials per case
+  verdict: 'all' | 'majority' | { atLeast: number };
+  earlyStop: boolean;                               // stop when the remaining trials cannot change the verdict
+  errorRetries: number;                             // extra trials for `error`; they do not count as attempts
+}
+```
+
+- Transport retries (429, 5xx, a reset connection) belong in the model client or the subject. The trial records them, but they are not attempts.
+- An `error` trial is never a `fail`. A case with only `error` trials has the outcome `error`.
+- `earlyStop: false` gives a fixed number of trials per case. Use it to measure pass rates and to compare two versions.
+
+**What a majority verdict tells you**
+
+| True pass rate of a case | Passes, majority of 3 | Passes, majority of 5 |
+| --- | --- | --- |
+| 50% | 50% | 50% |
+| 60% | 65% | 68% |
+| 70% | 78% | 84% |
+| 80% | 90% | 94% |
+| 90% | 97% | 99% |
+
+A majority verdict per case is a smoke signal, not a measurement. To compare two versions, run a fixed number of trials and compare the rates with intervals.
+
+**Stats in core**
+
+- `wilson(passes, n)`: the 95% interval of a pass rate. Example: 19 of 20 gives 76% to 99%.
+- `rateDifference(a, b)`: the difference of two rates, with an interval (Newcombe).
+- Set a threshold from the low bound of a baseline, not from the rate of one run.
+
+**Set checks**
+
+```ts
+checks: [
+  rate({ name: 'no false blocks', where: tag('regression') }).atLeast(1),
+  rate({ name: 'blocks general tasks', where: tag('general-task') }).atLeast(0.95),
+];
+```
+
+- A set check runs after all cases, over the case outcomes (or over all trials, as an option).
+- In a runner adapter, each eval's set checks are one test that runs last. They are never a hook: some reporters copy hook output to every test of the file.
+
+## 8. Judges
+
+- A judge is a scorer that calls a `ModelClient`.
+- The prompt is versioned data:
+
+```ts
+export interface JudgeTemplate<V> {
+  id: string;      // 'rubric'
+  version: string; // '1'
+  render(vars: V): ModelMessage[];
+  parse(reply: ModelReply): JudgeVerdict; // an unreadable reply throws, so the trial outcome is `error`
+}
+```
+
+- Each judge score records the template id and version, a hash of the rendered system prompt, and the judge model id. When one of them changes, verdicts do not compare, and the compare tool says so.
+- Templates ship with their source. One template can match promptfoo's llm-rubric prompt and verdict rules, so a team that leaves promptfoo keeps comparable verdicts. Keep the source's license notice.
+- Use structured output (a JSON schema) when the provider supports it, and strict JSON parsing when it does not. Lenient parsing must not turn an unreadable reply into a pass.
+- No response cache by default, because a cache hides variance. A cache is an explicit option for writing a scorer, not for measuring.
+- `calibrate(judge, labeledOutputs)` runs the judge on outputs that people labeled, and reports agreement and a confusion matrix. Treat a judge with no calibration result as advisory.
+- Use a judge for free text only. For a class, extracted fields or numbers, use deterministic scorers.
+
+## 9. Model port
+
+```ts
+export interface ModelClient {
+  id: string; // 'openai:<model>'
+  generate(request: ModelRequest, signal?: AbortSignal): Promise<ModelReply>;
+}
+
+export interface ModelRequest {
+  messages: ModelMessage[];
+  jsonSchema?: object;
+  temperature?: number;
+  maxOutputTokens?: number;
+}
+
+export interface ModelReply {
+  text: string;
+  json?: unknown;
+  model: string;
+  usage?: TokenUsage;
+}
+```
+
+- Adapters: OpenAI (Responses and Chat Completions), Anthropic, Vercel AI SDK, Bedrock, Databricks Unity Gateway, and `fromFunction` for any other client.
+- Only judges and model-based scorers use the port. The subject calls the app's own client, so the eval tests the app's real call path.
+- Usage goes into the trial events, so a reporter can add up cost and `budget` can stop a run.
+
+**Databricks Unity Gateway.** A judge can call a governed model service, so judge calls get the gateway's permissions, rate limits, guardrails and usage tracking.
+
+- `model-databricks` calls the unified Responses API (`https://<workspace>/ai-gateway/mlflow/v1/responses`) and can use the unified Chat Completions API (`.../chat/completions`). One client reaches every provider that the gateway serves.
+- The client id is `databricks:<model service>`, for example `databricks:system.ai.claude-sonnet-4-5`. A judge score records this id, so a change of the model service behind a judge shows in `compare`.
+- Authentication comes from the app: a token or an async token function (for OAuth machine-to-machine tokens that expire). The adapter does not read `DATABRICKS_TOKEN` or a Databricks config file.
+- No peer: the API is plain HTTP and JSON. An app that already uses the `openai` SDK can instead give `model-openai` a client with `baseURL` set to the gateway.
+- The gateway's usage records (`system.ai_gateway.usage`) and the trial usage events are separate. A reporter can join them on the request time and the model service.
+
+## 10. Runner adapters
+
+An adapter does four things:
+
+- It makes one test per case, named by the case id, so the runner's name filter, timeouts and reports work. Turn the runner's own retries off: the policy owns the trials.
+- Each test calls `runCase` and maps the outcome:
+  - `pass`: the test passes.
+  - `fail`: the test throws, with each score and reason.
+  - `error`: the test throws an error marked as infrastructure, or skips with the reason (an option).
+  - `skip` and `xfail`: the test skips, with the reason.
+  - `xpass`: the test passes and the reporters get a warning.
+- It adds one last test per eval for the set checks.
+- It sends events to the configured reporters, not through runner hooks.
+
+```ts
+// gate.eval.ts
+import { evalSuite } from '@trialkit/vitest';
+import { jsonl } from '@trialkit/core';
+import { gateEval } from './gate.eval-definition';
+
+evalSuite(gateEval, { reporters: [jsonl('eval-results/gate.jsonl')] });
+```
+
+**Contract suite.** One set of fake evals (pass, fail, flaky, error, xfail, a failing set check) runs under every adapter, and each adapter must report the same outcomes.
+
+**Vitest 4 and 5.** Vitest 5 is the main target. Vitest 4 stays supported while the app ecosystem moves.
+
+- One package, `@trialkit/vitest`, with the peer range `vitest ^4.0.0 || ^5.0.0`.
+- Import only from the `vitest` entry (`describe`, `test`, the test context's `skip` and `annotate`), and from `vitest/node` for a Vitest reporter. Both majors have these.
+- Do not import `@vitest/runner` (deprecated in Vitest 5), `@vitest/expect` (it no longer shares state with Vitest 5's `expect`), or `vitest/suite`, `vitest/runners` and `vitest/reporters` (removed in Vitest 5).
+- Test names are `<eval name> > <case id>`. `-t <case id>` selects a case in both majors. A pattern that spans the two segments differs: Vitest 4 joins them with a space, Vitest 5 with `' > '`. The docs show the single-segment form.
+- Vitest 5 needs Node.js >= 22.12 and `vite` as a peer. The adapter adds neither: they are the app's runner setup.
+- When an API differs between the majors, detect the feature at runtime. Do not compare version strings, and do not fork the package.
+- CI: the contract suite runs in fixture workspaces at the lowest 4.x, the lowest 5.x and the latest 5.x.
+
+**Run only what a change affects.** The runner selects. Component evals that import the production code make the selection work:
+
+| Runner | Selection by change |
+| --- | --- |
+| Vitest | `vitest run --changed <base>`: files whose import graph reaches a changed file |
+| Jest | `jest --changedSince <base>` or `--findRelatedTests <files>` |
+| Nx, Turborepo | `nx affected`, `turbo run --filter=...[<base>]`: per project |
+| node:test, Mocha | none built in; use the monorepo tool per project |
+
+## 11. Events, results and backends
+
+Each event has a run id, a timestamp and a schema version.
+
+| Event | Main fields |
+| --- | --- |
+| RunStarted | eval name, dataset id and hash, library version, policy, environment labels |
+| CaseStarted | case id, tags |
+| TrialStarted | case id, attempt |
+| TrialCompleted | outcome, scores, timing, usage, transport retries, trace id |
+| Attachment | case id, attempt, name, value |
+| CaseCompleted | outcome, trials, passes |
+| CheckCompleted | check name, value, pass |
+| RunCompleted | summary |
+
+- A reporter has `onEvent(event)` and `flush()`. A reporter error never changes an outcome. The run reports it at the end.
+- Built in: a console summary, JSON Lines (the canonical record) and JUnit XML.
+- Adapters: MLflow (below); Allure; OpenTelemetry (one span per trial, so a backend trace links to its result); Datadog metrics over HTTP; uploaders for Braintrust and LangSmith that read a finished JSON Lines file.
+- `trialkit compare base.jsonl head.jsonl` shows the per-case outcome flips and the rate change per tag with intervals. It warns when the dataset hash, the judge template or the judge model differ.
+- A backend owns history (Allure history, Datadog series). The JSON Lines file can rebuild any of them.
+
+**MLflow (open-source and Databricks).** `report-mlflow` is a reporter and also an uploader for a finished JSON Lines file; both use one mapping.
+
+- It uses the MLflow REST API over fetch (TypeScript) or the standard library (Python). It does not depend on `@mlflow/core` or `mlflow`, because those bring OpenTelemetry SDKs, `@databricks/sdk-experimental` pinned exactly, and a global tracer provider (section 2).
+- The same code works with an open-source tracking server and with Databricks-managed MLflow. The app gives the host and the authentication (a token or a token function).
+- Mapping:
+  - Run: one MLflow run in the given experiment (`POST /api/2.0/mlflow/runs/create`). Params: eval name, dataset id and hash, policy, library version, judge template ids and versions, judge model ids.
+  - Metrics (`POST /api/2.0/mlflow/runs/log-batch`): the pass rate per tag and over all cases, with the Wilson low and high bounds, and the counts per outcome.
+  - The JSON Lines file is a run artifact, so the canonical record stays next to the run.
+  - Trial with a trace id: when the subject is traced with MLflow tracing, each score becomes a feedback assessment on that trace (`POST /api/3.0/mlflow/traces/{trace_id}/assessments`). Source type `CODE` for a deterministic scorer, `LLM_JUDGE` for a judge; the source id is `<scorer name>@<version>`. The value is the score value, the rationale is the reason, and an `error` trial writes an assessment error, never a value. The case's expected value becomes an expectation assessment.
+- A trial without a trace id still counts in the run metrics; it gets no assessment.
+- The reporter never starts traces and never registers a tracer provider. The app's MLflow tracing setup creates the traces, and the subject puts the trace id on the trial context.
+
+## 12. Guidance: unit tests, component evals and black-box evals
+
+|  | Unit test | Component eval | Black-box eval |
+| --- | --- | --- | --- |
+| Calls | The code around a model call | One step: its real request builder, model call and output reader | The product's public interface (HTTP, UI, queue) |
+| Model | Mocked | Real | Real |
+| Other IO (DB, network) | Mocked | Mocked or absent | Real, in a test environment |
+| Question | Does the code handle each model reply correctly? | Does this prompt and model give the right output for these inputs? | Do users get correct results, end to end? |
+| Scorers | Assertions | Deterministic first; a judge for free text only | Fact checks first (numbers, dates, citations); a judge for free text |
+| Trials | 1 | The policy; a fixed number to compare versions | The policy; a fixed number to compare versions |
+| Runs | Every PR | PRs that change its import graph; on demand | On a schedule and on demand, against an environment |
+| A failure means | A bug | The step regressed, or the case is wrong | Something in the chain regressed; find the step |
+| Cost | None | Low: one step's model calls | High: the full pipeline, many model calls, minutes to hours |
+
+**Choose the level**
+
+- Parsing, retries, fallbacks, caching and error handling: a unit test with a mocked model.
+- A prompt or model change in one step: that step's component eval.
+- A change across steps (retrieval and answer, a new tool), or a question about what users see: a black-box eval.
+- A black-box failure: find the failing step in the trace, add a case to that step's component eval, then fix it. The component case keeps the fix covered in PR CI.
+
+**Component evals**
+
+- Call the functions that production calls. Do not copy the prompt into the eval.
+- Do not add an HTTP route only so that a test can reach a step. Import the step.
+- Run the evals in the app's own test runner, so they import code the same way as the unit tests.
+- Label the provenance of each case: held-out, or quoted in the prompt as an example. Report the held-out rate on its own: it is the honest one.
+- Score classes, fields and numbers with exact scorers. A judge on structured output adds noise and cost.
+
+**Black-box evals**
+
+- Select the target environment by configuration.
+- Do not change state that other users share. If a case must, restore it in a teardown that also runs when the run is cancelled.
+- When a setup step (ingest, upload, login) fails, skip its cases with the reason and fail the run. Do not report a page of quality failures.
+- Check facts with deterministic scorers where the answer has them (a total, a date, a cited page). Use the judge for the rest.
+- Attach the request, the response and a trace link to each trial.
+- Read trends per case. One red run is a data point; a repeated red is a finding.
+
+**Anti-patterns**
+
+- One trial per case as a gate for a nondeterministic subject.
+- An infrastructure error (a judge 5xx, a timeout) counted as a quality failure.
+- A judge response cache during a measurement.
+- Assertions on the exact model text.
+- A threshold taken from one small run.
+- Set checks or reporting in `afterAll` hooks.
+- Test-only routes, or debug fields in production responses, to reach a step.
+- A comparison of runs whose judge prompt, judge model or dataset changed.
+
+**CI**
+
+- Unit tests: every PR, required.
+- Component evals: PRs that change their import graph. Start them as an optional check, and make them required when their rates are stable over several runs (use the baseline's low bound as the threshold).
+- Black-box evals: on a schedule and on demand. Post the report link. Do not gate PRs on a shared environment.
+- Give the model key only to the jobs that run evals. Set a budget per run.
+
+## 13. Testing the library
+
+- Core: unit tests with fake subjects and fake model clients.
+- Property tests:
+  - With early stop, the verdict is always the same as with all attempts.
+  - The Wilson interval always contains the observed rate, and it narrows as n grows.
+  - An `error` trial never changes a `pass` or `fail` count.
+- Adapters: the contract suite (section 10), for each supported major version of each runner.
+- Reporters: fixed event files in, expected output out.
+- Dogfood: an example repo with one unit test, one component eval and one black-box eval, run in CI as section 12 says.
+
+## 14. Plan
+
+| Milestone | Deliverables | Done when |
+| --- | --- | --- |
+| M1 Core | Types, `runEval`, `runCase`, policies, outcomes, early stop, set checks, Wilson interval, console and JSON Lines reporters; the event JSON Schema in `spec/`; the dependency gate in CI | A component eval with deterministic scorers runs without a test framework, the property tests pass, and the dependency gate passes |
+| M2 Vitest adapter | `@trialkit/vitest` for Vitest 4 and 5; the contract suite; fixture workspaces per Vitest major | The contract suite passes on the lowest 4.x, the lowest 5.x and the latest 5.x, and `--changed` selects the right file in the Vitest example |
+| M3 Scorers and judges | Deterministic scorers; the model port; OpenAI, AI SDK and Databricks Unity Gateway adapters; rubric and classifier judges with versioned templates in `spec/`; strict parsing; `calibrate` | A rubric judge gives a known template's verdicts on a labeled set, through OpenAI and through Unity Gateway |
+| M4 MLflow, more runners and reporters, compare | The MLflow reporter and uploader (open-source and Databricks); Jest and node:test adapters; JUnit, Allure, OpenTelemetry and Datadog reporters; `trialkit compare` | An example eval run creates an MLflow run with metrics and an assessment on each traced trial; the contract suite passes under each adapter; two runs give a compare report with the flips and the rate intervals |
+| M5 Python core, pytest, Databricks and MLflow | `trialkit-core`, `trialkit-pytest`, `trialkit-model-databricks` and `trialkit-report-mlflow` against the shared `spec/` | The Python implementation passes the shared fixtures, its JSON Lines output is accepted by `trialkit compare`, and the MLflow mapping writes the same runs, metrics and assessments as the TypeScript one |
+| M6 Docs | Section 12 as a guide; one example per level; migration notes from promptfoo and from a hand-written judge | The example repo runs each level in CI as the guide says |
+
+## 15. Open questions
+
+- The npm scope `@trialkit`: register the org before the first publish.
+- The default for set checks: case outcomes or all trials?
+- Multi-turn conversations and agent tool-call sequences: a case type and scorers in core, or a plugin?
+- Datasets from files (JSON Lines, CSV): in core or in a separate package?
+- MLflow evaluation datasets (Unity Catalog tables on Databricks) as a case source: in `report-mlflow`, or a separate `dataset-mlflow` package?
+- Python runner adapters after pytest: none, or unittest?
+- The license terms for templates that copy another tool's prompt.
