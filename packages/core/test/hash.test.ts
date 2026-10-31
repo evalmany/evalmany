@@ -6,6 +6,9 @@ import { readSpec } from './helpers.js';
 const fixture = readSpec<{ dataset: Dataset<unknown>; canonical: string; hash: string }>(
   'fixtures/dataset-hash.json',
 );
+const numbers = readSpec<{ cases: { value: number; canonical: string }[] }>(
+  'fixtures/numbers.json',
+);
 
 describe('dataset hash', () => {
   it('matches the shared fixture', async () => {
@@ -22,6 +25,13 @@ describe('dataset hash', () => {
     );
     expect(await datasetHash(fixture.dataset)).toBe(fixture.hash);
   });
+
+  it.each(numbers.cases)(
+    'formats $value as $canonical, like the other implementations',
+    ({ value, canonical }) => {
+      expect(canonicalJson(value)).toBe(canonical);
+    },
+  );
 
   it('ignores key order and the dataset id, but not the content', async () => {
     const a = await datasetHash({ id: 'a', cases: [{ id: '1', input: { x: 1, y: 2 } }] });

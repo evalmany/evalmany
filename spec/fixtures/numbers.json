@@ -1,0 +1,19 @@
+{
+  "description": "Canonical JSON number formatting (ECMAScript Number::toString). Each implementation formats `value` as `canonical`.",
+  "cases": [
+    { "value": 0, "canonical": "0" },
+    { "value": -0.0, "canonical": "0" },
+    { "value": 1.0, "canonical": "1" },
+    { "value": 100, "canonical": "100" },
+    { "value": -0.5, "canonical": "-0.5" },
+    { "value": 0.30000000000000004, "canonical": "0.30000000000000004" },
+    { "value": 0.000001, "canonical": "0.000001" },
+    { "value": 1e-7, "canonical": "1e-7" },
+    { "value": 1.5e-10, "canonical": "1.5e-10" },
+    { "value": 1e16, "canonical": "10000000000000000" },
+    { "value": 123456789012345680000, "canonical": "123456789012345680000" },
+    { "value": 1e21, "canonical": "1e+21" },
+    { "value": 1.7976931348623157e308, "canonical": "1.7976931348623157e+308" },
+    { "value": 5e-324, "canonical": "5e-324" }
+  ]
+}
