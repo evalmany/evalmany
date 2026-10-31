@@ -169,6 +169,14 @@ event and result JSON Schemas, judge templates as data, fixtures that both langu
 - Each language follows its own conventions: camelCase options objects in TypeScript, snake_case keyword arguments in Python. Event field names come from `spec/` and are the same in both.
 - Order: the TypeScript core and the Vitest adapter come first (section 14). The Python track follows the TypeScript milestones.
 
+**Package format and runtimes.**
+
+- Each TypeScript package ships an ESM build and a CommonJS build, with a conditional `exports` map (`import` and `require`, each with its own types). Jest's ESM support is still experimental in Jest 30.5, and a CommonJS Jest project cannot load an ESM-only package (jestjs/jest#16266).
+- Both builds can load in one process (the dual-package hazard). The library is safe with this: it has no module-level state, and it never uses `instanceof` across a package boundary. An error that the library must recognize carries a brand, `Symbol.for('trialkit.infrastructureError')`, which `isInfrastructureError(value)` checks (section 6).
+- `core`, `scorers` and `judge` use only ECMAScript and the web APIs that Node.js, Bun, Deno, browsers and edge workers share: `AbortSignal`, `performance.now`, `TextEncoder`, `crypto.subtle` (for the dataset hash). Code that needs Node.js (the file system) is in a `/node` subpath export, for example `@trialkit/core/node`.
+- An adapter's public types are trialkit types only. Its declarations do not reference the peer's types, so a type change between two peer majors cannot break the adapter's public API.
+- A peer range lists each tested major (`^4.0.0 || ^5.0.0`), never an open range such as `>=4`. A new peer major gets support in a minor release of the adapter, after the contract suite passes on it. An SDK adapter's range starts at the first major that has the APIs it uses (for example, the OpenAI Responses API).
+
 **Dependency policy.** Each rule blocks a release:
 
 - `core`, `scorers` and `judge` have no runtime dependencies. An adapter imports `core` and its own peer only.
@@ -179,7 +187,7 @@ event and result JSON Schemas, judge templates as data, fixtures that both langu
 - No global state. The library never registers a tracer provider, patches `fetch` or reads environment variables. The app passes settings in options, and the OpenTelemetry adapter uses the app's own provider.
 - An adapter does not import another adapter and does not re-export its peer.
 - The Node.js floor is the oldest maintained LTS.
-- **CI gate:** install each package into fixture workspaces at the lowest and the highest supported peer versions. The gate fails when `npm ls` shows a second copy of a peer, or when a package adds more packages than its budget (0 for `core`, `scorers` and `judge`).
+- **CI gate:** install each package into fixture workspaces at the lowest and the highest supported peer versions, once through `import` and once through `require`. The gate fails when `npm ls` shows a second copy of a peer, when a package adds more packages than its budget (0 for `core`, `scorers` and `judge`), or when `@arethetypeswrong/cli` finds a problem in the ESM or CommonJS entry of a package.
 - Python: `trialkit-core`, `trialkit-scorers` and `trialkit-judge` have no runtime dependencies. Python has no peer dependencies, so an adapter declares its SDK as a dependency with a range that covers every supported major version, never an exact pin. The Python floor is the oldest Python version that is not end-of-life.
 
 ## 6. Core API (sketch)
@@ -247,6 +255,13 @@ export function runEval<I, O, E>(definition: EvalDefinition<I, O, E>, options?: 
 export function runCase<I, O, E>(definition: EvalDefinition<I, O, E>, evalCase: EvalCase<I, E>, options?: RunOptions): Promise<CaseResult>;
 ```
 
+**Errors.** An infrastructure error is branded, so an adapter recognizes it when the ESM and CommonJS builds are both loaded, and when it crosses a worker boundary as a plain object:
+
+```ts
+export function infrastructureError(message: string, options?: { cause?: unknown }): Error; // sets Symbol.for('trialkit.infrastructureError')
+export function isInfrastructureError(value: unknown): boolean;  // checks the brand, never instanceof
+```
+
 **Streams.** A streaming subject becomes a promise subject:
 
 ```ts
@@ -311,8 +326,10 @@ checks: [
 ];
 ```
 
-- A set check runs after all cases, over the case outcomes (or over all trials, as an option).
-- In a runner adapter, each eval's set checks are one test that runs last. They are never a hook: some reporters copy hook output to every test of the file.
+- A set check runs after all cases of its eval, over the case outcomes (or over all trials, as an option).
+- In a runner adapter, each eval's set checks are one test, declared after the case tests. They are never a hook: some reporters copy hook output to every test of the file.
+- The adapter makes the eval's tests run in sequence and turns off shuffling for them where the runner allows it. The check does not depend on that order, though: it uses the case results that the adapter recorded in the same process.
+- When some cases of the eval did not run in the process (a name filter such as `-t <case id>`, a shard, a skip by the runner, or a shuffle that put the check first), the check's outcome is `skip` with the reason `partial: <k> of <n> cases ran`. A check never passes or fails over a subset. The option `partialChecks: 'fail'` makes a partial check fail instead, for a CI job that requires every check.
 
 ## 8. Judges
 
@@ -387,22 +404,24 @@ An adapter does four things:
 ```ts
 // gate.eval.ts
 import { evalSuite } from '@trialkit/vitest';
-import { jsonl } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
 import { gateEval } from './gate.eval-definition';
 
-evalSuite(gateEval, { reporters: [jsonl('eval-results/gate.jsonl')] });
+evalSuite(gateEval, { reporters: [jsonlFile({ dir: 'eval-results' })] });
 ```
 
 **Contract suite.** One set of fake evals (pass, fail, flaky, error, xfail, a failing set check) runs under every adapter, and each adapter must report the same outcomes.
 
 **Vitest 4 and 5.** Vitest 5 is the main target. Vitest 4 stays supported while the app ecosystem moves.
 
-- One package, `@trialkit/vitest`, with the peer range `vitest ^4.0.0 || ^5.0.0`.
+- One package, `@trialkit/vitest`, with the peer range `vitest ^4.0.0 || ^5.0.0`. Vitest 6 gets support after the contract suite passes on it (section 5).
 - Import only from the `vitest` entry (`describe`, `test`, the test context's `skip` and `annotate`), and from `vitest/node` for a Vitest reporter. Both majors have these.
 - Do not import `@vitest/runner` (deprecated in Vitest 5), `@vitest/expect` (it no longer shares state with Vitest 5's `expect`), or `vitest/suite`, `vitest/runners` and `vitest/reporters` (removed in Vitest 5).
 - Test names are `<eval name> > <case id>`. `-t <case id>` selects a case in both majors. A pattern that spans the two segments differs: Vitest 4 joins them with a space, Vitest 5 with `' > '`. The docs show the single-segment form.
 - Vitest 5 needs Node.js >= 22.12 and `vite` as a peer. The adapter adds neither: they are the app's runner setup.
 - When an API differs between the majors, detect the feature at runtime. Do not compare version strings, and do not fork the package.
+- The package's declarations do not reference Vitest types (section 5).
+- Vitest runs test files in separate workers. Results files therefore are per eval and per run, never shared (section 11).
 - CI: the contract suite runs in fixture workspaces at the lowest 4.x, the lowest 5.x and the latest 5.x.
 
 **Run only what a change affects.** The runner selects. Component evals that import the production code make the selection work:
@@ -431,8 +450,12 @@ Each event has a run id, a timestamp and a schema version.
 
 - A reporter has `onEvent(event)` and `flush()`. A reporter error never changes an outcome. The run reports it at the end.
 - Built in: a console summary, JSON Lines (the canonical record) and JUnit XML.
+- `jsonl(sink)` in core writes to any sink with `write(line)` and an optional `close()`, so it works in every runtime. `jsonlFile` in `@trialkit/core/node` writes files:
+  - `jsonlFile({ dir })`, the default form, writes `<dir>/<eval name>.<run id>.jsonl`. The run id is unique, so two evals, two workers or two runs never write one file.
+  - `jsonlFile({ path })` opens the file for exclusive creation. If the file exists, the reporter fails at the start, and the message tells you to delete the file or use `dir`. Lines from two writers never interleave.
+  - The Python twin uses the same file names, so pytest-xdist workers also write separate files.
 - Adapters: MLflow (below); Allure; OpenTelemetry (one span per trial, so a backend trace links to its result); Datadog metrics over HTTP; uploaders for Braintrust and LangSmith that read a finished JSON Lines file.
-- `trialkit compare base.jsonl head.jsonl` shows the per-case outcome flips and the rate change per tag with intervals. It warns when the dataset hash, the judge template or the judge model differ.
+- `trialkit compare <base> <head>` takes two JSON Lines files or two directories of them, and shows the per-case outcome flips and the rate change per tag with intervals. It warns when the dataset hash, the judge template or the judge model differ.
 - A backend owns history (Allure history, Datadog series). The JSON Lines file can rebuild any of them.
 
 **MLflow (open-source and Databricks).** `report-mlflow` is a reporter and also an uploader for a finished JSON Lines file; both use one mapping.
@@ -510,7 +533,8 @@ Each event has a run id, a timestamp and a schema version.
   - With early stop, the verdict is always the same as with all attempts.
   - The Wilson interval always contains the observed rate, and it narrows as n grows.
   - An `error` trial never changes a `pass` or `fail` count.
-- Adapters: the contract suite (section 10), for each supported major version of each runner.
+- Adapters: the contract suite (section 10), for each supported major version of each runner. It also runs with a case-id filter, with sharding and with shuffling on, and it fails if a set check passes or fails over a subset of cases.
+- Packaging: the core loads and passes a smoke test through `import` and through `require`, and in Node.js, Bun and Deno.
 - Reporters: fixed event files in, expected output out.
 - Dogfood: an example repo with one unit test, one component eval and one black-box eval, run in CI as section 12 says.
 
@@ -518,8 +542,8 @@ Each event has a run id, a timestamp and a schema version.
 
 | Milestone | Deliverables | Done when |
 | --- | --- | --- |
-| M1 Core | Types, `runEval`, `runCase`, policies, outcomes, early stop, set checks, Wilson interval, console and JSON Lines reporters; the event JSON Schema in `spec/`; the dependency gate in CI | A component eval with deterministic scorers runs without a test framework, the property tests pass, and the dependency gate passes |
-| M2 Vitest adapter | `@trialkit/vitest` for Vitest 4 and 5; the contract suite; fixture workspaces per Vitest major | The contract suite passes on the lowest 4.x, the lowest 5.x and the latest 5.x, and `--changed` selects the right file in the Vitest example |
+| M1 Core | Types, `runEval`, `runCase`, policies, outcomes, early stop, set checks with partial-run handling, branded infrastructure errors, Wilson interval, console and `jsonl(sink)` reporters, `jsonlFile` in `@trialkit/core/node`; ESM and CommonJS builds; the event JSON Schema in `spec/`; the dependency gate in CI | A component eval with deterministic scorers runs without a test framework through `import` and through `require`, the property tests pass, and the dependency gate passes |
+| M2 Vitest adapter | `@trialkit/vitest` for Vitest 4 and 5; the contract suite with filtered, sharded and shuffled runs; fixture workspaces per Vitest major | The contract suite passes on the lowest 4.x, the lowest 5.x and the latest 5.x, and `--changed` selects the right file in the Vitest example |
 | M3 Scorers and judges | Deterministic scorers; the model port; OpenAI, AI SDK and Databricks Unity Gateway adapters; rubric and classifier judges with versioned templates in `spec/`; strict parsing; `calibrate` | A rubric judge gives a known template's verdicts on a labeled set, through OpenAI and through Unity Gateway |
 | M4 MLflow, more runners and reporters, compare | The MLflow reporter and uploader (open-source and Databricks); Jest and node:test adapters; JUnit, Allure, OpenTelemetry and Datadog reporters; `trialkit compare` | An example eval run creates an MLflow run with metrics and an assessment on each traced trial; the contract suite passes under each adapter; two runs give a compare report with the flips and the rate intervals |
 | M5 Python core, pytest, Databricks and MLflow | `trialkit-core`, `trialkit-pytest`, `trialkit-model-databricks` and `trialkit-report-mlflow` against the shared `spec/` | The Python implementation passes the shared fixtures, its JSON Lines output is accepted by `trialkit compare`, and the MLflow mapping writes the same runs, metrics and assessments as the TypeScript one |
