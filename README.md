@@ -6,13 +6,13 @@ Design and plan: [docs/design.md](docs/design.md).
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| `packages/` | TypeScript packages, published as `@trialkit/*` (pnpm workspace) |
-| `python/` | Python distributions, published as `trialkit-*`, imported as `trialkit.*` (uv workspace) |
-| `spec/` | Language-neutral contracts and fixtures that both implementations test against |
-| `scripts/` | Build helpers; `build-package.mjs` emits each TypeScript package as ESM (`dist/esm`) and CommonJS (`dist/cjs`) |
-| `docs/` | Design and guides |
+| Path        | Contents                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `packages/` | TypeScript packages, published as `@trialkit/*` (pnpm workspace)                                               |
+| `python/`   | Python distributions, published as `trialkit-*`, imported as `trialkit.*` (uv workspace)                       |
+| `spec/`     | Language-neutral contracts and fixtures that both implementations test against                                 |
+| `scripts/`  | Build helpers; `build-package.mjs` emits each TypeScript package as ESM (`dist/esm`) and CommonJS (`dist/cjs`) |
+| `docs/`     | Design and guides                                                                                              |
 
 ## Development
 

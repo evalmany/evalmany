@@ -17,75 +17,75 @@ What is missing is a small set of parts: grading functions, a repeat-and-rate po
 
 ## 2. Prior art
 
-| Tool | Idea to keep | Coupling to avoid |
-| --- | --- | --- |
-| promptfoo | The llm-rubric prompt and verdict rules; a provider matrix; rerun only the failed cases | Its own runner and YAML; a large dependency tree |
-| autoevals (Braintrust) | Scorers as plain functions; a classifier built from a prompt template | Fixed prompts per scorer; an OpenAI-style client |
-| Braintrust `Eval()` | The data, task and scores triple | Results go to Braintrust |
-| LangSmith `evaluate()` | Dataset, target and evaluators | Datasets and results in LangSmith |
-| vitest-evals | Evals as Vitest tests | `vitest <5`; the Vercel `ai` SDK as a peer |
-| evalite | Vitest-based; a local results UI | Its own CLI, web server and SQLite; `@vitest/runner` 4 |
-| MLflow `genai.evaluate` | Scorers; results linked to traces | Python only; the TypeScript SDK has tracing only |
-| DeepEval | pytest-native `assert_test` | Python; a hosted platform |
-| Inspect | Task = dataset + solver + scorer; a model abstraction; logs as data | Python |
-| Ragas | RAG metrics (faithfulness, context precision) | Python; a reference-free metric cannot see a wrong total that the context supports |
-| DeepEval for TypeScript (beta) | A Vitest matcher (`toPass()`); judge prompts in one language-neutral bundle that the Python package shares | 20 dependencies (OpenTelemetry SDK and exporters, `posthog-node`, `axios`, `openai`); peer `@langchain/core` pinned exactly; its own CLI with a metric cache |
-| Arize `@arizeai/phoenix-evals` | Standalone TypeScript judges and classifiers | `ai` and `@opentelemetry/api` are dependencies, not peers |
-| viteval | Vitest-based; deterministic scorers | One Vitest major per release line: 0.5.x has `vitest ^4` and `@vitest/runner ^4` as dependencies; 1.0.0-rc.5 needs Vitest 5 and depends on `ai ^7`; its own CLI and UI (`ink`, `react`) |
-| openevals, agentevals (LangChain) | Prebuilt judges in TypeScript and Python | `langchain`, `langsmith` and `@langchain/openai` are dependencies |
-| pydantic-evals | Python: dataset, case, evaluator; an LLM judge; reports | Its own `evaluate()` runner, not pytest; `pydantic-ai-slim`, `logfire-api` and `rich` are dependencies |
-| Mastra, VoltAgent, Genkit evals | Scorers | Tied to their agent frameworks; `@mastra/evals` needs `vitest <5` |
+| Tool                              | Idea to keep                                                                                               | Coupling to avoid                                                                                                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| promptfoo                         | The llm-rubric prompt and verdict rules; a provider matrix; rerun only the failed cases                    | Its own runner and YAML; a large dependency tree                                                                                                                                        |
+| autoevals (Braintrust)            | Scorers as plain functions; a classifier built from a prompt template                                      | Fixed prompts per scorer; an OpenAI-style client                                                                                                                                        |
+| Braintrust `Eval()`               | The data, task and scores triple                                                                           | Results go to Braintrust                                                                                                                                                                |
+| LangSmith `evaluate()`            | Dataset, target and evaluators                                                                             | Datasets and results in LangSmith                                                                                                                                                       |
+| vitest-evals                      | Evals as Vitest tests                                                                                      | `vitest <5`; the Vercel `ai` SDK as a peer                                                                                                                                              |
+| evalite                           | Vitest-based; a local results UI                                                                           | Its own CLI, web server and SQLite; `@vitest/runner` 4                                                                                                                                  |
+| MLflow `genai.evaluate`           | Scorers; results linked to traces                                                                          | Python only; the TypeScript SDK has tracing only                                                                                                                                        |
+| DeepEval                          | pytest-native `assert_test`                                                                                | Python; a hosted platform                                                                                                                                                               |
+| Inspect                           | Task = dataset + solver + scorer; a model abstraction; logs as data                                        | Python                                                                                                                                                                                  |
+| Ragas                             | RAG metrics (faithfulness, context precision)                                                              | Python; a reference-free metric cannot see a wrong total that the context supports                                                                                                      |
+| DeepEval for TypeScript (beta)    | A Vitest matcher (`toPass()`); judge prompts in one language-neutral bundle that the Python package shares | 20 dependencies (OpenTelemetry SDK and exporters, `posthog-node`, `axios`, `openai`); peer `@langchain/core` pinned exactly; its own CLI with a metric cache                            |
+| Arize `@arizeai/phoenix-evals`    | Standalone TypeScript judges and classifiers                                                               | `ai` and `@opentelemetry/api` are dependencies, not peers                                                                                                                               |
+| viteval                           | Vitest-based; deterministic scorers                                                                        | One Vitest major per release line: 0.5.x has `vitest ^4` and `@vitest/runner ^4` as dependencies; 1.0.0-rc.5 needs Vitest 5 and depends on `ai ^7`; its own CLI and UI (`ink`, `react`) |
+| openevals, agentevals (LangChain) | Prebuilt judges in TypeScript and Python                                                                   | `langchain`, `langsmith` and `@langchain/openai` are dependencies                                                                                                                       |
+| pydantic-evals                    | Python: dataset, case, evaluator; an LLM judge; reports                                                    | Its own `evaluate()` runner, not pytest; `pydantic-ai-slim`, `logfire-api` and `rich` are dependencies                                                                                  |
+| Mastra, VoltAgent, Genkit evals   | Scorers                                                                                                    | Tied to their agent frameworks; `@mastra/evals` needs `vitest <5`                                                                                                                       |
 
 ### What goes wrong: dependencies
 
 Direct dependencies on npm, 2026-10-30. A direct count understates the tree: promptfoo 0.125.0 added 321 packages to one workspace.
 
-| Package | Version | Dependencies | Optional | Peers |
-| --- | --- | --- | --- | --- |
-| promptfoo | 0.125.1 | 76 | 24 | 13 |
-| braintrust | 3.42.0 | 28 | 7 | 2 |
-| evalite | 0.19.0 | 13 | 0 | 0 |
-| @mlflow/core | 0.4.0 | 9 | 1 | 0 |
-| autoevals | 0.4.1 | 8 | 0 | 1 |
-| vitest-evals | 0.17.0 | 2 | 0 | 4 |
-| langsmith | 0.11.5 | 1 | 0 | 5, all optional |
-| deepeval (TypeScript) | 0.9.24 | 20 | 2 | 11, all optional |
-| @arizeai/phoenix-evals | 2.7.1 | 7 | 0 | 0 |
-| openevals | 0.2.3 | 4 | 0 | 3 (1 optional) |
-| viteval | 0.5.9 | 5 (`@viteval/core` adds 15) | 0 | 0 |
-| viteval (rc) | 1.0.0-rc.5 | 3 (`@viteval/core` adds 12) | 0 | 0 (`@viteval/core` and `@viteval/cli`: peer `vitest ^5`) |
-| `@trialkit/core` (this design) | - | 0 | 0 | 0 |
+| Package                        | Version    | Dependencies                | Optional | Peers                                                    |
+| ------------------------------ | ---------- | --------------------------- | -------- | -------------------------------------------------------- |
+| promptfoo                      | 0.125.1    | 76                          | 24       | 13                                                       |
+| braintrust                     | 3.42.0     | 28                          | 7        | 2                                                        |
+| evalite                        | 0.19.0     | 13                          | 0        | 0                                                        |
+| @mlflow/core                   | 0.4.0      | 9                           | 1        | 0                                                        |
+| autoevals                      | 0.4.1      | 8                           | 0        | 1                                                        |
+| vitest-evals                   | 0.17.0     | 2                           | 0        | 4                                                        |
+| langsmith                      | 0.11.5     | 1                           | 0        | 5, all optional                                          |
+| deepeval (TypeScript)          | 0.9.24     | 20                          | 2        | 11, all optional                                         |
+| @arizeai/phoenix-evals         | 2.7.1      | 7                           | 0        | 0                                                        |
+| openevals                      | 0.2.3      | 4                           | 0        | 3 (1 optional)                                           |
+| viteval                        | 0.5.9      | 5 (`@viteval/core` adds 15) | 0        | 0                                                        |
+| viteval (rc)                   | 1.0.0-rc.5 | 3 (`@viteval/core` adds 12) | 0        | 0 (`@viteval/core` and `@viteval/cli`: peer `vitest ^5`) |
+| `@trialkit/core` (this design) | -          | 0                           | 0        | 0                                                        |
 
 Each kind of conflict, with a case seen:
 
-| Conflict | What happens | Seen in |
-| --- | --- | --- |
-| A second copy of a shared SDK | `instanceof` checks and TypeScript types stop matching across the copies. Code that needs one module identity breaks. | promptfoo needs `openai ^7.20.0` and pins `@anthropic-ai/sdk` 0.133.0 exactly. autoevals needs `openai ^6.7.0`. A workspace on `openai` 6.5.0 gets a second copy from either. In one monorepo, adding promptfoo broke another package's build because two axios copies stopped deduping. |
-| Hoisting churn | The new tree moves the app's own production dependencies to other versions, with no change to the app | promptfoo 0.125.0 as a workspace devDependency changed 31 hoisted root packages, 30 of them non-dev (for example `@aws-sdk/client-s3` 3.996 to 3.1156) |
-| A pinned test framework | The eval cannot run in the app's runner version, or it installs a second runner runtime | vitest-evals: peer `vitest >=4 <5`. evalite: `@vitest/runner ^4` and `@vitest/utils ^4`, which Vitest 5 merged into `vitest`. |
-| Global singletons | The OpenTelemetry API keeps one global tracer provider. A second SDK copy cannot register its own, so spans go to the provider that registered first. | @mlflow/core: `@opentelemetry/sdk-node ^0.205.0` (a caret on 0.x matches 0.205.x only). promptfoo: `@opentelemetry/core` 2.12.0 exactly, with its own trace SDK and exporter. |
-| Native and per-platform binaries | An install needs a build toolchain or a prebuilt binary, and CI caches grow | evalite: `better-sqlite3`. braintrust: `esbuild` 0.28.1 exactly and 7 optional `@braintrust/bt-*` binaries. promptfoo: optional `sharp`. |
-| Servers and bundlers in a test dependency | More packages to audit, and more advisories in the app's security scan | braintrust: `express`, `cors`, `esbuild`, `unplugin`. evalite: `fastify` with static files and websockets. promptfoo: `express`, `hono`. |
-| A vendor SDK inside the eval tool | The platform's client comes along whether or not the app uses the platform | @mlflow/core: `@databricks/sdk-experimental` 0.15.0 exactly, and optional `@kubernetes/client-node` |
-| A high Node.js floor | With `engine-strict` the install fails on an older LTS; without it, it warns | promptfoo: `node >=22.22.0` |
-| Peers the app does not use | The app installs a framework only to satisfy the eval tool | vitest-evals: peer `ai` (the Vercel AI SDK) |
+| Conflict                                  | What happens                                                                                                                                          | Seen in                                                                                                                                                                                                                                                                                  |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A second copy of a shared SDK             | `instanceof` checks and TypeScript types stop matching across the copies. Code that needs one module identity breaks.                                 | promptfoo needs `openai ^7.20.0` and pins `@anthropic-ai/sdk` 0.133.0 exactly. autoevals needs `openai ^6.7.0`. A workspace on `openai` 6.5.0 gets a second copy from either. In one monorepo, adding promptfoo broke another package's build because two axios copies stopped deduping. |
+| Hoisting churn                            | The new tree moves the app's own production dependencies to other versions, with no change to the app                                                 | promptfoo 0.125.0 as a workspace devDependency changed 31 hoisted root packages, 30 of them non-dev (for example `@aws-sdk/client-s3` 3.996 to 3.1156)                                                                                                                                   |
+| A pinned test framework                   | The eval cannot run in the app's runner version, or it installs a second runner runtime                                                               | vitest-evals: peer `vitest >=4 <5`. evalite: `@vitest/runner ^4` and `@vitest/utils ^4`, which Vitest 5 merged into `vitest`.                                                                                                                                                            |
+| Global singletons                         | The OpenTelemetry API keeps one global tracer provider. A second SDK copy cannot register its own, so spans go to the provider that registered first. | @mlflow/core: `@opentelemetry/sdk-node ^0.205.0` (a caret on 0.x matches 0.205.x only). promptfoo: `@opentelemetry/core` 2.12.0 exactly, with its own trace SDK and exporter.                                                                                                            |
+| Native and per-platform binaries          | An install needs a build toolchain or a prebuilt binary, and CI caches grow                                                                           | evalite: `better-sqlite3`. braintrust: `esbuild` 0.28.1 exactly and 7 optional `@braintrust/bt-*` binaries. promptfoo: optional `sharp`.                                                                                                                                                 |
+| Servers and bundlers in a test dependency | More packages to audit, and more advisories in the app's security scan                                                                                | braintrust: `express`, `cors`, `esbuild`, `unplugin`. evalite: `fastify` with static files and websockets. promptfoo: `express`, `hono`.                                                                                                                                                 |
+| A vendor SDK inside the eval tool         | The platform's client comes along whether or not the app uses the platform                                                                            | @mlflow/core: `@databricks/sdk-experimental` 0.15.0 exactly, and optional `@kubernetes/client-node`                                                                                                                                                                                      |
+| A high Node.js floor                      | With `engine-strict` the install fails on an older LTS; without it, it warns                                                                          | promptfoo: `node >=22.22.0`                                                                                                                                                                                                                                                              |
+| Peers the app does not use                | The app installs a framework only to satisfy the eval tool                                                                                            | vitest-evals: peer `ai` (the Vercel AI SDK)                                                                                                                                                                                                                                              |
 
 langsmith shows that a platform SDK can be light: one dependency (`p-queue`), with `openai` and OpenTelemetry as optional peers. Its coupling is the platform, not the tree.
 
 ### What goes wrong: design
 
-| Problem | Seen in | This design |
-| --- | --- | --- |
-| Its own runner and loader: an eval cannot import some app code (decorators, path aliases), cannot reuse the test setup, and cannot be selected by changed imports | The promptfoo CLI (its loader cannot import `sequelize-typescript` decorators); the evalite CLI (`jiti`); `braintrust eval` (bundles with esbuild) | Evals run in the app's own test runner (section 10) |
-| Results on one platform only | Braintrust, LangSmith, MLflow, Confident AI | A JSON Lines record, with reporters and uploaders (section 11) |
-| A judge response cache that is on by default, so repeated attempts reuse a verdict | promptfoo assertions: 31 of 141 verdicts came from the cache in one run | No cache by default (section 8) |
-| Lenient judge parsing: a YAML-style or truncated reply parses, and a reply with no `pass` field can pass | promptfoo 0.121.11 llm-rubric | A strict schema or strict JSON; an unreadable reply is an `error` (section 8) |
-| An infrastructure error counts as a quality failure | A judge 5xx failed cases in a promptfoo-graded run | The `error` outcome (section 7) |
-| A default pass-rate threshold of 100% for a nondeterministic subject, so a red exit code means little | The promptfoo CLI | An explicit policy, and set checks with intervals (section 7) |
-| A fixed prompt per named scorer, so verdicts do not stay comparable after a switch | autoevals | Judge prompts are versioned data (section 8) |
-| Python only: a TypeScript app can be reached only through its public interface, so every eval is black-box | MLflow GenAI, DeepEval, Ragas, Inspect | A TypeScript core and a Python core with one shared event schema and shared judge templates (section 5) |
-| Reference-free metrics only: they cannot see a wrong total that the context supports | Ragas faithfulness and context metrics; MLflow RetrievalGroundedness | Expected values per case and reference-based scorers; judges are optional |
-| Reporting from hooks: a message sent from `beforeAll` or `afterAll` is copied to every test of the file | allure-vitest 3.x (a reporter, not an eval tool) | Set checks run as a last test, and reporters read events (sections 7 and 10) |
+| Problem                                                                                                                                                           | Seen in                                                                                                                                            | This design                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Its own runner and loader: an eval cannot import some app code (decorators, path aliases), cannot reuse the test setup, and cannot be selected by changed imports | The promptfoo CLI (its loader cannot import `sequelize-typescript` decorators); the evalite CLI (`jiti`); `braintrust eval` (bundles with esbuild) | Evals run in the app's own test runner (section 10)                                                     |
+| Results on one platform only                                                                                                                                      | Braintrust, LangSmith, MLflow, Confident AI                                                                                                        | A JSON Lines record, with reporters and uploaders (section 11)                                          |
+| A judge response cache that is on by default, so repeated attempts reuse a verdict                                                                                | promptfoo assertions: 31 of 141 verdicts came from the cache in one run                                                                            | No cache by default (section 8)                                                                         |
+| Lenient judge parsing: a YAML-style or truncated reply parses, and a reply with no `pass` field can pass                                                          | promptfoo 0.121.11 llm-rubric                                                                                                                      | A strict schema or strict JSON; an unreadable reply is an `error` (section 8)                           |
+| An infrastructure error counts as a quality failure                                                                                                               | A judge 5xx failed cases in a promptfoo-graded run                                                                                                 | The `error` outcome (section 7)                                                                         |
+| A default pass-rate threshold of 100% for a nondeterministic subject, so a red exit code means little                                                             | The promptfoo CLI                                                                                                                                  | An explicit policy, and set checks with intervals (section 7)                                           |
+| A fixed prompt per named scorer, so verdicts do not stay comparable after a switch                                                                                | autoevals                                                                                                                                          | Judge prompts are versioned data (section 8)                                                            |
+| Python only: a TypeScript app can be reached only through its public interface, so every eval is black-box                                                        | MLflow GenAI, DeepEval, Ragas, Inspect                                                                                                             | A TypeScript core and a Python core with one shared event schema and shared judge templates (section 5) |
+| Reference-free metrics only: they cannot see a wrong total that the context supports                                                                              | Ragas faithfulness and context metrics; MLflow RetrievalGroundedness                                                                               | Expected values per case and reference-based scorers; judges are optional                               |
+| Reporting from hooks: a message sent from `beforeAll` or `afterAll` is copied to every test of the file                                                           | allure-vitest 3.x (a reporter, not an eval tool)                                                                                                   | Set checks run as a last test, and reporters read events (sections 7 and 10)                            |
 
 npm metadata for promptfoo, braintrust, langsmith, @mlflow/core, autoevals, vitest-evals, evalite, deepeval, @arizeai/phoenix-evals, viteval and openevals, and PyPI metadata for pydantic-evals, deepeval, inspect-ai, ragas and openevals, was checked on 2026-10-30. The measured trees, cache counts and parsing behavior come from use in one TypeScript monorepo. The Python tools come from public docs.
 
@@ -112,22 +112,22 @@ npm metadata for promptfoo, braintrust, langsmith, @mlflow/core, autoevals, vite
 
 ## 4. Concepts
 
-| Term | Meaning |
-| --- | --- |
-| Case | One input, an optional expected value, an id, tags and metadata |
-| Dataset | An ordered list of cases, with an id and a content hash |
-| Subject | The thing under test: `(input, ctx) => Promise<Output>` |
-| Trial | One call of the subject for one case, with its scores |
-| Scorer | A function from a case and an output to a score |
-| Score | A name, a value from 0 to 1, a pass flag, a reason and optional data |
-| Judge | A scorer that calls a model |
-| ModelClient | The port to a model provider, used by judges |
-| TrialPolicy | How many trials a case gets, and how they become one verdict |
-| Outcome | `pass`, `fail`, `error`, `skip`, `xfail` or `xpass` |
-| SetCheck | A check over many cases, for example a pass rate in one slice |
-| Event | A typed record of one step of a run |
-| Reporter | A consumer of events |
-| RunResult | The summary of a run, with a schema version |
+| Term        | Meaning                                                              |
+| ----------- | -------------------------------------------------------------------- |
+| Case        | One input, an optional expected value, an id, tags and metadata      |
+| Dataset     | An ordered list of cases, with an id and a content hash              |
+| Subject     | The thing under test: `(input, ctx) => Promise<Output>`              |
+| Trial       | One call of the subject for one case, with its scores                |
+| Scorer      | A function from a case and an output to a score                      |
+| Score       | A name, a value from 0 to 1, a pass flag, a reason and optional data |
+| Judge       | A scorer that calls a model                                          |
+| ModelClient | The port to a model provider, used by judges                         |
+| TrialPolicy | How many trials a case gets, and how they become one verdict         |
+| Outcome     | `pass`, `fail`, `error`, `skip`, `xfail` or `xpass`                  |
+| SetCheck    | A check over many cases, for example a pass rate in one slice        |
+| Event       | A typed record of one step of a run                                  |
+| Reporter    | A consumer of events                                                 |
+| RunResult   | The summary of a run, with a schema version                          |
 
 ## 5. Architecture
 
@@ -203,10 +203,10 @@ export interface EvalCase<I, E = unknown> {
 
 export interface TrialContext {
   caseId: string;
-  attempt: number;                            // 1-based
-  signal: AbortSignal;                        // run abort or trial timeout
+  attempt: number; // 1-based
+  signal: AbortSignal; // run abort or trial timeout
   attach(name: string, value: unknown): void; // becomes an Attachment event
-  traceId?: string;                           // set by a tracing adapter
+  traceId?: string; // set by a tracing adapter
 }
 
 export type Subject<I, O> = (input: I, ctx: TrialContext) => Promise<O>;
@@ -241,25 +241,32 @@ export interface EvalDefinition<I, O, E = unknown> {
 }
 
 export interface RunOptions {
-  concurrency?: number;    // cases in parallel; trials of one case run in sequence
+  concurrency?: number; // cases in parallel; trials of one case run in sequence
   trialTimeoutMs?: number;
   reporters?: Reporter[];
-  filter?: CaseFilter;     // by id, tag or metadata
-  budget?: Budget;         // token or cost limit; the run aborts when it is reached
+  filter?: CaseFilter; // by id, tag or metadata
+  budget?: Budget; // token or cost limit; the run aborts when it is reached
   signal?: AbortSignal;
 }
 
 export function defineEval<I, O, E>(definition: EvalDefinition<I, O, E>): EvalDefinition<I, O, E>;
-export function runEval<I, O, E>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<RunResult>;
+export function runEval<I, O, E>(
+  definition: EvalDefinition<I, O, E>,
+  options?: RunOptions,
+): Promise<RunResult>;
 // What a runner adapter calls once per test.
-export function runCase<I, O, E>(definition: EvalDefinition<I, O, E>, evalCase: EvalCase<I, E>, options?: RunOptions): Promise<CaseResult>;
+export function runCase<I, O, E>(
+  definition: EvalDefinition<I, O, E>,
+  evalCase: EvalCase<I, E>,
+  options?: RunOptions,
+): Promise<CaseResult>;
 ```
 
 **Errors.** An infrastructure error is branded, so an adapter recognizes it when the ESM and CommonJS builds are both loaded, and when it crosses a worker boundary as a plain object:
 
 ```ts
 export function infrastructureError(message: string, options?: { cause?: unknown }): Error; // sets Symbol.for('trialkit.infrastructureError')
-export function isInfrastructureError(value: unknown): boolean;  // checks the brand, never instanceof
+export function isInfrastructureError(value: unknown): boolean; // checks the brand, never instanceof
 ```
 
 **Streams.** A streaming subject becomes a promise subject:
@@ -288,10 +295,10 @@ export function fromStream<I, C, O>(
 
 ```ts
 export interface TrialPolicy {
-  attempts: number;                                 // most trials per case
+  attempts: number; // most trials per case
   verdict: 'all' | 'majority' | { atLeast: number };
-  earlyStop: boolean;                               // stop when the remaining trials cannot change the verdict
-  errorRetries: number;                             // extra trials for `error`; they do not count as attempts
+  earlyStop: boolean; // stop when the remaining trials cannot change the verdict
+  errorRetries: number; // extra trials for `error`; they do not count as attempts
 }
 ```
 
@@ -302,12 +309,12 @@ export interface TrialPolicy {
 **What a majority verdict tells you**
 
 | True pass rate of a case | Passes, majority of 3 | Passes, majority of 5 |
-| --- | --- | --- |
-| 50% | 50% | 50% |
-| 60% | 65% | 68% |
-| 70% | 78% | 84% |
-| 80% | 90% | 94% |
-| 90% | 97% | 99% |
+| ------------------------ | --------------------- | --------------------- |
+| 50%                      | 50%                   | 50%                   |
+| 60%                      | 65%                   | 68%                   |
+| 70%                      | 78%                   | 84%                   |
+| 80%                      | 90%                   | 94%                   |
+| 90%                      | 97%                   | 99%                   |
 
 A majority verdict per case is a smoke signal, not a measurement. To compare two versions, run a fixed number of trials and compare the rates with intervals.
 
@@ -338,7 +345,7 @@ checks: [
 
 ```ts
 export interface JudgeTemplate<V> {
-  id: string;      // 'rubric'
+  id: string; // 'rubric'
   version: string; // '1'
   render(vars: V): ModelMessage[];
   parse(reply: ModelReply): JudgeVerdict; // an unreadable reply throws, so the trial outcome is `error`
@@ -426,27 +433,27 @@ evalSuite(gateEval, { reporters: [jsonlFile({ dir: 'eval-results' })] });
 
 **Run only what a change affects.** The runner selects. Component evals that import the production code make the selection work:
 
-| Runner | Selection by change |
-| --- | --- |
-| Vitest | `vitest run --changed <base>`: files whose import graph reaches a changed file |
-| Jest | `jest --changedSince <base>` or `--findRelatedTests <files>` |
-| Nx, Turborepo | `nx affected`, `turbo run --filter=...[<base>]`: per project |
-| node:test, Mocha | none built in; use the monorepo tool per project |
+| Runner           | Selection by change                                                            |
+| ---------------- | ------------------------------------------------------------------------------ |
+| Vitest           | `vitest run --changed <base>`: files whose import graph reaches a changed file |
+| Jest             | `jest --changedSince <base>` or `--findRelatedTests <files>`                   |
+| Nx, Turborepo    | `nx affected`, `turbo run --filter=...[<base>]`: per project                   |
+| node:test, Mocha | none built in; use the monorepo tool per project                               |
 
 ## 11. Events, results and backends
 
 Each event has a run id, a timestamp and a schema version.
 
-| Event | Main fields |
-| --- | --- |
-| RunStarted | eval name, dataset id and hash, library version, policy, environment labels |
-| CaseStarted | case id, tags |
-| TrialStarted | case id, attempt |
-| TrialCompleted | outcome, scores, timing, usage, transport retries, trace id |
-| Attachment | case id, attempt, name, value |
-| CaseCompleted | outcome, trials, passes |
-| CheckCompleted | check name, value, pass |
-| RunCompleted | summary |
+| Event          | Main fields                                                                 |
+| -------------- | --------------------------------------------------------------------------- |
+| RunStarted     | eval name, dataset id and hash, library version, policy, environment labels |
+| CaseStarted    | case id, tags                                                               |
+| TrialStarted   | case id, attempt                                                            |
+| TrialCompleted | outcome, scores, timing, usage, transport retries, trace id                 |
+| Attachment     | case id, attempt, name, value                                               |
+| CaseCompleted  | outcome, trials, passes                                                     |
+| CheckCompleted | check name, value, pass                                                     |
+| RunCompleted   | summary                                                                     |
 
 - A reporter has `onEvent(event)` and `flush()`. A reporter error never changes an outcome. The run reports it at the end.
 - Built in: a console summary, JSON Lines (the canonical record) and JUnit XML.
@@ -472,17 +479,17 @@ Each event has a run id, a timestamp and a schema version.
 
 ## 12. Guidance: unit tests, component evals and black-box evals
 
-|  | Unit test | Component eval | Black-box eval |
-| --- | --- | --- | --- |
-| Calls | The code around a model call | One step: its real request builder, model call and output reader | The product's public interface (HTTP, UI, queue) |
-| Model | Mocked | Real | Real |
-| Other IO (DB, network) | Mocked | Mocked or absent | Real, in a test environment |
-| Question | Does the code handle each model reply correctly? | Does this prompt and model give the right output for these inputs? | Do users get correct results, end to end? |
-| Scorers | Assertions | Deterministic first; a judge for free text only | Fact checks first (numbers, dates, citations); a judge for free text |
-| Trials | 1 | The policy; a fixed number to compare versions | The policy; a fixed number to compare versions |
-| Runs | Every PR | PRs that change its import graph; on demand | On a schedule and on demand, against an environment |
-| A failure means | A bug | The step regressed, or the case is wrong | Something in the chain regressed; find the step |
-| Cost | None | Low: one step's model calls | High: the full pipeline, many model calls, minutes to hours |
+|                        | Unit test                                        | Component eval                                                     | Black-box eval                                                       |
+| ---------------------- | ------------------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Calls                  | The code around a model call                     | One step: its real request builder, model call and output reader   | The product's public interface (HTTP, UI, queue)                     |
+| Model                  | Mocked                                           | Real                                                               | Real                                                                 |
+| Other IO (DB, network) | Mocked                                           | Mocked or absent                                                   | Real, in a test environment                                          |
+| Question               | Does the code handle each model reply correctly? | Does this prompt and model give the right output for these inputs? | Do users get correct results, end to end?                            |
+| Scorers                | Assertions                                       | Deterministic first; a judge for free text only                    | Fact checks first (numbers, dates, citations); a judge for free text |
+| Trials                 | 1                                                | The policy; a fixed number to compare versions                     | The policy; a fixed number to compare versions                       |
+| Runs                   | Every PR                                         | PRs that change its import graph; on demand                        | On a schedule and on demand, against an environment                  |
+| A failure means        | A bug                                            | The step regressed, or the case is wrong                           | Something in the chain regressed; find the step                      |
+| Cost                   | None                                             | Low: one step's model calls                                        | High: the full pipeline, many model calls, minutes to hours          |
 
 **Choose the level**
 
@@ -540,14 +547,14 @@ Each event has a run id, a timestamp and a schema version.
 
 ## 14. Plan
 
-| Milestone | Deliverables | Done when |
-| --- | --- | --- |
-| M1 Core | Types, `runEval`, `runCase`, policies, outcomes, early stop, set checks with partial-run handling, branded infrastructure errors, Wilson interval, console and `jsonl(sink)` reporters, `jsonlFile` in `@trialkit/core/node`; ESM and CommonJS builds; the event JSON Schema in `spec/`; the dependency gate in CI | A component eval with deterministic scorers runs without a test framework through `import` and through `require`, the property tests pass, and the dependency gate passes |
-| M2 Vitest adapter | `@trialkit/vitest` for Vitest 4 and 5; the contract suite with filtered, sharded and shuffled runs; fixture workspaces per Vitest major | The contract suite passes on the lowest 4.x, the lowest 5.x and the latest 5.x, and `--changed` selects the right file in the Vitest example |
-| M3 Scorers and judges | Deterministic scorers; the model port; OpenAI, AI SDK and Databricks Unity Gateway adapters; rubric and classifier judges with versioned templates in `spec/`; strict parsing; `calibrate` | A rubric judge gives a known template's verdicts on a labeled set, through OpenAI and through Unity Gateway |
-| M4 MLflow, more runners and reporters, compare | The MLflow reporter and uploader (open-source and Databricks); Jest and node:test adapters; JUnit, Allure, OpenTelemetry and Datadog reporters; `trialkit compare` | An example eval run creates an MLflow run with metrics and an assessment on each traced trial; the contract suite passes under each adapter; two runs give a compare report with the flips and the rate intervals |
-| M5 Python core, pytest, Databricks and MLflow | `trialkit-core`, `trialkit-pytest`, `trialkit-model-databricks` and `trialkit-report-mlflow` against the shared `spec/` | The Python implementation passes the shared fixtures, its JSON Lines output is accepted by `trialkit compare`, and the MLflow mapping writes the same runs, metrics and assessments as the TypeScript one |
-| M6 Docs | Section 12 as a guide; one example per level; migration notes from promptfoo and from a hand-written judge | The example repo runs each level in CI as the guide says |
+| Milestone                                      | Deliverables                                                                                                                                                                                                                                                                                                       | Done when                                                                                                                                                                                                         |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1 Core                                        | Types, `runEval`, `runCase`, policies, outcomes, early stop, set checks with partial-run handling, branded infrastructure errors, Wilson interval, console and `jsonl(sink)` reporters, `jsonlFile` in `@trialkit/core/node`; ESM and CommonJS builds; the event JSON Schema in `spec/`; the dependency gate in CI | A component eval with deterministic scorers runs without a test framework through `import` and through `require`, the property tests pass, and the dependency gate passes                                         |
+| M2 Vitest adapter                              | `@trialkit/vitest` for Vitest 4 and 5; the contract suite with filtered, sharded and shuffled runs; fixture workspaces per Vitest major                                                                                                                                                                            | The contract suite passes on the lowest 4.x, the lowest 5.x and the latest 5.x, and `--changed` selects the right file in the Vitest example                                                                      |
+| M3 Scorers and judges                          | Deterministic scorers; the model port; OpenAI, AI SDK and Databricks Unity Gateway adapters; rubric and classifier judges with versioned templates in `spec/`; strict parsing; `calibrate`                                                                                                                         | A rubric judge gives a known template's verdicts on a labeled set, through OpenAI and through Unity Gateway                                                                                                       |
+| M4 MLflow, more runners and reporters, compare | The MLflow reporter and uploader (open-source and Databricks); Jest and node:test adapters; JUnit, Allure, OpenTelemetry and Datadog reporters; `trialkit compare`                                                                                                                                                 | An example eval run creates an MLflow run with metrics and an assessment on each traced trial; the contract suite passes under each adapter; two runs give a compare report with the flips and the rate intervals |
+| M5 Python core, pytest, Databricks and MLflow  | `trialkit-core`, `trialkit-pytest`, `trialkit-model-databricks` and `trialkit-report-mlflow` against the shared `spec/`                                                                                                                                                                                            | The Python implementation passes the shared fixtures, its JSON Lines output is accepted by `trialkit compare`, and the MLflow mapping writes the same runs, metrics and assessments as the TypeScript one         |
+| M6 Docs                                        | Section 12 as a guide; one example per level; migration notes from promptfoo and from a hand-written judge                                                                                                                                                                                                         | The example repo runs each level in CI as the guide says                                                                                                                                                          |
 
 ## 15. Open questions
 

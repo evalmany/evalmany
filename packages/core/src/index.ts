@@ -1,1 +1,1 @@
-export { wilson, type Interval } from './stats.js';
+export { type Interval, wilson } from './stats.js';

@@ -1,0 +1,30 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # Lowest supported (Node.js 22.12 for Vitest 5, Python 3.11) and current.
+        runtime:
+          - { node: '22.12', python: '3.11' }
+          - { node: '24', python: '3.14' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.runtime.node }}
+      - run: corepack enable pnpm
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.runtime.python }}
+      - run: pnpm install --frozen-lockfile
+      - run: uv sync --locked
+      - run: pnpm check
