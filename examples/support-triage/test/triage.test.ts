@@ -1,33 +1,21 @@
 // Unit tests: the real request builder, SDK call and reply parser, with a fake HTTP response.
-// No model, no key, no cost; they run on every PR.
-import OpenAI from 'openai';
+// No model, no key, no cost; they run on every change.
 import { describe, expect, it } from 'vitest';
+import { replayModel } from '../evals/replay.ts';
 import { modelFromEnv } from '../src/model.ts';
 import { parseTriage, triageTicket } from '../src/triage.ts';
-
-function clientReplying(content: string | null, seen: unknown[] = []): OpenAI {
-  const fetch = async (_url: string | URL | Request, init?: RequestInit) => {
-    seen.push(JSON.parse(String(init?.body)));
-    const body = {
-      id: 'c1',
-      object: 'chat.completion',
-      created: 0,
-      model: 'fake',
-      choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content } }],
-      usage: { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17 },
-    };
-    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
-  };
-  return new OpenAI({ apiKey: 'test', baseURL: 'http://fake.invalid/v1', fetch, maxRetries: 0 });
-}
+import { type ChatRequestBody, fakeOpenAI } from './fake-openai.ts';
 
 describe('triageTicket', () => {
   it('sends the prompt with a strict JSON schema and returns the triage and usage', async () => {
-    const seen: unknown[] = [];
-    const client = clientReplying(
-      '{"category":"billing","priority":2,"summary":"Double charge"}',
-      seen,
-    );
+    const seen: ChatRequestBody[] = [];
+    const client = fakeOpenAI((body) => {
+      seen.push(body);
+      return {
+        content: '{"category":"billing","priority":2,"summary":"Double charge"}',
+        usage: { inputTokens: 12, outputTokens: 5 },
+      };
+    });
     const result = await triageTicket('charged twice', { client, model: 'm' });
     expect(result).toEqual({
       triage: { category: 'billing', priority: 2, summary: 'Double charge' },
@@ -41,9 +29,24 @@ describe('triageTicket', () => {
   });
 
   it('rejects an empty reply instead of guessing', async () => {
-    await expect(triageTicket('x', { client: clientReplying(null), model: 'm' })).rejects.toThrow(
-      'empty',
-    );
+    const client = fakeOpenAI(() => ({ content: null }));
+    await expect(triageTicket('x', { client, model: 'm' })).rejects.toThrow('empty');
+  });
+
+  it('passes a server error through, so the eval records the trial as `error`', async () => {
+    const client = fakeOpenAI(() => ({ status: 503, content: 'overloaded' }));
+    await expect(triageTicket('x', { client, model: 'm' })).rejects.toThrow(/503/);
+  });
+});
+
+describe('replayModel', () => {
+  it('fails loudly on a ticket that has no recording', async () => {
+    const target = replayModel('replay:openrouter:z-ai/glm-5.3-flash');
+    await expect(triageTicket('a ticket nobody recorded', target)).rejects.toThrow(/404/);
+  });
+
+  it('names the recorded models when one is missing', () => {
+    expect(() => replayModel('replay:openai:nope')).toThrow('recorded models: ');
   });
 });
 

@@ -87,7 +87,11 @@ pnpm exec trialkit report eval-history --by model                            # o
 pnpm exec trialkit report eval-history --by model --format markdown --last 10 # job summary
 ```
 
-The report shows pass rates per run over time with 95% intervals, histograms of per-case pass rates and of score values, the latest run per series, and flips. [`.github/workflows/evals.yml`](.github/workflows/evals.yml) runs the example eval weekly and keeps the history on an `eval-history` branch.
+The report shows pass rates per run over time with 95% intervals, histograms of per-case pass rates and of score values, the latest run per series, and flips. [`.github/workflows/evals.yml`](.github/workflows/evals.yml) runs the example eval on real models only when started by hand, and keeps the history on an `eval-history` branch.
+
+### No paid calls in CI
+
+CI calls no model and no other paid API. Library tests use fake subjects and fake reporters. The example's eval runs in CI on recorded model replies through a fake OpenAI-compatible backend (`examples/support-triage/evals/replay.ts`); real model runs are on demand.
 
 ## Layout
 

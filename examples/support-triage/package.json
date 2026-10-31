@@ -5,9 +5,10 @@
   "description": "Example app: an LLM step that triages support tickets, with unit tests, a Vitest component eval, and result history.",
   "type": "module",
   "scripts": {
-    "test": "vitest run --project unit",
+    "test": "vitest run --project unit --project replay",
     "eval": "vitest run --project evals",
     "eval:script": "node scripts/run-evals.ts",
+    "record": "node scripts/record.ts eval-results",
     "report": "trialkit report eval-results --by model,prompt",
     "report:sample": "trialkit report history-sample --by model,prompt",
     "typecheck": "tsc -p tsconfig.json --noEmit"

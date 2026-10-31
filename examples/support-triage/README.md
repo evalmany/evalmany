@@ -1,23 +1,43 @@
 # Example: support-ticket triage
 
-An LLM step from a small invoicing app: it reads a support ticket and returns a category, a priority and a summary. The example shows the three levels from the design guide, wired to real models.
+An LLM step from a small invoicing app: it reads a support ticket and returns a category, a priority and a summary. The example shows the levels from the design guide, wired to real models, and a CI path that makes no model calls.
 
-| File                                | Level                                                                                              | Runs                                   |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `src/triage.ts`                     | Production code: prompt (versioned), request builder, strict parser                                | In the app                             |
-| `src/model.ts`                      | The app's model wiring: OpenAI, OpenRouter, Databricks Unity Gateway, any OpenAI-compatible server | In the app                             |
-| `test/triage.test.ts`               | Unit tests: the real SDK call with a fake HTTP response                                            | Every change (`pnpm test`)             |
-| `evals/triage.eval.ts`              | The eval definition: dataset, scorers, trial policy, set checks, labels                            | Imported by both runners               |
-| `evals/triage.eval.test.ts`         | Component eval in Vitest: one suite per model                                                      | On demand (`pnpm eval`), on a schedule |
-| `scripts/run-evals.ts`              | The same eval without a test framework, cases in parallel                                          | Model comparisons                      |
-| `../../.github/workflows/evals.yml` | Scheduled run, history branch, trend report                                                        | Weekly, or by hand                     |
+| File                                          | Level                                                                                              | Runs                                   | Costs       |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------- | ----------- |
+| `src/triage.ts`                               | Production code: prompt (versioned), request builder, strict parser                                | In the app                             |             |
+| `src/model.ts`                                | The app's model wiring: OpenAI, OpenRouter, Databricks Unity Gateway, any OpenAI-compatible server | In the app                             |             |
+| `test/triage.test.ts`                         | Unit tests: the real SDK call against a fake HTTP backend (`test/fake-openai.ts`)                  | Every change (`pnpm test`)             | Nothing     |
+| `evals/triage.eval.ts`                        | The eval definition: dataset, scorers, trial policy, set checks, labels                            | Imported by every runner               |             |
+| `evals/triage.eval.test.ts`, project `replay` | The whole eval on recorded replies (`evals/replay.ts`, `evals/recordings.json`)                    | Every change (`pnpm test`, CI)         | Nothing     |
+| `evals/triage.eval.test.ts`, project `evals`  | The same eval on real models, one suite per model                                                  | On demand (`pnpm eval`)                | Model calls |
+| `scripts/run-evals.ts`                        | The same eval without a test framework, cases in parallel                                          | Model comparisons                      | Model calls |
+| `scripts/record.ts`                           | Refreshes `recordings.json` from a real run's JSON Lines files                                     | After a real run                       | Nothing     |
+| `../../.github/workflows/evals.yml`           | Real run by hand, history branch, trend report                                                     | Only by hand, with the models typed in | Model calls |
 
-## Run it
+## Mocked in CI: record once, replay on every change
+
+CI never calls a model or another paid API. `pnpm test` (and so `pnpm check` and `check.yml`) runs two projects:
+
+- `unit`: the request builder, the SDK and the parser against `fakeOpenAI`, a real `OpenAI` client whose `fetch` stays in the process. It also covers server errors and empty replies.
+- `replay`: the full eval (scorers, trial policy, set checks, JSON Lines output) for three models, on replies that those models really gave. `replayModel('replay:<model spec>')` returns a client that answers each ticket with the recorded reply for that case and attempt, with the recorded token usage. An unknown ticket gets HTTP 404, so the trial fails with `error` instead of passing silently.
+
+The replay project sets `TRIAGE_EVAL_MODELS` itself, so `pnpm test` stays free even when your shell has model keys. Replayed runs are labeled `model=replay:<model>` and `recordedPrompt=<prompt of the recording>`, so they never mix with real runs in a report.
+
+Replay checks the wiring, not the model. After a prompt or model change, run the real eval once and record it:
+
+```sh
+node scripts/run-evals.ts openrouter:z-ai/glm-5.3-flash openrouter:anthropic/claude-haiku-5.5   # paid
+pnpm record                                                                                       # free: writes evals/recordings.json
+```
+
+`record` takes, per model, the latest completed run whose prompt label matches the current prompt.
+
+## Run it against real models
 
 ```sh
 pnpm install && pnpm build            # from the repository root
 cd examples/support-triage
-pnpm test                             # unit tests; no key needed
+pnpm test                             # unit + replay; no key, no cost
 
 export OPENROUTER_API_KEY=...         # or OPENAI_API_KEY, or DATABRICKS_HOST + DATABRICKS_TOKEN
 TRIAGE_EVAL_MODELS=openrouter:z-ai/glm-5.3-flash,openrouter:anthropic/claude-haiku-5.5 pnpm eval
@@ -55,6 +75,4 @@ pnpm exec trialkit report eval-results --by model --format markdown    # for a P
 
 The report shows, per eval and per series (here: model × prompt version): the trial pass rate of each run over time with 95% intervals, a histogram of per-case pass rates (how consistent a model is on each ticket), a histogram of score values per scorer, the latest run, and the cases that flipped since the previous run.
 
-`.github/workflows/evals.yml` keeps the history in Git: it runs the eval, commits the new files to the `eval-history` branch, builds the report from the whole branch, uploads it as an artifact and writes the markdown table to the job summary. Other stores work the same way: a bucket, CI artifacts, or a results backend that a reporter uploads to.
-
-The workflow needs the `OPENROUTER_API_KEY` repository secret; it skips without it.
+`.github/workflows/evals.yml` keeps the history in Git: it runs the eval on the models you type in, commits the new files to the `eval-history` branch, builds the report from the whole branch, uploads it as an artifact and writes the markdown table to the job summary. It has no schedule: it runs, and costs money, only when someone starts it. It needs the `OPENROUTER_API_KEY` repository secret. Other stores work the same way: a bucket, CI artifacts, or a results backend that a reporter uploads to.

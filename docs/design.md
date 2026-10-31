@@ -497,7 +497,7 @@ Each event has a run id, a timestamp and a schema version.
 
 **History without a backend.** The JSON Lines files are the history; keeping them is enough.
 
-- Each run writes one file (`jsonlFile({ dir })`). Keep the files in a Git branch, a bucket or CI artifacts. `.github/workflows/evals.yml` uses an `eval-history` branch: run the eval, commit the new files, build the report from the whole branch.
+- Each run writes one file (`jsonlFile({ dir })`). Keep the files in a Git branch, a bucket or CI artifacts. `.github/workflows/evals.yml` (manual only, because it calls real models) uses an `eval-history` branch: run the eval, commit the new files, build the report from the whole branch.
 - Label each run so the report can group it. Convention: `model` (`<provider>:<model>`), `prompt` (`<id>@<version>+<hash of the text>`, so an edit without a version bump still shows), `commit`, `branch`, `env`. Labels are free-form; the report groups by any of them.
 - `trialkit report <dirs> --by model,prompt` (`@trialkit/cli`) builds one self-contained HTML file per history, or markdown for a job summary or PR comment, or JSON. Per eval and series it shows the trial pass rate of each run over time with 95% intervals, a histogram of per-case pass rates (consistency), a histogram of score values per scorer, the latest run, flips since the previous run, and incomplete runs. Runs whose dataset hash or trial policy differ from the previous run are marked as not comparable. `--mark prompt` (the default when `prompt` is not a series key) marks where a label changes inside a series: `--by model` then shows how each model does as the prompt changes.
 - Compare runs with the same `attempts` and `earlyStop: false`; otherwise the trial counts differ by case and the rates do not compare.
@@ -569,6 +569,7 @@ Each event has a run id, a timestamp and a schema version.
 - Component evals: PRs that change their import graph. Start them as an optional check, and make them required when their rates are stable over several runs (use the baseline's low bound as the threshold).
 - Black-box evals: on a schedule and on demand. Post the report link. Do not gate PRs on a shared environment.
 - Give the model key only to the jobs that run evals. Set a budget per run.
+- Required CI calls no model and no other paid API. Mock at the HTTP boundary (a fake `fetch` given to the app's real SDK client), so the app's request builder, SDK and parser still run. To run the whole eval in CI, record real replies once and replay them (`examples/support-triage/evals/replay.ts`); label replayed runs (`model=replay:<model>`) so they never mix with real runs. Real-model runs happen only on demand or in a separate, opt-in job.
 
 ## 13. Testing the library
 
@@ -580,7 +581,8 @@ Each event has a run id, a timestamp and a schema version.
 - Adapters: the contract suite (section 10), for each supported major version of each runner. It also runs with a case-id filter, with sharding and with shuffling on, and it fails if a set check passes or fails over a subset of cases.
 - Packaging: the core loads and passes a smoke test through `import` and through `require`, and in Node.js, Bun and Deno.
 - Reporters: fixed event files in, expected output out.
-- Dogfood: an example repo with one unit test, one component eval and one black-box eval, run in CI as section 12 says.
+- Dogfood: `examples/support-triage` has unit tests and a component eval; CI runs both with a fake backend and recorded replies. A black-box eval example is still to come (M6).
+- No library or CI test calls a model or another paid API.
 
 ## 14. Plan
 
