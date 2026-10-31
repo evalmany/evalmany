@@ -1,2 +1,22 @@
 packages:
   - packages/*
+  # Private workspaces that run the adapter contract suites (scripts/contract.mjs).
+  - fixtures/*
+
+# Fixtures install @trialkit packages as copies (dependenciesMeta.injected), so each package resolves
+# its peers (for example vitest) from the fixture, as in an app. Copy every time, also when the peers
+# match the package's own devDependencies, so that every fixture loads the package the same way.
+dedupeInjectedDeps: false
+# A build replaces dist/; refresh the copies in the fixtures after it.
+syncInjectedDepsAfterScripts:
+  - build
+
+# Vite 7 (under Vitest 4) depends on esbuild. Its install script only checks the platform binary,
+# which pnpm installs as an optional dependency.
+allowBuilds:
+  esbuild: false
+
+overrides:
+  # Vite 7.2 calls a module runner method (getBuiltins) that Vitest 4.0.0 does not implement.
+  # Keep the lowest Vitest 4 fixture on the Vite minor that was current at its release.
+  vitest@4.0.0>vite: ~7.1.0

@@ -201,18 +201,18 @@ export interface EvalCase<I, E = unknown> {
   expected?: E;
   tags?: readonly string[];
   metadata?: Record<string, string | number | boolean>;
-  skip?: string;  // do not run; the outcome is `skip` with this reason
+  skip?: string; // do not run; the outcome is `skip` with this reason
   xfail?: string; // known to fail: a fail becomes `xfail`, a pass becomes `xpass`
 }
 
 export interface TrialContext {
   readonly caseId: string;
-  readonly attempt: number;             // 1-based
-  readonly signal: AbortSignal;         // run abort or trial timeout
-  traceId?: string;                     // set it to link the trial to a trace
+  readonly attempt: number; // 1-based
+  readonly signal: AbortSignal; // run abort or trial timeout
+  traceId?: string; // set it to link the trial to a trace
   attach(name: string, value: unknown): void; // becomes an Attachment event
-  addUsage(usage: TokenUsage): void;    // model tokens; judges call it too
-  skip(reason: string): never;          // ends the case with `skip` (for example, setup failed)
+  addUsage(usage: TokenUsage): void; // model tokens; judges call it too
+  skip(reason: string): never; // ends the case with `skip` (for example, setup failed)
 }
 
 export type Subject<I, O> = (input: I, ctx: TrialContext) => Promise<O>;
@@ -220,35 +220,53 @@ export type Subject<I, O> = (input: I, ctx: TrialContext) => Promise<O>;
 export interface Scorer<I, O, E = unknown> {
   name: string;
   version: string; // change it when the logic changes
-  score(args: { evalCase: EvalCase<I, E>; output: O; ctx: TrialContext }): ScoreValue | Promise<ScoreValue>;
+  score(args: {
+    evalCase: EvalCase<I, E>;
+    output: O;
+    ctx: TrialContext;
+  }): ScoreValue | Promise<ScoreValue>;
 }
-export interface ScoreValue { value: number; pass: boolean; reason?: string; data?: unknown } // value 0..1
-export interface Score extends ScoreValue { name: string; version: string } // as recorded on a trial
+export interface ScoreValue {
+  value: number;
+  pass: boolean;
+  reason?: string;
+  data?: unknown;
+} // value 0..1
+export interface Score extends ScoreValue {
+  name: string;
+  version: string;
+} // as recorded on a trial
 
 export interface EvalDefinition<I, O, E = unknown> {
   name: string;
   dataset: { id: string; cases: readonly EvalCase<I, E>[] };
   subject: Subject<I, O>;
   scorers: readonly Scorer<I, O, E>[]; // at least one
-  policy?: TrialPolicy;                // default: one attempt
+  policy?: TrialPolicy; // default: one attempt
   checks?: readonly SetCheck[];
 }
 
 export interface RunOptions {
-  concurrency?: number;       // cases at the same time in runEval; trials of one case run in sequence
-  trialTimeoutMs?: number;    // the trial ends in `error`, even if the subject ignores the signal
+  concurrency?: number; // cases at the same time in runEval; trials of one case run in sequence
+  trialTimeoutMs?: number; // the trial ends in `error`, even if the subject ignores the signal
   reporters?: Reporter[];
-  filter?: CasePredicate;     // cases that do not match get `skip`
-  signal?: AbortSignal;       // running trials end in `error`; cases that did not start get `skip`
+  filter?: CasePredicate; // cases that do not match get `skip`
+  signal?: AbortSignal; // running trials end in `error`; cases that did not start get `skip`
   labels?: Record<string, string>;
   partialChecks?: 'skip' | 'fail';
 }
 
 export function defineEval<I, O, E>(definition: EvalDefinition<I, O, E>): EvalDefinition<I, O, E>;
-export function runEval<I, O, E>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<RunResult>;
+export function runEval<I, O, E>(
+  definition: EvalDefinition<I, O, E>,
+  options?: RunOptions,
+): Promise<RunResult>;
 
 // What a runner adapter uses: one run per eval, `runCase` once per test, `finish` once at the end.
-export function startRun<I, O, E>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<Run<I, E>>;
+export function startRun<I, O, E>(
+  definition: EvalDefinition<I, O, E>,
+  options?: RunOptions,
+): Promise<Run<I, E>>;
 export interface Run<I, E> {
   readonly id: string;
   runCase(evalCase: EvalCase<I, E>): Promise<CaseResult>;

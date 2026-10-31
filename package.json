@@ -7,12 +7,13 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages && pnpm smoke",
+    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages && pnpm smoke && pnpm test:contract",
     "lint": "biome check && uv run ruff check && uv run ruff format --check",
     "format": "biome check --write && uv run ruff check --fix && uv run ruff format",
     "typecheck": "pnpm -r typecheck && uv run mypy",
     "build": "pnpm -r build",
     "test": "vitest run && uv run pytest",
+    "test:contract": "node scripts/contract.mjs",
     "verify:packages": "node scripts/verify-packages.mjs",
     "smoke": "node scripts/smoke.mjs"
   },

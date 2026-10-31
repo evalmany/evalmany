@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Typecheck runs before the build, so resolve the workspace packages to their sources.
+    "paths": {
+      "@trialkit/core": ["../core/src/index.ts"],
+      "@trialkit/core/node": ["../core/src/node/index.ts"],
+      "@trialkit/vitest": ["./src/index.ts"]
+    }
+  },
+  // The contract suite is the adapter's test suite.
+  "include": ["src", "../../fixtures/contract"]
+}

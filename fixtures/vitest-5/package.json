@@ -1,0 +1,21 @@
+{
+  "name": "fixture-vitest-5",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs the contract suite (fixtures/contract) on the latest Vitest 5.",
+  "type": "module",
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "@trialkit/vitest": "workspace:*",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.0"
+  },
+  "dependenciesMeta": {
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/vitest": {
+      "injected": true
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@trialkit/vitest",
+  "version": "0.0.0",
+  "description": "Vitest adapter for trialkit: one test per eval case, and one test for the set checks.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@trialkit/core": "workspace:^",
+    "vitest": "^4.0.0 || ^5.0.0"
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "vitest": "^5.0.5"
+  }
+}
