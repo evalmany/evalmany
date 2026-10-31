@@ -7,8 +7,8 @@ Design and plan: [docs/design.md](docs/design.md).
 ## Example
 
 ```ts
-import { defineEval, rate, runEval, type Scorer, tag } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+// classify.eval.ts: the eval definition; importing it runs nothing
+import { defineEval, rate, type Scorer, tag } from '@trialkit/core';
 import { classifyTicket } from '../src/classify'; // the production code under test
 
 const exact: Scorer<string, string, string> = {
@@ -34,8 +34,21 @@ export const classifyEval = defineEval({
   policy: { attempts: 3, verdict: 'majority' },
   checks: [rate({ name: 'no regressions', where: tag('regression') }).atLeast(1)],
 });
+```
 
-const result = await runEval(classifyEval, { reporters: [jsonlFile({ dir: 'eval-results' })] });
+Run it without a test framework:
+
+```ts
+// run-evals.ts
+import { consoleReporter, runEval } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
+import { classifyEval } from './classify.eval';
+
+const result = await runEval(classifyEval, {
+  reporters: [consoleReporter(), jsonlFile({ dir: 'eval-results' })],
+  trialTimeoutMs: 30_000,
+});
+process.exitCode = result.summary.ok ? 0 : 1;
 ```
 
 - A trial that throws (a timeout, a 5xx) ends in `error`, never in `fail`.

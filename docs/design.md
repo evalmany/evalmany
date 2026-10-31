@@ -250,8 +250,8 @@ export interface EvalDefinition<I, O, E = unknown> {
 }
 
 export interface RunOptions {
-  concurrency?: number; // cases at the same time in runEval; trials of one case run in sequence
-  trialTimeoutMs?: number; // the trial ends in `error`, even if the subject ignores the signal
+  concurrency?: number; // runEval only: cases at the same time, an integer >= 1 or Infinity; trials of one case run in sequence
+  trialTimeoutMs?: number; // 1..2147483647; the trial ends in `error`, even if the subject ignores the signal
   reporters?: Reporter[];
   filter?: CasePredicate; // cases that do not match get `skip`
   signal?: AbortSignal; // running trials end in `error`; cases that did not start get `skip`
@@ -277,10 +277,12 @@ export interface Run<I, E> {
 }
 ```
 
-- A scorer returns a `ScoreValue`; core adds the scorer's name and version. A value outside 0..1 or a missing `pass` is a scorer bug, so the trial ends in `error`.
-- Any error that the subject or a scorer throws ends the trial in `error`. It is never a quality result.
-- `startRun` validates the definition: at least one scorer, unique case ids, a valid policy.
-- Planned (M3, with the model port): a token budget in `RunOptions`, and `fromStream` (below).
+- A scorer returns a `ScoreValue`; core records it under the scorer's own name and version (a scorer cannot override them). A value outside 0..1 or a missing `pass` is a scorer bug, so the trial ends in `error`.
+- Any value that the subject or a scorer throws ends the trial in `error`. It is never a quality result. The trial records the error's name, message, stack and `cause` chain (up to three levels), so `fetch failed` keeps the network error behind it.
+- `startRun` validates the definition and the options: at least one scorer, unique case ids, a valid policy, a valid `trialTimeoutMs`.
+- `runEval` always finishes the run: when a filter or another callback throws, the workers stop taking cases, the run emits `RunCompleted` and closes its reporters, and then `runEval` rethrows.
+- After a trial ended (for example, it timed out), the subject's later `ctx.attach` and `ctx.addUsage` calls do nothing, and events after `finish()` are dropped.
+- Planned (M3, with the model port): a token budget in `RunOptions`, transport retries on `TrialCompleted`, and `fromStream` (below).
 
 **Errors.** An infrastructure error carries an enumerable brand property, `trialkit: 'infrastructure'`. A symbol or a class would not survive a second copy of the package (ESM and CommonJS builds), JSON, or the error serialization of runner workers; a plain property survives all three:
 
@@ -324,7 +326,7 @@ export interface TrialPolicy {
 
 - Transport retries (429, 5xx, a reset connection) belong in the model client or the subject. The trial records them, but they are not attempts.
 - An `error` trial is never a `fail`. A case with only `error` trials has the outcome `error`.
-- `earlyStop: false` gives a fixed number of trials per case. Use it to measure pass rates and to compare two versions.
+- `earlyStop: false` gives a fixed number of trials per case, unless errors end the case first (with the default `errorRetries: 0`, one `error` trial ends it). Use it to measure pass rates and to compare two versions, with `errorRetries` set for flaky infrastructure.
 
 **What a majority verdict tells you**
 
@@ -354,7 +356,7 @@ checks: [
 ```
 
 - A set check runs after all cases of its eval, over the case outcomes (or over all counted trials, with `over: 'trials'`). Core decides these outcomes before the check computes a rate:
-  - A covered case did not run (missing or `skip`): `skip`, with the reason `partial: <k> of <n> cases ran` (see below).
+  - A covered case did not run in this process (missing, filtered out, or `ctx.skip`): `skip`, with the reason `partial: <k> of <n> cases ran` (see below). Cases with `skip` in the dataset are never covered: they are left out by design.
   - A covered case ended in `error`: the check ends in `error`. Its quality is unknown.
   - No case matches `where`: `error` (a misconfigured check, not a quality result).
   - `xfail` and `xpass` cases do not count in the rate: their status is known and reported per case.
@@ -470,19 +472,19 @@ evalSuite(gateEval, { reporters: [jsonlFile({ dir: 'eval-results' })] });
 
 Each event has a run id, a timestamp and a schema version.
 
-| Event          | Main fields                                                                 |
-| -------------- | --------------------------------------------------------------------------- |
-| RunStarted     | eval name, dataset id and hash, library version, policy, environment labels |
-| CaseStarted    | case id, tags                                                               |
-| TrialStarted   | case id, attempt                                                            |
-| TrialCompleted | outcome, scores, timing, usage, transport retries, trace id                 |
-| Attachment     | case id, attempt, name, value                                               |
-| CaseCompleted  | outcome, trials, passes                                                     |
-| CheckCompleted | check name, value, pass                                                     |
-| RunCompleted   | summary                                                                     |
+| Event          | Main fields                                                                     |
+| -------------- | ------------------------------------------------------------------------------- |
+| RunStarted     | eval name, dataset id and hash, library version, policy, environment labels     |
+| CaseStarted    | case id, tags                                                                   |
+| TrialStarted   | case id, attempt                                                                |
+| TrialCompleted | outcome, scores, duration, usage, error (name, message, stack, cause), trace id |
+| Attachment     | case id, attempt, name, value (`null` for `undefined`)                          |
+| CaseCompleted  | outcome, reason, passes, failures, errors                                       |
+| CheckCompleted | check name, outcome, value, reason, data                                        |
+| RunCompleted   | summary                                                                         |
 
-- A reporter has `onEvent(event)` and an optional `close()`, which the run calls once after the last event. Each reporter gets events in order, but the run does not wait for a slow reporter. A reporter error never changes an outcome; `RunResult.reporterErrors` lists it.
-- Built in: a console summary, JSON Lines (the canonical record) and JUnit XML.
+- A reporter has `onEvent(event)` and an optional `close()`, which each run calls once after its last event (a reporter that several runs share gets one call per run). Each reporter gets events in order, but the run does not wait for a slow reporter. A reporter that throws is recorded once in `RunResult.reporterErrors`, gets no more events from that run, and is still closed. Its error never changes an outcome.
+- Built in: a console summary and JSON Lines (the canonical record). Both keep state per run, so one reporter can serve several runs. JUnit XML comes in M4 (`report-junit`).
 - `jsonl(sink)` in core writes to any sink with `write(line)` and an optional `close()`, so it works in every runtime. `jsonlFile` in `@trialkit/core/node` writes files:
   - `jsonlFile({ dir })`, the default form, writes `<dir>/<eval name>.<run id>.jsonl`. The run id is unique, so two evals, two workers or two runs never write one file.
   - `jsonlFile({ path })` opens the file for exclusive creation. If the file exists, the reporter fails at the start, and the message tells you to delete the file or use `dir`. Lines from two writers never interleave.
