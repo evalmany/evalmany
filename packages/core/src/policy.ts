@@ -2,7 +2,7 @@ import type { TrialPolicy } from './types.js';
 
 export type ResolvedPolicy = Required<TrialPolicy>;
 
-export const DEFAULT_POLICY: ResolvedPolicy = {
+const DEFAULT_POLICY: ResolvedPolicy = {
   attempts: 1,
   verdict: 'all',
   earlyStop: true,

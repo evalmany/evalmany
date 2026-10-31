@@ -1,3 +1,4 @@
+import { toErrorInfo } from './errors.js';
 import { wilson } from './stats.js';
 import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
 
@@ -54,38 +55,47 @@ export function evaluateCheck(
   results: ReadonlyMap<string, CaseResult>,
   partialChecks: 'skip' | 'fail',
 ): CheckResult {
-  const covered = check.where ? cases.filter(check.where) : cases;
-  if (covered.length === 0) return { name: check.name, outcome: 'error', reason: 'no cases match' };
+  try {
+    return { name: check.name, ...decideCheck(check, cases, results, partialChecks) };
+  } catch (error) {
+    return {
+      name: check.name,
+      outcome: 'error',
+      reason: `the check threw: ${toErrorInfo(error).message}`,
+    };
+  }
+}
+
+function decideCheck(
+  check: SetCheck,
+  cases: readonly EvalCase<unknown, unknown>[],
+  results: ReadonlyMap<string, CaseResult>,
+  partialChecks: 'skip' | 'fail',
+): Omit<CheckResult, 'name'> {
+  // Cases marked `skip` in the dataset are left out by design, so they never make a check partial.
+  const covered = cases.filter((c) => c.skip === undefined && (check.where?.(c) ?? true));
+  if (covered.length === 0) return { outcome: 'error', reason: 'no cases match' };
 
   const ran = covered.flatMap((c) => {
     const result = results.get(c.id);
     return result && result.outcome !== 'skip' ? [result] : [];
   });
   if (ran.length < covered.length) {
-    const reason = `partial: ${ran.length} of ${covered.length} cases ran`;
-    return { name: check.name, outcome: partialChecks, reason };
-  }
-
-  const errored = ran.filter((r) => r.outcome === 'error').length;
-  if (errored > 0) {
     return {
-      name: check.name,
-      outcome: 'error',
-      reason: `${errored} of ${ran.length} cases errored`,
+      outcome: partialChecks,
+      reason: `partial: ${ran.length} of ${covered.length} cases ran`,
     };
   }
 
-  const counted = ran.filter((r) => r.outcome === 'pass' || r.outcome === 'fail');
-  if (counted.length === 0) {
-    return { name: check.name, outcome: 'skip', reason: 'every covered case is marked xfail' };
-  }
+  const errored = ran.filter((r) => r.outcome === 'error').length;
+  if (errored > 0) return { outcome: 'error', reason: `${errored} of ${ran.length} cases errored` };
 
-  try {
-    const { pass, ...rest } = check.evaluate(counted);
-    return { name: check.name, outcome: pass ? 'pass' : 'fail', ...rest };
-  } catch (error) {
-    return { name: check.name, outcome: 'error', reason: String(error) };
-  }
+  const counted = ran.filter((r) => r.outcome === 'pass' || r.outcome === 'fail');
+  if (counted.length === 0)
+    return { outcome: 'skip', reason: 'every covered case is marked xfail' };
+
+  const { pass, ...rest } = check.evaluate(counted);
+  return { outcome: pass ? 'pass' : 'fail', ...rest };
 }
 
 function sum<T>(items: readonly T[], value: (item: T) => number): number {

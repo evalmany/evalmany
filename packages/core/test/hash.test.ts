@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { canonicalJson, type Dataset, datasetHash } from '../src/index.js';
+import { canonicalJson, datasetHash } from '../src/hash.js';
+import type { Dataset } from '../src/index.js';
 import { readSpec } from './helpers.js';
 
 const fixture = readSpec<{ dataset: Dataset<unknown>; canonical: string; hash: string }>(
@@ -12,13 +13,17 @@ const numbers = readSpec<{ cases: { value: number; canonical: string }[] }>(
 
 describe('dataset hash', () => {
   it('matches the shared fixture', async () => {
-    const cases = fixture.dataset.cases.map(({ id, input, expected, tags, metadata }) => ({
-      id,
-      input,
-      expected,
-      tags,
-      metadata,
-    }));
+    const cases = fixture.dataset.cases.map(
+      ({ id, input, expected, tags, metadata, skip, xfail }) => ({
+        id,
+        input,
+        expected,
+        tags,
+        metadata,
+        skip,
+        xfail,
+      }),
+    );
     expect(canonicalJson(cases)).toBe(fixture.canonical);
     expect(`sha256:${createHash('sha256').update(fixture.canonical).digest('hex')}`).toBe(
       fixture.hash,
@@ -41,8 +46,28 @@ describe('dataset hash', () => {
     expect(a).not.toBe(c);
   });
 
-  it('rejects values that JSON cannot represent', () => {
-    expect(() => canonicalJson({ n: Number.NaN })).toThrow(TypeError);
-    expect(() => canonicalJson({ n: 1n })).toThrow(TypeError);
+  it.each(
+    readSpec<{ cases: { value: unknown; canonical: string }[] }>('fixtures/canonical-json.json')
+      .cases,
+  )('formats $canonical like the other implementations', ({ value, canonical }) => {
+    expect(canonicalJson(value)).toBe(canonical);
+  });
+
+  it('rejects lone surrogates, as RFC 8785 requires', () => {
+    for (const text of readSpec<{ invalid: string[] }>('fixtures/canonical-json.json').invalid) {
+      expect(() => canonicalJson(text)).toThrow(TypeError);
+      expect(() => canonicalJson({ [text]: 1 })).toThrow(TypeError);
+    }
+  });
+
+  it('writes array holes as null', () => {
+    // biome-ignore lint/suspicious/noSparseArray: the hole is the case under test.
+    expect(canonicalJson([1, , 3])).toBe('[1,null,3]');
+  });
+
+  it('rejects values that are not JSON values', () => {
+    for (const value of [Number.NaN, 1n, new Map([['a', 1]]), new Set([1]), new Uint8Array(2)]) {
+      expect(() => canonicalJson({ value })).toThrow(TypeError);
+    }
   });
 });

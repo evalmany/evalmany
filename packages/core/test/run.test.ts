@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type EvalDefinition, runEval, startRun } from '../src/index.js';
+import { type EvalDefinition, rate, runEval, startRun } from '../src/index.js';
 import { equals, memoryReporter, scriptedEval } from './helpers.js';
 
 const single = (
@@ -113,10 +113,9 @@ describe('runEval outcomes', () => {
       },
     );
     const result = await runEval(definition, { signal: controller.signal });
-    expect(result.cases.map((c) => [c.outcome, c.reason])).toEqual([
-      ['error', 'AbortError: This operation was aborted'],
-      ['skip', 'run aborted'],
-    ]);
+    expect(result.cases.map((c) => c.outcome)).toEqual(['error', 'skip']);
+    expect(result.cases[0]?.reason).toMatch(/^AbortError/);
+    expect(result.cases[1]?.reason).toBe('run aborted');
   });
 
   it('runs up to `concurrency` cases at a time', async () => {
@@ -194,17 +193,156 @@ describe('events', () => {
     expect(runIds.size).toBe(1);
   });
 
-  it('keeps outcomes when a reporter throws, and reports the error', async () => {
-    const result = await runEval(scriptedEval({ a: ['pass'] }), {
+  it('disables a reporter after its first error, keeps outcomes, and still closes it', async () => {
+    let closed = false;
+    const result = await runEval(scriptedEval({ a: ['pass'], b: ['pass'] }), {
       reporters: [
         {
           onEvent(event) {
             if (event.type === 'CaseCompleted') throw new Error('disk full');
           },
+          close() {
+            closed = true;
+          },
         },
       ],
     });
-    expect(result.cases[0]?.outcome).toBe('pass');
-    expect(result.reporterErrors).toEqual([{ name: 'Error', message: 'disk full' }]);
+    expect(result.cases.map((c) => c.outcome)).toEqual(['pass', 'pass']);
+    expect(result.reporterErrors).toMatchObject([{ name: 'Error', message: 'disk full' }]);
+    expect(closed).toBe(true);
+  });
+
+  it('validates every kind of event against the schema', async () => {
+    const reporter = memoryReporter();
+    const definition = scriptedEval(
+      { good: ['pass'], bad: ['fail'], broken: ['error'], known: ['fail'] },
+      { checks: [rate({ name: 'all' }).atLeast(1)] },
+    );
+    const cases = [
+      ...definition.dataset.cases.map((c) => (c.id === 'known' ? { ...c, xfail: 'bug' } : c)),
+      { id: 'later', input: 'later', skip: 'not ready' },
+    ];
+    await runEval(
+      {
+        ...definition,
+        dataset: { id: 'all-kinds', cases },
+        subject: async (input, ctx) => {
+          ctx.attach('nothing', undefined);
+          ctx.addUsage({ inputTokens: 3.4, outputTokens: 1 });
+          return definition.subject(input, ctx);
+        },
+      },
+      { reporters: [reporter] },
+    );
+    const kinds = new Set(reporter.events.map((e) => e.type));
+    expect([...kinds].sort()).toEqual(
+      [
+        'Attachment',
+        'CaseCompleted',
+        'CaseStarted',
+        'CheckCompleted',
+        'RunCompleted',
+        'RunStarted',
+        'TrialCompleted',
+        'TrialStarted',
+      ].sort(),
+    );
+    expect(reporter.events.find((e) => e.type === 'Attachment')).toMatchObject({ value: null });
+  });
+
+  it('drops what a timed-out subject records after its trial ended', async () => {
+    const reporter = memoryReporter();
+    const release = Promise.withResolvers<void>();
+    const late = Promise.withResolvers<void>();
+    const result = await runEval(
+      single(async (_, ctx) => {
+        await release.promise;
+        ctx.attach('late', 'response');
+        ctx.addUsage({ inputTokens: 5 });
+        late.resolve();
+        return 'right';
+      }),
+      { trialTimeoutMs: 10, reporters: [reporter] },
+    );
+    release.resolve();
+    await late.promise;
+    expect(reporter.events.at(-1)?.type).toBe('RunCompleted');
+    expect(result.cases[0]?.trials[0]).toMatchObject({ outcome: 'error', attachments: [] });
+    expect(result.cases[0]?.trials[0]?.usage).toBeUndefined();
+  });
+});
+
+describe('robustness', () => {
+  it('finishes the run and closes reporters before it rethrows a filter error', async () => {
+    const reporter = memoryReporter();
+    const definition = scriptedEval({ a: ['pass'], b: ['pass'], c: ['pass'], d: ['pass'] });
+    const filter = (c: { id: string }) => {
+      if (c.id === 'b') throw new Error('bad filter');
+      return true;
+    };
+    await expect(
+      runEval(definition, { filter, concurrency: 2, reporters: [reporter] }),
+    ).rejects.toThrow('bad filter');
+    expect(reporter.events.at(-1)?.type).toBe('RunCompleted');
+    expect(definition.calls.has('d')).toBe(false);
+  });
+
+  it('turns a throwing `where` into a check error', async () => {
+    const where = () => {
+      throw new Error('bad where');
+    };
+    const definition = scriptedEval(
+      { a: ['pass'] },
+      { checks: [rate({ name: 'w', where }).atLeast(1)] },
+    );
+    const { checks } = await runEval(definition);
+    expect(checks[0]).toMatchObject({ outcome: 'error', reason: 'the check threw: bad where' });
+  });
+
+  it('records any thrown value, with its cause', async () => {
+    const bare = await runEval(single(() => Promise.reject(Object.create(null))));
+    expect(bare.cases[0]).toMatchObject({ outcome: 'error', reason: 'Error: {}' });
+    const caused = await runEval(
+      single(() =>
+        Promise.reject(new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') })),
+      ),
+    );
+    expect(caused.cases[0]?.trials[0]?.error).toMatchObject({
+      name: 'TypeError',
+      message: 'fetch failed',
+      cause: { name: 'Error', message: 'ECONNREFUSED' },
+    });
+  });
+
+  it('records a score under the scorer name and version only', async () => {
+    const scorer = {
+      name: 'real',
+      version: '2',
+      score: () => ({ value: 1, pass: true, ...{ name: 'fake', version: 'x', extra: 1 } }),
+    };
+    const result = await runEval(single(async () => 'right', { scorers: [scorer] }));
+    expect(result.cases[0]?.trials[0]?.scores).toEqual([
+      { name: 'real', version: '2', value: 1, pass: true },
+    ]);
+  });
+
+  it.each([
+    [{ concurrency: Number.NaN }, /concurrency/],
+    [{ concurrency: 0 }, /concurrency/],
+    [{ trialTimeoutMs: 0 }, /trialTimeoutMs/],
+    [{ trialTimeoutMs: Number.POSITIVE_INFINITY }, /trialTimeoutMs/],
+    [{ trialTimeoutMs: 3e9 }, /trialTimeoutMs/],
+  ])('rejects options %j', async (options, message) => {
+    await expect(runEval(scriptedEval({ a: ['pass'] }), options)).rejects.toThrow(message);
+  });
+
+  it('rejects negative token usage as a subject bug', async () => {
+    const result = await runEval(
+      single(async (_, ctx) => {
+        ctx.addUsage({ inputTokens: -1 });
+        return 'right';
+      }),
+    );
+    expect(result.cases[0]?.reason).toContain('addUsage');
   });
 });

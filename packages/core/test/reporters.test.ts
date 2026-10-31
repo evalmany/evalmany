@@ -1,10 +1,25 @@
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { consoleReporter, jsonl, rate, runEval } from '../src/index.js';
 import { jsonlFile } from '../src/node/index.js';
 import { assertValidEvent, scriptedEval } from './helpers.js';
+
+const tempDirs: string[] = [];
+async function tempDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'trialkit-'));
+  tempDirs.push(dir);
+  return dir;
+}
+afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
+
+async function readEvents(path: string): Promise<{ type: string; runId: string }[]> {
+  return (await readFile(path, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+}
 
 describe('jsonl', () => {
   it('writes one schema-valid event per line and closes the sink', async () => {
@@ -27,24 +42,33 @@ describe('jsonl', () => {
 });
 
 describe('jsonlFile', () => {
-  it('writes <eval name>.<run id>.jsonl in the directory', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-'));
+  it('writes <eval name>.<run id>.jsonl in the directory, keeping non-ASCII names', async () => {
+    const dir = await tempDir();
     const result = await runEval(
-      { ...scriptedEval({ a: ['pass'] }), name: 'gate eval/v2' },
+      { ...scriptedEval({ a: ['pass'] }), name: 'оценка café/v2' },
       { reporters: [jsonlFile({ dir: join(dir, 'nested') })] },
     );
-    expect(await readdir(join(dir, 'nested'))).toEqual([`gate-eval-v2.${result.runId}.jsonl`]);
-    const text = await readFile(join(dir, 'nested', `gate-eval-v2.${result.runId}.jsonl`), 'utf8');
-    expect(
-      text
-        .trim()
-        .split('\n')
-        .map((line) => JSON.parse(line).type),
-    ).toContain('RunCompleted');
+    const file = `оценка-café-v2.${result.runId}.jsonl`;
+    expect(await readdir(join(dir, 'nested'))).toEqual([file]);
+    expect((await readEvents(join(dir, 'nested', file))).at(-1)?.type).toBe('RunCompleted');
+  });
+
+  it('keeps two concurrent runs that share one reporter in separate, complete files', async () => {
+    const dir = await tempDir();
+    const reporter = jsonlFile({ dir });
+    const [one, two] = await Promise.all([
+      runEval({ ...scriptedEval({ a: ['pass'] }), name: 'one' }, { reporters: [reporter] }),
+      runEval({ ...scriptedEval({ b: ['fail'] }), name: 'two' }, { reporters: [reporter] }),
+    ]);
+    for (const result of [one, two]) {
+      const events = await readEvents(join(dir, `${result.evalName}.${result.runId}.jsonl`));
+      expect(events.map((e) => e.runId)).toEqual(events.map(() => result.runId));
+      expect([events[0]?.type, events.at(-1)?.type]).toEqual(['RunStarted', 'RunCompleted']);
+    }
   });
 
   it('refuses an existing path, without changing the outcomes', async () => {
-    const path = join(await mkdtemp(join(tmpdir(), 'trialkit-')), 'run.jsonl');
+    const path = join(await tempDir(), 'run.jsonl');
     await writeFile(path, 'old\n');
     const result = await runEval(scriptedEval({ a: ['pass'] }), {
       reporters: [jsonlFile({ path })],
@@ -72,5 +96,13 @@ describe('consoleReporter', () => {
         '  ✗ check "all"  fail  1/2 cases passed (50.0%, 95% CI 9.5%–90.5%); needs ≥ 100.0%',
       ].join('\n'),
     ]);
+  });
+
+  it('keeps the summaries of two runs that share one reporter apart', async () => {
+    const output: string[] = [];
+    const reporter = consoleReporter({ write: (t) => output.push(t) });
+    await runEval({ ...scriptedEval({ a: ['fail'] }), name: 'one' }, { reporters: [reporter] });
+    await runEval({ ...scriptedEval({ b: ['pass'] }), name: 'two' }, { reporters: [reporter] });
+    expect(output[1]).toMatch(/^two: 1 pass \(run [^)]+\)$/);
   });
 });

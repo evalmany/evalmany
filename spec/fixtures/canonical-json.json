@@ -1,0 +1,29 @@
+{
+  "description": "Canonical JSON of strings and objects. Keys sort by UTF-16 code units (so U+1F600 sorts before U+FF61); strings escape as JSON.stringify does (U+007F stays raw). Each implementation formats value as canonical. Each string in invalid (a lone surrogate) must be rejected with a type error.",
+  "cases": [
+    {
+      "value": {
+        "s": "a\"b\\c\n\t\u0001\u001f é 😀"
+      },
+      "canonical": "{\"s\":\"a\\\"b\\\\c\\n\\t\\u0001\\u001f é 😀\"}"
+    },
+    {
+      "value": {
+        "｡": 1,
+        "😀": 2,
+        "a": 3,
+        "B": 4
+      },
+      "canonical": "{\"B\":4,\"a\":3,\"😀\":2,\"｡\":1}"
+    },
+    {
+      "value": {
+        "a": null,
+        "e": [],
+        "o": {}
+      },
+      "canonical": "{\"a\":null,\"e\":[],\"o\":{}}"
+    }
+  ],
+  "invalid": ["\ud800"]
+}

@@ -16,10 +16,9 @@ import type {
 } from './types.js';
 import { VERSION } from './version.js';
 
-export interface RunOptions {
-  /** Cases that run at the same time in `runEval`. The trials of one case always run in sequence. Default: 1. */
-  concurrency?: number;
-  /** Aborts a trial that takes longer; the trial ends in `error`. */
+/** Options for one run. */
+export interface StartRunOptions {
+  /** Aborts a trial that takes longer; the trial ends in `error`. An integer from 1 to 2147483647. */
   trialTimeoutMs?: number;
   reporters?: readonly Reporter[];
   /** Cases that do not match get the outcome `skip`. */
@@ -32,6 +31,13 @@ export interface RunOptions {
   partialChecks?: 'skip' | 'fail';
 }
 
+export interface RunOptions extends StartRunOptions {
+  /** Cases that run at the same time. An integer >= 1, or Infinity. The trials of one case always run in sequence. Default: 1. */
+  concurrency?: number;
+}
+
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** A started run. Runner adapters call `runCase` once per test and `finish` once at the end. */
 export interface Run<I, E> {
   readonly id: string;
@@ -42,9 +48,9 @@ export interface Run<I, E> {
 
 export async function startRun<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  options: RunOptions = {},
+  options: StartRunOptions = {},
 ): Promise<Run<I, E>> {
-  const policy = validate(definition);
+  const policy = validate(definition, options);
   const runId = crypto.randomUUID();
   const hash = await datasetHash(definition.dataset);
   const bus = new EventBus(runId, options.reporters ?? []);
@@ -75,6 +81,8 @@ export async function startRun<I, O, E>(
       skipReason === undefined
         ? await runTrials(evalCase)
         : { ...emptyResult(evalCase), outcome: 'skip' as const, reason: skipReason };
+    // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
+    if (finished !== undefined) return result;
     results.set(evalCase.id, result);
     const { caseId, outcome, reason, passes, failures, errors } = result;
     bus.emit({
@@ -149,23 +157,50 @@ export function defineEval<I, O, E = unknown>(
   return definition;
 }
 
-/** Runs every case of the eval, then its set checks. */
+/**
+ * Runs every case of the eval, then its set checks. When something throws (a filter or a set
+ * check's `where`, for example), the run still finishes and closes its reporters, then rethrows.
+ */
 export async function runEval<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  options: RunOptions = {},
+  { concurrency = 1, ...options }: RunOptions = {},
 ): Promise<RunResult> {
+  if (
+    !(Number.isInteger(concurrency) || concurrency === Number.POSITIVE_INFINITY) ||
+    concurrency < 1
+  ) {
+    throw new RangeError(`concurrency must be an integer >= 1 or Infinity, got ${concurrency}`);
+  }
   const run = await startRun(definition, options);
   const queue = [...definition.dataset.cases];
   const worker = async () => {
     for (let next = queue.shift(); next; next = queue.shift()) await run.runCase(next);
   };
-  await Promise.all(Array.from({ length: Math.max(1, options.concurrency ?? 1) }, worker));
+  try {
+    await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+  } catch (error) {
+    queue.length = 0;
+    await run.finish();
+    throw error;
+  }
   return run.finish();
 }
 
-function validate<I, O, E>(definition: EvalDefinition<I, O, E>): ResolvedPolicy {
+function validate<I, O, E>(
+  definition: EvalDefinition<I, O, E>,
+  options: StartRunOptions,
+): ResolvedPolicy {
   if (definition.scorers.length === 0) {
     throw new TypeError(`eval "${definition.name}" needs at least one scorer`);
+  }
+  const { trialTimeoutMs } = options;
+  if (
+    trialTimeoutMs !== undefined &&
+    !(Number.isInteger(trialTimeoutMs) && trialTimeoutMs >= 1 && trialTimeoutMs <= MAX_TIMER_MS)
+  ) {
+    throw new RangeError(
+      `trialTimeoutMs must be an integer from 1 to ${MAX_TIMER_MS}, got ${trialTimeoutMs}`,
+    );
   }
   const ids = new Set<string>();
   for (const { id } of definition.dataset.cases) {

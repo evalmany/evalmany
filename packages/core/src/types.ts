@@ -84,21 +84,17 @@ export interface TrialPolicy {
 
 export type CasePredicate = (evalCase: EvalCase<unknown, unknown>) => boolean;
 
-export interface CheckValue {
-  value: number;
-  pass: boolean;
-  reason?: string;
-  data?: unknown;
-}
+/** What a set check computes: a value (usually a rate), whether it passes, and why. */
+export type CheckValue = ScoreValue;
 
 /** A check over many cases, for example the pass rate of one tag. */
 export interface SetCheck {
   name: string;
-  /** The cases that the check covers. Default: all cases. */
+  /** The cases that the check covers. Default: all cases. Cases with `skip` are never covered. */
   where?: CasePredicate;
   /**
-   * Gets the results of the covered cases, after core removed the `xfail` and `xpass` cases.
-   * Core handles missing, skipped and errored cases before it calls this function.
+   * Gets the results of the covered cases that ran to a verdict; `xfail` and `xpass` cases are left
+   * out. Core decides missing, skipped and errored cases before it calls this function.
    */
   evaluate(results: readonly CaseResult[]): CheckValue;
 }
@@ -120,6 +116,9 @@ export type CheckOutcome = 'pass' | 'fail' | 'error' | 'skip';
 export interface ErrorInfo {
   name: string;
   message: string;
+  stack?: string;
+  /** The error's `cause`, for example the network error behind `fetch failed`. */
+  cause?: ErrorInfo;
 }
 
 export interface Attachment {

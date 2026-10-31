@@ -3,6 +3,7 @@ import type { ErrorInfo } from './types.js';
 // Brands are plain enumerable properties, not symbols or classes: they survive a second copy of
 // this package (ESM and CommonJS builds), JSON, and the error serialization of test-runner workers.
 const BRAND = 'trialkit';
+const MAX_CAUSE_DEPTH = 3;
 
 /** An error that is about infrastructure (a timeout, a 5xx), not about quality. */
 export function infrastructureError(message: string, options?: { cause?: unknown }): Error {
@@ -25,13 +26,25 @@ export function isSkipSignal(value: unknown): value is Error {
   return hasBrand(value, 'skip');
 }
 
-export function toErrorInfo(value: unknown): ErrorInfo {
-  if (value instanceof Error) return { name: value.name, message: value.message };
-  if (typeof value === 'object' && value !== null && 'message' in value) {
-    const { name, message } = value as { name?: unknown; message: unknown };
-    return { name: typeof name === 'string' ? name : 'Error', message: String(message) };
+/** Describes any thrown value. Never throws, whatever the value is. */
+export function toErrorInfo(value: unknown, depth = 0): ErrorInfo {
+  if (typeof value !== 'object' || value === null)
+    return { name: 'Error', message: safeString(value) };
+  const { name, message, stack, cause } = value as Record<string, unknown>;
+  return {
+    name: typeof name === 'string' ? name : 'Error',
+    message: typeof message === 'string' ? message : safeString(value),
+    ...(typeof stack === 'string' && { stack }),
+    ...(cause !== undefined && depth < MAX_CAUSE_DEPTH && { cause: toErrorInfo(cause, depth + 1) }),
+  };
+}
+
+function safeString(value: unknown): string {
+  try {
+    return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+  } catch {
+    return Object.prototype.toString.call(value);
   }
-  return { name: 'Error', message: String(value) };
 }
 
 function hasBrand(value: unknown, kind: string): boolean {

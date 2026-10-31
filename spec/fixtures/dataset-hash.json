@@ -1,17 +1,34 @@
 {
-  "description": "Dataset hash: sha256 of the canonical JSON (RFC 8785 style) of the cases' id, input, expected, tags, metadata, skip and xfail. Keys sort by UTF-16 code units; numbers use ECMAScript formatting (1.0 -> 1, 1e21 -> 1e+21); absent fields are omitted.",
+  "description": "Dataset hash: sha256 of the canonical JSON (RFC 8785 style) of the cases' id, input, expected, tags, metadata, skip and xfail. Keys sort by UTF-16 code units; numbers use ECMAScript formatting (1.0 -> 1, 1e21 -> 1e+21); absent fields are omitted. A null value is kept; an absent field is omitted.",
   "dataset": {
     "id": "fixture",
     "cases": [
       {
         "tags": ["t"],
-        "input": { "z": 1e21, "y": [true, null, 2.5], "x": 1.0 },
+        "input": {
+          "z": 1e21,
+          "y": [true, null, 2.5],
+          "x": 1
+        },
         "id": "a",
         "expected": "b"
       },
-      { "metadata": { "k": 3 }, "input": "é", "id": "b" }
+      {
+        "metadata": {
+          "k": 3
+        },
+        "input": "é",
+        "id": "b"
+      },
+      {
+        "xfail": "bug",
+        "skip": "not ready",
+        "input": null,
+        "id": "c",
+        "expected": null
+      }
     ]
   },
-  "canonical": "[{\"expected\":\"b\",\"id\":\"a\",\"input\":{\"x\":1,\"y\":[true,null,2.5],\"z\":1e+21},\"tags\":[\"t\"]},{\"id\":\"b\",\"input\":\"é\",\"metadata\":{\"k\":3}}]",
-  "hash": "sha256:ed46295dbc81317e7b73b099d475f52153c46eaf11c143d47df1ff92ef7b9f02"
+  "canonical": "[{\"expected\":\"b\",\"id\":\"a\",\"input\":{\"x\":1,\"y\":[true,null,2.5],\"z\":1e+21},\"tags\":[\"t\"]},{\"id\":\"b\",\"input\":\"é\",\"metadata\":{\"k\":3}},{\"expected\":null,\"id\":\"c\",\"input\":null,\"skip\":\"not ready\",\"xfail\":\"bug\"}]",
+  "hash": "sha256:3c30927c11d2943dbce27cf1e43ab93c1b0fa9e0ca1414d4dfca7dcec6d41ca8"
 }

@@ -81,34 +81,46 @@ export type TrialkitEvent =
   | CheckCompleted
   | RunCompleted;
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
 /** The event without the fields that the run adds to every event. */
-export type EventInput = TrialkitEvent extends infer T
-  ? T extends TrialkitEvent
-    ? Omit<T, keyof EventBase>
-    : never
-  : never;
+export type EventInput = DistributiveOmit<TrialkitEvent, keyof EventBase>;
 
 export interface Reporter {
   onEvent(event: TrialkitEvent): void | Promise<void>;
-  /** Called once, after the last event. */
+  /** Called once per run, after the run's last event. A reporter that several runs share gets one call per run. */
   close?(): void | Promise<void>;
+}
+
+interface Queue {
+  reporter: Reporter;
+  done: Promise<void>;
+  failed: boolean;
 }
 
 /**
  * Sends events to reporters. Each reporter gets events in order, but the run does not wait for a
- * slow reporter. A reporter error is recorded and never changes an outcome.
+ * slow reporter. A reporter that throws is recorded once and gets no more events (it is still
+ * closed); its error never changes an outcome.
  */
 export class EventBus {
   readonly #runId: string;
-  readonly #queues: { reporter: Reporter; done: Promise<void> }[];
+  readonly #queues: Queue[];
   readonly #errors: ErrorInfo[] = [];
+  #closed = false;
 
   constructor(runId: string, reporters: readonly Reporter[]) {
     this.#runId = runId;
-    this.#queues = reporters.map((reporter) => ({ reporter, done: Promise.resolve() }));
+    this.#queues = reporters.map((reporter) => ({
+      reporter,
+      done: Promise.resolve(),
+      failed: false,
+    }));
   }
 
+  /** Sends the event to every reporter. After `close()`, events are dropped. */
   emit(input: EventInput): void {
+    if (this.#closed) return;
     const event = {
       schemaVersion: SCHEMA_VERSION,
       runId: this.#runId,
@@ -116,21 +128,27 @@ export class EventBus {
       ...input,
     } as TrialkitEvent;
     for (const queue of this.#queues) {
-      queue.done = queue.done.then(() => queue.reporter.onEvent(event)).catch(this.#record);
+      queue.done = queue.done
+        .then(() => (queue.failed ? undefined : queue.reporter.onEvent(event)))
+        .catch((error: unknown) => this.#fail(queue, error));
     }
   }
 
   /** Waits for every reporter, closes them, and returns the errors they threw. */
   async close(): Promise<ErrorInfo[]> {
+    this.#closed = true;
     await Promise.all(
-      this.#queues.map(({ reporter, done }) =>
-        done.then(() => reporter.close?.()).catch(this.#record),
+      this.#queues.map((queue) =>
+        queue.done
+          .then(() => queue.reporter.close?.())
+          .catch((error: unknown) => this.#fail(queue, error)),
       ),
     );
-    return this.#errors;
+    return [...this.#errors];
   }
 
-  #record = (error: unknown): void => {
+  #fail(queue: Queue, error: unknown): void {
+    queue.failed = true;
     this.#errors.push(toErrorInfo(error));
-  };
+  }
 }

@@ -9,20 +9,28 @@ export interface ConsoleReporterOptions {
   verbose?: boolean;
 }
 
-/** Prints one summary when the run completes: totals, the cases that did not pass, and the checks. */
+/**
+ * Prints one summary when a run completes: totals, the cases that did not pass, and the checks.
+ * One reporter can serve several runs, also at the same time.
+ */
 export function consoleReporter({ write, verbose = false }: ConsoleReporterOptions = {}): Reporter {
   // biome-ignore lint/suspicious/noConsole: printing is this reporter's job.
   const print = write ?? ((text: string) => console.log(text));
-  let evalName = 'eval';
-  const lines: string[] = [];
+  const runs = new Map<string, { evalName: string; lines: string[] }>();
 
   return {
     onEvent(event) {
-      if (event.type === 'RunStarted') evalName = event.evalName;
+      if (event.type === 'RunStarted')
+        runs.set(event.runId, { evalName: event.evalName, lines: [] });
+      const run = runs.get(event.runId);
+      if (!run) return;
       if (event.type === 'CaseCompleted' && (verbose || event.outcome !== 'pass'))
-        lines.push(line(event));
-      if (event.type === 'CheckCompleted') lines.push(line(event));
-      if (event.type === 'RunCompleted') print([header(evalName, event), ...lines].join('\n'));
+        run.lines.push(line(event));
+      if (event.type === 'CheckCompleted') run.lines.push(line(event));
+      if (event.type === 'RunCompleted') {
+        runs.delete(event.runId);
+        print([header(run.evalName, event), ...run.lines].join('\n'));
+      }
     },
   };
 }
