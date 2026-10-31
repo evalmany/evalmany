@@ -188,8 +188,9 @@ event and result JSON Schemas, judge templates as data, fixtures that both langu
 - An adapter does not import another adapter and does not re-export its peer.
 - The Node.js floor is the oldest maintained LTS.
 - **CI gate** (`pnpm check`, `.github/workflows/check.yml`, on Linux and Windows, at the lowest and the current Node.js and Python):
-  - `scripts/verify-packages.mjs`: no `dependencies` at all (so a package adds no packages beyond itself, and cannot bring a second copy of a peer), no exact pins, no open-ended peer ranges, no install scripts, `engines.node`, and no peer types in the emitted declarations. Then publint, and `@arethetypeswrong/cli` on the `pnpm pack` tarball (profile `node16`, or `esm-only` for a package without a `require` condition).
-  - `scripts/smoke.mjs`: loads the built packages through `import` and `require` and runs an eval in Node.js, Bun and Deno.
+  - `scripts/verify-packages.mjs`: no `dependencies`, `optionalDependencies` or bundled dependencies (so a package adds no packages beyond itself, and cannot bring a second copy of a peer), no exact pins, no open-ended peer ranges, no install scripts, `engines.node`, and no peer types in the emitted declarations. Then publint, and `@arethetypeswrong/cli` on the `pnpm pack` tarball (profile `node16`, or `esm-only` for a package without a `require` condition).
+  - `scripts/smoke.mjs`: in Node.js, Bun and Deno, loads `@trialkit/core` and `@trialkit/core/node` through `import` and `require`, writes a JSON Lines file, and checks that a hung subject ends in `error` with a `TimeoutError` in a plain process (no test runner keeps it alive).
+  - The CI job stops after 20 minutes, and each contract Vitest run after 120 s.
   - `scripts/contract.mjs`: the runner contract suite in fixture workspaces at the lowest and the highest supported runner versions. The fixtures install the packages as copies (pnpm `injected`), so each package resolves its peers from the fixture, as in an app.
 - Python: `trialkit-core`, `trialkit-scorers` and `trialkit-judge` have no runtime dependencies. Python has no peer dependencies, so an adapter declares its SDK as a dependency with a range that covers every supported major version, never an exact pin. The Python floor is the oldest Python version that is not end-of-life.
 
@@ -428,10 +429,10 @@ An adapter does four things:
 - It starts the run when the first test runs, and each test calls `run.runCase` and maps the outcome:
   - `pass`: the test passes.
   - `fail`: the test throws, with the case reason and each trial's failing scores.
-  - `error`: the test throws an infrastructure error, or, with `errorOutcome: 'skip'`, skips with `error: <reason>`.
+  - `error`: the test throws an infrastructure error with the reason, the subject's original stack and its `Caused by:` chain, so Vitest's code frame points at the subject's `throw`. With `errorOutcome: 'skip'`, the test skips with `error: <reason>`.
   - `skip`: the test skips with the reason; `xfail`: it skips with `xfail: <reason>`.
   - `xpass`: the test passes, with a warning annotation (Vitest's GitHub Actions reporter shows it as `::warning`).
-- It adds one last test per eval, `set checks`, when the eval has checks. The test fails when a check fails or errors, skips when every check skipped, and passes otherwise.
+- It adds one last test per eval, `set checks`, when the eval has checks. The test fails when a check fails or errors, and skips when every check skipped. When it passes but some checks skipped, it adds a warning annotation that lists them.
 - It sends events to the configured reporters, not through runner hooks. One hook closes the run (`finish()`) and prints nothing. When a reporter threw, that hook fails, so the suite fails and CI notices the missing record; the tests keep their outcomes.
 
 ```ts
@@ -443,14 +444,14 @@ import { gateEval } from './gate.eval-definition';
 evalSuite(gateEval, { reporters: [jsonlFile({ dir: 'eval-results' })] });
 ```
 
-**Contract suite.** One set of evals (`fixtures/contract/`) runs under every adapter, and each adapter must report the same outcomes (`fixtures/contract/expected.mjs`). It covers pass, fail, flaky, error (as a failure and as a skip), xfail, xpass, a case `skip`, `ctx.skip`, passing, failing and partial set checks, and an invalid definition. Each fixture runs the suite three times: all tests, with `-t <one case id>`, and with shuffling, concurrency and runner retries turned on.
+**Contract suite.** One set of evals (`fixtures/contract/`) runs under every adapter, and each adapter must report the same outcomes (`fixtures/contract/expected.mjs`). It covers pass, fail, flaky, error (as a failure with stack and cause, and as a skip), xfail, xpass, a case `skip`, `ctx.skip`, a trial timeout, passing, failing and partial set checks, `filter`, `partialChecks: 'fail'`, `labels`, a reporter that throws, a reporter that closes slowly, a case that outlasts Vitest's `testTimeout`, and an invalid definition. Every JSON Lines line is validated against the event schema. Each fixture runs the suite five times: all tests, `-t <one case id>`, `-t "set checks"`, shuffled with concurrency and runner retries on, and in two shards.
 
 **Vitest 4 and 5.** Vitest 5 is the main target. Vitest 4 stays supported while the app ecosystem moves.
 
 - One package, `@trialkit/vitest`, ESM only, with the peer ranges `vitest ^4.0.0 || ^5.0.0` and `@trialkit/core`. Vitest 6 gets support after the contract suite passes on it (section 5).
 - Options: the core `RunOptions` that apply to a suite (`reporters`, `trialTimeoutMs`, `labels`, `partialChecks`, `filter`), plus `errorOutcome` and `testTimeoutMs`.
 - The suite's options are `{ concurrent: false, shuffle: false, retry: 0, repeats: 0, timeout }`. Both majors accept them on `describe`, and the tests inherit them. Vitest 5 has no `sequential` option, but `concurrent: false` keeps the order in both, also under `--sequence.concurrent`.
-- No Vitest timeout by default (`timeout: 0`): a case runs up to `attempts + errorRetries` trials, and Vitest's default 5 s `testTimeout` would cut model calls. Bound each trial with `trialTimeoutMs`; set `testTimeoutMs` only as a last guard. A test that times out leaves its case running.
+- No Vitest timeout by default (`timeout: 0` on the tests and on the closing hook): a case runs up to `attempts + errorRetries` trials, and Vitest's default 5 s `testTimeout` and 10 s `hookTimeout` would cut model calls or a slow reporter. Bound each trial with `trialTimeoutMs`; set `testTimeoutMs` only as a last guard. A test that times out leaves its case running.
 - Import only from the `vitest` entry (`describe`, `test`, `afterAll`, and the test context's `skip` and `annotate`, which have the same signatures in both majors). Do not import `@vitest/runner` (deprecated in Vitest 5), `@vitest/expect` (it no longer shares state with Vitest 5's `expect`), or `vitest/suite`, `vitest/runners` and `vitest/reporters` (removed in Vitest 5).
 - Test names are `<eval name> > <case id>`. `-t <case id>` selects a case in both majors. A pattern that spans the two segments differs: Vitest 4 joins them with a space, Vitest 5 with `' > '`. The docs show the single-segment form.
 - Vitest 5 needs Node.js >= 22.12 and `vite` as a peer. The adapter adds neither: they are the app's runner setup. Vitest 4's floor is Node.js 20, but core needs 22.

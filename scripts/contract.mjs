@@ -1,19 +1,24 @@
 // Runs the adapter contract suite (fixtures/contract) in each fixture workspace, with the Vitest
 // version of the workspace, and compares the results with fixtures/contract/expected.mjs.
-// Each workspace runs the suite four ways: all tests; a name filter (-t) that selects one case;
+// Each workspace runs the suite in these ways: all tests; each name filter (-t) of expected.mjs;
 // shuffled, concurrent and with runner retries, which the adapter turns off for its tests; and in
-// two shards, which together must report what one run of all tests reports.
+// two shards, which together must report what one run of all tests reports. Every line of JSON
+// Lines that the runs write must match spec/schemas/events.schema.json.
 // The fixtures load the built packages: run `pnpm build` first.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { events, filtered, suiteErrors, tests } from '../fixtures/contract/expected.mjs';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { events, nameFilters, suiteErrors, tests } from '../fixtures/contract/expected.mjs';
 
 const root = join(import.meta.dirname, '..');
 const reporter = join(root, 'fixtures/contract/reporter.mjs');
 const workspaces = ['vitest-4.0', 'vitest-5.0', 'vitest-5'];
+/** The adapter turns off the Vitest timeouts, so a hang would last until the CI job times out. */
+const INVOCATION_TIMEOUT_MS = 120_000;
 /** The adapter sets these options on each test. */
 const runnerOptions = { concurrent: false, shuffle: false, retry: 0, repeats: 0 };
 const seed = Math.floor(Math.random() * 1_000_000);
@@ -24,21 +29,15 @@ const shuffled = [
   '--retry=2',
 ];
 
+const ajv = new Ajv2020({ allErrors: true, strict: false });
+addFormats(ajv);
+const schema = JSON.parse(readFileSync(join(root, 'spec/schemas/events.schema.json'), 'utf8'));
+const validateEvent = ajv.compile(schema);
+
 /** Each run is one or more Vitest invocations; the union of their results must match. */
 const runs = [
   { name: 'all', invocations: [[]], tests, suiteErrors, events },
-  {
-    name: `-t ${filtered.pattern}`,
-    invocations: [['-t', filtered.pattern]],
-    tests: Object.fromEntries(
-      Object.entries(tests).map(([name, test]) => [
-        name,
-        name === filtered.test ? test : { state: 'skipped' },
-      ]),
-    ),
-    suiteErrors: filtered.suiteErrors,
-    events: filtered.events,
-  },
+  ...nameFilters.map(nameFilterRun),
   { name: 'shuffled', invocations: [shuffled], tests, suiteErrors, events },
   // Vitest shards by test file, so each eval runs in one shard, and each test in exactly one.
   { name: 'sharded', invocations: [['--shard=1/2'], ['--shard=2/2']], tests, suiteErrors, events },
@@ -65,6 +64,23 @@ for (const workspace of workspaces) {
 }
 process.exitCode = failed ? 1 : 0;
 
+/** A run with `-t <pattern>`: the tests that the filter lists run, and the others are skipped. */
+function nameFilterRun(filter) {
+  const unknown = Object.keys(filter.tests).filter((name) => !(name in tests));
+  if (unknown.length > 0) {
+    throw new Error(`expected.mjs: -t "${filter.pattern}" lists unknown tests ${json(unknown)}`);
+  }
+  return {
+    name: `-t "${filter.pattern}"`,
+    invocations: [['-t', filter.pattern]],
+    tests: Object.fromEntries(
+      Object.keys(tests).map((name) => [name, filter.tests[name] ?? { state: 'skipped' }]),
+    ),
+    suiteErrors: filter.suiteErrors,
+    events: filter.events,
+  };
+}
+
 /**
  * Runs Vitest once per invocation of the run, and compares the union of the results with the
  * expected results. Returns the differences, and the number of tests of each invocation.
@@ -76,6 +92,7 @@ function check(dir, run) {
   const records = results.flatMap((result) => result.records);
   const errors = mergeLists(results.map((result) => result.errors));
   const problems = [
+    ...results.flatMap((result) => result.eventProblems),
     ...(isDeepStrictEqual(errors, run.suiteErrors)
       ? []
       : [`errors outside the tests: expected ${json(run.suiteErrors)}, got ${json(errors)}`]),
@@ -97,6 +114,7 @@ function runVitest(dir, args) {
       {
         cwd: dir,
         encoding: 'utf8',
+        timeout: INVOCATION_TIMEOUT_MS,
         env: {
           ...process.env,
           TRIALKIT_CONTRACT_REPORT: report,
@@ -104,11 +122,15 @@ function runVitest(dir, args) {
         },
       },
     );
-    if (!existsSync(report)) {
-      return { failure: `Vitest wrote no report\n${vitest.stdout}${vitest.stderr}` };
+    const output = `${vitest.stdout}${vitest.stderr}`;
+    if (vitest.error?.code === 'ETIMEDOUT') {
+      const seconds = INVOCATION_TIMEOUT_MS / 1000;
+      return { failure: `vitest run ${args.join(' ')} did not finish in ${seconds} s\n${output}` };
     }
+    if (vitest.error) return { failure: `Vitest did not start: ${vitest.error.message}` };
+    if (!existsSync(report)) return { failure: `Vitest wrote no report\n${output}` };
     const { tests: records, errors } = JSON.parse(readFileSync(report, 'utf8'));
-    return { records, errors, events: readEvents(eventsDir) };
+    return { records, errors, ...readEvents(eventsDir) };
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
@@ -156,21 +178,60 @@ function withoutEmptyKeys({ state, errors, note, annotations }) {
   };
 }
 
-/** The trialkit runs in the events directory (one JSON Lines file per run), by eval name. */
+/**
+ * The trialkit runs in the events directory (one JSON Lines file per run), by eval name, and the
+ * problems with the files: a line that is not JSON or does not match the schema, or a file that
+ * does not start with RunStarted.
+ */
 function readEvents(dir) {
   const runsByEval = {};
+  const problems = [];
   for (const file of existsSync(dir) ? readdirSync(dir) : []) {
-    const lines = readFileSync(join(dir, file), 'utf8').trim().split('\n');
-    const runEvents = lines.map((line) => JSON.parse(line));
+    const lines = readFileSync(join(dir, file), 'utf8').split('\n');
+    const runEvents = lines.flatMap((line, i) => parseEvent(line, `${file}:${i + 1}`, problems));
+    if (runEvents[0]?.type !== 'RunStarted') {
+      problems.push(`${file}: ${runEvents.length ? 'the first event is not RunStarted' : 'empty'}`);
+      continue;
+    }
     const { evalName } = runEvents[0];
     runsByEval[evalName] = [...(runsByEval[evalName] ?? []), summarizeRun(runEvents)];
   }
-  return runsByEval;
+  return { events: runsByEval, eventProblems: problems };
 }
 
-/** The outcome and trial counts of each case and the outcome of each check in one run. */
+/** The event on one line of JSON Lines (none for a blank line). Records the line's problems. */
+function parseEvent(line, where, problems) {
+  if (line.trim() === '') return [];
+  try {
+    const event = JSON.parse(line);
+    if (!validateEvent(event)) problems.push(`${where} ${event.type}: ${schemaErrors(event)}`);
+    return [event];
+  } catch (error) {
+    problems.push(`${where}: not JSON: ${error.message}`);
+    return [];
+  }
+}
+
+/**
+ * Why the event does not match the schema. The schema is a `oneOf` over the event types, so its
+ * errors list every type; the errors of the event's own type say more.
+ */
+function schemaErrors(event) {
+  const validateType = ajv.getSchema(`${schema.$id}#/$defs/${event.type}`);
+  if (validateType === undefined || validateType(event))
+    return ajv.errorsText(validateEvent.errors);
+  return ajv.errorsText(validateType.errors);
+}
+
+/** The labels, the outcome and trial counts of each case, and the outcome of each check of a run. */
 function summarizeRun(runEvents) {
-  const run = { cases: {}, checks: {}, completed: runEvents.at(-1).type === 'RunCompleted' };
+  const { labels = {} } = runEvents[0];
+  const run = {
+    ...(Object.keys(labels).length > 0 && { labels }),
+    cases: {},
+    checks: {},
+    completed: runEvents.at(-1).type === 'RunCompleted',
+  };
   for (const event of runEvents) {
     if (event.type === 'CaseCompleted') {
       const trials = event.passes + event.failures + event.errors;

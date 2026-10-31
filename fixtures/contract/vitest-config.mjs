@@ -15,9 +15,11 @@ export function contractConfig(configUrl) {
     test: {
       dir: fileURLToPath(new URL('.', import.meta.url)),
       include: ['*.eval.ts'],
-      // A test timeout shorter than the `slow` case (300 ms, definitions.ts). The adapter turns
-      // off the Vitest timeout for its tests, so the case passes (timeouts.eval.ts).
+      // Vitest timeouts shorter than the `slow` case and the slow reporter's close (300 ms,
+      // definitions.ts). The adapter turns off the timeouts of its tests and of the hook that
+      // closes the reporters, so both pass (timeouts.eval.ts). The timers run in real time.
       testTimeout: 100,
+      hookTimeout: 100,
       // One test file at a time. Vitest 4.0.0 (forks pool) rewrites the temp file of a shared
       // module (definitions.ts) for each worker that imports it. On Windows the atomic rename fails
       // while another worker reads the file, and the fallback write can give that worker an empty

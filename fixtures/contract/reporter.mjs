@@ -28,9 +28,28 @@ function record(test) {
   return {
     name: test.fullName,
     state,
-    errors: errors.map(({ name, message, trialkit }) => ({ name, message, trialkit })),
+    errors: errors.map(errorRecord),
     note,
     annotations: test.annotations().map(({ type, message }) => `${type}: ${message}`),
     options: { concurrent: Boolean(concurrent), shuffle: Boolean(shuffle), retry, repeats },
+  };
+}
+
+/**
+ * The adapter puts the stack and the causes of a trial error after a blank line in the message.
+ * Stack frames depend on the runtime and the file system: keep the other lines as `details`, and
+ * whether a frame points at the subject's file (definitions.ts).
+ */
+function errorRecord({ name, message, trialkit }) {
+  const [head, ...rest] = message.split('\n\n');
+  if (rest.length === 0) return { name, message, trialkit };
+  const lines = rest.join('\n\n').split('\n');
+  const isFrame = (line) => /^\s+at /.test(line);
+  return {
+    name,
+    message: head,
+    trialkit,
+    details: lines.filter((line) => !isFrame(line)).join('\n'),
+    subjectFrame: lines.some((line) => isFrame(line) && line.includes('definitions.ts')),
   };
 }

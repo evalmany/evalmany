@@ -13,7 +13,16 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 /** Each rule returns the problems it finds in one package. */
 const rules = [
   // Every package has zero runtime dependencies: model SDKs, runners and @trialkit/core are peers.
+  // Optional and bundled dependencies add packages too.
   (pkg) => Object.keys(pkg.dependencies ?? {}).map((name) => `dependency ${name}: make it a peer`),
+  (pkg) =>
+    Object.keys(pkg.optionalDependencies ?? {}).map(
+      (name) => `optional dependency ${name}: make it a peer`,
+    ),
+  (pkg) =>
+    ['bundleDependencies', 'bundledDependencies']
+      .filter((key) => pkg[key] === true || pkg[key]?.length > 0)
+      .map((key) => `has ${key}: bundle nothing`),
   (pkg) =>
     Object.entries(pkg.peerDependencies ?? {}).flatMap(([name, range]) => {
       if (EXACT_VERSION.test(range) || range === 'workspace:*') {

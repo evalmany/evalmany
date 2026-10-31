@@ -16,6 +16,9 @@ jobs:
           - { node: "22.12", python: "3.11" }
           - { node: "24", python: "3.14" }
     runs-on: ${{ matrix.os }}
+    # The adapter turns off Vitest's timeouts, and scripts/contract.mjs stops each Vitest run after
+    # 120 s; this stops anything else that hangs.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

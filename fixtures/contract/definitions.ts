@@ -17,20 +17,18 @@ import { jsonlFile } from '@trialkit/core/node';
 
 /**
  * The step of each trial in turn. The last step repeats. `slow` gives the right answer after
- * SLOW_MS of real time: it must outlast the Vitest test timeout of the contract config, which runs
- * on real timers.
+ * SLOW_MS, and `hang` never answers. SLOW_MS is real time: it must outlast the Vitest timeouts of
+ * the contract config (100 ms), which run on real timers.
  */
-type Script = readonly ('right' | 'wrong' | 'throw' | 'skip' | 'slow')[];
+type Script = readonly ('right' | 'wrong' | 'throw' | 'skip' | 'slow' | 'hang')[];
 const SLOW_MS = 300;
 
 /**
- * Reporters for one suite. scripts/contract.mjs reads the events of each run from this directory.
- * A jsonlFile reporter writes one run at a time, so each suite gets its own.
+ * The reporters that the suites of a test file share. scripts/contract.mjs reads the events of each
+ * run from this directory: jsonlFile writes one file per run, also when suites share it.
  */
-export function reporters(): Reporter[] {
-  const dir = process.env.TRIALKIT_CONTRACT_EVENTS;
-  return dir ? [jsonlFile({ dir })] : [];
-}
+const eventsDir = process.env.TRIALKIT_CONTRACT_EVENTS;
+export const reporters: Reporter[] = eventsDir ? [jsonlFile({ dir: eventsDir })] : [];
 
 /** A reporter that fails when the run starts, as a results file that cannot be created does. */
 export const failingReporter: Reporter = {
@@ -39,10 +37,24 @@ export const failingReporter: Reporter = {
   },
 };
 
+/** A reporter that takes SLOW_MS to close, as an upload does. */
+export const slowReporter: Reporter = {
+  onEvent() {
+    // It keeps nothing.
+  },
+  async close() {
+    await sleep(SLOW_MS);
+  },
+};
+
 async function subject(script: Script, ctx: TrialContext): Promise<string> {
   const step = script[Math.min(ctx.attempt, script.length) - 1] ?? 'wrong';
-  if (step === 'throw') throw new Error(`subject failed in trial ${ctx.attempt}`);
+  if (step === 'throw') {
+    const cause = new Error('connection refused');
+    throw new Error(`subject failed in trial ${ctx.attempt}`, { cause });
+  }
   if (step === 'skip') ctx.skip('no test account');
+  if (step === 'hang') return new Promise<string>(() => {});
   if (step !== 'slow') return step;
   await sleep(SLOW_MS);
   return 'right';
@@ -100,12 +112,27 @@ export const passingChecks = scripted(
   { checks: [check('all cases pass')] },
 );
 
-/** A set check over a skipped case: it is partial, so it skips. */
+/**
+ * Checks over cases that skip. `no-account` skips when it runs (ctx.skip), so the check over all
+ * cases is partial and skips. `not-ready` is marked `skip` in the dataset, so no check covers it.
+ * The check over the tag `ran` passes.
+ */
 export const partialChecks = scripted(
   'partial checks',
   [
-    { id: 'ran', input: ['right'] },
-    { id: 'skipped', input: ['right'], skip: 'not ready' },
+    { id: 'ran', input: ['right'], tags: ['ran'] },
+    { id: 'no-account', input: ['skip'] },
+    { id: 'not-ready', input: ['right'], skip: 'not ready' },
+  ],
+  { checks: [check('all cases pass'), check('ran cases pass', 'ran')] },
+);
+
+/** For a suite with the run options `filter` (it drops `dropped`), `partialChecks` and `labels`. */
+export const runOptions = scripted(
+  'run options',
+  [
+    { id: 'kept', input: ['right'] },
+    { id: 'dropped', input: ['right'] },
   ],
   { checks: [check('all cases pass')] },
 );
@@ -126,3 +153,12 @@ export const reporterErrors = scripted('reporter errors', [{ id: 'first', input:
 
 /** A case that runs longer than the Vitest test timeout of the contract config. */
 export const testTimeout = scripted('test timeout', [{ id: 'slow', input: ['slow'] }], {});
+
+/** A case that never answers, for a suite with trialTimeoutMs. */
+export const trialTimeout = scripted('trial timeout', [{ id: 'hangs', input: ['hang'] }], {});
+
+/**
+ * For a suite with slowReporter. It has no set checks, so the hook that ends the suite closes the
+ * reporters, and that takes longer than the Vitest hook timeout of the contract config.
+ */
+export const slowClose = scripted('slow close', [{ id: 'first', input: ['right'] }], {});

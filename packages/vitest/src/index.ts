@@ -24,9 +24,10 @@ export interface EvalSuiteOptions {
   /** `fail` (default): an `error` case fails its test with an infrastructure error; `skip`: it skips with the reason. */
   errorOutcome?: 'fail' | 'skip';
   /**
-   * Vitest timeout for each test of the eval, ms. Default: no timeout. A case runs up to
-   * `attempts + errorRetries` trials, so Vitest's default `testTimeout` (5 s) would stop model
-   * calls. Limit each trial with `trialTimeoutMs` instead.
+   * Vitest timeout for each test of the eval and for the hook that closes the reporters, ms.
+   * Default: no timeout. A case runs up to `attempts + errorRetries` trials, so Vitest's default
+   * `testTimeout` (5 s) would stop model calls, and a reporter may upload when it closes. Limit
+   * each trial with `trialTimeoutMs` instead.
    */
   testTimeoutMs?: number;
 }
@@ -71,11 +72,12 @@ export function evalSuite<I, O, E>(
     if (definition.checks?.length) {
       test('set checks', async (ctx) => {
         const { checks } = await (await started()).finish();
-        reportChecks(checks, ctx);
+        await reportChecks(checks, ctx);
       });
     }
-    // Closes the reporters. A reporter error (for example, a results file that was not written)
-    // fails this hook, and thus the suite. The outcomes of the tests do not change.
+    // Closes the reporters, with the same timeout as the tests (default: none). A reporter error
+    // (for example, a results file that was not written) fails this hook, and thus the suite. The
+    // outcomes of the tests do not change.
     afterAll(async () => {
       // When the run did not start, the tests reported the error.
       const current = await run?.catch(() => undefined);
@@ -84,7 +86,7 @@ export function evalSuite<I, O, E>(
         const lines = errors.map(({ name, message }) => `reporter error: ${name}: ${message}`);
         throw new Error(lines.join('\n'));
       }
-    });
+    }, testTimeoutMs ?? 0);
   });
 }
 
@@ -113,7 +115,7 @@ async function reportCase(
     case 'fail':
       throw new Error(failureMessage(reason, result.trials));
     case 'error':
-      if (errorOutcome === 'fail') throw infrastructureError(reason);
+      if (errorOutcome === 'fail') throw infrastructureError(errorMessage(reason, result.trials));
       return ctx.skip(`error: ${reason}`);
     case 'xfail':
       return ctx.skip(`xfail: ${reason}`);
@@ -133,17 +135,36 @@ function failureMessage(reason: string, trials: readonly TrialResult[]): string 
   return [reason, ...lines.map((line) => `  ${line}`)].join('\n');
 }
 
-/** Fails when a check failed or errored; skips when every check skipped (some cases did not run). */
-function reportChecks(checks: readonly CheckResult[], ctx: TestContext): void {
-  const lines = checks.map(
-    ({ name, outcome, reason }) =>
-      `${CHECK_MARK[outcome]} ${name}: ${outcome}${reason ? ` — ${reason}` : ''}`,
-  );
+/**
+ * The case reason. When the last trial error has a stack or a cause, they follow after a blank
+ * line, so that the test output also points at the subject, not only at the adapter.
+ */
+function errorMessage(reason: string, trials: readonly TrialResult[]): string {
+  const error = trials.findLast((trial) => trial.error)?.error;
+  const details = error?.stack === undefined ? [] : [error.stack];
+  for (let cause = error?.cause; cause; cause = cause.cause) {
+    details.push(`Caused by: ${cause.stack ?? `${cause.name}: ${cause.message}`}`);
+  }
+  return details.length > 0 ? [reason, '', ...details].join('\n') : reason;
+}
+
+/**
+ * Fails when a check failed or errored, and skips when every check skipped. When only some checks
+ * skipped (some of their cases did not run), the test passes with a warning that lists them.
+ */
+async function reportChecks(checks: readonly CheckResult[], ctx: TestContext): Promise<void> {
+  const lines = checks.map(checkLine);
   const failed = checks.filter(({ outcome }) => outcome === 'fail' || outcome === 'error');
   if (failed.length > 0) {
     throw new Error(
       [`${failed.length} of ${checks.length} set checks failed`, ...lines].join('\n'),
     );
   }
-  if (checks.every(({ outcome }) => outcome === 'skip')) ctx.skip(lines.join('; '));
+  const skipped = checks.filter(({ outcome }) => outcome === 'skip');
+  if (skipped.length === checks.length) ctx.skip(lines.join('; '));
+  if (skipped.length > 0) await ctx.annotate(skipped.map(checkLine).join('; '), 'warning');
+}
+
+function checkLine({ name, outcome, reason }: CheckResult): string {
+  return `${CHECK_MARK[outcome]} ${name}: ${outcome}${reason ? ` — ${reason}` : ''}`;
 }
