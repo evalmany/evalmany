@@ -171,9 +171,9 @@ event and result JSON Schemas, judge templates as data, fixtures that both langu
 
 **Package format and runtimes.**
 
-- Each TypeScript package ships an ESM build and a CommonJS build, with a conditional `exports` map (`import` and `require`, each with its own types). Jest's ESM support is still experimental in Jest 30.5, and a CommonJS Jest project cannot load an ESM-only package (jestjs/jest#16266).
-- Both builds can load in one process (the dual-package hazard). The library is safe with this: it has no module-level state, and it never uses `instanceof` across a package boundary. An error that the library must recognize carries a brand, `Symbol.for('trialkit.infrastructureError')`, which `isInfrastructureError(value)` checks (section 6).
-- `core`, `scorers` and `judge` use only ECMAScript and the web APIs that Node.js, Bun, Deno, browsers and edge workers share: `AbortSignal`, `performance.now`, `TextEncoder`, `crypto.subtle` (for the dataset hash). Code that needs Node.js (the file system) is in a `/node` subpath export, for example `@trialkit/core/node`.
+- Each TypeScript package that a CommonJS runner can load ships an ESM build and a CommonJS build, with a conditional `exports` map (`import` and `require`, each with its own types). Jest's ESM support is still experimental in Jest 30.5, and a CommonJS Jest project cannot load an ESM-only package (jestjs/jest#16266). `@trialkit/vitest` is ESM only: Vitest always loads test files as ESM.
+- Both builds can load in one process (the dual-package hazard). The library is safe with this: it has no module-level state, and it never uses `instanceof` across a package boundary. An error that the library must recognize carries an enumerable brand property, which `isInfrastructureError(value)` checks (section 6).
+- `core`, `scorers` and `judge` use only ECMAScript and the web APIs that Node.js, Bun, Deno, browsers and edge workers share: `AbortSignal`, `performance.now`, `TextEncoder`, `crypto.subtle` (for the dataset hash), `crypto.randomUUID`. Code that needs Node.js (the file system) is in a `/node` subpath export, for example `@trialkit/core/node`. Biome enforces this (`noNodejsModules` and denied globals such as `process` and `Buffer` outside `src/node`), and `pnpm smoke` loads the built package in Node.js, Bun and Deno.
 - An adapter's public types are trialkit types only. Its declarations do not reference the peer's types, so a type change between two peer majors cannot break the adapter's public API.
 - A peer range lists each tested major (`^4.0.0 || ^5.0.0`), never an open range such as `>=4`. A new peer major gets support in a minor release of the adapter, after the contract suite passes on it. An SDK adapter's range starts at the first major that has the APIs it uses (for example, the OpenAI Responses API).
 
@@ -190,82 +190,81 @@ event and result JSON Schemas, judge templates as data, fixtures that both langu
 - **CI gate:** install each package into fixture workspaces at the lowest and the highest supported peer versions, once through `import` and once through `require`. The gate fails when `npm ls` shows a second copy of a peer, when a package adds more packages than its budget (0 for `core`, `scorers` and `judge`), or when `@arethetypeswrong/cli` finds a problem in the ESM or CommonJS entry of a package.
 - Python: `trialkit-core`, `trialkit-scorers` and `trialkit-judge` have no runtime dependencies. Python has no peer dependencies, so an adapter declares its SDK as a dependency with a range that covers every supported major version, never an exact pin. The Python floor is the oldest Python version that is not end-of-life.
 
-## 6. Core API (sketch)
+## 6. Core API
+
+The source of truth is `packages/core/src/types.ts` and `run.ts`. In short:
 
 ```ts
 export interface EvalCase<I, E = unknown> {
   id: string;
   input: I;
   expected?: E;
-  tags?: string[];
+  tags?: readonly string[];
   metadata?: Record<string, string | number | boolean>;
+  skip?: string;  // do not run; the outcome is `skip` with this reason
+  xfail?: string; // known to fail: a fail becomes `xfail`, a pass becomes `xpass`
 }
 
 export interface TrialContext {
-  caseId: string;
-  attempt: number; // 1-based
-  signal: AbortSignal; // run abort or trial timeout
+  readonly caseId: string;
+  readonly attempt: number;             // 1-based
+  readonly signal: AbortSignal;         // run abort or trial timeout
+  traceId?: string;                     // set it to link the trial to a trace
   attach(name: string, value: unknown): void; // becomes an Attachment event
-  traceId?: string; // set by a tracing adapter
+  addUsage(usage: TokenUsage): void;    // model tokens; judges call it too
+  skip(reason: string): never;          // ends the case with `skip` (for example, setup failed)
 }
 
 export type Subject<I, O> = (input: I, ctx: TrialContext) => Promise<O>;
 
-export interface Score {
-  name: string;
-  value: number; // 0..1
-  pass: boolean;
-  reason?: string;
-  data?: unknown;
-}
-
-export interface ScoreArgs<I, O, E> {
-  evalCase: EvalCase<I, E>;
-  output: O;
-  ctx: TrialContext;
-}
-
 export interface Scorer<I, O, E = unknown> {
   name: string;
-  version: string;
-  score(args: ScoreArgs<I, O, E>): Score | Promise<Score>;
+  version: string; // change it when the logic changes
+  score(args: { evalCase: EvalCase<I, E>; output: O; ctx: TrialContext }): ScoreValue | Promise<ScoreValue>;
 }
+export interface ScoreValue { value: number; pass: boolean; reason?: string; data?: unknown } // value 0..1
+export interface Score extends ScoreValue { name: string; version: string } // as recorded on a trial
 
 export interface EvalDefinition<I, O, E = unknown> {
   name: string;
-  dataset: Dataset<I, E>;
+  dataset: { id: string; cases: readonly EvalCase<I, E>[] };
   subject: Subject<I, O>;
-  scorers: Scorer<I, O, E>[];
-  policy?: TrialPolicy; // default: one attempt
-  checks?: SetCheck[];
+  scorers: readonly Scorer<I, O, E>[]; // at least one
+  policy?: TrialPolicy;                // default: one attempt
+  checks?: readonly SetCheck[];
 }
 
 export interface RunOptions {
-  concurrency?: number; // cases in parallel; trials of one case run in sequence
-  trialTimeoutMs?: number;
+  concurrency?: number;       // cases at the same time in runEval; trials of one case run in sequence
+  trialTimeoutMs?: number;    // the trial ends in `error`, even if the subject ignores the signal
   reporters?: Reporter[];
-  filter?: CaseFilter; // by id, tag or metadata
-  budget?: Budget; // token or cost limit; the run aborts when it is reached
-  signal?: AbortSignal;
+  filter?: CasePredicate;     // cases that do not match get `skip`
+  signal?: AbortSignal;       // running trials end in `error`; cases that did not start get `skip`
+  labels?: Record<string, string>;
+  partialChecks?: 'skip' | 'fail';
 }
 
 export function defineEval<I, O, E>(definition: EvalDefinition<I, O, E>): EvalDefinition<I, O, E>;
-export function runEval<I, O, E>(
-  definition: EvalDefinition<I, O, E>,
-  options?: RunOptions,
-): Promise<RunResult>;
-// What a runner adapter calls once per test.
-export function runCase<I, O, E>(
-  definition: EvalDefinition<I, O, E>,
-  evalCase: EvalCase<I, E>,
-  options?: RunOptions,
-): Promise<CaseResult>;
+export function runEval<I, O, E>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<RunResult>;
+
+// What a runner adapter uses: one run per eval, `runCase` once per test, `finish` once at the end.
+export function startRun<I, O, E>(definition: EvalDefinition<I, O, E>, options?: RunOptions): Promise<Run<I, E>>;
+export interface Run<I, E> {
+  readonly id: string;
+  runCase(evalCase: EvalCase<I, E>): Promise<CaseResult>;
+  finish(): Promise<RunResult>; // set checks, RunCompleted, close reporters; safe to call twice
+}
 ```
 
-**Errors.** An infrastructure error is branded, so an adapter recognizes it when the ESM and CommonJS builds are both loaded, and when it crosses a worker boundary as a plain object:
+- A scorer returns a `ScoreValue`; core adds the scorer's name and version. A value outside 0..1 or a missing `pass` is a scorer bug, so the trial ends in `error`.
+- Any error that the subject or a scorer throws ends the trial in `error`. It is never a quality result.
+- `startRun` validates the definition: at least one scorer, unique case ids, a valid policy.
+- Planned (M3, with the model port): a token budget in `RunOptions`, and `fromStream` (below).
+
+**Errors.** An infrastructure error carries an enumerable brand property, `trialkit: 'infrastructure'`. A symbol or a class would not survive a second copy of the package (ESM and CommonJS builds), JSON, or the error serialization of runner workers; a plain property survives all three:
 
 ```ts
-export function infrastructureError(message: string, options?: { cause?: unknown }): Error; // sets Symbol.for('trialkit.infrastructureError')
+export function infrastructureError(message: string, options?: { cause?: unknown }): Error;
 export function isInfrastructureError(value: unknown): boolean; // checks the brand, never instanceof
 ```
 
@@ -333,7 +332,11 @@ checks: [
 ];
 ```
 
-- A set check runs after all cases of its eval, over the case outcomes (or over all trials, as an option).
+- A set check runs after all cases of its eval, over the case outcomes (or over all counted trials, with `over: 'trials'`). Core decides these outcomes before the check computes a rate:
+  - A covered case did not run (missing or `skip`): `skip`, with the reason `partial: <k> of <n> cases ran` (see below).
+  - A covered case ended in `error`: the check ends in `error`. Its quality is unknown.
+  - No case matches `where`: `error` (a misconfigured check, not a quality result).
+  - `xfail` and `xpass` cases do not count in the rate: their status is known and reported per case.
 - In a runner adapter, each eval's set checks are one test, declared after the case tests. They are never a hook: some reporters copy hook output to every test of the file.
 - The adapter makes the eval's tests run in sequence and turns off shuffling for them where the runner allows it. The check does not depend on that order, though: it uses the case results that the adapter recorded in the same process.
 - When some cases of the eval did not run in the process (a name filter such as `-t <case id>`, a shard, a skip by the runner, or a shuffle that put the check first), the check's outcome is `skip` with the reason `partial: <k> of <n> cases ran`. A check never passes or fails over a subset. The option `partialChecks: 'fail'` makes a partial check fail instead, for a CI job that requires every check.
@@ -455,7 +458,7 @@ Each event has a run id, a timestamp and a schema version.
 | CheckCompleted | check name, value, pass                                                     |
 | RunCompleted   | summary                                                                     |
 
-- A reporter has `onEvent(event)` and `flush()`. A reporter error never changes an outcome. The run reports it at the end.
+- A reporter has `onEvent(event)` and an optional `close()`, which the run calls once after the last event. Each reporter gets events in order, but the run does not wait for a slow reporter. A reporter error never changes an outcome; `RunResult.reporterErrors` lists it.
 - Built in: a console summary, JSON Lines (the canonical record) and JUnit XML.
 - `jsonl(sink)` in core writes to any sink with `write(line)` and an optional `close()`, so it works in every runtime. `jsonlFile` in `@trialkit/core/node` writes files:
   - `jsonlFile({ dir })`, the default form, writes `<dir>/<eval name>.<run id>.jsonl`. The run id is unique, so two evals, two workers or two runs never write one file.

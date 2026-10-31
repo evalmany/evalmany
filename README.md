@@ -4,27 +4,75 @@ Neutral eval building blocks for LLM features: grading functions, a repeat-and-r
 
 Design and plan: [docs/design.md](docs/design.md).
 
+## Example
+
+```ts
+import { defineEval, rate, runEval, type Scorer, tag } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
+import { classifyTicket } from '../src/classify'; // the production code under test
+
+const exact: Scorer<string, string, string> = {
+  name: 'exact',
+  version: '1',
+  score: ({ output, evalCase }) => {
+    const pass = output === evalCase.expected;
+    return { value: pass ? 1 : 0, pass, reason: `expected ${evalCase.expected}, got ${output}` };
+  },
+};
+
+export const classifyEval = defineEval({
+  name: 'classify-ticket',
+  dataset: {
+    id: 'tickets-v3',
+    cases: [
+      { id: 'refund-1', input: 'I want my money back', expected: 'billing', tags: ['regression'] },
+      { id: 'login-1', input: 'cannot sign in', expected: 'auth' },
+    ],
+  },
+  subject: (input, ctx) => classifyTicket(input, { signal: ctx.signal }),
+  scorers: [exact],
+  policy: { attempts: 3, verdict: 'majority' },
+  checks: [rate({ name: 'no regressions', where: tag('regression') }).atLeast(1)],
+});
+
+const result = await runEval(classifyEval, { reporters: [jsonlFile({ dir: 'eval-results' })] });
+```
+
+- A trial that throws (a timeout, a 5xx) ends in `error`, never in `fail`.
+- `attempts: 3, verdict: 'majority'` stops after two passes or two failures.
+- A set check that covers cases which did not run is `skip`, never a pass or fail over a subset.
+
 ## Layout
 
-| Path        | Contents                                                                                                       |
-| ----------- | -------------------------------------------------------------------------------------------------------------- |
-| `packages/` | TypeScript packages, published as `@trialkit/*` (pnpm workspace)                                               |
-| `python/`   | Python distributions, published as `trialkit-*`, imported as `trialkit.*` (uv workspace)                       |
-| `spec/`     | Language-neutral contracts and fixtures that both implementations test against                                 |
-| `scripts/`  | Build helpers; `build-package.mjs` emits each TypeScript package as ESM (`dist/esm`) and CommonJS (`dist/cjs`) |
-| `docs/`     | Design and guides                                                                                              |
+| Path | Contents |
+| --- | --- |
+| `packages/` | TypeScript packages, published as `@trialkit/*` (pnpm workspace) |
+| `python/` | Python distributions, published as `trialkit-*`, imported as `trialkit.*` (uv workspace) |
+| `spec/` | Language-neutral contracts: the event JSON Schema and fixtures that both implementations test against |
+| `fixtures/` | Private workspaces that run the runner-adapter contract suite against each supported runner version |
+| `scripts/` | Build, package verification, smoke and contract scripts |
+| `docs/` | Design and guides |
 
 ## Development
 
-Prerequisites: Node.js >= 22.12 with Corepack (`corepack enable pnpm`), and [uv](https://docs.astral.sh/uv/).
+Prerequisites: Node.js >= 22.12 with Corepack (`corepack enable pnpm`) and [uv](https://docs.astral.sh/uv/). Bun and Deno are optional; `pnpm smoke` uses them when they are installed.
 
 ```sh
-pnpm install
-pnpm typecheck
-pnpm build
-pnpm test        # TypeScript tests (Vitest)
-
-uv sync
-pnpm test:py     # Python tests (pytest)
-pnpm lint:py     # ruff
+pnpm install && uv sync
+pnpm check     # everything CI runs: lint, typecheck, build, test, package verification, smoke, contract suite
+pnpm format    # Biome and ruff fixes and formatting
 ```
+
+`pnpm check` runs, in order:
+
+| Step | Command | What it checks |
+| --- | --- | --- |
+| lint | `pnpm lint` | Biome (TypeScript, JSON) and ruff (Python), formatting included |
+| typecheck | `pnpm typecheck` | `tsc` per package and `mypy --strict` |
+| build | `pnpm build` | ESM and CommonJS output per package (`scripts/build-package.mjs`) |
+| test | `pnpm test` | Vitest and pytest, including the shared `spec/` fixtures |
+| verify:packages | `pnpm verify:packages` | The dependency policy (design section 5), publint and attw |
+| smoke | `pnpm smoke` | Loads the built packages through `import` and `require` in Node.js, Bun and Deno |
+| test:contract | `pnpm test:contract` | The Vitest adapter contract suite on Vitest 4.0, 5.0 and the latest 5 |
+
+The monorepo uses pnpm workspaces and a uv workspace, with no task orchestrator: the root scripts run each step across all packages.
