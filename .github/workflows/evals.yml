@@ -1,0 +1,93 @@
+name: evals
+
+# Runs the support-triage eval against real models, appends the JSON Lines records to the
+# `eval-history` branch, and publishes a trend report. Needs the OPENROUTER_API_KEY secret; set the
+# TRIAGE_EVAL_MODELS repository variable to change the default models.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Comma-separated <provider>:<model> list
+        required: false
+  schedule:
+    - cron: "0 6 * * 1" # Mondays, 06:00 UTC
+
+concurrency: evals
+
+permissions:
+  contents: write # pushes to the eval-history branch
+
+env:
+  TRIAGE_EVAL_MODELS: ${{ inputs.models || vars.TRIAGE_EVAL_MODELS || 'openrouter:z-ai/glm-5.3-flash,openrouter:anthropic/claude-haiku-5.5,openrouter:deepseek/deepseek-v4.1-flash' }}
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check for the model key
+        id: key
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::notice::OPENROUTER_API_KEY is not set; skipping the evals."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v5
+      - if: steps.key.outputs.present == 'true'
+        uses: pnpm/action-setup@v6
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: steps.key.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile && pnpm build
+
+      # A failing case or check must not stop the history: record first, fail the job last.
+      - name: Run the eval
+        id: eval
+        if: steps.key.outputs.present == 'true'
+        continue-on-error: true
+        working-directory: examples/support-triage
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm eval
+
+      - name: Append the records to the eval-history branch
+        if: steps.key.outputs.present == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth=1 origin eval-history; then
+            git worktree add history FETCH_HEAD
+            git -C history switch -c eval-history
+          else
+            git worktree add --orphan -b eval-history history
+          fi
+          mkdir -p history/support-triage
+          cp examples/support-triage/eval-results/*.jsonl history/support-triage/ 2>/dev/null || true
+          git -C history add support-triage
+          git -C history commit -m "support-triage: ${{ github.sha }} (${{ github.event_name }})" || exit 0
+          git -C history push origin eval-history
+
+      - name: Build the report
+        if: steps.key.outputs.present == 'true'
+        working-directory: examples/support-triage
+        run: |
+          pnpm exec trialkit report ../../history/support-triage --by model,prompt --out ../../trialkit-report.html
+          pnpm exec trialkit report ../../history/support-triage --by model,prompt --last 10 --format markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: trialkit-report
+          path: trialkit-report.html
+
+      - name: Fail when the eval failed
+        if: steps.eval.outcome == 'failure'
+        run: exit 1

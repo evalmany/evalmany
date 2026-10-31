@@ -1,0 +1,319 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { wilson } from '@trialkit/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type History,
+  type HistorySummary,
+  readHistory,
+  renderHtml,
+  renderMarkdown,
+  type SeriesSummary,
+  summarizeHistory,
+} from '../src/index.js';
+import { OTHER_EVAL, type RunIds, writeHistory } from './history.js';
+
+let dir: string;
+let ids: RunIds;
+let history: History;
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'trialkit-cli-'));
+  ids = await writeHistory(dir);
+  history = await readHistory([dir]);
+});
+afterAll(() => rm(dir, { recursive: true, force: true }));
+
+/** The series of the eval `classify`, by name. */
+function seriesOf(summary: HistorySummary): Record<string, SeriesSummary> {
+  const classify = summary.evals.find((e) => e.name === 'classify');
+  return Object.fromEntries((classify?.series ?? []).map((series) => [series.name, series]));
+}
+
+function run(runId: string) {
+  const found = history.runs.find((r) => r.runId === runId);
+  if (!found) throw new Error(`run ${runId} was not read`);
+  return found;
+}
+
+const counts = (bins: readonly { count: number }[]) => bins.map((bin) => bin.count);
+
+describe('readHistory', () => {
+  it('reads each run once, also from nested directories, and skips other files', () => {
+    expect(history.runs.map((r) => r.runId).sort()).toEqual(Object.values(ids).sort());
+    expect(run(ids.a1).file).toBe(join(dir, `classify.${ids.a1}.jsonl`));
+    // The file holds the run twice; the second copy is skipped.
+    expect(run(ids.other)).toMatchObject({
+      evalName: OTHER_EVAL,
+      cases: [{ caseId: 'only' }],
+      trials: 3,
+    });
+  });
+
+  it('warns about invalid lines and files, a cut-off last line, orphan events and copies', () => {
+    const at = (name: string) => join(dir, name);
+    const otherFile = run(ids.other).file;
+    const second = (line: number) =>
+      `${otherFile}: line ${line}: an event after RunCompleted of run ${ids.other}; skipped`;
+    expect(history.warnings).toHaveLength(10);
+    expect(history.warnings).toEqual(
+      expect.arrayContaining([
+        `${at('empty.jsonl')}: the file is empty; skipped`,
+        `${at('broken.jsonl')}: line 1: invalid JSON; skipped`,
+        `${at('broken.jsonl')}: line 2: schemaVersion 2 is not supported; skipped`,
+        `${at('broken.jsonl')}: run orphan has no RunStarted event; skipped 1 events`,
+        expect.stringMatching(
+          /: line \d+: invalid JSON \(the line is cut off, or the file is not JSON Lines\); skipped$/,
+        ),
+        `${at(`copies/classify.${ids.a1}.jsonl`)}: run ${ids.a1} is also in ${at(`classify.${ids.a1}.jsonl`)}; skipped`,
+        second(11),
+        second(14),
+        second(16),
+        `${otherFile}: 3 more invalid lines; skipped`,
+      ]),
+    );
+    expect(history.warnings.find((w) => w.includes('cut off'))).toContain(
+      `classify.${ids.b3}.jsonl`,
+    );
+  });
+
+  it('computes the rates with Wilson intervals, errors, tokens and scores of a run', () => {
+    const a2 = run(ids.a2);
+    expect(a2).toMatchObject({
+      evalName: 'classify',
+      time: '2026-10-02T10:00:00.000Z',
+      labels: { model: 'model-a', prompt: 'p@1', commit: '0123456789abcdef0123' },
+      dataset: { id: 'tickets', size: 4 },
+      completed: true,
+      outcomes: { pass: 1, fail: 2, error: 1, skip: 0, xfail: 0, xpass: 0 },
+      casePassRate: { passes: 1, n: 3, rate: 1 / 3, ...wilson(1, 3) },
+      trialPassRate: { passes: 5, n: 9, rate: 5 / 9, ...wilson(5, 9) },
+      errors: 1,
+      trials: 10,
+      tokens: { input: 100, output: 50 },
+    });
+    expect(
+      a2.cases.map(({ caseId, outcome, passes, failures, errors }) => [
+        caseId,
+        outcome,
+        passes,
+        failures,
+        errors,
+      ]),
+    ).toEqual([
+      ['a', 'pass', 3, 0, 0],
+      ['b', 'fail', 1, 2, 0],
+      ['c', 'fail', 1, 2, 0],
+      ['d', 'error', 0, 0, 1],
+    ]);
+    expect(a2.cases[3]?.reason).toBe('Error: scripted error in d');
+    expect(a2.scores).toEqual({
+      'exact@1': [1, 1, 1, 0, 0, 1, 0, 1, 0],
+      'closeness@1': [0.95, 0.95, 0.95, 0.35, 0.35, 0.95, 0.35, 0.95, 0.35],
+    });
+    expect(a2.meanTrialMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('keeps the cases of a run whose file is cut off, and flags it as incomplete', () => {
+    expect(run(ids.b3)).toMatchObject({
+      completed: false,
+      cases: [{ caseId: 'a', outcome: 'pass' }],
+    });
+  });
+
+  it('throws for a path that does not exist', async () => {
+    await expect(readHistory([join(dir, 'missing')])).rejects.toThrow(/ENOENT/);
+  });
+});
+
+describe('summarizeHistory', () => {
+  it('makes one series per label value, oldest run first, with - for a missing label', () => {
+    const summary = summarizeHistory(history.runs);
+    expect(summary).toMatchObject({ by: ['model', 'prompt'], mark: [], since: null, last: null });
+    expect(summary.evals.map((e) => e.name)).toEqual([OTHER_EVAL, 'classify']);
+    expect(summary.evals[0]?.series.map((s) => s.name)).toEqual(['model-a · -']);
+    const series = seriesOf(summary);
+    expect(Object.keys(series)).toEqual([
+      'model-a · p@1',
+      'model-a · p@2',
+      'model-b · p@1',
+      'model-c · p@1',
+    ]);
+    expect(series['model-b · p@1']?.runs.map((r) => r.runId)).toEqual([ids.b1, ids.b2, ids.b3]);
+    expect(series['model-a · p@2']).toMatchObject({ key: ['model-a', 'p@2'], flips: null });
+    expect(summarizeHistory(history.runs, { by: [] }).evals[1]?.series[0]?.name).toBe('all');
+  });
+
+  it('marks dataset and prompt changes against the previous completed run', () => {
+    const summary = summarizeHistory(history.runs, { by: ['model'] });
+    expect(summary.mark).toEqual(['prompt']);
+    const runs = seriesOf(summary)['model-a']?.runs ?? [];
+    expect(runs.map((r) => [r.runId, r.datasetChanged, r.policyChanges, r.labelChanges])).toEqual([
+      [ids.a1, false, [], []],
+      [ids.a2, false, [], []],
+      [ids.a3, true, [], [{ label: 'prompt', previous: 'p@1', value: 'p@2' }]],
+    ]);
+    const b3 = seriesOf(summary)['model-b']?.runs.at(-1);
+    expect(b3).toMatchObject({ runId: ids.b3, completed: false, datasetChanged: false });
+  });
+
+  it('marks a change of the trial policy, compared as canonical JSON', () => {
+    const runs = seriesOf(summarizeHistory(history.runs, { by: ['model'] }))['model-c']?.runs ?? [];
+    expect(runs.map((r) => [r.runId, r.datasetChanged, r.policyChanges])).toEqual([
+      [ids.c1, false, []],
+      [
+        ids.c2,
+        false,
+        [
+          { field: 'attempts', previous: 3, value: 5 },
+          { field: 'verdict', previous: 'majority', value: { atLeast: 4 } },
+        ],
+      ],
+    ]);
+    expect(runs[1]?.policy).toEqual({
+      attempts: 5,
+      verdict: { atLeast: 4 },
+      earlyStop: false,
+      errorRetries: 0,
+    });
+    // The same policy with its keys in another order, and an equal verdict object, is no change.
+    const c2 = run(ids.c2);
+    const same = {
+      ...c2,
+      runId: 'same-policy',
+      time: '2026-10-05T00:00:00.000Z',
+      policy: { errorRetries: 0, verdict: { atLeast: 4 }, earlyStop: false, attempts: 5 },
+    };
+    const series = summarizeHistory([c2, same], { by: [] }).evals[0]?.series[0];
+    expect(series?.runs.map((r) => r.policyChanges)).toEqual([[], []]);
+  });
+
+  it('bins per-case trial pass rates and score values over the completed runs only', () => {
+    const series = seriesOf(summarizeHistory(history.runs, { by: ['model'] }));
+    // a 9/9, b 6/9, c 1/9, d 5/6 (A2 has no counted trial of d), e 3/3.
+    expect(series['model-a']?.caseConsistency).toEqual([
+      { label: '0%', count: 0 },
+      { label: '(0, 25%]', count: 1 },
+      { label: '(25%, 50%]', count: 0 },
+      { label: '(50%, 75%]', count: 1 },
+      { label: '(75%, 100%)', count: 1 },
+      { label: '100%', count: 2 },
+    ]);
+    // B3 is incomplete: its trials of case a are left out. a 6/6, b 5/6, c 3/6, d 6/6.
+    expect(counts(series['model-b']?.caseConsistency ?? [])).toEqual([0, 0, 1, 0, 1, 2]);
+    const scores = series['model-a']?.scoreDistributions ?? [];
+    expect(scores.map((s) => [s.scorer, counts(s.bins)])).toEqual([
+      ['closeness@1', [0, 0, 0, 12, 0, 0, 0, 0, 0, 24]],
+      ['exact@1', [12, 0, 0, 0, 0, 0, 0, 0, 0, 24]],
+    ]);
+    expect(scores[1]?.bins.map((bin) => bin.label)).toEqual([
+      '[0.0, 0.1)',
+      '[0.1, 0.2)',
+      '[0.2, 0.3)',
+      '[0.3, 0.4)',
+      '[0.4, 0.5)',
+      '[0.5, 0.6)',
+      '[0.6, 0.7)',
+      '[0.7, 0.8)',
+      '[0.8, 0.9)',
+      '[0.9, 1.0]',
+    ]);
+    expect(counts(series['model-b']?.scoreDistributions[1]?.bins ?? [])).toEqual([
+      4, 0, 0, 0, 0, 0, 0, 0, 0, 20,
+    ]);
+  });
+
+  it('lists the cases that flipped between the latest two completed runs', () => {
+    const series = seriesOf(summarizeHistory(history.runs, { by: ['model'] }));
+    const flips = series['model-a']?.flips;
+    expect(flips).toMatchObject({ previousRunId: ids.a2, latestRunId: ids.a3 });
+    // Case e is only in A3, so it is not a flip.
+    expect(flips?.cases.map((f) => [f.caseId, f.previous.outcome, f.latest.outcome])).toEqual([
+      ['b', 'fail', 'pass'],
+      ['d', 'error', 'pass'],
+    ]);
+    // B3 is incomplete, so B2 is the latest run.
+    expect(series['model-b']?.flips).toMatchObject({
+      previousRunId: ids.b1,
+      latestRunId: ids.b2,
+      cases: [{ caseId: 'c', previous: { outcome: 'fail' }, latest: { outcome: 'pass' } }],
+    });
+  });
+
+  it('selects the window with since and last, and compares with runs before it', () => {
+    const since = summarizeHistory(history.runs, {
+      by: ['model'],
+      since: new Date('2026-10-02T00:00:00Z'),
+    });
+    expect(since.since).toBe('2026-10-02T00:00:00.000Z');
+    const series = seriesOf(since);
+    expect(series['model-b']?.runs.map((r) => r.runId)).toEqual([ids.b2, ids.b3]);
+    expect(series['model-b']?.flips?.previousRunId).toBe(ids.b1);
+    // B2 only: a 3/3, b 2/3, c 2/3, d 3/3.
+    expect(counts(series['model-b']?.caseConsistency ?? [])).toEqual([0, 0, 0, 2, 0, 2]);
+
+    // The latest run of model-b is incomplete, so the window has no completed run.
+    const last = seriesOf(summarizeHistory(history.runs, { by: ['model'], last: 1 }));
+    expect(last['model-a']?.runs.map((r) => [r.runId, r.datasetChanged])).toEqual([[ids.a3, true]]);
+    expect(last['model-b']).toMatchObject({
+      runs: [{ runId: ids.b3 }],
+      flips: null,
+      scoreDistributions: [],
+    });
+    expect(counts(last['model-b']?.caseConsistency ?? [])).toEqual([0, 0, 0, 0, 0, 0]);
+
+    expect(summarizeHistory(history.runs, { evalName: 'classify' }).evals).toHaveLength(1);
+    expect(summarizeHistory(history.runs, { since: new Date('2027-01-01') }).evals).toEqual([]);
+  });
+
+  it('rejects an invalid window', () => {
+    expect(() => summarizeHistory(history.runs, { last: 0 })).toThrow(RangeError);
+    expect(() => summarizeHistory(history.runs, { last: 1.5 })).toThrow(RangeError);
+    expect(() => summarizeHistory(history.runs, { since: new Date('soon') })).toThrow(RangeError);
+  });
+});
+
+describe('renderHtml', () => {
+  it('writes one page with a chart per eval, each series, and escaped strings', () => {
+    const page = renderHtml(summarizeHistory(history.runs, { by: ['model'] }));
+    expect(page.startsWith('<!doctype html>')).toBe(true);
+    expect(page).not.toContain('<script');
+    expect(page.match(/<svg class="trend"/g)).toHaveLength(2);
+    for (const name of ['model-a', 'model-b', 'exact@1', 'closeness@1', ids.b3, 'p@2']) {
+      expect(page).toContain(name);
+    }
+    expect(page).toContain('&lt;other &amp; &quot;eval&quot;&gt;');
+    expect(page).not.toContain(OTHER_EVAL);
+    expect(page).toContain('Incomplete runs');
+    expect(page).toContain('policy changed: attempts 3 → 5, verdict majority → at least 4');
+    expect(page).toContain('prefers-color-scheme: dark');
+  });
+});
+
+describe('renderMarkdown', () => {
+  it('writes a table per eval with rates, a fixed-scale sparkline, prompt changes and flips', () => {
+    const text = renderMarkdown(summarizeHistory(history.runs, { by: ['model'] }));
+    expect(text).toContain('### classify');
+    expect(text).toContain('### \\<other \\& "eval"\\>');
+    // Trial pass rates: A1 8/12, A2 5/9, A3 11/15; B1 and B2 10/12.
+    expect(text).toContain(
+      `| model-a | p@2 | 3 | 80.0% (${interval(4, 5)}) | 73.3% (${interval(11, 15)}) | \`▆▅▆\` | 0 | 2026-10-03 10:00 · 0123456 · ⚠ dataset changed | dataset changed at 2026-10-03 10:00; prompt changed to p@2 at 2026-10-03 10:00 |`,
+    );
+    // C2 has 5 attempts and needs 4 passes; C1 had 3 attempts and a majority verdict.
+    const policy = 'policy changed: attempts 3 → 5, verdict majority → at least 4';
+    expect(text).toContain(
+      `| model-c | p@1 | 2 | 100.0% (${interval(1, 1)}) | 80.0% (${interval(4, 5)}) | \`█▇\` | 0 | 2026-10-02 12:00 · ⚠ ${policy} | ${policy} at 2026-10-02 12:00 |`,
+    );
+    expect(text).toMatch(/\| model-b \| p@1 \| 2 \(\+1 incomplete\) \|.*\| `▇▇` \|/);
+    expect(text).toContain('| model-a | b | fail (1/3) | pass (3/3) |');
+    expect(text).toContain(`run \`${ids.b3}\``);
+    expect(text).toContain('fixed scale from ▁ 0% to █ 100%');
+  });
+});
+
+/** The 95% Wilson interval as the reports write it: `37.6–96.4%`. */
+function interval(passes: number, n: number): string {
+  const { low, high } = wilson(passes, n);
+  return `${(low * 100).toFixed(1)}–${(high * 100).toFixed(1)}%`;
+}

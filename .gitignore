@@ -12,4 +12,5 @@ build/
 *.egg-info/
 
 eval-results/
+trialkit-report.html
 .DS_Store

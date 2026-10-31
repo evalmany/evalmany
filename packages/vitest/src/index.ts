@@ -30,6 +30,11 @@ export interface EvalSuiteOptions {
    * each trial with `trialTimeoutMs` instead.
    */
   testTimeoutMs?: number;
+  /**
+   * The Vitest suite name. Default: the eval name. Set it when one file runs the same eval several
+   * times, for example once per model, so each suite has its own name in the Vitest output.
+   */
+  name?: string;
 }
 
 /** The parts of the Vitest test context that the adapter uses. Vitest 4 and 5 have both. */
@@ -53,7 +58,7 @@ export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: EvalSuiteOptions = {},
 ): void {
-  const { errorOutcome = 'fail', testTimeoutMs, ...runOptions } = options;
+  const { errorOutcome = 'fail', testTimeoutMs, name = definition.name, ...runOptions } = options;
   let run: Promise<Run<I, E>> | undefined;
   // The first test that runs starts the run. Thus a name filter (-t) works, and an invalid
   // definition fails the tests.
@@ -62,7 +67,7 @@ export function evalSuite<I, O, E>(
     return run;
   };
 
-  describe(definition.name, suiteOptions(testTimeoutMs), () => {
+  describe(name, suiteOptions(testTimeoutMs), () => {
     for (const evalCase of definition.dataset.cases) {
       test(evalCase.id, async (ctx) => {
         const result = await (await started()).runCase(evalCase);

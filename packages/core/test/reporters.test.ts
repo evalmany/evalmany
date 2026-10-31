@@ -105,4 +105,13 @@ describe('consoleReporter', () => {
     await runEval({ ...scriptedEval({ b: ['pass'] }), name: 'two' }, { reporters: [reporter] });
     expect(output[1]).toMatch(/^two: 1 pass \(run [^)]+\)$/);
   });
+
+  it('names each run by its labels, so runs of one eval on several models stay apart', async () => {
+    const output: string[] = [];
+    await runEval(scriptedEval({ a: ['pass'] }), {
+      reporters: [consoleReporter({ write: (t) => output.push(t) })],
+      labels: { model: 'openai:m', prompt: 'p@2' },
+    });
+    expect(output[0]).toMatch(/^scripted \[model=openai:m, prompt=p@2\]: 1 pass /);
+  });
 });

@@ -1,0 +1,172 @@
+import {
+  breakTexts,
+  caseText,
+  changeTexts,
+  commitText,
+  overviewText,
+  plural,
+  rateText,
+  timeText,
+} from './format.js';
+import type { EvalSummary, HistorySummary, SeriesRun, SeriesSummary } from './types.js';
+import { label } from './util.js';
+
+const BLOCKS = '▁▂▃▄▅▆▇█';
+/** Per series, the flips that get a table row; one more row counts the rest. */
+const MAX_FLIP_ROWS = 20;
+
+/**
+ * GitHub-flavored Markdown, for `$GITHUB_STEP_SUMMARY` or a pull request comment: per eval, a table
+ * with the latest completed run of each series, a sparkline of its trial pass rate, and the flips.
+ */
+export function renderMarkdown(summary: HistorySummary): string {
+  const lines = ['## trialkit report', '', overviewText(summary).join(' '), ''];
+  if (summary.evals.length === 0) lines.push('No runs to report.', '');
+  for (const evalSummary of summary.evals) lines.push(...evalLines(evalSummary, summary.mark));
+  return `${lines.join('\n').trimEnd()}\n`;
+}
+
+function evalLines({ name, series }: EvalSummary, mark: readonly string[]): string[] {
+  const changes = series.map((s) => changesText(s.runs.filter((run) => run.completed)));
+  // The column is there when a series of the eval has a change in the window.
+  const changeColumn = (cells: string[]) => (changes.some((text) => text !== '') ? cells : []);
+  return [
+    `### ${escapeMarkdown(name)}`,
+    '',
+    row([
+      'Series',
+      ...mark.map(escapeMarkdown),
+      'Runs',
+      'Case pass rate (95% CI)',
+      'Trial pass rate (95% CI)',
+      'Trend',
+      'Error trials',
+      'Latest run (UTC)',
+      ...changeColumn(['Changes in the window']),
+    ]),
+    row([
+      ':--',
+      ...mark.map(() => ':--'),
+      '--:',
+      '--:',
+      '--:',
+      ':--',
+      '--:',
+      ':--',
+      ...changeColumn([':--']),
+    ]),
+    ...series.map((s, index) => seriesRow(s, mark, changeColumn([changes[index] || '–']))),
+    '',
+    `_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ${BLOCKS.charAt(0)} 0% to ${BLOCKS.charAt(BLOCKS.length - 1)} 100%, so rows compare._`,
+    '',
+    ...flipLines(series),
+    ...incompleteLines(series),
+  ];
+}
+
+function seriesRow(series: SeriesSummary, mark: readonly string[], changes: string[]): string {
+  const completed = series.runs.filter((run) => run.completed);
+  const incomplete = series.runs.length - completed.length;
+  const runs = `${completed.length}${incomplete > 0 ? ` (+${incomplete} incomplete)` : ''}`;
+  const latest = completed.at(-1);
+  if (!latest) {
+    const empty = mark.map(() => '–');
+    return row([
+      escapeMarkdown(series.name),
+      ...empty,
+      runs,
+      '–',
+      '–',
+      '',
+      '–',
+      'no completed run',
+      ...changes,
+    ]);
+  }
+  return row([
+    escapeMarkdown(series.name),
+    ...mark.map((name) => escapeMarkdown(label(latest.labels, name) || '-')),
+    runs,
+    rateText(latest.casePassRate),
+    rateText(latest.trialPassRate),
+    `\`${sparkline(completed)}\``,
+    String(latest.errors),
+    latestText(latest),
+    ...changes,
+  ]);
+}
+
+/** `policy changed: attempts 3 → 5 at 2026-10-31 14:40; prompt changed to p@2 at …`, or empty. */
+function changesText(runs: readonly SeriesRun[]): string {
+  const changes = runs.flatMap((run) =>
+    changeTexts(run).map((change) => `${escapeMarkdown(change)} at ${timeText(run.time)}`),
+  );
+  return changes.join('; ');
+}
+
+/** One block per run, from ▁ (0%) to █ (100%); `·` for a run without a counted trial. */
+function sparkline(runs: readonly SeriesRun[]): string {
+  return runs
+    .map(({ trialPassRate }) =>
+      trialPassRate ? BLOCKS.charAt(Math.round(trialPassRate.rate * (BLOCKS.length - 1))) : '·',
+    )
+    .join('');
+}
+
+/** The start time and commit, and a warning when the run does not compare with the run before. */
+function latestText(run: SeriesRun): string {
+  const commit = label(run.labels, 'commit') ? ` · ${escapeMarkdown(commitText(run.labels))}` : '';
+  const breaks = breakTexts(run).map((text) => ` · ⚠ ${escapeMarkdown(text)}`);
+  return `${timeText(run.time)}${commit}${breaks.join('')}`;
+}
+
+function flipLines(series: readonly SeriesSummary[]): string[] {
+  const compared = series.filter((s) => s.flips !== null);
+  if (compared.length === 0) return [];
+  const rows = compared.flatMap(({ name, flips }) => {
+    const cases = flips?.cases ?? [];
+    const shown = cases
+      .slice(0, MAX_FLIP_ROWS)
+      .map((flip) =>
+        row([
+          escapeMarkdown(name),
+          escapeMarkdown(flip.caseId),
+          caseText(flip.previous),
+          caseText(flip.latest),
+        ]),
+      );
+    const more = cases.length - shown.length;
+    return more > 0 ? [...shown, row([escapeMarkdown(name), `… ${more} more`, '', ''])] : shown;
+  });
+  if (rows.length === 0) return ['No flips since the previous completed run of each series.', ''];
+  return [
+    '**Flips** since the previous completed run (outcome, passed / counted trials):',
+    '',
+    '| Series | Case | Previous | Latest |',
+    '| :-- | :-- | :-- | :-- |',
+    ...rows,
+    '',
+  ];
+}
+
+function incompleteLines(series: readonly SeriesSummary[]): string[] {
+  const items = series.flatMap(({ name, runs }) =>
+    runs
+      .filter((run) => !run.completed)
+      .map(
+        (run) =>
+          `- ${escapeMarkdown(name)}: run \`${run.runId}\`, started ${timeText(run.time)} UTC, ${run.cases.length} of ${plural(run.dataset.size, 'case')} completed`,
+      ),
+  );
+  if (items.length === 0) return [];
+  return ['**Incomplete runs** (no RunCompleted event; not in the trend):', '', ...items, ''];
+}
+
+function row(cells: readonly string[]): string {
+  return `| ${cells.join(' | ')} |`;
+}
+
+/** Escapes the characters that Markdown or a table would read as syntax. */
+function escapeMarkdown(text: string): string {
+  return text.replace(/[\\`*_[\]<>|#~&]/g, '\\$&').replace(/\s*[\r\n]+\s*/g, ' ');
+}

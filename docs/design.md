@@ -148,7 +148,7 @@ TypeScript (packages/)
 @trialkit/report-otel      peer @opentelemetry/api
 @trialkit/report-datadog   no peer (HTTP API)
 @trialkit/report-mlflow    no peer (MLflow REST API: open-source MLflow and Databricks)
-@trialkit/cli              compare two result files
+@trialkit/cli              peer core: `trialkit report` (history trends, built), `trialkit compare` (two runs, planned)
 
 Python (python/, a uv workspace; PEP 420 namespace `trialkit`)
 trialkit-core              no dependencies: the same concepts, events and stats as @trialkit/core
@@ -449,7 +449,8 @@ evalSuite(gateEval, { reporters: [jsonlFile({ dir: 'eval-results' })] });
 **Vitest 4 and 5.** Vitest 5 is the main target. Vitest 4 stays supported while the app ecosystem moves.
 
 - One package, `@trialkit/vitest`, ESM only, with the peer ranges `vitest ^4.0.0 || ^5.0.0` and `@trialkit/core`. Vitest 6 gets support after the contract suite passes on it (section 5).
-- Options: the core `RunOptions` that apply to a suite (`reporters`, `trialTimeoutMs`, `labels`, `partialChecks`, `filter`), plus `errorOutcome` and `testTimeoutMs`.
+- Options: the core `RunOptions` that apply to a suite (`reporters`, `trialTimeoutMs`, `labels`, `partialChecks`, `filter`), plus `errorOutcome`, `testTimeoutMs`, and `name` (the suite name; set it when one file runs the same eval once per model).
+- The suites of one file run one after another, and the cases of a suite run in order. For a wide model comparison, run the definition with `runEval` and `concurrency` instead (`examples/support-triage/scripts/run-evals.ts`), and gate CI on the production model in Vitest.
 - The suite's options are `{ concurrent: false, shuffle: false, retry: 0, repeats: 0, timeout }`. Both majors accept them on `describe`, and the tests inherit them. Vitest 5 has no `sequential` option, but `concurrent: false` keeps the order in both, also under `--sequence.concurrent`.
 - No Vitest timeout by default (`timeout: 0` on the tests and on the closing hook): a case runs up to `attempts + errorRetries` trials, and Vitest's default 5 s `testTimeout` and 10 s `hookTimeout` would cut model calls or a slow reporter. Bound each trial with `trialTimeoutMs`; set `testTimeoutMs` only as a last guard. A test that times out leaves its case running.
 - Import only from the `vitest` entry (`describe`, `test`, `afterAll`, and the test context's `skip` and `annotate`, which have the same signatures in both majors). Do not import `@vitest/runner` (deprecated in Vitest 5), `@vitest/expect` (it no longer shares state with Vitest 5's `expect`), or `vitest/suite`, `vitest/runners` and `vitest/reporters` (removed in Vitest 5).
@@ -493,6 +494,13 @@ Each event has a run id, a timestamp and a schema version.
 - Adapters: MLflow (below); Allure; OpenTelemetry (one span per trial, so a backend trace links to its result); Datadog metrics over HTTP; uploaders for Braintrust and LangSmith that read a finished JSON Lines file.
 - `trialkit compare <base> <head>` takes two JSON Lines files or two directories of them, and shows the per-case outcome flips and the rate change per tag with intervals. It warns when the dataset hash, the judge template or the judge model differ.
 - A backend owns history (Allure history, Datadog series). The JSON Lines file can rebuild any of them.
+
+**History without a backend.** The JSON Lines files are the history; keeping them is enough.
+
+- Each run writes one file (`jsonlFile({ dir })`). Keep the files in a Git branch, a bucket or CI artifacts. `.github/workflows/evals.yml` uses an `eval-history` branch: run the eval, commit the new files, build the report from the whole branch.
+- Label each run so the report can group it. Convention: `model` (`<provider>:<model>`), `prompt` (`<id>@<version>+<hash of the text>`, so an edit without a version bump still shows), `commit`, `branch`, `env`. Labels are free-form; the report groups by any of them.
+- `trialkit report <dirs> --by model,prompt` (`@trialkit/cli`) builds one self-contained HTML file per history, or markdown for a job summary or PR comment, or JSON. Per eval and series it shows the trial pass rate of each run over time with 95% intervals, a histogram of per-case pass rates (consistency), a histogram of score values per scorer, the latest run, flips since the previous run, and incomplete runs. Runs whose dataset hash or trial policy differ from the previous run are marked as not comparable. `--mark prompt` (the default when `prompt` is not a series key) marks where a label changes inside a series: `--by model` then shows how each model does as the prompt changes.
+- Compare runs with the same `attempts` and `earlyStop: false`; otherwise the trial counts differ by case and the rates do not compare.
 
 **MLflow (open-source and Databricks).** `report-mlflow` is a reporter and also an uploader for a finished JSON Lines file; both use one mapping.
 
@@ -576,7 +584,7 @@ Each event has a run id, a timestamp and a schema version.
 
 ## 14. Plan
 
-Status: M1 is done (`packages/core`, and the Python stats and dataset hash at parity with `spec/`). M2 is done except the `--changed` check, which needs the example repo and moves to M6.
+Status: M1 and M2 are done. In `examples/support-triage`, `vitest list --changed` selects the eval file when the prompt module or the dataset changes, and only the unit test when only the unit test changes (checked by hand; the CI check is part of M6). Ahead of M4: `@trialkit/cli` with `trialkit report` for history (section 11).
 
 | Milestone                                      | Deliverables                                                                                                                                                                                                                                                                                                        | Done when                                                                                                                                                                                                         |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

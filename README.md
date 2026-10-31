@@ -73,6 +73,22 @@ evalSuite(classifyEval, {
 - `fail` fails the test; `error` fails it with an infrastructure error; `skip` and `xfail` skip it with the reason.
 - The eval's tests have no Vitest timeout: bound each trial with `trialTimeoutMs`.
 
+### A complete example with real models
+
+[`examples/support-triage`](examples/support-triage) is a small app step (ticket triage) with unit tests, a Vitest component eval run once per model, a no-framework script for model comparisons, and wiring for OpenAI, OpenRouter, Databricks Unity Gateway and any OpenAI-compatible server. Its `history-sample/` holds 18 real runs (3 models × 3 prompt versions).
+
+### Results over time
+
+Each run writes one JSON Lines file. Keep the files (a Git branch, a bucket, CI artifacts), label runs with `model` and `prompt`, and build a trend report:
+
+```sh
+pnpm exec trialkit report eval-history --by model,prompt                     # trialkit-report.html
+pnpm exec trialkit report eval-history --by model                            # one line per model; prompt changes marked on it
+pnpm exec trialkit report eval-history --by model --format markdown --last 10 # job summary
+```
+
+The report shows pass rates per run over time with 95% intervals, histograms of per-case pass rates and of score values, the latest run per series, and flips. [`.github/workflows/evals.yml`](.github/workflows/evals.yml) runs the example eval weekly and keeps the history on an `eval-history` branch.
+
 ## Layout
 
 | Path        | Contents                                                                                              |
@@ -81,6 +97,7 @@ evalSuite(classifyEval, {
 | `python/`   | Python distributions, published as `trialkit-*`, imported as `trialkit.*` (uv workspace)              |
 | `spec/`     | Language-neutral contracts: the event JSON Schema and fixtures that both implementations test against |
 | `fixtures/` | Private workspaces that run the runner-adapter contract suite against each supported runner version   |
+| `examples/` | Example apps that use trialkit as an app would, with real model wiring                                |
 | `scripts/`  | Build, package verification, smoke and contract scripts                                               |
 | `docs/`     | Design and guides                                                                                     |
 

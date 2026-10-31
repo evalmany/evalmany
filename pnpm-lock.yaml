@@ -197,6 +197,38 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5))
 
+  examples/support-triage:
+    dependencies:
+      openai:
+        specifier: ^7.47.0
+        version: 7.47.0
+    dependenciesMeta:
+      '@trialkit/cli':
+        injected: true
+      '@trialkit/core':
+        injected: true
+      '@trialkit/vitest':
+        injected: true
+    devDependencies:
+      '@trialkit/cli':
+        specifier: workspace:*
+        version: file:packages/cli(@trialkit/core@file:packages/core)
+      '@trialkit/core':
+        specifier: workspace:*
+        version: file:packages/core
+      '@trialkit/vitest':
+        specifier: workspace:*
+        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)))
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      vite:
+        specifier: ^8.0.0
+        version: 8.3.5(@types/node@22.20.5)
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5))
+
   fixtures/vitest-4.0:
     dependenciesMeta:
       '@trialkit/core':
@@ -253,6 +285,12 @@ importers:
       vitest:
         specifier: 5.0.0
         version: 5.0.0(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5))
+
+  packages/cli:
+    devDependencies:
+      '@trialkit/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/core: {}
 
@@ -782,6 +820,13 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
+  '@trialkit/cli@file:packages/cli':
+    resolution: {directory: packages/cli, type: directory}
+    engines: {node: '>=22'}
+    hasBin: true
+    peerDependencies:
+      '@trialkit/core': workspace:^
+
   '@trialkit/core@file:packages/core':
     resolution: {directory: packages/core, type: directory}
     engines: {node: '>=22'}
@@ -1272,6 +1317,33 @@ packages:
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
+
+  openai@7.47.0:
+    resolution: {integrity: sha512-BYa2RYgocAv9WjPUJmNu8fICuA1fFhkTBEpiR3sC5L1K6v8Hnhc8pcnQEhu8l/+W1XKA+JUaBa7HpT+AK1s77w==}
+    engines: {node: '>=22.0.0'}
+    peerDependencies:
+      '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
+      '@smithy/hash-node': '>=4.3.0 <5'
+      '@smithy/signature-v4': '>=5.4.0 <6'
+      google-auth-library: '>=9.15.1 <12'
+      undici: '>=5 <9'
+      ws: ^8.21.0
+      zod: ^3.25 || ^4.0
+    peerDependenciesMeta:
+      '@aws-sdk/credential-provider-node':
+        optional: true
+      '@smithy/hash-node':
+        optional: true
+      '@smithy/signature-v4':
+        optional: true
+      google-auth-library:
+        optional: true
+      undici:
+        optional: true
+      ws:
+        optional: true
+      zod:
+        optional: true
 
   package-manager-detector@1.9.0:
     resolution: {integrity: sha512-zAMfbta9nPA8AKkA4WdmNAT8R8s6Dk0/xwPsqNnRidMFcLo1YkLuPDTgs2f64XdzS8vbLNnoJ+uUIkgbz7oRHA==}
@@ -1949,6 +2021,10 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
+  '@trialkit/cli@file:packages/cli(@trialkit/core@file:packages/core)':
+    dependencies:
+      '@trialkit/core': file:packages/core
+
   '@trialkit/core@file:packages/core': {}
 
   '@trialkit/vitest@file:packages/vitest(@trialkit/core@file:packages/core)(vitest@4.0.0(@types/node@22.20.5)(lightningcss@1.33.0)(supports-color@7.2.0))':
@@ -2345,6 +2421,8 @@ snapshots:
   obug@2.2.1: {}
 
   obug@3.0.0: {}
+
+  openai@7.47.0: {}
 
   package-manager-detector@1.9.0: {}
 

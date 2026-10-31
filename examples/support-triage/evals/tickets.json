@@ -1,0 +1,117 @@
+{
+  "id": "support-tickets-v1",
+  "cases": [
+    {
+      "id": "double-charge",
+      "input": "I was charged twice for my March invoice, please refund one of the charges.",
+      "expected": { "category": "billing", "priority": 2 },
+      "tags": ["billing", "regression"],
+      "metadata": { "source": "prompt-example" }
+    },
+    {
+      "id": "refund-policy",
+      "input": "What is your refund policy if I cancel the annual plan halfway through?",
+      "expected": { "category": "billing", "priority": 4 },
+      "tags": ["billing"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "card-declined-upgrade",
+      "input": "Trying to upgrade to Pro but my card keeps getting declined even though it works everywhere else. I need the extra seats before Monday payroll.",
+      "expected": { "category": "billing", "priority": 2 },
+      "tags": ["billing"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "vat-missing",
+      "input": "Our invoices stopped showing the VAT number since last week. Our accountant needs it but we can add it by hand for now.",
+      "expected": { "category": "bug", "priority": 3 },
+      "tags": ["bug", "ambiguous"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "locked-out-2fa",
+      "input": "I lost my phone and can't get past two-factor authentication. I can't log in at all and have invoices due today.",
+      "expected": { "category": "account", "priority": 2 },
+      "tags": ["account", "regression"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "delete-account",
+      "input": "Please delete my account and all my data, I don't use the product anymore.",
+      "expected": { "category": "account", "priority": 4 },
+      "tags": ["account"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "suspicious-login",
+      "input": "I got an email about a login from a country I've never been to, and someone changed the bank details on our invoices. Please lock everything.",
+      "expected": { "category": "account", "priority": 1 },
+      "tags": ["account", "security", "regression"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "change-email",
+      "input": "How do I change the email address on my profile?",
+      "expected": { "category": "account", "priority": 4 },
+      "tags": ["account"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "outage",
+      "input": "Nobody on our team can open any invoice, the whole dashboard shows a 500 error since 9am.",
+      "expected": { "category": "bug", "priority": 1 },
+      "tags": ["bug", "regression"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "pdf-export-wrong-total",
+      "input": "The PDF export shows a different total than the web view: 1,240.00 vs 1,204.00. The web view is right. We already sent two PDFs to clients.",
+      "expected": { "category": "bug", "priority": 2 },
+      "tags": ["bug", "ambiguous"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "slow-search",
+      "input": "Search in the invoice list takes about 10 seconds now. Filtering by client still works fine.",
+      "expected": { "category": "bug", "priority": 3 },
+      "tags": ["bug"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "dark-mode",
+      "input": "Any plans for a dark mode? My eyes would thank you.",
+      "expected": { "category": "feature_request", "priority": 4 },
+      "tags": ["feature_request"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "api-webhooks",
+      "input": "We'd like a webhook when an invoice is paid so our ERP can update automatically. Is that on the roadmap?",
+      "expected": { "category": "feature_request", "priority": 4 },
+      "tags": ["feature_request"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "recurring-not-sent",
+      "input": "Our recurring invoices did not go out this month for any client. That's 40 invoices and our cash flow depends on them.",
+      "expected": { "category": "bug", "priority": 1 },
+      "tags": ["bug", "ambiguous"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "partnership",
+      "input": "Hi, I run a small accounting firm and would love to talk about a referral partnership.",
+      "expected": { "category": "other", "priority": 4 },
+      "tags": ["other"],
+      "metadata": { "source": "held-out" }
+    },
+    {
+      "id": "charged-after-cancel",
+      "input": "I cancelled in January but you charged me again in February and March. This is the third time I'm writing.",
+      "expected": { "category": "billing", "priority": 2 },
+      "tags": ["billing", "ambiguous"],
+      "metadata": { "source": "held-out" }
+    }
+  ]
+}

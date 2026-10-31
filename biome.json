@@ -44,7 +44,7 @@
   },
   "overrides": [
     {
-      "includes": ["scripts/**", "**/test/**", "**/fixtures/**"],
+      "includes": ["scripts/**", "**/test/**", "**/fixtures/**", "examples/*/scripts/**"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
     },
     {

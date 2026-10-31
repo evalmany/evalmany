@@ -1,0 +1,35 @@
+{
+  "name": "@trialkit/cli",
+  "version": "0.0.0",
+  "description": "Command line for trialkit: trend and histogram reports over a history of JSON Lines results.",
+  "type": "module",
+  "sideEffects": false,
+  "bin": {
+    "trialkit": "./dist/esm/bin.js"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@trialkit/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*"
+  }
+}
