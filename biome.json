@@ -46,6 +46,33 @@
     {
       "includes": ["scripts/**", "**/test/**", "**/fixtures/**"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+    },
+    {
+      "includes": [
+        "packages/{core,scorers,judge}/src/**",
+        "!packages/{core,scorers,judge}/src/node/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": { "noNodejsModules": "error" },
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "process": "Runtime-neutral code: take settings as options (design section 5).",
+                  "Buffer": "Runtime-neutral code: use Uint8Array and TextEncoder.",
+                  "require": "Use ESM imports.",
+                  "__dirname": "Runtime-neutral code: put file-system code in src/node.",
+                  "__filename": "Runtime-neutral code: put file-system code in src/node.",
+                  "global": "Use globalThis.",
+                  "setImmediate": "Use setTimeout or queueMicrotask."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

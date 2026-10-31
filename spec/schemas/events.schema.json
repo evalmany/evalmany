@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trialkit.dev/schemas/events/1.json",
+  "title": "trialkit event (one line of a JSON Lines record)",
+  "description": "schemaVersion 1. Adding an optional field is not a breaking change; readers must ignore fields they do not know.",
+  "type": "object",
+  "required": ["type", "schemaVersion", "runId", "time"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "time": { "type": "string", "format": "date-time" }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/RunStarted" },
+    { "$ref": "#/$defs/CaseStarted" },
+    { "$ref": "#/$defs/TrialStarted" },
+    { "$ref": "#/$defs/TrialCompleted" },
+    { "$ref": "#/$defs/Attachment" },
+    { "$ref": "#/$defs/CaseCompleted" },
+    { "$ref": "#/$defs/CheckCompleted" },
+    { "$ref": "#/$defs/RunCompleted" }
+  ],
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "caseOutcome": { "enum": ["pass", "fail", "error", "skip", "xfail", "xpass"] },
+    "checkOutcome": { "enum": ["pass", "fail", "error", "skip"] },
+    "error": {
+      "type": "object",
+      "required": ["name", "message"],
+      "properties": { "name": { "type": "string" }, "message": { "type": "string" } }
+    },
+    "score": {
+      "type": "object",
+      "required": ["name", "version", "value", "pass"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "value": { "type": "number", "minimum": 0, "maximum": 1 },
+        "pass": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "data": {}
+      }
+    },
+    "RunStarted": {
+      "type": "object",
+      "required": ["type", "evalName", "dataset", "library", "policy", "labels"],
+      "properties": {
+        "type": { "const": "RunStarted" },
+        "evalName": { "type": "string" },
+        "dataset": {
+          "type": "object",
+          "required": ["id", "hash", "size"],
+          "properties": {
+            "id": { "type": "string" },
+            "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+            "size": { "$ref": "#/$defs/count" }
+          }
+        },
+        "library": {
+          "type": "object",
+          "required": ["name", "version"],
+          "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+        },
+        "policy": {
+          "type": "object",
+          "required": ["attempts", "verdict", "earlyStop", "errorRetries"],
+          "properties": {
+            "attempts": { "type": "integer", "minimum": 1 },
+            "verdict": {
+              "oneOf": [
+                { "enum": ["all", "majority"] },
+                {
+                  "type": "object",
+                  "required": ["atLeast"],
+                  "properties": { "atLeast": { "type": "integer", "minimum": 1 } }
+                }
+              ]
+            },
+            "earlyStop": { "type": "boolean" },
+            "errorRetries": { "$ref": "#/$defs/count" }
+          }
+        },
+        "labels": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "CaseStarted": {
+      "type": "object",
+      "required": ["type", "caseId", "tags"],
+      "properties": {
+        "type": { "const": "CaseStarted" },
+        "caseId": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "TrialStarted": {
+      "type": "object",
+      "required": ["type", "caseId", "attempt"],
+      "properties": {
+        "type": { "const": "TrialStarted" },
+        "caseId": { "type": "string" },
+        "attempt": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "TrialCompleted": {
+      "type": "object",
+      "required": ["type", "caseId", "attempt", "outcome", "scores", "durationMs"],
+      "properties": {
+        "type": { "const": "TrialCompleted" },
+        "caseId": { "type": "string" },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "outcome": { "enum": ["pass", "fail", "error"] },
+        "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
+        "durationMs": { "type": "number", "minimum": 0 },
+        "usage": {
+          "type": "object",
+          "properties": {
+            "inputTokens": { "$ref": "#/$defs/count" },
+            "outputTokens": { "$ref": "#/$defs/count" }
+          }
+        },
+        "error": { "$ref": "#/$defs/error" },
+        "traceId": { "type": "string" }
+      }
+    },
+    "Attachment": {
+      "type": "object",
+      "required": ["type", "caseId", "attempt", "name", "value"],
+      "properties": {
+        "type": { "const": "Attachment" },
+        "caseId": { "type": "string" },
+        "attempt": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "value": {}
+      }
+    },
+    "CaseCompleted": {
+      "type": "object",
+      "required": ["type", "caseId", "outcome", "passes", "failures", "errors"],
+      "properties": {
+        "type": { "const": "CaseCompleted" },
+        "caseId": { "type": "string" },
+        "outcome": { "$ref": "#/$defs/caseOutcome" },
+        "reason": { "type": "string" },
+        "passes": { "$ref": "#/$defs/count" },
+        "failures": { "$ref": "#/$defs/count" },
+        "errors": { "$ref": "#/$defs/count" }
+      }
+    },
+    "CheckCompleted": {
+      "type": "object",
+      "required": ["type", "name", "outcome"],
+      "properties": {
+        "type": { "const": "CheckCompleted" },
+        "name": { "type": "string" },
+        "outcome": { "$ref": "#/$defs/checkOutcome" },
+        "value": { "type": "number" },
+        "reason": { "type": "string" },
+        "data": {}
+      }
+    },
+    "RunCompleted": {
+      "type": "object",
+      "required": ["type", "summary"],
+      "properties": {
+        "type": { "const": "RunCompleted" },
+        "summary": {
+          "type": "object",
+          "required": ["cases", "checks", "ok", "durationMs"],
+          "properties": {
+            "cases": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/caseOutcome" },
+              "additionalProperties": { "$ref": "#/$defs/count" }
+            },
+            "checks": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/checkOutcome" },
+              "additionalProperties": { "$ref": "#/$defs/count" }
+            },
+            "ok": { "type": "boolean" },
+            "durationMs": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

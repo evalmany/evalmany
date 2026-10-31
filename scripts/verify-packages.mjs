@@ -38,7 +38,8 @@ for (const dir of readdirSync('packages').map((name) => join('packages', name)))
   for (const problem of problems) console.log(`  ✗ ${problem}`);
 
   try {
-    execSync(`attw --pack "${dir}" --format ascii`, { stdio: 'pipe' });
+    // node16 profile: node10 resolution cannot see subpath exports, and TypeScript 7 removed it.
+    execSync(`attw --pack "${dir}" --profile node16 --format ascii`, { stdio: 'pipe' });
   } catch (error) {
     problems.push('attw');
     console.log(`  ✗ attw:\n${error.stdout}`);

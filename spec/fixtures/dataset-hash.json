@@ -1,0 +1,17 @@
+{
+  "description": "Dataset hash: sha256 of the canonical JSON (RFC 8785 style) of the cases' id, input, expected, tags, metadata, skip and xfail. Keys sort by UTF-16 code units; numbers use ECMAScript formatting (1.0 -> 1, 1e21 -> 1e+21); absent fields are omitted.",
+  "dataset": {
+    "id": "fixture",
+    "cases": [
+      {
+        "tags": ["t"],
+        "input": { "z": 1e21, "y": [true, null, 2.5], "x": 1.0 },
+        "id": "a",
+        "expected": "b"
+      },
+      { "metadata": { "k": 3 }, "input": "é", "id": "b" }
+    ]
+  },
+  "canonical": "[{\"expected\":\"b\",\"id\":\"a\",\"input\":{\"x\":1,\"y\":[true,null,2.5],\"z\":1e+21},\"tags\":[\"t\"]},{\"id\":\"b\",\"input\":\"é\",\"metadata\":{\"k\":3}}]",
+  "hash": "sha256:ed46295dbc81317e7b73b099d475f52153c46eaf11c143d47df1ff92ef7b9f02"
+}

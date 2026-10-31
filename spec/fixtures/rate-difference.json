@@ -1,0 +1,33 @@
+{
+  "description": "Difference of two pass rates a - b with a 95% interval (Newcombe 1998, method 10: hybrid score from Wilson intervals). The cases are Newcombe's published examples, for example 56/70 vs 48/80: 0.2 (0.0524, 0.3339). Match low and high within 1e-4.",
+  "cases": [
+    {
+      "a": { "passes": 56, "n": 70 },
+      "b": { "passes": 48, "n": 80 },
+      "difference": 0.2,
+      "low": 0.0524,
+      "high": 0.3339
+    },
+    {
+      "a": { "passes": 9, "n": 10 },
+      "b": { "passes": 3, "n": 10 },
+      "difference": 0.6,
+      "low": 0.1705,
+      "high": 0.809
+    },
+    {
+      "a": { "passes": 6, "n": 7 },
+      "b": { "passes": 2, "n": 7 },
+      "difference": 0.5714,
+      "low": 0.0582,
+      "high": 0.8062
+    },
+    {
+      "a": { "passes": 5, "n": 56 },
+      "b": { "passes": 0, "n": 29 },
+      "difference": 0.0893,
+      "low": -0.0381,
+      "high": 0.1926
+    }
+  ]
+}

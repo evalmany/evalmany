@@ -7,18 +7,22 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages",
+    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages && pnpm smoke",
     "lint": "biome check && uv run ruff check && uv run ruff format --check",
     "format": "biome check --write && uv run ruff check --fix && uv run ruff format",
     "typecheck": "pnpm -r typecheck && uv run mypy",
     "build": "pnpm -r build",
     "test": "vitest run && uv run pytest",
-    "verify:packages": "node scripts/verify-packages.mjs"
+    "verify:packages": "node scripts/verify-packages.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@biomejs/biome": "^2.6.4",
+    "@trialkit/core": "workspace:*",
     "@types/node": "^22.19.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "publint": "^0.3.25",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
