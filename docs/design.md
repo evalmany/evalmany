@@ -31,7 +31,7 @@ What is missing is a small set of parts: grading functions, a repeat-and-rate po
 | Ragas | RAG metrics (faithfulness, context precision) | Python; a reference-free metric cannot see a wrong total that the context supports |
 | DeepEval for TypeScript (beta) | A Vitest matcher (`toPass()`); judge prompts in one language-neutral bundle that the Python package shares | 20 dependencies (OpenTelemetry SDK and exporters, `posthog-node`, `axios`, `openai`); peer `@langchain/core` pinned exactly; its own CLI with a metric cache |
 | Arize `@arizeai/phoenix-evals` | Standalone TypeScript judges and classifiers | `ai` and `@opentelemetry/api` are dependencies, not peers |
-| viteval | Vitest-based; deterministic scorers | `vitest ^4` and `@vitest/runner ^4`; its own CLI and UI; `openai` and `autoevals` in core |
+| viteval | Vitest-based; deterministic scorers | One Vitest major per release line: 0.5.x has `vitest ^4` and `@vitest/runner ^4` as dependencies; 1.0.0-rc.5 needs Vitest 5 and depends on `ai ^7`; its own CLI and UI (`ink`, `react`) |
 | openevals, agentevals (LangChain) | Prebuilt judges in TypeScript and Python | `langchain`, `langsmith` and `@langchain/openai` are dependencies |
 | pydantic-evals | Python: dataset, case, evaluator; an LLM judge; reports | Its own `evaluate()` runner, not pytest; `pydantic-ai-slim`, `logfire-api` and `rich` are dependencies |
 | Mastra, VoltAgent, Genkit evals | Scorers | Tied to their agent frameworks; `@mastra/evals` needs `vitest <5` |
@@ -53,6 +53,7 @@ Direct dependencies on npm, 2026-10-30. A direct count understates the tree: pro
 | @arizeai/phoenix-evals | 2.7.1 | 7 | 0 | 0 |
 | openevals | 0.2.3 | 4 | 0 | 3 (1 optional) |
 | viteval | 0.5.9 | 5 (`@viteval/core` adds 15) | 0 | 0 |
+| viteval (rc) | 1.0.0-rc.5 | 3 (`@viteval/core` adds 12) | 0 | 0 (`@viteval/core` and `@viteval/cli`: peer `vitest ^5`) |
 | `@trialkit/core` (this design) | - | 0 | 0 | 0 |
 
 Each kind of conflict, with a case seen:
