@@ -69,6 +69,16 @@ export const tests = {
     state: 'failed',
     errors: [{ name: 'TypeError', message: 'eval "invalid" needs at least one scorer' }],
   },
+  // The reporter error fails the suite's afterAll hook, not a test, also not set checks.
+  'reporter errors > first': { state: 'passed' },
+  'reporter errors > set checks': { state: 'passed' },
+  // It runs longer than the contract config's testTimeout (100 ms).
+  'test timeout > slow': { state: 'passed' },
+};
+
+/** The errors outside the tests, by suite: only the hook of the suite with a failing reporter. */
+export const suiteErrors = {
+  'reporter errors': ['Error: reporter error: Error: disk full'],
 };
 
 /**
@@ -99,15 +109,19 @@ export const events = {
     checks: { 'all cases pass': 'skip: partial: 1 of 2 cases ran' },
   },
   errors: { cases: { broken: 'error 0/1' }, checks: {} },
+  'reporter errors': { cases: { first: 'pass 1/1' }, checks: { 'all cases pass': 'pass' } },
+  'test timeout': { cases: { slow: 'pass 1/1' }, checks: {} },
 };
 
 /**
  * A run with a name filter (`-t`) that selects one case. The other tests are skipped without a note,
- * the set checks test too. Only the eval of the case starts a run, and no check passes or fails.
+ * the set checks test too. Only the eval of the case starts a run, no check passes or fails, and no
+ * hook fails.
  */
 export const filtered = {
   pattern: 'flaky',
   test: 'outcomes > flaky',
+  suiteErrors: {},
   events: {
     outcomes: {
       cases: { flaky: 'pass 2/3' },

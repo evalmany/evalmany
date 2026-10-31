@@ -1,7 +1,7 @@
 // A Vitest reporter for scripts/contract.mjs. Vitest's JSON reporter leaves out skip notes and
 // annotations. This reporter writes, for each test: the state, the errors, the skip note, the
-// annotations and the runner options. It also writes the errors outside the tests, for example
-// from a hook. It uses only reporter APIs that Vitest 4 and 5 both have.
+// annotations and the runner options. It also writes the errors outside the tests (for example,
+// from a hook) by suite. It uses only reporter APIs that Vitest 4 and 5 both have.
 import { writeFileSync } from 'node:fs';
 
 export default class ContractReporter {
@@ -9,13 +9,15 @@ export default class ContractReporter {
     const tests = testModules.flatMap((testModule) =>
       Array.from(testModule.children.allTests(), record),
     );
-    const errors = [
-      ...unhandledErrors,
-      ...testModules.flatMap((testModule) => [
-        ...testModule.errors(),
-        ...Array.from(testModule.children.allSuites(), (suite) => suite.errors()).flat(),
-      ]),
-    ].map(({ name, message }) => `${name}: ${message}`);
+    const errors = {};
+    const add = (owner, list) => {
+      if (list.length > 0) errors[owner] = list.map(({ name, message }) => `${name}: ${message}`);
+    };
+    add('unhandled', unhandledErrors);
+    for (const testModule of testModules) {
+      add(testModule.relativeModuleId, testModule.errors());
+      for (const suite of testModule.children.allSuites()) add(suite.fullName, suite.errors());
+    }
     writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, JSON.stringify({ tests, errors }));
   }
 }

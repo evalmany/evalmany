@@ -1,14 +1,15 @@
 // Runs the adapter contract suite (fixtures/contract) in each fixture workspace, with the Vitest
 // version of the workspace, and compares the results with fixtures/contract/expected.mjs.
-// Each workspace runs the suite three times: all tests; a name filter (-t) that selects one case;
-// and shuffled, concurrent and with runner retries, which the adapter turns off for its tests.
+// Each workspace runs the suite four ways: all tests; a name filter (-t) that selects one case;
+// shuffled, concurrent and with runner retries, which the adapter turns off for its tests; and in
+// two shards, which together must report what one run of all tests reports.
 // The fixtures load the built packages: run `pnpm build` first.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { events, filtered, tests } from '../fixtures/contract/expected.mjs';
+import { events, filtered, suiteErrors, tests } from '../fixtures/contract/expected.mjs';
 
 const root = join(import.meta.dirname, '..');
 const reporter = join(root, 'fixtures/contract/reporter.mjs');
@@ -23,20 +24,24 @@ const shuffled = [
   '--retry=2',
 ];
 
+/** Each run is one or more Vitest invocations; the union of their results must match. */
 const runs = [
-  { name: 'all', args: [], tests, events },
+  { name: 'all', invocations: [[]], tests, suiteErrors, events },
   {
     name: `-t ${filtered.pattern}`,
-    args: ['-t', filtered.pattern],
+    invocations: [['-t', filtered.pattern]],
     tests: Object.fromEntries(
       Object.entries(tests).map(([name, test]) => [
         name,
         name === filtered.test ? test : { state: 'skipped' },
       ]),
     ),
+    suiteErrors: filtered.suiteErrors,
     events: filtered.events,
   },
-  { name: 'shuffled', args: shuffled, tests, events },
+  { name: 'shuffled', invocations: [shuffled], tests, suiteErrors, events },
+  // Vitest shards by test file, so each eval runs in one shard, and each test in exactly one.
+  { name: 'sharded', invocations: [['--shard=1/2'], ['--shard=2/2']], tests, suiteErrors, events },
 ];
 
 console.log(`Contract suite: ${Object.keys(tests).length} tests; shuffled: ${shuffled.join(' ')}`);
@@ -45,8 +50,11 @@ for (const workspace of workspaces) {
   const dir = join(root, 'fixtures', workspace);
   const vitest = JSON.parse(readFileSync(join(dir, 'node_modules/vitest/package.json'), 'utf8'));
   const stale = staleCopies(dir);
-  const results = stale.length > 0 ? [] : runs.map((run) => ({ run, problems: check(dir, run) }));
-  const marks = results.map(({ run, problems }) => `${problems.length ? '✗' : '✓'} ${run.name}`);
+  const results = stale.length > 0 ? [] : runs.map((run) => ({ run, ...check(dir, run) }));
+  const marks = results.map(({ run, problems, sizes }) => {
+    const split = sizes.length > 1 ? ` ${sizes.join('+')}` : '';
+    return `${problems.length ? '✗' : '✓'} ${run.name}${split}`;
+  });
   console.log(`${workspace.padEnd(11)} vitest ${vitest.version.padEnd(7)} ${marks.join('  ')}`);
   const problems = [
     ...stale,
@@ -57,15 +65,35 @@ for (const workspace of workspaces) {
 }
 process.exitCode = failed ? 1 : 0;
 
-/** Runs Vitest once in the workspace and returns the differences from the expected results. */
+/**
+ * Runs Vitest once per invocation of the run, and compares the union of the results with the
+ * expected results. Returns the differences, and the number of tests of each invocation.
+ */
 function check(dir, run) {
+  const results = run.invocations.map((args) => runVitest(dir, args));
+  const failures = results.flatMap((result) => result.failure ?? []);
+  if (failures.length > 0) return { problems: failures, sizes: [] };
+  const records = results.flatMap((result) => result.records);
+  const errors = mergeLists(results.map((result) => result.errors));
+  const problems = [
+    ...(isDeepStrictEqual(errors, run.suiteErrors)
+      ? []
+      : [`errors outside the tests: expected ${json(run.suiteErrors)}, got ${json(errors)}`]),
+    ...compareTests(records, run.tests),
+    ...compareEvents(mergeLists(results.map((result) => result.events)), run.events),
+  ];
+  return { problems, sizes: results.map((result) => result.records.length) };
+}
+
+/** Runs Vitest once in the workspace: the reporter's tests and errors, and the trialkit runs. */
+function runVitest(dir, args) {
   const out = mkdtempSync(join(tmpdir(), 'trialkit-contract-'));
   try {
     const report = join(out, 'report.json');
     const eventsDir = join(out, 'events');
     const vitest = spawnSync(
       process.execPath,
-      [join(dir, 'node_modules/vitest/vitest.mjs'), 'run', `--reporter=${reporter}`, ...run.args],
+      [join(dir, 'node_modules/vitest/vitest.mjs'), 'run', `--reporter=${reporter}`, ...args],
       {
         cwd: dir,
         encoding: 'utf8',
@@ -76,22 +104,34 @@ function check(dir, run) {
         },
       },
     );
-    if (!existsSync(report)) return [`Vitest wrote no report\n${vitest.stdout}${vitest.stderr}`];
+    if (!existsSync(report)) {
+      return { failure: `Vitest wrote no report\n${vitest.stdout}${vitest.stderr}` };
+    }
     const { tests: records, errors } = JSON.parse(readFileSync(report, 'utf8'));
-    return [
-      ...errors.map((error) => `error outside a test: ${error}`),
-      ...compareTests(records, run.tests),
-      ...compareEvents(readEvents(eventsDir), run.events),
-    ];
+    return { records, errors, events: readEvents(eventsDir) };
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
 }
 
+/** Joins objects whose values are lists: the lists of each key are concatenated. */
+function mergeLists(objects) {
+  const merged = {};
+  for (const object of objects) {
+    for (const [key, list] of Object.entries(object)) {
+      merged[key] = [...(merged[key] ?? []), ...list];
+    }
+  }
+  return merged;
+}
+
 function compareTests(records, expected) {
   const problems = [];
+  const seen = new Set();
   for (const { name, options, ...record } of records) {
     const actual = withoutEmptyKeys(record);
+    if (seen.has(name)) problems.push(`test "${name}" ran more than once`);
+    seen.add(name);
     if (!(name in expected)) problems.push(`unexpected test "${name}"`);
     else if (!isDeepStrictEqual(actual, expected[name])) {
       problems.push(`"${name}": expected ${json(expected[name])}, got ${json(actual)}`);
@@ -100,9 +140,8 @@ function compareTests(records, expected) {
       problems.push(`"${name}": runner options ${json(options)}, expected ${json(runnerOptions)}`);
     }
   }
-  const names = new Set(records.map((record) => record.name));
   for (const name of Object.keys(expected)) {
-    if (!names.has(name)) problems.push(`missing test "${name}"`);
+    if (!seen.has(name)) problems.push(`missing test "${name}"`);
   }
   return problems;
 }

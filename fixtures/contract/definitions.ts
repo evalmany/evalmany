@@ -1,5 +1,7 @@
 // The evals of the contract suite. They do not depend on a runner: each adapter declares them with
 // its own API, and scripts/contract.mjs compares the results with expected.mjs.
+
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   defineEval,
   type EvalCase,
@@ -13,8 +15,13 @@ import {
 } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 
-/** The step of each trial in turn. The last step repeats. */
-type Script = readonly ('right' | 'wrong' | 'throw' | 'skip')[];
+/**
+ * The step of each trial in turn. The last step repeats. `slow` gives the right answer after
+ * SLOW_MS of real time: it must outlast the Vitest test timeout of the contract config, which runs
+ * on real timers.
+ */
+type Script = readonly ('right' | 'wrong' | 'throw' | 'skip' | 'slow')[];
+const SLOW_MS = 300;
 
 /**
  * Reporters for one suite. scripts/contract.mjs reads the events of each run from this directory.
@@ -25,11 +32,20 @@ export function reporters(): Reporter[] {
   return dir ? [jsonlFile({ dir })] : [];
 }
 
+/** A reporter that fails when the run starts, as a results file that cannot be created does. */
+export const failingReporter: Reporter = {
+  onEvent(event) {
+    if (event.type === 'RunStarted') throw new Error('disk full');
+  },
+};
+
 async function subject(script: Script, ctx: TrialContext): Promise<string> {
   const step = script[Math.min(ctx.attempt, script.length) - 1] ?? 'wrong';
   if (step === 'throw') throw new Error(`subject failed in trial ${ctx.attempt}`);
   if (step === 'skip') ctx.skip('no test account');
-  return step;
+  if (step !== 'slow') return step;
+  await sleep(SLOW_MS);
+  return 'right';
 }
 
 const exact: Scorer<Script, string> = {
@@ -102,3 +118,11 @@ export const invalid: EvalDefinition<Script, string> = {
   ...scripted('invalid', [{ id: 'case', input: ['right'] }], { checks: [check('all cases pass')] }),
   scorers: [],
 };
+
+/** For a suite with failingReporter: its tests pass, and the suite reports the reporter error. */
+export const reporterErrors = scripted('reporter errors', [{ id: 'first', input: ['right'] }], {
+  checks: [check('all cases pass')],
+});
+
+/** A case that runs longer than the Vitest test timeout of the contract config. */
+export const testTimeout = scripted('test timeout', [{ id: 'slow', input: ['slow'] }], {});

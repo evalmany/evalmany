@@ -13,7 +13,7 @@ import { afterAll, describe, test } from 'vitest';
 
 export interface EvalSuiteOptions {
   reporters?: readonly Reporter[];
-  /** Aborts a trial that takes longer; the trial ends in `error`. */
+  /** Aborts a trial that takes longer; the trial ends in `error`. Use it to limit model calls. */
   trialTimeoutMs?: number;
   /** Free-form labels for the run, for example the git commit or the environment. */
   labels?: Record<string, string>;
@@ -23,8 +23,12 @@ export interface EvalSuiteOptions {
   filter?: CasePredicate;
   /** `fail` (default): an `error` case fails its test with an infrastructure error; `skip`: it skips with the reason. */
   errorOutcome?: 'fail' | 'skip';
-  /** Vitest test timeout per case test, ms. Default: Vitest's `testTimeout`. */
-  timeoutMs?: number;
+  /**
+   * Vitest timeout for each test of the eval, ms. Default: no timeout. A case runs up to
+   * `attempts + errorRetries` trials, so Vitest's default `testTimeout` (5 s) would stop model
+   * calls. Limit each trial with `trialTimeoutMs` instead.
+   */
+  testTimeoutMs?: number;
 }
 
 /** The parts of the Vitest test context that the adapter uses. Vitest 4 and 5 have both. */
@@ -48,7 +52,7 @@ export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: EvalSuiteOptions = {},
 ): void {
-  const { errorOutcome = 'fail', timeoutMs, ...runOptions } = options;
+  const { errorOutcome = 'fail', testTimeoutMs, ...runOptions } = options;
   let run: Promise<Run<I, E>> | undefined;
   // The first test that runs starts the run. Thus a name filter (-t) works, and an invalid
   // definition fails the tests.
@@ -57,7 +61,7 @@ export function evalSuite<I, O, E>(
     return run;
   };
 
-  describe(definition.name, suiteOptions(timeoutMs), () => {
+  describe(definition.name, suiteOptions(testTimeoutMs), () => {
     for (const evalCase of definition.dataset.cases) {
       test(evalCase.id, async (ctx) => {
         const result = await (await started()).runCase(evalCase);
@@ -70,11 +74,16 @@ export function evalSuite<I, O, E>(
         reportChecks(checks, ctx);
       });
     }
-    // Closes the reporters. It prints nothing: some reporters copy hook output to every test.
+    // Closes the reporters. A reporter error (for example, a results file that was not written)
+    // fails this hook, and thus the suite. The outcomes of the tests do not change.
     afterAll(async () => {
       // When the run did not start, the tests reported the error.
       const current = await run?.catch(() => undefined);
-      await current?.finish();
+      const errors = (await current?.finish())?.reporterErrors ?? [];
+      if (errors.length > 0) {
+        const lines = errors.map(({ name, message }) => `reporter error: ${name}: ${message}`);
+        throw new Error(lines.join('\n'));
+      }
     });
   });
 }
@@ -83,15 +92,10 @@ export function evalSuite<I, O, E>(
  * Options that Vitest 4 and 5 both accept. The trial policy owns repeats, so the runner does not
  * retry or repeat. The tests run in order, also with `--sequence.concurrent` or
  * `--sequence.shuffle`: Vitest 5 has no `sequential` option, but `concurrent: false` works in both.
+ * A timeout of 0 turns off the Vitest timeout in both.
  */
-function suiteOptions(timeoutMs: number | undefined) {
-  return {
-    concurrent: false,
-    shuffle: false,
-    retry: 0,
-    repeats: 0,
-    ...(timeoutMs !== undefined && { timeout: timeoutMs }),
-  };
+function suiteOptions(testTimeoutMs: number | undefined) {
+  return { concurrent: false, shuffle: false, retry: 0, repeats: 0, timeout: testTimeoutMs ?? 0 };
 }
 
 async function reportCase(

@@ -42,6 +42,24 @@ const result = await runEval(classifyEval, { reporters: [jsonlFile({ dir: 'eval-
 - `attempts: 3, verdict: 'majority'` stops after two passes or two failures.
 - A set check that covers cases which did not run is `skip`, never a pass or fail over a subset.
 
+### In Vitest (4 or 5)
+
+```ts
+// classify.eval.test.ts
+import { jsonlFile } from '@trialkit/core/node';
+import { evalSuite } from '@trialkit/vitest';
+import { classifyEval } from './classify.eval';
+
+evalSuite(classifyEval, {
+  reporters: [jsonlFile({ dir: 'eval-results' })],
+  trialTimeoutMs: 30_000,
+});
+```
+
+- One test per case, named by the case id (`vitest run -t refund-1`), and one `set checks` test.
+- `fail` fails the test; `error` fails it with an infrastructure error; `skip` and `xfail` skip it with the reason.
+- The eval's tests have no Vitest timeout: bound each trial with `trialTimeoutMs`.
+
 ## Layout
 
 | Path        | Contents                                                                                              |
