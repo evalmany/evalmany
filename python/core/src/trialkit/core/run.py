@@ -43,13 +43,13 @@ from trialkit.core.results import (
     TrialResult,
 )
 from trialkit.core.trial import Skipped, run_trial
-from trialkit.core.util import describe_value, js_number
+from trialkit.core.util import describe_value, is_plain_object, js_number
 from trialkit.core.version import VERSION
 
 PartialChecks = Literal["skip", "fail"]
 
 _MAX_TIMER_MS = 2**31 - 1
-_DEFAULT_TRIAL_TIMEOUT_MS = 120_000
+DEFAULT_TRIAL_TIMEOUT_MS = 120_000
 
 
 @dataclass(slots=True)
@@ -66,7 +66,8 @@ class Run(Generic[InputT, ExpectedT]):
     """A started run. A runner adapter calls `run_case` once per test and `finish` once at the end.
 
     Stop a run by cancelling the task that awaits `run_case`: the task of the subject is cancelled
-    and the cancellation propagates. The run records nothing for a case that was cancelled.
+    and the cancellation propagates. The run records nothing for a case that was cancelled, and it
+    is not `ok`: `summary.stopped_by` is `"signal"`, so a run that lost a case never looks clean.
     """
 
     def __init__(
@@ -92,6 +93,9 @@ class Run(Generic[InputT, ExpectedT]):
         self._partial_checks = partial_checks
         self._budget = token_budget
         self._results: dict[str, CaseResult] = {}
+        # The ids that `run_case` took, also of the cases that still run: `_results` has only the
+        # ones that ended.
+        self._started_ids: set[str] = set()
         self._started = time.perf_counter()
         self._input_tokens = 0
         self._output_tokens = 0
@@ -107,32 +111,52 @@ class Run(Generic[InputT, ExpectedT]):
     async def run_case(self, case: EvalCase[InputT, ExpectedT]) -> CaseResult:
         """Runs one case and emits its events.
 
-        Raises a `RuntimeError` when the run is finished, or when the case already ran in this run.
+        Raises a `RuntimeError` when the run is finished, or when a call for this case id started
+        before, also when that case still runs. Raises the error of `filter` too: the run then ends
+        with `stopped_by` set to `"error"`. When the task that awaits `run_case` is cancelled, the
+        cancellation propagates, the case has no result, and the run ends with `stopped_by` set to
+        `"signal"`.
         """
         if self._finished is not None:
             raise RuntimeError(f"run {self._id} is finished; start a new run")
-        if case.id in self._results:
-            raise RuntimeError(f'case "{case.id}" already ran in run {self._id}')
-        skip_reason = self._skip_reason_for(case)
-        if skip_reason is None:
-            result = await self._run_trials(case)
-        else:
-            result = _case_result(case, _CaseState(), "skip", skip_reason)
-        # A case that ends after finish() (for example, when run_eval stopped on an error) is not
-        # recorded.
-        if self._finished is not None:
+        # The id is taken when the call starts, not when the case ends: a second call for the same
+        # case can start while the first one still runs, and the results do not have the case yet.
+        if case.id in self._started_ids:
+            raise RuntimeError(f'case "{case.id}" already started in run {self._id}')
+        self._started_ids.add(case.id)
+        try:
+            skip_reason = self._skip_reason_for(case)
+            if skip_reason is None:
+                result = await self._run_trials(case)
+            else:
+                result = _case_result(case, _CaseState(), "skip", skip_reason)
+            # A case that ends after finish() (for example, when run_eval stopped on an error) is
+            # not recorded.
+            if self._finished is not None:
+                return result
+            self._results[case.id] = result
+            completed: dict[str, Any] = {
+                "type": "CaseCompleted",
+                "caseId": result.case_id,
+                "outcome": result.outcome,
+            }
+            if result.reason is not None:
+                completed["reason"] = result.reason
+            completed.update(passes=result.passes, failures=result.failures, errors=result.errors)
+            self._bus.emit(completed)
             return result
-        self._results[case.id] = result
-        completed: dict[str, Any] = {
-            "type": "CaseCompleted",
-            "caseId": result.case_id,
-            "outcome": result.outcome,
-        }
-        if result.reason is not None:
-            completed["reason"] = result.reason
-        completed.update(passes=result.passes, failures=result.failures, errors=result.errors)
-        self._bus.emit(completed)
-        return result
+        except asyncio.CancelledError:
+            # The task that awaits `run_case` was cancelled (Ctrl+C, a timeout around the call): the
+            # case has no event and no result, so the run did not run everything. The cancellation
+            # goes on.
+            self._stop("signal")
+            raise
+        except Exception:
+            # A callback (`filter`) raised, so the case has no result: the run did not run
+            # everything. A trial never gets here, because its errors end in its result. The caller
+            # gets the error.
+            self._stop("error")
+            raise
 
     async def finish(self) -> RunResult:
         """Runs the set checks, emits `RunCompleted` and closes the reporters. Safe to call twice.
@@ -183,6 +207,9 @@ class Run(Generic[InputT, ExpectedT]):
                 bus=self._bus,
             )
             if isinstance(trial, Skipped):
+                # The trial has no result, but its model calls cost tokens, so they count toward
+                # the budget.
+                self._add_usage(trial.usage)
                 return _case_result(case, state, "skip", trial.reason)
             self._record_trial(case, state, trial)
         return self._settle(case, state)
@@ -213,14 +240,17 @@ class Run(Generic[InputT, ExpectedT]):
             return False
         return not (self._policy.early_stop and decide(state.passes, counted, self._policy))
 
+    def _add_usage(self, usage: TokenUsage | None) -> None:
+        if usage is not None:
+            self._input_tokens += usage.input_tokens
+            self._output_tokens += usage.output_tokens
+
     def _record_trial(
         self, case: EvalCase[InputT, ExpectedT], state: _CaseState, trial: TrialResult
     ) -> None:
         self._bus.emit({"type": "TrialCompleted", "caseId": case.id, **trial_event_fields(trial)})
         state.trials.append(trial)
-        if trial.usage is not None:
-            self._input_tokens += trial.usage.input_tokens
-            self._output_tokens += trial.usage.output_tokens
+        self._add_usage(trial.usage)
         state.passes += trial.outcome == "pass"
         state.failures += trial.outcome == "fail"
         state.errors += trial.outcome == "error"
@@ -274,7 +304,7 @@ async def start_run(
     definition: EvalDefinition[InputT, OutputT, ExpectedT],
     *,
     reporters: Sequence[Reporter] = (),
-    trial_timeout_ms: int = _DEFAULT_TRIAL_TIMEOUT_MS,
+    trial_timeout_ms: int = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks = "skip",
@@ -286,7 +316,9 @@ async def start_run(
     - `trial_timeout_ms`: cancels a trial that takes longer; the trial ends in `error`. An integer
       from 1 to 2147483647. Default: 120000 (2 minutes).
     - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
-    - `filter`: a case that does not match gets the outcome `skip`.
+    - `filter`: a case that does not match gets the outcome `skip`. When `filter` raises, the case
+      does not run, `run_case` raises the error, and the run ends with `stopped_by` set to
+      `"error"` (`ok` is false).
     - `partial_checks`: the outcome of a set check when some of its cases did not run: `"skip"`
       (default) or `"fail"`.
     - `token_budget`: stops the run when its trials have used this many tokens. A positive integer.
@@ -331,7 +363,7 @@ async def run_eval(
     *,
     reporters: Sequence[Reporter] = (),
     concurrency: int | float = 1,
-    trial_timeout_ms: int = _DEFAULT_TRIAL_TIMEOUT_MS,
+    trial_timeout_ms: int = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks = "skip",
@@ -344,10 +376,11 @@ async def run_eval(
     `start_run`.
 
     The run always finishes. When `filter` raises, the workers stop taking cases, the run emits
-    `RunCompleted` and closes its reporters, and then `run_eval` raises the error again. When the
-    task that runs `run_eval` is cancelled, the tasks of the subjects are cancelled, the run
-    emits `RunCompleted` (`ok` is false and `stoppedBy` is `"signal"`), and the cancellation
-    propagates. A set check that raises ends in `error`: `run_eval` does not raise for it.
+    `RunCompleted` (`ok` is false and `stoppedBy` is `"error"`) and closes its reporters, and
+    then `run_eval` raises the error again. When the task that runs `run_eval` is cancelled, the
+    tasks of the subjects are cancelled, the run emits `RunCompleted` (`ok` is false and
+    `stoppedBy` is `"signal"`), and the cancellation propagates. A set check that raises ends in
+    `error`: `run_eval` does not raise for it.
     """
     if not (
         (isinstance(concurrency, int) and not isinstance(concurrency, bool) and concurrency >= 1)
@@ -394,11 +427,11 @@ def _validate(
     partial_checks: PartialChecks,
     token_budget: int | None,
 ) -> TrialPolicy:
-    _require_text("name", definition.name)
+    require_text("name", definition.name)
     _validate_scorers(definition.name, definition.scorers)
     _validate_checks(definition.checks)
     _validate_dataset(definition.dataset)
-    _validate_options(trial_timeout_ms, labels, partial_checks, token_budget)
+    validate_options(trial_timeout_ms, labels, partial_checks, token_budget)
     return resolve_policy(definition.policy)
 
 
@@ -406,24 +439,24 @@ def _validate_scorers(eval_name: str, scorers: Sequence[Any]) -> None:
     if len(scorers) == 0:
         raise TypeError(f'eval "{eval_name}" needs at least one scorer')
     for index, scorer in enumerate(scorers):
-        _require_text(f"scorers[{index}].name", getattr(scorer, "name", None))
-        _require_text(f"scorers[{index}].version", getattr(scorer, "version", None))
+        require_text(f"scorers[{index}].name", getattr(scorer, "name", None))
+        require_text(f"scorers[{index}].version", getattr(scorer, "version", None))
     _require_unique_names("scorer", [scorer.name for scorer in scorers])
 
 
 def _validate_checks(checks: Sequence[Any]) -> None:
     for index, check in enumerate(checks):
-        _require_text(f"checks[{index}].name", getattr(check, "name", None))
+        require_text(f"checks[{index}].name", getattr(check, "name", None))
     _require_unique_names("check", [check.name for check in checks])
 
 
 def _validate_dataset(dataset: Dataset[Any, Any]) -> None:
-    _require_text("dataset.id", dataset.id)
+    require_text("dataset.id", dataset.id)
     if len(dataset.cases) == 0:
         raise TypeError(f'dataset "{dataset.id}" has no cases')
     ids: set[str] = set()
     for index, case in enumerate(dataset.cases):
-        _require_text(f"dataset.cases[{index}].id", case.id)
+        require_text(f"dataset.cases[{index}].id", case.id)
         tags = case.tags
         if not (isinstance(tags, list | tuple) and all(isinstance(tag, str) for tag in tags)):
             raise TypeError(
@@ -435,7 +468,7 @@ def _validate_dataset(dataset: Dataset[Any, Any]) -> None:
         ids.add(case.id)
 
 
-def _validate_options(
+def validate_options(
     trial_timeout_ms: int,
     labels: Mapping[str, str] | None,
     partial_checks: PartialChecks,
@@ -459,14 +492,14 @@ def _validate_options(
 
 
 def _validate_labels(labels: object) -> None:
-    if not isinstance(labels, Mapping) or not all(isinstance(key, str) for key in labels):
+    if not is_plain_object(labels):
         raise TypeError(f"labels must be a dict of strings, got {describe_value(labels)}")
     for key, value in labels.items():
         if not isinstance(value, str):
             raise TypeError(f"labels.{key} must be a string, got {describe_value(value)}")
 
 
-def _require_text(path: str, value: object) -> None:
+def require_text(path: str, value: object) -> None:
     """Raises a `TypeError` unless the value is a non-empty string. `path` names the option."""
     if not isinstance(value, str) or value == "":
         raise TypeError(f"{path} must be a non-empty string, got {describe_value(value)}")

@@ -83,8 +83,12 @@ def rate(
 
     `over="cases"` (the default) is the rate of passing cases. `over="trials"` is the rate of
     passing trials over all counted trials; use it with a fixed number of trials
-    (`early_stop=False`).
+    (`early_stop=False`). Raises a `ValueError` when `over` is neither of the two.
     """
+    if over not in ("cases", "trials"):
+        raise ValueError(
+            f"rate \"{name}\": over must be 'cases' or 'trials', got {describe_value(over)}"
+        )
     return RateBuilder(name=name, where=where, over=over)
 
 

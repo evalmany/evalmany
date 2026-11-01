@@ -599,4 +599,17 @@ describe('createSuite: a run that stopped early', () => {
       'reporter error: Error: disk full\nrun stopped early by tokenBudget',
     );
   });
+
+  it('fails the test of a case whose filter threw, and close() names the error as the cause', async () => {
+    const filter = ({ id }: { id: string }) => {
+      if (id === 'second') throw new Error('bad filter');
+      return true;
+    };
+    const suite = createSuite(spending, { filter });
+    expect((await execute(suite, 'first')).report).toEqual({ status: 'pass' });
+    expect((await execute(suite, 'second')).error).toMatchObject({ message: 'bad filter' });
+    await expect(suite.close()).rejects.toThrow(
+      'run stopped early by error: not every case ran to a verdict',
+    );
+  });
 });

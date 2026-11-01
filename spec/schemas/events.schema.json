@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trialkit.dev/schemas/events/1.json",
   "title": "trialkit event (one line of a JSON Lines record)",
-  "description": "schemaVersion 1. Adding an optional field is not a breaking change; readers must ignore fields they do not know. Order within a run: RunStarted is first and RunCompleted is last. A case that runs has CaseStarted, then for each trial TrialStarted, any Attachment events and TrialCompleted, then CaseCompleted. CheckCompleted events follow the last CaseCompleted. A trial whose subject calls ctx.skip has no TrialCompleted: CaseCompleted with outcome skip follows its TrialStarted. A case that is skipped before it runs (a skip mark, a filter, an aborted run or case, the token budget) has only CaseCompleted. Events of different cases interleave when cases run concurrently. The values that the subject records with ctx.metric are in TrialCompleted.metrics.",
+  "description": "schemaVersion 1. Adding an optional field is not a breaking change; readers must ignore fields they do not know. Order within a run: RunStarted is first and RunCompleted is last. A case that runs has CaseStarted, then for each trial TrialStarted, any Attachment events and TrialCompleted, then CaseCompleted. CheckCompleted events follow the last CaseCompleted. A trial whose subject calls ctx.skip has no TrialCompleted: CaseCompleted with outcome skip follows its TrialStarted. A case that is skipped before it runs (a skip mark, a filter, an aborted run or case, the token budget) has only CaseCompleted. A case whose filter throws has no event at all: the run ends with stoppedBy error. Events of different cases interleave when cases run concurrently. The values that the subject records with ctx.metric are in TrialCompleted.metrics.",
   "type": "object",
   "required": ["type", "schemaVersion", "runId", "time"],
   "properties": {
@@ -190,10 +190,13 @@
             },
             "ok": { "type": "boolean" },
             "durationMs": { "type": "number", "minimum": 0 },
-            "usage": { "$ref": "#/$defs/usage" },
+            "usage": {
+              "description": "Tokens of all trials of the run. It also has the tokens that a subject added before it called ctx.skip: the trial has no TrialCompleted, so no trial event records them.",
+              "$ref": "#/$defs/usage"
+            },
             "stoppedBy": {
-              "description": "Set when the run stopped early. tokenBudget: the token budget kept a trial from starting. signal: the run signal kept a case or a trial from starting. The first cause wins.",
-              "enum": ["tokenBudget", "signal"]
+              "description": "Set when the run stopped early. tokenBudget: the token budget kept a trial from starting. signal: the run signal kept a case or a trial from starting. error: a callback threw (the filter), so a case did not run. The first cause wins.",
+              "enum": ["tokenBudget", "signal", "error"]
             }
           }
         }

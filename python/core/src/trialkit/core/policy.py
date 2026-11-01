@@ -12,8 +12,10 @@ def resolve_policy(policy: TrialPolicy | None) -> TrialPolicy:
     """The policy to run: the default one for `None`, else a checked copy.
 
     Raises a `ValueError` for `attempts` or `error_retries` that is not an integer in range, for a
-    verdict that is not `"all"`, `"majority"` or `AtLeast(n)`, and for a verdict that needs a number
-    of passes that is not an integer from 1 to `attempts`.
+    verdict that is not `"all"`, `"majority"` or `AtLeast(n)`, for an `AtLeast(n)` whose `n` is not
+    an integer from 1, and for a verdict that needs more passes than there are attempts. Raises a
+    `TypeError` for an `early_stop` that is not a `bool`: an event with it would not match the
+    schema.
     """
     resolved = policy if policy is not None else TrialPolicy()
     attempts, verdict = resolved.attempts, resolved.verdict
@@ -24,9 +26,17 @@ def resolve_policy(policy: TrialPolicy | None) -> TrialPolicy:
         raise ValueError(
             f"policy.error_retries must be an integer >= 0, got {describe_value(retries)}"
         )
+    if not isinstance(resolved.early_stop, bool):
+        raise TypeError(
+            f"policy.early_stop must be a boolean, got {describe_value(resolved.early_stop)}"
+        )
     if not _is_verdict(verdict):
         raise ValueError(
             f"policy.verdict must be 'all', 'majority' or AtLeast(n), got {describe_value(verdict)}"
+        )
+    if isinstance(verdict, AtLeast) and not _is_count(verdict.n, 1):
+        raise ValueError(
+            f"policy.verdict.n must be an integer >= 1, got {describe_value(verdict.n)}"
         )
     checked = TrialPolicy(
         attempts=attempts,
@@ -35,7 +45,7 @@ def resolve_policy(policy: TrialPolicy | None) -> TrialPolicy:
         error_retries=resolved.error_retries,
     )
     required = required_passes(checked)
-    if not _is_count(required, 1) or required > attempts:
+    if required > attempts:
         raise ValueError(
             f"policy.verdict needs {required} passes, but there are {attempts} attempts"
         )
@@ -71,7 +81,11 @@ def _is_count(value: object, minimum: int) -> bool:
 
 
 def _is_verdict(value: object) -> bool:
-    """The kinds of verdict. The number of passes of `AtLeast` is checked later."""
+    """The kinds of verdict. `resolve_policy` checks the `n` of `AtLeast` after this."""
     if value in ("all", "majority"):
         return True
-    return isinstance(value, AtLeast) and isinstance(value.n, int) and not isinstance(value.n, bool)
+    return (
+        isinstance(value, AtLeast)
+        and isinstance(value.n, int | float)
+        and not isinstance(value.n, bool)
+    )

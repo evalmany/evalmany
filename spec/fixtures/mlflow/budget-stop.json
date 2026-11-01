@@ -1,0 +1,219 @@
+{
+  "description": "The token budget stopped the run. The first case used all 15 tokens of the budget, so the other three cases were skipped. The end of the run sets trialkit.stopped_by to tokenBudget and trialkit.ok to false, and the run is still FINISHED. The times have the UTC offset +02:00. The start time and the end time of the MLflow run are the same instants as in UTC.",
+  "options": { "experimentId": "7" },
+  "experiments": [{ "id": "7", "name": "evals" }],
+  "events": [
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:05.123+02:00",
+      "type": "RunStarted",
+      "evalName": "budgeted",
+      "dataset": {
+        "id": "budgeted-v1",
+        "hash": "sha256:1c1e359966a86e6939bbb121b19ac1f7e5cee3a66cc1a19710e7879133aebc0f",
+        "size": 4
+      },
+      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+      "labels": { "model": "openai:gpt-5-mini" }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:05.373+02:00",
+      "type": "CaseStarted",
+      "caseId": "a",
+      "tags": ["all"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:05.623+02:00",
+      "type": "TrialStarted",
+      "caseId": "a",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:05.873+02:00",
+      "type": "TrialCompleted",
+      "caseId": "a",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:06.123+02:00",
+      "type": "CaseCompleted",
+      "caseId": "a",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:06.373+02:00",
+      "type": "CaseCompleted",
+      "caseId": "b",
+      "outcome": "skip",
+      "reason": "token budget of 15 reached",
+      "passes": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:06.623+02:00",
+      "type": "CaseCompleted",
+      "caseId": "c",
+      "outcome": "skip",
+      "reason": "token budget of 15 reached",
+      "passes": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:06.873+02:00",
+      "type": "CaseCompleted",
+      "caseId": "d",
+      "outcome": "skip",
+      "reason": "token budget of 15 reached",
+      "passes": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04",
+      "time": "2026-01-15T11:30:07.123+02:00",
+      "type": "RunCompleted",
+      "summary": {
+        "cases": { "pass": 1, "fail": 0, "error": 0, "skip": 3, "xfail": 0, "xpass": 0 },
+        "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+        "ok": false,
+        "durationMs": 1234.5,
+        "usage": { "inputTokens": 10, "outputTokens": 5 },
+        "stoppedBy": "tokenBudget"
+      }
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/create",
+      "body": {
+        "experiment_id": "7",
+        "run_name": "budgeted 2026-01-15T11:30:05.123+02:00",
+        "start_time": 1768469405123,
+        "tags": [
+          { "key": "trialkit.eval", "value": "budgeted" },
+          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04" },
+          {
+            "key": "trialkit.dataset.hash",
+            "value": "sha256:1c1e359966a86e6939bbb121b19ac1f7e5cee3a66cc1a19710e7879133aebc0f"
+          },
+          { "key": "trialkit.label.model", "value": "openai:gpt-5-mini" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "params": [
+          { "key": "dataset.id", "value": "budgeted-v1" },
+          { "key": "policy.attempts", "value": "1" },
+          { "key": "policy.verdict", "value": "all" },
+          { "key": "policy.earlyStop", "value": "true" },
+          { "key": "policy.errorRetries", "value": "0" },
+          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.version", "value": "0.0.0" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "metrics": [
+          { "key": "cases.pass", "value": 1, "timestamp": 1768469407123, "step": 0 },
+          { "key": "cases.fail", "value": 0, "timestamp": 1768469407123, "step": 0 },
+          { "key": "cases.error", "value": 0, "timestamp": 1768469407123, "step": 0 },
+          { "key": "cases.skip", "value": 3, "timestamp": 1768469407123, "step": 0 },
+          { "key": "cases.xfail", "value": 0, "timestamp": 1768469407123, "step": 0 },
+          { "key": "cases.xpass", "value": 0, "timestamp": 1768469407123, "step": 0 },
+          { "key": "checks.pass", "value": 0, "timestamp": 1768469407123, "step": 0 },
+          { "key": "checks.fail", "value": 0, "timestamp": 1768469407123, "step": 0 },
+          { "key": "checks.error", "value": 0, "timestamp": 1768469407123, "step": 0 },
+          { "key": "checks.skip", "value": 0, "timestamp": 1768469407123, "step": 0 },
+          { "key": "tokens.input", "value": 10, "timestamp": 1768469407123, "step": 0 },
+          { "key": "tokens.output", "value": 5, "timestamp": 1768469407123, "step": 0 },
+          { "key": "cases.pass_rate", "value": 1, "timestamp": 1768469407123, "step": 0 },
+          {
+            "key": "cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469407123,
+            "step": 0
+          },
+          { "key": "cases.pass_rate.high", "value": 1, "timestamp": 1768469407123, "step": 0 },
+          { "key": "trials.pass_rate", "value": 1, "timestamp": 1768469407123, "step": 0 },
+          {
+            "key": "trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469407123,
+            "step": 0
+          },
+          { "key": "trials.pass_rate.high", "value": 1, "timestamp": 1768469407123, "step": 0 },
+          { "key": "tag.all.cases.pass_rate", "value": 1, "timestamp": 1768469407123, "step": 0 },
+          {
+            "key": "tag.all.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469407123,
+            "step": 0
+          },
+          {
+            "key": "tag.all.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469407123,
+            "step": 0
+          },
+          { "key": "tag.all.trials.pass_rate", "value": 1, "timestamp": 1768469407123, "step": 0 },
+          {
+            "key": "tag.all.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469407123,
+            "step": 0
+          },
+          {
+            "key": "tag.all.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469407123,
+            "step": 0
+          }
+        ],
+        "tags": [
+          { "key": "trialkit.ok", "value": "false" },
+          { "key": "trialkit.stopped_by", "value": "tokenBudget" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/update",
+      "body": { "run_id": "{{mlflowRunId}}", "status": "FINISHED", "end_time": 1768469407123 }
+    }
+  ]
+}

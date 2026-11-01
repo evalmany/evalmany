@@ -21,14 +21,17 @@ from trialkit.core.events import (
     CaseCompleted,
     CaseStarted,
     CheckCompleted,
+    ErrorEvent,
     Event,
     Reporter,
     RunCompleted,
     RunStarted,
+    ScoreEvent,
     TrialCompleted,
     TrialStarted,
 )
-from trialkit.core.hashing import canonical_json, dataset_hash
+from trialkit.core.hashing import dataset_hash
+from trialkit.core.read import FileRuns, ReadEvent, ReadProblem, ReadRun, read_runs
 from trialkit.core.reporters import console_reporter, jsonl_file
 from trialkit.core.results import (
     Attachment,
@@ -44,7 +47,7 @@ from trialkit.core.results import (
     TrialOutcome,
     TrialResult,
 )
-from trialkit.core.run import Run, run_eval, start_run
+from trialkit.core.run import PartialChecks, Run, run_eval, start_run
 from trialkit.core.stats import (
     Interval,
     PassRates,
@@ -71,15 +74,21 @@ __all__ = [
     "CheckOutcome",
     "CheckResult",
     "Dataset",
+    "ErrorEvent",
     "ErrorInfo",
     "EvalCase",
     "EvalDefinition",
     "Event",
+    "FileRuns",
     "InfrastructureError",
     "Interval",
+    "PartialChecks",
     "PassRates",
     "Rate",
     "RateDifference",
+    "ReadEvent",
+    "ReadProblem",
+    "ReadRun",
     "Reporter",
     "Run",
     "RunCompleted",
@@ -87,6 +96,7 @@ __all__ = [
     "RunStarted",
     "RunSummary",
     "Score",
+    "ScoreEvent",
     "ScoreValue",
     "Scorer",
     "SetCheck",
@@ -99,7 +109,6 @@ __all__ = [
     "TrialResult",
     "TrialStarted",
     "Verdict",
-    "canonical_json",
     "console_reporter",
     "dataset_hash",
     "is_infrastructure_error",
@@ -107,6 +116,7 @@ __all__ = [
     "pass_rates",
     "rate",
     "rate_difference",
+    "read_runs",
     "run_eval",
     "scorer",
     "start_run",

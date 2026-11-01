@@ -51,7 +51,7 @@ Run span:
 - `trialkit.eval`, `trialkit.run_id`, `trialkit.dataset.hash`
 - `trialkit.label.<key>` for each run label
 - `trialkit.ok` when the run completes
-- `trialkit.stopped_by` when the run stopped early: `tokenBudget` or `signal`. It is set only then.
+- `trialkit.stopped_by` when the run stopped early: `tokenBudget`, `signal` or `error`. It is set only then.
 
 Case span:
 

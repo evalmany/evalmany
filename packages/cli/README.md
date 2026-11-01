@@ -130,7 +130,7 @@ Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, n
 
 ### What the output means
 
-- **Which runs**: per series and side, the latest completed run. A run without `RunCompleted` is not used; it counts in `of 3 runs`. A run that stopped early (`stoppedBy` in its `RunCompleted`: the token budget or the run signal kept a case or a trial from starting) is used, and the output says `stopped early (tokenBudget)`.
+- **Which runs**: per series and side, the latest completed run. A run without `RunCompleted` is not used; it counts in `of 3 runs`. A run that stopped early (`stoppedBy` in its `RunCompleted`: `tokenBudget`, `signal` or `error`; a reason from a newer writer is read too) is used, and the output says `stopped early (tokenBudget)`.
 - **Cases**: the flips cover the cases that both runs have. The pass rates cover the cases that passed or failed in both runs, so both sides of a rate count the same cases. The output lists the others: the cases that only one run has (`Cases in the head run only: g.`), and the cases that did not pass or fail in both runs (`error`, `skip`, `xfail` or `xpass` in at least one run). A new case, or a case that errored, does not change the rates.
 - **Flips**: the cases whose outcome differs. A `regression` is `pass` to `fail` or `error`. An `improvement` is `fail` or `error` to `pass`. Any other change (for example `pass` to `skip`) is a `change`.
 - **Pass rates**: the case pass rate and the trial pass rate, as in the report, over the cases that passed or failed in both runs. The change is head minus base, in percentage points (pp), with its 95% interval. When the interval includes 0, the data do not show a change.

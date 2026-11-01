@@ -111,14 +111,14 @@ A run that stopped early (see the tag `trialkit.stopped_by` below) is still `FIN
 
 ### Tags
 
-| Tag                     | Value                                                                                                                                                                                    | Set when       |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `trialkit.eval`         | The eval name.                                                                                                                                                                           | the run starts |
-| `trialkit.run_id`       | The run id: the same id as in the JSON Lines file.                                                                                                                                       | the run starts |
-| `trialkit.dataset.hash` | The dataset hash.                                                                                                                                                                        | the run starts |
-| `trialkit.label.<key>`  | The value of each run label (the `labels` option of `runEval`).                                                                                                                          | the run starts |
-| `trialkit.ok`           | `true` or `false`: the `ok` of the run summary.                                                                                                                                          | the run ends   |
-| `trialkit.stopped_by`   | `tokenBudget` when the token budget stopped the run, or `signal` when the run signal (`signal` of `runEval`) aborted it. The tag is there only when one of them kept work from starting. | the run ends   |
+| Tag                     | Value                                                                                                                                                                                        | Set when       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `trialkit.eval`         | The eval name.                                                                                                                                                                               | the run starts |
+| `trialkit.run_id`       | The run id: the same id as in the JSON Lines file.                                                                                                                                           | the run starts |
+| `trialkit.dataset.hash` | The dataset hash.                                                                                                                                                                            | the run starts |
+| `trialkit.label.<key>`  | The value of each run label (the `labels` option of `runEval`).                                                                                                                              | the run starts |
+| `trialkit.ok`           | `true` or `false`: the `ok` of the run summary.                                                                                                                                              | the run ends   |
+| `trialkit.stopped_by`   | The `summary.stoppedBy` value: `tokenBudget` (the token budget), `signal` (the run signal) or `error` (a callback such as `filter` threw). The tag is there only when the run stopped early. | the run ends   |
 
 ### Params
 

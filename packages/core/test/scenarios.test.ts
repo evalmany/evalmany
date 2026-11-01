@@ -6,6 +6,7 @@ import {
   type CheckOutcome,
   type EvalCase,
   type EvalDefinition,
+  type RunSummary,
   rate,
   runEval,
   type TokenUsage,
@@ -51,7 +52,7 @@ interface Observed {
     cases: Record<CaseOutcome, number>;
     checks: Record<CheckOutcome, number>;
     ok: boolean;
-    stoppedBy?: 'tokenBudget' | 'signal';
+    stoppedBy?: NonNullable<RunSummary['stoppedBy']>;
     usage: { inputTokens: number; outputTokens: number };
   };
   /**

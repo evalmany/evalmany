@@ -1,0 +1,647 @@
+{
+  "description": "Every case outcome. A pass rate counts only the cases that ended in pass or fail, and the trials of those cases. A case in error, a skipped case, a case that failed as expected (xfail) and a case that passed against its mark (xpass) are in the counts and in no rate. A rate over no case is not logged, so the tag known has no metric. The set checks are in the counts. A case that was skipped before it ran has no CaseStarted event, so it has no tags. No trial has a trace id.",
+  "options": { "experimentId": "7" },
+  "experiments": [{ "id": "7", "name": "evals" }],
+  "events": [
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:05.123Z",
+      "type": "RunStarted",
+      "evalName": "mixed",
+      "dataset": {
+        "id": "mixed-v1",
+        "hash": "sha256:a31c5fb6be12c0cf30dd63a5b41fb195a48fb35152d942c4bd28e6f3f7af16ba",
+        "size": 7
+      },
+      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "policy": {
+        "attempts": 2,
+        "verdict": { "atLeast": 1 },
+        "earlyStop": false,
+        "errorRetries": 0
+      },
+      "labels": { "model": "openai:gpt-5-mini" }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:05.373Z",
+      "type": "CaseStarted",
+      "caseId": "pass",
+      "tags": ["core", "easy"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:05.623Z",
+      "type": "TrialStarted",
+      "caseId": "pass",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:05.873Z",
+      "type": "TrialCompleted",
+      "caseId": "pass",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:06.123Z",
+      "type": "TrialStarted",
+      "caseId": "pass",
+      "attempt": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:06.373Z",
+      "type": "TrialCompleted",
+      "caseId": "pass",
+      "attempt": 2,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:06.623Z",
+      "type": "CaseCompleted",
+      "caseId": "pass",
+      "outcome": "pass",
+      "passes": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:06.873Z",
+      "type": "CaseStarted",
+      "caseId": "fail",
+      "tags": ["core", "hard"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:07.123Z",
+      "type": "TrialStarted",
+      "caseId": "fail",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:07.373Z",
+      "type": "TrialCompleted",
+      "caseId": "fail",
+      "attempt": 1,
+      "outcome": "fail",
+      "scores": [
+        {
+          "name": "exact",
+          "version": "1",
+          "value": 0,
+          "pass": false,
+          "reason": "expected right, got wrong"
+        }
+      ],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:07.623Z",
+      "type": "TrialStarted",
+      "caseId": "fail",
+      "attempt": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:07.873Z",
+      "type": "TrialCompleted",
+      "caseId": "fail",
+      "attempt": 2,
+      "outcome": "fail",
+      "scores": [
+        {
+          "name": "exact",
+          "version": "1",
+          "value": 0,
+          "pass": false,
+          "reason": "expected right, got wrong"
+        }
+      ],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:08.123Z",
+      "type": "CaseCompleted",
+      "caseId": "fail",
+      "outcome": "fail",
+      "reason": "0 of 2 trials passed, needs 1; exact: expected right, got wrong",
+      "passes": 0,
+      "failures": 2,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:08.373Z",
+      "type": "CaseStarted",
+      "caseId": "flaky",
+      "tags": ["hard"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:08.623Z",
+      "type": "TrialStarted",
+      "caseId": "flaky",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:08.873Z",
+      "type": "TrialCompleted",
+      "caseId": "flaky",
+      "attempt": 1,
+      "outcome": "fail",
+      "scores": [
+        {
+          "name": "exact",
+          "version": "1",
+          "value": 0,
+          "pass": false,
+          "reason": "expected right, got wrong"
+        }
+      ],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:09.123Z",
+      "type": "TrialStarted",
+      "caseId": "flaky",
+      "attempt": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:09.373Z",
+      "type": "TrialCompleted",
+      "caseId": "flaky",
+      "attempt": 2,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:09.623Z",
+      "type": "CaseCompleted",
+      "caseId": "flaky",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 1,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:09.873Z",
+      "type": "CaseStarted",
+      "caseId": "error",
+      "tags": ["hard"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:10.123Z",
+      "type": "TrialStarted",
+      "caseId": "error",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:10.373Z",
+      "type": "TrialCompleted",
+      "caseId": "error",
+      "attempt": 1,
+      "outcome": "error",
+      "scores": [],
+      "durationMs": 12.5,
+      "error": {
+        "name": "Error",
+        "message": "upstream unavailable",
+        "stack": "Error: upstream unavailable\n    at Object.subject (E:/git repos/evalkit/packages/report-mlflow/test/zz-generate.test.ts:425:37)\n    at runTrial (E:/git repos/evalkit/packages/core/dist/esm/trial.js:75:54)\n    at runTrials (E:/git repos/evalkit/packages/core/dist/esm/run.js:102:33)\n    at Object.runCase (E:/git repos/evalkit/packages/core/dist/esm/run.js:66:25)\n    at worker (E:/git repos/evalkit/packages/core/dist/esm/run.js:193:23)\n    at async Promise.all (index 0)\n    at runEval (E:/git repos/evalkit/packages/core/dist/esm/run.js:196:9)\n    at generate (E:/git repos/evalkit/packages/report-mlflow/test/zz-generate.test.ts:97:3)\n    at E:/git repos/evalkit/packages/report-mlflow/test/zz-generate.test.ts:400:3\n    at async file:///E:/git%20repos/evalkit/node_modules/.pnpm/vitest@5.0.5_@opentelemetry_19e48078448b7b91801b230bf3b77bb6/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20"
+      },
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:10.623Z",
+      "type": "CaseCompleted",
+      "caseId": "error",
+      "outcome": "error",
+      "reason": "Error: upstream unavailable",
+      "passes": 0,
+      "failures": 0,
+      "errors": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:10.873Z",
+      "type": "CaseCompleted",
+      "caseId": "later",
+      "outcome": "skip",
+      "reason": "not ready",
+      "passes": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:11.123Z",
+      "type": "CaseStarted",
+      "caseId": "xfail",
+      "tags": ["known"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:11.373Z",
+      "type": "TrialStarted",
+      "caseId": "xfail",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:11.623Z",
+      "type": "TrialCompleted",
+      "caseId": "xfail",
+      "attempt": 1,
+      "outcome": "fail",
+      "scores": [
+        {
+          "name": "exact",
+          "version": "1",
+          "value": 0,
+          "pass": false,
+          "reason": "expected right, got wrong"
+        }
+      ],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:11.873Z",
+      "type": "TrialStarted",
+      "caseId": "xfail",
+      "attempt": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:12.123Z",
+      "type": "TrialCompleted",
+      "caseId": "xfail",
+      "attempt": 2,
+      "outcome": "fail",
+      "scores": [
+        {
+          "name": "exact",
+          "version": "1",
+          "value": 0,
+          "pass": false,
+          "reason": "expected right, got wrong"
+        }
+      ],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:12.373Z",
+      "type": "CaseCompleted",
+      "caseId": "xfail",
+      "outcome": "xfail",
+      "reason": "bug 7",
+      "passes": 0,
+      "failures": 2,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:12.623Z",
+      "type": "CaseStarted",
+      "caseId": "xpass",
+      "tags": ["easy", "known"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:12.873Z",
+      "type": "TrialStarted",
+      "caseId": "xpass",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:13.123Z",
+      "type": "TrialCompleted",
+      "caseId": "xpass",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:13.373Z",
+      "type": "TrialStarted",
+      "caseId": "xpass",
+      "attempt": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:13.623Z",
+      "type": "TrialCompleted",
+      "caseId": "xpass",
+      "attempt": 2,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 10, "outputTokens": 5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:13.873Z",
+      "type": "CaseCompleted",
+      "caseId": "xpass",
+      "outcome": "xpass",
+      "reason": "marked xfail (bug 8) but passed; remove the mark",
+      "passes": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:14.123Z",
+      "type": "CheckCompleted",
+      "name": "easy cases",
+      "outcome": "pass",
+      "value": 1,
+      "reason": "1/1 cases passed (100.0%, 95% CI 20.7%–100.0%); needs ≥ 50.0%",
+      "data": { "passes": 1, "n": 1, "low": 0.20654931437723745, "high": 1, "threshold": 0.5 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:14.373Z",
+      "type": "CheckCompleted",
+      "name": "hard cases",
+      "outcome": "error",
+      "reason": "1 of 3 cases errored"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08",
+      "time": "2026-01-15T09:30:14.623Z",
+      "type": "RunCompleted",
+      "summary": {
+        "cases": { "pass": 2, "fail": 1, "error": 1, "skip": 1, "xfail": 1, "xpass": 1 },
+        "checks": { "pass": 1, "fail": 0, "error": 1, "skip": 0 },
+        "ok": false,
+        "durationMs": 1234.5,
+        "usage": { "inputTokens": 110, "outputTokens": 55 }
+      }
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/create",
+      "body": {
+        "experiment_id": "7",
+        "run_name": "mixed 2026-01-15T09:30:05.123Z",
+        "start_time": 1768469405123,
+        "tags": [
+          { "key": "trialkit.eval", "value": "mixed" },
+          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b08" },
+          {
+            "key": "trialkit.dataset.hash",
+            "value": "sha256:a31c5fb6be12c0cf30dd63a5b41fb195a48fb35152d942c4bd28e6f3f7af16ba"
+          },
+          { "key": "trialkit.label.model", "value": "openai:gpt-5-mini" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "params": [
+          { "key": "dataset.id", "value": "mixed-v1" },
+          { "key": "policy.attempts", "value": "2" },
+          { "key": "policy.verdict", "value": "atLeast:1" },
+          { "key": "policy.earlyStop", "value": "false" },
+          { "key": "policy.errorRetries", "value": "0" },
+          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.version", "value": "0.0.0" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "metrics": [
+          { "key": "cases.pass", "value": 2, "timestamp": 1768469414623, "step": 0 },
+          { "key": "cases.fail", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          { "key": "cases.error", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          { "key": "cases.skip", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          { "key": "cases.xfail", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          { "key": "cases.xpass", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          { "key": "checks.pass", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          { "key": "checks.fail", "value": 0, "timestamp": 1768469414623, "step": 0 },
+          { "key": "checks.error", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          { "key": "checks.skip", "value": 0, "timestamp": 1768469414623, "step": 0 },
+          { "key": "tokens.input", "value": 110, "timestamp": 1768469414623, "step": 0 },
+          { "key": "tokens.output", "value": 55, "timestamp": 1768469414623, "step": 0 },
+          {
+            "key": "cases.pass_rate",
+            "value": 0.6666666666666666,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "cases.pass_rate.low",
+            "value": 0.2076596008020477,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "cases.pass_rate.high",
+            "value": 0.9385080552796037,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          { "key": "trials.pass_rate", "value": 0.5, "timestamp": 1768469414623, "step": 0 },
+          {
+            "key": "trials.pass_rate.low",
+            "value": 0.1876163064826506,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "trials.pass_rate.high",
+            "value": 0.8123836935173494,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.core.cases.pass_rate",
+            "value": 0.5,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.core.cases.pass_rate.low",
+            "value": 0.09453120573423074,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.core.cases.pass_rate.high",
+            "value": 0.9054687942657693,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.core.trials.pass_rate",
+            "value": 0.5,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.core.trials.pass_rate.low",
+            "value": 0.15003898915214947,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.core.trials.pass_rate.high",
+            "value": 0.8499610108478506,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          { "key": "tag.easy.cases.pass_rate", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          {
+            "key": "tag.easy.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.easy.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          { "key": "tag.easy.trials.pass_rate", "value": 1, "timestamp": 1768469414623, "step": 0 },
+          {
+            "key": "tag.easy.trials.pass_rate.low",
+            "value": 0.34238022750665303,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.easy.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.hard.cases.pass_rate",
+            "value": 0.5,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.hard.cases.pass_rate.low",
+            "value": 0.09453120573423074,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.hard.cases.pass_rate.high",
+            "value": 0.9054687942657693,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.hard.trials.pass_rate",
+            "value": 0.25,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.hard.trials.pass_rate.low",
+            "value": 0.04558726080970055,
+            "timestamp": 1768469414623,
+            "step": 0
+          },
+          {
+            "key": "tag.hard.trials.pass_rate.high",
+            "value": 0.6993581574175981,
+            "timestamp": 1768469414623,
+            "step": 0
+          }
+        ],
+        "tags": [{ "key": "trialkit.ok", "value": "false" }]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/update",
+      "body": { "run_id": "{{mlflowRunId}}", "status": "FINISHED", "end_time": 1768469414623 }
+    }
+  ]
+}

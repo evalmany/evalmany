@@ -7,11 +7,14 @@ requires-python = ">=3.11"
 dependencies = ["trialkit-core", "pytest>=8,<10"]
 
 [project.entry-points.pytest11]
-trialkit = "trialkit.pytest.plugin"
+trialkit = "pytest_trialkit"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "trialkit.pytest"
+# Two modules: the API, `trialkit.pytest` (a PEP 420 namespace), and the plugin, `pytest_trialkit`.
+# The plugin is at the top level so that pytest finds it for assertion rewriting without a warning
+# (see the docstring of `pytest_trialkit`).
+module-name = ["trialkit.pytest", "pytest_trialkit"]

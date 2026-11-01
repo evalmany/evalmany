@@ -1,0 +1,154 @@
+"""Helpers that the tests of trialkit.pytest share.
+
+Each test writes a small test module and runs pytest on it with `pytester`. `HEADER` is the start of
+every such module: a scorer, a subject that does what its input says, and short ways to make cases
+and an eval. The module writes the events of its runs as JSON Lines to `results/`, and the test
+reads them with `read_runs`.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import textwrap
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+# The start of each test module that `run_module` writes.
+HEADER = '''
+import asyncio
+import signal
+
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    ScoreValue,
+    TrialPolicy,
+    jsonl_file,
+    rate,
+    scorer,
+    tag,
+)
+from trialkit.pytest import eval_suite
+
+# One reporter for all suites of the module: it writes one file for each run.
+RECORD = jsonl_file(dir="results")
+
+
+@scorer(name="exact", version="1")
+def exact(case, output, ctx):
+    passed = output == case.expected
+    return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected!r}, got {output!r}")
+
+
+async def subject(text, ctx):
+    """The input says what to do: `throw`, `skip` (ctx.skip), `spend` (10 tokens), `hang` or
+    `interrupt`.
+
+    Any other input is the output.
+    """
+    if text == "throw":
+        raise ValueError("bad input")
+    if text == "skip":
+        ctx.skip("no account")
+    if text == "spend":
+        ctx.add_usage(input_tokens=10)
+    if text == "hang":
+        await asyncio.Event().wait()
+    if text == "interrupt":
+        # What Ctrl+C does, at the moment that the subject waits.
+        signal.raise_signal(signal.SIGINT)
+        await asyncio.Event().wait()
+    return text
+
+
+def case(id, input="ok", expected="ok", **fields):
+    """A case that passes. A different `input` makes it fail."""
+    return EvalCase(id=id, input=input, expected=expected, **fields)
+
+
+def define(*cases, name="demo", **fields):
+    return EvalDefinition(
+        name=name,
+        dataset=Dataset(id=name, cases=list(cases)),
+        subject=subject,
+        scorers=[exact],
+        **fields,
+    )
+'''
+
+
+def joined(*sources: str) -> str:
+    """The sources of a module, each dedented on its own, one after the other."""
+    return "\n".join(textwrap.dedent(source) for source in sources)
+
+
+def write_module(pytester: pytest.Pytester, source: str, *, conftest: str | None = None) -> None:
+    """Writes `test_demo.py`: `HEADER`, then `source`. The conftest is optional."""
+    pytester.makepyfile(test_demo=HEADER + textwrap.dedent(source))
+    if conftest is not None:
+        pytester.makeconftest(conftest)
+
+
+def run_module(
+    pytester: pytest.Pytester, source: str, *args: str, conftest: str | None = None
+) -> pytest.RunResult:
+    """Writes the module (see `write_module`) and runs pytest on it in this process."""
+    write_module(pytester, source, conftest=conftest)
+    return pytester.runpytest(*args)
+
+
+def verbose(test: str, state: str) -> str:
+    """The regular expression of the line that `-v` prints for a test, for `re_match_lines`.
+
+    `fnmatch_lines` cannot match the `[` of a test id: it is a character class there.
+    """
+    return rf"test_demo\.py::{re.escape(test)} {re.escape(state)}.*"
+
+
+@dataclass(frozen=True)
+class Events:
+    """The events of one run, as the module wrote them."""
+
+    events: list[dict[str, Any]]
+
+    @property
+    def types(self) -> list[str]:
+        return [event["type"] for event in self.events]
+
+    def of_type(self, kind: str) -> list[dict[str, Any]]:
+        return [event for event in self.events if event["type"] == kind]
+
+    @property
+    def started(self) -> dict[str, Any]:
+        (event,) = self.of_type("RunStarted")
+        return event
+
+    @property
+    def summary(self) -> dict[str, Any]:
+        (event,) = self.of_type("RunCompleted")
+        summary: dict[str, Any] = event["summary"]
+        return summary
+
+    def case(self, case_id: str) -> dict[str, Any]:
+        (event,) = [e for e in self.of_type("CaseCompleted") if e["caseId"] == case_id]
+        return event
+
+
+def read_runs(pytester: pytest.Pytester) -> list[Events]:
+    """The runs that the module wrote to `results/`, one for each file, in file name order."""
+    files = sorted((pytester.path / "results").glob("*.jsonl"))
+    return [
+        Events([json.loads(line) for line in file.read_text("utf-8").splitlines()])
+        for file in files
+    ]
+
+
+def read_run(pytester: pytest.Pytester) -> Events:
+    """The one run that the module wrote."""
+    runs = read_runs(pytester)
+    assert len(runs) == 1, f"expected one run, found {len(runs)}"
+    return runs[0]

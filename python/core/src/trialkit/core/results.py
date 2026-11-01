@@ -9,7 +9,10 @@ from typing import Any, Literal
 TrialOutcome = Literal["pass", "fail", "error"]
 CaseOutcome = Literal["pass", "fail", "error", "skip", "xfail", "xpass"]
 CheckOutcome = Literal["pass", "fail", "error", "skip"]
-StoppedBy = Literal["tokenBudget", "signal"]
+# Why a run stopped early. "tokenBudget": the token budget kept a case or a trial from starting.
+# "signal": a stop from outside (a cancelled run) kept work from starting. "error": a callback
+# (`filter`) raised, so a case did not run. The first cause wins.
+StoppedBy = Literal["tokenBudget", "signal", "error"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +69,13 @@ class TrialResult:
 
 @dataclass(frozen=True, slots=True)
 class CaseResult:
+    """The result of one case.
+
+    A case that ends in `skip` after some trials ran (the token budget stopped it before its
+    verdict, or the subject called `ctx.skip` in a later trial) keeps the `trials`, `passes`,
+    `failures` and `errors` of the trials that ran.
+    """
+
     case_id: str
     tags: tuple[str, ...]
     outcome: CaseOutcome
@@ -90,10 +100,12 @@ class CheckResult:
 class RunSummary:
     cases: Mapping[CaseOutcome, int]
     checks: Mapping[CheckOutcome, int]
-    # False when a case or a check ended in `fail` or `error`, or the token budget or a stop from
-    # outside (a cancelled run) kept work from starting.
+    # False when a case or a check ended in `fail` or `error`, or the run stopped early
+    # (`stopped_by`).
     ok: bool
     duration_ms: float
+    # Tokens of all trials of the run, also the tokens that a subject added before it called
+    # `ctx.skip`.
     usage: TokenUsage
     stopped_by: StoppedBy | None = None
 

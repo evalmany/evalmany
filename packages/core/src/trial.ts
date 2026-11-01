@@ -11,6 +11,7 @@ import type {
   TrialContext,
   TrialResult,
 } from './types.js';
+import { describeValue } from './util.js';
 
 export interface TrialInput<I, O, E> {
   definition: EvalDefinition<I, O, E>;
@@ -22,10 +23,17 @@ export interface TrialInput<I, O, E> {
   bus: EventBus;
 }
 
-/** Runs the subject once and scores its output. Returns `{ skip }` when the case called `ctx.skip`. */
+/** What `runTrial` returns when the subject or a scorer called `ctx.skip`. */
+export interface TrialSkipped {
+  skip: string;
+  /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
+  usage: Required<TokenUsage>;
+}
+
+/** Runs the subject once and scores its output. Returns `TrialSkipped` when a call of `ctx.skip` ended the trial. */
 export async function runTrial<I, O, E>(
   input: TrialInput<I, O, E>,
-): Promise<TrialResult | { skip: string }> {
+): Promise<TrialResult | TrialSkipped> {
   const { definition, evalCase, attempt, signal, timeoutMs, bus } = input;
   const controller = new AbortController();
   const onAbort = () => controller.abort(signal.reason);
@@ -74,6 +82,21 @@ export async function runTrial<I, O, E>(
       throw skipSignal(reason);
     },
   };
+  // `traceId` looks like a plain property to the subject. A value that is not a string would make
+  // the TrialCompleted event invalid, so the setter refuses it, as `addUsage` and `metric` refuse
+  // their input. After the trial ended, a late assignment does nothing.
+  let traceId: string | undefined;
+  Object.defineProperty(ctx, 'traceId', {
+    enumerable: true,
+    get: () => traceId,
+    set(value: unknown) {
+      if (ended) return;
+      if (value !== undefined && typeof value !== 'string') {
+        throw new TypeError(`ctx.traceId must be a string, got ${describeValue(value)}`);
+      }
+      traceId = value;
+    },
+  });
 
   const started = performance.now();
   const result: TrialResult = { attempt, outcome: 'error', scores: [], durationMs: 0, attachments };
@@ -88,7 +111,7 @@ export async function runTrial<I, O, E>(
     );
     result.outcome = result.scores.every((score) => score.pass) ? 'pass' : 'fail';
   } catch (error) {
-    if (isSkipSignal(error)) return { skip: error.message };
+    if (isSkipSignal(error)) return { skip: error.message, usage: { ...usage } };
     result.error = timedOut
       ? { name: 'TimeoutError', message: `trial timed out after ${timeoutMs} ms` }
       : toErrorInfo(error);

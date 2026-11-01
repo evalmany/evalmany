@@ -1,0 +1,734 @@
+"""Tests of `read_runs`. They mirror `packages/core/test/node-read.test.ts`.
+
+The reader follows `readRuns` of `@trialkit/core/node` rule by rule, so these tests name its rules.
+They also compare its table of required fields with the event schema.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from python.core.tests.support import SPEC, asynctest, read_spec, scripted_eval
+from trialkit.core import FileRuns, ReadProblem, jsonl_file, rate, read_runs, run_eval
+from trialkit.core.read import CUT_OFF, REQUIRED_FIELDS
+
+SCHEMA = read_spec("schemas/events.schema.json")
+
+# The seven kinds of event that the reader keeps, in the order that a run with one case and one set
+# check writes them.
+ALL_KINDS = [
+    "RunStarted",
+    "CaseStarted",
+    "TrialStarted",
+    "TrialCompleted",
+    "CaseCompleted",
+    "CheckCompleted",
+    "RunCompleted",
+]
+
+
+def event(kind: str, run_id: str = "r1", **fields: Any) -> dict[str, Any]:
+    """The smallest event of a kind that the schema accepts, with the common fields."""
+    base: dict[str, Any] = {
+        "schemaVersion": 1,
+        "runId": run_id,
+        "time": "2026-01-01T00:00:00.000Z",
+        "type": kind,
+    }
+    required: dict[str, Any] = {
+        "RunStarted": {
+            "evalName": "e",
+            "dataset": {"id": "d", "hash": "sha256:" + "0" * 64, "size": 1},
+            "library": {"name": "l", "version": "1"},
+            "policy": {"attempts": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
+            "labels": {},
+        },
+        "CaseStarted": {"caseId": "c", "tags": []},
+        "TrialStarted": {"caseId": "c", "attempt": 1},
+        "TrialCompleted": {
+            "caseId": "c",
+            "attempt": 1,
+            "outcome": "pass",
+            "scores": [],
+            "durationMs": 1,
+        },
+        "CaseCompleted": {
+            "caseId": "c",
+            "outcome": "pass",
+            "passes": 1,
+            "failures": 0,
+            "errors": 0,
+        },
+        "CheckCompleted": {"name": "k", "outcome": "pass"},
+        "RunCompleted": {
+            "summary": {"cases": {}, "checks": {}, "ok": True, "durationMs": 1},
+        },
+    }
+    return {**base, **required.get(kind, {}), **fields}
+
+
+def write(path: Path, *lines: Any) -> Path:
+    text = "".join(line if isinstance(line, str) else json.dumps(line) for line in lines)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def lines(*events: dict[str, Any]) -> list[str]:
+    return [json.dumps(item) + "\n" for item in events]
+
+
+def read(*paths: Path) -> list[FileRuns]:
+    return list(read_runs(list(paths)))
+
+
+def reasons(found: FileRuns) -> list[tuple[int | None, str]]:
+    return [(problem.line, problem.reason) for problem in found.problems]
+
+
+def types_of(found: FileRuns, run: int = 0) -> list[str]:
+    return [item["type"] for item in found.runs[run].events]
+
+
+def first_event(found: FileRuns) -> dict[str, Any]:
+    """The first event of the first run, as the plain dict that it is."""
+    return cast("dict[str, Any]", found.runs[0].events[0])
+
+
+async def record(directory: Path, name: str = "scripted") -> tuple[str, Path]:
+    """Runs a small eval with `jsonl_file`: the file holds the events of one run, one per line.
+
+    Returns the run id and the path of the file.
+    """
+    definition, _ = scripted_eval({"a": ["pass"]}, name=name, checks=[rate("all pass").at_least(1)])
+    result = await run_eval(definition, reporters=[jsonl_file(dir=directory)])
+    return result.run_id, directory / f"{name}.{result.run_id}.jsonl"
+
+
+def file_lines(file: Path) -> list[str]:
+    return file.read_text("utf-8").splitlines()
+
+
+class TestRequiredFields:
+    def test_are_the_required_fields_of_the_schema(self) -> None:
+        common = set(SCHEMA["required"]) - {"type", "schemaVersion", "runId"}
+        schema = {
+            name: (common | set(definition["required"])) - {"type"}
+            for name, definition in SCHEMA["$defs"].items()
+            if "required" in definition and definition["properties"].get("type") is not None
+        }
+        # The reader skips `Attachment`: it has no entry.
+        del schema["Attachment"]
+
+        assert {name: set(fields) for name, fields in REQUIRED_FIELDS.items()} == schema
+
+    def test_have_each_event_type_of_the_schema_but_attachment(self) -> None:
+        kinds = {ref["$ref"].rsplit("/", 1)[1] for ref in SCHEMA["oneOf"]}
+
+        assert set(REQUIRED_FIELDS) == kinds - {"Attachment"}
+
+    def test_are_the_seven_kinds_that_a_run_with_a_set_check_writes(self) -> None:
+        assert list(REQUIRED_FIELDS) == ALL_KINDS
+
+
+class TestReadRuns:
+    @asynctest
+    async def test_reads_the_run_that_run_eval_and_jsonl_file_wrote(self, tmp_path: Path) -> None:
+        run_id, file = await record(tmp_path)
+
+        (found,) = read(file)
+
+        assert found.file == str(file)
+        assert found.problems == []
+        assert [(run.run_id, run.complete) for run in found.runs] == [(run_id, True)]
+        assert types_of(found) == ALL_KINDS
+
+    def test_groups_the_events_by_run_id_in_file_order(self, tmp_path: Path) -> None:
+        first = [event("RunStarted", "a"), event("RunStarted", "b"), event("RunCompleted", "a")]
+        file = write(tmp_path / "x.jsonl", *lines(*first))
+
+        (found,) = read(file)
+
+        assert [(run.run_id, run.complete) for run in found.runs] == [("a", True), ("b", False)]
+        assert types_of(found) == ["RunStarted", "RunCompleted"]
+        assert found.problems == []
+        assert found.file == str(file)
+
+    @asynctest
+    async def test_groups_the_events_of_runs_whose_lines_alternate(self, tmp_path: Path) -> None:
+        one_id, one = await record(tmp_path, "one")
+        two_id, two = await record(tmp_path, "two")
+        mixed = tmp_path / "mixed.txt"
+        alternating = [
+            line for pair in zip(file_lines(one), file_lines(two), strict=True) for line in pair
+        ]
+        mixed.write_text("\n".join(alternating) + "\n", encoding="utf-8")
+
+        (found,) = read(mixed)
+
+        assert found.problems == []
+        assert [run.run_id for run in found.runs] == [one_id, two_id]
+        assert [len(run.events) for run in found.runs] == [7, 7]
+
+    @asynctest
+    async def test_leaves_out_attachment_events_which_can_be_large(self, tmp_path: Path) -> None:
+        async def subject(case_id: str, ctx: Any) -> str:
+            ctx.attach("raw", {"reply": "x" * 1000})
+            return "right"
+
+        definition, _ = scripted_eval({"a": ["pass"]}, subject=subject)
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+        file = tmp_path / f"scripted.{result.run_id}.jsonl"
+        assert '"type":"Attachment"' in file.read_text("utf-8")
+
+        (found,) = read(file)
+
+        assert found.problems == []
+        assert "Attachment" not in types_of(found)
+        assert len(found.runs[0].events) == 6
+
+    def test_leaves_an_attachment_out_without_a_check_of_its_fields(self, tmp_path: Path) -> None:
+        attachment = {"schemaVersion": 1, "runId": "r1", "type": "Attachment"}
+        file = write(
+            tmp_path / "x.jsonl", *lines(event("RunStarted"), attachment, event("RunCompleted"))
+        )
+
+        (found,) = read(file)
+
+        assert found.problems == []
+        assert types_of(found) == ["RunStarted", "RunCompleted"]
+
+    def test_keeps_an_event_of_a_type_that_it_does_not_know(self, tmp_path: Path) -> None:
+        future = {"schemaVersion": 1, "runId": "r1", "type": "Future", "time": "t"}
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted"), future))
+
+        (found,) = read(file)
+
+        assert types_of(found) == ["RunStarted", "Future"]
+
+    @pytest.mark.parametrize("kind", ["constructor", "__class__", "__proto__", "FutureEvent"])
+    def test_leaves_alone_a_type_whose_name_is_an_attribute_of_every_object(
+        self, tmp_path: Path, kind: str
+    ) -> None:
+        unknown = {"schemaVersion": 1, "type": kind, "runId": "r", "time": "t"}
+
+        (found,) = read(write(tmp_path / "x.jsonl", *lines(unknown)))
+
+        # No problem for the line: only the run has no start.
+        assert reasons(found) == [(None, "run r has no RunStarted event")]
+
+    def test_yields_the_files_one_at_a_time_in_the_order_of_their_paths(
+        self, tmp_path: Path
+    ) -> None:
+        write(tmp_path / "b.jsonl", *lines(event("RunStarted", "b")))
+        write(tmp_path / "a.jsonl", *lines(event("RunStarted", "a")))
+        (tmp_path / "sub").mkdir()
+        write(tmp_path / "sub" / "c.jsonl", *lines(event("RunStarted", "c")))
+
+        found = list(read_runs([tmp_path]))
+
+        assert [Path(item.file).name for item in found] == ["a.jsonl", "b.jsonl", "c.jsonl"]
+
+    @asynctest
+    async def test_takes_each_file_that_it_is_given_and_the_jsonl_files_under_a_directory(
+        self, tmp_path: Path
+    ) -> None:
+        direct_id, direct = await record(tmp_path / "direct")
+        nested_id, nested = await record(tmp_path / "nested" / "deeper")
+        (tmp_path / "nested" / "notes.txt").write_text("not a result", encoding="utf-8")
+        (tmp_path / "nested" / "results.json").write_text("{}", encoding="utf-8")
+        (tmp_path / "nested" / "folder.jsonl").mkdir()
+
+        found = read(direct, tmp_path / "nested")
+
+        assert [item.file for item in found] == [str(direct), str(nested)]
+        assert [run.run_id for item in found for run in item.runs] == [direct_id, nested_id]
+
+    @asynctest
+    async def test_reads_a_file_that_is_named_twice_once(self, tmp_path: Path) -> None:
+        _, c = await record(tmp_path, "c")
+        _, a = await record(tmp_path, "a")
+        _, b = await record(tmp_path, "b")
+
+        found = read(c, tmp_path, c)
+
+        assert [item.file for item in found] == [str(a), str(b), str(c)]
+
+    def test_takes_a_path_object_and_gives_the_file_as_text(self, tmp_path: Path) -> None:
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted")))
+
+        (found,) = read(file)
+
+        assert isinstance(found.file, str)
+        assert found.file == str(file)
+
+    def test_takes_a_tuple_of_texts(self, tmp_path: Path) -> None:
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted")))
+
+        (found,) = list(read_runs((str(file),)))
+
+        assert found.file == str(file)
+
+    def test_skips_a_directory_whose_name_ends_in_jsonl(self, tmp_path: Path) -> None:
+        (tmp_path / "folder.jsonl").mkdir()
+        write(tmp_path / "folder.jsonl" / "inner.jsonl", *lines(event("RunStarted")))
+
+        found = list(read_runs([tmp_path]))
+
+        assert [Path(item.file).name for item in found] == ["inner.jsonl"]
+
+    @asynctest
+    async def test_reads_a_file_with_a_byte_order_mark_windows_line_ends_and_blank_lines(
+        self, tmp_path: Path
+    ) -> None:
+        _, file = await record(tmp_path)
+        windows = tmp_path / "windows.txt"
+        text = file.read_text("utf-8").replace("\n", "\r\n\r\n   \r\n")
+        windows.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
+        file.unlink()
+
+        (found,) = read(windows)
+
+        assert found.problems == []
+        assert len(found.runs[0].events) == 7
+
+    @asynctest
+    async def test_says_that_a_run_is_not_complete_when_its_file_stops_before_run_completed(
+        self, tmp_path: Path
+    ) -> None:
+        run_id, file = await record(tmp_path)
+        stopped = tmp_path / "stopped.txt"
+        stopped.write_text("\n".join(file_lines(file)[:4]) + "\n", encoding="utf-8")
+        file.unlink()
+
+        (found,) = read(stopped)
+
+        assert found.problems == []
+        assert [(run.run_id, run.complete) for run in found.runs] == [(run_id, False)]
+        assert len(found.runs[0].events) == 4
+
+    def test_does_nothing_until_it_is_asked_for_the_first_file(self, tmp_path: Path) -> None:
+        iterator = read_runs([tmp_path / "missing"])
+
+        with pytest.raises(FileNotFoundError):
+            next(iterator)
+
+    @asynctest
+    async def test_reads_one_file_at_a_time_so_that_a_consumer_can_stop_early(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        await record(tmp_path, "a")
+        await record(tmp_path, "b")
+        opened: list[str] = []
+        real_open = open
+
+        def counting_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+            opened.append(Path(file).name.split(".")[0])
+            return real_open(file, *args, **kwargs)
+
+        monkeypatch.setattr("trialkit.core.read.open", counting_open, raising=False)
+        iterator = read_runs([tmp_path])
+
+        first = next(iterator)
+
+        assert Path(first.file).name.startswith("a.")
+        assert opened == ["a"]
+
+    def test_yields_nothing_for_no_path_and_for_a_directory_without_jsonl_files(
+        self, tmp_path: Path
+    ) -> None:
+        assert list(read_runs([])) == []
+        assert list(read_runs([tmp_path])) == []
+
+    @pytest.mark.parametrize(
+        ("paths", "shown"),
+        [
+            ("results", '"results"'),
+            (None, "null"),
+            ([""], '[""]'),
+            ([3], "[3]"),
+            ([b"results"], "[b'results']"),
+            ({"results"}, "{'results'}"),
+        ],
+    )
+    def test_rejects_paths_that_are_no_list_of_non_empty_strings_or_paths_when_it_is_called(
+        self, paths: Any, shown: str
+    ) -> None:
+        # The call raises, not the iteration: no `next` here.
+        with pytest.raises(TypeError) as raised:
+            read_runs(paths)
+
+        assert str(raised.value) == (
+            f"read_runs: paths must be a list of non-empty strings or paths, got {shown}"
+        )
+
+
+class TestProblems:
+    @asynctest
+    async def test_lists_each_line_that_is_not_an_event_of_this_schema_version(
+        self, tmp_path: Path
+    ) -> None:
+        run_id, file = await record(tmp_path)
+        started, *rest = file_lines(file)
+        mixed = tmp_path / "mixed.txt"
+        mixed.write_text(
+            "\n".join(
+                [
+                    started,
+                    "not json",
+                    '{"hello":"world"}',
+                    "[1,2]",
+                    '{"schemaVersion":2,"type":"RunStarted","runId":"future"}',
+                    '{"schemaVersion":"1","type":"RunStarted","runId":"text"}',
+                    '{"schemaVersion":1,"type":"RunStarted"}',
+                    '{"schemaVersion":1,"type":"RunStarted","runId":""}',
+                    *rest,
+                ]
+            ),
+            encoding="utf-8",
+        )
+        file.unlink()
+
+        (found,) = read(mixed)
+
+        assert reasons(found) == [
+            (2, "invalid JSON"),
+            (3, "not a trialkit event"),
+            (4, "not a trialkit event"),
+            (5, "schemaVersion 2 is not supported"),
+            (6, 'schemaVersion "1" is not supported'),
+            (7, "no run id"),
+            (8, "no run id"),
+        ]
+        assert [(run.run_id, run.complete) for run in found.runs] == [(run_id, True)]
+        assert len(found.runs[0].events) == 7
+
+    def test_names_the_required_fields_that_an_event_lacks(self, tmp_path: Path) -> None:
+        broken = event("RunStarted")
+        del broken["policy"]
+        broken["labels"] = None
+        file = write(tmp_path / "x.jsonl", *lines(broken))
+
+        (found,) = read(file)
+
+        assert reasons(found) == [(1, "RunStarted has no policy, labels")]
+        assert found.runs == []
+
+    @pytest.mark.parametrize(
+        ("version", "text"),
+        [
+            (2, "schemaVersion 2 is not supported"),
+            (None, "schemaVersion null is not supported"),
+            ("1", 'schemaVersion "1" is not supported'),
+            (True, "schemaVersion true is not supported"),
+            ([1], "schemaVersion [1] is not supported"),
+        ],
+    )
+    def test_refuses_a_schema_version_that_is_not_1(
+        self, tmp_path: Path, version: Any, text: str
+    ) -> None:
+        file = write(
+            tmp_path / "x.jsonl", *lines({**event("RunStarted"), "schemaVersion": version})
+        )
+
+        (found,) = read(file)
+
+        assert reasons(found) == [(1, text)]
+
+    def test_says_undefined_for_a_schema_version_that_is_missing_as_typescript_does(
+        self, tmp_path: Path
+    ) -> None:
+        no_version = event("RunStarted")
+        del no_version["schemaVersion"]
+
+        (found,) = read(write(tmp_path / "x.jsonl", *lines(no_version)))
+
+        assert reasons(found) == [(1, "schemaVersion undefined is not supported")]
+
+    def test_takes_a_schema_version_that_is_the_float_1_as_javascript_does(
+        self, tmp_path: Path
+    ) -> None:
+        text = json.dumps(event("RunStarted")).replace('"schemaVersion": 1', '"schemaVersion": 1.0')
+
+        (found,) = read(write(tmp_path / "x.jsonl", text + "\n"))
+
+        assert found.problems == []
+        assert len(found.runs) == 1
+
+    @pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+    def test_refuses_the_constants_that_json_has_not(self, tmp_path: Path, constant: str) -> None:
+        text = json.dumps(event("RunStarted")).replace('"size": 1', f'"size": {constant}')
+
+        (found,) = read(write(tmp_path / "x.jsonl", text + "\n"))
+
+        assert reasons(found) == [(1, CUT_OFF)]
+
+    @asynctest
+    async def test_says_that_the_last_line_may_be_cut_off_and_says_it_for_the_last_line_only(
+        self, tmp_path: Path
+    ) -> None:
+        run_id, file = await record(tmp_path)
+        all_lines = file_lines(file)
+        cut = tmp_path / "cut.txt"
+        # Line 3 is cut off too, but it is not the last line.
+        cut.write_text(
+            "\n".join(
+                [*all_lines[:2], all_lines[2][:20], *all_lines[3:6], all_lines[6][:25], "", " "]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        file.unlink()
+
+        (found,) = read(cut)
+
+        assert reasons(found) == [(3, "invalid JSON"), (7, CUT_OFF)]
+        assert [(run.run_id, run.complete) for run in found.runs] == [(run_id, False)]
+
+    def test_gives_the_hint_about_a_cut_line_only_to_the_last_line(self, tmp_path: Path) -> None:
+        file = write(tmp_path / "x.jsonl", "garbage\n", *lines(event("RunStarted")), "{\n")
+
+        (found,) = read(file)
+
+        assert reasons(found) == [(1, "invalid JSON"), (3, CUT_OFF)]
+
+    def test_does_not_give_the_hint_when_the_last_line_has_another_problem(
+        self, tmp_path: Path
+    ) -> None:
+        file = write(tmp_path / "x.jsonl", "[]\n")
+
+        (found,) = read(file)
+
+        assert reasons(found) == [(1, "not a trialkit event")]
+
+    def test_leaves_out_a_second_run_started_and_every_event_after_run_completed(
+        self, tmp_path: Path
+    ) -> None:
+        file = write(
+            tmp_path / "x.jsonl",
+            *lines(
+                event("RunStarted"),
+                event("RunStarted"),
+                event("RunCompleted"),
+                event("CaseStarted"),
+            ),
+        )
+
+        (found,) = read(file)
+
+        assert reasons(found) == [
+            (2, "RunStarted is not the first event of run r1"),
+            (4, "an event after RunCompleted of run r1"),
+        ]
+        assert types_of(found) == ["RunStarted", "RunCompleted"]
+
+    @asynctest
+    async def test_leaves_out_the_events_after_run_completed_as_in_a_file_that_holds_its_run_twice(
+        self, tmp_path: Path
+    ) -> None:
+        run_id, file = await record(tmp_path)
+        file.write_text(file.read_text("utf-8") * 2, encoding="utf-8")
+
+        (found,) = read(file)
+
+        assert reasons(found) == [
+            (line, f"an event after RunCompleted of run {run_id}") for line in range(8, 15)
+        ]
+        assert [(run.run_id, run.complete) for run in found.runs] == [(run_id, True)]
+        assert len(found.runs[0].events) == 7
+
+    def test_numbers_the_lines_with_the_blank_lines_in_them(self, tmp_path: Path) -> None:
+        file = write(tmp_path / "x.jsonl", "\n\n", "nope\n", "   \n", *lines(event("RunStarted")))
+
+        (found,) = read(file)
+
+        assert reasons(found) == [(3, "invalid JSON")]
+
+    def test_reads_a_line_separator_inside_a_string_as_part_of_the_line(
+        self, tmp_path: Path
+    ) -> None:
+        # U+2028 and U+2029 are line ends for `str.splitlines`, not for JSON Lines.
+        text = json.dumps(event("RunStarted", evalName="a\u2028b\u2029c"), ensure_ascii=False)
+
+        (found,) = read(write(tmp_path / "x.jsonl", text + "\n"))
+
+        assert found.problems == []
+        assert first_event(found)["evalName"] == "a\u2028b\u2029c"
+
+    def test_replaces_a_byte_that_is_not_utf_8_and_goes_on(self, tmp_path: Path) -> None:
+        raw = json.dumps(event("RunStarted", evalName="x")).encode().replace(b'"x"', b'"a\xffb"')
+        file = tmp_path / "x.jsonl"
+        file.write_bytes(raw + b"\n")
+
+        (found,) = read(file)
+
+        assert found.problems == []
+        assert first_event(found)["evalName"] == "a\ufffdb"
+
+    def test_reports_a_file_that_the_file_system_refuses_and_goes_on(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        refused = write(tmp_path / "a.jsonl", *lines(event("RunStarted", "a")))
+        fine = write(tmp_path / "b.jsonl", *lines(event("RunStarted", "b")))
+        real_open = open
+
+        def refusing_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+            if str(file) == str(refused):
+                raise PermissionError(13, "Permission denied", str(file))
+            return real_open(file, *args, **kwargs)
+
+        monkeypatch.setattr("trialkit.core.read.open", refusing_open, raising=False)
+
+        first, second = read(refused, fine)
+
+        assert first.runs == []
+        assert first.problems == [ReadProblem(reason=first.problems[0].reason)]
+        assert first.problems[0].reason.startswith("cannot read the file (")
+        assert "Permission denied" in first.problems[0].reason
+        assert [run.run_id for run in second.runs] == ["b"]
+
+    def test_reports_an_empty_file_and_a_file_with_blank_lines_only(self, tmp_path: Path) -> None:
+        write(tmp_path / "a.jsonl", "")
+        write(tmp_path / "b.jsonl", "\n  \r\n\n")
+
+        found = read_runs([tmp_path])
+
+        assert [(Path(item.file).name, item.runs, item.problems) for item in found] == [
+            ("a.jsonl", [], [ReadProblem("the file is empty")]),
+            ("b.jsonl", [], [ReadProblem("the file is empty")]),
+        ]
+
+    @asynctest
+    async def test_takes_a_run_from_the_first_file_that_has_it(self, tmp_path: Path) -> None:
+        run_id, file = await record(tmp_path / "x", "a")
+        copy = tmp_path / "y" / "b.jsonl"
+        copy.parent.mkdir()
+        copy.write_bytes(file.read_bytes())
+
+        first, second = read(tmp_path)
+
+        assert [run.run_id for run in first.runs] == [run_id]
+        assert second == FileRuns(str(copy), [], [ReadProblem(f"run {run_id} is also in {file}")])
+
+    @asynctest
+    async def test_keeps_the_runs_of_a_file_that_a_copy_only_partly_repeats(
+        self, tmp_path: Path
+    ) -> None:
+        one_id, one = await record(tmp_path, "a")
+        two_id, two = await record(tmp_path, "b")
+        mixed = tmp_path / "c.jsonl"
+        mixed.write_text("\n".join([*file_lines(one), *file_lines(two)]) + "\n", encoding="utf-8")
+        two.unlink()
+
+        _, found = read(tmp_path)
+
+        assert [run.run_id for run in found.runs] == [two_id]
+        assert found.problems == [ReadProblem(f"run {one_id} is also in {one}")]
+
+    def test_reports_a_run_that_does_not_start_with_run_started(self, tmp_path: Path) -> None:
+        file = write(tmp_path / "x.jsonl", *lines(event("CaseStarted"), event("RunCompleted")))
+
+        (found,) = read(file)
+
+        assert found.runs == []
+        assert reasons(found) == [(None, "run r1 has no RunStarted event")]
+
+    @asynctest
+    async def test_leaves_out_a_run_that_has_no_run_started_and_keeps_the_others_of_the_file(
+        self, tmp_path: Path
+    ) -> None:
+        orphan_id, orphan = await record(tmp_path, "orphan")
+        whole_id, whole = await record(tmp_path, "whole")
+        mixed = tmp_path / "mixed.txt"
+        mixed.write_text(
+            "\n".join([*file_lines(orphan)[1:], *file_lines(whole)]) + "\n", encoding="utf-8"
+        )
+        orphan.unlink()
+        whole.unlink()
+
+        (found,) = read(mixed)
+
+        assert reasons(found) == [(None, f"run {orphan_id} has no RunStarted event")]
+        assert [run.run_id for run in found.runs] == [whole_id]
+
+
+class TestRequiredFieldsOfARun:
+    @asynctest
+    async def test_reports_each_line_that_lacks_a_field_that_the_schema_requires(
+        self, tmp_path: Path
+    ) -> None:
+        _, file = await record(tmp_path)
+        events = [json.loads(text) for text in file_lines(file)]
+        assert [item["type"] for item in events] == ALL_KINDS
+        checked = 0
+
+        for index, item in enumerate(events):
+            for field in REQUIRED_FIELDS[item["type"]]:
+                broken = {key: value for key, value in item.items() if key != field}
+                path = tmp_path / f"{item['type']}-{field}.txt"
+                changed = [broken if i == index else other for i, other in enumerate(events)]
+                write(path, *lines(*changed))
+
+                (found,) = read(path)
+
+                assert (index + 1, f"{item['type']} has no {field}") in reasons(found), (
+                    f"{item['type']} without {field}"
+                )
+                checked += 1
+
+        assert checked == sum(len(fields) for fields in REQUIRED_FIELDS.values())
+
+    @asynctest
+    async def test_leaves_out_the_run_when_its_run_started_lacks_a_field(
+        self, tmp_path: Path
+    ) -> None:
+        run_id, file = await record(tmp_path)
+        started, *rest = [json.loads(text) for text in file_lines(file)]
+        del started["labels"]
+        write(file, *lines(started, *rest))
+
+        (found,) = read(file)
+
+        assert found.runs == []
+        assert reasons(found)[:2] == [
+            (1, "RunStarted has no labels"),
+            (None, f"run {run_id} has no RunStarted event"),
+        ]
+
+    def test_counts_null_as_lacking_and_lists_every_field_that_is_lacking(
+        self, tmp_path: Path
+    ) -> None:
+        partial = event("RunStarted", labels=None)
+        del partial["policy"]
+
+        (found,) = read(write(tmp_path / "x.jsonl", *lines(partial)))
+
+        assert reasons(found)[0] == (1, "RunStarted has no policy, labels")
+
+    def test_keeps_a_field_whose_value_is_false_zero_or_empty(self, tmp_path: Path) -> None:
+        started = event("RunStarted", labels={})
+        completed = event("RunCompleted", summary={})
+
+        (found,) = read(write(tmp_path / "x.jsonl", *lines(started, completed)))
+
+        assert found.problems == []
+        assert [(run.run_id, run.complete) for run in found.runs] == [("r1", True)]
+
+
+class TestTheSample:
+    def test_reads_the_sample_that_both_languages_share_without_a_problem(self) -> None:
+        sample = SPEC / "fixtures" / "python-run.jsonl"
+
+        (found,) = list(read_runs([sample]))
+
+        assert found.problems == []
+        (run,) = found.runs
+        assert run.complete
+        # The sample has an `Attachment` event, and the reader leaves it out.
+        assert "Attachment" in sample.read_text("utf-8")
+        assert "Attachment" not in {item["type"] for item in run.events}
+        assert run.events[0]["type"] == "RunStarted"
+        assert run.events[-1]["type"] == "RunCompleted"

@@ -1,0 +1,972 @@
+{
+  "description": "Names that MLflow refuses. In a key, each character other than a letter, a digit, an underscore, a hyphen, a dot or a space becomes an underscore. Two names that give one key stay two keys: the first keeps the key, and the others get an underscore and 8 hexadecimal digits of a hash of the original name, over its UTF-16 code units. A name that is too long is cut, so that the key has at most 250 characters, and it ends in the same hash. This holds for label keys, for case tags (in metric names) and for scorer names (in judge params). An assessment keeps the scorer name as it is, and a trace id is encoded in the path.",
+  "options": { "experimentId": "7" },
+  "experiments": [{ "id": "7", "name": "evals" }],
+  "events": [
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:05.123Z",
+      "type": "RunStarted",
+      "evalName": "odd names",
+      "dataset": {
+        "id": "odd-v1",
+        "hash": "sha256:b1c432941e0ad4bbe2d5568b1f1a72d0a9ed818af3e42e2989bc21e38b171917",
+        "size": 4
+      },
+      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+      "labels": {
+        "git commit": "abc",
+        "ci/job": "7",
+        "a/b": "1",
+        "a:b": "2",
+        "naïve": "y",
+        "日本語": "z",
+        "emoji 🎉": "x",
+        "emoji 🎊": "w",
+        "v1.2-beta_3": "ok",
+        "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": "long key"
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:05.373Z",
+      "type": "CaseStarted",
+      "caseId": "x",
+      "tags": ["a+", "c++/edge case"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:05.623Z",
+      "type": "TrialStarted",
+      "caseId": "x",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:05.873Z",
+      "type": "TrialCompleted",
+      "caseId": "x",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [
+        { "name": "exact.v2", "version": "1", "value": 1, "pass": true },
+        {
+          "name": "helpful/v1",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        },
+        {
+          "name": "helpful:v1",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        },
+        {
+          "name": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        }
+      ],
+      "durationMs": 12.5,
+      "traceId": "tr/with slash"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:06.123Z",
+      "type": "CaseCompleted",
+      "caseId": "x",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:06.373Z",
+      "type": "CaseStarted",
+      "caseId": "y",
+      "tags": ["a*"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:06.623Z",
+      "type": "TrialStarted",
+      "caseId": "y",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:06.873Z",
+      "type": "TrialCompleted",
+      "caseId": "y",
+      "attempt": 1,
+      "outcome": "fail",
+      "scores": [
+        {
+          "name": "exact.v2",
+          "version": "1",
+          "value": 0,
+          "pass": false,
+          "reason": "expected right, got wrong"
+        },
+        {
+          "name": "helpful/v1",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        },
+        {
+          "name": "helpful:v1",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        },
+        {
+          "name": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        }
+      ],
+      "durationMs": 12.5,
+      "traceId": "tr-y"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:07.123Z",
+      "type": "CaseCompleted",
+      "caseId": "y",
+      "outcome": "fail",
+      "reason": "0 of 1 trials passed, needs 1; exact.v2: expected right, got wrong",
+      "passes": 0,
+      "failures": 1,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:07.373Z",
+      "type": "CaseStarted",
+      "caseId": "z",
+      "tags": ["a+", "a*", "(draft)", "naïve"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:07.623Z",
+      "type": "TrialStarted",
+      "caseId": "z",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:07.873Z",
+      "type": "TrialCompleted",
+      "caseId": "z",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [
+        { "name": "exact.v2", "version": "1", "value": 1, "pass": true },
+        {
+          "name": "helpful/v1",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        },
+        {
+          "name": "helpful:v1",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        },
+        {
+          "name": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        }
+      ],
+      "durationMs": 12.5,
+      "traceId": "tr-z"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:08.123Z",
+      "type": "CaseCompleted",
+      "caseId": "z",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:08.373Z",
+      "type": "CaseStarted",
+      "caseId": "w",
+      "tags": [
+        "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:08.623Z",
+      "type": "TrialStarted",
+      "caseId": "w",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:08.873Z",
+      "type": "TrialCompleted",
+      "caseId": "w",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [
+        { "name": "exact.v2", "version": "1", "value": 1, "pass": true },
+        {
+          "name": "helpful/v1",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        },
+        {
+          "name": "helpful:v1",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        },
+        {
+          "name": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": "m", "template": "rubric@1", "promptHash": "sha256:abc" }
+          }
+        }
+      ],
+      "durationMs": 12.5,
+      "traceId": "tr-w"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:09.123Z",
+      "type": "CaseCompleted",
+      "caseId": "w",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+      "time": "2026-01-15T09:30:09.373Z",
+      "type": "RunCompleted",
+      "summary": {
+        "cases": { "pass": 3, "fail": 1, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 },
+        "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+        "ok": false,
+        "durationMs": 1234.5,
+        "usage": { "inputTokens": 0, "outputTokens": 0 }
+      }
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/create",
+      "body": {
+        "experiment_id": "7",
+        "run_name": "odd names 2026-01-15T09:30:05.123Z",
+        "start_time": 1768469405123,
+        "tags": [
+          { "key": "trialkit.eval", "value": "odd names" },
+          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05" },
+          {
+            "key": "trialkit.dataset.hash",
+            "value": "sha256:b1c432941e0ad4bbe2d5568b1f1a72d0a9ed818af3e42e2989bc21e38b171917"
+          },
+          { "key": "trialkit.label.git commit", "value": "abc" },
+          { "key": "trialkit.label.ci_job", "value": "7" },
+          { "key": "trialkit.label.a_b", "value": "1" },
+          { "key": "trialkit.label.a_b_08bd8540", "value": "2" },
+          { "key": "trialkit.label.naïve", "value": "y" },
+          { "key": "trialkit.label.日本語", "value": "z" },
+          { "key": "trialkit.label.emoji _", "value": "x" },
+          { "key": "trialkit.label.emoji __7f4589d1", "value": "w" },
+          { "key": "trialkit.label.v1.2-beta_3", "value": "ok" },
+          {
+            "key": "trialkit.label.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk_90264eb5",
+            "value": "long key"
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "params": [
+          { "key": "dataset.id", "value": "odd-v1" },
+          { "key": "policy.attempts", "value": "1" },
+          { "key": "policy.verdict", "value": "all" },
+          { "key": "policy.earlyStop", "value": "true" },
+          { "key": "policy.errorRetries", "value": "0" },
+          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.version", "value": "0.0.0" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "metrics": [
+          { "key": "cases.pass", "value": 3, "timestamp": 1768469409373, "step": 0 },
+          { "key": "cases.fail", "value": 1, "timestamp": 1768469409373, "step": 0 },
+          { "key": "cases.error", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "cases.skip", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "cases.xfail", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "cases.xpass", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "checks.pass", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "checks.fail", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "checks.error", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "checks.skip", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "tokens.input", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "tokens.output", "value": 0, "timestamp": 1768469409373, "step": 0 },
+          { "key": "cases.pass_rate", "value": 0.75, "timestamp": 1768469409373, "step": 0 },
+          {
+            "key": "cases.pass_rate.low",
+            "value": 0.30064184258240184,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "cases.pass_rate.high",
+            "value": 0.9544127391902995,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          { "key": "trials.pass_rate", "value": 0.75, "timestamp": 1768469409373, "step": 0 },
+          {
+            "key": "trials.pass_rate.low",
+            "value": 0.30064184258240184,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "trials.pass_rate.high",
+            "value": 0.9544127391902995,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag._draft_.cases.pass_rate",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag._draft_.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag._draft_.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag._draft_.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag._draft_.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag._draft_.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.a_.cases.pass_rate",
+            "value": 0.6666666666666666,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.a_.cases.pass_rate.low",
+            "value": 0.2076596008020477,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.a_.cases.pass_rate.high",
+            "value": 0.9385080552796037,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.a_.trials.pass_rate",
+            "value": 0.6666666666666666,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.a_.trials.pass_rate.low",
+            "value": 0.2076596008020477,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.a_.trials.pass_rate.high",
+            "value": 0.9385080552796037,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.c___edge case.cases.pass_rate",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.c___edge case.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.c___edge case.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.c___edge case.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.c___edge case.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.c___edge case.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          { "key": "tag.naïve.cases.pass_rate", "value": 1, "timestamp": 1768469409373, "step": 0 },
+          {
+            "key": "tag.naïve.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.naïve.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.naïve.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.naïve.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.naïve.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt_289bce55.cases.pass_rate",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt_289bce55.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt_289bce55.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt_289bce55.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt_289bce55.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469409373,
+            "step": 0
+          },
+          {
+            "key": "tag.ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt_289bce55.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469409373,
+            "step": 0
+          }
+        ],
+        "params": [
+          { "key": "judge.helpful_v1.model", "value": "m" },
+          { "key": "judge.helpful_v1.template", "value": "rubric@1" },
+          { "key": "judge.helpful_v1.promptHash", "value": "sha256:abc" },
+          { "key": "judge.helpful_v1_6bb5e138.model", "value": "m" },
+          { "key": "judge.helpful_v1_6bb5e138.template", "value": "rubric@1" },
+          { "key": "judge.helpful_v1_6bb5e138.promptHash", "value": "sha256:abc" },
+          {
+            "key": "judge.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_a164dc95.model",
+            "value": "m"
+          },
+          {
+            "key": "judge.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_a164dc95.template",
+            "value": "rubric@1"
+          },
+          {
+            "key": "judge.ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss_a164dc95.promptHash",
+            "value": "sha256:abc"
+          }
+        ],
+        "tags": [{ "key": "trialkit.ok", "value": "false" }]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/update",
+      "body": { "run_id": "{{mlflowRunId}}", "status": "FINISHED", "end_time": 1768469409373 }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr%2Fwith%20slash/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "exact.v2",
+          "trace_id": "tr/with slash",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "CODE", "source_id": "exact.v2@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "x",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr%2Fwith%20slash/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "helpful/v1",
+          "trace_id": "tr/with slash",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "helpful/v1@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "x",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr%2Fwith%20slash/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "helpful:v1",
+          "trace_id": "tr/with slash",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "helpful:v1@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "x",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr%2Fwith%20slash/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "trace_id": "tr/with slash",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": {
+            "source_type": "LLM_JUDGE",
+            "source_id": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss@1"
+          },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "x",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-y/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "exact.v2",
+          "trace_id": "tr-y",
+          "create_time": "2026-01-15T09:30:06.873Z",
+          "last_update_time": "2026-01-15T09:30:06.873Z",
+          "source": { "source_type": "CODE", "source_id": "exact.v2@1" },
+          "feedback": { "value": 0 },
+          "rationale": "expected right, got wrong",
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "y",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "false"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-y/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "helpful/v1",
+          "trace_id": "tr-y",
+          "create_time": "2026-01-15T09:30:06.873Z",
+          "last_update_time": "2026-01-15T09:30:06.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "helpful/v1@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "y",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-y/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "helpful:v1",
+          "trace_id": "tr-y",
+          "create_time": "2026-01-15T09:30:06.873Z",
+          "last_update_time": "2026-01-15T09:30:06.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "helpful:v1@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "y",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-y/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "trace_id": "tr-y",
+          "create_time": "2026-01-15T09:30:06.873Z",
+          "last_update_time": "2026-01-15T09:30:06.873Z",
+          "source": {
+            "source_type": "LLM_JUDGE",
+            "source_id": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss@1"
+          },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "y",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-z/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "exact.v2",
+          "trace_id": "tr-z",
+          "create_time": "2026-01-15T09:30:07.873Z",
+          "last_update_time": "2026-01-15T09:30:07.873Z",
+          "source": { "source_type": "CODE", "source_id": "exact.v2@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "z",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-z/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "helpful/v1",
+          "trace_id": "tr-z",
+          "create_time": "2026-01-15T09:30:07.873Z",
+          "last_update_time": "2026-01-15T09:30:07.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "helpful/v1@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "z",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-z/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "helpful:v1",
+          "trace_id": "tr-z",
+          "create_time": "2026-01-15T09:30:07.873Z",
+          "last_update_time": "2026-01-15T09:30:07.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "helpful:v1@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "z",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-z/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "trace_id": "tr-z",
+          "create_time": "2026-01-15T09:30:07.873Z",
+          "last_update_time": "2026-01-15T09:30:07.873Z",
+          "source": {
+            "source_type": "LLM_JUDGE",
+            "source_id": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss@1"
+          },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "z",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-w/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "exact.v2",
+          "trace_id": "tr-w",
+          "create_time": "2026-01-15T09:30:08.873Z",
+          "last_update_time": "2026-01-15T09:30:08.873Z",
+          "source": { "source_type": "CODE", "source_id": "exact.v2@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "w",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-w/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "helpful/v1",
+          "trace_id": "tr-w",
+          "create_time": "2026-01-15T09:30:08.873Z",
+          "last_update_time": "2026-01-15T09:30:08.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "helpful/v1@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "w",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-w/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "helpful:v1",
+          "trace_id": "tr-w",
+          "create_time": "2026-01-15T09:30:08.873Z",
+          "last_update_time": "2026-01-15T09:30:08.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "helpful:v1@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "w",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-w/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "trace_id": "tr-w",
+          "create_time": "2026-01-15T09:30:08.873Z",
+          "last_update_time": "2026-01-15T09:30:08.873Z",
+          "source": {
+            "source_type": "LLM_JUDGE",
+            "source_id": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss@1"
+          },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "trialkit.case_id": "w",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    }
+  ]
+}

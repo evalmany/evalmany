@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import decimal
 import math
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
@@ -169,6 +170,24 @@ class TestSetChecks:
     def test_rejects_a_threshold_that_is_not_a_number_from_0_to_1(self, threshold: Any) -> None:
         with pytest.raises(ValueError, match="threshold must be from 0 to 1"):
             rate("x").at_least(threshold)
+
+    @pytest.mark.parametrize(
+        ("over", "text"), [("trial", '"trial"'), ("", '""'), (None, "null"), (1, "1")]
+    )
+    def test_rejects_an_over_that_is_not_cases_or_trials_when_rate_is_called(
+        self, over: Any, text: str
+    ) -> None:
+        message = f"rate \"x\": over must be 'cases' or 'trials', got {text}"
+        with pytest.raises(ValueError, match=re.escape(message)):
+            rate("x", over=over)
+
+    @asynctest
+    async def test_over_cases_is_the_default(self) -> None:
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[rate("x").at_least(1)])
+        check = (await run_eval(definition)).checks[0]
+        assert check.outcome == "pass"
+        assert check.reason is not None
+        assert "1/1 cases passed" in check.reason
 
     @asynctest
     async def test_uses_the_result_of_where_as_a_boolean(self) -> None:

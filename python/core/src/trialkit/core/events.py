@@ -16,7 +16,7 @@ from typing import Any, Literal, NotRequired, Protocol, TypedDict, cast
 
 from trialkit.core.definitions import AtLeast, TrialPolicy
 from trialkit.core.errors import to_error_info
-from trialkit.core.results import ErrorInfo, RunSummary, Score, TokenUsage, TrialResult
+from trialkit.core.results import ErrorInfo, RunSummary, Score, StoppedBy, TokenUsage, TrialResult
 
 # Bump on a breaking change to an event shape. Adding an optional field is not breaking.
 SCHEMA_VERSION = 1
@@ -76,7 +76,7 @@ class SummaryEvent(TypedDict):
     ok: bool
     durationMs: float
     usage: NotRequired[UsageEvent]
-    stoppedBy: NotRequired[Literal["tokenBudget", "signal"]]
+    stoppedBy: NotRequired[StoppedBy]
 
 
 class _EventBase(TypedDict):

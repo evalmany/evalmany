@@ -14,6 +14,7 @@ import type {
   EvalDefinition,
   RunResult,
   RunSummary,
+  TokenUsage,
   TrialResult,
 } from './types.js';
 import { describeValue, isPlainObject } from './util.js';
@@ -27,7 +28,10 @@ export interface StartRunOptions {
    */
   trialTimeoutMs?: number;
   reporters?: readonly Reporter[];
-  /** Cases that do not match get the outcome `skip`. */
+  /**
+   * Cases that do not match get the outcome `skip`. When `filter` throws, the case does not run,
+   * `runCase` throws the error, and the run is not `ok`: `summary.stoppedBy` is `error`.
+   */
   filter?: CasePredicate;
   /**
    * Aborts the run: running trials end in `error`, and cases that did not start are skipped. When the
@@ -42,9 +46,9 @@ export interface StartRunOptions {
   /** The outcome of a set check when some of its cases did not run: `skip` or `fail`. Default: `skip`. */
   partialChecks?: 'skip' | 'fail';
   /**
-   * Stops the run when its trials have used this many tokens (input + output, from `ctx.addUsage`).
-   * Running trials finish; no new trial starts. Cases that have no verdict yet end in `skip`, and
-   * the run is not `ok`. A positive integer.
+   * Stops the run when its trials have used this many tokens (input + output, from `ctx.addUsage`,
+   * also in a trial that ends in `ctx.skip`). Running trials finish; no new trial starts. Cases
+   * that have no verdict yet end in `skip`, and the run is not `ok`. A positive integer.
    */
   tokenBudget?: number;
 }
@@ -62,7 +66,9 @@ export interface Run<I, E> {
   readonly id: string;
   /**
    * Runs one case. The signal in `options` aborts this case only: its running trial ends in `error`,
-   * and no new trial of the case starts. The signal of the run applies as well.
+   * and no new trial of the case starts. The signal of the run applies as well. Throws when the
+   * run is finished, or when a call for this case id started before, also when that case still
+   * runs. Throws the error of `filter` too; the run then ends with `stoppedBy: 'error'`.
    */
   runCase(evalCase: EvalCase<I, E>, options?: { signal?: AbortSignal }): Promise<CaseResult>;
   /** Runs the set checks, emits `RunCompleted` and closes the reporters. Safe to call twice. */
@@ -80,6 +86,8 @@ export async function startRun<I, O, E>(
   const runSignal = options.signal ?? new AbortController().signal;
   const timeoutMs = options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS;
   const results = new Map<string, CaseResult>();
+  // The ids that `runCase` took, also of the cases that still run: `results` has only the ones that ended.
+  const startedIds = new Set<string>();
   const started = performance.now();
   const usage = { inputTokens: 0, outputTokens: 0 };
   const budget = options.tokenBudget;
@@ -122,28 +130,38 @@ export async function startRun<I, O, E>(
     { signal: caseSignal }: { signal?: AbortSignal } = {},
   ): Promise<CaseResult> {
     if (finished !== undefined) throw new Error(`run ${runId} is finished; start a new run`);
-    if (results.has(evalCase.id)) {
-      throw new Error(`case "${evalCase.id}" already ran in run ${runId}`);
+    // The id is taken when the call starts, not when the case ends: a second call for the same case
+    // can start while the first one still runs, and the results do not have the case yet.
+    if (startedIds.has(evalCase.id)) {
+      throw new Error(`case "${evalCase.id}" already started in run ${runId}`);
     }
-    const skipReason = skipReasonFor(evalCase, caseSignal);
-    const result =
-      skipReason === undefined
-        ? await runTrials(evalCase, caseSignal)
-        : { ...emptyResult(evalCase), outcome: 'skip' as const, reason: skipReason };
-    // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
-    if (finished !== undefined) return result;
-    results.set(evalCase.id, result);
-    const { caseId, outcome, reason, passes, failures, errors } = result;
-    bus.emit({
-      type: 'CaseCompleted',
-      caseId,
-      outcome,
-      ...(reason !== undefined && { reason }),
-      passes,
-      failures,
-      errors,
-    });
-    return result;
+    startedIds.add(evalCase.id);
+    try {
+      const skipReason = skipReasonFor(evalCase, caseSignal);
+      const result =
+        skipReason === undefined
+          ? await runTrials(evalCase, caseSignal)
+          : { ...emptyResult(evalCase), outcome: 'skip' as const, reason: skipReason };
+      // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
+      if (finished !== undefined) return result;
+      results.set(evalCase.id, result);
+      const { caseId, outcome, reason, passes, failures, errors } = result;
+      bus.emit({
+        type: 'CaseCompleted',
+        caseId,
+        outcome,
+        ...(reason !== undefined && { reason }),
+        passes,
+        failures,
+        errors,
+      });
+      return result;
+    } catch (error) {
+      // A callback (`filter`) threw, so the case has no result: the run did not run everything.
+      // A trial never gets here, because its errors end in its result. The caller gets the error.
+      stoppedBy ??= 'error';
+      throw error;
+    }
   }
 
   async function runTrials(
@@ -163,7 +181,11 @@ export async function startRun<I, O, E>(
       const attempt = result.trials.length + 1;
       bus.emit({ type: 'TrialStarted', caseId: evalCase.id, attempt });
       const trial = await runTrial({ definition, evalCase, attempt, signal, timeoutMs, bus });
-      if ('skip' in trial) return { ...result, outcome: 'skip', reason: trial.skip };
+      if ('skip' in trial) {
+        // The trial has no result, but its model calls cost tokens, so they count toward the budget.
+        addUsage(trial.usage);
+        return { ...result, outcome: 'skip', reason: trial.skip };
+      }
       recordTrial(evalCase, result, trial);
     }
     return settle(evalCase, result);
@@ -194,12 +216,16 @@ export async function startRun<I, O, E>(
     return budgetReached() ? 'tokenBudget' : undefined;
   }
 
+  function addUsage(tokens: TokenUsage | undefined): void {
+    usage.inputTokens += tokens?.inputTokens ?? 0;
+    usage.outputTokens += tokens?.outputTokens ?? 0;
+  }
+
   function recordTrial(evalCase: EvalCase<I, E>, result: CaseResult, trial: TrialResult): void {
     const { attachments: _, ...event } = trial;
     bus.emit({ type: 'TrialCompleted', caseId: evalCase.id, ...event });
     result.trials.push(trial);
-    usage.inputTokens += trial.usage?.inputTokens ?? 0;
-    usage.outputTokens += trial.usage?.outputTokens ?? 0;
+    addUsage(trial.usage);
     result.passes += Number(trial.outcome === 'pass');
     result.failures += Number(trial.outcome === 'fail');
     result.errors += Number(trial.outcome === 'error');
@@ -244,7 +270,8 @@ export function defineEval<I, O, E = unknown>(
 
 /**
  * Runs every case of the eval, then its set checks. When `filter` throws, the run still finishes
- * and closes its reporters, then rethrows. (A set check that throws ends in `error` instead.)
+ * and closes its reporters (`ok` is `false` and `stoppedBy` is `error`), then `runEval` rethrows
+ * the error. (A set check that throws ends in `error` instead.)
  */
 export async function runEval<I, O, E>(
   definition: EvalDefinition<I, O, E>,

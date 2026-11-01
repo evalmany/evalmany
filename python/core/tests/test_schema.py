@@ -92,6 +92,8 @@ def test_accepts_every_kind_of_event() -> None:
         },
         {**BASE, "type": "CheckCompleted", "name": "c", "outcome": "skip", "reason": "partial"},
         {**RUN_COMPLETED, "summary": {**RUN_COMPLETED["summary"], "stoppedBy": "tokenBudget"}},
+        {**RUN_COMPLETED, "summary": {**RUN_COMPLETED["summary"], "stoppedBy": "signal"}},
+        {**RUN_COMPLETED, "summary": {**RUN_COMPLETED["summary"], "stoppedBy": "error"}},
         changed(
             TRIAL_COMPLETED,
             "error",

@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import math
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -42,6 +43,17 @@ async def never(_: str, ctx: TrialContext) -> str:
     """A subject that waits for ever, as a call to a model that does not answer."""
     await asyncio.Event().wait()
     return RIGHT
+
+
+def filter_that_raises_for(case_id: str) -> Callable[[EvalCase[Any, Any]], bool]:
+    """A filter that accepts every case, except `case_id`: it raises for that one."""
+
+    def bad_filter(case: EvalCase[Any, Any]) -> bool:
+        if case.id == case_id:
+            raise RuntimeError("bad filter")
+        return True
+
+    return bad_filter
 
 
 class TestOutcomes:
@@ -406,9 +418,10 @@ class TestCancellation:
         assert closed == ["closed"]
 
     @asynctest
-    async def test_cancelling_one_case_cancels_its_subject_and_records_nothing_for_it(self) -> None:
+    async def test_cancelling_one_case_cancels_its_subject_and_stops_the_run(self) -> None:
         entered = asyncio.Event()
         cancelled = asyncio.Event()
+        reporter = MemoryReporter()
 
         async def subject(_: str, ctx: TrialContext) -> str:
             entered.set()
@@ -420,7 +433,7 @@ class TestCancellation:
             return RIGHT
 
         definition = single_case_eval(subject)
-        run = await start_run(definition)
+        run = await start_run(definition, reporters=[reporter])
         running = asyncio.ensure_future(run.run_case(definition.dataset.cases[0]))
         await entered.wait()
         running.cancel()
@@ -428,17 +441,87 @@ class TestCancellation:
             await running
         assert cancelled.is_set()
         result = await run.finish()
+        # The run records nothing for the case: no result, and no CaseCompleted event.
         assert result.cases == ()
-        assert result.summary.stopped_by is None
+        assert "CaseCompleted" not in reporter.types()
+        # No case failed, but the run lost one, so it must not look clean.
+        assert result.summary.stopped_by == "signal"
+        assert result.summary.ok is False
+        completed = reporter.events[-1]
+        assert completed["type"] == "RunCompleted"
+        assert completed["summary"]["ok"] is False
+        assert completed["summary"]["stoppedBy"] == "signal"
 
     @asynctest
-    async def test_a_subject_that_cancels_itself_ends_its_trial_in_error(self) -> None:
+    async def test_a_run_that_lost_a_cancelled_case_is_not_ok_when_every_other_case_passed(
+        self,
+    ) -> None:
+        entered = asyncio.Event()
+
+        async def subject(case_id: str, ctx: TrialContext) -> str:
+            if case_id == "hangs":
+                entered.set()
+                await asyncio.Event().wait()
+            return RIGHT
+
+        definition, _ = scripted_eval(
+            {"fine": ["pass"], "hangs": ["pass"]},
+            subject=subject,
+            checks=[rate("all pass").at_least(1)],
+        )
+        fine, hangs = definition.dataset.cases
+        run = await start_run(definition)
+        await run.run_case(fine)
+        running = asyncio.ensure_future(run.run_case(hangs))
+        await entered.wait()
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+        result = await run.finish()
+
+        assert [(c.case_id, c.outcome) for c in result.cases] == [("fine", "pass")]
+        # The check over all cases is partial: one case has no result.
+        assert [c.outcome for c in result.checks] == ["skip"]
+        assert result.summary.stopped_by == "signal"
+        assert result.summary.ok is False
+
+    @asynctest
+    async def test_the_first_cause_stays_when_a_cancelled_case_follows_a_filter_error(self) -> None:
+        entered = asyncio.Event()
+
+        async def subject(_: str, ctx: TrialContext) -> str:
+            entered.set()
+            await asyncio.Event().wait()
+            return RIGHT
+
+        definition, _ = scripted_eval({"bad": ["pass"], "hangs": ["pass"]}, subject=subject)
+        bad, hangs = definition.dataset.cases
+        run = await start_run(definition, filter=filter_that_raises_for("bad"))
+        with pytest.raises(RuntimeError, match="bad filter"):
+            await run.run_case(bad)
+        running = asyncio.ensure_future(run.run_case(hangs))
+        await entered.wait()
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+        result = await run.finish()
+
+        assert result.summary.stopped_by == "error"
+
+    @asynctest
+    async def test_a_subject_that_cancels_itself_ends_its_trial_in_error_and_is_no_signal(
+        self,
+    ) -> None:
         async def subject(_: str, ctx: TrialContext) -> str:
             raise asyncio.CancelledError
 
         result = await run_eval(single_case_eval(subject))
         assert result.cases[0].outcome == "error"
         assert (result.cases[0].reason or "").startswith("CancelledError: ")
+        # The cancellation came from inside the trial, not from outside: no one stopped the run.
+        assert result.summary.stopped_by is None
 
 
 class TestConcurrency:
@@ -641,7 +724,23 @@ class TestValidation:
             ),
             (
                 TrialPolicy(attempts=3, verdict=AtLeast(0)),
-                "policy.verdict needs 0 passes, but there are 3 attempts",
+                "policy.verdict.n must be an integer >= 1, got 0",
+            ),
+            (
+                TrialPolicy(attempts=3, verdict=AtLeast(-1)),
+                "policy.verdict.n must be an integer >= 1, got -1",
+            ),
+            (
+                TrialPolicy(attempts=3, verdict=AtLeast(1.5)),  # type: ignore[arg-type]
+                "policy.verdict.n must be an integer >= 1, got 1.5",
+            ),
+            (
+                TrialPolicy(attempts=3, verdict=AtLeast(math.nan)),  # type: ignore[arg-type]
+                "policy.verdict.n must be an integer >= 1, got NaN",
+            ),
+            (
+                TrialPolicy(attempts=3, verdict=AtLeast(math.inf)),  # type: ignore[arg-type]
+                "policy.verdict.n must be an integer >= 1, got Infinity",
             ),
             (
                 TrialPolicy(attempts=3, verdict="mostly"),  # type: ignore[arg-type]
@@ -660,6 +759,34 @@ class TestValidation:
         definition, _ = scripted_eval({"a": ["pass"]}, policy=policy)
         with pytest.raises(ValueError, match=re.escape(message)):
             await run_eval(definition)
+
+    @pytest.mark.parametrize(
+        ("early_stop", "text"),
+        [("false", '"false"'), (0, "0"), (1, "1"), (None, "null"), ([], "[]")],
+    )
+    @asynctest
+    async def test_rejects_an_early_stop_that_is_not_a_bool_with_a_type_error(
+        self, early_stop: Any, text: str
+    ) -> None:
+        reporter = MemoryReporter()
+        policy = TrialPolicy(early_stop=early_stop)
+        definition, calls = scripted_eval({"a": ["pass"]}, policy=policy)
+        message = f"policy.early_stop must be a boolean, got {text}"
+        with pytest.raises(TypeError, match=re.escape(message)):
+            await run_eval(definition, reporters=[reporter])
+        assert reporter.events == []
+        assert calls == {}
+
+    @pytest.mark.parametrize("n", [0, -1, 1.5, math.nan, math.inf])
+    @asynctest
+    async def test_rejects_an_at_least_that_is_not_a_positive_integer_and_writes_no_event(
+        self, n: Any
+    ) -> None:
+        reporter = MemoryReporter()
+        definition, _ = scripted_eval({"a": ["pass"]}, policy=TrialPolicy(3, AtLeast(n)))
+        with pytest.raises(ValueError, match=r"policy\.verdict\.n must be an integer >= 1"):
+            await run_eval(definition, reporters=[reporter])
+        assert reporter.events == []
 
     @asynctest
     async def test_an_eval_without_a_policy_gets_the_default_one(self) -> None:
@@ -702,7 +829,7 @@ class TestStartRun:
         run = await start_run(definition)
         first = definition.dataset.cases[0]
         await run.run_case(first)
-        with pytest.raises(RuntimeError, match="already ran"):
+        with pytest.raises(RuntimeError, match="already started"):
             await run.run_case(first)
         one, two = await asyncio.gather(run.finish(), run.finish())
         assert one is two
@@ -760,6 +887,164 @@ class TestStartRun:
         await run.run_case(definition.dataset.cases[1])
         result = await run.finish()
         assert [c.case_id for c in result.cases] == ["b"]
+
+    @asynctest
+    async def test_rejects_a_second_call_for_a_case_that_still_runs(self) -> None:
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        calls = 0
+
+        async def subject(_: str, ctx: TrialContext) -> str:
+            nonlocal calls
+            calls += 1
+            entered.set()
+            await release.wait()
+            return RIGHT
+
+        definition = single_case_eval(subject)
+        case = definition.dataset.cases[0]
+        run = await start_run(definition)
+        first = asyncio.ensure_future(run.run_case(case))
+        await entered.wait()
+        with pytest.raises(RuntimeError, match="already started"):
+            await run.run_case(case)
+        release.set()
+        assert (await first).outcome == "pass"
+        assert calls == 1
+        # The refused call is a mistake of the caller: it does not stop the run.
+        result = await run.finish()
+        assert [c.case_id for c in result.cases] == ["only"]
+        assert result.summary.ok is True
+        assert result.summary.stopped_by is None
+
+
+class TestSkipAfterUsage:
+    @asynctest
+    async def test_counts_the_tokens_in_the_summary_although_the_trial_has_no_result(self) -> None:
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=7, output_tokens=3)
+            ctx.skip("login failed")
+
+        result = await run_eval(single_case_eval(subject))
+        case = result.cases[0]
+        assert (case.outcome, case.reason, case.trials) == ("skip", "login failed", ())
+        assert result.summary.usage == TokenUsage(7, 3)
+
+    @asynctest
+    async def test_counts_the_tokens_of_a_trial_that_a_scorer_skipped(self) -> None:
+        class Skipping:
+            name = "skipping"
+            version = "1"
+
+            def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+                ctx.skip("no reference answer")
+
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=4)
+            return RIGHT
+
+        result = await run_eval(single_case_eval(subject, scorers=[Skipping()]))
+        assert (result.cases[0].outcome, result.cases[0].reason) == ("skip", "no reference answer")
+        assert result.summary.usage == TokenUsage(4, 0)
+
+    @asynctest
+    async def test_counts_the_tokens_toward_the_budget_so_the_next_case_is_skipped(self) -> None:
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=10)
+            ctx.skip("setup failed")
+
+        definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"]}, subject=subject)
+        result = await run_eval(definition, token_budget=10)
+        assert [(c.outcome, c.reason) for c in result.cases] == [
+            ("skip", "setup failed"),
+            ("skip", "token budget of 10 reached"),
+        ]
+        assert result.summary.ok is False
+        assert result.summary.stopped_by == "tokenBudget"
+
+    @asynctest
+    async def test_adds_no_tokens_when_the_subject_skips_without_any(self) -> None:
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.skip("login failed")
+
+        result = await run_eval(single_case_eval(subject))
+        assert result.summary.usage == TokenUsage(0, 0)
+
+
+class TestTraceId:
+    @pytest.mark.parametrize(
+        ("value", "text"),
+        [(42, "42"), (True, "true"), (b"abc", "b'abc'"), ({"id": "x"}, '{"id":"x"}')],
+    )
+    @asynctest
+    async def test_ends_the_trial_in_error_when_the_subject_sets_a_value_that_is_not_a_string(
+        self, value: Any, text: str
+    ) -> None:
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.trace_id = value
+            return RIGHT
+
+        reporter = MemoryReporter()  # It checks each event against the schema.
+        result = await run_eval(single_case_eval(subject), reporters=[reporter])
+        assert result.cases[0].outcome == "error"
+        assert result.cases[0].reason == f"TypeError: ctx.trace_id must be a string, got {text}"
+        assert result.cases[0].trials[0].trace_id is None
+        assert result.reporter_errors == ()
+
+    @asynctest
+    async def test_lets_the_subject_handle_the_error_the_refused_value_keeps_the_earlier_one(
+        self,
+    ) -> None:
+        seen: list[object] = []
+
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.trace_id = "first"
+            try:
+                ctx.trace_id = 5  # type: ignore[assignment]
+            except TypeError as error:
+                seen.append(error)
+            seen.append(ctx.trace_id)
+            return RIGHT
+
+        trial = (await run_eval(single_case_eval(subject))).cases[0].trials[0]
+        assert isinstance(seen[0], TypeError)
+        assert seen[1] == "first"
+        assert (trial.outcome, trial.trace_id) == ("pass", "first")
+
+    @asynctest
+    async def test_none_clears_it_and_an_empty_string_is_a_string(self) -> None:
+        async def clearing(_: str, ctx: TrialContext) -> str:
+            ctx.trace_id = "first"
+            ctx.trace_id = None
+            return RIGHT
+
+        async def empty(_: str, ctx: TrialContext) -> str:
+            ctx.trace_id = ""
+            return RIGHT
+
+        assert (await run_eval(single_case_eval(clearing))).cases[0].trials[0].trace_id is None
+        assert (await run_eval(single_case_eval(empty))).cases[0].trials[0].trace_id == ""
+
+    @asynctest
+    async def test_ignores_an_assignment_after_the_trial_ended_also_a_wrong_one(self) -> None:
+        late = asyncio.Event()
+        errors: list[BaseException] = []
+
+        async def subject(_: str, ctx: TrialContext) -> str:
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.Event().wait()  # A subject that ignores the cancellation goes on.
+            try:
+                ctx.trace_id = 5  # type: ignore[assignment]
+            except TypeError as error:
+                errors.append(error)
+            late.set()
+            return RIGHT
+
+        # A real 10 ms wait: the trial must time out before the subject sets the value.
+        result = await run_eval(single_case_eval(subject), trial_timeout_ms=10)
+        await asyncio.wait_for(late.wait(), timeout=5)
+        assert errors == []
+        assert result.cases[0].trials[0].trace_id is None
 
 
 class TestScorersOfOneTrial:
@@ -1051,15 +1336,61 @@ class TestRobustness:
             {"a": ["pass"], "b": ["pass"], "c": ["pass"], "d": ["pass"]}
         )
 
-        def bad_filter(case: EvalCase[Any, Any]) -> bool:
-            if case.id == "b":
-                raise RuntimeError("bad filter")
-            return True
-
         with pytest.raises(RuntimeError, match="bad filter"):
-            await run_eval(definition, filter=bad_filter, concurrency=2, reporters=[reporter])
+            await run_eval(
+                definition, filter=filter_that_raises_for("b"), concurrency=2, reporters=[reporter]
+            )
         assert reporter.types()[-1] == "RunCompleted"
+        summary = reporter.events[-1]["summary"]
+        assert (summary["ok"], summary["stoppedBy"]) == (False, "error")
         assert "d" not in calls
+
+    @asynctest
+    async def test_writes_no_event_for_the_case_whose_filter_raised_and_the_run_is_not_ok(
+        self,
+    ) -> None:
+        reporter = MemoryReporter()
+        definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"]})
+        with pytest.raises(RuntimeError, match="bad filter"):
+            await run_eval(definition, filter=filter_that_raises_for("b"), reporters=[reporter])
+        assert {event["caseId"] for event in reporter.events if "caseId" in event} == {"a"}
+        summary = reporter.events[-1]["summary"]
+        counts = (summary["cases"]["pass"], summary["ok"], summary["stoppedBy"])
+        assert counts == (1, False, "error")
+
+    @asynctest
+    async def test_marks_the_run_for_run_case_as_well_run_case_raises_and_finish_says_why(
+        self,
+    ) -> None:
+        definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"]})
+        run = await start_run(definition, filter=filter_that_raises_for("b"))
+        a, b = definition.dataset.cases
+        await run.run_case(a)
+        with pytest.raises(RuntimeError, match="bad filter"):
+            await run.run_case(b)
+        result = await run.finish()
+        assert [c.case_id for c in result.cases] == ["a"]
+        assert result.summary.ok is False
+        assert result.summary.stopped_by == "error"
+
+    @asynctest
+    async def test_names_the_first_cause_when_the_budget_stopped_the_run_before_a_filter_error(
+        self,
+    ) -> None:
+        async def subject(case_id: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=10)
+            return RIGHT
+
+        definition, _ = scripted_eval(
+            {"a": ["pass"], "b": ["pass"], "c": ["pass"]}, subject=subject
+        )
+        run = await start_run(definition, token_budget=10, filter=filter_that_raises_for("c"))
+        a, b, c = definition.dataset.cases
+        await run.run_case(a)
+        await run.run_case(b)  # The budget skips it.
+        with pytest.raises(RuntimeError, match="bad filter"):
+            await run.run_case(c)
+        assert (await run.finish()).summary.stopped_by == "tokenBudget"
 
     @asynctest
     async def test_turns_a_where_that_raises_into_a_check_error(self) -> None:

@@ -16,7 +16,8 @@ class TrialContext:
 
     Cancellation does not go through the context: a trial that times out, and a run that stops,
     cancel the task of the subject (`asyncio.CancelledError`). After the trial ended (for example,
-    it timed out), later calls to `attach`, `add_usage` and `metric` do nothing.
+    it timed out), later calls to `attach`, `add_usage` and `metric`, and later assignments to
+    `trace_id`, do nothing.
     """
 
     __slots__ = (
@@ -28,7 +29,7 @@ class TrialContext:
         "_input_tokens",
         "_metrics",
         "_output_tokens",
-        "trace_id",
+        "_trace_id",
     )
 
     def __init__(self, case_id: str, attempt: int, attach: Callable[[str, Any], None]) -> None:
@@ -40,8 +41,7 @@ class TrialContext:
         self._output_tokens = 0
         self._metrics: dict[str, float] = {}
         self._ended = False
-        # Set it to link the trial to a trace in your tracing backend.
-        self.trace_id: str | None = None
+        self._trace_id: str | None = None
 
     @property
     def case_id(self) -> str:
@@ -51,6 +51,23 @@ class TrialContext:
     def attempt(self) -> int:
         """The number of the trial, from 1. A trial that ends in `error` also gets a number."""
         return self._attempt
+
+    @property
+    def trace_id(self) -> str | None:
+        """Set it to a string to link the trial to a trace in your tracing backend.
+
+        Any other value than a `str` or `None` raises a `TypeError` where you assign it: an event
+        with it would not match the schema. `None` clears it.
+        """
+        return self._trace_id
+
+    @trace_id.setter
+    def trace_id(self, value: str | None) -> None:
+        if self._ended:
+            return
+        if value is not None and not isinstance(value, str):
+            raise TypeError(f"ctx.trace_id must be a string, got {describe_value(value)}")
+        self._trace_id = value
 
     def attach(self, name: str, value: Any) -> None:
         """Records a named value on the trial, for example the raw response. Use JSON values."""

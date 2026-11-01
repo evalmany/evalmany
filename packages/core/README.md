@@ -111,7 +111,7 @@ The dataset and the subject decide `I`, `O` and `E`. The `scorers` field uses `N
 - `id: string`: a non-empty string that names the dataset. It is not part of the dataset hash.
 - `cases: readonly EvalCase<I, E>[]`: at least one case. An empty dataset makes `startRun` throw, because a run that ran nothing must not pass.
 
-`startRun` hashes the dataset. The hash is `sha256:<hex>` of the canonical JSON (sorted keys, ECMAScript number formatting, as in RFC 8785) of each case's `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail`. Two datasets with the same cases have the same hash. A changed `skip` or `xfail` mark changes the hash. `RunResult.datasetHash` holds it.
+`startRun` hashes the dataset. The hash is `sha256:<hex>` of the canonical JSON (sorted keys, ECMAScript number formatting, as in RFC 8785) of each case's `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail`. A field that has no value is left out: an `expected` that is `undefined` or `null`, and `tags` or `metadata` that are `undefined`, `[]` or `{}`. So a missing `expected` and `expected: null` give one hash, and so do missing `tags` and `tags: []`. Any other value counts, for example `expected: 0`, `false` or `[]`, and an `input` that is `null`. The Python package leaves out the same fields, so a dataset has one hash in both languages. Two datasets with the same cases have the same hash. A changed `skip` or `xfail` mark changes the hash. `RunResult.datasetHash` holds it.
 
 `input`, `expected` and `metadata` must be JSON values. A `Date` works, through `toJSON`. A `bigint`, `NaN`, `Map` or class instance makes `startRun` throw a `TypeError`.
 
@@ -121,13 +121,13 @@ The dataset and the subject decide `I`, `O` and `E`. The `scorers` field uses `N
 
 - `caseId: string` and `attempt: number`: the case id and the 1-based trial number. A trial that ends in `error` also gets a number.
 - `signal: AbortSignal`: aborts when the run aborts, when the trial times out, and when the trial ends, whatever its outcome. Pass it to every call that can wait, for example `fetch`: work that outlives the trial then stops with it.
-- `traceId?: string`: set it to link the trial to a trace in your tracing backend. The trial result records the value.
+- `traceId?: string`: set it to link the trial to a trace in your tracing backend. The trial result records the value. It must be a string. Any other value, `null` included, makes the assignment throw a `TypeError` (`ctx.traceId must be a string, got <value>`): the subject fails at that line, and the trial ends in `error`. Assign `undefined` to clear the value.
 - `attach(name, value)`: records a named value on the trial, for example the raw response. Each call adds one attachment and emits an `Attachment` event. An `undefined` value is recorded as `null`. Use JSON values: a value that `JSON.stringify` rejects (a `bigint`, a circular object) makes the `jsonl` reporter throw (see [Events and reporters](#events-and-reporters)).
 - `addUsage({ inputTokens?, outputTokens? })`: adds model token usage to the trial. Each count must be finite and not negative. Otherwise the call throws a `RangeError`. Counts are rounded. Judges call it too.
 - `metric(name, value)`: records a number on the trial, for example a latency. `value` must be finite. Otherwise the call throws a `RangeError`. A later call with the same name replaces the value. The numbers are in `TrialResult.metrics` and in `TrialCompleted.metrics`.
-- `skip(reason): never`: throws a skip signal. The case ends with the outcome `skip` and this reason.
+- `skip(reason): never`: throws a skip signal. The case ends with the outcome `skip` and this reason. The tokens that the trial added with `addUsage` before the call still count toward `summary.usage` and `tokenBudget`. No `TrialCompleted` event records them, because the trial has no result.
 
-After a trial ends (for example, it timed out), later calls to `attach`, `addUsage` and `metric` do nothing.
+After a trial ends (for example, it timed out), later calls to `attach`, `addUsage` and `metric`, and later assignments to `traceId`, do nothing.
 
 ### `Scorer<I, O, E>`
 
@@ -141,11 +141,11 @@ The scorers of one trial start together, after the subject returned, and run at 
 ### `TrialPolicy`
 
 - `attempts: number`: the most trials that count toward the verdict. An integer of at least 1. Default: `1`.
-- `verdict: 'all' | 'majority' | { atLeast: number }`: how many counted trials must pass. `'all'` needs `attempts` passes. `'majority'` needs `Math.floor(attempts / 2) + 1` passes. `{ atLeast: n }` needs `n` passes. Default: `'all'`.
+- `verdict: 'all' | 'majority' | { atLeast: number }`: how many counted trials must pass. `'all'` needs `attempts` passes. `'majority'` needs `Math.floor(attempts / 2) + 1` passes. `{ atLeast: n }` needs `n` passes: `n` must be an integer from 1 to `attempts`. Default: `'all'`.
 - `earlyStop?: boolean`: stop when the remaining attempts cannot change the verdict. Default: `true`.
 - `errorRetries?: number`: extra trials for trials that end in `error`. They do not count toward `attempts`. An integer of at least 0. Default: `0`.
 
-A field that is missing, `undefined` or `null` takes its default, so `earlyStop: undefined` keeps early stop on. The `RunStarted` event records the four fields after the defaults, and no other key of the policy. A `verdict` that is not `'all'`, `'majority'` or `{ atLeast }` makes `startRun` throw a `RangeError`. So does a verdict that needs a number of passes that is not an integer from 1 to `attempts`.
+A field that is missing, `undefined` or `null` takes its default, so `earlyStop: undefined` keeps early stop on. The `RunStarted` event records the four fields after the defaults, and no other key of the policy. `startRun` throws a `TypeError` for an `earlyStop` that is not a boolean, because the event needs a boolean. It throws a `RangeError` for a `verdict` that is not `'all'`, `'majority'` or `{ atLeast }`, for an `atLeast` that is not an integer of at least 1, and for a verdict that needs more passes than there are `attempts`.
 
 ### `SetCheck`
 
@@ -163,7 +163,7 @@ Runs every case of the eval, then its set checks, and resolves to a `RunResult`.
 
 - Validates `concurrency` (see below), then calls `startRun`.
 - Runs the cases with a pool of `min(concurrency, cases)` workers. The trials of one case always run in sequence.
-- Always finishes the run. When `filter` throws, the workers stop taking cases, the run emits `RunCompleted` and closes its reporters, and then `runEval` rethrows the error. A set check whose `where` or `evaluate` throws does not make `runEval` throw: that check ends in `error`.
+- Always finishes the run. When `filter` throws, the workers stop taking cases, the run emits `RunCompleted` and closes its reporters, and then `runEval` rethrows the error. The summary of that run has `ok: false` and `stoppedBy: 'error'`. A set check whose `where` or `evaluate` throws does not make `runEval` throw: that check ends in `error`.
 
 ### `startRun(definition, options?)`
 
@@ -172,7 +172,7 @@ Starts a run and resolves to a `Run`. It validates the definition and the option
 `Run<I, E>` has these members:
 
 - `id: string`: the run id, a UUID.
-- `runCase(evalCase, options?): Promise<CaseResult>`: runs one case and emits its events. Runner adapters call it once per test. It throws if the run is finished (`run <id> is finished; start a new run`) or if the case already ran in this run (`case "<id>" already ran in run <id>`). `options.signal` aborts this case only: its running trial ends in `error`, and no new trial of the case starts. A case whose signal is aborted before it starts gets the outcome `skip` with the reason `case aborted`. The `signal` of the run applies to the case as well. An adapter passes the signal of its test.
+- `runCase(evalCase, options?): Promise<CaseResult>`: runs one case and emits its events. Runner adapters call it once per test. It throws if the run is finished (`run <id> is finished; start a new run`), or if a call for this case id started before (`case "<id>" already started in run <id>`), also when that case still runs. It throws the error of `filter` too: the case then has no event and no result, and `finish()` gives `ok: false` and `stoppedBy: 'error'`. `options.signal` aborts this case only: its running trial ends in `error`, and no new trial of the case starts. A case whose signal is aborted before it starts gets the outcome `skip` with the reason `case aborted`. The `signal` of the run applies to the case as well. An adapter passes the signal of its test.
 - `finish(): Promise<RunResult>`: runs the set checks, emits `CheckCompleted` and `RunCompleted`, and closes the reporters. Calling it again returns the same promise. Cases that did not run are missing from `RunResult.cases`. A case that is still running starts no new trial after `finish()`, and its result is not recorded.
 
 ### `RunResult`
@@ -182,10 +182,10 @@ Starts a run and resolves to a `Run`. It validates the definition and the option
 - `checks: CheckResult[]`, in the order of `EvalDefinition.checks`.
 - `summary: RunSummary`:
   - `cases` and `checks`: the count of each outcome.
-  - `ok`: `true` when no case and no check ended in `fail` or `error`, and neither the token budget nor the run signal stopped the run. `skip`, `xfail` and `xpass` do not make it `false`.
+  - `ok`: `true` when no case and no check ended in `fail` or `error`, and the run did not stop early (`stoppedBy`). `skip`, `xfail` and `xpass` do not make it `false`.
   - `durationMs`.
-  - `usage`: the `inputTokens` and `outputTokens` of all trials of the run.
-  - `stoppedBy?`: why the run stopped early. `'tokenBudget'`: the token budget kept a trial from starting. `'signal'`: the run signal kept a case or a trial from starting. When both happened, the first one wins. The field is set only when the cause changed what ran.
+  - `usage`: the `inputTokens` and `outputTokens` of all trials of the run. It also has the tokens that a subject added before it called `ctx.skip`: no trial result records them.
+  - `stoppedBy?`: why the run stopped early. `'tokenBudget'`: the token budget kept a trial from starting. `'signal'`: the run signal kept a case or a trial from starting. `'error'`: `filter` threw, so a case did not run. When several happened, the first one wins. The field is set only when the cause changed what ran.
 - `reporterErrors: ErrorInfo[]`: errors that reporters threw. They never change an outcome.
 
 ### `StartRunOptions`
@@ -194,11 +194,11 @@ Every option is optional. An option that is `undefined` counts as not given.
 
 - `trialTimeoutMs?: number`: aborts a trial that takes longer. The trial ends in `error` with the message `trial timed out after <n> ms`, also when the subject ignores the signal. An integer from 1 to 2147483647. Default: `120000` (2 minutes), so that a hung provider cannot hang a run. Set a larger value for a slow subject.
 - `reporters?: readonly Reporter[]`: receive the events. Default: none.
-- `filter?: CasePredicate`: a case that does not match gets the outcome `skip` with the reason `filtered out`. Core uses the result as a boolean.
+- `filter?: CasePredicate`: a case that does not match gets the outcome `skip` with the reason `filtered out`. Core uses the result as a boolean. When `filter` throws, the case does not run and has no event, `runCase` throws the error, and `summary.stoppedBy` is `'error'`.
 - `signal?: AbortSignal`: aborts the run. Running trials end in `error`. Cases that have not started get the outcome `skip` with the reason `run aborted`. When the signal kept a case or a trial from starting, `summary.stoppedBy` is `'signal'` and `summary.ok` is `false`: a run that did not run everything is not a pass. Nothing changes when the signal aborts after every case has its verdict, or for a case that a `skip` mark or `filter` skips anyway.
 - `labels?: Record<string, string>`: free-form labels, for example the git commit or the environment. Each value must be a string. They appear in `RunStarted`. Default: `{}`.
 - `partialChecks?: 'skip' | 'fail'`: the outcome of a set check when some of its covered cases did not run. Default: `'skip'`. Any other value makes `startRun` throw a `RangeError`. See [Set checks](#set-checks).
-- `tokenBudget?: number`: stops the run when its trials have used this many tokens (input plus output, from `ctx.addUsage`). Trials that are running finish, and no new trial starts. A case that has no verdict then ends in `skip` (`token budget of <n> reached`, or `token budget of <n> reached before the verdict` for a case that had started). `summary.stoppedBy` is `'tokenBudget'` and `summary.ok` is `false`. A run whose last trial uses the budget up exactly, with every case decided, is complete: no `stoppedBy`. A positive integer.
+- `tokenBudget?: number`: stops the run when its trials have used this many tokens (input plus output, from `ctx.addUsage`, also in a trial that ends in `ctx.skip`). Trials that are running finish, and no new trial starts. A case that has no verdict then ends in `skip` (`token budget of <n> reached`, or `token budget of <n> reached before the verdict` for a case that had started). `summary.stoppedBy` is `'tokenBudget'` and `summary.ok` is `false`. A run whose last trial uses the budget up exactly, with every case decided, is complete: no `stoppedBy`. A positive integer.
 
 ### `RunOptions`
 
@@ -218,7 +218,8 @@ Every option is optional. An option that is `undefined` counts as not given.
 - Two cases have the same id. It throws a `TypeError`: `dataset "<id>" has two cases with id "<id>"`.
 - A case has `tags` that are not an array of strings. It throws a `TypeError`: `dataset.cases[<i>].tags must be an array of strings, got <value>`.
 - `labels` is not an object, or one of its values is not a string. It throws a `TypeError`: `labels.<key> must be a string, got <value>`.
-- `policy.attempts` is not an integer of at least 1, `policy.errorRetries` is not an integer of at least 0, `policy.verdict` is not `'all'`, `'majority'` or `{ atLeast: n }`, or the verdict needs a number of passes that is not an integer from 1 to `attempts`. It throws a `RangeError`.
+- `policy.attempts` is not an integer of at least 1, `policy.errorRetries` is not an integer of at least 0, `policy.verdict` is not `'all'`, `'majority'` or `{ atLeast: n }`, `atLeast` is not an integer of at least 1, or the verdict needs more passes than there are `attempts`. It throws a `RangeError`: `policy.verdict.atLeast must be an integer >= 1, got 1.5`, or `policy.verdict needs 4 passes, but there are 3 attempts`.
+- `policy.earlyStop` is not a boolean. It throws a `TypeError`: `policy.earlyStop must be a boolean, got <value>`.
 - `tokenBudget` or `trialTimeoutMs` is outside its range, or `partialChecks` is not `'skip'` or `'fail'`. It throws a `RangeError`.
 - A case holds a value that is not JSON (see `Dataset` above). It throws a `TypeError`.
 
@@ -243,6 +244,8 @@ Each trial has an outcome. Each case has an outcome. Each set check has an outco
 - `xfail`: the case has `xfail` and the verdict is `fail`. The reason is the `xfail` text. The case is known to fail.
 - `xpass`: the case has `xfail` and the verdict is `pass`. The reason is `marked xfail (<text>) but passed; remove the mark`. Remove the `xfail` mark.
 
+A case that ends in `skip` after some of its trials ran (the token budget stopped it before its verdict, or the subject called `ctx.skip` in a later trial) keeps the counts of those trials. Its `passes`, `failures`, `errors` and `trials` can be more than 0. The trial that ended in `ctx.skip` has no result, so no count has it.
+
 ## Set checks
 
 A set check computes a value over many cases, for example the pass rate of one tag. Checks run in `finish()`, after every case.
@@ -253,6 +256,7 @@ Returns a `SetCheck` that passes when the rate is at least `threshold`.
 
 - `over: 'cases'` (default): the rate of passing cases among the covered cases with outcome `pass` or `fail`.
 - `over: 'trials'`: the rate of passing trials over all counted trials (pass and fail trials) of those cases.
+- `over` must be `'cases'` or `'trials'`. Otherwise `rate` throws a `RangeError` when you call it, not when the run starts: `rate "<name>": over must be 'cases' or 'trials', got <value>`.
 - `threshold` must be from 0 to 1. Otherwise `atLeast` throws a `RangeError`.
 
 The check's reason gives the counts, the rate, the 95% Wilson interval and the threshold. Its `data` has `passes`, `n`, `low`, `high` and `threshold`. The counts are the ones that [`passRates`](#statistics) gives, so a report that uses `passRates` shows the same numbers.
@@ -290,7 +294,7 @@ Trial errors are recorded as `ErrorInfo` values (`name`, `message`, optional `st
 - `rateDifference(a, b): RateDifference`: the difference `a - b` of two independent rates, as `{ difference, low, high }`, with its 95% interval (Newcombe's hybrid score method, from the two Wilson intervals). Each argument is a `Rate`, `{ passes, n }`. The function throws a `RangeError` when `a.n` or `b.n` is `0`, or when the counts are not valid for `wilson`.
 - `passRates(results): { cases: Rate, trials: Rate }`: the pass counts of the cases that ran to a verdict. `results` is a list of objects with `outcome`, `passes` and `failures`, for example `RunResult.cases`. `cases` is the number of cases with the outcome `pass`, out of the cases with the outcome `pass` or `fail`. `trials` is the number of passing trials, out of the counted trials (pass and fail trials) of those cases. A case with another outcome (`error`, `skip`, `xfail` or `xpass`) is in neither count, and its trials are not counted. With no case that has a verdict, `n` is `0`. `rate()` counts the same way, so a report that uses `passRates` and a set check give the same numbers. Give the counts to `wilson` and `rateDifference`.
 
-`Interval`, `Rate` and `RateDifference` are exported types. The Python package `trialkit-core` has `wilson` and `rateDifference` (see [python/core](../../python/core/README.md)).
+`Interval`, `Rate` and `RateDifference` are exported types. The Python package `trialkit-core` has the same functions (`wilson`, `rate_difference` and `pass_rates`; see [python/core](../../python/core/README.md)).
 
 ## Model port
 
@@ -340,7 +344,7 @@ A run emits events. Each event has `schemaVersion`, `runId` and `time` (ISO 8601
 | `CheckCompleted` | a set check has an outcome                  | `name`, `outcome`, `value?`, `reason?`, `data?`                             |
 | `RunCompleted`   | the run finishes                            | `summary`                                                                   |
 
-Order within a run: `RunStarted` is first and `RunCompleted` is last. A case that runs has `CaseStarted`, then for each trial `TrialStarted`, any `Attachment` events and `TrialCompleted`, then `CaseCompleted`. `CheckCompleted` events follow the last `CaseCompleted`. A trial whose subject calls `ctx.skip` has no `TrialCompleted`. A case that is skipped before it runs (a `skip` mark, `filter`, an aborted run or case, the token budget) has only `CaseCompleted`. Events of different cases interleave when `concurrency` is more than 1.
+Order within a run: `RunStarted` is first and `RunCompleted` is last. A case that runs has `CaseStarted`, then for each trial `TrialStarted`, any `Attachment` events and `TrialCompleted`, then `CaseCompleted`. `CheckCompleted` events follow the last `CaseCompleted`. A trial whose subject calls `ctx.skip` has no `TrialCompleted`. A case that is skipped before it runs (a `skip` mark, `filter`, an aborted run or case, the token budget) has only `CaseCompleted`. A case whose `filter` throws has no event at all. Events of different cases interleave when `concurrency` is more than 1.
 
 The types of the events are exported (`TrialkitEvent` and one type for each event; the type of the `Attachment` event is `AttachmentAdded`). The JSON Schema is `spec/schemas/events.schema.json`, in the repository root.
 
@@ -554,7 +558,7 @@ One `jsonlFile` reporter can serve all the suites: it writes one file for each r
 The adapter sends the events to your `reporters`. It does not send them through the hooks or the reporters of the runner, and it prints nothing (Jest is the exception: see its README). The hook after the tests finishes the run and closes the reporters. It has no timeout, because a reporter may upload when it closes. It fails the suite in two cases. The tests keep their outcomes.
 
 - **A reporter threw.** The hook fails with one line for each error: `reporter error: <name>: <message>`. A missing record must not go unnoticed in CI.
-- **The run stopped early.** The token budget kept a case or a trial from starting (`summary.stoppedBy` is set). The cases without a verdict skipped, and a skipped test does not fail. So the hook fails with `run stopped early by tokenBudget: not every case ran to a verdict`: a run that did not run everything is not a pass.
+- **The run stopped early.** The token budget kept a case or a trial from starting, or `filter` threw (`summary.stoppedBy` is set). The cases without a verdict skipped, and a skipped test does not fail. So the hook fails with `run stopped early by tokenBudget: not every case ran to a verdict` (or `by error`): a run that did not run everything is not a pass. When `filter` threw, the test of that case fails as well, with the error of `filter`.
 
 The hook does nothing when no test ran (a name filter dropped them all), or when `startRun` threw: the tests already reported that error.
 

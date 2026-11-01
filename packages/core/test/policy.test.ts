@@ -104,7 +104,26 @@ describe('trial policy', () => {
     [{ attempts: 0, verdict: 'all' }, /policy\.attempts must be an integer >= 1, got 0/],
     [{ attempts: '3', verdict: 'all' }, /policy\.attempts must be an integer >= 1, got "3"/],
     [{ attempts: 3, verdict: { atLeast: 4 } }, /needs 4 passes/],
-    [{ attempts: 3, verdict: { atLeast: 0 } }, /needs 0 passes/],
+    [
+      { attempts: 3, verdict: { atLeast: 0 } },
+      /policy\.verdict\.atLeast must be an integer >= 1, got 0/,
+    ],
+    [
+      { attempts: 3, verdict: { atLeast: -1 } },
+      /policy\.verdict\.atLeast must be an integer >= 1, got -1/,
+    ],
+    [
+      { attempts: 3, verdict: { atLeast: 1.5 } },
+      /policy\.verdict\.atLeast must be an integer >= 1, got 1\.5/,
+    ],
+    [
+      { attempts: 3, verdict: { atLeast: Number.NaN } },
+      /policy\.verdict\.atLeast must be an integer >= 1, got NaN/,
+    ],
+    [
+      { attempts: 3, verdict: { atLeast: Number.POSITIVE_INFINITY } },
+      /policy\.verdict\.atLeast must be an integer >= 1, got Infinity/,
+    ],
     [{ attempts: 1, verdict: 'all', errorRetries: -1 }, /errorRetries/],
     // A verdict that is not one of the three kinds says so. It is not "needs undefined passes".
     [
@@ -117,6 +136,38 @@ describe('trial policy', () => {
     const definition = scriptedEval({ a: ['pass'] }, { policy: policy as TrialPolicy });
     await expect(runEval(definition)).rejects.toThrow(message);
   });
+
+  it('throws a RangeError for an atLeast that is not a positive integer, and writes no event', async () => {
+    for (const atLeast of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const reporter = memoryReporter();
+      const definition = scriptedEval(
+        { a: ['pass'] },
+        { policy: { attempts: 3, verdict: { atLeast } } },
+      );
+      await expect(runEval(definition, { reporters: [reporter] })).rejects.toThrow(RangeError);
+      expect(reporter.events).toEqual([]);
+    }
+  });
+
+  it.each<[unknown, string]>([
+    ['false', '"false"'],
+    [0, '0'],
+    [1, '1'],
+    [{}, '{}'],
+    [[], '[]'],
+  ])(
+    'rejects earlyStop %j with a TypeError, because the event needs a boolean',
+    async (earlyStop, text) => {
+      const reporter = memoryReporter();
+      const policy = { attempts: 1, verdict: 'all', earlyStop } as unknown as TrialPolicy;
+      const definition = scriptedEval({ a: ['pass'] }, { policy });
+      const running = runEval(definition, { reporters: [reporter] });
+      await expect(running).rejects.toThrow(TypeError);
+      await expect(running).rejects.toThrow(`policy.earlyStop must be a boolean, got ${text}`);
+      expect(reporter.events).toEqual([]);
+      expect(definition.calls.size).toBe(0);
+    },
+  );
 });
 
 describe('a policy field that is undefined', () => {

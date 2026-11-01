@@ -19,9 +19,14 @@ from trialkit.core.score import parse_score
 
 @dataclass(frozen=True, slots=True)
 class Skipped:
-    """What `run_trial` returns when the subject called `ctx.skip`."""
+    """What `run_trial` returns when the subject (or a scorer) called `ctx.skip`.
+
+    `usage` is what the trial used before it skipped. It counts toward the run, but no trial
+    result records it.
+    """
 
     reason: str
+    usage: TokenUsage
 
 
 async def run_trial(
@@ -74,7 +79,7 @@ async def run_trial(
     else:
         failure = task.exception()
         if isinstance(failure, SkipSignal):
-            return Skipped(failure.reason)
+            return Skipped(failure.reason, TokenUsage(ctx._input_tokens, ctx._output_tokens))
         if failure is not None:
             error = to_error_info(failure)
         else:

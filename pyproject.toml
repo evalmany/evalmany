@@ -29,7 +29,7 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "PT"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["trialkit"]
+known-first-party = ["trialkit", "pytest_trialkit"]
 
 [tool.mypy]
 python_version = "3.11"

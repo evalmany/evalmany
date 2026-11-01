@@ -1,0 +1,367 @@
+{
+  "description": "Every case passes. The labels and the dataset hash become tags. The policy and the library become params. The metrics have the pass rate with its bounds, for all cases and for each case tag. No trial has a trace id, so there is no assessment. The experiment is given by its id, so there is no lookup.",
+  "options": { "experimentId": "7", "runName": "nightly" },
+  "experiments": [{ "id": "7", "name": "evals" }],
+  "events": [
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:05.123Z",
+      "type": "RunStarted",
+      "evalName": "triage",
+      "dataset": {
+        "id": "triage-v1",
+        "hash": "sha256:4f150957f310a4e807e2fa68c4d5f68bc2eb7bc221b661cce2f3a6ca27b5fd47",
+        "size": 3
+      },
+      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+      "labels": { "model": "openai:gpt-5-mini", "prompt": "triage@3", "git commit": "a1b2c3d" }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:05.373Z",
+      "type": "CaseStarted",
+      "caseId": "refund",
+      "tags": ["billing", "easy"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:05.623Z",
+      "type": "TrialStarted",
+      "caseId": "refund",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:05.873Z",
+      "type": "TrialCompleted",
+      "caseId": "refund",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 120, "outputTokens": 30 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:06.123Z",
+      "type": "CaseCompleted",
+      "caseId": "refund",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:06.373Z",
+      "type": "CaseStarted",
+      "caseId": "login",
+      "tags": ["account", "easy"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:06.623Z",
+      "type": "TrialStarted",
+      "caseId": "login",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:06.873Z",
+      "type": "TrialCompleted",
+      "caseId": "login",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 120, "outputTokens": 30 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:07.123Z",
+      "type": "CaseCompleted",
+      "caseId": "login",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:07.373Z",
+      "type": "CaseStarted",
+      "caseId": "outage",
+      "tags": ["incident"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:07.623Z",
+      "type": "TrialStarted",
+      "caseId": "outage",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:07.873Z",
+      "type": "TrialCompleted",
+      "caseId": "outage",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "usage": { "inputTokens": 120, "outputTokens": 30 }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:08.123Z",
+      "type": "CaseCompleted",
+      "caseId": "outage",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01",
+      "time": "2026-01-15T09:30:08.373Z",
+      "type": "RunCompleted",
+      "summary": {
+        "cases": { "pass": 3, "fail": 0, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 },
+        "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+        "ok": true,
+        "durationMs": 1234.5,
+        "usage": { "inputTokens": 360, "outputTokens": 90 }
+      }
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/create",
+      "body": {
+        "experiment_id": "7",
+        "run_name": "nightly",
+        "start_time": 1768469405123,
+        "tags": [
+          { "key": "trialkit.eval", "value": "triage" },
+          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01" },
+          {
+            "key": "trialkit.dataset.hash",
+            "value": "sha256:4f150957f310a4e807e2fa68c4d5f68bc2eb7bc221b661cce2f3a6ca27b5fd47"
+          },
+          { "key": "trialkit.label.model", "value": "openai:gpt-5-mini" },
+          { "key": "trialkit.label.prompt", "value": "triage@3" },
+          { "key": "trialkit.label.git commit", "value": "a1b2c3d" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "params": [
+          { "key": "dataset.id", "value": "triage-v1" },
+          { "key": "policy.attempts", "value": "1" },
+          { "key": "policy.verdict", "value": "all" },
+          { "key": "policy.earlyStop", "value": "true" },
+          { "key": "policy.errorRetries", "value": "0" },
+          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.version", "value": "0.0.0" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "metrics": [
+          { "key": "cases.pass", "value": 3, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.fail", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.error", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.skip", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.xfail", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.xpass", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "checks.pass", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "checks.fail", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "checks.error", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "checks.skip", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "tokens.input", "value": 360, "timestamp": 1768469408373, "step": 0 },
+          { "key": "tokens.output", "value": 90, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.pass_rate", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          {
+            "key": "cases.pass_rate.low",
+            "value": 0.4385029682449546,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          { "key": "cases.pass_rate.high", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          { "key": "trials.pass_rate", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          {
+            "key": "trials.pass_rate.low",
+            "value": 0.4385029682449546,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          { "key": "trials.pass_rate.high", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          {
+            "key": "tag.account.cases.pass_rate",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.account.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.account.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.account.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.account.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.account.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.billing.cases.pass_rate",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.billing.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.billing.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.billing.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.billing.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.billing.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          { "key": "tag.easy.cases.pass_rate", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          {
+            "key": "tag.easy.cases.pass_rate.low",
+            "value": 0.34238022750665303,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.easy.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          { "key": "tag.easy.trials.pass_rate", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          {
+            "key": "tag.easy.trials.pass_rate.low",
+            "value": 0.34238022750665303,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.easy.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.incident.cases.pass_rate",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.incident.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.incident.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.incident.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.incident.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          {
+            "key": "tag.incident.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469408373,
+            "step": 0
+          }
+        ],
+        "tags": [{ "key": "trialkit.ok", "value": "true" }]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/update",
+      "body": { "run_id": "{{mlflowRunId}}", "status": "FINISHED", "end_time": 1768469408373 }
+    }
+  ]
+}

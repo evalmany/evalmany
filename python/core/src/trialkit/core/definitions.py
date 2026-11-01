@@ -145,7 +145,10 @@ def scorer(
 
 @dataclass(frozen=True, slots=True)
 class AtLeast:
-    """A verdict: at least `n` of the counted trials must pass."""
+    """A verdict: at least `n` of the counted trials must pass.
+
+    `n` is an integer from 1 to `attempts`.
+    """
 
     n: int
 
@@ -162,7 +165,7 @@ class TrialPolicy:
     # How many of the attempts must pass. `"all"` needs `attempts` passes, `"majority"` needs
     # `attempts // 2 + 1`, `AtLeast(n)` needs `n`.
     verdict: Verdict = "all"
-    # Stop when the remaining attempts cannot change the verdict.
+    # Stop when the remaining attempts cannot change the verdict. A `bool`.
     early_stop: bool = True
     # Extra trials for trials that end in `error`. They do not count as attempts. An integer >= 0.
     error_retries: int = 0
