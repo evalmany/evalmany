@@ -242,7 +242,7 @@ def test_a_retry_of_a_failed_test_gets_the_first_result_and_runs_nothing(
     attempts = (pytester.path / "attempts.txt").read_text("utf-8").splitlines()
     assert attempts == ["test_flaky[flaky-case]"] * 3 + ["test_flaky[set checks]"] * 3
     result.stdout.fnmatch_lines(
-        ["E*AssertionError: 0 of 1 trials passed*", "E*AssertionError: 1 of 1 set checks failed"]
+        ["E*AssertionError: 0/1 trials passed*", "E*AssertionError: 1 of 1 set checks failed"]
     )
     run = read_run(pytester)
     assert len(run.of_type("TrialStarted")) == 1

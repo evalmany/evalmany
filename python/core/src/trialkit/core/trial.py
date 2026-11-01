@@ -1,4 +1,4 @@
-"""Runs the task once for a case and scores its output."""
+"""Runs one trial of a case: the program of the case, within the time limit of the trial."""
 
 from __future__ import annotations
 
@@ -8,12 +8,13 @@ import inspect
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, Protocol
 
 from trialkit.core.context import TrialContext
 from trialkit.core.definitions import EvalCase, Scorer
 from trialkit.core.errors import SkipSignal, to_error_info
 from trialkit.core.events import EventBus
+from trialkit.core.hashing import input_hash
 from trialkit.core.results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult
 from trialkit.core.score import parse_score
 from trialkit.core.util import call_in_thread
@@ -32,17 +33,48 @@ class Skipped:
     usage: TokenUsage
 
 
+@dataclass(frozen=True, slots=True)
+class Executed:
+    """What the program of a case gives back when a trial ran to its end.
+
+    The trial passes when every score passed, unless `outcome` says it. The test form says it: a
+    body that returned passes, also when a score that it caught did not pass. `failure` is the
+    exception that made the body of a test fail (the test form), kept for a runner adapter that
+    shows its traceback. The definition form has none.
+    """
+
+    scores: tuple[Score, ...]
+    failure: BaseException | None = None
+    outcome: Literal["pass", "fail"] | None = None
+
+
+class CaseProgram(Protocol):
+    """What a case runs in each trial, and what it knows about its input afterwards.
+
+    The definition form runs the task and the scorers on the input of the case. The test form runs
+    the body of the test.
+    """
+
+    async def execute(self, ctx: TrialContext) -> Executed:
+        """Runs one trial. It raises what ended the trial in `error` (or `SkipSignal`)."""
+        ...
+
+    def input_hash(self) -> str | None:
+        """The `inputHash` of the case, or `None` when its input is not known."""
+        ...
+
+
 async def run_trial(
     *,
-    checked: CheckedDefinition,
-    case: EvalCase[Any, Any],
+    case_id: str,
+    program: CaseProgram,
     attempt: int,
     timeout_ms: int,
     bus: EventBus,
 ) -> TrialResult | Skipped:
-    """Runs the task once, then the scorers, within the time limit of the trial.
+    """Runs the program of a case once, within the time limit of the trial.
 
-    The task and the scorers run in their own asyncio task. A coroutine function runs on the event
+    The program runs in its own asyncio task. A coroutine function of the user runs on the event
     loop, and a plain function runs in a worker thread, so that a blocking call does not stop the
     timer. A trial that takes longer than `timeout_ms` ends in `error`, even when the task ignores
     the cancellation of its asyncio task or sits in a call that blocks: nobody waits for it. When
@@ -54,16 +86,16 @@ async def run_trial(
         bus.emit(
             {
                 "type": "Attachment",
-                "caseId": case.id,
+                "caseId": case_id,
                 "attempt": attempt,
                 "name": name,
                 "value": value,
             }
         )
 
-    ctx = TrialContext(case.id, attempt, attach)
+    ctx = TrialContext(case_id, attempt, attach)
     started = time.perf_counter()
-    task: asyncio.Future[tuple[Score, ...]] = asyncio.ensure_future(_execute(checked, case, ctx))
+    task: asyncio.Future[Executed] = asyncio.ensure_future(program.execute(ctx))
     task.add_done_callback(_retrieve)
     try:
         done, _ = await asyncio.wait({task}, timeout=timeout_ms / 1000)
@@ -77,6 +109,7 @@ async def run_trial(
     outcome: TrialOutcome = "error"
     scores: tuple[Score, ...] = ()
     error: ErrorInfo | None = None
+    exception: BaseException | None = None
     if not done:
         error = ErrorInfo(name="TimeoutError", message=f"trial timed out after {timeout_ms} ms")
     elif task.cancelled():
@@ -87,9 +120,13 @@ async def run_trial(
             return Skipped(failure.reason, TokenUsage(ctx._input_tokens, ctx._output_tokens))
         if failure is not None:
             error = to_error_info(failure)
+            exception = failure
         else:
-            scores = task.result()
-            outcome = "pass" if all(score.passed for score in scores) else "fail"
+            executed = task.result()
+            scores = executed.scores
+            exception = executed.failure
+            passed = all(score.passed for score in scores)
+            outcome = executed.outcome or ("pass" if passed else "fail")
 
     has_usage = ctx._input_tokens > 0 or ctx._output_tokens > 0
     return TrialResult(
@@ -102,19 +139,54 @@ async def run_trial(
         error=error,
         trace_id=ctx.trace_id,
         attachments=tuple(ctx._attachments),
+        exception=exception,
     )
 
 
-async def _execute(
-    checked: CheckedDefinition, case: EvalCase[Any, Any], ctx: TrialContext
-) -> tuple[Score, ...]:
-    definition = checked.definition
-    arguments = (case.input, ctx) if checked.task_takes_context else (case.input,)
-    output = await _call(definition.task, *arguments)
-    return await _score_all(definition.scorers, case, output, ctx)
+class DefinitionProgram:
+    """What a case of the definition form runs: the task on the input of the case, then the scorers.
+
+    The task call records the `run` attachment. The input of the case is known from the start.
+    """
+
+    def __init__(self, checked: CheckedDefinition, case: EvalCase[Any, Any]) -> None:
+        self._checked = checked
+        self._case = case
+
+    async def execute(self, ctx: TrialContext) -> Executed:
+        __tracebackhide__ = True
+        definition = self._checked.definition
+        case = self._case
+        arguments = (case.input, ctx) if self._checked.task_takes_context else (case.input,)
+        output = await call_task(definition.task, arguments, ctx, case.input)
+        return Executed(await _score_all(definition.scorers, case, output, ctx))
+
+    def input_hash(self) -> str | None:
+        return input_hash(self._case.input)
 
 
-async def _call(function: Callable[..., Any], *arguments: Any) -> Any:
+async def call_task(
+    task: Callable[..., Any], arguments: Sequence[Any], ctx: TrialContext, input: Any
+) -> Any:
+    """Calls the task, and records the `run` attachment when the call settles in its trial.
+
+    The attachment has the input, and the output when the task returned. A task that called
+    `ctx.skip` records nothing, and neither does a call that did not settle before its trial ended
+    (a timeout, a cancelled run): `ctx` does nothing after the end.
+    """
+    __tracebackhide__ = True
+    try:
+        output = await call_function(task, *arguments)
+    except (SkipSignal, asyncio.CancelledError):
+        raise
+    except BaseException:
+        ctx._record_run(input)
+        raise
+    ctx._record_run(input, output)
+    return output
+
+
+async def call_function(function: Callable[..., Any], *arguments: Any) -> Any:
     """Calls a function of the user and gives back its result, awaited when it is awaitable.
 
     A coroutine function runs on the event loop. Any other function runs in a worker thread, so that
@@ -123,6 +195,7 @@ async def _call(function: Callable[..., Any], *arguments: Any) -> Any:
     out also goes on, in the background: Python cannot stop a thread, and the process does not wait
     for it when it exits. A function that returns an awaitable has its result awaited on the loop.
     """
+    __tracebackhide__ = True
     if inspect.iscoroutinefunction(function):
         return await function(*arguments)
     result = await call_in_thread(functools.partial(function, *arguments))
@@ -136,6 +209,7 @@ async def _score_all(
     ctx: TrialContext,
 ) -> tuple[Score, ...]:
     """Runs every scorer at the same time. When one of them raises, the trial ends at once."""
+    __tracebackhide__ = True
     tasks = [asyncio.ensure_future(_score(scorer, case, output, ctx)) for scorer in scorers]
     for task in tasks:
         task.add_done_callback(_retrieve)
@@ -159,7 +233,8 @@ async def _score(
     scorer: Scorer[Any, Any, Any], case: EvalCase[Any, Any], output: Any, ctx: TrialContext
 ) -> Score:
     """Validates the result of a scorer and records it under the name and version of the scorer."""
-    result = await _call(scorer.score, case, output, ctx)
+    __tracebackhide__ = True
+    result = await call_function(scorer.score, case, output, ctx)
     parsed = parse_score(result, "unit")
     if isinstance(parsed, str):
         raise TypeError(f'scorer "{scorer.name}" returned {parsed}')

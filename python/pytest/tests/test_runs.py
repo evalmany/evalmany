@@ -140,7 +140,7 @@ class TestSuiteRun:
     def test_raises_what_a_test_raises_outside_of_the_loop_with_no_frame_of_asyncio(self) -> None:
         run = SuiteRun(declared("bad", task=lambda text, ctx: "wrong"))
         try:
-            with pytest.raises(AssertionError, match=r"0 of 1 trials passed") as raised:
+            with pytest.raises(AssertionError, match=r"0/1 trials passed") as raised:
                 run.run_test("bad")
         finally:
             run.close()

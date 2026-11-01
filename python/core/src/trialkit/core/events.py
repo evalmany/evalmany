@@ -140,6 +140,9 @@ class CaseCompleted(_EventBase):
     passes: int
     failures: int
     errors: int
+    # `sha256:` and the SHA-256 of the canonical JSON of the input, when the case ran and its input
+    # is known.
+    inputHash: NotRequired[str]
 
 
 class CheckCompleted(_EventBase):

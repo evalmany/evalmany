@@ -1,0 +1,402 @@
+"""Runs the shared fixtures of the test form, which the TypeScript tests run as well.
+
+`input-hash.json`, `trial-counts.json`, `run-attachment.json`, `trial-outcomes.json` and the
+`testForm` block of `dataset-hash.json`. `spec/README.md` describes the formats. The body of a test
+is a script of steps in the fixture, so that both languages run the same bodies.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import MemoryReporter, asynctest, read_spec, revive, single_case_eval
+from trialkit.core import (
+    AtLeast,
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    ScoreValue,
+    TrialContext,
+    TrialPolicy,
+    dataset_hash,
+    run_eval,
+    scorer,
+)
+from trialkit.core.adapter import (
+    CaseMarks,
+    EvalSettings,
+    EvalTestContext,
+    create_eval_suite,
+    eval_settings,
+    trial_counts,
+)
+from trialkit.core.definitions import InputlessDataset
+from trialkit.core.hashing import hashed_cases, input_hash
+from trialkit.core.util import canonical_json
+
+INPUT_HASH = read_spec("fixtures/input-hash.json")
+TRIAL_COUNTS = read_spec("fixtures/trial-counts.json")
+RUN_ATTACHMENT = read_spec("fixtures/run-attachment.json")
+TRIAL_OUTCOMES = read_spec("fixtures/trial-outcomes.json")
+DATASET_HASH = read_spec("fixtures/dataset-hash.json")
+
+
+class ScriptedError(Exception):
+    """What a step that throws raises, and what a task that throws raises: it names the error."""
+
+
+@scorer(name="ok", version="1")
+def ok(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+    return ScoreValue(1.0, True)
+
+
+def task_of_the_fixtures(value: Any, ctx: TrialContext) -> Any:
+    """The task of the fixtures: it returns its input, or throws what the input says."""
+    if isinstance(value, dict) and "throw" in value:
+        raise ScriptedError(value["throw"])
+    if isinstance(value, dict) and "assertion" in value:
+        raise AssertionError(value["assertion"])
+    return value
+
+
+def policy_of(spec: dict[str, Any] | None) -> TrialPolicy:
+    spec = spec or {}
+    verdict = spec.get("verdict", "all")
+    return TrialPolicy(
+        attempts=spec.get("attempts", 1),
+        verdict=AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
+        early_stop=spec.get("earlyStop", True),
+        error_retries=spec.get("errorRetries", 0),
+    )
+
+
+def settings_of(policy: dict[str, Any] | None = None, **fields: Any) -> EvalSettings:
+    spec = policy or {}
+    verdict = spec.get("verdict", "all")
+    return eval_settings(
+        "fixture",
+        task=task_of_the_fixtures,
+        attempts=spec.get("attempts", 1),
+        verdict=AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
+        early_stop=spec.get("earlyStop", True),
+        error_retries=spec.get("errorRetries", 0),
+        **fields,
+    )
+
+
+# --- input-hash.json ---------------------------------------------------------------------------
+
+
+def test_the_input_hash_fixture_has_rows() -> None:
+    assert len(INPUT_HASH["cases"]) >= 10
+
+
+@pytest.mark.parametrize("row", INPUT_HASH["cases"], ids=lambda row: row["why"])
+def test_input_hash_is_the_hash_of_the_canonical_json_of_the_input(row: dict[str, Any]) -> None:
+    value = revive(row["input"])
+
+    assert canonical_json(value) == row["canonical"]
+    assert input_hash(value) == row["inputHash"]
+
+
+@pytest.mark.parametrize("row", INPUT_HASH["cases"], ids=lambda row: row["why"])
+@asynctest
+async def test_a_case_of_the_definition_form_records_the_hash_of_its_input(
+    row: dict[str, Any],
+) -> None:
+    reporter = MemoryReporter()
+    definition = single_case_eval(
+        lambda _, ctx: "right",
+        dataset=Dataset(cases=[EvalCase(id="c", input=revive(row["input"]))]),
+    )
+
+    result = await run_eval(definition, reporters=[reporter])
+
+    (completed,) = [e for e in reporter.events if e["type"] == "CaseCompleted"]
+    assert completed["inputHash"] == row["inputHash"]
+    assert result.cases[0].input_hash == row["inputHash"]
+
+
+@pytest.mark.parametrize("row", INPUT_HASH["cases"], ids=lambda row: row["why"])
+@asynctest
+async def test_a_case_of_the_test_form_records_the_hash_of_its_first_run_input(
+    row: dict[str, Any],
+) -> None:
+    reporter = MemoryReporter()
+    suite = create_eval_suite(settings_of(reporters=[reporter]), [("c", CaseMarks())])
+
+    async def body(test: EvalTestContext) -> None:
+        await test.run(revive(row["input"]))
+
+    await suite.cases[0].run(body)
+    await suite.close()
+
+    (completed,) = [e for e in reporter.events if e["type"] == "CaseCompleted"]
+    assert completed["inputHash"] == row["inputHash"]
+
+
+# --- trial-counts.json -------------------------------------------------------------------------
+
+
+def test_the_trial_counts_fixture_has_rows() -> None:
+    assert len(TRIAL_COUNTS["cases"]) >= 6
+
+
+@pytest.mark.parametrize("row", TRIAL_COUNTS["cases"], ids=lambda row: row["text"])
+def test_trial_counts_give_the_text_of_the_fixture(row: dict[str, Any]) -> None:
+    assert (
+        trial_counts(row["passes"], row["failures"], row["errors"], row.get("needs")) == row["text"]
+    )
+
+
+# --- dataset-hash.json, the test form ----------------------------------------------------------
+
+
+def test_the_dataset_of_the_test_form_has_the_ids_and_the_marks_of_its_cases_and_no_input() -> None:
+    block = DATASET_HASH["testForm"]
+    cases = [
+        EvalCase(
+            id=case["id"],
+            input=None,
+            tags=tuple(case.get("tags", ())),
+            metadata=case.get("metadata", {}),
+            skip=case.get("skip"),
+            xfail=case.get("xfail"),
+        )
+        for case in block["dataset"]["cases"]
+    ]
+    dataset = InputlessDataset(cases=cases)
+
+    assert canonical_json(hashed_cases(dataset)) == block["canonical"]
+    assert dataset_hash(dataset) == block["hash"]
+    # The same cases with an input of `None` have another hash: the input is part of the other one.
+    assert dataset_hash(Dataset(cases=cases)) != block["hash"]
+
+
+@asynctest
+async def test_the_run_of_the_test_form_records_the_hash_of_the_dataset_of_the_fixture() -> None:
+    block = DATASET_HASH["testForm"]
+    reporter = MemoryReporter()
+    cases = [
+        (
+            case["id"],
+            CaseMarks(
+                tags=tuple(case.get("tags", ())),
+                metadata=case.get("metadata", {}),
+                skip=case.get("skip"),
+                xfail=case.get("xfail"),
+            ),
+        )
+        for case in block["dataset"]["cases"]
+    ]
+
+    suite = create_eval_suite(settings_of(reporters=[reporter]), cases)
+
+    async def body(test: EvalTestContext) -> None:
+        await test.run("x")
+
+    await suite.cases[0].run(body)
+    await suite.close()
+    started = reporter.events[0]
+    assert started["dataset"]["hash"] == block["hash"]
+    assert started["dataset"]["size"] == len(cases)
+    assert started["dataset"]["id"] == "fixture"
+
+
+# --- run-attachment.json -----------------------------------------------------------------------
+
+
+def test_the_run_attachment_fixture_has_rows() -> None:
+    assert len(RUN_ATTACHMENT["cases"]) >= 8
+
+
+def run_attachments(trials: Any) -> list[Any]:
+    return [
+        attachment.value
+        for trial in trials
+        for attachment in trial.attachments
+        if attachment.name == "run"
+    ]
+
+
+@pytest.mark.parametrize("row", RUN_ATTACHMENT["cases"], ids=lambda row: row["why"])
+@asynctest
+async def test_each_call_of_the_task_in_the_definition_form_records_the_attachment_run(
+    row: dict[str, Any],
+) -> None:
+    def task(value: Any, ctx: TrialContext) -> Any:
+        if row.get("throws"):
+            raise ScriptedError("the task threw")
+        return revive(row["output"])
+
+    definition = EvalDefinition(
+        name="attachment",
+        dataset=Dataset(cases=[EvalCase(id="c", input=revive(row["input"]))]),
+        task=task,
+        scorers=[ok],
+    )
+
+    result = await run_eval(definition, reporters=[MemoryReporter()])
+
+    assert run_attachments(result.cases[0].trials) == [row["value"]]
+
+
+@pytest.mark.parametrize("row", RUN_ATTACHMENT["cases"], ids=lambda row: row["why"])
+@asynctest
+async def test_each_run_call_in_the_test_form_records_the_attachment_run(
+    row: dict[str, Any],
+) -> None:
+    def task(value: Any, ctx: TrialContext) -> Any:
+        if row.get("throws"):
+            raise ScriptedError("the task threw")
+        return revive(row["output"])
+
+    reporter = MemoryReporter()
+    suite = create_eval_suite(
+        eval_settings("attachment", task=task), [("c", CaseMarks())], reporters=[reporter]
+    )
+
+    async def body(test: EvalTestContext) -> None:
+        await test.run(revive(row["input"]))
+
+    try:
+        await suite.cases[0].run(body)
+    except InfrastructureError:
+        assert row.get("throws")
+    await suite.close()
+
+    values = [
+        e["value"] for e in reporter.events if e["type"] == "Attachment" and e["name"] == "run"
+    ]
+    assert values == [row["value"]]
+
+
+# --- trial-outcomes.json -----------------------------------------------------------------------
+
+
+def test_the_trial_outcomes_fixture_has_rows() -> None:
+    assert len(TRIAL_OUTCOMES["cases"]) >= 20
+
+
+def scorer_of(spec: dict[str, Any]) -> Any:
+    """The scorer of a `score` step: it returns what the step says, or raises."""
+
+    class Scripted:
+        name = spec["name"]
+        version = "1"
+
+        async def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+            if "throw" in spec:
+                raise ScriptedError(spec["throw"])
+            return ScoreValue(spec["value"], spec["pass"], spec.get("reason"))
+
+    return Scripted()
+
+
+def never_settles(spec: dict[str, Any]) -> Any:
+    """The scorer of a step that the body does not await: it settles when its trial ends."""
+
+    class Waiting:
+        name = spec["name"]
+        version = "1"
+
+        async def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+            await asyncio.Event().wait()
+            return ScoreValue(spec["value"], spec["pass"])
+
+    return Waiting()
+
+
+async def play(steps: list[dict[str, Any]], test: EvalTestContext) -> None:
+    """Runs the steps of one trial of a scripted body."""
+    output: Any = None
+    for step in steps:
+        catching = step.get("catch", False)
+        try:
+            if "run" in step:
+                output = await test.run(revive(step["run"]))
+            elif "assert" in step:
+                raise AssertionError(step["assert"])
+            elif "throw" in step:
+                raise ScriptedError(step["throw"])
+            elif "skip" in step:
+                test.skip(step["skip"])
+            elif "score" in step:
+                if step.get("await", True):
+                    await test.score(scorer_of(step["score"]), output)
+                else:
+                    test.score(never_settles(step["score"]), output)
+        except Exception:
+            if not catching:
+                raise
+
+
+def scripted_body(trials: list[list[dict[str, Any]]]) -> Callable[[EvalTestContext], Any]:
+    """The body of a test: trial n runs entry n of `trials`, and the last entry repeats."""
+    calls: list[int] = []
+
+    async def body(test: EvalTestContext) -> None:
+        calls.append(1)
+        await play(trials[min(len(calls), len(trials)) - 1], test)
+
+    return body
+
+
+@pytest.mark.parametrize("row", TRIAL_OUTCOMES["cases"], ids=lambda row: row["why"])
+@asynctest
+async def test_a_body_gives_the_trials_the_case_and_the_test_of_the_fixture(
+    row: dict[str, Any],
+) -> None:
+    expected = row["expected"]
+    reporter = MemoryReporter()
+    marks = row.get("marks", {})
+    suite = create_eval_suite(
+        settings_of(row.get("policy"), reporters=[reporter]),
+        [("case", CaseMarks(skip=marks.get("skip"), xfail=marks.get("xfail")))],
+    )
+
+    answer = await _answer(functools.partial(suite.cases[0].run, scripted_body(row["trials"])))
+    await suite.close()
+
+    completed = [e for e in reporter.events if e["type"] == "TrialCompleted"]
+    assert [
+        {
+            "outcome": e["outcome"],
+            "scores": e["scores"],
+            **({"error": f"{e['error']['name']}: {e['error']['message']}"} if "error" in e else {}),
+        }
+        for e in completed
+    ] == expected["trials"]
+    (case,) = [e for e in reporter.events if e["type"] == "CaseCompleted"]
+    assert {
+        "outcome": case["outcome"],
+        **({"reason": case["reason"]} if "reason" in case else {}),
+        "passes": case["passes"],
+        "failures": case["failures"],
+        "errors": case["errors"],
+    } == expected["case"]
+    assert case.get("inputHash") == expected.get("inputHash")
+    assert trial_counts(case["passes"], case["failures"], case["errors"]) == expected["counts"]
+    assert answer == {key: expected[key] for key in ("report", "error") if key in expected}
+
+
+async def _answer(run: Callable[[], Any]) -> dict[str, Any]:
+    """What the test of a case does, in the words of the fixture."""
+    try:
+        report = await run()
+    except InfrastructureError as error:
+        return {"error": {"kind": "infrastructure", "message": str(error)}}
+    except AssertionError as error:
+        return {"error": {"kind": "failure", "message": str(error)}}
+    answer: dict[str, Any] = {"status": report.status}
+    if report.status == "skip":
+        answer["message"] = report.message
+    if report.warning is not None:
+        answer["warning"] = report.warning
+    return {"report": answer}

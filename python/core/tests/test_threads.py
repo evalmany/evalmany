@@ -23,6 +23,8 @@ import pytest
 from python.core.tests.support import (
     MemoryReporter,
     asynctest,
+    events_of_the_task,
+    made_by_the_task,
     scripted_eval,
     single_case_eval,
 )
@@ -275,6 +277,7 @@ class TestTheContextFromThreads:
             "TrialStarted",
             "Attachment",
             "Attachment",
+            "Attachment",  # the `run` attachment of the task call
             "TrialCompleted",
             "CaseCompleted",
             "RunCompleted",
@@ -295,7 +298,7 @@ class TestTheContextFromThreads:
 
         assert result.reporter_errors == ()
         assert result.cases[0].trials[0].usage == TokenUsage(3, 4)
-        attachments = [e for e in reporter.events if e["type"] == "Attachment"]
+        attachments = [e for e in events_of_the_task(reporter.events) if e["type"] == "Attachment"]
         assert [(a["name"], a["value"]) for a in attachments] == [("from-thread", [1, 2])]
 
     @asynctest
@@ -313,9 +316,10 @@ class TestTheContextFromThreads:
         first = types.index("Attachment")
         assert types[first : first + 30] == ["Attachment"] * 30
         assert types[first - 1] == "TrialStarted"
-        assert types[first + 30] == "TrialCompleted"
+        # The `run` attachment follows the ones of the task, and the trial ends after it.
+        assert types[first + 30 : first + 32] == ["Attachment", "TrialCompleted"]
         names = [e["name"] for e in reporter.events if e["type"] == "Attachment"]
-        assert names == [f"a{number}" for number in range(30)]
+        assert names == [*(f"a{number}" for number in range(30)), "run"]
 
     @asynctest
     async def test_adds_up_what_several_threads_of_one_trial_record(self) -> None:
@@ -338,7 +342,7 @@ class TestTheContextFromThreads:
 
         trial = result.cases[0].trials[0]
         assert trial.usage == TokenUsage(4000, 8000)
-        assert len(trial.attachments) == 8
+        assert len(made_by_the_task(trial.attachments)) == 8
         assert trial.metrics == {"last": 1}
 
 

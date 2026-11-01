@@ -8,9 +8,17 @@ from collections.abc import Callable
 from typing import Any, NoReturn
 
 from trialkit.core.errors import SkipSignal
-from trialkit.core.jsontext import ATTACHMENT_LEVELS, json_problem
+from trialkit.core.jsontext import ATTACHMENT_LEVELS, RUN_VALUE_LEVELS, json_problem
 from trialkit.core.results import Attachment
 from trialkit.core.util import describe_value
+
+# The name of the attachment that core records for each call of the task: its input and its output.
+# `ctx.attach` refuses it, so the record of a run is the same in the definition form and in the
+# test form.
+RUN_ATTACHMENT = "run"
+
+# The output of a task call that raised: the `run` attachment has no `output` then.
+_NO_OUTPUT: Any = object()
 
 
 class TrialContext:
@@ -31,6 +39,7 @@ class TrialContext:
         "_attachments",
         "_attempt",
         "_case_id",
+        "_end_callbacks",
         "_ended",
         "_input_tokens",
         "_lock",
@@ -49,6 +58,7 @@ class TrialContext:
         self._metrics: dict[str, float] = {}
         self._ended = False
         self._trace_id: str | None = None
+        self._end_callbacks: list[Callable[[], None]] = []
         # One lock for the state above. `_end` takes it too, so a call that is half done when the
         # trial ends is whole, and the runner reads the state after that without a race.
         self._lock = threading.Lock()
@@ -91,17 +101,29 @@ class TrialContext:
         traceback. Convert the value first, for example with `dataclasses.asdict` or
         `model_dump()`. Core does not convert it for you: a value that changes without a word would
         hide a bug. Do not change the value after the call.
+
+        The name `run` is reserved: core records an attachment with that name for each call of the
+        task, and `attach` raises a `TypeError` for it.
         """
         if self._ended:
             return
         if not isinstance(name, str):
             raise TypeError(f"ctx.attach: name must be a string, got {describe_value(name)}")
+        if name == RUN_ATTACHMENT:
+            raise TypeError(
+                f'ctx.attach: the name "{RUN_ATTACHMENT}" is reserved for the input and output '
+                "of each task call"
+            )
         # The event holds the value, so the check counts its level: `read_runs` reads every line.
         problem = json_problem(value, ATTACHMENT_LEVELS)
         if problem is not None:
             raise TypeError(
                 f"ctx.attach: the value of {describe_value(name)} must be JSON: {problem}"
             )
+        self._record(name, value)
+
+    def _record(self, name: str, value: Any) -> None:
+        """Records an attachment that passed its checks, and sends its event."""
         with self._lock:
             if self._ended:
                 return
@@ -109,6 +131,29 @@ class TrialContext:
             # The event goes out while the lock is held: the lock of `_end` then keeps the order of
             # the events. An attachment is never after the `TrialCompleted` event of its trial.
             self._attach(name, value)
+
+    def _record_run(self, input: Any, output: Any = _NO_OUTPUT) -> None:
+        """Records the `run` attachment: the input of a task call, and its output if it returned.
+
+        The output is recorded as it is when it is JSON, else as its `describe_value` text. The
+        caller has checked that the input is JSON. Nothing is recorded after the trial ended.
+        """
+        value: dict[str, Any] = {"input": input}
+        if output is not _NO_OUTPUT:
+            is_json = json_problem(output, RUN_VALUE_LEVELS) is None
+            value["output"] = output if is_json else describe_value(output)
+        self._record(RUN_ATTACHMENT, value)
+
+    def _at_end(self, callback: Callable[[], None]) -> None:
+        """Calls `callback` when the trial ends, or at once when it ended already.
+
+        The test form uses it to stop the calls that its `run` and `score` started.
+        """
+        with self._lock:
+            if not self._ended:
+                self._end_callbacks.append(callback)
+                return
+        callback()
 
     def add_usage(
         self, input_tokens: int | float | None = 0, output_tokens: int | float | None = 0
@@ -153,6 +198,10 @@ class TrialContext:
         """Called by the runner when the trial ends: later calls of the task do nothing."""
         with self._lock:
             self._ended = True
+            callbacks, self._end_callbacks = self._end_callbacks, []
+        # Outside of the lock: a callback may call the context.
+        for callback in callbacks:
+            callback()
 
 
 def _is_count(value: object) -> bool:

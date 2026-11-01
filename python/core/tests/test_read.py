@@ -301,7 +301,9 @@ class TestReadRuns:
     ) -> None:
         run_id, file = await record(tmp_path)
         stopped = tmp_path / "stopped.txt"
-        stopped.write_text("\n".join(file_lines(file)[:4]) + "\n", encoding="utf-8")
+        # RunStarted, CaseStarted, TrialStarted, the `run` attachment and TrialCompleted. The reader
+        # leaves out the attachment.
+        stopped.write_text("\n".join(file_lines(file)[:5]) + "\n", encoding="utf-8")
         file.unlink()
 
         (found,) = read(stopped)
@@ -530,12 +532,18 @@ class TestProblems:
         self, tmp_path: Path
     ) -> None:
         run_id, file = await record(tmp_path)
+        first = file_lines(file)
         file.write_text(file.read_text("utf-8") * 2, encoding="utf-8")
 
         (found,) = read(file)
 
+        # Every line of the second copy is a problem, except the attachment: the reader leaves
+        # attachments out.
+        second = range(len(first) + 1, 2 * len(first) + 1)
         assert reasons(found) == [
-            (line, f"an event after RunCompleted of run {run_id}") for line in range(8, 15)
+            (line, f"an event after RunCompleted of run {run_id}")
+            for line in second
+            if '"type":"Attachment"' not in first[line - len(first) - 1]
         ]
         assert [(run.run_id, run.complete) for run in found.runs] == [(run_id, True)]
         assert len(found.runs[0].events) == 7
@@ -715,7 +723,9 @@ class TestRequiredFieldsOfARun:
         self, tmp_path: Path
     ) -> None:
         _, file = await record(tmp_path)
-        events = [json.loads(text) for text in file_lines(file)]
+        written = [json.loads(text) for text in file_lines(file)]
+        # The reader leaves attachments out, so the file of this test has none.
+        events = [item for item in written if item["type"] != "Attachment"]
         assert [item["type"] for item in events] == ALL_KINDS
         checked = 0
 

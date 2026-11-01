@@ -37,7 +37,14 @@ from trialkit.core import (
     run_eval,
     start_run,
 )
-from trialkit.core.adapter import TestReport, _case_report, _checks_report, _problems, create_suite
+from trialkit.core.adapter import (
+    TestReport,
+    _case_report,
+    _checks_report,
+    _problems,
+    create_suite,
+    trial_counts,
+)
 from trialkit.core.util import describe_value
 
 # --- validation.json ---------------------------------------------------------------------------
@@ -247,10 +254,15 @@ def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
 
     for row in fixture["cases"]:
         result = case_result_of(row["result"])
-        got = answer_of(functools.partial(_case_report, result))
+        got = answer_of(functools.partial(_case_report, result, row["needs"]))
         want = {key: row[key] for key in ("report", "error") if key in row}
         if got != want:
             differences.append(f"case: {row['title']}\n    Python: {got}\n    fixture: {want}")
+        counts = trial_counts(result.passes, result.failures, result.errors)
+        if counts != row["trials"]:
+            differences.append(
+                f"counts: {row['title']}\n    Python: {counts}\n    fixture: {row['trials']}"
+            )
 
     for row in fixture["checks"]:
         checks = tuple(

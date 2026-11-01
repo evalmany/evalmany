@@ -31,6 +31,8 @@ TOO_DEEP = f"nested deeper than {MAX_DEPTH} levels"
 ATTACHMENT_LEVELS = 1  # the `Attachment` event holds the value of `ctx.attach`
 SCORER_DATA_LEVELS = 3  # the `TrialCompleted` event, its `scores` list and the score hold `data`
 CHECK_DATA_LEVELS = 1  # the `CheckCompleted` event holds the `data` of a set check
+# The `Attachment` event and its `{input, output}` value hold the input and the output of `run`.
+RUN_VALUE_LEVELS = 2
 
 # A lone surrogate (half of an emoji that a streaming client cut) has no UTF-8 bytes.
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")

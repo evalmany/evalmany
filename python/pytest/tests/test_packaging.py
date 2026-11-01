@@ -105,6 +105,7 @@ def test_the_wheel_holds_the_api_and_the_plugin_and_nothing_else(wheel: Wheel) -
         "trialkit/pytest/__init__.py",
         "trialkit/pytest/py.typed",
         "pytest_trialkit/__init__.py",
+        "pytest_trialkit/form.py",
         "pytest_trialkit/runs.py",
         "pytest_trialkit/py.typed",
     }

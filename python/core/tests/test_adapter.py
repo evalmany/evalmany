@@ -20,14 +20,12 @@ from python.core.tests.support import MemoryReporter, assert_frames_of_core_are_
 from trialkit.core import (
     CaseResult,
     Dataset,
-    ErrorInfo,
     EvalCase,
     EvalDefinition,
     InfrastructureError,
     ScoreValue,
     TrialContext,
     TrialPolicy,
-    TrialResult,
     is_infrastructure_error,
     rate,
     run_eval,
@@ -42,7 +40,6 @@ from trialkit.core.adapter import (
     Suite,
     SuiteTest,
     TestReport,
-    _errored_message,
     create_suite,
 )
 
@@ -181,12 +178,23 @@ def error_of_start_run(definition: EvalDefinition[Any, Any, Any], **options: Any
 class TestModule:
     def test_exports_the_documented_names_and_nothing_else(self) -> None:
         assert sorted(adapter_module.__all__) == [
+            "ASSERT_SCORE",
+            "ASSERT_VERSION",
+            "Body",
             "CHECKS_TEST",
+            "CaseMarks",
             "DEFAULT_TRIAL_TIMEOUT_MS",
+            "EvalSettings",
+            "EvalSuite",
+            "EvalTest",
+            "EvalTestContext",
             "Suite",
             "SuiteTest",
             "TestReport",
+            "create_eval_suite",
             "create_suite",
+            "eval_settings",
+            "trial_counts",
         ]
 
     def test_does_not_use_a_test_runner(self) -> None:
@@ -419,14 +427,14 @@ class TestCaseTests:
 
     @asynctest
     async def test_fails_a_case_that_failed_with_its_reason_then_each_failing_score(self) -> None:
-        result = (await results_of(OUTCOMES))["fails"]
-
         error = (await execute(create_suite(OUTCOMES), "fails")).error
 
         # An `AssertionError` fails a test in every runner, and it is no infrastructure problem.
         assert isinstance(error, AssertionError)
         assert not is_infrastructure_error(error)
-        assert message_of(error) == f"{result.reason}\n  trial 1: exact: got wrong"
+        assert message_of(error) == (
+            "0/1 trials passed, needs 1; exact: got wrong\n  trial 1: exact: got wrong"
+        )
 
     @asynctest
     async def test_describes_a_score_that_has_no_reason_and_the_error_of_a_trial_in_a_failed_case(
@@ -458,25 +466,25 @@ class TestCaseTests:
         ]
 
     @asynctest
-    async def test_errors_a_case_that_errored_with_its_reason_then_the_traceback_of_the_task(
+    async def test_errors_a_case_that_errored_with_one_line_and_the_error_of_the_task_as_its_cause(
         self,
     ) -> None:
-        result = (await results_of(OUTCOMES))["errors"]
-
         error = (await execute(create_suite(OUTCOMES), "errors")).error
 
         assert isinstance(error, InfrastructureError)
         assert is_infrastructure_error(error)
-        message = message_of(error)
-        assert message.startswith(f"{result.reason}\n\nTraceback (most recent call last):")
-        # The traceback has the whole chain of the error, the cause first.
-        assert message.index("ConnectionError: connection refused") < message.index(
-            "The above exception was the direct cause of the following exception:"
-        )
-        assert message.rstrip().endswith("RuntimeError: task failed")
+        # One line: the counts, the verdict and the reason. A runner shows the traceback once, as
+        # the cause, with the frames of the task.
+        assert message_of(error) == "0/0 trials passed, 1 error, needs 1; RuntimeError: task failed"
+        cause = error.__cause__
+        assert isinstance(cause, RuntimeError)
+        assert str(cause) == "task failed"
+        assert isinstance(cause.__cause__, ConnectionError)
+        frames = [frame.f_code.co_name for frame, _ in traceback.walk_tb(cause.__traceback__)]
+        assert "task" in frames
 
     @asynctest
-    async def test_gives_only_the_reason_of_a_trial_error_that_has_no_traceback(self) -> None:
+    async def test_gives_only_the_reason_of_a_trial_error_that_has_no_exception(self) -> None:
         # A trial that takes too long ends in `error`, and no task code raised for it. The
         # timeout is what this test checks, so it is a real timer: 20 ms.
         async def hangs(text: str, ctx: TrialContext) -> str:
@@ -489,22 +497,27 @@ class TestCaseTests:
         error = (await execute(suite, "case")).error
 
         assert isinstance(error, InfrastructureError)
-        assert message_of(error) == "TimeoutError: trial timed out after 20 ms"
+        assert message_of(error) == (
+            "0/0 trials passed, 1 error, needs 1; TimeoutError: trial timed out after 20 ms"
+        )
+        assert error.__cause__ is None
 
-    def test_lists_the_causes_that_an_error_records_when_it_has_no_traceback(self) -> None:
-        cause = ErrorInfo("ConnectionError", "refused", None, ErrorInfo("OSError", "reset"))
-        failed = TrialResult(
-            attempt=1,
-            outcome="error",
-            scores=(),
-            duration_ms=1.0,
-            error=ErrorInfo("RuntimeError", "model call failed", None, cause),
+    @asynctest
+    async def test_takes_the_cause_of_the_last_trial_that_ended_in_error(self) -> None:
+        async def flaky(text: str, ctx: TrialContext) -> str:
+            raise ConnectionError(f"refused in trial {ctx.attempt}")
+
+        definition = replace(
+            define([EvalCase(id="case", input="x")]),
+            task=flaky,
+            policy=TrialPolicy(attempts=1, error_retries=1),
         )
 
-        assert _errored_message("the reason", [failed]) == (
-            "the reason\n\nCaused by: ConnectionError: refused\nCaused by: OSError: reset"
-        )
-        assert _errored_message("the reason", []) == "the reason"
+        error = (await execute(create_suite(definition), "case")).error
+
+        assert isinstance(error, InfrastructureError)
+        assert message_of(error).startswith("0/0 trials passed, 2 errors, needs 1; ")
+        assert str(error.__cause__) == "refused in trial 2"
 
     @asynctest
     async def test_skips_a_case_that_did_not_run_with_the_reason(self) -> None:

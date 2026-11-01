@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 TrialOutcome = Literal["pass", "fail", "error"]
@@ -35,7 +35,12 @@ class ErrorInfo:
 
 @dataclass(frozen=True, slots=True)
 class Attachment:
-    """A named value that the task recorded with `ctx.attach`."""
+    """A named value that the task recorded with `ctx.attach`, or that core recorded as `run`.
+
+    Core records one attachment named `run` for each call of the task, with the value
+    `{"input": ..., "output": ...}`. The `output` is the value as it is when it is JSON, else its
+    `describe_value` text, and it is missing when the task raised.
+    """
 
     name: str
     value: Any
@@ -65,6 +70,10 @@ class TrialResult:
     error: ErrorInfo | None = None
     trace_id: str | None = None
     attachments: tuple[Attachment, ...] = ()
+    # The exception that ended the trial in `error`, or the assertion error that ended a trial of
+    # the test form in `fail`: a runner adapter shows its traceback. No event records it, and a
+    # result that was not made by a run (a timeout, a cancellation) has none.
+    exception: BaseException | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +94,9 @@ class CaseResult:
     # The number of trials that ended in `error`.
     errors: int
     reason: str | None = None
+    # `sha256:` and the SHA-256 of the canonical JSON of the input of the case, when the case ran
+    # and its input is known. The test form knows it from its first `run` call.
+    input_hash: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

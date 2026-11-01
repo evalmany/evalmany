@@ -1,0 +1,395 @@
+"""The test form in pytest: the marks, the collection of the cases, and the body as trials.
+
+`describe_eval` marks a module or a class, and each test function in it is one case. This module
+reads the marks when pytest has made the items (`pytest_pycollect_makeitem`), groups the cases of
+each eval in collection order and adds the `set checks` test (`pytest_collection_modifyitems`),
+and runs the body of a test as its trials (`run_item`, which `pytest_pyfunc_call` calls). The
+fixtures `run` and `score` find the trial that runs through a context variable. This module is
+part of the plugin, so pytest must not rewrite its assertions: PYTEST_DONT_REWRITE
+"""
+
+from __future__ import annotations
+
+import contextvars
+import functools
+import inspect
+import types
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, cast
+
+import pytest
+
+from pytest_trialkit.runs import (
+    BINDING,
+    Binding,
+    Declaration,
+    item_location,
+    run_of,
+    settle,
+)
+from trialkit.core import EvalCase, Reporter
+from trialkit.core.adapter import (
+    CHECKS_TEST,
+    Body,
+    CaseMarks,
+    EvalSettings,
+    EvalSuite,
+    EvalTestContext,
+    create_eval_suite,
+)
+from trialkit.core.validate import check_case_marks
+
+# The marks that `describe_eval` and `eval_case` make. Marks are the way to put data on a module,
+# a class or a test in pytest, and `pytest.mark` accepts any name once the plugin registers it.
+EVAL_MARK = "trialkit_eval"
+CASE_MARK = "trialkit_case"
+
+# The trial that runs in this thread or asyncio task. The body sets it, and `run` and `score` read
+# it. A thread of a trial that timed out goes on in the background, and its later calls then reach
+# its own ended trial, never the trial that runs now.
+CURRENT: contextvars.ContextVar[EvalTestContext] = contextvars.ContextVar("trialkit_trial")
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class EvalDeclaration:
+    """What `describe_eval` puts in its mark: the checked options of the eval and its location."""
+
+    settings: EvalSettings
+    # The file and line of the call of `describe_eval`.
+    location: tuple[str, int]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Case:
+    """A test function of a module or class that `describe_eval` marks."""
+
+    # The module or the class that carries the mark. It is the eval: one eval, one run.
+    owner: pytest.Collector
+    declaration: EvalDeclaration
+    case_id: str
+    marks: CaseMarks
+
+
+# The place of the `Case` in the stash of a test item of the test form.
+CASE = pytest.StashKey[Case]()
+
+
+def eval_mark(settings: EvalSettings, location: tuple[str, int]) -> pytest.MarkDecorator:
+    """The mark of `describe_eval`."""
+    make: Any = getattr(pytest.mark, EVAL_MARK)
+    mark: pytest.MarkDecorator = make(declaration=EvalDeclaration(settings, location))
+    return mark
+
+
+def case_mark(marks: CaseMarks) -> pytest.MarkDecorator:
+    """The mark of `eval_case`."""
+    make: Any = getattr(pytest.mark, CASE_MARK)
+    mark: pytest.MarkDecorator = make(marks=marks)
+    return mark
+
+
+def register_markers(config: pytest.Config) -> None:
+    """Tells pytest the marks of the plugin, so that `--strict-markers` accepts them."""
+    config.addinivalue_line(
+        "markers",
+        f"{EVAL_MARK}(declaration): set by describe_eval on a module or class: each test in it is "
+        "a case of one eval",
+    )
+    config.addinivalue_line(
+        "markers",
+        f"{CASE_MARK}(marks): set by eval_case on a test: the tags, metadata, skip and xfail of "
+        "its case",
+    )
+
+
+# --- collection ------------------------------------------------------------------------------
+
+
+def read_marks(collector: pytest.Collector, name: str, obj: object, result: object) -> None:
+    """Reads the marks of a test function that a module or class of an eval holds.
+
+    `result` is what pytest made for the name: an item, a list of items, or something else. This
+    refuses a mark that does not combine with trials, and a wrong mark, when pytest collects the
+    module: the session then stops, as for a module that does not import.
+    """
+    __tracebackhide__ = True
+    _refuse_on_function(collector, name, obj)
+    items = result if isinstance(result, list) else [result]
+    for item in items:
+        if type(item) is pytest.Function:
+            _read_marks(collector, item)
+
+
+def check_collected(collector: pytest.Collector, report: pytest.CollectReport) -> None:
+    """Fails the collection of a module or class that `describe_eval` marks and that has no test.
+
+    An eval with no case ran nothing, so it must not pass. A class inside the module may hold the
+    tests, so the check looks for a test function or a class, not for a case of the eval.
+    """
+    if not isinstance(collector, pytest.Module | pytest.Class) or report.outcome != "passed":
+        return
+    if not any(mark.name == EVAL_MARK for mark in collector.own_markers):
+        return
+    if any(isinstance(node, pytest.Function | pytest.Class) for node in report.result):
+        return
+    report.outcome = "failed"
+    report.longrepr = (
+        f"describe_eval marks {collector.nodeid}, and it has no test function. An eval with no "
+        "case ran nothing, so it must not pass"
+    )
+
+
+def _refuse_on_function(collector: pytest.Collector, name: str, obj: object) -> None:
+    """`describe_eval` marks a module or a class. A function that carries it is a mistake."""
+    __tracebackhide__ = True
+    if not isinstance(obj, types.FunctionType):
+        return
+    marks = getattr(obj, "pytestmark", [])
+    if not isinstance(marks, list):
+        marks = [marks]
+    if any(getattr(mark, "name", None) == EVAL_MARK for mark in marks):
+        raise collector.CollectError(
+            f"describe_eval marks a module or a class, and {name} is a function. Put the mark in "
+            "`pytestmark` of the module, or on the class that holds the tests"
+        )
+
+
+def _read_marks(collector: pytest.Collector, item: pytest.Function) -> None:
+    """Makes a `Case` of the test item when it belongs to an eval, and puts it in the stash."""
+    __tracebackhide__ = True
+    found = next(iter(collector.iter_markers_with_node(EVAL_MARK)), None)
+    if found is None:
+        return
+    node, mark = found
+    # The node that carries the mark is a module or a class: they collect tests.
+    owner = cast("pytest.Collector", node)
+    declaration = mark.kwargs["declaration"]
+    if item.get_closest_marker("xfail") is not None:
+        raise collector.CollectError(
+            f"{item.nodeid}: pytest.mark.xfail does not combine with trials: pytest would invert "
+            "the result after the verdict, so pytest shows XFAIL while the record shows fail. "
+            'Use eval_case(xfail="reason") to mark a known failure'
+        )
+    prefix = f"{owner.nodeid}::"
+    case_id = item.nodeid[len(prefix) :] if item.nodeid.startswith(prefix) else item.name
+    try:
+        marks = _marks_of(item)
+        # One case of this eval: the checks of core name the id and the marks that are wrong.
+        create_eval_suite(declaration.settings, [(case_id, marks)])
+    except (TypeError, ValueError) as error:
+        raise collector.CollectError(f"{item.nodeid}: {error}") from None
+    item.stash[CASE] = Case(owner, declaration, case_id, marks)
+
+
+def _marks_of(item: pytest.Function) -> CaseMarks:
+    """The marks of the case of a test: from an `EvalCase` parameter, or from `eval_case`.
+
+    A test has one source. Two sources would need a rule for each field, and a rule that a person
+    has to remember is a mistake waiting to happen.
+    """
+    callspec = getattr(item, "callspec", None)
+    params = [] if callspec is None else list(callspec.params.values())
+    cases = [value for value in params if isinstance(value, EvalCase)]
+    mark = item.get_closest_marker(CASE_MARK)
+    if len(cases) > 1:
+        raise TypeError(
+            "the test has more than one EvalCase parameter; a case has one set of marks"
+        )
+    if cases and mark is not None:
+        raise TypeError(
+            "the marks come from an EvalCase parameter and from eval_case: give them in one place"
+        )
+    if mark is not None:
+        marks: CaseMarks = mark.kwargs["marks"]
+        return marks
+    if cases:
+        case = cases[0]
+        check_case_marks(case.tags, case.metadata, case.skip, case.xfail, "the EvalCase parameter")
+        return CaseMarks(case.tags, case.metadata, case.skip, case.xfail)
+    return CaseMarks()
+
+
+def bind_cases(items: list[pytest.Item]) -> None:
+    """Makes the declaration of each eval from its cases, binds the tests, and adds `set checks`.
+
+    pytest-xdist workers collect the same items, so each worker makes the same declarations.
+    This runs before the other hooks that change the list, so the cases are in the order of
+    collection, with every case that the module or class has: a name filter drops tests later.
+    """
+    groups: dict[pytest.Collector, list[pytest.Function]] = {}
+    for item in items:
+        case = item.stash.get(CASE, None)
+        if case is not None and isinstance(item, pytest.Function):
+            groups.setdefault(case.owner, []).append(item)
+    # The `set checks` test goes after the last case of its eval.
+    after: dict[int, pytest.Item] = {}
+    for owner, members in groups.items():
+        first = members[0].stash[CASE]
+        settings = first.declaration.settings
+        cases = [(member.stash[CASE].case_id, member.stash[CASE].marks) for member in members]
+        has_checks = len(settings.checks) > 0
+        declaration = Declaration(
+            name=settings.name,
+            tests=(*(case_id for case_id, _ in cases), *((CHECKS_TEST,) if has_checks else ())),
+            cases=tuple(case_id for case_id, marks in cases if marks.skip is None),
+            location=first.declaration.location,
+            make_suite=functools.partial(_make_suite, settings, cases),
+        )
+        for member in members:
+            case = member.stash[CASE]
+            member.stash[BINDING] = Binding(
+                declaration, case.case_id, is_async=inspect.iscoroutinefunction(member.obj)
+            )
+        if has_checks:
+            after[id(members[-1])] = _checks_item(owner, declaration)
+    if after:
+        ordered: list[pytest.Item] = []
+        for item in items:
+            ordered.append(item)
+            if id(item) in after:
+                ordered.append(after[id(item)])
+        items[:] = ordered
+
+
+def _make_suite(
+    settings: EvalSettings, cases: Sequence[tuple[str, CaseMarks]], outcomes: Reporter
+) -> EvalSuite:
+    return create_eval_suite(settings, cases, reporters=[outcomes])
+
+
+def _checks_item(owner: pytest.Collector, declaration: Declaration) -> pytest.Function:
+    """The test for the set checks of an eval: a test of its module or class, named `set checks`."""
+
+    def checks() -> None:
+        """The set checks of the eval. The plugin runs them: `pytest_pyfunc_call`."""
+
+    # pytest takes the location of a test from the code of its function: the line of the call of
+    # `describe_eval`, as for the tests of `eval_suite`.
+    filename, lineno = declaration.location
+    checks.__code__ = checks.__code__.replace(co_filename=filename, co_firstlineno=lineno)
+    item = pytest.Function.from_parent(owner, name=CHECKS_TEST, callobj=checks)
+    item.stash[BINDING] = Binding(declaration, CHECKS_TEST, is_async=False)
+    return item
+
+
+# --- running ---------------------------------------------------------------------------------
+
+
+def run_item(item: pytest.Function, binding: Binding) -> None:
+    """Runs a test of the test form: the body as its trials, or the set checks."""
+    __tracebackhide__ = True
+    declaration = binding.declaration
+    run = run_of(item.config, declaration)
+    if binding.name == CHECKS_TEST:
+        settle(run.run_test(CHECKS_TEST), declaration.location)
+    else:
+        settle(run.run_test(binding.name, body_of(item, binding)), item_location(item))
+
+
+def body_of(item: pytest.Function, binding: Binding) -> Body:
+    """The body of the core for a test function: it calls the function with the fixture values.
+
+    Each trial calls the function again with the same values, as pytest set them up once. The body
+    makes the context of its trial current, so that `run` and `score` find it. A `pytest.skip` in
+    the function skips the case. An `async def` function runs on the event loop of the suite, and
+    a `def` function runs in a worker thread, where `run` and `score` block it.
+    """
+    function = item.obj
+    arguments = {name: item.funcargs[name] for name in item._fixtureinfo.argnames}
+    if binding.is_async:
+
+        async def run_async(context: EvalTestContext) -> None:
+            __tracebackhide__ = True
+            token = CURRENT.set(context)
+            try:
+                await function(**arguments)
+            except pytest.skip.Exception as skipped:
+                context.skip(skipped.msg or "")
+            finally:
+                CURRENT.reset(token)
+
+        return run_async
+
+    def run_sync(context: EvalTestContext) -> None:
+        __tracebackhide__ = True
+        token = CURRENT.set(context)
+        try:
+            function(**arguments)
+        except pytest.skip.Exception as skipped:
+            context.skip(skipped.msg or "")
+        finally:
+            CURRENT.reset(token)
+
+    return run_sync
+
+
+# --- the fixtures ----------------------------------------------------------------------------
+
+
+class RunFixture:
+    """The value of the fixture `run`: `run(input)` calls the task of the eval and gives its output.
+
+    In a test that is a `def` function it blocks and returns the output. In a test that is an
+    `async def` function it returns an awaitable of the output.
+    """
+
+    __slots__ = ("_is_async",)
+
+    def __init__(self, *, is_async: bool) -> None:
+        self._is_async = is_async
+
+    def __call__(self, input: Any) -> Any:
+        __tracebackhide__ = True
+        context = _current("run")
+        return context.run(input) if self._is_async else context.run_from_thread(input)
+
+
+class ScoreFixture:
+    """The value of the fixture `score`. `score(scorer, output, expected=None)` runs one scorer.
+
+    In a test that is a `def` function it blocks and returns the score. In a test that is an
+    `async def` function it returns an awaitable of the score. A score that does not pass raises
+    an `AssertionError`, so the trial fails.
+    """
+
+    __slots__ = ("_is_async",)
+
+    def __init__(self, *, is_async: bool) -> None:
+        self._is_async = is_async
+
+    def __call__(self, scorer: Any, output: Any, expected: Any = None) -> Any:
+        __tracebackhide__ = True
+        context = _current("score")
+        if self._is_async:
+            return context.score(scorer, output, expected)
+        return context.score_from_thread(scorer, output, expected)
+
+
+def _current(call: str) -> EvalTestContext:
+    __tracebackhide__ = True
+    context = CURRENT.get(None)
+    if context is None:
+        raise RuntimeError(
+            f"{call}: no trial of this thread or task is running. Call it in the test function, "
+            "while the test runs. A thread that you start does not get the trial: run it with "
+            "`contextvars.copy_context().run(...)`, or use `asyncio.to_thread`"
+        )
+    return context
+
+
+def fixture_binding(request: pytest.FixtureRequest, name: str) -> Binding:
+    """The binding of the test that asks for the fixture `run` or `score`.
+
+    The fixtures work only in a case of an eval: a test of a module or class that `describe_eval`
+    marks. In another test they fail the setup, with a message that says so.
+    """
+    __tracebackhide__ = True
+    binding: Binding | None = request.node.stash.get(BINDING, None)
+    if binding is None or binding.name == CHECKS_TEST:
+        pytest.fail(
+            f'the fixture "{name}" works in a test of a module or class that describe_eval marks, '
+            f"and {request.node.nodeid} is not one",
+            pytrace=False,
+        )
+    return binding

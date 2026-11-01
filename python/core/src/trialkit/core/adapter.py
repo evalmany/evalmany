@@ -12,6 +12,17 @@ for test in suite.tests:  # the runner declares one test for each of them
 problems = await suite.close()  # a hook that runs after the tests, and has no timeout
 ```
 
+The test form has its own pair: `eval_settings` checks the options of an eval when the runner
+declares it, and `create_eval_suite` makes the tests when the runner knows the cases. A test of
+this form runs a body, as the trials of its case.
+
+```python
+settings = eval_settings("classify", task=classify, attempts=3, verdict="majority")
+suite = create_eval_suite(settings, [("double-charge", CaseMarks()), ("crash", CaseMarks())])
+for test in suite.cases:
+    report = await test.run(body_of(test.name))  # the body gets an `EvalTestContext`
+```
+
 All the tests and `close` of a suite must run on one event loop.
 """
 
@@ -23,34 +34,71 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Generic, Literal, NoReturn, TypeVar
 
-from trialkit.core.definitions import CasePredicate, EvalCase, EvalDefinition, PartialChecks
+from trialkit.core.context import TrialContext
+from trialkit.core.definitions import (
+    CasePredicate,
+    EvalCase,
+    EvalDefinition,
+    InputlessDataset,
+    PartialChecks,
+    ScoreValue,
+    SetCheck,
+    Task,
+    TrialPolicy,
+    Verdict,
+    scorer,
+)
 from trialkit.core.errors import InfrastructureError
 from trialkit.core.events import Reporter
+from trialkit.core.policy import required_passes
 from trialkit.core.results import (
     CaseOutcome,
     CaseResult,
     CheckOutcome,
     CheckResult,
     RunResult,
+    Score,
     TrialResult,
 )
 from trialkit.core.run import Run, begin_run
+from trialkit.core.testform import (
+    ASSERT_SCORE,
+    ASSERT_VERSION,
+    Body,
+    BodyProgram,
+    CaseMarks,
+    EvalTestContext,
+)
 from trialkit.core.util import js_number
 from trialkit.core.validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
     CheckedDefinition,
+    RunOptions,
     check_definition,
+    check_eval,
+    check_marks,
     require_text,
     resolve_options,
 )
 
 __all__ = [
+    "ASSERT_SCORE",
+    "ASSERT_VERSION",
     "CHECKS_TEST",
     "DEFAULT_TRIAL_TIMEOUT_MS",
+    "Body",
+    "CaseMarks",
+    "EvalSettings",
+    "EvalSuite",
+    "EvalTest",
+    "EvalTestContext",
     "Suite",
     "SuiteTest",
     "TestReport",
+    "create_eval_suite",
     "create_suite",
+    "eval_settings",
+    "trial_counts",
 ]
 
 T = TypeVar("T")
@@ -82,6 +130,21 @@ class TestReport:
     warning: str | None = None
 
 
+def trial_counts(passes: int, failures: int, errors: int = 0, needs: int | None = None) -> str:
+    """The trial counts of a case, as a runner shows them: `2/3 trials passed`.
+
+    The trials are the counted ones, `passes` and `failures`. `, <n> error` or `, <n> errors`
+    follows when some trials ended in `error`, and `, needs <k>` when `needs` is given: the passes
+    that the verdict needs. `spec/fixtures/trial-counts.json` pins the text in both languages.
+    """
+    text = f"{passes}/{passes + failures} trials passed"
+    if errors > 0:
+        text += f", {errors} error{'' if errors == 1 else 's'}"
+    if needs is not None:
+        text += f", needs {needs}"
+    return text
+
+
 class SuiteTest:
     """One test of a suite: a case, or the set checks. `name` is the case id, or `set checks`."""
 
@@ -94,10 +157,10 @@ class SuiteTest:
 
         It raises when the test fails, so that the runner fails the test: an `AssertionError` for a
         case that failed or a set check that failed, and an `InfrastructureError` for a case that
-        ended in `error` (its message has the traceback of the trial error). It raises a
-        `RuntimeError` for a case that runs after `set checks`, and the error of `start_run` or of
-        `filter` when they raise. To stop a case, cancel the asyncio task that awaits `run`: the
-        asyncio task of the trial is cancelled, and the cancellation propagates.
+        ended in `error`. Its message is one line, and the error of the trial is its `__cause__`.
+        It raises a `RuntimeError` for a case that runs after `set checks`, and the error of
+        `start_run` or of `filter` when they raise. To stop a case, cancel the asyncio task that
+        awaits `run`: the asyncio task of the trial is cancelled, and the cancellation propagates.
 
         A test runs once. A second call, for example when the runner retries the test, gets the
         first result, or raises the first error again.
@@ -106,22 +169,43 @@ class SuiteTest:
         return await self._once()
 
 
-class Suite:
-    """The tests of one eval, for a runner. `create_suite` makes it: do not call the constructor.
+class EvalTest:
+    """One case of an eval in the test form. `name` is the case id.
 
-    - `name`: the suite name: the `name` option, or else the eval name.
-    - `tests`: one test for each case, in dataset order, and `set checks` after them when the eval
-      has set checks.
+    `run(body)` runs the body of the test as the trials of the case.
     """
 
-    def __init__(
-        self,
-        name: str,
-        cases: Sequence[EvalCase[Any, Any]],
-        *,
-        has_checks: bool,
-        start: Callable[[], Awaitable[Run[Any, Any]]],
-    ) -> None:
+    def __init__(self, name: str, execute: Callable[[Body], Awaitable[TestReport]]) -> None:
+        self.name = name
+        self._execute = execute
+        self._once: _Once[TestReport] | None = None
+
+    async def run(self, body: Body) -> TestReport:
+        """Runs the body as the trials of the case, and returns what the runner does with it.
+
+        The body gets an `EvalTestContext` in each trial. A coroutine function runs on the event
+        loop, and a plain function runs in a worker thread (call `run_from_thread` and
+        `score_from_thread` there). The body passes when it returns, fails when it raises an
+        assertion error, and ends the trial in `error` for any other error, a timeout, and an error
+        that the task or a scorer raised. `skip` on the context, or `SkipSignal`, skips the case.
+
+        It raises, and returns, as `SuiteTest.run` does, and the test runs once: a second call gets
+        the first result, whatever its body is. An `AssertionError` for a failed case has the
+        traceback of the assertion error of its last failing trial, so the runner points at the
+        line of the body.
+        """
+        __tracebackhide__ = True
+        if self._once is None:
+            self._once = _Once(functools.partial(self._execute, body))
+        return await self._once()
+
+
+class _SuiteBase:
+    """What a suite of the definition form and a suite of the test form share: the run, the order
+    of the set checks, and the end of the run.
+    """
+
+    def __init__(self, name: str, *, start: Callable[[], Awaitable[Run[Any, Any]]]) -> None:
         self.name = name
         self._start = start
         self._run: Run[Any, Any] | None = None
@@ -130,10 +214,6 @@ class Suite:
         # The first test that runs starts the run. Thus a name filter works, and an invalid
         # definition fails the tests that run.
         self._started = _Once(self._start_run)
-        tests = [SuiteTest(case.id, functools.partial(self._run_case, case)) for case in cases]
-        if has_checks:
-            tests.append(SuiteTest(CHECKS_TEST, self._run_checks))
-        self.tests: tuple[SuiteTest, ...] = tuple(tests)
 
     async def close(self) -> list[str]:
         """Ends the run, closes the reporters, and returns what fails the suite, one line each.
@@ -161,17 +241,89 @@ class Suite:
         self._run = await self._start()
         return self._run
 
+    async def _run_checks(self) -> TestReport:
+        __tracebackhide__ = True
+        self._checks_started = True
+        return _checks_report((await (await self._started()).finish()).checks)
+
+
+class Suite(_SuiteBase):
+    """The tests of one eval, for a runner. `create_suite` makes it: do not call the constructor.
+
+    - `name`: the suite name: the `name` option, or else the eval name.
+    - `tests`: one test for each case, in dataset order, and `set checks` after them when the eval
+      has set checks.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        cases: Sequence[EvalCase[Any, Any]],
+        *,
+        has_checks: bool,
+        needs: int,
+        start: Callable[[], Awaitable[Run[Any, Any]]],
+    ) -> None:
+        super().__init__(name, start=start)
+        self._needs = needs
+        tests = [SuiteTest(case.id, functools.partial(self._run_case, case)) for case in cases]
+        if has_checks:
+            tests.append(SuiteTest(CHECKS_TEST, self._run_checks))
+        self.tests: tuple[SuiteTest, ...] = tuple(tests)
+
     async def _run_case(self, case: EvalCase[Any, Any]) -> TestReport:
         __tracebackhide__ = True
         run = await self._started()
         if self._checks_started:
             raise RuntimeError(_out_of_order(self.name, case.id))
-        return _case_report(await run.run_case(case))
+        return _case_report(await run.run_case(case), self._needs)
 
-    async def _run_checks(self) -> TestReport:
+
+class EvalSuite(_SuiteBase):
+    """The tests of one eval in the test form, for a runner. `create_eval_suite` makes it.
+
+    - `name`: the eval name.
+    - `cases`: one `EvalTest` for each case, in the order that `create_eval_suite` got them. The
+      runner runs the body of each test with `run(body)`.
+    - `checks`: the `SuiteTest` for the set checks, or `None` when the eval has no set checks. The
+      runner runs it after all the cases, with `run()`.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        cases: Sequence[EvalCase[Any, Any]],
+        *,
+        settings: EvalSettings,
+        has_checks: bool,
+        needs: int,
+        start: Callable[[], Awaitable[Run[Any, Any]]],
+    ) -> None:
+        super().__init__(name, start=start)
+        self._settings = settings
+        self._needs = needs
+        self.cases: tuple[EvalTest, ...] = tuple(
+            EvalTest(case.id, functools.partial(self._run_case, case)) for case in cases
+        )
+        self.checks: SuiteTest | None = (
+            SuiteTest(CHECKS_TEST, self._run_checks) if has_checks else None
+        )
+
+    async def _run_case(self, case: EvalCase[Any, Any], body: Body) -> TestReport:
         __tracebackhide__ = True
-        self._checks_started = True
-        return _checks_report((await (await self._started()).finish()).checks)
+        run = await self._started()
+        if self._checks_started:
+            raise RuntimeError(_out_of_order(self.name, case.id))
+        settings = self._settings
+        program = BodyProgram(
+            case=case,
+            body=body,
+            task=settings.task,
+            task_takes_context=settings.task_takes_context,
+            assertion_errors=settings.assertion_errors,
+        )
+        result = await run.run_case(case, program=program)
+        return _case_report(result, self._needs, test_form=True)
 
 
 def create_suite(
@@ -229,6 +381,162 @@ def create_suite(
         evaluated.name if name is None else name,
         evaluated.dataset.cases,
         has_checks=has_checks,
+        needs=required_passes(checked.policy),
+        start=functools.partial(begin_run, checked, options),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class EvalSettings:
+    """The options of an eval in the test form, after their checks. `eval_settings` makes it.
+
+    It holds no run and no case, so a runner can keep it as the declaration of an eval, and make a
+    new suite from it for each session.
+    """
+
+    name: str
+    task: Task[Any, Any]
+    task_takes_context: bool
+    # The policy with every default filled in and every number an `int`.
+    policy: TrialPolicy
+    checks: tuple[SetCheck, ...]
+    options: RunOptions
+    assertion_errors: tuple[type[BaseException], ...]
+
+
+def eval_settings(
+    name: str,
+    *,
+    task: Task[Any, Any],
+    attempts: int | None = 1,
+    verdict: Verdict | None = "all",
+    early_stop: bool | None = True,
+    error_retries: int | None = 0,
+    checks: Sequence[SetCheck] | None = (),
+    reporters: Sequence[Reporter] | None = (),
+    trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
+    labels: Mapping[str, str] | None = None,
+    filter: CasePredicate | None = None,
+    partial_checks: PartialChecks | None = "skip",
+    token_budget: int | None = None,
+    assertion_errors: tuple[type[BaseException], ...] = (AssertionError,),
+) -> EvalSettings:
+    """Checks the options of an eval in the test form, as the runner declares the eval.
+
+    The eval has a name, a `task` that each `run(input)` of a test calls (`(input)` or
+    `(input, ctx)`, a coroutine function or a plain function), and the options of the definition
+    form: the four fields of `TrialPolicy`, `checks`, and the options of `create_suite` (`name` is
+    the first argument). Each of them may be `None`: that is its default. The eval name is also the
+    id of its dataset.
+
+    - `assertion_errors`: the classes of the errors that mean a body failed, and not that it went
+      wrong. An `AssertionError` always counts. A runner adds its own, for example
+      `pytest.fail.Exception`.
+
+    It raises a `TypeError` for a name, a task, a set check or an option of the wrong kind, and a
+    `ValueError` for a number or a word that is out of range, with the messages of `start_run`.
+    The cases come later: `create_eval_suite`.
+    """
+    __tracebackhide__ = True
+    policy, takes_context = check_eval(
+        name,
+        task,
+        TrialPolicy(
+            attempts=1 if attempts is None else attempts,
+            verdict="all" if verdict is None else verdict,
+            early_stop=True if early_stop is None else early_stop,
+            error_retries=0 if error_retries is None else error_retries,
+        ),
+        checks if checks is not None else (),
+    )
+    options = resolve_options(
+        reporters=reporters,
+        trial_timeout_ms=trial_timeout_ms,
+        labels=labels,
+        filter=filter,
+        partial_checks=partial_checks,
+        token_budget=token_budget,
+    )
+    return EvalSettings(
+        name=name,
+        task=task,
+        task_takes_context=takes_context,
+        policy=policy,
+        checks=tuple(checks) if checks is not None else (),
+        options=options,
+        assertion_errors=(
+            AssertionError,
+            *(e for e in assertion_errors if e is not AssertionError),
+        ),
+    )
+
+
+# The scorer that the definition of a test-form eval holds. No trial runs it: the trial makes the
+# score `assert@1` itself. The definition needs one scorer, and this one has the name of that score.
+@scorer(name=ASSERT_SCORE, version=ASSERT_VERSION)
+def _implicit_scorer(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+    raise AssertionError("the implicit scorer is never called")
+
+
+def create_eval_suite(
+    settings: EvalSettings,
+    cases: Sequence[tuple[str, CaseMarks]],
+    *,
+    reporters: Sequence[Reporter] = (),
+) -> EvalSuite:
+    """Prepares the tests of an eval in the test form, when the runner knows its cases.
+
+    `cases` is one `(case id, CaseMarks)` for each test, in order. The run hashes these ids and
+    marks when it starts, and not the bodies. `reporters` get the events after the reporters of
+    `settings`.
+
+    It checks the cases when you call it: each id is a non-empty string that no other case has (and
+    not `set checks` when the eval has set checks), the tags are a list or tuple of strings, the
+    metadata are a dict of JSON values, `skip` and `xfail` are strings, and there is at least one
+    case, because an eval with no case must not pass. It raises a `TypeError` for any of them.
+    """
+    __tracebackhide__ = True
+    declared: list[EvalCase[Any, Any]] = []
+    for index, (case_id, marks) in enumerate(cases):
+        if not isinstance(marks, CaseMarks):
+            raise TypeError(f"cases[{index}] must have a CaseMarks, got {marks!r}")
+        declared.append(
+            EvalCase(
+                id=case_id,
+                input=None,
+                tags=marks.tags,
+                metadata=marks.metadata,
+                skip=marks.skip,
+                xfail=marks.xfail,
+            )
+        )
+    check_marks(declared)
+    definition = EvalDefinition(
+        name=settings.name,
+        dataset=InputlessDataset(cases=declared),
+        task=settings.task,
+        scorers=[_implicit_scorer],
+        policy=settings.policy,
+        checks=settings.checks,
+    )
+    checked = check_definition(definition)
+    has_checks = len(settings.checks) > 0
+    if has_checks:
+        _reject_checks_test_id(checked)
+    options = resolve_options(
+        reporters=[*settings.options.reporters, *reporters],
+        trial_timeout_ms=settings.options.trial_timeout_ms,
+        labels=settings.options.labels,
+        filter=settings.options.filter,
+        partial_checks=settings.options.partial_checks,
+        token_budget=settings.options.token_budget,
+    )
+    return EvalSuite(
+        settings.name,
+        declared,
+        settings=settings,
+        has_checks=has_checks,
+        needs=required_passes(checked.policy),
         start=functools.partial(begin_run, checked, options),
     )
 
@@ -303,11 +611,12 @@ def _out_of_order(suite: str, case_id: str) -> str:
     )
 
 
-def _case_report(result: CaseResult) -> TestReport:
+def _case_report(result: CaseResult, needs: int, *, test_form: bool = False) -> TestReport:
     """What the test of a case does with its result.
 
     A case that failed or ended in `error` makes the test raise. An `error` always fails: an
-    infrastructure problem must not look like a pass or a skip.
+    infrastructure problem must not look like a pass or a skip. `needs` is the number of passes
+    that the verdict needs, for the message. `test_form` says that the trials ran a body.
     """
     __tracebackhide__ = True
     reason = result.reason if result.reason is not None else result.outcome
@@ -317,9 +626,12 @@ def _case_report(result: CaseResult) -> TestReport:
         case "xpass":
             return TestReport("pass", warning=reason)
         case "fail":
-            raise AssertionError(_failed_message(reason, result.trials))
+            if test_form:
+                _raise_body_failure(result, needs)
+            raise AssertionError(_failed_message(result, needs))
         case "error":
-            raise InfrastructureError(_errored_message(reason, result.trials))
+            error = InfrastructureError(_errored_message(result, reason, needs))
+            raise error from _last_error_trial(result.trials)
         case "xfail":
             return TestReport("skip", f"xfail: {reason}")
         case "skip":
@@ -351,35 +663,96 @@ def _check_line(check: CheckResult) -> str:
     return f"{_CHECK_MARKS[check.outcome]} {check.name}: {check.outcome}{reason}"
 
 
-def _failed_message(reason: str, trials: Sequence[TrialResult]) -> str:
-    """The case reason, then the failing scores and the error of each trial, one for each line."""
+def _counts(result: CaseResult, needs: int) -> str:
+    return trial_counts(result.passes, result.failures, result.errors, needs)
+
+
+def _score_text(score: Score) -> str:
+    """`<name>: <reason>` of a score, or `<name>: value <v>` when it has no reason."""
+    detail = score.reason if score.reason is not None else f"value {js_number(score.value)}"
+    return f"{score.name}: {detail}"
+
+
+def _failed_message(result: CaseResult, needs: int) -> str:
+    """The trial counts, the failing score of the last failing trial, then each trial's failures.
+
+    Each failing score and each error of each trial has a line of its own.
+    """
+    head = _counts(result, needs)
+    last = next((trial for trial in reversed(result.trials) if trial.outcome == "fail"), None)
+    failed = next((score for score in last.scores if not score.passed), None) if last else None
+    if failed is not None:
+        head = f"{head}; {_score_text(failed)}"
     lines: list[str] = []
-    for trial in trials:
-        for score in trial.scores:
-            if not score.passed:
-                detail = (
-                    score.reason if score.reason is not None else f"value {js_number(score.value)}"
-                )
-                lines.append(f"trial {trial.attempt}: {score.name}: {detail}")
+    for trial in result.trials:
+        lines.extend(
+            f"trial {trial.attempt}: {_score_text(score)}"
+            for score in trial.scores
+            if not score.passed
+        )
         if trial.error is not None:
             lines.append(f"trial {trial.attempt}: {trial.error.name}: {trial.error.message}")
-    return "\n".join([reason, *(f"  {line}" for line in lines)])
+    return "\n".join([head, *(f"  {line}" for line in lines)])
 
 
-def _errored_message(reason: str, trials: Sequence[TrialResult]) -> str:
-    """The case reason. The traceback of the last trial error follows after a blank line.
+def _trial_message(trial: TrialResult) -> str:
+    """Why a trial of the test form failed: the message of its assertion error, or a score.
 
-    A Python traceback has the whole chain of the error (`__cause__` and `__context__`). When the
-    error has no traceback, the causes that it records follow as `Caused by:` lines instead.
+    A body that fails records the message of its error as the reason of the score `assert@1`. A
+    body that caught the failure of a `score` call and returned has the failing score of that call.
     """
-    error = next((trial.error for trial in reversed(trials) if trial.error is not None), None)
-    if error is None:
-        return reason
-    if error.stack is not None:
-        return f"{reason}\n\n{error.stack.rstrip()}"
-    causes: list[str] = []
-    cause = error.cause
-    while cause is not None:
-        causes.append(f"Caused by: {cause.name}: {cause.message}")
-        cause = cause.cause
-    return "\n".join([reason, "", *causes]) if causes else reason
+    implicit = next(
+        (s for s in trial.scores if s.name == ASSERT_SCORE and not s.passed and s.reason), None
+    )
+    if implicit is not None and implicit.reason is not None:
+        return implicit.reason
+    score = next((score for score in trial.scores if not score.passed), None)
+    return _score_text(score) if score is not None else ""
+
+
+def _first_line(text: str) -> str:
+    lines = text.splitlines()
+    return lines[0] if lines else ""
+
+
+def _raise_body_failure(result: CaseResult, needs: int) -> NoReturn:
+    """Raises the failure of a case of the test form: an `AssertionError` that points at the body.
+
+    The message has the trial counts and the verdict, the message of the last failing trial, and a
+    line for each other trial that did not pass. The error has the traceback of the assertion error
+    of the last failing trial, so that the runner shows the line of the body that failed.
+    """
+    __tracebackhide__ = True
+    last = next((trial for trial in reversed(result.trials) if trial.outcome == "fail"), None)
+    original = last.exception if last is not None else None
+    if last is None or original is None:
+        # The body returned, and a score that it caught did not pass: no line of the body failed.
+        raise AssertionError(_failed_message(result, needs))
+    lines: list[str] = []
+    for trial in result.trials:
+        if trial is last:
+            continue
+        if trial.outcome == "fail":
+            text = _trial_message(trial)
+        elif trial.error is not None:
+            text = f"{trial.error.name}: {trial.error.message}"
+        else:
+            continue
+        lines.append(f"trial {trial.attempt}: {_first_line(text)}")
+    head = f"{_counts(result, needs)}; {_trial_message(last)}"
+    error = AssertionError("\n".join([head, *(f"  {line}" for line in lines)]))
+    raise error.with_traceback(original.__traceback__) from original.__cause__
+
+
+def _last_error_trial(trials: Sequence[TrialResult]) -> BaseException | None:
+    """The exception of the last trial that ended in `error`, when the run kept it."""
+    return next((trial.exception for trial in reversed(trials) if trial.error is not None), None)
+
+
+def _errored_message(result: CaseResult, reason: str, needs: int) -> str:
+    """One line: the trial counts, then the case reason.
+
+    The traceback of the error is not in the message. It is the `__cause__` of the error that the
+    test raises, so a runner shows it once, with the frames of the task.
+    """
+    return f"{_counts(result, needs)}; {reason}"

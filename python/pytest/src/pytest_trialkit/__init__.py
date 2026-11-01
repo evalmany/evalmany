@@ -1,11 +1,15 @@
 """The pytest plugin of trialkit-pytest.
 
 pytest loads this module through the `pytest11` entry point `trialkit`. It keeps the runs of the
-eval suites of one session. It keeps the `set checks` test of each suite after the cases of that
-suite. It gives a skipped test the location of its declaration, and it turns `pytest-timeout` off
-for the tests of an eval. At the end of the session it finishes every run that started, and it
-fails the session when a run has a problem that no test can report: a reporter that raised, a run
-that stopped early, or a set check that is partial for a reason that is no choice of the user.
+evals of one session: the suites of `eval_suite`, and the modules and classes that `describe_eval`
+marks. For the second kind it reads the marks when pytest collects the tests, adds the `set checks`
+test, runs the body of each test as the trials of its case (`pytest_pyfunc_call`), and gives the
+tests the fixtures `run` and `score`. It keeps the `set checks` test of each eval after the cases
+of that eval. It gives a skipped test the location of its declaration, shows the trial counts of
+a case, and it turns `pytest-timeout` off for the tests of an eval. At the end of the session it
+finishes every run that started, and it fails the session when a run has a problem that no test
+can report: a reporter that raised, a run that stopped early, or a set check that is partial for a
+reason that is no choice of the user.
 
 The module is a top-level package, and not `trialkit.pytest.plugin`, on purpose. pytest finds the
 modules of a plugin for assertion rewriting from the file list of its distribution. For a namespace
@@ -24,11 +28,21 @@ from typing import Any
 
 import pytest
 
-from pytest_trialkit.runs import REGISTRY, Declaration, Registry, declaration_of, name_of
+from pytest_trialkit import form
+from pytest_trialkit.runs import (
+    BINDING,
+    REGISTRY,
+    Declaration,
+    Registry,
+    declaration_of,
+    name_of,
+)
 from trialkit.core.adapter import CHECKS_TEST
 
 # The key of the problems of a pytest-xdist worker in `config.workeroutput`.
 _WORKER_PROBLEMS = "trialkit_problems"
+# The name of the property of a test that has the trial counts of its case: `2/3 trials passed`.
+_TRIALS = "trials"
 
 
 class _KeepSetChecksLast:
@@ -87,15 +101,86 @@ def _set_checks_last(items: list[pytest.Item]) -> None:
     items[:] = ordered
 
 
+class _BindCases:
+    """Groups the tests of each module or class that `describe_eval` marks into one eval.
+
+    It runs before the other implementations of the hook, so it sees the tests in the order of
+    collection, with every test that the module or class has: `-k` and a node id drop tests later.
+    """
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_collection_modifyitems(self, items: list[pytest.Item]) -> None:
+        form.bind_cases(items)
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_configure(config: pytest.Config) -> None:
+    form.register_markers(config)
     # A pytest-xdist worker has `workerinput`, set before this hook runs.
     config.stash[REGISTRY] = Registry(worker=hasattr(config, "workerinput"))
+    config.pluginmanager.register(_BindCases(), "trialkit-cases")
     # The wrapper that keeps `set checks` last must register after the plugins that reorder the
     # tests (`--ff`, `--lf` and `--nf` register in the `pytest_configure` of cacheprovider, which
     # runs before this one). Of two wrappers with one priority the later one is the outer one, and
     # the outer wrapper finishes last.
     config.pluginmanager.register(_KeepSetChecksLast(), "trialkit-order")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_pycollect_makeitem(
+    collector: pytest.Module | pytest.Class, name: str, obj: object
+) -> Generator[None, Any, Any]:
+    """Reads the marks of the tests of a module or class that `describe_eval` marks."""
+    __tracebackhide__ = True
+    result = yield
+    form.read_marks(collector, name, obj, result)
+    return result
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(
+    collector: pytest.Collector,
+) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
+    """Fails a module or class that `describe_eval` marks when it has no test."""
+    report = yield
+    form.check_collected(collector, report)
+    return report
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_pyfunc_call(pyfuncitem: pytest.Function) -> bool | None:
+    """Runs the body of a test of the test form as the trials of its case.
+
+    It returns a result, so that the default implementation of pytest does not call the function
+    again, and does not warn for a test that is a coroutine function.
+    """
+    __tracebackhide__ = True
+    binding = pyfuncitem.stash.get(BINDING, None)
+    if binding is None:
+        return None
+    form.run_item(pyfuncitem, binding)
+    return True
+
+
+@pytest.fixture
+def run(request: pytest.FixtureRequest) -> form.RunFixture:
+    """`run(input)`: calls the task of the eval with the input, and gives its output.
+
+    It works in a test of a module or class that `describe_eval` marks. In a `def` test it returns
+    the output. In an `async def` test it returns an awaitable of the output.
+    """
+    return form.RunFixture(is_async=form.fixture_binding(request, "run").is_async)
+
+
+@pytest.fixture
+def score(request: pytest.FixtureRequest) -> form.ScoreFixture:
+    """`score(scorer, output, expected=None)`: runs one scorer, and records its score.
+
+    It works in a test of a module or class that `describe_eval` marks. In a `def` test it returns
+    the score. In an `async def` test it returns an awaitable of the score. A score that does not
+    pass raises an `AssertionError`, so that the trial fails.
+    """
+    return form.ScoreFixture(is_async=form.fixture_binding(request, "score").is_async)
 
 
 @pytest.hookimpl(trylast=True)
@@ -141,6 +226,51 @@ def pytest_runtest_makereport(
         if line is not None:
             report.longrepr = (os.fspath(path), line + 1, report.longrepr[2])
     return report
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Generator[None, None, None]:
+    """Records the trial counts of a case as the property `trials` of its test, when it is done.
+
+    The verbose word of the test and the JUnit report (`user_properties`) show it. It is there
+    also when the test failed: the message of the failure starts with the same counts.
+    """
+    __tracebackhide__ = True
+    try:
+        return (yield)
+    finally:
+        _record_trials(item)
+
+
+def _record_trials(item: pytest.Item) -> None:
+    declaration, name = declaration_of(item), name_of(item)
+    if declaration is None or name is None or name == CHECKS_TEST:
+        return
+    registry = item.config.stash.get(REGISTRY, None)
+    run = None if registry is None else registry.runs.get(declaration)
+    # A plugin that runs the test again calls this hook again: keep one property.
+    item.user_properties[:] = [pair for pair in item.user_properties if pair[0] != _TRIALS]
+    trials = None if run is None else run.trials_of(name)
+    if trials is not None:
+        item.user_properties.append((_TRIALS, trials))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_report_teststatus(
+    report: pytest.CollectReport | pytest.TestReport, config: pytest.Config
+) -> Generator[None, Any, Any]:
+    """Adds the trial counts to the verbose word of a case that passed.
+
+    `test_classify.py::test_crash PASSED (2/3 trials passed)`: a case that passed 2 of 3 trials does
+    not look like one that passed 3 of 3. The message of a failed case starts with the same counts.
+    """
+    status = yield
+    if report.when != "call" or not report.passed:
+        return status
+    trials = dict(getattr(report, "user_properties", [])).get(_TRIALS)
+    if isinstance(trials, str) and isinstance(status[2], str) and status[2]:
+        return status[0], status[1], f"{status[2]} ({trials})"
+    return status
 
 
 @pytest.hookimpl(tryfirst=True)

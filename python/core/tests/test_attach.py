@@ -22,6 +22,8 @@ import pytest
 from python.core.tests.support import (
     MemoryReporter,
     asynctest,
+    events_of_the_task,
+    made_by_the_task,
     nested,
     scripted_eval,
     single_case_eval,
@@ -115,7 +117,7 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
         events = events_of(file)
         assert events[-1]["type"] == "RunCompleted"
         assert events[-1]["summary"]["ok"] is False
-        assert "Attachment" not in {event["type"] for event in events}
+        assert "Attachment" not in {event["type"] for event in events_of_the_task(events)}
         (found,) = read_runs([file])
         assert found.problems == []
         assert found.runs[0].complete is True
@@ -147,7 +149,7 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
 
         trial = result.cases[0].trials[0]
         assert trial.outcome == "pass"
-        assert trial.attachments == (Attachment("reply", {"text": "hi"}),)
+        assert made_by_the_task(trial.attachments) == (Attachment("reply", {"text": "hi"}),)
 
     @pytest.mark.parametrize("name", [5, None, b"reply"])
     @asynctest
@@ -204,7 +206,11 @@ class TestAttachAcceptsEveryJsonValue:
 
         assert result.reporter_errors == ()
         (file,) = tmp_path.iterdir()
-        written = {e["name"]: e["value"] for e in events_of(file) if e["type"] == "Attachment"}
+        written = {
+            e["name"]: e["value"]
+            for e in events_of_the_task(events_of(file))
+            if e["type"] == "Attachment"
+        }
         assert written == {
             **values,
             "nested": {"list": values["nested"]["list"], "tuple": [1, "two"]},
@@ -237,7 +243,7 @@ class TestAnEventThatHasALoneSurrogate:
         assert b"\\ud83d" in raw
         events = events_of(file)
         assert events[-1]["type"] == "RunCompleted"
-        attachment = next(e for e in events if e["type"] == "Attachment")
+        attachment = next(e for e in events_of_the_task(events) if e["type"] == "Attachment")
         assert attachment["value"] == self.CUT
         assert events[0]["labels"] == {"note": self.CUT}
         (found,) = read_runs([file])

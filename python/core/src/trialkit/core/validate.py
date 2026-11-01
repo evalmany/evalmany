@@ -129,6 +129,57 @@ def check_definition(definition: object) -> CheckedDefinition:
     )
 
 
+def check_eval(
+    name: object, task: object, policy: object, checks: object
+) -> tuple[TrialPolicy, bool]:
+    """Checks the parts of an eval of the test form that it declares before it has cases.
+
+    They are the name, the task, the set checks and the trial policy, with the checks of
+    `check_definition`. Returns the policy with every default filled in, and whether the task
+    takes `(input, ctx)`.
+    """
+    __tracebackhide__ = True
+    require_text("name", name)
+    takes_context = _takes_context(task)
+    _check_checks(checks)
+    return resolve_policy(policy), takes_context
+
+
+def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:
+    """Checks the marks of the cases of the test form: `tags`, `metadata`, `skip` and `xfail`.
+
+    The id of a case is checked with the dataset (`check_definition`).
+    """
+    __tracebackhide__ = True
+    for index, case in enumerate(cases):
+        check_case_marks(case.tags, case.metadata, case.skip, case.xfail, f"dataset.cases[{index}]")
+
+
+def check_case_marks(
+    tags: object, metadata: object, skip: object, xfail: object, path: str
+) -> None:
+    """Checks the four marks of one case. `path` names the case in the message.
+
+    `tags` is a list or tuple of strings, `metadata` is a dict whose keys are strings and whose
+    values are JSON (the hash of the dataset checks the values), and `skip` and `xfail` are
+    reasons, so strings. A mark that is `None` is not given.
+    """
+    __tracebackhide__ = True
+    if tags is not None and not (
+        isinstance(tags, list | tuple) and all(isinstance(tag, str) for tag in tags)
+    ):
+        raise TypeError(
+            f"{path}.tags must be a list or tuple of strings, got {describe_value(tags)}"
+        )
+    if metadata is not None and not is_plain_object(metadata):
+        raise TypeError(
+            f"{path}.metadata must be a dict with string keys, got {describe_value(metadata)}"
+        )
+    for mark, reason in (("skip", skip), ("xfail", xfail)):
+        if reason is not None and not isinstance(reason, str):
+            raise TypeError(f"{path}.{mark} must be a string, got {describe_value(reason)}")
+
+
 def require_text(path: str, value: object) -> None:
     """Raises a `TypeError` unless the value is a non-empty string. `path` names the option."""
     __tracebackhide__ = True

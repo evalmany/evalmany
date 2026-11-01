@@ -20,6 +20,7 @@ from typing import Any, Literal, ParamSpec, cast
 
 import trialkit.core
 from trialkit.core import (
+    Attachment,
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -49,6 +50,18 @@ def nested(levels: int, of: Literal["arrays", "objects"]) -> Any:
     for _ in range(levels - 1):
         value = [value] if of == "arrays" else {"k": value}
     return value
+
+
+def made_by_the_task(attachments: Sequence[Attachment]) -> tuple[Attachment, ...]:
+    """The attachments that the task recorded: without `run`, which core records for each call."""
+    return tuple(attachment for attachment in attachments if attachment.name != "run")
+
+
+def events_of_the_task(events: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The events, without the `Attachment` events of `run`, which core records for each call."""
+    return [
+        event for event in events if not (event["type"] == "Attachment" and event["name"] == "run")
+    ]
 
 
 def nothing(*arguments: Any, **keywords: Any) -> None:

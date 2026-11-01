@@ -78,6 +78,17 @@ class Dataset(Generic[InputT_co, ExpectedT_co]):
     id: str | None = None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InputlessDataset(Dataset[Any, Any]):
+    """The dataset of an eval in the test form: the cases have an id and marks, and no input.
+
+    The test gets its inputs through `run`, so the dataset hash covers the `id`, `tags`,
+    `metadata`, `skip` and `xfail` of each case, and not an `input` (a case of this dataset has the
+    input `None`, which no code reads). This class is for runner adapters, through
+    `trialkit.core.adapter`.
+    """
+
+
 @dataclass(frozen=True, slots=True)
 class ScoreValue:
     """What a scorer or a set check returns.

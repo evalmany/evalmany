@@ -42,7 +42,7 @@ from trialkit.core.results import (
     TokenUsage,
     TrialResult,
 )
-from trialkit.core.trial import Skipped, run_trial
+from trialkit.core.trial import CaseProgram, DefinitionProgram, Skipped, run_trial
 from trialkit.core.util import call_in_thread, js_number
 from trialkit.core.validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
@@ -63,6 +63,8 @@ class _CaseState:
     passes: int = 0
     failures: int = 0
     errors: int = 0
+    # The number of trials that started, also the ones that ended in `ctx.skip`.
+    started: int = 0
 
 
 class Run(Generic[InputT, ExpectedT]):
@@ -103,7 +105,9 @@ class Run(Generic[InputT, ExpectedT]):
     def id(self) -> str:
         return self._id
 
-    async def run_case(self, case: EvalCase[InputT, ExpectedT]) -> CaseResult:
+    async def run_case(
+        self, case: EvalCase[InputT, ExpectedT], *, program: CaseProgram | None = None
+    ) -> CaseResult:
         """Runs one case and emits its events.
 
         Raises a `RuntimeError` when the run is finished, or when a call for this case id started
@@ -111,6 +115,9 @@ class Run(Generic[InputT, ExpectedT]):
         with `stopped_by` set to `"error"`. When the task that awaits `run_case` is cancelled, the
         cancellation propagates, the case has no result, and the run ends with `stopped_by` set to
         `"signal"`.
+
+        `program` is what each trial of the case runs. Default: the task on the input of the case,
+        then the scorers. Only the test form of `trialkit.core.adapter` gives another one.
         """
         if self._finished is not None:
             raise RuntimeError(f"run {self._id} is finished; start a new run")
@@ -122,7 +129,8 @@ class Run(Generic[InputT, ExpectedT]):
         try:
             skip_reason = self._skip_reason_for(case)
             if skip_reason is None:
-                result = await self._run_trials(case)
+                program = program or DefinitionProgram(self._checked, case)
+                result = await self._run_trials(case, program)
             else:
                 result = _case_result(case, _CaseState(), "skip", skip_reason)
             # A case that ends after finish() (for example, when run_eval stopped on an error) is
@@ -138,6 +146,8 @@ class Run(Generic[InputT, ExpectedT]):
             if result.reason is not None:
                 completed["reason"] = result.reason
             completed.update(passes=result.passes, failures=result.failures, errors=result.errors)
+            if result.input_hash is not None:
+                completed["inputHash"] = result.input_hash
             self._bus.emit(completed)
             return result
         except asyncio.CancelledError:
@@ -185,7 +195,9 @@ class Run(Generic[InputT, ExpectedT]):
         self._stop("tokenBudget")
         return self._budget_reason()
 
-    async def _run_trials(self, case: EvalCase[InputT, ExpectedT]) -> CaseResult:
+    async def _run_trials(
+        self, case: EvalCase[InputT, ExpectedT], program: CaseProgram
+    ) -> CaseResult:
         self._bus.emit({"type": "CaseStarted", "caseId": case.id, "tags": list(case.tags)})
         state = _CaseState()
         # After finish() no trial starts: nobody records it, and its model calls still cost money.
@@ -194,9 +206,10 @@ class Run(Generic[InputT, ExpectedT]):
         ):
             attempt = len(state.trials) + 1
             self._bus.emit({"type": "TrialStarted", "caseId": case.id, "attempt": attempt})
+            state.started += 1
             trial = await run_trial(
-                checked=self._checked,
-                case=case,
+                case_id=case.id,
+                program=program,
                 attempt=attempt,
                 timeout_ms=self._timeout_ms,
                 bus=self._bus,
@@ -205,11 +218,13 @@ class Run(Generic[InputT, ExpectedT]):
                 # The trial has no result, but its model calls cost tokens, so they count toward
                 # the budget.
                 self._add_usage(trial.usage)
-                return _case_result(case, state, "skip", trial.reason)
+                return _case_result(case, state, "skip", trial.reason, program)
             self._record_trial(case, state, trial)
-        return self._settle(case, state)
+        return self._settle(case, state, program)
 
-    def _settle(self, case: EvalCase[InputT, ExpectedT], state: _CaseState) -> CaseResult:
+    def _settle(
+        self, case: EvalCase[InputT, ExpectedT], state: _CaseState, program: CaseProgram
+    ) -> CaseResult:
         """The case result once no more trials start.
 
         When the policy wanted another trial but the budget did not let it start, that is why the
@@ -222,8 +237,9 @@ class Run(Generic[InputT, ExpectedT]):
         # The budget stopped the trials before the verdict: the case did not finish. That is not
         # an error.
         if outcome == "error" and stopped and state.errors <= self._policy.error_retries:
-            return _case_result(case, state, "skip", f"{self._budget_reason()} before the verdict")
-        return _case_result(case, state, outcome, reason)
+            reason = f"{self._budget_reason()} before the verdict"
+            return _case_result(case, state, "skip", reason, program)
+        return _case_result(case, state, outcome, reason, program)
 
     def _should_continue(self, state: _CaseState) -> bool:
         """True while the policy needs another trial.
@@ -433,8 +449,13 @@ async def run_eval(
 
 
 def _case_result(
-    case: EvalCase[Any, Any], state: _CaseState, outcome: CaseOutcome, reason: str | None
+    case: EvalCase[Any, Any],
+    state: _CaseState,
+    outcome: CaseOutcome,
+    reason: str | None,
+    program: CaseProgram | None = None,
 ) -> CaseResult:
+    """The result of a case. `program` is the one that ran it: a case that did not run has none."""
     return CaseResult(
         case_id=case.id,
         tags=tuple(case.tags),
@@ -444,6 +465,7 @@ def _case_result(
         failures=state.failures,
         errors=state.errors,
         reason=reason,
+        input_hash=program.input_hash() if program is not None and state.started > 0 else None,
     )
 
 

@@ -14,6 +14,7 @@ import pytest
 
 from python.core.tests.support import (
     asynctest,
+    made_by_the_task,
     read_spec,
     revive,
     scripted_eval,
@@ -49,14 +50,15 @@ async def test_attach_gives_the_error_of_the_fixture(row: dict[str, Any]) -> Non
     if "error" not in row:
         assert raised == []
         assert case.outcome == "pass"
-        assert len(case.trials[0].attachments) == 1
+        assert len(made_by_the_task(case.trials[0].attachments)) == 1
         return
     (error,) = raised
     assert type(error) is TypeError
     assert str(error) == row["error"]
     assert case.outcome == "error"
     assert case.reason == f"TypeError: {row['error']}"
-    assert case.trials[0].attachments == ()
+    # The call of the task records its own attachment, `run`, and the call that raised is not one.
+    assert made_by_the_task(case.trials[0].attachments) == ()
 
 
 @pytest.mark.parametrize("row", _FIXTURE["data"], ids=lambda row: row["why"])

@@ -36,6 +36,8 @@ from trialkit.core import (
     run_eval,
     start_run,
 )
+from trialkit.core.hashing import input_hash
+from trialkit.core.util import canonical_json, sha256_hex
 
 RIGHT = "right"
 ONE_CASE = [EvalCase(id="a", input="in", expected=RIGHT)]
@@ -167,7 +169,11 @@ class TestOutcomes:
             return RIGHT
 
         trial = (await run_eval(single_case_eval(task))).cases[0].trials[0]
-        assert trial.attachments == (Attachment("request", {"prompt": "p"}),)
+        # The task call records its own attachment after the ones of the task.
+        assert trial.attachments == (
+            Attachment("request", {"prompt": "p"}),
+            Attachment("run", {"input": "in", "output": RIGHT}),
+        )
         assert trial.usage == TokenUsage(15, 2)
         assert trial.metrics == {"latencyMs": 13}
         assert trial.trace_id == "trace-1"
@@ -1199,8 +1205,10 @@ class TestEvents:
             "RunStarted",
             "CaseStarted",
             "TrialStarted",
+            "Attachment",
             "TrialCompleted",
             "TrialStarted",
+            "Attachment",
             "TrialCompleted",
             "CaseCompleted",
             "RunCompleted",
@@ -1254,7 +1262,9 @@ class TestEvents:
                 "TrialStarted",
             ]
         )
-        attachment = next(e for e in reporter.events if e["type"] == "Attachment")
+        attachment = next(
+            e for e in reporter.events if e["type"] == "Attachment" and e["name"] == "nothing"
+        )
         assert attachment["value"] is None
 
     @asynctest
@@ -1271,6 +1281,115 @@ class TestEvents:
         assert trial["error"]["message"] == "bad input"
         assert trial["error"]["cause"]["name"] == "KeyError"
         assert "ValueError: bad input" in trial["error"]["stack"]
+
+
+class TestInputHash:
+    """`CaseCompleted.inputHash`: the hash of the input of a case that ran."""
+
+    @staticmethod
+    async def run_one(
+        case: EvalCase[str, str], **options: Any
+    ) -> tuple[dict[str, Any], str | None]:
+        reporter = MemoryReporter()
+
+        async def task(text: str, ctx: TrialContext) -> str:
+            if text == "throw":
+                raise ValueError("bad input")
+            if text == "skip":
+                ctx.skip("no account")
+            return RIGHT
+
+        definition = EvalDefinition(
+            name="hashed",
+            dataset=Dataset(cases=[case]),
+            task=task,
+            scorers=[equals],
+        )
+        result = await run_eval(definition, reporters=[reporter], **options)
+        (event,) = [e for e in reporter.events if e["type"] == "CaseCompleted"]
+        return event, result.cases[0].input_hash
+
+    @asynctest
+    async def test_is_the_hash_of_the_canonical_json_of_the_input_of_a_case_that_ran(self) -> None:
+        event, recorded = await self.run_one(EvalCase(id="a", input="in", expected=RIGHT))
+
+        assert event["inputHash"] == recorded == input_hash("in")
+        assert recorded == "sha256:" + sha256_hex(canonical_json("in"))
+
+    @pytest.mark.parametrize("text", ["throw", "skip"])
+    @asynctest
+    async def test_is_there_also_when_the_case_ended_in_error_or_skipped_while_it_ran(
+        self, text: str
+    ) -> None:
+        event, recorded = await self.run_one(EvalCase(id="a", input=text))
+
+        assert event["outcome"] in ("error", "skip")
+        assert event["inputHash"] == recorded == input_hash(text)
+
+    @pytest.mark.parametrize(
+        "options",
+        [{"filter": lambda case: False}, {"token_budget": 1}],
+        ids=["a filter", "the token budget"],
+    )
+    @asynctest
+    async def test_is_missing_for_a_case_that_was_skipped_before_it_ran(
+        self, options: dict[str, Any]
+    ) -> None:
+        async def spend(text: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=5)
+            return RIGHT
+
+        reporter = MemoryReporter()
+        definition = EvalDefinition(
+            name="hashed",
+            dataset=Dataset(
+                cases=[
+                    EvalCase(id="first", input="in", expected=RIGHT),
+                    EvalCase(id="second", input="in", expected=RIGHT),
+                ]
+            ),
+            task=spend,
+            scorers=[equals],
+        )
+
+        result = await run_eval(definition, reporters=[reporter], **options)
+
+        skipped = [case for case in result.cases if case.outcome == "skip"]
+        assert skipped
+        for case in skipped:
+            assert case.input_hash is None
+        events = [e for e in reporter.events if e["type"] == "CaseCompleted"]
+        assert all("inputHash" not in e for e in events if e["outcome"] == "skip")
+
+    @asynctest
+    async def test_is_missing_for_a_case_that_the_dataset_marks_skip(self) -> None:
+        event, recorded = await self.run_one(EvalCase(id="a", input="in", skip="not ready"))
+
+        assert event["outcome"] == "skip"
+        assert "inputHash" not in event
+        assert recorded is None
+
+    @asynctest
+    async def test_is_the_same_for_all_the_trials_of_a_case_and_for_equal_inputs(self) -> None:
+        reporter = MemoryReporter()
+        policy = TrialPolicy(attempts=3, early_stop=False)
+        definition = EvalDefinition(
+            name="hashed",
+            dataset=Dataset(
+                cases=[
+                    EvalCase(id="a", input={"x": 1, "y": [1, 2]}, expected=RIGHT),
+                    EvalCase(id="b", input={"y": [1, 2], "x": 1}, expected=RIGHT),
+                ]
+            ),
+            task=lambda _, ctx: RIGHT,
+            scorers=[equals],
+            policy=policy,
+        )
+
+        await run_eval(definition, reporters=[reporter])
+
+        hashes = [e["inputHash"] for e in reporter.events if e["type"] == "CaseCompleted"]
+        assert hashes[0] == hashes[1]
 
 
 class TestReporters:

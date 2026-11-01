@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from trialkit.core.definitions import InputlessDataset
 from trialkit.core.util import canonical_json, sha256_hex
 
 if TYPE_CHECKING:
@@ -26,6 +27,15 @@ def dataset_hash(dataset: Dataset[Any, Any]) -> str:
     return "sha256:" + sha256_hex(text)
 
 
+def input_hash(value: Any) -> str:
+    """`sha256:<hex>` of the canonical JSON of the input of a case: `CaseCompleted.inputHash`.
+
+    TypeScript gives the same text for the same input (`spec/fixtures/input-hash.json`). A value
+    that is not JSON raises the `TypeError` of `canonical_json`.
+    """
+    return "sha256:" + sha256_hex(canonical_json(value))
+
+
 def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]:
     """The content of each case that the dataset hash covers.
 
@@ -33,15 +43,19 @@ def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]:
     no value is left out, so an absent field and an empty one hash alike: `expected`, `skip` or
     `xfail` that is `None`, and `tags` or `metadata` that is empty. TypeScript leaves out the same
     fields (`expected: null`, `[]` and `{}` there), so a dataset has one hash in both languages.
-    Any other value stays, an `input` that is `None` included.
+    Any other value stays, an `input` that is `None` included. The dataset of the test form
+    (`InputlessDataset`) has no `input` and no `expected`: its cases are an `id` and marks.
     """
-    return [_case_content(case) for case in dataset.cases]
+    with_input = not isinstance(dataset, InputlessDataset)
+    return [_case_content(case, with_input) for case in dataset.cases]
 
 
-def _case_content(case: EvalCase[Any, Any]) -> dict[str, Any]:
-    content: dict[str, Any] = {"id": case.id, "input": case.input}
+def _case_content(case: EvalCase[Any, Any], with_input: bool = True) -> dict[str, Any]:
+    content: dict[str, Any] = {"id": case.id}
+    if with_input:
+        content["input"] = case.input
     for field in ("expected", "skip", "xfail"):
-        if getattr(case, field) is not None:
+        if getattr(case, field) is not None and (with_input or field != "expected"):
             content[field] = getattr(case, field)
     for field in ("tags", "metadata"):
         if getattr(case, field):
@@ -51,8 +65,9 @@ def _case_content(case: EvalCase[Any, Any]) -> dict[str, Any]:
 
 def _where(dataset: Dataset[Any, Any], error: TypeError) -> str:
     """The text of the error, with the case and the field whose value is not JSON."""
+    with_input = not isinstance(dataset, InputlessDataset)
     for index, case in enumerate(dataset.cases):
-        content = _case_content(case)
+        content = _case_content(case, with_input)
         for field in _FIELDS:
             if field not in content:
                 continue
