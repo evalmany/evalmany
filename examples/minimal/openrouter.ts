@@ -1,0 +1,34 @@
+// The OpenRouter client of the eval, and where its HTTP calls go. The app step and the judge share
+// this one client, so one `fetch` and one cassette serve both.
+//
+//   (default)          replay: `cassette.json` answers. No network, no key, no fee.
+//   TRIALKIT_LIVE=1    live: real calls. Needs OPENROUTER_API_KEY. Costs money.
+//   TRIALKIT_RECORD=1  live, and each reply goes into `cassette.json` (`pnpm record`). Costs money.
+import { fileURLToPath } from 'node:url';
+import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
+import { loadCassette, saveCassette } from '@trialkit/replay/node';
+import OpenAI from 'openai';
+
+const CASSETTE = fileURLToPath(new URL('./cassette.json', import.meta.url));
+const record = process.env.TRIALKIT_RECORD === '1';
+
+/** True when the cassette answers, so no call leaves this machine. */
+export const replaying = !record && process.env.TRIALKIT_LIVE !== '1';
+
+function modelFetch(): typeof fetch {
+  if (replaying) {
+    return replayFetch(loadCassette(CASSETTE), { hint: 'Run `pnpm record` to record again.' });
+  }
+  if (!record) return fetch;
+  const cassette: Cassette = [];
+  return recordingFetch(fetch, cassette, { save: () => saveCassette(CASSETTE, cassette) });
+}
+
+const apiKey = replaying ? 'replay' : process.env.OPENROUTER_API_KEY;
+if (!apiKey) throw new Error('A live or record run needs OPENROUTER_API_KEY.');
+
+export const client = new OpenAI({
+  apiKey,
+  baseURL: 'https://openrouter.ai/api/v1',
+  fetch: modelFetch(),
+});

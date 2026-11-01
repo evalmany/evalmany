@@ -1,6 +1,6 @@
 # Guide: unit tests, component evals and black-box evals
 
-This guide shows how to test an LLM feature with trialkit. It follows one example app, [`examples/support-triage`](../examples/support-triage), which has a unit test, a component eval and a judge with a calibration. Every snippet here type-checks against the packages in this repository. Imports end in `.ts` because the example runs TypeScript directly in Node.js; use your project's style. To start with the smallest eval, read [`examples/minimal`](../examples/minimal): one model call, three cases and one scorer.
+This guide shows how to test an LLM feature with trialkit. It follows one example app, [`examples/support-triage`](../examples/support-triage), which has a unit test, a component eval and a judge with a calibration. Every snippet here type-checks against the packages in this repository. Imports end in `.ts` because the example runs TypeScript directly in Node.js; use your project's style. To start with the smallest eval, read [`examples/minimal`](../examples/minimal): one model call, three exact checks and a rubric judge, replayed from a recording.
 
 For the reasons behind the design, see [design.md](design.md). For migration from another tool, see [migrating.md](migrating.md).
 

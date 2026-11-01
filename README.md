@@ -135,7 +135,7 @@ export const answersEval = defineEval({
 
 ### A minimal example
 
-[`examples/minimal`](examples/minimal) is the smallest eval to read first: one model call (`classify`) and one Vitest file with three cases, the `exact` scorer and a trial policy. It runs on a fake model by default, so it makes no network call. With `TRIALKIT_LIVE=1` and `OPENAI_API_KEY` it calls a real model.
+[`examples/minimal`](examples/minimal) is the smallest eval to read first. It is one model call (`classify`) and one Vitest file in the test form: three cases with exact checks, two cases that a rubric judge grades, and up to three trials for each case. By default it replays a recorded cassette, so it makes no network call and needs no key. With `TRIALKIT_LIVE=1` and `OPENROUTER_API_KEY`, it calls real models through OpenRouter, and `pnpm record` records the cassette again.
 
 ### A complete example with real models
 

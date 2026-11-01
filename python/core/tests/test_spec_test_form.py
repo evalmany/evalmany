@@ -294,6 +294,8 @@ def scorer_of(spec: dict[str, Any]) -> Any:
         async def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
             if "throw" in spec:
                 raise ScriptedError(spec["throw"])
+            if "assertion" in spec:
+                raise AssertionError(spec["assertion"])
             return ScoreValue(spec["value"], spec["pass"], spec.get("reason"))
 
     return Scripted()
