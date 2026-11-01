@@ -443,6 +443,12 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/replay:
+    devDependencies:
+      '@trialkit/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/report-junit:
     devDependencies:
       '@trialkit/core':

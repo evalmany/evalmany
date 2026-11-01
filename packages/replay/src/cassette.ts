@@ -1,0 +1,232 @@
+// The cassette: the data that a recording holds, and the checks that it passes before it is used.
+// A cassette is a plain JSON value. `recordingFetch` adds to it, `replayFetch` reads it, and
+// `@trialkit/replay/node` writes it to a file and reads it back.
+import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+
+/**
+ * A request, as a cassette keeps it. Two requests are the same request when they have the same
+ * method, the same URL, the same body, and the same value for each header that the `matchHeaders`
+ * option names (see the README).
+ */
+export interface CassetteRequest {
+  /** The HTTP method in upper case, for example `POST`. */
+  method: string;
+  /**
+   * The absolute URL, with its query sorted by name, and without a fragment, a user name and a
+   * password.
+   */
+  url: string;
+  /**
+   * The values of the request headers that the `matchHeaders` option names, by header name in
+   * lower case. A request has this member only when it has one of those headers.
+   */
+  headers?: Record<string, string>;
+  /** The body of a request whose body is JSON: the parsed value. A request has `body` or `text`. */
+  body?: unknown;
+  /** The body of a request whose body is text but not JSON: the text. */
+  text?: string;
+}
+
+/** One response of the server. */
+export interface CassetteResponse {
+  /** The HTTP status: 200 to 299, but not 204 or 205 (they have no body). */
+  status: number;
+  /** The body of the response: a JSON value. */
+  body: unknown;
+}
+
+/** A request, and the responses that the server gave to it, in the order of the calls. */
+export interface CassetteEntry {
+  request: CassetteRequest;
+  responses: CassetteResponse[];
+}
+
+/**
+ * A recording: one entry for each request. It is a plain JSON value, so `JSON.stringify` writes it
+ * and `JSON.parse` reads it.
+ */
+export type Cassette = CassetteEntry[];
+
+/** What `recordingFetch` and `replayFetch` keep of a cassette. */
+export interface CassetteIndex {
+  /** The entry of each request, by the canonical JSON of the request. */
+  entries: Map<string, CassetteEntry>;
+  /**
+   * How many entries have the method and the URL of a normal request. The message about a request
+   * that the cassette does not hold uses it.
+   */
+  countTarget(request: CassetteRequest): number;
+}
+
+/** The URL as a request is compared by it, or `undefined` when the text is not an absolute URL. */
+export function canonicalUrl(text: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return undefined;
+  }
+  url.hash = '';
+  url.username = '';
+  url.password = '';
+  url.searchParams.sort();
+  return url.href;
+}
+
+/**
+ * The request in the form that the key uses: the method in upper case, the canonical URL, and the
+ * header names in lower case. It assumes that `checkRequest` passed the request.
+ */
+export function normalize(request: CassetteRequest): CassetteRequest {
+  const normal: CassetteRequest = {
+    method: request.method.toUpperCase(),
+    url: canonicalUrl(request.url) ?? request.url,
+  };
+  const headers = Object.entries(request.headers ?? {}).map(
+    ([name, value]) => [name.toLowerCase(), value] as const,
+  );
+  if (headers.length > 0) normal.headers = Object.fromEntries(headers);
+  if (request.body !== undefined) normal.body = request.body;
+  if (request.text !== undefined) normal.text = request.text;
+  return normal;
+}
+
+/**
+ * Checks a cassette, and indexes it by request. Throws a `TypeError` that names the part that is
+ * wrong, for example `cassette[3].request.url`, when the value is not a cassette. `who` starts the
+ * message.
+ */
+export function indexCassette(cassette: unknown, who: string): CassetteIndex {
+  if (!Array.isArray(cassette)) {
+    throw problem(who, `the cassette must be an array of entries, got ${describeValue(cassette)}`);
+  }
+  const entries = new Map<string, CassetteEntry>();
+  const targets = new Map<string, number>();
+  // `entries()` visits the holes of a sparse array too, which `forEach` would skip.
+  for (const [position, value] of (cassette as unknown[]).entries()) {
+    const path = `cassette[${position}]`;
+    checkEntry(value, path, who);
+    const entry = value as CassetteEntry;
+    const normal = normalize(entry.request);
+    const key = keyOf(normal, path, who);
+    if (entries.has(key)) {
+      const first = cassette.indexOf(entries.get(key));
+      throw problem(who, `${path} has the same request as cassette[${first}]; keep one entry`);
+    }
+    entries.set(key, entry);
+    const target = `${normal.method} ${normal.url}`;
+    targets.set(target, (targets.get(target) ?? 0) + 1);
+  }
+  return {
+    entries,
+    countTarget: ({ method, url }) => targets.get(`${method} ${url}`) ?? 0,
+  };
+}
+
+/** The canonical JSON of a normal request: what two requests are compared by. */
+function keyOf(normal: CassetteRequest, path: string, who: string): string {
+  try {
+    return canonicalJson(normal);
+  } catch (error) {
+    throw problem(who, `${path}.request is not JSON: ${errorMessage(error)}`);
+  }
+}
+
+function problem(who: string, text: string): TypeError {
+  return new TypeError(`${who}: ${text}`);
+}
+
+function checkEntry(value: unknown, path: string, who: string): void {
+  if (!isPlainObject(value)) {
+    throw problem(
+      who,
+      `${path} must be an object with a request and responses, got ${describeValue(value)}`,
+    );
+  }
+  checkRequest(value.request, `${path}.request`, who);
+  checkResponses(value.responses, `${path}.responses`, who);
+}
+
+function checkRequest(value: unknown, path: string, who: string): void {
+  if (!isPlainObject(value)) {
+    throw problem(who, `${path} must be an object, got ${describeValue(value)}`);
+  }
+  const { method, url, headers, body, text } = value;
+  if (typeof method !== 'string' || method.trim() === '') {
+    throw problem(
+      who,
+      `${path}.method must be an HTTP method such as "POST", got ${describeValue(method)}`,
+    );
+  }
+  if (typeof url !== 'string' || canonicalUrl(url) === undefined) {
+    throw problem(who, `${path}.url must be an absolute URL, got ${describeValue(url)}`);
+  }
+  if (body !== undefined && text !== undefined) {
+    throw problem(who, `${path} has a body and a text: it can have only one of them`);
+  }
+  if (text !== undefined && typeof text !== 'string') {
+    throw problem(who, `${path}.text must be a string, got ${describeValue(text)}`);
+  }
+  if (headers !== undefined) checkHeaders(headers, `${path}.headers`, who);
+}
+
+function checkHeaders(value: unknown, path: string, who: string): void {
+  if (!isPlainObject(value)) {
+    throw problem(who, `${path} must be an object of header values, got ${describeValue(value)}`);
+  }
+  const seen = new Set<string>();
+  for (const [name, text] of Object.entries(value)) {
+    if (typeof text !== 'string') {
+      throw problem(
+        who,
+        `${path}[${describeValue(name)}] must be a string, got ${describeValue(text)}`,
+      );
+    }
+    if (seen.has(name.toLowerCase())) {
+      throw problem(who, `${path} has the header ${describeValue(name)} twice, in two cases`);
+    }
+    seen.add(name.toLowerCase());
+  }
+}
+
+function checkResponses(value: unknown, path: string, who: string): void {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw problem(
+      who,
+      `${path} must be an array with at least one response, got ${describeValue(value)}`,
+    );
+  }
+  for (const [position, response] of (value as unknown[]).entries()) {
+    checkResponse(response, `${path}[${position}]`, who);
+  }
+}
+
+function checkResponse(value: unknown, path: string, who: string): void {
+  if (!isPlainObject(value)) {
+    throw problem(
+      who,
+      `${path} must be an object with a status and a body, got ${describeValue(value)}`,
+    );
+  }
+  if (!isReplayableStatus(value.status)) {
+    throw problem(
+      who,
+      `${path}.status must be an integer from 200 to 299, but not 204 or 205, got ${describeValue(value.status)}`,
+    );
+  }
+  if (value.body === undefined) {
+    throw problem(who, `${path}.body is missing: a response has a JSON body`);
+  }
+}
+
+/** A status that a `Response` can have with a body: 2xx, except 204 and 205. */
+function isReplayableStatus(status: unknown): status is number {
+  return (
+    typeof status === 'number' &&
+    Number.isInteger(status) &&
+    status >= 200 &&
+    status <= 299 &&
+    status !== 204 &&
+    status !== 205
+  );
+}

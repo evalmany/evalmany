@@ -1,0 +1,301 @@
+import { describe, expect, it } from 'vitest';
+import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
+import { ask, CHAT, entryOf, fakeFetch, json, numberedFetch } from './helpers.js';
+
+describe('recordingFetch', () => {
+  it('records the request and the response of a call, and gives the response to the caller', async () => {
+    const cassette: Cassette = [];
+    const real = fakeFetch(() =>
+      json({ answer: 'hi' }, { status: 201, headers: { 'x-id': 'abc' } }),
+    );
+
+    const response = await recordingFetch(real, cassette)(CHAT, {
+      method: 'POST',
+      body: '{"question":"hello"}',
+    });
+
+    // The caller gets the response as `fetch` returned it, and can still read its body.
+    expect(response.status).toBe(201);
+    expect(response.headers.get('x-id')).toBe('abc');
+    expect(await response.json()).toEqual({ answer: 'hi' });
+    expect(cassette).toEqual([
+      {
+        request: { method: 'POST', url: CHAT, body: { question: 'hello' } },
+        responses: [{ status: 201, body: { answer: 'hi' } }],
+      },
+    ]);
+  });
+
+  it('passes the call to fetch as it is', async () => {
+    const seen: unknown[] = [];
+    const real: typeof fetch = async (input, init) => {
+      seen.push(input, init);
+      return json({});
+    };
+    const init = { method: 'POST', body: '{"a":1}' };
+
+    await recordingFetch(real, [])(CHAT, init);
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toBe(CHAT);
+    expect(seen[1]).toBe(init);
+  });
+
+  it('adds the responses of one request to one entry, in the order of the calls', async () => {
+    const cassette: Cassette = [];
+    const fetch = recordingFetch(numberedFetch(), cassette);
+
+    await ask(fetch, 'a');
+    await ask(fetch, 'b');
+    await ask(fetch, 'a');
+
+    expect(cassette).toEqual([
+      entryOf('a', { reply: 1 }, { reply: 3 }),
+      entryOf('b', { reply: 2 }),
+    ]);
+  });
+
+  it('keeps one entry for identical requests that are in flight together', async () => {
+    const cassette: Cassette = [];
+    const arrived = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const answer = Promise.withResolvers<void>();
+    const real = fakeFetch(async (_call, n) => {
+      arrived[n - 1]?.resolve();
+      await answer.promise;
+      return json({ reply: n });
+    });
+    const fetch = recordingFetch(real, cassette);
+
+    const calls = [ask(fetch, 'a'), ask(fetch, 'a')];
+    await Promise.all(arrived.map(({ promise }) => promise));
+    answer.resolve();
+    await Promise.all(calls);
+
+    // Two responses can arrive in either order, so the test does not fix their order.
+    expect(cassette).toHaveLength(1);
+    expect(cassette[0]?.request).toEqual(entryOf('a').request);
+    expect(cassette[0]?.responses).toHaveLength(2);
+    expect(cassette[0]?.responses).toEqual(
+      expect.arrayContaining([
+        { status: 200, body: { reply: 1 } },
+        { status: 200, body: { reply: 2 } },
+      ]),
+    );
+  });
+
+  it('adds to the entries that the cassette already has', async () => {
+    const kept = {
+      request: { method: 'GET', url: 'https://api.example.test/other' },
+      responses: [{ status: 200, body: 'kept' }],
+    };
+    const cassette: Cassette = [kept, entryOf('a', { old: true })];
+    const fetch = recordingFetch(numberedFetch(), cassette);
+
+    await ask(fetch, 'a');
+    await ask(fetch, 'new');
+
+    expect(cassette).toEqual([
+      kept,
+      entryOf('a', { old: true }, { reply: 1 }),
+      entryOf('new', { reply: 2 }),
+    ]);
+  });
+
+  it('keeps the status of a 2xx response that is not 200', async () => {
+    const cassette: Cassette = [];
+    await ask(
+      recordingFetch(
+        fakeFetch(() => json({ id: 7 }, { status: 202 })),
+        cassette,
+      ),
+      'a',
+    );
+    expect(cassette[0]?.responses).toEqual([{ status: 202, body: { id: 7 } }]);
+  });
+
+  // The README says so: the cassette keeps parsed JSON, and a replay writes it again.
+  it('keeps a response body as parsed JSON, so that a replay spells a number as JavaScript does', async () => {
+    const cassette: Cassette = [];
+    const real = fakeFetch(
+      () =>
+        new Response('{ "a": 1.0,\n  "big": 12345678901234567890 }', {
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    await ask(recordingFetch(real, cassette), 'a');
+
+    const replayed = await ask(replayFetch(cassette), 'a');
+
+    expect(await replayed.text()).toBe('{"a":1,"big":12345678901234567000}');
+  });
+
+  it.each([
+    'application/json',
+    'Application/JSON; charset=utf-8',
+    'application/problem+json',
+    'application/vnd.api+json;charset=UTF-8',
+  ])('records a response whose content type is %s', async (type) => {
+    const cassette: Cassette = [];
+    const real = fakeFetch(() => json({ a: 1 }, { headers: { 'content-type': type } }));
+
+    await ask(recordingFetch(real, cassette), 'a');
+
+    expect(cassette).toEqual([entryOf('a', { a: 1 })]);
+  });
+
+  it('records a 2xx response whose error member is null, or a body that is not an object', async () => {
+    const cassette: Cassette = [];
+    const bodies = [{ error: null, choices: [] }, [1, 2], 'text', 7, null];
+    const fetch = recordingFetch(
+      fakeFetch((_call, n) => json(bodies[n - 1])),
+      cassette,
+    );
+
+    for (const question of ['a', 'b', 'c', 'd', 'e']) await ask(fetch, question);
+
+    expect(cassette.map((entry) => entry.responses[0]?.body)).toEqual(bodies);
+  });
+
+  // An error that a server sends with status 200 would replay for ever. A response that is not 2xx goes
+  // to the caller, so the SDK retries as in a live run.
+  it.each([
+    ['a 503 response', () => json({ error: { message: 'overloaded' } }, { status: 503 }), 503],
+    ['a 404 response', () => json({ message: 'no' }, { status: 404 }), 404],
+    ['a 2xx response whose body has an error', () => json({ error: { message: 'upstream' } }), 200],
+    [
+      'a 2xx response that is not JSON by its content type',
+      () => new Response('{"a":1}', { headers: { 'content-type': 'text/plain' } }),
+      200,
+    ],
+    [
+      'a JSON response whose body is not JSON',
+      () => new Response('<html>', { headers: { 'content-type': 'application/json' } }),
+      200,
+    ],
+    ['a 204 response', () => new Response(null, { status: 204 }), 204],
+  ])('records nothing for %s, and passes it on', async (_name, answer, status) => {
+    const cassette: Cassette = [];
+    const expected = await answer().text();
+
+    const response = await ask(recordingFetch(fakeFetch(answer), cassette), 'a');
+
+    expect(cassette).toEqual([]);
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe(expected);
+  });
+
+  // The recorder must not read a stream to its end: the caller would see nothing until the stream ends.
+  // If it did, the second chunk below would never come, and this test would time out.
+  it('does not hold back a response that is a stream, and does not record it', async () => {
+    const cassette: Cassette = [];
+    const encoder = new TextEncoder();
+    const chunks = ['data: one\n\n', 'data: two\n\n'];
+    const secondChunk = Promise.withResolvers<void>();
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent === 1) await secondChunk.promise;
+        const chunk = chunks[sent++];
+        if (chunk === undefined) controller.close();
+        else controller.enqueue(encoder.encode(chunk));
+      },
+    });
+    const real = fakeFetch(
+      () => new Response(stream, { headers: { 'content-type': 'text/event-stream' } }),
+    );
+
+    const response = await ask(recordingFetch(real, cassette), 'a');
+    const reader = response.body?.getReader();
+    const first = await reader?.read();
+    expect(new TextDecoder().decode(first?.value)).toBe('data: one\n\n');
+    secondChunk.resolve();
+    const second = await reader?.read();
+    expect(new TextDecoder().decode(second?.value)).toBe('data: two\n\n');
+    expect(cassette).toEqual([]);
+  });
+
+  it('lets a failure of fetch through, and records nothing', async () => {
+    const cassette: Cassette = [];
+    const failing: typeof fetch = async () => {
+      throw new TypeError('fetch failed');
+    };
+
+    await expect(ask(recordingFetch(failing, cassette), 'a')).rejects.toThrow('fetch failed');
+    expect(cassette).toEqual([]);
+  });
+
+  it('rejects before it calls fetch when it cannot read the request body', async () => {
+    const real = numberedFetch();
+
+    await expect(
+      recordingFetch(real, [])(CHAT, { method: 'POST', body: new FormData() }),
+    ).rejects.toThrow('recordingFetch: cannot read a request body of type FormData');
+    expect(real.calls).toEqual([]);
+  });
+
+  describe('save', () => {
+    it('is called with the cassette after each recorded response, before the caller gets it', async () => {
+      const cassette: Cassette = [];
+      const saved: unknown[] = [];
+      const fetch = recordingFetch(numberedFetch(), cassette, {
+        save: (given) => {
+          expect(given).toBe(cassette);
+          saved.push(structuredClone(given));
+        },
+      });
+
+      await ask(fetch, 'a');
+      expect(saved).toEqual([[entryOf('a', { reply: 1 })]]);
+      await ask(fetch, 'a');
+      expect(saved).toEqual([
+        [entryOf('a', { reply: 1 })],
+        [entryOf('a', { reply: 1 }, { reply: 2 })],
+      ]);
+    });
+
+    it('is not called for a response that is not recorded', async () => {
+      const saved: unknown[] = [];
+      const real = fakeFetch(() => json({ error: 'no' }, { status: 500 }));
+
+      await ask(
+        recordingFetch(real, [], {
+          save: (cassette) => {
+            saved.push(cassette);
+          },
+        }),
+        'a',
+      );
+
+      expect(saved).toEqual([]);
+    });
+
+    it('is awaited: the caller gets the response after it ends', async () => {
+      const events: string[] = [];
+      const fetch = recordingFetch(numberedFetch(), [], {
+        save: async () => {
+          await Promise.resolve();
+          events.push('saved');
+        },
+      });
+
+      await ask(fetch, 'a');
+      events.push('response');
+
+      expect(events).toEqual(['saved', 'response']);
+    });
+
+    it('makes the call reject when it throws, and when it rejects', async () => {
+      const throwing = recordingFetch(numberedFetch(), [], {
+        save: () => {
+          throw new Error('disk is full');
+        },
+      });
+      const rejecting = recordingFetch(numberedFetch(), [], {
+        save: () => Promise.reject(new Error('disk is full')),
+      });
+
+      await expect(ask(throwing, 'a')).rejects.toThrow('disk is full');
+      await expect(ask(rejecting, 'a')).rejects.toThrow('disk is full');
+    });
+  });
+});

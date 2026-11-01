@@ -1,0 +1,110 @@
+import { describeValue } from '@trialkit/core/util';
+import {
+  type Cassette,
+  type CassetteIndex,
+  type CassetteRequest,
+  indexCassette,
+} from './cassette.js';
+import { headerNames, optionsObject } from './options.js';
+import { isRequest, readRequest } from './request.js';
+
+export interface ReplayOptions {
+  /**
+   * The names of the request headers that are part of the request. Use the same names as when you
+   * recorded. Default: no header.
+   */
+  matchHeaders?: readonly string[];
+  /**
+   * Text that ends the message of the 404 answer for a request without a recording. Say which
+   * cassette this is and how to record it again, for example the command. Default: no text.
+   */
+  hint?: string;
+}
+
+const JSON_HEADERS = { 'content-type': 'application/json' };
+
+/**
+ * Returns a `fetch` that answers from `cassette` and never calls the network. A request gets the
+ * first response that the cassette holds for it, and the next call of the same request gets the
+ * next response, in the order of the recording. When the calls pass the number of recorded
+ * responses, the answers start again from the first one. Each `replayFetch` counts its own calls.
+ *
+ * A response has the recorded status and body, and the header `content-type: application/json`; it
+ * has no other header. A request that the cassette does not hold gets a 404 response whose body is
+ * `{ "error": { "message": … } }`; the message says which request has no recording.
+ *
+ * The function reads the cassette when you call `replayFetch`. A call with a signal that is already
+ * aborted rejects, as `fetch` does.
+ */
+export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch {
+  const who = 'replayFetch';
+  const settings = optionsObject(options, who);
+  const names = headerNames(settings.matchHeaders, who);
+  const hint = checkHint(settings.hint, who);
+  const index = indexCassette(cassette, who);
+  const served = new Map<string, number>();
+
+  return async (input, init) => {
+    (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
+    const { request, key } = await readRequest(input, init, names, who);
+    const responses = index.entries.get(key)?.responses ?? [];
+    const count = served.get(key) ?? 0;
+    // With no responses, the remainder is NaN and the lookup gives `undefined`.
+    const response = responses[count % responses.length];
+    if (response === undefined) return notRecorded(request, index, names.length > 0, hint);
+    served.set(key, count + 1);
+    return new Response(JSON.stringify(response.body), {
+      status: response.status,
+      headers: JSON_HEADERS,
+    });
+  };
+}
+
+function checkHint(hint: unknown, who: string): string | undefined {
+  if (hint === undefined) return undefined;
+  if (typeof hint !== 'string' || hint.trim() === '') {
+    throw new TypeError(`${who}: hint must be a non-empty string, got ${describeValue(hint)}`);
+  }
+  return hint;
+}
+
+/** The 404 answer for a request that the cassette does not hold. The message says what to do. */
+function notRecorded(
+  request: CassetteRequest,
+  index: CassetteIndex,
+  comparesHeaders: boolean,
+  hint: string | undefined,
+): Response {
+  const message = [
+    `No recording matches ${request.method} ${request.url}${shown(request)}.`,
+    advice(request, index, comparesHeaders),
+    hint,
+  ]
+    .filter((part) => part !== undefined)
+    .join(' ');
+  return new Response(JSON.stringify({ error: { message } }), {
+    status: 404,
+    headers: JSON_HEADERS,
+  });
+}
+
+/** The start of the body of the request, for the message. */
+function shown({ body, text }: CassetteRequest): string {
+  if (body !== undefined) return ` with the body ${describeValue(body)}`;
+  if (text !== undefined) return ` with the text ${describeValue(text)}`;
+  return '';
+}
+
+/** What the cassette has for the request, and what to do, for the message. */
+function advice(request: CassetteRequest, index: CassetteIndex, comparesHeaders: boolean): string {
+  if (index.entries.size === 0) return 'The cassette has no recordings. Record the cassette first.';
+  const changed =
+    'The request changed since the recording. If that is on purpose, record the cassette again.';
+  const known = index.countTarget(request);
+  if (known === 0) {
+    return `The cassette has no recording for this method and URL. The URL is part of the request: use the same base URL when you record and when you replay. ${changed}`;
+  }
+  const same = comparesHeaders ? 'the same body and header values' : 'the same body';
+  const recordings = known === 1 ? '1 recording' : `${known} recordings`;
+  return `The cassette has ${recordings} for this method and URL, and none has ${same}. ${changed}`;
+}
