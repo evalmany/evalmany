@@ -1,11 +1,40 @@
 {
   "name": "@trialkit/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Eval runner core with no dependencies: trials, outcomes, statistics, set checks and events.",
+  "keywords": [
+    "trialkit",
+    "eval",
+    "evals",
+    "llm",
+    "testing"
+  ],
+  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/lzehrung/trialkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "directory": "packages/core"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/cjs/index.js",
   "types": "./dist/cjs/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "node": [
+        "./dist/cjs/node/index.d.ts"
+      ],
+      "util": [
+        "./dist/cjs/util.d.ts"
+      ],
+      "adapter": [
+        "./dist/cjs/adapter.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "import": {
@@ -54,6 +83,9 @@
   ],
   "engines": {
     "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "node ../../scripts/build-package.mjs",

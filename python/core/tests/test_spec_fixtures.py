@@ -280,32 +280,61 @@ def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
             differences.append(f"checks: {row['title']}\n    Python: {got}\n    fixture: {want}")
 
     outcomes = ("pass", "fail", "error", "skip", "xfail", "xpass")
+    # The lines are in the words of TypeScript: the fixture says what to say in Python.
+    words = {entry["typescript"]: entry["python"] for entry in fixture["vocabulary"]}
     for row in fixture["close"]:
+        counts = row["summary"]
+        usage = counts.get("usage", {})
         summary = RunSummary(
-            cases={outcome: row["summary"]["cases"].get(outcome, 0) for outcome in outcomes},  # type: ignore[misc]
-            checks={"pass": 0, "fail": 0, "error": 0, "skip": 0},
-            ok=row["summary"]["ok"],
+            cases={outcome: counts["cases"].get(outcome, 0) for outcome in outcomes},  # type: ignore[misc]
+            checks={
+                "pass": counts.get("checks", {}).get("pass", 0),
+                "fail": counts.get("checks", {}).get("fail", 0),
+                "error": counts.get("checks", {}).get("error", 0),
+                "skip": counts.get("checks", {}).get("skip", 0),
+            },
+            ok=counts["ok"],
             duration_ms=0.0,
-            usage=TokenUsage(),
-            stopped_by=row["summary"].get("stoppedBy"),
+            usage=TokenUsage(usage.get("inputTokens", 0), usage.get("outputTokens", 0)),
+            stopped_by=counts.get("stoppedBy"),
         )
         finished = RunResult(
             run_id="run",
             eval_name="eval",
             dataset_id="dataset",
             dataset_hash="sha256:0",
-            cases=(),
-            checks=(),
+            cases=tuple(
+                CaseResult(
+                    case_id=case["caseId"],
+                    tags=(),
+                    outcome=case["outcome"],
+                    trials=(),
+                    passes=0,
+                    failures=0,
+                    errors=0,
+                    reason=case.get("reason"),
+                )
+                for case in row.get("cases", [])
+            ),
+            checks=tuple(
+                CheckResult(
+                    name=check["name"], outcome=check["outcome"], reason=check.get("reason")
+                )
+                for check in row.get("checks", [])
+            ),
             summary=summary,
             reporter_errors=tuple(
                 ErrorInfo(error["name"], error["message"]) for error in row["reporterErrors"]
             ),
         )
-        if _problems(finished) != row["lines"]:
-            differences.append(
-                f"close: {row['title']}\n    Python: {_problems(finished)}\n"
-                f"    fixture: {row['lines']}"
-            )
+        dataset = [
+            EvalCase(id=case["id"], input=None, skip=case.get("skip"))
+            for case in row.get("dataset", [])
+        ]
+        lines = _problems(finished, dataset, row.get("tokenBudget"))
+        wanted = [words.get(line, line) for line in row["lines"]]
+        if lines != wanted:
+            differences.append(f"close: {row['title']}\n    Python: {lines}\n    fixture: {wanted}")
 
     assert len(fixture["cases"]) + len(fixture["checks"]) + len(fixture["close"]) >= 30
     assert differences == [], "\n" + "\n".join(differences)

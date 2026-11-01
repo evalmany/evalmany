@@ -11,6 +11,7 @@ import type {
   PassRates,
   Regression,
 } from './types.js';
+import { compareNames } from './util.js';
 
 const DEFAULT_FLIPS = ['regression'];
 
@@ -43,7 +44,7 @@ const isTag = (tag: unknown): tag is string => typeof tag === 'string' && tag !=
  * How an outcome changed. `regression`: pass to fail or error. `improvement`: fail or error to pass.
  * `change`: any other change.
  */
-export function changeKind(base: string, head: string): Exclude<FlipKind, 'flipped'> {
+export function changeKind(base: string, head: string): Exclude<FlipKind, 'errored' | 'flipped'> {
   const failed = (outcome: string) => outcome === 'fail' || outcome === 'error';
   if (base === 'pass' && failed(head)) return 'regression';
   if (head === 'pass' && failed(base)) return 'improvement';
@@ -51,12 +52,24 @@ export function changeKind(base: string, head: string): Exclude<FlipKind, 'flipp
 }
 
 /**
+ * True when a case that passed or failed in the base run ended in `error` in the head run. The
+ * pass rates leave such a case out of both sides, so only this test shows that the head run lost
+ * the verdict of the case.
+ */
+export function endedInError(base: CaseRecord, head: CaseRecord): boolean {
+  return (base.outcome === 'pass' || base.outcome === 'fail') && head.outcome === 'error';
+}
+
+/**
  * The kind of a case flip. A case that changed from pass to fail or error is a `regression` when
- * the rule covers it, and `flipped` when it does not.
+ * the rule covers it. A case that passed or failed and ended in `error` is `errored` when the rule
+ * does not cover it, and a case that changed from pass to fail is `flipped` then.
  */
 export function caseFlipKind(base: CaseRecord, head: CaseRecord, { flips }: GateRule): FlipKind {
   const kind = changeKind(base.outcome, head.outcome);
-  return kind === 'regression' && !covers(flips, base, head) ? 'flipped' : kind;
+  if (kind === 'regression' && covers(flips, base, head)) return 'regression';
+  if (endedInError(base, head)) return 'errored';
+  return kind === 'regression' ? 'flipped' : kind;
 }
 
 /** True when the rule covers the case: it has one of the tags in the base run or in the head run. */
@@ -68,9 +81,10 @@ function covers(flips: GateRule['flips'], base: CaseRecord, head: CaseRecord): b
 
 /**
  * Why the eval regressed, or null. The reasons: a case that the rule covers changed from pass to
- * fail or error; a set check changed from pass to fail or error; the rule counts the trial pass rate
- * and its 95% interval is below 0; the head run stopped early (the cases that did not run cannot
- * show a regression).
+ * fail or error; a case that passed or failed in the base run ended in `error` in the head run,
+ * whatever its tags; a set check changed from pass to fail or error; the rule counts the trial pass
+ * rate and its 95% interval is below 0; the head run stopped early (the cases that did not run
+ * cannot show a regression).
  */
 export function regressionOf(
   flips: readonly CaseFlip[],
@@ -80,9 +94,14 @@ export function regressionOf(
   { rate }: GateRule,
 ): Regression | null {
   const cases = flips.filter(({ kind }) => kind === 'regression').map(({ caseId }) => caseId);
+  const errored = flips
+    .filter(({ base, head }) => endedInError(base, head))
+    .map(({ caseId }) => caseId)
+    .sort(compareNames);
   const checks = checkFlips.filter(({ kind }) => kind === 'regression').map(({ name }) => name);
   const trialPassRate = rate && trialRateFell(rates);
   const stoppedEarly = stoppedBy !== undefined;
-  const regressed = cases.length > 0 || checks.length > 0 || trialPassRate || stoppedEarly;
-  return regressed ? { cases, checks, trialPassRate, stoppedEarly } : null;
+  const regressed =
+    cases.length > 0 || errored.length > 0 || checks.length > 0 || trialPassRate || stoppedEarly;
+  return regressed ? { cases, errored, checks, trialPassRate, stoppedEarly } : null;
 }

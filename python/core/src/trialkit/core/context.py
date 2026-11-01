@@ -7,7 +7,7 @@ import threading
 from collections.abc import Callable
 from typing import Any, NoReturn
 
-from trialkit.core.errors import SkipSignal
+from trialkit.core.errors import SkipSignal, misuse
 from trialkit.core.jsontext import ATTACHMENT_LEVELS, RUN_VALUE_LEVELS, json_problem
 from trialkit.core.results import Attachment
 from trialkit.core.util import describe_value
@@ -86,7 +86,7 @@ class TrialContext:
         if self._ended:
             return
         if value is not None and not isinstance(value, str):
-            raise TypeError(f"ctx.trace_id must be a string, got {describe_value(value)}")
+            raise misuse(TypeError(f"ctx.trace_id must be a string, got {describe_value(value)}"))
         with self._lock:
             if not self._ended:
                 self._trace_id = value
@@ -108,17 +108,23 @@ class TrialContext:
         if self._ended:
             return
         if not isinstance(name, str):
-            raise TypeError(f"ctx.attach: name must be a string, got {describe_value(name)}")
+            raise misuse(
+                TypeError(f"ctx.attach: name must be a string, got {describe_value(name)}")
+            )
         if name == RUN_ATTACHMENT:
-            raise TypeError(
-                f'ctx.attach: the name "{RUN_ATTACHMENT}" is reserved for the input and output '
-                "of each task call"
+            raise misuse(
+                TypeError(
+                    f'ctx.attach: the name "{RUN_ATTACHMENT}" is reserved for the input and '
+                    "output of each task call"
+                )
             )
         # The event holds the value, so the check counts its level: `read_runs` reads every line.
         problem = json_problem(value, ATTACHMENT_LEVELS)
         if problem is not None:
-            raise TypeError(
-                f"ctx.attach: the value of {describe_value(name)} must be JSON: {problem}"
+            raise misuse(
+                TypeError(
+                    f"ctx.attach: the value of {describe_value(name)} must be JSON: {problem}"
+                )
             )
         self._record(name, value)
 
@@ -167,9 +173,11 @@ class TrialContext:
         input_count = 0 if input_tokens is None else input_tokens
         output_count = 0 if output_tokens is None else output_tokens
         if not (_is_count(input_count) and _is_count(output_count)):
-            raise ValueError(
-                "add_usage: token counts must be finite and >= 0, "
-                f"got {describe_value(input_count)}, {describe_value(output_count)}"
+            raise misuse(
+                ValueError(
+                    "add_usage: token counts must be finite and >= 0, "
+                    f"got {describe_value(input_count)}, {describe_value(output_count)}"
+                )
             )
         with self._lock:
             if not self._ended:
@@ -185,7 +193,9 @@ class TrialContext:
             or not isinstance(value, int | float)
             or not math.isfinite(value)
         ):
-            raise ValueError(f'metric "{name}": {describe_value(value)} is not a finite number')
+            raise misuse(
+                ValueError(f'metric "{name}": {describe_value(value)} is not a finite number')
+            )
         with self._lock:
             if not self._ended:
                 self._metrics[name] = value

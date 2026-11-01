@@ -16,7 +16,7 @@ import inspect
 import types
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 import pytest
 
@@ -37,6 +37,7 @@ from trialkit.core.adapter import (
     EvalSuite,
     EvalTestContext,
     create_eval_suite,
+    misuse,
 )
 from trialkit.core.validate import check_case_marks
 
@@ -111,13 +112,15 @@ def read_marks(collector: pytest.Collector, name: str, obj: object, result: obje
 
     `result` is what pytest made for the name: an item, a list of items, or something else. This
     refuses a mark that does not combine with trials, and a wrong mark, when pytest collects the
-    module: the session then stops, as for a module that does not import.
+    module: the session then stops, as for a module that does not import. A plugin may have
+    replaced an item by an item of a subclass of `pytest.Function` (pytest-asyncio does that for a
+    coroutine function), so the check is `isinstance`.
     """
     __tracebackhide__ = True
     _refuse_on_function(collector, name, obj)
     items = result if isinstance(result, list) else [result]
     for item in items:
-        if type(item) is pytest.Function:
+        if isinstance(item, pytest.Function):
             _read_marks(collector, item)
 
 
@@ -238,8 +241,12 @@ def bind_cases(items: list[pytest.Item]) -> None:
         )
         for member in members:
             case = member.stash[CASE]
+            function = member.obj
             member.stash[BINDING] = Binding(
-                declaration, case.case_id, is_async=inspect.iscoroutinefunction(member.obj)
+                declaration,
+                case.case_id,
+                is_async=inspect.iscoroutinefunction(function),
+                function=function,
             )
         if has_checks:
             after[id(members[-1])] = _checks_item(owner, declaration)
@@ -269,7 +276,7 @@ def _checks_item(owner: pytest.Collector, declaration: Declaration) -> pytest.Fu
     filename, lineno = declaration.location
     checks.__code__ = checks.__code__.replace(co_filename=filename, co_firstlineno=lineno)
     item = pytest.Function.from_parent(owner, name=CHECKS_TEST, callobj=checks)
-    item.stash[BINDING] = Binding(declaration, CHECKS_TEST, is_async=False)
+    item.stash[BINDING] = Binding(declaration, CHECKS_TEST, is_async=False, function=checks)
     return item
 
 
@@ -293,9 +300,11 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
     Each trial calls the function again with the same values, as pytest set them up once. The body
     makes the context of its trial current, so that `run` and `score` find it. A `pytest.skip` in
     the function skips the case. An `async def` function runs on the event loop of the suite, and
-    a `def` function runs in a worker thread, where `run` and `score` block it.
+    a `def` function runs in a worker thread, where `run` and `score` block it. A `def` function
+    that returns an awaitable (it called an async function and did not await it, or a decorator
+    hides that the function is `async def`) ends the trial in `error`: nothing would await it.
     """
-    function = item.obj
+    function = binding.function
     arguments = {name: item.funcargs[name] for name in item._fixtureinfo.argnames}
     if binding.is_async:
 
@@ -315,7 +324,9 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
         __tracebackhide__ = True
         token = CURRENT.set(context)
         try:
-            function(**arguments)
+            result = function(**arguments)
+            if inspect.isawaitable(result):
+                _refuse_awaitable(binding.name, result)
         except pytest.skip.Exception as skipped:
             context.skip(skipped.msg or "")
         finally:
@@ -370,12 +381,27 @@ def _current(call: str) -> EvalTestContext:
     __tracebackhide__ = True
     context = CURRENT.get(None)
     if context is None:
-        raise RuntimeError(
-            f"{call}: no trial of this thread or task is running. Call it in the test function, "
-            "while the test runs. A thread that you start does not get the trial: run it with "
-            "`contextvars.copy_context().run(...)`, or use `asyncio.to_thread`"
+        raise misuse(
+            RuntimeError(
+                f"{call}: no trial of this thread or task is running. Call it in the test "
+                "function, while the test runs. A thread that you start does not get the trial: "
+                "run it with `contextvars.copy_context().run(...)`, or use `asyncio.to_thread`"
+            )
         )
     return context
+
+
+def _refuse_awaitable(name: str, result: Any) -> NoReturn:
+    """Ends the trial of a `def` test that returned an awaitable, and closes a coroutine."""
+    __tracebackhide__ = True
+    if inspect.iscoroutine(result):
+        result.close()
+    raise misuse(
+        TypeError(
+            f'the test "{name}" is a `def` function and it returned an awaitable, which nothing '
+            "awaits: declare the test with `async def`, and `await run(...)` in it"
+        )
+    )
 
 
 def fixture_binding(request: pytest.FixtureRequest, name: str) -> Binding:

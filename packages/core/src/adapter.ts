@@ -5,10 +5,10 @@
 import { canonicalCases } from './hash.js';
 import { requiredPasses } from './policy.js';
 import { callerFrames, caseReport, type TestReport } from './report.js';
-import { startRun } from './run.js';
+import { startDefinitionRun } from './run.js';
 import { buildSuite, CHECKS_TEST, type Suite, type SuiteOptions } from './suite.js';
 import type { EvalDefinition } from './types.js';
-import { requireText, validate } from './validate.js';
+import { rejectUnknownOptions, requireText, validate } from './validate.js';
 
 export type { RefusedFeature, Suite, SuiteOptions, SuiteTest, TrialHooks } from './suite.js';
 export {
@@ -30,9 +30,10 @@ export type { TestReport };
  * with one error, not every test with the same error. It checks what `startRun` checks, and its
  * errors have the same messages: the name of the suite (the `name` option, or else the name of the
  * eval), the definition, the dataset (it needs a case, and a runner uses each case id as the name of
- * a test, so the ids must be non-empty and unique), the JSON values of the dataset, and the options.
- * It also throws when the eval has set checks and a case has the id `set checks`, the name of the
- * last test.
+ * a test, so the ids must be non-empty and unique), the JSON values of the dataset, and the options,
+ * also a key that is not an option of `evalSuite` (for example `attempts`, which belongs in the
+ * policy of the definition). It also throws when the eval has set checks and a case has the id
+ * `set checks`, the name of the last test.
  *
  * `caller` is the function of the adapter that the app called (`evalSuite`). The failure of a case
  * or of the set checks has no stack frame in the app's code, so it gets the frames of the call of
@@ -44,7 +45,8 @@ export function createSuite<I, O, E>(
   caller: (...args: never[]) => unknown = createSuite,
 ): Suite {
   const declared = callerFrames(caller);
-  const { name: suiteName, ...runOptions } = options;
+  rejectUnknownOptions('evalSuite', options);
+  const { name: suiteName, ...runOptions } = options as SuiteOptions;
   if (suiteName !== undefined) requireText('name', suiteName);
   const { datasetId, policy } = validate(definition, runOptions);
   canonicalCases(definition.dataset);
@@ -61,7 +63,8 @@ export function createSuite<I, O, E>(
     cases,
     hasChecks,
     declared,
-    start: () => startRun(definition, runOptions),
+    tokenBudget: runOptions.tokenBudget,
+    start: () => startDefinitionRun(definition, runOptions, true),
     runCase: async (run, evalCase, signal) =>
       caseReport(await run.runCase(evalCase, signal && { signal }), context),
   });

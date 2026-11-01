@@ -22,18 +22,20 @@ Prompts for model-graded scorers, as data (design section 8). `@trialkit/judge` 
 
 A placeholder is `{{name}}`, with no spaces inside the braces.
 
-| Placeholder    | Value                                                                                                                       | Template kind |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `{{input}}`    | The case input, as text.                                                                                                    | both          |
-| `{{output}}`   | The output that the judge grades, as text.                                                                                  | both          |
-| `{{expected}}` | The reference answer, as text. `(none)` when the case has none.                                                             | both          |
-| `{{rubric}}`   | The rubric (verdict) or the instructions for the labels (choice), as the app wrote them.                                    | both          |
-| `{{choices}}`  | The labels, one per line. Each line is `- ` and the label as a JSON string, for example `- "polite"`. Scores are not shown. | `choice` only |
+| Placeholder    | Value                                                                                                                                                                      | Template kind |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `{{input}}`    | The case input, as text.                                                                                                                                                   | both          |
+| `{{output}}`   | The output that the judge grades, as text.                                                                                                                                 | both          |
+| `{{expected}}` | The reference answer, as text. `(none)` when the case has none.                                                                                                            | both          |
+| `{{rubric}}`   | The rubric (verdict) or the instructions for the labels (choice), as the app wrote them.                                                                                   | both          |
+| `{{context}}`  | The context of the case, as text: background that the output is checked against, for example retrieved sources. Only a template that has this placeholder shows a context. | both          |
+| `{{choices}}`  | The labels, one per line. Each line is `- ` and the label as a JSON string, for example `- "polite"`. Scores are not shown.                                                | `choice` only |
 
 - Rendering is one pass of text replacement. There is no logic. A value that contains `{{...}}` stays as it is.
 - Any other `{{...}}` in `system` or `user` is an error when the template loads. So is `{{choices}}` in a `verdict` template.
 - A non-string value becomes its JSON text.
-- The prompt keeps the case input, the output and the reference answer in tags (`<input>`, `<expected>`, `<output>`), and tells the model to treat them as data. Put the rubric and the labels in `system`: they define the judge, so the prompt hash covers them.
+- The prompt keeps the case input, the output, the reference answer and the context in tags (`<input>`, `<expected>`, `<output>`, `<context>`), and tells the model to treat them as data. Put the rubric and the labels in `system`: they define the judge, so the prompt hash covers them.
+- A judge that gets a `context` picker from the app uses a template with `{{context}}` (`rubric.v2`, `classifier.v2`). It is an error to give a context to a template without the placeholder, or to use a template with the placeholder and give no context: the text would be lost, or the placeholder would stay empty. A judge without a context uses version 1, so the hash and the verdicts of existing runs do not change.
 
 ## Request
 

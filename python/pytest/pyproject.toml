@@ -1,10 +1,24 @@
 [project]
 name = "trialkit-pytest"
-version = "0.0.0"
+version = "0.1.0"
 description = "pytest adapter for trialkit: one test per eval case, and one test for the set checks."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["trialkit-core>=0.0.0,<0.1", "pytest>=8,<10"]
+dependencies = ["trialkit-core>=0.1.0,<0.2", "pytest>=8,<10"]
+keywords = ["eval", "evals", "llm", "pytest", "testing", "trialkit"]
+classifiers = [
+  "Framework :: Pytest",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Testing",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/lzehrung/trialkit"
+Repository = "https://github.com/lzehrung/trialkit"
+Issues = "https://github.com/lzehrung/trialkit/issues"
 
 [project.entry-points.pytest11]
 trialkit = "pytest_trialkit"

@@ -1,5 +1,5 @@
 {
-  "description": "The outcome of a trial of the test form from what its body did, the implicit score assert, the case and the test of the case. Each case is an eval with one case, whose policy is policy (default: one attempt) and whose marks are marks. trials has the steps of the body in each trial: trial n runs entry n, and the last entry repeats. The task returns its input, except for an input { throw: m }, for which it throws an error named ScriptedError with the message m, and an input { assertion: m }, for which it throws an assertion error with the message m (TypeScript: an error named AssertionError; Python: AssertionError). Steps: { run: x } awaits run(x) and keeps the output; with catch: true the body catches what run throws and goes on. { assert: m } throws an assertion error with the message m. { throw: m } throws a ScriptedError. { skip: r } calls ctx.skip(r). { score: s } awaits score(scorer, output), where the scorer is named s.name, has version 1, and returns { value: s.value, pass: s.pass, reason: s.reason } (reason only when s has one), or throws a ScriptedError with the message s.throw, or throws an assertion error with the message s.assertion (as the task does for { assertion: m }); with catch: true the body catches what score throws; with await: false the body does not await the call, and the scorer settles only when the trial's signal aborts. expected has trials (each trial that has a TrialCompleted event: outcome, scores as the event has them, and error as Name: message when the trial ended in error), case (outcome, reason when it has one, passes, failures, errors), inputHash when the case has one, counts (the trial counts that the test shows, trial-counts.json), and what the test of the case does: report, or error with kind (failure or infrastructure) and the whole message, as in adapter-reports.json.",
+  "description": "The outcome of a trial of the test form from what its body did, the implicit score assert, the case and the test of the case. Each case is an eval with one case, whose policy is policy (default: one attempt) and whose marks are marks. trials has the steps of the body in each trial: trial n runs entry n, and the last entry repeats. The task returns its input, except for an input { throw: m }, for which it throws an error named ScriptedError with the message m, and an input { assertion: m }, for which it throws an assertion error with the message m (TypeScript: an error named AssertionError; Python: AssertionError). Steps: { run: x } awaits run(x) and keeps the output; with catch: true the body catches what run throws and goes on; with await: false the body calls run(x), keeps no output and never awaits the call (the call takes the input of the case all the same). { assert: m } throws an assertion error with the message m. { throw: m } throws a ScriptedError. { skip: r } calls ctx.skip(r). { score: s } awaits score(scorer, output), where the scorer is named s.name, has version 1, and returns { value: s.value, pass: s.pass, reason: s.reason } (reason only when s has one), or throws a ScriptedError with the message s.throw, or throws an assertion error with the message s.assertion (as the task does for { assertion: m }); with catch: true the body catches what score throws; with await: false the body does not await the call, and the scorer settles only when the trial's signal aborts. expected has trials (each trial that has a TrialCompleted event: outcome, scores as the event has them, and error as Name: message when the trial ended in error), case (outcome, reason when it has one, passes, failures, errors), inputHash when the case has one, counts (the trial counts that the test shows, trial-counts.json), and what the test of the case does: report, or error with kind (failure, misuse or infrastructure) and the whole message, as in adapter-reports.json. misuse is a mistake in the use of run, score or the scorer that core found: the test fails with an error of the class of the trial error (a TypeError in every row here), not with an InfrastructureError.",
   "cases": [
     {
       "why": "a body that returns passes, and the score assert is 1",
@@ -397,7 +397,7 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: scorer \"rich\" returned value 2; it must be from 0 to 1"
         }
       }
@@ -421,8 +421,52 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: score() was not awaited"
+        }
+      }
+    },
+    {
+      "why": "a run that the body does not await ends the trial in error, and its call took the input of the case",
+      "trials": [[{ "run": "x", "await": false }]],
+      "expected": {
+        "trials": [
+          { "outcome": "error", "scores": [], "error": "TypeError: run() was not awaited" }
+        ],
+        "case": {
+          "outcome": "error",
+          "reason": "TypeError: run() was not awaited",
+          "passes": 0,
+          "failures": 0,
+          "errors": 1
+        },
+        "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
+        "counts": "0/0 trials passed, 1 error",
+        "error": {
+          "kind": "misuse",
+          "message": "0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited"
+        }
+      }
+    },
+    {
+      "why": "a run that the body does not await ends the trial in error, not in fail, also when the body then fails an assertion",
+      "trials": [[{ "run": "x", "await": false }, { "assert": "expected X, got a promise" }]],
+      "expected": {
+        "trials": [
+          { "outcome": "error", "scores": [], "error": "TypeError: run() was not awaited" }
+        ],
+        "case": {
+          "outcome": "error",
+          "reason": "TypeError: run() was not awaited",
+          "passes": 0,
+          "failures": 0,
+          "errors": 1
+        },
+        "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
+        "counts": "0/0 trials passed, 1 error",
+        "error": {
+          "kind": "misuse",
+          "message": "0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited"
         }
       }
     },
@@ -453,7 +497,7 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: score: a scorer named \"exact\" already scored this trial; give each scorer a name"
         }
       }
@@ -479,7 +523,7 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: score: the name \"assert\" is reserved for the implicit score of the test body"
         }
       }
@@ -504,7 +548,7 @@
         },
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: run: the input must be JSON: NaN is not valid JSON"
         }
       }
@@ -535,7 +579,7 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "1/1 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "1/1 trials passed, 1 error, needs 2; TypeError: a case has one input: trial 2 called run with another input than trial 1"
         }
       }

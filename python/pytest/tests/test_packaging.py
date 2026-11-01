@@ -134,7 +134,7 @@ def test_the_layout_of_a_namespace_package_alone_would_give_the_name_pytest() ->
     namespace_only = [
         "trialkit/pytest/__init__.py",
         "trialkit/pytest/plugin.py",
-        "trialkit_pytest-0.0.0.dist-info/METADATA",
+        "trialkit_pytest-0.1.0.dist-info/METADATA",
     ]
 
     names = set(rewritable_modules()(namespace_only))

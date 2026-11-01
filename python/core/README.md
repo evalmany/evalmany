@@ -19,52 +19,21 @@ The distribution is `trialkit-core`. You import it as `trialkit.core`: `trialkit
 
 ## The test form
 
-The test form is the primary form: an eval is a set of tests in the style of your test runner. The body of each test runs as the trials of its case. The test calls your app through `run(input)` and scores its output with `score(scorer, output, expected)`, and it passes when it returns and fails when an assertion fails. [`trialkit-pytest`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) has it for pytest (`describe_eval`). This package has the code that every runner adapter shares, `trialkit.core.adapter`, the twin of the test form of `@trialkit/core/adapter`:
-
-```python
-import asyncio
-
-from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
-
-
-# Your app's own function: a plain function or a coroutine function.
-def classify(text: str) -> str:
-    return "billing" if "charged" in text else "other"
-
-
-# The body of a test: one call for each trial.
-async def double_charge(test: EvalTestContext) -> None:
-    assert await test.run("I was charged twice.") == "billing"
-
-
-async def main() -> None:
-    settings = eval_settings("classify", task=classify, attempts=3, verdict="majority")
-    suite = create_eval_suite(settings, [("double-charge", CaseMarks())])
-    report = await suite.cases[0].run(double_charge)  # raises when the case failed
-    print(report.status)
-    print(await suite.close())
-
-
-asyncio.run(main())
-```
-
-- `eval_settings(name, *, task, attempts=1, verdict="all", early_stop=True, error_retries=0, checks=(), reporters=(), trial_timeout_ms=120_000, labels=None, filter=None, partial_checks="skip", token_budget=None, assertion_errors=(AssertionError,)) -> EvalSettings` checks the options when the runner declares the eval, and holds no run and no case. The options are those of `TrialPolicy`, of the definition form (`checks`) and of `create_suite` (all but `name`: the eval name is the first argument, and it is also the dataset id). Each may be `None`: that is its default. `task` is `(input)` or `(input, ctx)`, a plain function or a coroutine function. `assertion_errors` are the classes of the errors that mean that a body failed: `AssertionError` always counts, and a runner adds its own (`pytest.fail.Exception`).
-- `create_eval_suite(settings, cases, *, reporters=()) -> EvalSuite` makes the tests when the runner knows the cases: `cases` is one `(case id, CaseMarks(tags=(), metadata={}, skip=None, xfail=None))` for each test, in order. The run hashes the ids and the marks of the cases, and not an input: the dataset hash of the test form leaves out `input` and `expected` (`InputlessDataset`). It raises a `TypeError` for a case id that is not a non-empty string or that another case has (and `set checks` with set checks), for marks of the wrong kind, and for no case at all.
-- `EvalSuite.cases` has one `EvalTest` for each case. `await test.run(body)` runs the body as the trials of the case, and returns a `TestReport` or raises, as `SuiteTest.run` does (see [Runner adapters](#runner-adapters)). `EvalSuite.checks` is the `SuiteTest` for the set checks, or `None`. `await suite.close()` ends the run, as for a `Suite`.
-- The body gets an `EvalTestContext` in each trial: `await run(input)`, `score(scorer, output, expected=None)` (it starts the scorer, and you await the result), `skip(reason)`, and `run_from_thread(input)` and `score_from_thread(...)` for a body that is a plain function (it runs in a worker thread, and these block it).
+The test form is the primary form: an eval is a set of tests in the style of your test runner. The body of each test runs as the trials of its case. The test calls your app through `run(input)` and scores its output with `score(scorer, output, expected)`, and it passes when it returns and fails when an assertion fails. [`trialkit-pytest`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) has it for pytest (`describe_eval`), and you write no code of this package for it. A runner adapter uses `trialkit.core.adapter` (see [Runner adapters](#runner-adapters)).
 
 How a trial ends, from what its body did:
 
-| The body                                                                                                                                                                                                       | The trial                                                  |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| returns                                                                                                                                                                                                        | `pass`                                                     |
-| raises an assertion error (a class of `assertion_errors`)                                                                                                                                                      | `fail`                                                     |
-| raises another error, or lets leave an error that the task raised (also an `AssertionError`)                                                                                                                   | `error`                                                    |
-| calls `skip`                                                                                                                                                                                                   | the case ends in `skip`; the trial has no `TrialCompleted` |
-| calls `run` or `score` in a wrong way: an input that is not JSON, another input than the one of the first trial, a scorer that raises or returns a bad result, a second score with one name, the name `assert` | `error`, also when the body catches the error              |
-| returns before a `score` call has settled                                                                                                                                                                      | `error`: `TypeError: score() was not awaited`              |
+| The body                                                                                                                                                                                                       | The trial                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| returns                                                                                                                                                                                                        | `pass`                                                                               |
+| raises an assertion error (a class of `assertion_errors`)                                                                                                                                                      | `fail`                                                                               |
+| raises another error, or lets leave an error that the task raised (also an `AssertionError`)                                                                                                                   | `error`                                                                              |
+| calls `skip`                                                                                                                                                                                                   | the case ends in `skip`; the trial has no `TrialCompleted`                           |
+| calls `run` or `score` in a wrong way: an input that is not JSON, another input than the one of the first trial, a scorer that raises or returns a bad result, a second score with one name, the name `assert` | `error`, also when the body catches the error                                        |
+| returns before a `run` or a `score` call was awaited, or while it still runs                                                                                                                                   | `error`: `TypeError: run() was not awaited`, or `TypeError: score() was not awaited` |
 
-- `run(input)` calls the task as the definition form does, and returns its output as it is. The input must be JSON. Each call records an attachment named `run` with `{"input": ..., "output": ...}` (no `output` when the task raised), also in the definition form, and `ctx.attach("run", ...)` raises a `TypeError`. The input of the first `run` call of a case gives `CaseCompleted.inputHash` and `CaseResult.input_hash`. After its trial ended (a timeout), `run` and `score` raise a `RuntimeError` and call nothing, and the calls that still run are cancelled.
+- `run(input)` takes its input when you call it (the input must be JSON: a bad input is raised when the body awaits the coroutine), and gives a coroutine of the output of the task, as the definition form calls it: await it. The task starts when the body awaits the coroutine. A `run` or `score` call that the body did not await, or that has not settled when the body returns, ends the trial in `error`, also when the body then raises an error, because that error is often the result of the missing `await` (`assert run(text) == label`). This check is first: it also wins over a wrong call that the body caught, and over a skip. The error has the line of the call in its traceback. A call that nobody awaits still gives the input of the case. Each call records an attachment named `run` with `{"input": ..., "output": ...}` (no `output` when the task raised), also in the definition form, and `ctx.attach("run", ...)` raises a `TypeError`. The input of the first `run` call of a case gives `CaseCompleted.inputHash` and `CaseResult.input_hash`. After its trial ended (a timeout), `run` and `score` raise a `RuntimeError` and call nothing, and the calls that still run are cancelled. `run` and `score` are the calls for a body that is a coroutine function: a plain function calls `run_from_thread` and `score_from_thread`, and another thread than the one of the event loop gets a `RuntimeError` from them.
+- A case that ended in `error` fails its test with an `InfrastructureError` when the task, a scorer or the body raised. When core refused a call (a `run` that nobody awaited, an input that is not JSON, a scorer that is not valid, a `ctx.attach` with a value that is not JSON), the test fails with an error of the class that core raised (a `TypeError`), and with the same one-line message: the mistake is in the test or in the eval, and not in the infrastructure. Such an error carries the brand `trialkit = "misuse"` (`trialkit.core.errors.is_misuse`).
 - `score(scorer, output, expected=None)` records the `Score` of the scorer, and raises an `AssertionError` (`<scorer name>: <reason>`) when it does not pass. Each trial that passes or fails also records the score `assert@1`: value 1 for a body that passed, and value 0 with the message of the assertion as its reason for a body that failed. A trial in `error` has no scores.
 - `trial_counts(passes, failures, errors=0, needs=None) -> str` is the text that a runner shows for a case: `2/3 trials passed`, then `, 1 error` or `, 2 errors`, then `, needs 2` when `needs` is given. `spec/fixtures/trial-counts.json` pins it in both languages.
 
@@ -121,7 +90,7 @@ for error in result.reporter_errors:  # a reporter can fail without changing an 
 raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 ```
 
-`run_eval` returns a `RunResult`. `summary.ok` is `False` when a case or a check ended in `fail` or `error`, or when the token budget or a stop from outside stopped the run.
+`run_eval` returns a `RunResult`. `summary.ok` is `False` when a case or a check ended in `fail` or `error`, when the token budget or a stop from outside stopped the run, when cases ran and none came to a verdict (every case skipped, so the run checked nothing), or when a set check skipped because a case that has no `skip` mark skipped while it ran (`ctx.skip`, `filter`, the token budget): a run that checked only some of its cases is not `ok`.
 
 ## Definitions
 
@@ -341,9 +310,9 @@ A `Suite` has:
 
 - `name`: the suite name.
 - `tests`: a tuple with one `SuiteTest` for each case, in dataset order, and `set checks` after them when the eval has set checks.
-- `await close()`: ends the run, closes the reporters, and returns the lines that fail the suite. Call it once, from a hook that runs after the tests and has no timeout: a reporter may upload when it closes. The lines, in this order: `reporter error: <name>: <message>` for each error that a reporter raised; `run stopped early by <cause>: not every case ran to a verdict` when the token budget kept a case from starting, when `filter` raised, or when a test was cancelled (`summary.stopped_by` is set); and `no case ran to a verdict` when the run is `ok`, at least one case ran, and no case ended in `pass`, `fail`, `xfail` or `xpass`: every case skipped, for example with `ctx.skip`, with a `skip` mark, or with a `filter` that drops each case. The set checks skip then, so nothing was checked. The cases that did not run skipped, and a skipped test does not fail, so these lines are how a run that did not run everything gets noticed. It returns no line when no test ran, when only the `set checks` test ran (no case ran), and when `start_run` raised: the tests reported that error.
+- `await close()`: ends the run, closes the reporters, and returns the lines that fail the suite. Call it once, from a hook that runs after the tests and has no timeout: a reporter may upload when it closes. The lines, in this order: `reporter error: <name>: <message>` for each error that a reporter raised; `run stopped early by <cause>: not every case ran to a verdict` when the token budget kept a case from starting, when `filter` raised, or when a test was cancelled (`summary.stopped_by` is set); `no case ran to a verdict` when no case and no set check ended in `fail` or `error`, the run did not stop early, at least one case ran, and no case ended in `pass`, `fail`, `xfail` or `xpass`: every case skipped, for example with `ctx.skip`, with a `skip` mark, or with a `filter` that drops each case (the set checks skip then, so nothing was checked); `set checks are partial: <k> of <n> cases skipped while they ran: "<case id>" (<reason>), ...` when a set check skipped and a case skipped while it ran (`ctx.skip`, `filter`, the token budget), where `n` counts the cases that have no `skip` mark and ran, `k` the ones of them that skipped, and the line names five cases and counts the others; and `token_budget set but the task reported no usage: call ctx.add_usage` when the run has a `token_budget`, no trial reported a token, and a case ran a trial (the budget counts only the tokens that reach `ctx.add_usage`, so it could stop nothing). A case that did not run at all, because the runner dropped its test, does not count. The cases that did not run skipped, and a skipped test does not fail, so these lines are how a run that did not run everything gets noticed. `spec/fixtures/adapter-reports.json` pins the text in both languages. It returns no line when no test ran, when only the `set checks` test ran (no case ran), and when `start_run` raised: the tests reported that error.
 
-A `SuiteTest` has a `name` (the case id, or `set checks`) and `await run()`. `run` returns a `TestReport`: `status` is `"pass"` or `"skip"`. A `"skip"` has the reason in `message`. A `"pass"` can have a `warning`, a note for the person who reads the result: a case that is marked `xfail` and passed, and set checks of which only some skipped. `run` raises when the test must fail: an `AssertionError` for a case or a set check that failed, and an `InfrastructureError` for a case that ended in `error` (its message is one line, `<counts>, needs <k>; <reason>`, and the error of the last trial that ended in `error` is its `__cause__`, so a runner shows the traceback of the task once). Let it raise, so that the runner fails the test. It raises a `RuntimeError` for a case that runs after `set checks`, because `set checks` ends the run, and it raises the error of `start_run` or of `filter`. To stop a case, cancel the asyncio task that awaits `run`: the running trial is cancelled, the cancellation goes on, and the run ends with `stopped_by` set to `"signal"`. A test runs once. A second call, for example when the runner retries the test, gets the first result, or raises the first error again.
+A `SuiteTest` has a `name` (the case id, or `set checks`) and `await run()`. `run` returns a `TestReport`: `status` is `"pass"` or `"skip"`. A `"skip"` has the reason in `message`. A `"pass"` can have a `warning`, a note for the person who reads the result: a case that is marked `xfail` and passed, and set checks of which only some skipped. `run` raises when the test must fail: an `AssertionError` for a case or a set check that failed, an `InfrastructureError` for a case that ended in `error` because the task, a scorer or the body raised (its message is one line, `<counts>, needs <k>; <reason>`, and the error of the last trial that ended in `error` is its `__cause__`, so a runner shows the traceback of the task once), and an error of the class that core raised, with the same message, when a call was wrong (`misuse`). Let it raise, so that the runner fails the test. It raises a `RuntimeError` for a case that runs after `set checks`, because `set checks` ends the run, and it raises the error of `start_run` or of `filter`. To stop a case, cancel the asyncio task that awaits `run`: the running trial is cancelled, the cancellation goes on, and the run ends with `stopped_by` set to `"signal"`. A test runs once. A second call, for example when the runner retries the test, gets the first result, or raises the first error again.
 
 `create_suite` starts the run when the first test runs. All the tests and `close` of a suite must run on one event loop. The runner needs a few settings that `create_suite` cannot make for it:
 
@@ -351,6 +320,42 @@ A `SuiteTest` has a `name` (the case id, or `set checks`) and `await run()`. `ru
 - Keep the tests in order, and turn off the retries of the runner, where the runner allows it. A second call of a test gets the first result, so a retry never turns a failure into a pass.
 
 `TestReport` has `__test__ = False`, so pytest does not collect it when a test module imports it.
+
+### The test form for a runner adapter
+
+An adapter for the test form uses `eval_settings` and `create_eval_suite` of `trialkit.core.adapter`, the twins of the test form of `@trialkit/core/adapter`. The adapter makes the `EvalTestContext` of each trial in the way that the test form of your runner needs, and the tests of the adapter are the ones of [The test form](#the-test-form). For example:
+
+```python
+import asyncio
+
+from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
+
+
+# Your app's own function: a plain function or a coroutine function.
+def classify(text: str) -> str:
+    return "billing" if "charged" in text else "other"
+
+
+# The body of a test: one call for each trial.
+async def double_charge(test: EvalTestContext) -> None:
+    assert await test.run("I was charged twice.") == "billing"
+
+
+async def main() -> None:
+    settings = eval_settings("classify", task=classify, attempts=3, verdict="majority")
+    suite = create_eval_suite(settings, [("double-charge", CaseMarks())])
+    report = await suite.cases[0].run(double_charge)  # raises when the case failed
+    print(report.status)
+    print(await suite.close())
+
+
+asyncio.run(main())
+```
+
+- `eval_settings(name, *, task, attempts=1, verdict="all", early_stop=True, error_retries=0, checks=(), reporters=(), trial_timeout_ms=120_000, labels=None, filter=None, partial_checks="skip", token_budget=None, assertion_errors=(AssertionError,)) -> EvalSettings` checks the options when the runner declares the eval, and holds no run and no case. The options are those of `TrialPolicy`, of the definition form (`checks`) and of `create_suite` (all but `name`: the eval name is the first argument, and it is also the dataset id). Each may be `None`: that is its default. `task` is `(input)` or `(input, ctx)`, a plain function or a coroutine function. `assertion_errors` are the classes of the errors that mean that a body failed: `AssertionError` always counts, and a runner adds its own (`pytest.fail.Exception`).
+- `create_eval_suite(settings, cases, *, reporters=()) -> EvalSuite` makes the tests when the runner knows the cases: `cases` is one `(case id, CaseMarks(tags=(), metadata={}, skip=None, xfail=None))` for each test, in order. The run hashes the ids and the marks of the cases, and not an input: the dataset hash of the test form leaves out `input` and `expected` (`InputlessDataset`). It raises a `TypeError` for a case id that is not a non-empty string or that another case has (and `set checks` with set checks), for marks of the wrong kind, and for no case at all.
+- `EvalSuite.cases` has one `EvalTest` for each case. `await test.run(body)` runs the body as the trials of the case, and returns a `TestReport` or raises, as `SuiteTest.run` does (see [Runner adapters](#runner-adapters)). `EvalSuite.checks` is the `SuiteTest` for the set checks, or `None`. `await suite.close()` ends the run, as for a `Suite`.
+- The body gets an `EvalTestContext` in each trial: `await run(input)`, `score(scorer, output, expected=None)` (it starts the scorer, and you await the result), `skip(reason)`, and `run_from_thread(input)` and `score_from_thread(...)` for a body that is a plain function (it runs in a worker thread, and these block it).
 
 ## Exports
 

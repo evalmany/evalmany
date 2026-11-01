@@ -4,6 +4,7 @@ Model-graded scorers for trialkit. A judge is a scorer that asks a model about a
 
 - `rubricJudge`: does the output meet a rubric? Gives pass or fail, and a reason.
 - `classifierJudge`: which label from a fixed list fits the output? Gives the label, its score and a reason.
+- A `context` picker for both: the retrieved sources, or other background, that the output is checked against (see Judge against a context).
 - Versioned prompt templates. Each score records the template, a hash of the system prompt and the judge model, so you know when verdicts stop being comparable.
 - `calibrate`: runs a judge on outputs that people labeled, and reports agreement, Cohen's kappa and a confusion matrix.
 
@@ -15,7 +16,9 @@ A judge reads the reply of the model strictly. A reply that is not exactly the J
 npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
-Node.js 22.12 or later; the code also runs in Bun, Deno and other runtimes that have `crypto.subtle`. The package has no dependencies; `@trialkit/core` is a peer. A judge needs a model client. Use `@trialkit/model-openai` (peer `openai`), `@trialkit/model-ai-sdk` (peer `ai`), or `fromFunction` from `@trialkit/core` for any other client.
+Node.js 22.12 or later; the code also runs in Bun, Deno and other runtimes that have `crypto.subtle`. TypeScript 5.4 or later, because the types use `NoInfer`. The package has no dependencies; `@trialkit/core` is a peer. A judge needs a model client. Use `@trialkit/model-openai` (peer `openai`), `@trialkit/model-ai-sdk` (peer `ai`), or `fromFunction` from `@trialkit/core` for any other client.
+
+The package also exports the type `Scorer` of `@trialkit/core`. With it, `tsc` can write the declaration of a judge that your code exports, also when your code cannot import `@trialkit/core` (error TS2883 or TS2742). That happens with pnpm when `@trialkit/core` is not in your own `package.json`.
 
 ## Rubric judge
 
@@ -79,7 +82,7 @@ You write no generic argument. A picker (`input`, `output` or `expected`) has on
 
 Each call does this:
 
-1. It renders the template. The rubric goes into the system prompt. The case input, the output and the reference answer go into the user prompt, each in its own tag.
+1. It renders the template. The rubric goes into the system prompt. The case input, the reference answer, the context (when you set one) and the output go into the user prompt, each in its own tag.
 2. It calls `model.generate({ messages, jsonSchema, temperature }, ctx.signal)`. The schema is the schema of the template, so a provider with structured output returns the right JSON. The request has no `temperature` field when the option is `null`.
 3. It adds the token usage of the reply to the trial (`ctx.addUsage`), also when the reply turns out to be unreadable.
 4. It reads the reply (see below) and returns the score. There is no cache: each attempt calls the model again, so repeated trials also measure the variance of the judge.
@@ -99,20 +102,21 @@ Each call does this:
 
 ### Options
 
-| Option        | Default                                             | Meaning                                                                                                                                                                                                                 |
-| ------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`       | required                                            | The `ModelClient`.                                                                                                                                                                                                      |
-| `rubric`      | required                                            | The criteria. A classifier uses it as the instructions for the labels.                                                                                                                                                  |
-| `name`        | `rubric`, or `classifier`                           | The name of the scorer. The names of the scorers of one eval must differ, so use different names when an eval has more than one judge.                                                                                  |
-| `template`    | `rubricV1`, or `classifierV1`                       | A `JudgeTemplate` (see Templates).                                                                                                                                                                                      |
-| `input`       | the case input; a non-string becomes JSON           | `(input) => string \| undefined`. What the judge sees as the input. It gets the `input` of the case. An `undefined` result throws.                                                                                      |
-| `output`      | the output; a non-string becomes JSON               | `(output) => string \| undefined`. The text that the judge grades. An `undefined` result throws.                                                                                                                        |
-| `expected`    | the `expected` of the case, when it is a string     | A string for every case, or `(expected) => string \| undefined`. The reference answer. The function gets the `expected` of the case, and is not called for a case without one. An `undefined` result throws. See below. |
-| `temperature` | `0`                                                 | A number from 0 to 2, or `null`. Passed to the model. `null` leaves the field out of the request.                                                                                                                       |
-| `choices`     | required (classifier)                               | `{ [label]: score }`. Each score is from 0 to 1.                                                                                                                                                                        |
-| `pass`        | the score of the label is at least 0.5 (classifier) | `(label) => boolean`.                                                                                                                                                                                                   |
+| Option        | Default                                                                      | Meaning                                                                                                                                                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`       | required                                                                     | The `ModelClient`.                                                                                                                                                                                                                                                         |
+| `rubric`      | required                                                                     | The criteria. A classifier uses it as the instructions for the labels.                                                                                                                                                                                                     |
+| `name`        | `rubric`, or `classifier`                                                    | The name of the scorer. The names of the scorers of one eval must differ, so use different names when an eval has more than one judge.                                                                                                                                     |
+| `template`    | `rubricV1`, or `classifierV1`; with `context`, `rubricV2`, or `classifierV2` | A `JudgeTemplate` (see Templates). It must have `{{context}}` exactly when you set `context`.                                                                                                                                                                              |
+| `input`       | the case input; a non-string becomes JSON                                    | `(input) => string \| undefined`. What the judge sees as the input. It gets the `input` of the case. An `undefined` result throws.                                                                                                                                         |
+| `output`      | the output; a non-string becomes JSON                                        | `(output) => string \| undefined`. The text that the judge grades. An `undefined` result throws.                                                                                                                                                                           |
+| `context`     | none                                                                         | `(evalCase, output) => string \| undefined`. Background that the output is checked against, for example retrieved sources. It gets the case and the output of the task (not the result of the `output` picker). An `undefined` result throws. See Judge against a context. |
+| `expected`    | the `expected` of the case, when it is a string                              | A string for every case, or `(expected) => string \| undefined`. The reference answer. The function gets the `expected` of the case, and is not called for a case without one. An `undefined` result throws. See below.                                                    |
+| `temperature` | `0`                                                                          | A number from 0 to 2, or `null`. Passed to the model. `null` leaves the field out of the request.                                                                                                                                                                          |
+| `choices`     | required (classifier)                                                        | `{ [label]: score }`. Each score is from 0 to 1.                                                                                                                                                                                                                           |
+| `pass`        | the score of the label is at least 0.5 (classifier)                          | `(label) => boolean`.                                                                                                                                                                                                                                                      |
 
-An invalid option throws when you make the judge, as a `TypeError` or a `RangeError`: an empty rubric, a `name` that is not a string, a model that is not a `ModelClient`, a picker or `pass` that is not a function, an `expected` that is neither a string nor a function, a score outside 0 to 1, a temperature that is not a number from 0 to 2 or `null`, or a template of the other kind. A picker that returns `undefined` ends the trial in `error`, and the message names the judge and the picker.
+An invalid option throws when you make the judge, as a `TypeError` or a `RangeError`: an empty rubric, a `name` that is not a string, a model that is not a `ModelClient`, a picker or `pass` that is not a function, an `expected` that is neither a string nor a function, a score outside 0 to 1, a temperature that is not a number from 0 to 2 or `null`, a template of the other kind, or a `context` that does not fit the template. A picker that returns `undefined` ends the trial in `error`, and the message names the judge and the picker.
 
 **The reference answer.** By default the judge sends the `expected` of the case only when it is a string. Any other value (an object, an array, a number) is not sent, and the prompt shows `(none)`. A judge is a paid call, so it does not put structured data into the prompt that nobody chose to show it. To send a field of an object, name it: `expected: (expected: { answer: string }) => expected.answer`. To send an object as text, write the text: `expected: (expected) => JSON.stringify(expected)`.
 
@@ -147,9 +151,32 @@ const tone = classifierJudge({
 
 The prompt lists the labels (as JSON strings, so the exact text is clear) and not the scores. The score of the label is the `value`, and the label is in `data.label`.
 
+## Judge against a context
+
+A faithfulness judge must see the sources that the answer should rest on. Do not put them into the graded output: the judge then grades the sources too, and your rubric must explain a text with two parts. Give them to the `context` picker. It gets the case and the output of the task, so the task can return the answer and the sources, and each picker takes its own part:
+
+```ts
+import { rubricJudge } from '@trialkit/judge';
+
+const faithful = rubricJudge({
+  model,
+  rubric: 'Every claim in the answer is supported by the sources. Fail an answer that adds a fact.',
+  output: (output: { answer: string; sources: string[] }) => output.answer,
+  context: (_evalCase, output: { answer: string; sources: string[] }) =>
+    output.sources.join('\n\n'),
+});
+```
+
+The prompt then shows a `<context>` tag between the reference answer and the output. `classifierJudge` takes the same option.
+
+- With `context`, the default template is `rubricV2` or `classifierV2`. They are `rubricV1` and `classifierV1` plus the context: the system prompt describes the `<context>` tag, and the user prompt has `{{context}}`. Without `context`, the judge uses version 1, and its prompt and hash do not change.
+- The score records the version (`rubric@2`, `classifier@2`). The prompt hash covers the system prompt, which describes the context. It does not cover the text of the context of a case, as it does not cover the input or the output.
+- A template and the `context` option go together. A version 1 template with `context` throws when you make the judge (the text would be lost), and so does a template with `{{context}}` without `context`.
+- The judge sends the context as it is. A long context costs tokens in each call; cut it in the picker.
+
 ## Templates
 
-The prompt of a judge is versioned data, not code. Each template is a JSON file in [`spec/judge-templates/`](../../spec/judge-templates), named `<id>.v<version>.json`. The Python package reads the same files, and [the contract](../../spec/judge-templates/README.md) says how to render them.
+The prompt of a judge is versioned data, not code. Each template is a JSON file in [`spec/judge-templates/`](https://github.com/lzehrung/trialkit/tree/main/spec/judge-templates), named `<id>.v<version>.json`. The Python package reads the same files, and [the contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md) says how to render them.
 
 ```ts
 import { readFile } from 'node:fs/promises';
@@ -164,13 +191,14 @@ rubricJudge({ model, rubric, template: strict });
 
 A template has `id`, `version`, `description`, `system`, `user`, `output` (`verdict` or `choice`) and `schema` (the JSON Schema of the reply). `system` and `user` have these placeholders, and no logic:
 
-| Placeholder    | Value                                               |
-| -------------- | --------------------------------------------------- |
-| `{{input}}`    | The input of the case, as text.                     |
-| `{{output}}`   | The output that the judge grades, as text.          |
-| `{{expected}}` | The reference answer, or `(none)`.                  |
-| `{{rubric}}`   | The `rubric` option.                                |
-| `{{choices}}`  | The labels, one per line (`choice` templates only). |
+| Placeholder    | Value                                                                            |
+| -------------- | -------------------------------------------------------------------------------- |
+| `{{input}}`    | The input of the case, as text.                                                  |
+| `{{output}}`   | The output that the judge grades, as text.                                       |
+| `{{expected}}` | The reference answer, or `(none)`.                                               |
+| `{{rubric}}`   | The `rubric` option.                                                             |
+| `{{context}}`  | The `context` option. Put it in `user`. A template that has it needs the option. |
+| `{{choices}}`  | The labels, one per line (`choice` templates only).                              |
 
 An unknown placeholder, or a field with the wrong type, throws when the template loads. The built-in templates keep the rubric and the labels in `system`, and the case in `user`.
 

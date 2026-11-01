@@ -12,7 +12,7 @@ from typing import Any, Literal, Protocol
 
 from trialkit.core.context import TrialContext
 from trialkit.core.definitions import EvalCase, Scorer
-from trialkit.core.errors import SkipSignal, to_error_info
+from trialkit.core.errors import SkipSignal, misuse, to_error_info
 from trialkit.core.events import EventBus
 from trialkit.core.hashing import input_hash
 from trialkit.core.results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult
@@ -237,7 +237,7 @@ async def _score(
     result = await call_function(scorer.score, case, output, ctx)
     parsed = parse_score(result, "unit")
     if isinstance(parsed, str):
-        raise TypeError(f'scorer "{scorer.name}" returned {parsed}')
+        raise misuse(TypeError(f'scorer "{scorer.name}" returned {parsed}'))
     return Score(
         name=scorer.name,
         version=scorer.version,

@@ -1,8 +1,17 @@
 // What a runner adapter does with the results of a run: the report of each test, and the lines that
 // fail the suite when it closes. `createSuite` and `createTestSuite` use them. They are in their own
 // module so that a shared fixture can test them without a run. They use only ECMAScript.
-import { hidden, quietInfrastructureError, read } from './errors.js';
-import type { CaseOutcome, CaseResult, CheckResult, ErrorInfo, RunResult } from './types.js';
+import { skippedWhileRunning } from './checks.js';
+import { hidden, isMisuse, quietInfrastructureError, read } from './errors.js';
+import type {
+  CaseOutcome,
+  CaseResult,
+  CheckResult,
+  ErrorInfo,
+  EvalCase,
+  RunResult,
+  RunSummary,
+} from './types.js';
 import { errorMessage } from './util.js';
 
 /**
@@ -38,6 +47,12 @@ const CHECK_MARK: Record<CheckResult['outcome'], string> = {
 
 /** A line of a V8 stack trace that is a frame. */
 const FRAME = /^\s+at /;
+
+/** A line about partial set checks names at most this many cases, and says how many more there are. */
+const LISTED = 5;
+
+/** The line of `problems` about a token budget that counted nothing. */
+export const NO_USAGE = 'tokenBudget set but the task reported no usage: call ctx.addUsage';
 
 /**
  * The trial counts of a case: `<passes>/<passes + failures> trials passed`, then `, 1 error` or
@@ -149,28 +164,77 @@ export function checksReport(checks: readonly CheckResult[], declared: string): 
     : { status: 'pass', warning: lines };
 }
 
+/** What `problems` needs to know about the suite besides the result of the run. */
+export interface CloseContext {
+  /** The cases of the eval: a case with a skip mark never makes a set check partial. */
+  cases: readonly Pick<EvalCase<unknown, unknown>, 'id' | 'skip'>[];
+  /** The `tokenBudget` option of the run, when it has one. */
+  tokenBudget?: number | undefined;
+}
+
 /**
- * What fails the suite after the tests, one line each: an error that a reporter threw, a run that
- * stopped early, and a run in which cases ran but none ran to a verdict (`pass`, `fail`, `xfail` or
- * `xpass`), for example when every case skipped. No test fails for a skipped case, so without the
- * last line such a run would pass. A run that is not `ok` has no such line: its failed tests, or
- * the line about the early stop, say so already. A run with no case at all has none either: a name
- * filter chose the `set checks` test alone, and its test skips.
+ * What fails the suite after the tests, one line each, in this order (adapter-reports.json pins the
+ * texts in both languages):
+ *
+ * - an error that a reporter threw;
+ * - a run that stopped early;
+ * - a run in which cases ran but none ran to a verdict (`pass`, `fail`, `xfail` or `xpass`), for
+ *   example when every case skipped, and nothing else failed. No test fails for a skipped case, so
+ *   without this line such a run would pass. A failed test says enough. A run with no case at all
+ *   has no such line: a name filter chose the `set checks` test alone, and its test skips;
+ * - set checks that are partial because cases skipped while they ran (`ctx.skip`, `filter`, the
+ *   token budget): a set check skipped, and a case without a skip mark has the outcome `skip`. A
+ *   case that did not start (a name filter, `it.skip`) does not count: the person who ran the
+ *   tests chose that;
+ * - a `tokenBudget` that counted no token while trials ran: it counts only `ctx.addUsage`, so it
+ *   could stop nothing.
  */
-export function problems({
-  reporterErrors,
-  summary,
-}: Pick<RunResult, 'reporterErrors' | 'summary'>): string[] {
+export function problems(
+  {
+    reporterErrors,
+    summary,
+    cases,
+    checks,
+  }: Pick<RunResult, 'reporterErrors' | 'summary' | 'cases' | 'checks'>,
+  { cases: dataset, tokenBudget }: CloseContext,
+): string[] {
   const lines = reporterErrors.map(({ name, message }) => `reporter error: ${name}: ${message}`);
   if (summary.stoppedBy !== undefined) {
     lines.push(`run stopped early by ${summary.stoppedBy}: not every case ran to a verdict`);
   }
-  const { pass, fail, xfail, xpass } = summary.cases;
-  const ran = Object.values(summary.cases).reduce((sum, count) => sum + count, 0);
-  if (summary.ok && ran > 0 && pass + fail + xfail + xpass === 0) {
-    lines.push('no case ran to a verdict');
+  if (noVerdict(summary)) lines.push('no case ran to a verdict');
+  const partial = skippedWhileRunning(cases, checks, dataset);
+  if (partial !== undefined) {
+    const names = partial.skipped.map(({ caseId, reason }) =>
+      reason ? `"${caseId}" (${reason})` : `"${caseId}"`,
+    );
+    lines.push(
+      `set checks are partial: ${names.length} of ${partial.counted} cases skipped while they ran: ${listed(names)}. A set check over part of the cases is not a pass. Make the cases run, or mark them \`skip\` in the dataset.`,
+    );
+  }
+  const { inputTokens, outputTokens } = summary.usage;
+  const tried = Object.values(summary.cases).reduce((sum, count) => sum + count, 0);
+  if (tokenBudget !== undefined && inputTokens + outputTokens === 0 && tried > summary.cases.skip) {
+    lines.push(NO_USAGE);
   }
   return lines;
+}
+
+/**
+ * True when cases ran, none ran to a verdict, and no case or set check failed and the run did not
+ * stop early: then nothing else says that the run checked nothing.
+ */
+function noVerdict({ cases, checks, stoppedBy }: RunSummary): boolean {
+  const failed = cases.fail + cases.error + checks.fail + checks.error;
+  const ran = Object.values(cases).reduce((sum, count) => sum + count, 0);
+  const verdicts = cases.pass + cases.fail + cases.xfail + cases.xpass;
+  return failed === 0 && stoppedBy === undefined && ran > 0 && verdicts === 0;
+}
+
+/** The first names, and how many more there are. */
+function listed(names: readonly string[]): string {
+  const first = names.slice(0, LISTED).join(', ');
+  return names.length <= LISTED ? first : `${first} and ${names.length - LISTED} more`;
 }
 
 /**
@@ -205,16 +269,28 @@ function failedCaseMessage(result: CaseResult, needs: number): string {
  * The short error of a case that ended in `error`: one line, `<counts>, needs <k>; <reason>`, then
  * the stack frames of the last trial error without its first line again, and its cause as `cause`,
  * so the runner prints each thing once and points at the task's `throw`. Its brand is quiet, so the
- * runner prints no block of extra properties.
+ * runner prints no block of extra properties. When the last trial error is a mistake in the use of
+ * trialkit (`misuse`), the error has the class of that error (`TypeError`), not the name
+ * `InfrastructureError`: nothing is wrong with the infrastructure.
  */
 function erroredCaseError(result: CaseResult, { needs, declared }: ReportContext): Error {
   const { passes, failures, errors, trials } = result;
   const message = `${trialCounts(passes, failures, errors, needs)}; ${result.reason ?? result.outcome}`;
   const info = trials.findLast((trial) => trial.error)?.error;
-  const error = quietInfrastructureError(message, info?.cause && errorFrom(info.cause));
   const frames = info?.stack === undefined ? '' : framesOf(info.stack);
-  error.stack = withFrames(`InfrastructureError: ${message}`, frames || declared);
+  const error =
+    info !== undefined && isMisuse(info)
+      ? misuseError(info.name, message)
+      : quietInfrastructureError(message, info?.cause && errorFrom(info.cause));
+  error.stack = withFrames(`${error.name}: ${message}`, frames || declared);
   return error;
+}
+
+/** A plain error of the class of a misuse error: a `TypeError`, a `RangeError`, or an `Error`. */
+function misuseError(name: string, message: string): Error {
+  if (name === 'TypeError') return new TypeError(message);
+  if (name === 'RangeError') return new RangeError(message);
+  return new Error(message);
 }
 
 /** An `Error` with the message and the stack frames of the call that declared the suite. */

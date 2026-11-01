@@ -61,7 +61,10 @@ export function resolvePolicy(policy: TrialPolicy | undefined, path = 'policy.')
 }
 
 /** How many counted trials must pass for the case to pass. */
-export function requiredPasses({ attempts, verdict }: Pick<TrialPolicy, 'attempts' | 'verdict'>) {
+export function requiredPasses({
+  attempts,
+  verdict,
+}: Pick<ResolvedPolicy, 'attempts' | 'verdict'>) {
   if (verdict === 'all') return attempts;
   if (verdict === 'majority') return Math.floor(attempts / 2) + 1;
   return verdict.atLeast;

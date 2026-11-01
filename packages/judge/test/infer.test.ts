@@ -1,4 +1,4 @@
-import { defineEval, type EvalDefinition, runEval } from '@trialkit/core';
+import { defineEval, type EvalCase, type EvalDefinition, runEval } from '@trialkit/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { calibrate, classifierJudge, rubricJudge } from '../src/index.js';
 import { choiceText, fakeContext, fakeModel, verdictText } from './helpers.js';
@@ -97,6 +97,47 @@ describe('judges in defineEval, without generic arguments', () => {
           input: (input) => input.text,
           output: (output) => output.summary,
           expected: (expected) => expected.category,
+        }),
+      ],
+    };
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('take the types of a context picker, with the case and the output annotated', async () => {
+    const definition = defineEval({
+      name: 'triage',
+      dataset: tickets,
+      task: async (ticket) => triage(ticket),
+      scorers: [
+        rubricJudge({
+          model,
+          rubric: RUBRIC,
+          output: (output: Triage) => output.summary,
+          context: (evalCase: EvalCase<Ticket, Expected>, output: Triage) =>
+            `${evalCase.input.text} (${output.category})`,
+        }),
+        classifierJudge({
+          model,
+          rubric: RUBRIC,
+          choices: CHOICES,
+          context: (evalCase: EvalCase<Ticket, Expected>) => evalCase.input.text,
+        }),
+      ],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<Ticket, Triage, Expected>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('need no annotation on a context picker when the definition has its types', async () => {
+    const definition: EvalDefinition<Ticket, Triage, Expected> = {
+      name: 'triage',
+      dataset: tickets,
+      task: async (ticket) => triage(ticket),
+      scorers: [
+        rubricJudge({
+          model,
+          rubric: RUBRIC,
+          context: (evalCase, output) => `${evalCase.input.text} (${output.category})`,
         }),
       ],
     };

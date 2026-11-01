@@ -247,8 +247,9 @@ export interface CompareOptions {
    * Which cases fail the gate when they change from `pass` to `fail` or `error`: the cases that have
    * one of these tags in the base run or in the head run, `'all'` for every case, or `'none'` for no
    * case. A list needs at least one tag, and a tag is a non-empty string. Any other case that
-   * changed in this way is `flipped`: the comparison lists it, and it does not make the eval
-   * regress. Default: `['regression']`.
+   * changed from `pass` to `fail` is `flipped`: the comparison lists it, and it does not make the
+   * eval regress. A case that ended in `error` makes the eval regress whatever this option says
+   * (see `Regression.errored`). Default: `['regression']`.
    */
   gateFlips?: 'all' | 'none' | readonly string[];
   /**
@@ -317,11 +318,12 @@ export interface TagRates extends PassRates {
 }
 
 /**
- * `regression`: a case that `gateFlips` covers changed from pass to fail or error. `flipped`: any
- * other case changed from pass to fail or error. `improvement`: fail or error to pass. `change`: any
- * other change.
+ * `regression`: a case that `gateFlips` covers changed from pass to fail or error. `errored`: any
+ * other case that passed or failed in the base run and ended in `error` in the head run; it fails
+ * the gate too. `flipped`: any other case that changed from pass to fail. `improvement`: fail or
+ * error to pass. `change`: any other change.
  */
-export type FlipKind = 'regression' | 'flipped' | 'improvement' | 'change';
+export type FlipKind = 'regression' | 'errored' | 'flipped' | 'improvement' | 'change';
 
 /** A case in both runs whose outcome differs. */
 export interface CaseFlip {
@@ -335,7 +337,7 @@ export interface CaseFlip {
 export interface CheckFlip {
   name: string;
   /** `regression`: pass to fail or error. `improvement`: fail or error to pass. `change`: any other change. */
-  kind: Exclude<FlipKind, 'flipped'>;
+  kind: Exclude<FlipKind, 'errored' | 'flipped'>;
   base: CheckRecord;
   head: CheckRecord;
 }
@@ -344,6 +346,12 @@ export interface CheckFlip {
 export interface Regression {
   /** The ids of the cases that changed from pass to fail or error and that `gateFlips` covers (the `regression` flips), sorted. */
   cases: string[];
+  /**
+   * The ids of the cases that passed or failed in the base run and ended in `error` in the head
+   * run, sorted. Every such case is here, whatever its tags and `gateFlips`: an error takes the case
+   * out of the pass rates, so no rate shows it.
+   */
+  errored: string[];
   /** The names of the set checks that changed from pass to fail or error, sorted. */
   checks: string[];
   /** True when `gateRate` is on and the 95% interval of the change of the overall trial pass rate is below 0. */
@@ -389,7 +397,7 @@ export interface EvalComparison {
   rates: PassRates;
   /** The same pass rates per tag, sorted by tag. */
   tags: TagRates[];
-  /** The cases in both runs whose outcome differs: regressions first, then flipped cases, then improvements, then other changes. Each group is sorted by case id. */
+  /** The cases in both runs whose outcome differs: regressions first, then errored cases, then flipped cases, then improvements, then other changes. Each group is sorted by case id. */
   flips: CaseFlip[];
   /** The set checks in both runs whose outcome differs: regressions first, then improvements, then other changes. Each group is sorted by name. */
   checkFlips: CheckFlip[];
@@ -399,7 +407,7 @@ export interface EvalComparison {
 
 /**
  * A series that cannot be compared, because a side has no completed run of it, or because the two
- * runs have no case that both can be compared on.
+ * runs have no case that both can be compared on: no case passed or failed in both runs.
  */
 export interface NotCompared {
   /** The name of the eval. */
@@ -409,10 +417,12 @@ export interface NotCompared {
   base: SideState;
   head: SideState;
   /**
-   * Set when both sides have a completed run but no case can be compared: the ids of the cases
-   * whose input changed, and of the cases that only one run has, each sorted.
+   * Set when both sides have a completed run but no case can be compared. `uncounted`: the ids of
+   * the cases that both runs have with the same input and that did not pass or fail in both.
+   * `inputChanged`: the ids of the cases whose input changed. `onlyBase` and `onlyHead`: the ids of
+   * the cases that only one run has. Each list is sorted.
    */
-  cases?: { inputChanged: string[]; onlyBase: string[]; onlyHead: string[] };
+  cases?: { uncounted: string[]; inputChanged: string[]; onlyBase: string[]; onlyHead: string[] };
 }
 
 export interface Comparison {

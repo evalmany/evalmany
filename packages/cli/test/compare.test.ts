@@ -405,10 +405,10 @@ describe('compareRuns', () => {
 
   it('lists the cases that changed outcome, regressions first', () => {
     const { flips, regression } = evalOf('classify');
-    // Case b has the tag `regression`. Case c has no tag that the rule covers, so it only flipped.
+    // Case b has the tag `regression`. Case c has no tag that the rule covers, but it ended in error.
     expect(flips.map((f) => [f.caseId, f.kind, f.base.outcome, f.head.outcome])).toEqual([
       ['b', 'regression', 'pass', 'fail'],
-      ['c', 'flipped', 'pass', 'error'],
+      ['c', 'errored', 'pass', 'error'],
       ['d', 'improvement', 'fail', 'pass'],
     ]);
     expect(flips[0]?.head).toMatchObject({
@@ -418,13 +418,14 @@ describe('compareRuns', () => {
     });
     expect(regression).toEqual({
       cases: ['b'],
+      errored: ['c'],
       checks: [],
       trialPassRate: false,
       stoppedEarly: false,
     });
   });
 
-  it('tells a regression, a flip, an improvement and any other change of outcome', () => {
+  it('tells a regression, an error, a flip, an improvement and any other change of outcome', () => {
     const baseRun = runOf(base, scenario.ids.stableBase);
     const headRun = runOf(head, scenario.ids.stableHead);
     const flips = (from: CaseOutcome[], to: CaseOutcome[], options?: CompareOptions) =>
@@ -432,27 +433,34 @@ describe('compareRuns', () => {
         'stable',
         compareRuns([withOutcomes(baseRun, from)], [withOutcomes(headRun, to)], options),
       );
-    const worse: CaseOutcome[] = ['pass', 'fail', 'fail', 'pass'];
-    const then: CaseOutcome[] = ['error', 'pass', 'error', 'skip'];
-    // No case of `stable` has the tag `regression`, so s1 only flipped.
-    const mixed = flips(worse, then);
+    const before: CaseOutcome[] = ['pass', 'fail', 'pass', 'pass'];
+    const after: CaseOutcome[] = ['fail', 'pass', 'error', 'skip'];
+    // No case of `stable` has the tag `regression`, so s1 only flipped. s3 ended in error.
+    const mixed = flips(before, after);
     expect(mixed.flips.map((f) => [f.caseId, f.kind])).toEqual([
+      ['s3', 'errored'],
       ['s1', 'flipped'],
       ['s2', 'improvement'],
-      ['s3', 'change'],
       ['s4', 'change'],
     ]);
-    expect(mixed.regression).toBeNull();
-    // `all` covers every case, so s1 is a regression.
-    const strict = flips(worse, then, { gateFlips: 'all' });
+    expect(mixed.regression).toEqual({
+      cases: [],
+      errored: ['s3'],
+      checks: [],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+    // `all` covers every case, so s1 and s3 are regressions. s3 still ended in error.
+    const strict = flips(before, after, { gateFlips: 'all' });
     expect(strict.flips.map((f) => f.kind)).toEqual([
+      'regression',
       'regression',
       'improvement',
       'change',
-      'change',
     ]);
     expect(strict.regression).toEqual({
-      cases: ['s1'],
+      cases: ['s1', 's3'],
+      errored: ['s3'],
       checks: [],
       trialPassRate: false,
       stoppedEarly: false,
@@ -527,11 +535,11 @@ describe('compareRuns', () => {
       head: rate(4, 6),
       change: change([4, 6], [6, 6]),
     });
-    // s2 and s3 got worse. No tag covers them, so they only flipped. s4 is no flip, and the rates
-    // leave it out all the same.
+    // s2 got worse and s3 ended in error. No tag covers them, so s2 only flipped. s4 is no flip, and
+    // the rates leave it out all the same.
     expect(stable.flips.map((f) => [f.caseId, f.kind])).toEqual([
+      ['s3', 'errored'],
       ['s2', 'flipped'],
-      ['s3', 'flipped'],
     ]);
 
     const text = renderComparison(result, 'markdown');
@@ -592,21 +600,14 @@ describe('compareRuns', () => {
       head: null,
       change: null,
     });
-    // No case passed or failed in both runs, but the runs have cases in common.
+    // No case passed or failed in both runs, but the runs have cases in common: nothing to compare.
     const skipped = withOutcomes(
       headRun,
       headRun.cases.map(() => 'skip'),
     );
-    const none = evalOf('classify', compareRuns([baseRun], [skipped]));
-    expect(none.cases.uncounted).toHaveLength(6);
-    expect(none.tags).toEqual([]);
-    expect(none.rates).toEqual({
-      cases: { base: null, head: null, change: null },
-      trials: { base: null, head: null, change: null },
-    });
-    expect(renderComparison(compareRuns([baseRun], [skipped]), 'markdown')).toContain(
-      'No case passed or failed in both runs, so there are no pass rates to compare.',
-    );
+    const none = compareRuns([baseRun], [skipped]);
+    expect(none.evals).toEqual([]);
+    expect(none.notCompared[0]?.cases?.uncounted).toHaveLength(6);
   });
 
   it('lists what differs: the dataset, the scorers, the judge and the labels', () => {
@@ -734,6 +735,7 @@ describe('compareRuns', () => {
     expect(extract.rates.trials.change?.high).toBeLessThan(0);
     expect(extract.regression).toEqual({
       cases: [],
+      errored: [],
       checks: [],
       trialPassRate: true,
       stoppedEarly: false,
@@ -828,9 +830,10 @@ describe('series', () => {
       ['model-b', '-'],
     ]);
 
-    // A label that no run has: one series.
+    // A label that no run has: one series, when each side has one run of the eval.
+    const modelA = (history: History) => history.runs.filter((r) => r.labels.model === 'model-a');
     expect(
-      compareRuns(matrixBase.runs, matrixHead.runs, { by: ['env'] }).evals.map((e) => e.key),
+      compareRuns(modelA(matrixBase), modelA(matrixHead), { by: ['env'] }).evals.map((e) => e.key),
     ).toEqual([['-']]);
 
     // A label whose values differ between the sides: nothing pairs.
@@ -883,7 +886,12 @@ describe('a series without a case in both runs', () => {
           key: ['m'],
           base: 'completed',
           head: 'completed',
-          cases: { inputChanged: [], onlyBase: ['a', 'b', 'c'], onlyHead: ['a1', 'b1', 'c1'] },
+          cases: {
+            uncounted: [],
+            inputChanged: [],
+            onlyBase: ['a', 'b', 'c'],
+            onlyHead: ['a1', 'b1', 'c1'],
+          },
         },
       ],
       regressed: false,
@@ -891,7 +899,7 @@ describe('a series without a case in both runs', () => {
     for (const format of ['text', 'markdown'] as const) {
       const text = renderComparison(result, format);
       expect(text).toContain(
-        'Nothing was compared: no eval has a completed run in both base and head with a case in both.',
+        'Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.',
       );
       expect(text).toContain(
         'renamed · m: no case is in both runs (only in base: a, b, c; only in head: a1, b1, c1)',
@@ -911,7 +919,12 @@ describe('a series without a case in both runs', () => {
         key: ['openai:gpt-5.2'],
         base: 'completed',
         head: 'completed',
-        cases: { inputChanged: [], onlyBase: ['a', 'b', 'c', 'd', 'e', 'f'], onlyHead: [] },
+        cases: {
+          uncounted: [],
+          inputChanged: [],
+          onlyBase: ['a', 'b', 'c', 'd', 'e', 'f'],
+          onlyHead: [],
+        },
       },
     ]);
     const one = compareRuns([baseRun], [{ ...headRun, cases: headRun.cases.slice(0, 1) }]);
@@ -1032,7 +1045,7 @@ describe('a case whose input changed', () => {
         key: ['m'],
         base: 'completed',
         head: 'completed',
-        cases: { inputChanged: ['x', 'y'], onlyBase: [], onlyHead: [] },
+        cases: { uncounted: [], inputChanged: ['x', 'y'], onlyBase: [], onlyHead: [] },
       },
     ]);
     for (const format of ['text', 'markdown'] as const) {
@@ -1075,6 +1088,7 @@ describe('a head run that stopped early', () => {
     expect(result?.rates.cases).toMatchObject({ base: rate(1, 1), head: rate(1, 1) });
     expect(result?.regression).toEqual({
       cases: [],
+      errored: [],
       checks: [],
       trialPassRate: false,
       stoppedEarly: true,
@@ -1122,6 +1136,223 @@ describe('a head run that stopped early', () => {
   });
 });
 
+describe('a case that ended in error', () => {
+  /** `stable`, with the outcomes of its cases s1 to s4 set in the base run and in the head run. */
+  const stableWith = (from: CaseOutcome[], to: CaseOutcome[], options?: CompareOptions) =>
+    compareRuns(
+      [withOutcomes(runOf(base, scenario.ids.stableBase), from)],
+      [withOutcomes(runOf(head, scenario.ids.stableHead), to)],
+      options,
+    );
+
+  it('fails the gate when it passed or failed before, whatever its tags and the options', () => {
+    const result = stableWith(
+      ['pass', 'fail', 'pass', 'pass'],
+      ['error', 'error', 'pass', 'pass'],
+      { gateFlips: 'none', gateRate: false },
+    );
+    const [series] = result.evals;
+    // s2 failed before. No rate and no tag shows what happened to it: only this reason does.
+    expect(series?.flips.map(({ caseId, kind }) => [caseId, kind])).toEqual([
+      ['s1', 'errored'],
+      ['s2', 'errored'],
+    ]);
+    expect(series?.regression).toEqual({
+      cases: [],
+      errored: ['s1', 's2'],
+      checks: [],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+    expect(result.regressed).toBe(true);
+  });
+
+  it('is no reason when the case had no verdict before, or had an error before', () => {
+    // s1 errored before, s2 was skipped, and s3 was an expected failure: none of them lost a verdict.
+    const result = stableWith(
+      ['error', 'skip', 'xfail', 'pass'],
+      ['error', 'error', 'error', 'pass'],
+    );
+    const [series] = result.evals;
+    expect(series?.flips.map(({ caseId, kind }) => [caseId, kind])).toEqual([
+      ['s2', 'change'],
+      ['s3', 'change'],
+    ]);
+    expect(series?.regression).toBeNull();
+    const xpass = stableWith(['xpass', 'pass', 'pass', 'pass'], ['error', 'pass', 'pass', 'pass']);
+    expect(xpass.evals[0]?.regression).toBeNull();
+    // A case that had an error before and passes now is an improvement.
+    const repaired = stableWith(
+      ['error', 'pass', 'pass', 'pass'],
+      ['pass', 'pass', 'pass', 'pass'],
+    );
+    expect(repaired.evals[0]?.flips.map(({ kind }) => kind)).toEqual(['improvement']);
+    expect(repaired.regressed).toBe(false);
+  });
+
+  it('is named in the verdict, and its row says errored, not flipped', () => {
+    const result = stableWith(['pass', 'fail', 'pass', 'pass'], ['error', 'error', 'pass', 'pass']);
+    const text = renderComparison(result, 'markdown');
+    expect(text).toContain('Regression: 2 cases ended in error in head (s1, s2).');
+    expect(text).toMatch(/\| s1 \| pass \(\d\/\d\) \| error \([^)]*\) \| errored \|/);
+    expect(text).toMatch(/\| s2 \| fail \(\d\/\d\) \| error \([^)]*\) \| errored \|/);
+    expect(text).not.toContain('No regression');
+    expect(text).not.toContain('within noise');
+  });
+
+  it('makes a series that lost every verdict a regression, with no pass rate to compare', () => {
+    const result = stableWith(
+      ['pass', 'fail', 'pass', 'pass'],
+      ['error', 'error', 'error', 'error'],
+    );
+    expect(result.notCompared).toEqual([]);
+    const [series] = result.evals;
+    const none = { base: null, head: null, change: null };
+    expect(series?.rates).toEqual({ cases: none, trials: none });
+    expect(series?.cases.uncounted).toEqual(['s1', 's2', 's3', 's4']);
+    expect(series?.regression?.errored).toEqual(['s1', 's2', 's3', 's4']);
+    expect(result.regressed).toBe(true);
+    const text = renderComparison(result);
+    expect(text).toContain('Regression: 4 cases ended in error in head (s1, s2, s3, s4).');
+    expect(text).toContain(
+      'No case passed or failed in both runs, so there are no pass rates to compare.',
+    );
+  });
+
+  it('does not compare a series in which no case passed or failed in both runs', () => {
+    // The base run had no verdict for any case, so there is nothing to compare with.
+    const result = stableWith(
+      ['error', 'error', 'skip', 'xfail'],
+      ['pass', 'pass', 'pass', 'pass'],
+    );
+    expect(result.evals).toEqual([]);
+    expect(result.regressed).toBe(false);
+    const [series] = result.notCompared;
+    expect(series).toEqual({
+      name: 'stable',
+      key: ['m'],
+      base: 'completed',
+      head: 'completed',
+      cases: { uncounted: ['s1', 's2', 's3', 's4'], inputChanged: [], onlyBase: [], onlyHead: [] },
+    });
+    expect(series && notComparedText(series)).toBe(
+      'stable · m: no case passed or failed in both runs (in both runs: s1, s2, s3, s4)',
+    );
+    for (const format of ['text', 'markdown'] as const) {
+      const text = renderComparison(result, format);
+      expect(text).toContain(
+        'Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.',
+      );
+      expect(text).not.toContain('No regression');
+    }
+  });
+
+  it('lists the other cases next to the ones without a verdict', () => {
+    const baseRun = withOutcomes(runOf(base, scenario.ids.stableBase), [
+      'skip',
+      'skip',
+      'skip',
+      'skip',
+    ]);
+    const headRun = runOf(head, scenario.ids.stableHead);
+    const template = baseRun.cases[0] as CaseRecord;
+    const result = compareRuns(
+      [{ ...baseRun, cases: [...baseRun.cases, { ...template, caseId: 'old' }] }],
+      [{ ...headRun, cases: [...headRun.cases, { ...template, caseId: 'new' }] }],
+    );
+    const [series] = result.notCompared;
+    expect(series && notComparedText(series)).toBe(
+      'stable · m: no case passed or failed in both runs (in both runs: s1, s2, s3, s4; only in base: old; only in head: new)',
+    );
+  });
+});
+
+describe('several completed runs that no label tells apart', () => {
+  let run1: HistoryRun;
+  let run2: HistoryRun;
+  let run3: HistoryRun;
+  /** A completed run of `stable` without labels, as a matrix of unlabeled models writes them. */
+  const unlabeled = (name: string, minute: string): HistoryRun => ({
+    ...runOf(base, scenario.ids.stableBase),
+    runId: name,
+    time: `2026-10-02T10:${minute}:00.000Z`,
+    file: `results/stable.${name}.jsonl`,
+    labels: {},
+  });
+  beforeAll(() => {
+    run1 = unlabeled('run-1', '00');
+    run2 = unlabeled('run-2', '01');
+    run3 = unlabeled('run-3', '02');
+  });
+  /** The message of the error that `compareRuns` throws. */
+  const messageOf = (fn: () => unknown): string => {
+    try {
+      fn();
+    } catch (error) {
+      return (error as Error).message;
+    }
+    throw new Error('did not throw');
+  };
+
+  it('fails, instead of taking the latest run, and names the runs, the side and the labels', () => {
+    const message = messageOf(() => compareRuns([run2, run1, run3], [run1]));
+    expect(message).toContain('no run has a value for the label model');
+    expect(message).toContain(
+      '- base, eval "stable": 3 completed runs: run-1 (results/stable.run-1.jsonl), run-2 (results/stable.run-2.jsonl), run-3 (results/stable.run-3.jsonl)',
+    );
+    expect(message).not.toContain('- head');
+    expect(message).toContain('--by');
+    expect(message).toContain('labels: { model');
+    // Both sides have several runs: the message lists both.
+    const both = messageOf(() => compareRuns([run1, run2], [run2, run3], { by: ['model', 'env'] }));
+    expect(both).toContain('no run has a value for the labels model, env');
+    expect(both).toContain('- base, eval "stable": 2 completed runs: run-1 (');
+    expect(both).toContain('- head, eval "stable": 2 completed runs: run-2 (');
+  });
+
+  it('lists the runs oldest first, at most five', () => {
+    const runs = Array.from({ length: 8 }, (_, index) => unlabeled(`r${index}`, `0${7 - index}`));
+    const message = messageOf(() => compareRuns(runs, [run1]));
+    expect(message).toContain('8 completed runs: r7 (');
+    expect(message).toContain(', r3 (results/stable.r3.jsonl), … 3 more');
+    expect(message).not.toContain('r2 (');
+  });
+
+  it('does not fail for runs that a label tells apart, or for one run', () => {
+    const labeled = (run: HistoryRun, model: string): HistoryRun => ({ ...run, labels: { model } });
+    // A history of one model: the latest run stands for the series, as before.
+    const history = compareRuns(
+      [labeled(run1, 'a'), labeled(run2, 'a'), labeled(run3, 'b')],
+      [labeled(run1, 'a')],
+    );
+    expect(history.evals.map((e) => [e.key, e.base.runId, e.base.runs])).toEqual([
+      [['a'], 'run-2', 2],
+    ]);
+    expect(compareRuns([run1], [run2]).evals).toHaveLength(1);
+  });
+
+  it('does not fail when `by` is empty, when one label has a value, or for a series of one side', () => {
+    expect(compareRuns([run1, run2, run3], [run1, run2], { by: [] }).evals).toHaveLength(1);
+    const env = (run: HistoryRun): HistoryRun => ({ ...run, labels: { env: 'ci' } });
+    expect(
+      compareRuns([env(run1), env(run2)], [env(run3)], { by: ['model', 'env'] }).evals,
+    ).toHaveLength(1);
+    // Head has no run of the eval: it is not compared, so no run is chosen.
+    expect(compareRuns([run1, run2, run3], []).notCompared).toEqual([
+      { name: 'stable', key: ['-'], base: 'completed', head: 'none' },
+    ]);
+  });
+
+  it('counts only the completed runs', () => {
+    const cutOff: HistoryRun = { ...run2, completed: false, ok: null };
+    expect(compareRuns([run1, cutOff], [run3]).evals).toHaveLength(1);
+    // Several runs, but none completed: the side has no completed run, which is its own problem.
+    expect(
+      compareRuns([cutOff, { ...run3, completed: false, ok: null }], [run1]).notCompared,
+    ).toEqual([{ name: 'stable', key: ['-'], base: 'incomplete', head: 'completed' }]);
+  });
+});
+
 describe('renderComparison', () => {
   /** `sha256:` and 12 hex digits, as the output shortens a hash. */
   const short = (hash: string) => `${hash.slice(0, 19)}…`;
@@ -1142,7 +1373,7 @@ describe('renderComparison', () => {
     expect(text).toContain('Runs are paired by eval name and by the label model.');
     // The verdict, the runs and the labels.
     expect(text).toContain(
-      'Regression: 1 case tagged regression changed from pass to fail or error (b).',
+      'Regression: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c).',
     );
     expect(text).toContain(
       `- Base: run ${classifyBase}, started 2026-10-02 10:00 UTC, the latest completed of 2 runs`,
@@ -1177,7 +1408,7 @@ describe('renderComparison', () => {
     expect(text).toContain('| Case | Base | Head | Kind |\n| :-- | :-- | :-- | :-- |');
     const rows = [
       '| b | pass (3/3) | fail (1/3) | regression |',
-      '| c | pass (2/3) | error (0/0, 1 error) | flipped, within noise |',
+      '| c | pass (2/3) | error (0/0, 1 error) | errored |',
       '| d | fail (0/3) | pass (3/3) | improvement |',
     ];
     for (const row of rows) expect(text).toContain(row);
@@ -1216,10 +1447,10 @@ describe('renderComparison', () => {
     expect(text.startsWith('trialkit compare\n================\n')).toBe(true);
     expect(text).toContain('\nclassify · openai:gpt-5.2\n');
     expect(text).toContain(
-      'Regression: 1 case tagged regression changed from pass to fail or error (b).',
+      'Regression: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c).',
     );
     expect(text).toMatch(/^b\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression$/m);
-    expect(text).toMatch(/^c\s+pass \(2\/3\)\s+error \(0\/0, 1 error\)\s+flipped, within noise$/m);
+    expect(text).toMatch(/^c\s+pass \(2\/3\)\s+error \(0\/0, 1 error\)\s+errored$/m);
     expect(text).toMatch(/^Tag billing\s+100\.0% \(6\/6\)\s+66\.7% \(4\/6\)\s+-33\.3 pp /m);
     expect(text).toContain('- triage · m: no run in base');
     expect(text).not.toMatch(/[|\\#]/);
@@ -1321,7 +1552,7 @@ describe('renderComparison', () => {
   it('says so when nothing can be compared', () => {
     const empty = renderComparison(compareRuns([], head.runs), 'markdown');
     expect(empty).toContain(
-      'Nothing was compared: no eval has a completed run in both base and head with a case in both.',
+      'Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.',
     );
     expect(empty).toContain('- triage · m: no run in base');
   });

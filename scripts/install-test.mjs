@@ -1,0 +1,455 @@
+// Installs the tarballs that `pnpm pack` makes into scratch projects, as an app would, and checks
+// that an app can use them. scripts/verify-packages.mjs runs it.
+//
+// The packages have no dependencies and their declarations import no peer, so the install needs no
+// registry: `npm install --offline --legacy-peer-deps` of the tarballs gives the layout that npm
+// makes, with every package at the top of node_modules. A second project links all packages except
+// @trialkit/core, as pnpm does: core is a peer, so the app cannot import it, and TypeScript has to
+// name each type that a package returns through that package (TS2883 and TS2742 when it cannot).
+//
+// In the first project, `tsc` checks an app that imports every entry and uses the types of
+// `describeEval`, with each TypeScript version and each `moduleResolution` setting below. Every
+// check also emits the declarations of a file that exports what scorers and judges return. Then
+// Node.js loads every entry through `import` and `require`, and starts the installed CLI.
+import { execFileSync, execSync } from 'node:child_process';
+import {
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+
+const requireHere = createRequire(import.meta.url);
+
+// The lowest TypeScript that trialkit supports (`NoInfer` needs 5.4), and the one that this
+// repository builds with. Both are devDependencies of the root package.
+const COMPILERS = ['typescript-5.4', 'typescript'];
+
+/**
+ * The settings of an app: the `type` of its package.json, then `module` and `moduleResolution`.
+ * TypeScript 7 removed `node10`. The bundler app has the default `lib`, with the DOM types that a
+ * bundled app has; the others have the types of Node.js only, as the packages' own tsconfig has.
+ */
+const SETTINGS = [
+  {
+    id: 'node10',
+    name: 'node10',
+    type: 'commonjs',
+    module: 'commonjs',
+    moduleResolution: 'node10',
+    compilers: ['typescript-5.4'],
+  },
+  {
+    id: 'node16-cjs',
+    name: 'node16, CommonJS app',
+    type: 'commonjs',
+    module: 'node16',
+    moduleResolution: 'node16',
+  },
+  {
+    id: 'nodenext-cjs',
+    name: 'nodenext, CommonJS app',
+    type: 'commonjs',
+    module: 'nodenext',
+    moduleResolution: 'nodenext',
+  },
+  {
+    id: 'node16-esm',
+    name: 'node16, ESM app',
+    type: 'module',
+    module: 'node16',
+    moduleResolution: 'node16',
+  },
+  {
+    id: 'bundler',
+    name: 'bundler',
+    type: 'module',
+    module: 'esnext',
+    moduleResolution: 'bundler',
+    dom: true,
+  },
+];
+
+// An app that does not list @trialkit/core cannot import it. It must still emit the declarations
+// of what a scorer or a judge returns.
+const STRICT = {
+  id: 'strict',
+  name: 'pnpm layout, core not listed',
+  type: 'module',
+  module: 'nodenext',
+  moduleResolution: 'nodenext',
+};
+
+/** A test file in the test form, as the compiler sees it: `run` takes the task's input. */
+const TYPED_SOURCE = `
+describeEval('typed', { task: (country: string) => country.length }, (it) => {
+  it('counts', async ({ run }) => {
+    const length: number = await run('France');
+    void length;
+    // @ts-expect-error The task takes a string.
+    void (() => run(5));
+  });
+});
+`;
+
+/** What a scorer or a judge returns, exported: its declaration has to name the type Scorer. */
+const EMIT_SOURCE = `
+import { classifierJudge, rubricJudge } from '@trialkit/judge';
+import { openaiModel } from '@trialkit/model-openai';
+import {
+  editDistance,
+  exact,
+  includes,
+  numeric,
+  regex,
+  type StandardSchemaV1,
+  schema,
+  setMatch,
+} from '@trialkit/scorers';
+
+// A hand-written double of the app's client: the file is compiled, never run.
+const model = openaiModel({
+  client: { chat: { completions: { create: async () => ({ model: 'double', choices: [] }) } } },
+  model: 'double',
+});
+const aNumber: StandardSchemaV1 = {
+  '~standard': {
+    validate: (value) =>
+      typeof value === 'number' ? { value } : { issues: [{ message: 'not a number' }] },
+  },
+};
+
+export const exactScorer = exact();
+export const includesScorer = includes();
+export const numericScorer = numeric();
+export const regexScorer = regex({ pattern: /a/ });
+export const setMatchScorer = setMatch();
+export const editDistanceScorer = editDistance();
+export const schemaScorer = schema({ schema: aNumber });
+export const rubric = rubricJudge({ model, rubric: 'The answer is polite.' });
+export const classifier = classifierJudge({
+  model,
+  rubric: 'Say how polite the answer is.',
+  choices: { polite: 1, rude: 0 },
+});
+`;
+
+/**
+ * Installs the tarballs into scratch projects under `root`, and checks an app against them with
+ * each compiler and setting. `needsPeer` is the set of package names whose code imports a peer
+ * that the scratch project does not have: Node.js cannot load them. Returns the problems, and the
+ * lines of a table for the report.
+ */
+export function installTest(root, tarballs, needsPeer) {
+  let compilers;
+  try {
+    compilers = findCompilers();
+  } catch (error) {
+    return { problems: [error.message], report: [] };
+  }
+  const flat = join(root, 'flat');
+  try {
+    installFlat(flat, tarballs);
+  } catch (error) {
+    return { problems: [`npm install of the tarballs failed:\n${output(error)}`], report: [] };
+  }
+  const manifests = readInstalledManifests(flat);
+  const problems = packedManifestProblems(manifests);
+  const entries = entriesOf(manifests, needsPeer);
+  const esmOnly = entries.filter((entry) => entry.esmOnly).map((entry) => entry.specifier);
+  const links = [];
+  try {
+    const rows = SETTINGS.map((setting) => {
+      const dir = writeApp(flat, setting, entries);
+      return {
+        name: setting.name,
+        cells: compilers.map((compiler) => cell(compiler, setting, dir, esmOnly, problems)),
+      };
+    });
+    const strict = join(root, 'strict');
+    writeStrictApp(strict, flat);
+    linkStrict(strict, flat, manifests, links);
+    rows.push({
+      name: STRICT.name,
+      cells: compilers.map((compiler) => cell(compiler, STRICT, strict, [], problems)),
+    });
+    const lines = [loadLine(flat, entries, problems), cliLine(flat, manifests, problems)];
+    return { problems, report: [...table(rows, compilers), ...lines] };
+  } finally {
+    for (const link of links) unlinkSync(link);
+  }
+}
+
+/** The compilers: devDependencies of the root package. */
+function findCompilers() {
+  return COMPILERS.map((name) => {
+    let manifest;
+    try {
+      manifest = requireHere.resolve(`${name}/package.json`);
+    } catch {
+      throw new Error(`${name} is not installed: run pnpm install`);
+    }
+    const { version } = JSON.parse(readFileSync(manifest, 'utf8'));
+    return { name, label: `TypeScript ${version}`, bin: join(dirname(manifest), 'bin', 'tsc') };
+  });
+}
+
+/** `npm install` of the tarballs, then the types of Node.js that every app has. */
+function installFlat(flat, tarballs) {
+  writeFiles(flat, { 'package.json': { name: 'app', version: '0.0.0', private: true } });
+  const files = tarballs.map((file) => `"${file}"`).join(' ');
+  execSync(
+    `npm install --prefix "${flat}" --offline --no-audit --no-fund --ignore-scripts --legacy-peer-deps --package-lock=false ${files}`,
+    { cwd: flat, stdio: 'pipe', encoding: 'utf8' },
+  );
+  // A copy, not a link: the scratch folder holds no link to a file outside it.
+  const typesNode = dirname(requireHere.resolve('@types/node/package.json'));
+  const undici = dirname(
+    createRequire(join(typesNode, 'package.json')).resolve('undici-types/package.json'),
+  );
+  cpSync(typesNode, join(flat, 'node_modules', '@types', 'node'), { recursive: true });
+  cpSync(undici, join(flat, 'node_modules', 'undici-types'), { recursive: true });
+}
+
+/** The package.json of each installed package: what a user gets. */
+function readInstalledManifests(flat) {
+  const scope = join(flat, 'node_modules', '@trialkit');
+  return readdirSync(scope)
+    .sort()
+    .map((name) => JSON.parse(readFileSync(join(scope, name, 'package.json'), 'utf8')));
+}
+
+/** `pnpm pack` replaces `workspace:^` with a range: the caret range of core's version. */
+function packedManifestProblems(manifests) {
+  const core = manifests.find((manifest) => manifest.name === '@trialkit/core');
+  return manifests.flatMap((manifest) => {
+    const range = manifest.peerDependencies?.['@trialkit/core'];
+    if (JSON.stringify(manifest).includes('workspace:')) {
+      return [`${manifest.name}: the packed package.json has a workspace: range`];
+    }
+    if (manifest !== core && range !== `^${core.version}`) {
+      return [
+        `${manifest.name}: the packed peer range of @trialkit/core is ${range}, expected ^${core.version}`,
+      ];
+    }
+    return [];
+  });
+}
+
+/** Each entry of each package: its specifier, whether it is ESM only, and whether it needs a peer. */
+function entriesOf(manifests, needsPeer) {
+  return manifests.flatMap((manifest) =>
+    Object.entries(manifest.exports)
+      .filter(([subpath]) => subpath !== './package.json')
+      .map(([subpath, conditions]) => ({
+        specifier: manifest.name + subpath.slice(1),
+        esmOnly: !JSON.stringify(conditions).includes('"require"'),
+        needsPeer: needsPeer.has(manifest.name),
+      })),
+  );
+}
+
+/** The app of one setting: its package.json (the `type`), its tsconfig.json and its sources. */
+function writeApp(flat, setting, entries) {
+  const dir = join(flat, setting.id);
+  const names = entries.map((_, index) => `entry${index}`);
+  writeFiles(dir, {
+    'package.json': { type: setting.type },
+    'tsconfig.json': tsconfig(flat, setting, ['entries.ts', 'emit.ts']),
+    'entries.ts': [
+      "import { describeEval } from '@trialkit/node-test';",
+      "import { describeEval as describeEvalVitest } from '@trialkit/vitest';",
+      ...entries.map(({ specifier }, index) => `import * as ${names[index]} from '${specifier}';`),
+      `void [${names.join(', ')}];`,
+      TYPED_SOURCE,
+      TYPED_SOURCE.replace('describeEval(', 'describeEvalVitest('),
+    ].join('\n'),
+    'emit.ts': EMIT_SOURCE,
+  });
+  return dir;
+}
+
+/** The app that cannot import core: it has only `emit.ts`, which imports no core. */
+function writeStrictApp(strict, flat) {
+  writeFiles(strict, {
+    'package.json': { type: STRICT.type },
+    'tsconfig.json': tsconfig(flat, STRICT, ['emit.ts']),
+    'emit.ts': EMIT_SOURCE,
+  });
+}
+
+function tsconfig(flat, { module, moduleResolution, dom }, files) {
+  return {
+    compilerOptions: {
+      module,
+      moduleResolution,
+      target: 'es2022',
+      ...(dom ? {} : { lib: ['es2022'] }),
+      strict: true,
+      exactOptionalPropertyTypes: true,
+      noUncheckedIndexedAccess: true,
+      // Checks the declarations of the packages too: an import that does not resolve in one of
+      // them is an error here, where `skipLibCheck` would turn its types into `any`.
+      skipLibCheck: false,
+      types: ['node'],
+      typeRoots: [join(flat, 'node_modules', '@types')],
+      declaration: true,
+      emitDeclarationOnly: true,
+    },
+    files,
+  };
+}
+
+/**
+ * Lays out the packages as pnpm does. The real folders are in a store inside node_modules (pnpm:
+ * node_modules/.pnpm), with core beside each package, and the app's node_modules has a link to
+ * each package except core. TypeScript then names core only as a path into the store: TS2883.
+ * (The store is a copy of the folders that npm made, and every link leads into the scratch folder.)
+ */
+function linkStrict(strict, flat, manifests, links) {
+  const store = join(strict, 'node_modules', '.store', 'node_modules', '@trialkit');
+  cpSync(join(flat, 'node_modules', '@trialkit'), store, { recursive: true });
+  for (const { name } of manifests.filter((manifest) => manifest.name !== '@trialkit/core')) {
+    const link = join(strict, 'node_modules', name);
+    mkdirSync(dirname(link), { recursive: true });
+    // A junction needs no privilege on Windows; the other systems make a symbolic link.
+    symlinkSync(join(store, name.split('/')[1]), link, 'junction');
+    links.push(link);
+  }
+}
+
+/** One cell of the table: the app in `dir`, checked with `compiler`. */
+function cell(compiler, setting, dir, esmOnly, problems) {
+  if (setting.compilers && !setting.compilers.includes(compiler.name)) return '-';
+  const diagnostics = compile(compiler, dir);
+  const expected = diagnostics.filter((diagnostic) => isEsmFromCommonJs(diagnostic, esmOnly));
+  const unexpected = diagnostics.filter((diagnostic) => !expected.includes(diagnostic));
+  if (unexpected.length > 0) {
+    const clip = (text) => (text.length > 200 ? `${text.slice(0, 197)}...` : text);
+    const shown = unexpected.slice(0, 8).map((d) => `    ${d.at ?? ''} ${d.code}: ${clip(d.text)}`);
+    if (unexpected.length > shown.length) shown.push(`    ... ${unexpected.length - 8} more`);
+    problems.push(`${compiler.label}, ${setting.name}:\n${shown.join('\n')}`);
+    return '✗';
+  }
+  return expected.length > 0 ? `✓ (${expected.length} × TS1479)` : '✓';
+}
+
+/**
+ * TypeScript reports TS1479 for an `import` of an ESM-only package from a CommonJS app, unless the
+ * compiler can model `require` of ESM (TypeScript 5.8, with `module: nodenext`). The package
+ * resolved, and the message tells the app to write `import()`. Any other error is a failure.
+ */
+function isEsmFromCommonJs(diagnostic, esmOnly) {
+  return (
+    diagnostic.code === 'TS1479' && esmOnly.some((specifier) => diagnostic.text.includes(specifier))
+  );
+}
+
+/** Runs `tsc` on the app in `dir`, and returns its diagnostics. */
+function compile(compiler, dir) {
+  const args = [compiler.bin, '-p', join(dir, 'tsconfig.json'), '--pretty', 'false'];
+  args.push('--outDir', join(dir, `out-${compiler.name}`));
+  let text = '';
+  try {
+    execFileSync(process.execPath, args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+  } catch (error) {
+    text = output(error);
+  }
+  const diagnostics = [];
+  for (const line of text.split(/\r?\n/)) {
+    // `file(line,column): error TS1234: text`; the lines that follow continue the text.
+    const match = /^(?:(.+?\(\d+,\d+\)): )?error (TS\d+): (.*)$/.exec(line);
+    if (match) diagnostics.push({ at: match[1], code: match[2], text: match[3] });
+    else if (line.trim() !== '' && diagnostics.length > 0)
+      diagnostics.at(-1).text += ` ${line.trim()}`;
+  }
+  return diagnostics;
+}
+
+/**
+ * Node.js loads every entry with `import` and with `require`, except the entries of a package
+ * that imports a peer which the scratch project does not have (vitest, jest, ai and so on).
+ * Returns the line for the report.
+ */
+function loadLine(flat, entries, problems) {
+  const names = entries.filter((entry) => !entry.needsPeer).map((entry) => entry.specifier);
+  const results = [];
+  for (const [kind, file, load] of [
+    ['import', 'load.mjs', 'await import(name)'],
+    ['require', 'load.cjs', 'require(name)'],
+  ]) {
+    const lines = [
+      'const failed = {};',
+      `for (const name of ${JSON.stringify(names)}) {`,
+      `  try { ${load}; } catch (error) { failed[name] = String(error?.message ?? error); }`,
+      '}',
+      'console.log(JSON.stringify(failed));',
+    ];
+    writeFiles(flat, { [file]: `${lines.join('\n')}\n` });
+    try {
+      const stdout = execFileSync(process.execPath, [join(flat, file)], {
+        cwd: flat,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+      const failed = Object.entries(JSON.parse(stdout.trim().split('\n').at(-1)));
+      for (const [name, message] of failed) problems.push(`${kind} of ${name}: ${message}`);
+      results.push(`${kind} ${failed.length === 0 ? '✓' : '✗'}`);
+    } catch (error) {
+      problems.push(`${kind} of the entries failed:\n${output(error)}`);
+      results.push(`${kind} ✗`);
+    }
+  }
+  const skipped = [...new Set(entries.filter((e) => e.needsPeer).map((e) => e.specifier))];
+  return `Node.js loads ${names.length} entries: ${results.join(', ')} (not loaded, they need a peer: ${skipped.join(', ')})`;
+}
+
+/** The CLI starts from the installed package, and prints the version of its package.json. */
+function cliLine(flat, manifests, problems) {
+  const cli = manifests.find((manifest) => manifest.name === '@trialkit/cli');
+  const bin = join(flat, 'node_modules', '@trialkit', 'cli', cli.bin.trialkit);
+  try {
+    const stdout = execFileSync(process.execPath, [bin, '--version'], {
+      cwd: flat,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
+    if (stdout.trim() === cli.version) return `trialkit --version prints ${cli.version} ✓`;
+    problems.push(`trialkit --version printed ${stdout.trim()}, not ${cli.version}`);
+  } catch (error) {
+    problems.push(`trialkit --version failed:\n${output(error)}`);
+  }
+  return 'trialkit --version ✗';
+}
+
+/** The lines of the report: a column for each compiler. */
+function table(rows, compilers) {
+  const width = Math.max(...rows.map((row) => row.name.length));
+  const line = (name, cells) =>
+    [name.padEnd(width), ...cells.map((text) => text.padEnd(24))].join('  ').trimEnd();
+  return [
+    line(
+      '',
+      compilers.map((compiler) => compiler.label),
+    ),
+    ...rows.map((row) => line(row.name, row.cells)),
+  ];
+}
+
+function writeFiles(dir, files) {
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    const text = typeof content === 'string' ? content : `${JSON.stringify(content, null, 2)}\n`;
+    writeFileSync(join(dir, name), text);
+  }
+}
+
+/** What a failed child process printed. */
+function output(error) {
+  return `${error.stdout ?? ''}${error.stderr ?? ''}` || String(error.message);
+}

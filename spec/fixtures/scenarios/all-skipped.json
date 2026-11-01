@@ -1,0 +1,80 @@
+{
+  "description": "Every case skipped: one with a skip mark, one that the filter dropped, and one whose task called ctx.skip. No case ran to a verdict, so the run is not ok, though no case or check failed. The set check covers the two cases without a mark, neither ran, so it is partial and skips.",
+  "dataset": {
+    "id": "all-skipped",
+    "cases": [
+      {
+        "id": "marked",
+        "input": "marked",
+        "expected": "right",
+        "tags": ["kept"],
+        "skip": "not ready",
+        "script": []
+      },
+      {
+        "id": "dropped",
+        "input": "dropped",
+        "expected": "right",
+        "tags": ["other"],
+        "script": []
+      },
+      {
+        "id": "no-account",
+        "input": "no-account",
+        "expected": "right",
+        "tags": ["kept"],
+        "script": [{ "step": "skip", "reason": "no test account" }]
+      }
+    ]
+  },
+  "options": { "filterTag": "kept" },
+  "checks": [{ "name": "all cases", "atLeast": 1 }],
+  "expected": {
+    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:4b49e95742a95dee50bdab99c3783f6babfc705fd53ab78a749fb2f4ed332708",
+    "cases": [
+      {
+        "caseId": "marked",
+        "outcome": "skip",
+        "reason": "not ready",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      },
+      {
+        "caseId": "dropped",
+        "outcome": "skip",
+        "reason": "filtered out",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      },
+      {
+        "caseId": "no-account",
+        "outcome": "skip",
+        "reason": "no test account",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      }
+    ],
+    "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 0 of 2 cases ran" }],
+    "summary": {
+      "cases": { "pass": 0, "fail": 0, "error": 0, "skip": 3, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 1 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseCompleted",
+      "CaseCompleted",
+      "CaseStarted TrialStarted CaseCompleted",
+      "CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

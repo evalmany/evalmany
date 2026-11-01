@@ -431,6 +431,95 @@ export async function writeGate(dir: string): Promise<Sides> {
   return { base, head };
 }
 
+const ERROR = ['error', 'error', 'error'] as const;
+
+/**
+ * Writes four evals for the rule about errors. In each, the base run passes every trial of every
+ * case, with the verdict "majority of three trials" and no early stop, except where said.
+ *
+ * `hole`: the cases `h01` to `h04`. In head, every trial errors, as in an outage. No case has a
+ * tag, and no case has a verdict in head.
+ *
+ * `partial`: the cases `p01` to `p10`. In head, every trial of `p03` and `p07` errors. The other
+ * cases pass, so the trial pass rate over the counted cases does not change.
+ *
+ * `healthy`: the cases `s01` to `s04`, the same in both runs.
+ *
+ * `repaired`: the cases `r01` to `r04`. In base, every trial errors. In head, they all pass.
+ */
+export async function writeErrored(dir: string): Promise<Sides> {
+  const base = join(dir, 'base');
+  const head = join(dir, 'head');
+  await withClock(async () => {
+    const erroring = (ids: readonly string[]): Recording['script'] =>
+      Object.fromEntries(ids.map((id) => [id, ERROR]));
+    const pair = async (
+      evalName: string,
+      ids: readonly string[],
+      changes: { base?: Recording['script']; head?: Recording['script'] },
+    ) => {
+      const script = (own: Recording['script'] | undefined): Recording['script'] =>
+        Object.fromEntries(ids.map((id) => [id, own?.[id] ?? PASS]));
+      const at = (time: string, steps: Recording['script']) => ({
+        time,
+        labels: { model: 'm' },
+        script: steps,
+        evalName,
+      });
+      await record(base, at('2026-10-02T10:00:00.000Z', script(changes.base)));
+      await record(head, at('2026-10-03T10:00:00.000Z', script(changes.head)));
+    };
+    const hole = numbered('h', 4);
+    const repaired = numbered('r', 4);
+    await pair('hole', hole, { head: erroring(hole) });
+    await pair('partial', numbered('p', 10), { head: { p03: ERROR, p07: ERROR } });
+    await pair('healthy', numbered('s', 4), {});
+    await pair('repaired', repaired, { base: erroring(repaired) });
+  });
+  return { base, head };
+}
+
+/** The ids of the runs that `writeUnlabeled` records, oldest first on each side. */
+export interface UnlabeledIds {
+  base: string[];
+  head: string[];
+}
+
+/**
+ * Writes the eval `unlabeled` as a matrix of three models that nobody labeled: each side has three
+ * completed runs, one for each model, and no run has a label. In head, the first model fails every
+ * case. The latest run of each side passes, so a comparison of the latest runs sees no change.
+ */
+export async function writeUnlabeled(dir: string): Promise<Sides & { ids: UnlabeledIds }> {
+  const base = join(dir, 'base');
+  const head = join(dir, 'head');
+  return withClock(async () => {
+    const run = (side: string, time: string, steps: readonly ('pass' | 'fail')[]) =>
+      record(side, {
+        time,
+        labels: {},
+        script: { a: steps, b: steps, c: steps },
+        evalName: 'unlabeled',
+      });
+    return {
+      base,
+      head,
+      ids: {
+        base: [
+          await run(base, '2026-10-02T10:00:00.000Z', PASS),
+          await run(base, '2026-10-02T10:01:00.000Z', PASS),
+          await run(base, '2026-10-02T10:02:00.000Z', PASS),
+        ],
+        head: [
+          await run(head, '2026-10-03T10:00:00.000Z', FAIL),
+          await run(head, '2026-10-03T10:01:00.000Z', PASS),
+          await run(head, '2026-10-03T10:02:00.000Z', PASS),
+        ],
+      },
+    };
+  });
+}
+
 /** Runs `fn` with a fake clock, which `record` sets to the start time of each run. */
 export async function withClock<T>(fn: () => Promise<T>): Promise<T> {
   vi.useFakeTimers({ toFake: ['Date'] });

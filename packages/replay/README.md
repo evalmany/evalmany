@@ -8,7 +8,7 @@ Pre-release: nothing is published yet.
 - The root entry is runtime-neutral: it uses only ECMAScript and web APIs (`fetch`, `Request`, `Response`, `Headers`, `URL`, `TextDecoder`). The `@trialkit/replay/node` subpath uses the file system to load and save cassette files.
 - No global state. The package never patches `fetch` and never reads the environment. The app chooses when to record and when to replay.
 - ESM and CommonJS builds, each with its own type declarations.
-- Design: [docs/design.md](../../docs/design.md), sections 5, 12 and 14.
+- Design: [docs/design.md](https://github.com/lzehrung/trialkit/blob/main/docs/design.md), sections 5, 12 and 14.
 
 ## Install
 
@@ -68,7 +68,7 @@ await fetch('https://api.example.com/v1/answer', {
 console.log(JSON.stringify(cassette, null, 2));
 ```
 
-Label a replayed run, for example `labels: { model: 'replay:<model>' }`, so that a report never mixes it with a real run. See [Record and replay model replies](../../docs/guide.md#record-and-replay-model-replies) in the guide.
+Label a replayed run, for example `labels: { model: 'replay:<model>' }`, so that a report never mixes it with a real run. See [Record and replay model replies](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies) in the guide.
 
 ## How a replay answers
 

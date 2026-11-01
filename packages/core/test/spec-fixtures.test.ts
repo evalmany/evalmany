@@ -155,8 +155,18 @@ describe('adapter-reports.json', () => {
     checks: { title: string; checks: unknown[]; report?: unknown; error?: Refusal }[];
     close: {
       title: string;
-      summary: { cases: Record<string, number>; ok: boolean; stoppedBy?: string };
+      summary: {
+        cases: Record<string, number>;
+        checks?: Record<string, number>;
+        ok: boolean;
+        stoppedBy?: string;
+        usage?: { inputTokens: number; outputTokens: number };
+      };
       reporterErrors: { name: string; message: string }[];
+      dataset?: { id: string; skip?: string }[];
+      cases?: { caseId: string; outcome: string; reason?: string }[];
+      checks?: unknown[];
+      tokenBudget?: number;
       lines: string[];
     }[];
   }>('fixtures/adapter-reports.json');
@@ -179,19 +189,27 @@ describe('adapter-reports.json', () => {
 
   it.each(fixture.close.map((row) => [row.title, row] as const))(
     'the lines that fail the suite when it closes: %s',
-    (_, { summary, reporterErrors, lines }) => {
-      const counts = { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0, ...summary.cases };
+    (_, { summary, reporterErrors, dataset, cases, checks, tokenBudget, lines }) => {
+      const caseCounts = { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 };
+      const checkCounts = { pass: 0, fail: 0, error: 0, skip: 0 };
       const result = {
         reporterErrors,
-        summary: { ...summary, cases: counts },
+        summary: {
+          usage: { inputTokens: 0, outputTokens: 0 },
+          ...summary,
+          cases: { ...caseCounts, ...summary.cases },
+          checks: { ...checkCounts, ...summary.checks },
+        },
+        cases: cases ?? [],
+        checks: checks ?? [],
       } as unknown as RunResult;
-      expect(problems(result)).toEqual(lines);
+      expect(problems(result, { cases: dataset ?? [], tokenBudget })).toEqual(lines);
     },
   );
 });
 
 interface Refusal {
-  kind: 'failure' | 'infrastructure';
+  kind: 'failure' | 'misuse' | 'infrastructure';
   message: string;
 }
 
@@ -205,6 +223,8 @@ function expectReport(report: TestReport, expected: { report?: unknown; error?: 
   if (report.status !== 'fail') throw new Error(`the test did not fail: ${JSON.stringify(report)}`);
   expect(report.error).toBeInstanceOf(Error);
   expect(isInfrastructureError(report.error)).toBe(expected.error.kind === 'infrastructure');
+  // A mistake in the use of run, score or a scorer keeps the class of its error: a TypeError here.
+  if (expected.error.kind === 'misuse') expect(report.error).toBeInstanceOf(TypeError);
   expect(report.error.message).toBe(expected.error.message);
 }
 
@@ -486,10 +506,7 @@ describe('trial-outcomes.json', () => {
     const call: Promise<unknown> = isRun
       ? ctx.run(revive(step.run))
       : ctx.score(scorerOf(step.score as ScoreStep, step.await === false), output);
-    if (step.await === false) {
-      call.catch(() => undefined);
-      return output;
-    }
+    if (step.await === false) return output;
     const value = await (step.catch ? call.catch(() => output) : call);
     return isRun ? value : output;
   }

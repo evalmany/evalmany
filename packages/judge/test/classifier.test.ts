@@ -200,7 +200,7 @@ describe('judge options', () => {
   });
 
   it('reject a template with an unknown placeholder when the judge is made', () => {
-    const bad: JudgeTemplate = { ...rubricV1, user: '{{input}} {{context}}' };
-    expect(() => rubricJudge({ model, rubric: 'r', template: bad })).toThrow('{{context}}');
+    const bad: JudgeTemplate = { ...rubricV1, user: '{{input}} {{sources}}' };
+    expect(() => rubricJudge({ model, rubric: 'r', template: bad })).toThrow('{{sources}}');
   });
 });

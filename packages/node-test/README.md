@@ -15,7 +15,7 @@ Pre-release: nothing is published yet.
 npm install --save-dev @trialkit/node-test @trialkit/core
 ```
 
-Peer: `@trialkit/core`. The package has no other peer and no runtime dependencies: `node:test` is part of Node.js. It has an ESM build and a CommonJS build. Node.js 22.12 or later (`engines.node` is `>=22.12`).
+Peer: `@trialkit/core`. The package has no other peer and no runtime dependencies: `node:test` is part of Node.js. It has an ESM build and a CommonJS build. Node.js 22.12 or later (`engines.node` is `>=22.12`). TypeScript 5.4 or later, because the types use `NoInfer`.
 
 ## Example
 
@@ -25,8 +25,8 @@ import assert from 'node:assert/strict';
 import { jsonlFile } from '@trialkit/core/node';
 import { describeEval } from '@trialkit/node-test';
 import { exact } from '@trialkit/scorers';
-import { classify } from '../src/classify'; // the app's code: (text, { signal }) => Promise<string>
-import { tickets } from './tickets'; // [{ id, input, expected, tags? }, ...]
+import { classify } from '../src/classify.ts'; // the app's code: (text, { signal }) => Promise<string>
+import { tickets } from './tickets.ts'; // [{ id, input, expected, tags? }, ...]
 
 describeEval(
   'classify',
@@ -54,29 +54,29 @@ describeEval(
 
 Run it with `node --test`. Call `describeEval` at the top level of the test file. In a CommonJS test file, use `const { describeEval } = require('@trialkit/node-test');`. `node:test` has no table form, so `it.for` is the one of Vitest's `test.for`: `(row, ctx)`.
 
-For TypeScript, use Node.js type stripping (on by default from Node.js 22.18; `--experimental-strip-types` in Node.js 22.12) and import with the `.ts` extension, or compile first.
+The example is TypeScript: Node.js strips the types (on by default from Node.js 22.18; `--experimental-strip-types` in Node.js 22.12), and each relative import has the `.ts` extension, as type stripping needs. Or compile first.
 
 ## Options of `describeEval`
 
 `describeEval(name, options, declare)`. The `name` is the eval name, which is also the dataset id. `options` has these fields (`EvalOptions` from `@trialkit/core/adapter` is the type). Only `task` is required.
 
-| Option           | Meaning                                                                                                                                             | Default               |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| `task`           | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It may be async. `ctx` is the trial context (`signal`, ...).  | Required.             |
-| `attempts`       | The most trials of a case that count toward the verdict. An integer of at least 1.                                                                  | `1`                   |
-| `verdict`        | How many attempts must pass: `'all'`, `'majority'` or `{ atLeast: n }`.                                                                             | `'all'`               |
-| `earlyStop`      | Stop when the remaining attempts cannot change the verdict.                                                                                         | `true`                |
-| `errorRetries`   | Extra trials for trials that end in `error`. They do not count as attempts. An integer of at least 0.                                               | `0`                   |
-| `checks`         | Set checks over the cases, with unique names, for example `rate({ name: 'all pass' }).atLeast(0.9)`. They run in the `set checks` test.             | None.                 |
-| `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                             | The eval name.        |
-| `reporters`      | `Reporter[]`. They receive the events of the run.                                                                                                   | None.                 |
-| `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                       | `120000` (2 minutes). |
-| `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                      | None.                 |
-| `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                | `'skip'`              |
-| `tokenBudget`    | Stops the run when its trials have used this many tokens. A positive integer. When it keeps a case from starting, the closing hook fails the suite. | No budget.            |
-| `filter`         | `(evalCase) => boolean`. A case that does not match skips with the reason `filtered out`.                                                           | All cases.            |
+| Option           | Meaning                                                                                                                                                                                                                                                                                                                 | Default               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `task`           | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It may be async. `ctx` is the trial context (`signal`, ...).                                                                                                                                                                      | Required.             |
+| `attempts`       | The most trials of a case that count toward the verdict. An integer of at least 1.                                                                                                                                                                                                                                      | `1`                   |
+| `verdict`        | How many attempts must pass: `'all'`, `'majority'` or `{ atLeast: n }`.                                                                                                                                                                                                                                                 | `'all'`               |
+| `earlyStop`      | Stop when the remaining attempts cannot change the verdict.                                                                                                                                                                                                                                                             | `true`                |
+| `errorRetries`   | Extra trials for trials that end in `error`. They do not count as attempts. An integer of at least 0.                                                                                                                                                                                                                   | `0`                   |
+| `checks`         | Set checks over the cases, with unique names, for example `rate({ name: 'all pass' }).atLeast(0.9)`. They run in the `set checks` test.                                                                                                                                                                                 | None.                 |
+| `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                                                                                                                                                                                                 | The eval name.        |
+| `reporters`      | `Reporter[]`. They receive the events of the run.                                                                                                                                                                                                                                                                       | None.                 |
+| `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                                                                                                                                                                                           | `120000` (2 minutes). |
+| `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                                                                                                                                                                                          | None.                 |
+| `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                                                                                                                                                                                    | `'skip'`              |
+| `tokenBudget`    | Stops the run when its trials have used this many tokens. A positive integer. It counts only the tokens that reach `ctx.addUsage` (judges call it; your task must call it for its own model calls). When it keeps a case from starting, the closing hook fails the suite; so it does when the trials reported no token. | No budget.            |
+| `filter`         | `(evalCase) => boolean`. A case that does not match skips with the reason `filtered out`.                                                                                                                                                                                                                               | All cases.            |
 
-`describeEval` checks the name and the options when you call it, and a wrong one fails the test file with one error. The message names the option and the value. An eval with no test throws too.
+`describeEval` checks the name and the options when you call it, and a wrong one fails the test file with one error. The message names the option and the value. A key that is not an option throws too (`"attempt" is not an option; did you mean "attempts"?`). An eval with no test throws too, and so do `it.for([])` and a callback that returns a promise. A `run` or `score` call that the body did not await ends the trial in `error` (`run() was not awaited`), and so does a mistake in the use of trialkit: its test error is a `TypeError`, not an `InfrastructureError`. The closing hook also fails the suite when a set check is partial because a case skipped while it ran (`ctx.skip`, `filter`).
 
 ## The tests
 
@@ -105,12 +105,13 @@ A failure of `set checks`, and of a case of the definition form, has no frame in
 
 A test of an eval runs once for all the trials of its case. These features therefore work differently:
 
-| Feature                         | What trialkit does                                                                                                                                                           |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Snapshots (`t.assert.snapshot`) | Not supported: each trial would add a snapshot, and model output is not stable. Assert on the parts of the output that must hold. The adapter does not detect them.          |
-| `beforeEach`, `afterEach`       | They run once for each test, so the trials of a case share their state (a mock with a call count). Make per-trial state in the body. `run`, `score` and the context are new. |
-| `--test-timeout`                | Turned off for the tests of an eval and for the closing hook. `trialTimeoutMs` bounds each trial.                                                                            |
-| Concurrent tests                | The suite runs with `concurrency: false`: concurrent cases would break the order that `set checks` needs.                                                                    |
+| Feature                         | What trialkit does                                                                                                                                                                                             |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Snapshots (`t.assert.snapshot`) | Not reachable: the body gets the context of the eval, not the `TestContext` of `node:test`. Each trial would add a snapshot, and model output is not stable: assert on the parts of the output that must hold. |
+| `mock.timers`                   | Do not enable them in an eval file: they stop the time limit of each trial (`trialTimeoutMs`), and the adapter turns `--test-timeout` off. The adapter does not detect them.                                   |
+| `beforeEach`, `afterEach`       | They run once for each test, so the trials of a case share their state (a mock with a call count). Make per-trial state in the body. `run`, `score` and the context are new.                                   |
+| `--test-timeout`                | Turned off for the tests of an eval and for the closing hook. `trialTimeoutMs` bounds each trial.                                                                                                              |
+| Concurrent tests                | The suite runs with `concurrency: false`: concurrent cases would break the order that `set checks` needs.                                                                                                      |
 
 `node:test` has no `expect.soft`, no `expect.assertions`, and no retries.
 
@@ -142,7 +143,7 @@ evalSuite(capitalCities, {
 });
 ```
 
-Its options are `SuiteOptions`: the last seven rows of the table above (`name` to `filter`). The policy and the checks are in the definition. The [Runner adapters](../core/README.md#runner-adapters) section of the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
+Its options are `SuiteOptions`: the last seven rows of the table above (`name` to `filter`). The policy and the checks are in the definition. The [Runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) section of the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
 
 ## Node.js versions
 

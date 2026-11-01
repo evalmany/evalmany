@@ -37,6 +37,7 @@ from trialkit.core.adapter import (
     trial_counts,
 )
 from trialkit.core.definitions import InputlessDataset
+from trialkit.core.errors import is_misuse
 from trialkit.core.hashing import hashed_cases, input_hash
 from trialkit.core.util import canonical_json
 
@@ -322,7 +323,11 @@ async def play(steps: list[dict[str, Any]], test: EvalTestContext) -> None:
         catching = step.get("catch", False)
         try:
             if "run" in step:
-                output = await test.run(revive(step["run"]))
+                if step.get("await", True):
+                    output = await test.run(revive(step["run"]))
+                else:
+                    # The call takes its input at once, and the body never awaits it.
+                    test.run(revive(step["run"]))  # type: ignore[unused-coroutine]
             elif "assert" in step:
                 raise AssertionError(step["assert"])
             elif "throw" in step:
@@ -396,6 +401,11 @@ async def _answer(run: Callable[[], Any]) -> dict[str, Any]:
         return {"error": {"kind": "infrastructure", "message": str(error)}}
     except AssertionError as error:
         return {"error": {"kind": "failure", "message": str(error)}}
+    except Exception as error:
+        # A wrong call (`misuse`): the test raises the class of the error that core raised.
+        if not is_misuse(error):
+            raise
+        return {"error": {"kind": "misuse", "message": str(error)}}
     answer: dict[str, Any] = {"status": report.status}
     if report.status == "skip":
         answer["message"] = report.message

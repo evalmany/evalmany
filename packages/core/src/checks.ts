@@ -111,6 +111,25 @@ function decideCheck(
 }
 
 /**
+ * The cases that skipped while they ran (`ctx.skip`, `filter`, the token budget), when a set check
+ * skipped, and how many cases without a skip mark have a result. Such a run checked a part of its
+ * cases: it is not `ok`, and the `close()` of an adapter says why. A case with a skip mark is left
+ * out by design, and a case with no result did not start: a name filter, `it.skip` or `it.only`
+ * chose that. `undefined` when no set check skipped, or when no such case skipped.
+ */
+export function skippedWhileRunning<C extends Pick<CaseResult, 'caseId' | 'outcome'>>(
+  cases: readonly C[],
+  checks: readonly Pick<CheckResult, 'outcome'>[],
+  dataset: readonly Pick<EvalCase<unknown, unknown>, 'id' | 'skip'>[],
+): { skipped: C[]; counted: number } | undefined {
+  if (!checks.some(({ outcome }) => outcome === 'skip')) return undefined;
+  const marked = new Set(dataset.flatMap(({ id, skip }) => (skip === undefined ? [] : [id])));
+  const counted = cases.filter(({ caseId }) => !marked.has(caseId));
+  const skipped = counted.filter(({ outcome }) => outcome === 'skip');
+  return skipped.length === 0 ? undefined : { skipped, counted: counted.length };
+}
+
+/**
  * The outcome of a check from what `evaluate` returned. A result that is not a valid score ends in
  * `error`, and the reason names the check. The result keeps only `value`, `reason` and `data`.
  */

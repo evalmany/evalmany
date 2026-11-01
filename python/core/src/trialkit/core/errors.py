@@ -1,9 +1,9 @@
-"""Errors: the infrastructure brand, the skip signal, and the description of a thrown error."""
+"""Errors: the infrastructure and misuse brands, the skip signal, and the error description."""
 
 from __future__ import annotations
 
 import traceback
-from typing import ClassVar
+from typing import ClassVar, TypeVar
 
 from trialkit.core.results import ErrorInfo
 from trialkit.core.util import describe_value
@@ -12,6 +12,8 @@ from trialkit.core.util import describe_value
 # an error that another package defines can carry it as well.
 _BRAND = "trialkit"
 _MAX_CAUSE_DEPTH = 3
+
+E = TypeVar("E", bound=BaseException)
 
 
 class InfrastructureError(Exception):
@@ -29,6 +31,28 @@ def is_infrastructure_error(value: object) -> bool:
     """True when the value has the infrastructure brand. It checks the brand, not the class."""
     try:
         return bool(getattr(value, _BRAND, None) == "infrastructure")
+    except Exception:
+        return False
+
+
+def misuse(error: E) -> E:
+    """Brands an error that core makes about a wrong call, and returns it.
+
+    A wrong call is a mistake in the test or in the eval, not a quality result and not an
+    infrastructure problem: `run` with an input that is not JSON, a `score` that nobody awaited, a
+    scorer that is not valid, a bad value for `ctx.attach`. The trial ends in `error`, as for any
+    exception, and a runner adapter shows the test error with the class of the error (a
+    `TypeError`), and not as an `InfrastructureError`. An error that the task, a scorer or the body
+    raises itself has no brand, because core did not make it.
+    """
+    setattr(error, _BRAND, "misuse")
+    return error
+
+
+def is_misuse(value: object) -> bool:
+    """True when `misuse` branded the value. It checks the brand, not the class."""
+    try:
+        return bool(getattr(value, _BRAND, None) == "misuse")
     except Exception:
         return False
 

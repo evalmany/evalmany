@@ -9,6 +9,28 @@ import { describeValue, isPlainObject } from './util.js';
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
+/** The calls whose options `rejectUnknownOptions` checks. `evalSuite` is `createSuite`. */
+export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
+
+const POLICY_FIELDS: readonly string[] = ['attempts', 'verdict', 'earlyStop', 'errorRetries'];
+const RUN_OPTIONS: readonly string[] = [
+  'reporters',
+  'trialTimeoutMs',
+  'labels',
+  'filter',
+  'partialChecks',
+  'tokenBudget',
+];
+/** The options that each call takes. */
+const OPTIONS: Readonly<Record<OptionsOf, readonly string[]>> = {
+  describeEval: ['task', ...POLICY_FIELDS, 'checks', 'name', ...RUN_OPTIONS],
+  evalSuite: ['name', ...RUN_OPTIONS],
+  startRun: [...RUN_OPTIONS, 'signal'],
+  runEval: [...RUN_OPTIONS, 'signal', 'concurrency'],
+};
+/** Fields of a definition that a definition-form call does not take as options. */
+const DEFINITION_FIELDS: readonly string[] = ['dataset', 'task', 'scorers', 'checks'];
+
 /** What `validate` finds out about a definition that it accepts. */
 export interface Validated {
   /** The policy with every default filled in. */
@@ -43,7 +65,100 @@ export function validate<I, O, E>(
   if (policy !== undefined && policy !== null && !isObject(policy)) {
     throw new TypeError(`policy must be a TrialPolicy, got ${describeValue(policy)}`);
   }
+  const unknown = isObject(policy)
+    ? Object.keys(policy).find((key) => !POLICY_FIELDS.includes(key))
+    : undefined;
+  if (unknown !== undefined) {
+    throw new TypeError(
+      `policy: ${describeValue(unknown)} is not a field of the policy (${POLICY_FIELDS.join(', ')})${suggestion(unknown, POLICY_FIELDS)}`,
+    );
+  }
   return { policy: resolvePolicy(policy), datasetId };
+}
+
+/**
+ * Throws for a key of the options that the call does not take: a typo, or an option of another
+ * call, would be ignored, and a policy or a limit that the user set would not apply. The message
+ * names the call and the key, and says where the option belongs, or which option of the call the
+ * key is close to. It throws for options that are not an object, too.
+ */
+export function rejectUnknownOptions(call: OptionsOf, options: unknown): void {
+  if (!isObject(options)) {
+    throw new TypeError(`options must be an object, got ${describeValue(options)}`);
+  }
+  const unknown = Object.keys(options).find((key) => !OPTIONS[call].includes(key));
+  if (unknown !== undefined) {
+    throw new TypeError(
+      `${call}: ${describeValue(unknown)} is not an option${hintFor(call, unknown)}`,
+    );
+  }
+}
+
+/** Where an option that the call does not take belongs, or the option of the call that it is close to. */
+function hintFor(call: OptionsOf, key: string): string {
+  const definitionForm = call !== 'describeEval';
+  if (definitionForm && POLICY_FIELDS.includes(key)) {
+    return `; set ${key} in the policy of the definition (definition.policy)`;
+  }
+  if (definitionForm && DEFINITION_FIELDS.includes(key))
+    return `; ${key} is a field of the definition`;
+  if (key === 'name') return '; the name of the eval is a field of the definition';
+  if (key === 'timeout' || key === 'testTimeout') return '; limit each trial with trialTimeoutMs';
+  if (key === 'retry' || key === 'retries') {
+    return definitionForm
+      ? '; retry a trial that ends in error with errorRetries in the policy of the definition (definition.policy)'
+      : '; retry a trial that ends in error with errorRetries';
+  }
+  if (key === 'concurrency') {
+    return '; the cases of a suite run one after another: concurrency is an option of runEval';
+  }
+  if (key === 'signal')
+    return "; the adapter gives each case the abort signal of the runner's test";
+  if (key === 'policy') {
+    return '; give attempts, verdict, earlyStop and errorRetries as options of describeEval';
+  }
+  return suggestion(key, OPTIONS[call]);
+}
+
+/**
+ * `; did you mean "<name>"?` for the name that is closest to the key, when it is close enough: at
+ * most one edit for each three characters, an edit being a letter added, removed, changed or
+ * swapped with the next one, and letter case being no difference. Else a name that starts with a
+ * key of four or more letters (`report` for `reporters`). Empty when no name is close.
+ */
+export function suggestion(key: string, names: readonly string[]): string {
+  const lower = key.toLowerCase();
+  const limit = Math.max(1, Math.floor(key.length / 3));
+  let best: { name: string; distance: number } | undefined;
+  for (const name of names) {
+    const distance = editDistance(lower, name.toLowerCase());
+    if (distance <= limit && (best === undefined || distance < best.distance)) {
+      best = { name, distance };
+    }
+  }
+  const near =
+    best?.name ??
+    (key.length >= 4 ? names.find((name) => name.toLowerCase().startsWith(lower)) : undefined);
+  return near === undefined ? '' : `; did you mean ${describeValue(near)}?`;
+}
+
+/** The optimal string alignment distance: insertions, deletions, substitutions and adjacent swaps. */
+function editDistance(a: string, b: string): number {
+  const rows = Array.from({ length: a.length + 1 }, (_, i) =>
+    Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
+  );
+  const at = (i: number, j: number): number => rows[i]?.[j] ?? 0;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let distance = Math.min(at(i - 1, j) + 1, at(i, j - 1) + 1, at(i - 1, j - 1) + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        distance = Math.min(distance, at(i - 2, j - 2) + 1);
+      }
+      (rows[i] as number[])[j] = distance;
+    }
+  }
+  return at(a.length, b.length);
 }
 
 /** What `validateTestOptions` finds out about the options of `describeEval`. */
@@ -55,13 +170,15 @@ export interface ValidatedTestOptions {
 
 /**
  * Throws for the eval name or the options of `describeEval` that `startRun` or `createSuite` would
- * refuse, with the same messages. The four fields of the policy are top-level options, so a message
- * names them without `policy.`: `attempts must be an integer >= 1, got 0`.
+ * refuse, with the same messages, and for a key that is not an option of `describeEval`. The four
+ * fields of the policy are top-level options, so a message names them without `policy.`:
+ * `attempts must be an integer >= 1, got 0`.
  */
 export function validateTestOptions(name: unknown, options: unknown): ValidatedTestOptions {
   if (!isObject(options)) {
     throw new TypeError(`options must be an object, got ${describeValue(options)}`);
   }
+  rejectUnknownOptions('describeEval', options);
   const { task, attempts, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
   const { reporters, trialTimeoutMs, labels, filter, partialChecks, tokenBudget } = options;
   if (suiteName !== undefined) requireText('name', suiteName);

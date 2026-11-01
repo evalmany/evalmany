@@ -398,6 +398,8 @@ function formOutcomes(describeEval: DescribeEval, expect: Expect): void {
       it('fixed-bug', { xfail: 'bug 8' }, rightAnswer(expect, ['right']));
       it('not-ready', { skip: 'needs a live model' }, rightAnswer(expect, ['right']));
       it('no-account', rightAnswer(expect, ['skip']));
+      // The runner's own skip: the runner does not run the test, as with a name filter.
+      it.skip('not started', rightAnswer(expect, ['right']));
       it('custom matcher', async ({ run }) => {
         (expect(await run(['wrong'])) as unknown as RightMatcher).toBeRight();
       });
@@ -455,7 +457,19 @@ function formErrors(describeEval: DescribeEval, expect: Expect): void {
     it('unawaited score', async ({ run, score }) => {
       void score(exact, await run(['right']));
     });
+    // The body never awaits the call, so it checks nothing.
+    it('unawaited run', async ({ run }) => {
+      void run(['right']);
+    });
   });
+}
+
+/** What a runner gives to the evals of its refused features, besides its `expect`. */
+export interface RunnerFeatures {
+  /** The runner's `expect(actual)` has `toMatchInlineSnapshot`. */
+  inlineSnapshot?: boolean;
+  /** Installs the runner's fake timers. The test file uses real timers again after each test. */
+  fakeTimers?: () => void;
 }
 
 /**
@@ -471,7 +485,11 @@ export type RunnerExpect = Expect & {
  * A runner feature that does not combine with trials: the adapter refuses it, and the case ends in
  * `error` with a message that says why. One test for each feature that the runner has.
  */
-function formRefusals(describeEval: DescribeEval, expect: RunnerExpect): void {
+function formRefusals(
+  describeEval: DescribeEval,
+  expect: RunnerExpect,
+  { inlineSnapshot, fakeTimers }: RunnerFeatures,
+): void {
   describeEval('form refusals', { task, reporters }, (it) => {
     // A soft failure does not end the trial, and Vitest fails the test whatever the verdict.
     if (expect.soft) {
@@ -486,7 +504,26 @@ function formRefusals(describeEval: DescribeEval, expect: RunnerExpect): void {
         expect(await run(['right'])).toBe('right');
       });
     }
+    // Each trial asserts on a new output. The snapshot matches, so the runner writes no file.
+    if (inlineSnapshot) {
+      it('snapshot', async ({ run }) => {
+        const matchers = expect(await run(['right'])) as Matchers & {
+          toMatchInlineSnapshot(snapshot: string): void;
+        };
+        matchers.toMatchInlineSnapshot('"right"');
+      });
+    }
   });
+  // Fake timers would stop the time limit of each trial. The first trial installs them, as a test
+  // file that calls the runner's useFakeTimers does, so the second one starts with them.
+  if (fakeTimers) {
+    describeEval('form fake timers', { task, attempts: 2, reporters }, (it) => {
+      it('fake timers', async ({ run, attempt }) => {
+        expect(await run(['right'])).toBe('right');
+        if (attempt === 1) fakeTimers();
+      });
+    });
+  }
 }
 
 /**
@@ -508,10 +545,16 @@ export type EvalSuite = <I, O, E>(
 export const suites = {
   outcomes(evalSuite: EvalSuite): void {
     evalSuite(outcomes, { reporters });
+    // No test fails, and every test skips, but no case ran to a verdict: the suite fails when it
+    // closes. This file has no other suite that fails when it closes, because Jest reports one
+    // error for each test file.
+    evalSuite(allSkipped, { reporters });
   },
 
   checks(evalSuite: EvalSuite): void {
     evalSuite(passingChecks, { reporters });
+    // `no-account` skips while it runs, so the set check over all cases is partial: the suite
+    // fails when it closes. The only suite of this file that does.
     evalSuite(partialChecks, { reporters });
     // The run options reach the run: the filter skips `dropped`, so the check is partial and, with
     // partialChecks: 'fail', fails. RunStarted has the labels.
@@ -521,10 +564,6 @@ export const suites = {
       partialChecks: 'fail',
       labels: { source: 'contract' },
     });
-    // No test fails, and every test skips, but no case ran to a verdict: the suite fails when it
-    // closes. This file has no other suite that fails when it closes, because Jest reports one
-    // error for each test file.
-    evalSuite(allSkipped, { reporters });
   },
 
   /**
@@ -539,12 +578,12 @@ export const suites = {
   },
 
   /**
-   * The test form, for a runner that has `expect.soft` or `expect.assertions`: the adapter ends the
-   * case in `error`. The runner's file calls it after `form`. A runner that has neither does not
-   * call it, because an eval with no test throws.
+   * The test form, for a runner that has `expect.soft`, `expect.assertions`, inline snapshots or
+   * fake timers: the adapter ends the case in `error`. The runner's file calls it after `form`. A
+   * runner that has none of them does not call it, because an eval with no test throws.
    */
-  refusals(describeEval: DescribeEval, expect: RunnerExpect): void {
-    formRefusals(describeEval, expect);
+  refusals(describeEval: DescribeEval, expect: RunnerExpect, features: RunnerFeatures = {}): void {
+    formRefusals(describeEval, expect, features);
   },
 
   errors(evalSuite: EvalSuite): void {

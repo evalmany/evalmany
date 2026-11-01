@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gc
 import inspect
 import threading
 import traceback
@@ -46,6 +47,7 @@ from trialkit.core.adapter import (
     create_suite,
     eval_settings,
 )
+from trialkit.core.errors import is_misuse
 
 LOOP_LIMIT_S = 5
 
@@ -592,7 +594,8 @@ class TestRunAndScore:
         await suite.close()
 
         error = report["a"]
-        assert isinstance(error, InfrastructureError)
+        assert type(error) is TypeError
+        assert is_misuse(error)
         assert str(error).endswith(
             'TypeError: ctx.attach: the name "run" is reserved for the input and output of each '
             "task call"
@@ -736,7 +739,8 @@ class TestRunAndScore:
         report = await run_all(suite_of("a"), body)
 
         error = report["a"]
-        assert isinstance(error, InfrastructureError)
+        assert type(error) is TypeError
+        assert is_misuse(error)
         assert str(error).endswith(f"TypeError: {message}")
 
     @asynctest
@@ -1065,15 +1069,223 @@ class TestTheEndOfATrial:
         report = await run_all(suite_of("a"), body)
 
         error = report["a"]
-        assert isinstance(error, InfrastructureError)
+        assert type(error) is TypeError
+        assert is_misuse(error)
         assert str(error).endswith("TypeError: score() was not awaited")
         await asyncio.wait_for(cancelled.wait(), LOOP_LIMIT_S)
+
+
+class TestACallThatTheBodyDoesNotAwait:
+    """`run` and `score` are awaitables: a body that forgets the `await` checked nothing."""
+
+    @asynctest
+    async def test_a_run_that_nobody_awaits_ends_the_trial_in_error_and_never_calls_the_task(
+        self,
+    ) -> None:
+        calls: list[str] = []
+
+        def task(text: str) -> str:
+            calls.append(text)
+            return text
+
+        async def body(test: EvalTestContext) -> None:
+            test.run("x")  # type: ignore[unused-coroutine]
+
+        with warnings.catch_warnings():
+            # The coroutine that nobody awaited must be closed, and not left for the garbage
+            # collector to warn about.
+            warnings.simplefilter("error", RuntimeWarning)
+            report = await run_all(suite_of("a", task=task), body)
+            gc.collect()
+
+        error = report["a"]
+        assert type(error) is TypeError
+        assert is_misuse(error)
+        assert str(error) == "0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited"
+        assert calls == []
+
+    @asynctest
+    async def test_an_assertion_on_the_coroutine_is_an_error_and_not_a_failure(self) -> None:
+        reporter = MemoryReporter()
+
+        async def body(test: EvalTestContext) -> None:
+            assert test.run("x") == "x"  # type: ignore[comparison-overlap]
+
+        report = await run_all(suite_of("a", reporters=[reporter]), body)
+        await asyncio.sleep(0)
+
+        assert is_misuse(report["a"])
+        assert case_of(reporter, "a")["outcome"] == "error"
+        assert case_of(reporter, "a")["reason"] == "TypeError: run() was not awaited"
+
+    @asynctest
+    async def test_a_body_that_raises_another_error_after_the_call_gets_the_same_error(
+        self,
+    ) -> None:
+        # The error is often the result of the missing `await`: the coroutine has no `["label"]`.
+        async def body(test: EvalTestContext) -> None:
+            test.run("x")["label"]  # type: ignore[index]
+
+        report = await run_all(suite_of("a"), body)
+
+        assert str(report["a"]).endswith("TypeError: run() was not awaited")
+
+    @asynctest
+    async def test_a_call_that_nobody_awaited_wins_over_a_skip(self) -> None:
+        async def body(test: EvalTestContext) -> None:
+            test.run("x")  # type: ignore[unused-coroutine]
+            test.skip("no account")
+
+        report = await run_all(suite_of("a"), body)
+
+        assert str(report["a"]).endswith("TypeError: run() was not awaited")
+
+    @asynctest
+    async def test_the_error_points_at_the_line_of_the_call_in_the_body(self) -> None:
+        async def body(test: EvalTestContext) -> None:
+            forgotten = test.run("x")  # the line that forgot the await
+            assert forgotten is not None
+
+        report = await run_all(suite_of("a"), body)
+
+        error = report["a"]
+        assert isinstance(error, Exception)
+        lines = "".join(traceback.format_exception(error))
+        assert "forgotten = test.run" in lines
+        assert_frames_of_core_are_hidden(error)
+
+    @asynctest
+    async def test_a_score_that_nobody_awaits_points_at_its_line_too(self) -> None:
+        async def body(test: EvalTestContext) -> None:
+            test.score(exact, "x", "x")  # the line that forgot the await
+
+        report = await run_all(suite_of("a"), body)
+
+        error = report["a"]
+        assert isinstance(error, Exception)
+        assert str(error).endswith("TypeError: score() was not awaited")
+        assert "test.score(exact" in "".join(traceback.format_exception(error))
+
+    @asynctest
+    async def test_a_call_that_is_still_running_when_the_body_returns_is_cancelled(self) -> None:
+        cancelled = asyncio.Event()
+
+        async def task(text: str) -> str:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return text
+
+        async def body(test: EvalTestContext) -> None:
+            pending = asyncio.ensure_future(test.run("x"))
+            await asyncio.sleep(0)  # The task starts, and the body returns without awaiting it.
+            assert not pending.done()
+
+        report = await run_all(suite_of("a", task=task), body)
+
+        assert str(report["a"]).endswith("TypeError: run() was not awaited")
+        await asyncio.wait_for(cancelled.wait(), LOOP_LIMIT_S)
+
+    @asynctest
+    async def test_a_call_in_a_task_of_its_own_that_the_body_awaits_is_fine(self) -> None:
+        outputs: list[Any] = []
+
+        async def body(test: EvalTestContext) -> None:
+            first = asyncio.ensure_future(test.run("a"))
+            outputs.extend(await asyncio.gather(test.run("b"), test.run("c")))
+            outputs.append(await first)
+
+        report = await run_all(suite_of("a"), body)
+
+        assert report["a"] == TestReport("pass")
+        assert outputs == ["b", "c", "a"]
+
+    @asynctest
+    async def test_a_call_that_nobody_awaits_is_found_in_a_later_trial_too(self) -> None:
+        reporter = MemoryReporter()
+        trials: list[int] = []
+
+        async def body(test: EvalTestContext) -> None:
+            trials.append(1)
+            if len(trials) == 1:
+                test.run("x")  # type: ignore[unused-coroutine]
+            else:
+                await test.run("x")
+
+        suite = suite_of("a", attempts=1, error_retries=1, reporters=[reporter])
+        report = await run_all(suite, body)
+        await suite.close()
+
+        assert report["a"] == TestReport("pass")
+        outcomes = [e["outcome"] for e in reporter.events if e["type"] == "TrialCompleted"]
+        assert outcomes == ["error", "pass"]
+
+    @asynctest
+    async def test_a_run_with_an_input_that_is_not_json_raises_when_it_is_awaited(self) -> None:
+        raised: list[BaseException] = []
+
+        async def body(test: EvalTestContext) -> None:
+            try:
+                await test.run(float("nan"))
+            except TypeError as error:
+                raised.append(error)
+
+        report = await run_all(suite_of("a"), body)
+
+        assert [str(e) for e in raised] == ["run: the input must be JSON: NaN is not valid JSON"]
+        # The body caught the error, and the trial still ends in `error`.
+        assert is_misuse(report["a"])
+
+    @asynctest
+    async def test_a_run_with_an_input_that_is_not_json_and_that_nobody_awaits_is_not_awaited(
+        self,
+    ) -> None:
+        async def body(test: EvalTestContext) -> None:
+            test.run(float("nan"))  # type: ignore[unused-coroutine]
+
+        report = await run_all(suite_of("a"), body)
+
+        assert str(report["a"]).endswith("TypeError: run() was not awaited")
+
+    @asynctest
+    async def test_a_call_that_nobody_awaited_wins_over_the_problem_of_another_call(self) -> None:
+        async def body(test: EvalTestContext) -> None:
+            test.run("x")  # type: ignore[unused-coroutine]
+            with contextlib.suppress(TypeError):
+                test.score(object(), "x")  # type: ignore[arg-type]
+
+        report = await run_all(suite_of("a"), body)
+
+        assert str(report["a"]).endswith("TypeError: run() was not awaited")
+
+    @asynctest
+    async def test_a_plain_body_that_calls_run_or_score_gets_a_message_for_the_others(
+        self,
+    ) -> None:
+        refused: list[str] = []
+
+        def body(test: EvalTestContext) -> None:
+            for call in (lambda: test.run("x"), lambda: test.score(exact, "x", "x")):
+                try:
+                    call()
+                except RuntimeError as error:
+                    refused.append(str(error))
+
+        report = await run_all(suite_of("a"), body)
+
+        assert len(refused) == 2
+        assert "run_from_thread()" in refused[0]
+        assert "score_from_thread()" in refused[1]
+        assert is_misuse(report["a"])
 
 
 def test_the_context_has_the_documented_calls() -> None:
     names = {name for name in dir(EvalTestContext) if not name.startswith("_")}
 
     assert names == {"run", "score", "run_from_thread", "score_from_thread", "skip"}
-    assert inspect.iscoroutinefunction(EvalTestContext.run)
+    # `run` makes the coroutine of its call itself, so that it can take the input at once.
+    assert not inspect.iscoroutinefunction(EvalTestContext.run)
     assert not inspect.iscoroutinefunction(EvalTestContext.score)
     assert isinstance(EvalTest, type)

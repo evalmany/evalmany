@@ -120,9 +120,12 @@ export class EventBus {
     }));
   }
 
-  /** Sends the event to every reporter. After `close()`, events are dropped. */
+  /**
+   * Sends the event to every reporter. After `close()`, events are dropped. A run with no reporter
+   * builds no event: a large dataset would spend its time on events that nobody reads.
+   */
   emit(input: EventInput): void {
-    if (this.#closed) return;
+    if (this.#closed || this.#queues.length === 0) return;
     const event = {
       schemaVersion: SCHEMA_VERSION,
       runId: this.#runId,

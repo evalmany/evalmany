@@ -93,14 +93,15 @@ export interface Scorer<I, O, E = unknown> {
 
 export type Verdict = 'all' | 'majority' | { atLeast: number };
 
+/** The trial policy of a definition. Each field that is missing or `undefined` takes its default. */
 export interface TrialPolicy {
   /** The most trials that count toward the verdict. An integer >= 1. Default: 1. */
-  attempts: number;
+  attempts?: number;
   /**
    * How many of the attempts must pass. `{ atLeast: n }` needs an integer `n` from 1 to `attempts`.
    * Default: `'all'`.
    */
-  verdict: Verdict;
+  verdict?: Verdict;
   /** Stop when the remaining attempts cannot change the verdict. A boolean. Default: true. */
   earlyStop?: boolean;
   /** Extra trials for trials that end in `error`. They do not count as attempts. Default: 0. */
@@ -201,7 +202,12 @@ export interface CheckResult {
 export interface RunSummary {
   cases: Record<CaseOutcome, number>;
   checks: Record<CheckOutcome, number>;
-  /** False when a case or a check ended in `fail` or `error`, or the run stopped early (`stoppedBy`). */
+  /**
+   * False when a case or a check ended in `fail` or `error`, when the run stopped early
+   * (`stoppedBy`), when cases ran and none ran to a verdict (`pass`, `fail`, `xfail` or `xpass`),
+   * for example because every case skipped, or when a set check skipped and a case without a skip
+   * mark skipped while it ran (`ctx.skip`, `filter`): a gate over part of the cases is not a pass.
+   */
   ok: boolean;
   durationMs: number;
   /** Tokens of all trials of the run, also the tokens that a task added before it called `ctx.skip`. */

@@ -2,13 +2,14 @@ import type { EvalCase, ModelClient, ModelReply, Scorer } from '@trialkit/core';
 import { describeValue, isPlainObject, sha256Hex } from '@trialkit/core/util';
 import { parseChoice, parseVerdict } from './reply.js';
 import {
+  hasPlaceholder,
   type JudgeTemplate,
   loadTemplate,
   renderTemplate,
   type TemplateOutput,
   type TemplateVars,
 } from './template.js';
-import { classifierV1, rubricV1 } from './templates.js';
+import { classifierV1, classifierV2, rubricV1, rubricV2 } from './templates.js';
 
 /** What the prompt shows when a case has no reference answer. */
 const NO_EXPECTED = '(none)';
@@ -26,7 +27,11 @@ export interface JudgeOptions<I, O, E> {
    * shows in `promptHash`.
    */
   rubric: string;
-  /** Default: `rubric.v1` for a rubric judge, `classifier.v1` for a classifier. */
+  /**
+   * Default: `rubric.v1` for a rubric judge, `classifier.v1` for a classifier; with a `context`
+   * option, `rubric.v2` or `classifier.v2`. A template must have the placeholder `{{context}}`
+   * exactly when you set `context`, else the judge throws when it is made.
+   */
   template?: JudgeTemplate;
   /**
    * The input that the judge sees, picked from the input of the case. Default: the case input; a
@@ -38,6 +43,14 @@ export interface JudgeOptions<I, O, E> {
    * becomes JSON. An `undefined` result throws.
    */
   output?: (output: O) => string | undefined;
+  /**
+   * The background that the output is checked against, for example the sources that a retrieval
+   * found. The prompt shows it in a `<context>` tag, apart from the output, so the judge does not
+   * grade it. It gets the case and the output of the task. Default: none, and the prompt has no
+   * context. An `undefined` result throws. The score records the template version
+   * (`rubric@2`), and the prompt hash covers the text that explains the context.
+   */
+  context?: (evalCase: EvalCase<I, E>, output: O) => string | undefined;
   /**
    * The reference answer: a string for every case, or a function of the `expected` of the case. The
    * function is not called for a case without `expected`, and an `undefined` result throws.
@@ -89,7 +102,11 @@ export function rubricJudge<I = unknown, O = unknown, E = unknown>(
   return judgeScorer(options, {
     judge: 'rubricJudge',
     name: options.name ?? 'rubric',
-    template: templateFor('rubricJudge', options.template ?? rubricV1, 'verdict'),
+    template: templateFor(
+      'rubricJudge',
+      options.template ?? (options.context === undefined ? rubricV1 : rubricV2),
+      'verdict',
+    ),
     vars: { rubric: rubricText('rubricJudge', options.rubric) },
     read(reply) {
       const { reason, pass } = parseVerdict(reply);
@@ -111,7 +128,11 @@ export function classifierJudge<I = unknown, O = unknown, E = unknown>(
   return judgeScorer(options, {
     judge: 'classifierJudge',
     name: options.name ?? 'classifier',
-    template: templateFor('classifierJudge', options.template ?? classifierV1, 'choice'),
+    template: templateFor(
+      'classifierJudge',
+      options.template ?? (options.context === undefined ? classifierV1 : classifierV2),
+      'choice',
+    ),
     vars: {
       rubric: rubricText('classifierJudge', options.rubric),
       choices: Array.from(scores.keys(), (label) => `- ${JSON.stringify(label)}`).join('\n'),
@@ -132,7 +153,7 @@ function asText(value: unknown): string {
 /** The text that a picker returned. `undefined` is a bug in the picker, so it throws. */
 function textFrom(
   judge: string,
-  picker: 'input' | 'output' | 'expected',
+  picker: 'input' | 'output' | 'expected' | 'context',
   text: string | undefined,
   caseId: string,
 ): string {
@@ -181,7 +202,7 @@ function isModelClient(value: unknown): value is ModelClient {
 
 /** Checks the types of the options, so that a bad option throws when the judge is made. */
 function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>): void {
-  const { name, model, input, output, expected } = options;
+  const { name, model, input, output, expected, context } = options;
   if (name !== undefined && typeof name !== 'string') {
     throw new TypeError(`${judge}: name must be a string, got ${describeValue(name)}`);
   }
@@ -192,6 +213,7 @@ function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>): v
   }
   checkFunction(judge, 'input', input);
   checkFunction(judge, 'output', output);
+  checkFunction(judge, 'context', context);
   if (expected !== undefined && typeof expected !== 'string' && typeof expected !== 'function') {
     throw new TypeError(
       `${judge}: expected must be a string or a function, got ${describeValue(expected)}`,
@@ -202,8 +224,9 @@ function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>): v
 function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Scorer<I, O, E> {
   const { judge, name, template, vars, read } = setup;
   checkOptions(judge, options);
-  const { model, temperature = 0, input = asText, output = asText } = options;
+  const { model, temperature = 0, input = asText, output = asText, context } = options;
   checkTemperature(judge, temperature);
+  checkContextPlaceholder(judge, template, context);
   const reference = referenceFrom(judge, options);
   const templateName = `${template.id}@${template.version}`;
   // Each rendered system prompt is hashed once, not once per score.
@@ -225,6 +248,9 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
         input: textFrom(judge, 'input', input(evalCase.input), evalCase.id),
         output: textFrom(judge, 'output', output(result), evalCase.id),
         expected: reference(evalCase) ?? NO_EXPECTED,
+        ...(context && {
+          context: textFrom(judge, 'context', context(evalCase, result), evalCase.id),
+        }),
       });
       const reply = await model.generate(
         {
@@ -254,6 +280,23 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
       };
     },
   };
+}
+
+/**
+ * The `context` option and the `{{context}}` placeholder go together. One without the other
+ * loses text or leaves a hole.
+ */
+function checkContextPlaceholder(judge: string, template: JudgeTemplate, context: unknown): void {
+  const shown = hasPlaceholder(template, 'context');
+  const id = `${template.id}@${template.version}`;
+  if (context !== undefined && !shown) {
+    throw new TypeError(
+      `${judge}: template ${id} has no {{context}} placeholder, so the context option has no effect. Use a template with {{context}}, for example rubricV2 or classifierV2`,
+    );
+  }
+  if (context === undefined && shown) {
+    throw new TypeError(`${judge}: template ${id} has {{context}}, so set the context option`);
+  }
 }
 
 /** Loads the template again, so that a template object that someone wrote by hand gets checked. */

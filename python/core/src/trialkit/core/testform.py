@@ -5,21 +5,25 @@
 `score(scorer, output, expected)` runs a scorer and records its score. The body passes when it
 returns and fails when it raises an assertion error. Any other error, and any error that the task
 raised and the body let leave, ends the trial in `error`. So does a call of `run` or `score` that
-was wrong (an input that is not JSON, a scorer that raised), also when the body caught the error.
+was wrong (an input that is not JSON, a scorer that raised), also when the body caught the error,
+and a call that the body did not await.
 """
 
 from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import inspect
+import sys
 import threading
-from collections.abc import Callable, Sequence
+import types
+from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
-from typing import Any, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 from trialkit.core.context import TrialContext
 from trialkit.core.definitions import EvalCase, Metadata, Scorer, Task
-from trialkit.core.errors import SkipSignal
+from trialkit.core.errors import SkipSignal, misuse
 from trialkit.core.hashing import input_hash
 from trialkit.core.jsontext import RUN_VALUE_LEVELS, json_problem
 from trialkit.core.results import Score
@@ -81,10 +85,17 @@ class BodyProgram:
         """Calls the body with a new context, and decides the outcome from what the body did.
 
         It returned: `pass`. It raised an assertion error: `fail`. It raised an error that the task
-        raised through `run`, or any other error: `error`. It skipped: `skip`. A call of `run` or
-        `score` that was wrong ends the trial in `error`, also when the body caught its error, and
-        it wins over a skip. A `score` that has not settled when the body ends is an `error`, but a
-        skip or any other error of the body wins over it.
+        raised through `run`, or any other error: `error`. It skipped: `skip`. When several of these
+        apply, the first of this list wins:
+
+        1. A `run` or `score` call that the body did not await, or that has not settled when the
+           body ends, ends the trial in `error`, also when the body then raised an error: the error
+           is often the result of the missing `await` (`assert run(text) == label`). The check is
+           first, so that its result does not depend on when a call that core refused was noticed.
+        2. A call of `run` or `score` that was wrong ends the trial in `error`, also when the body
+           caught its error.
+        3. A skip ends the case in `skip`. Any other error of the body is an `error`, and an
+           assertion error is a `fail`.
         """
         __tracebackhide__ = True
         test = EvalTestContext(self, ctx)
@@ -95,13 +106,13 @@ class BodyProgram:
             raise
         except BaseException as error:
             thrown = error
+        test._settle()
         if test._problem is not None:
             raise test._problem
         if thrown is not None and (
             not isinstance(thrown, self.assertion_errors) or test._raised_by_task(thrown)
         ):
             raise thrown
-        test._settle()
         scores = (*test._scores(), _assert_score(thrown))
         return Executed(scores, thrown, "pass" if thrown is None else "fail")
 
@@ -114,32 +125,46 @@ class BodyProgram:
             self._digest = digest
             self._digest_trial = attempt
         elif digest != self._digest:
-            raise TypeError(
-                f"a case has one input: trial {attempt} called run with another input than "
-                f"trial {self._digest_trial}"
+            raise misuse(
+                TypeError(
+                    f"a case has one input: trial {attempt} called run with another input than "
+                    f"trial {self._digest_trial}"
+                )
             )
 
 
 class EvalTestContext:
     """What the body of a test gets in one trial. The adapter makes it: a new one for each trial.
 
-    - `run(input)`: calls the task with the input and the trial context, and returns its output.
-      It records the attachment `run` with the input and the output. The input must be JSON.
+    - `run(input)`: calls the task with the input and the trial context, and returns a coroutine
+      that gives its output as it is. It records the attachment `run` with the input and the
+      output. The input must be JSON. `run` takes it when you call it, and raises a bad input when
+      you await the coroutine. The task starts when the body awaits the coroutine, so await it: a
+      call that the body did not await, or that has not settled when the body returns, ends the
+      trial in `error` (`run() was not awaited`).
     - `score(scorer, output, expected=None)`: runs one scorer in this trial and records its score.
       It raises an `AssertionError` when the score does not pass. Await the result: a score that
       has not settled when the body returns ends the trial in `error`.
     - `run_from_thread` and `score_from_thread` are the calls for a body that is a plain function.
-      Such a body runs in a worker thread, and these calls block it until the call is done.
+      Such a body runs in a worker thread, and these calls block it until the call is done. `run`
+      and `score` are the calls for a body that is a coroutine function, so a thread that is not the
+      one of the event loop gets a `RuntimeError` from them.
     - `skip(reason)`: ends the case with the outcome `skip`.
 
     After its trial ended (a timeout, a stopped run), `run` and `score` raise a `RuntimeError` and
-    call nothing, and the calls that are still running are cancelled.
+    call nothing, and the calls that are still running are cancelled. An error of `run` or `score`
+    about the call itself carries the brand `trialkit = "misuse"` (see `misuse`).
     """
 
     def __init__(self, program: BodyProgram, ctx: TrialContext) -> None:
         self._program = program
         self._ctx = ctx
         self._loop = asyncio.get_running_loop()
+        # The thread of the event loop and the task of the body: a body that is a coroutine
+        # function runs in them. A call from another thread is a call that this class refuses, and
+        # a `run` call in another task is one that the trial must stop when it ends.
+        self._thread = threading.get_ident()
+        self._body_task = asyncio.current_task()
         self._ended = False
         # Whether the next `run` call is the first of this trial.
         self._first_run = True
@@ -150,21 +175,52 @@ class EvalTestContext:
         self._problem: BaseException | None = None
         self._recorded: dict[int, Score] = {}
         self._score_names: set[str] = set()
-        self._scoring: set[asyncio.Future[Score]] = set()
+        # The calls that the body made: each `score` future, and each `run` coroutine, with the
+        # place of the call. The body must await them.
+        self._scoring: dict[asyncio.Future[Score], types.TracebackType | None] = {}
+        self._runs: list[_Call] = []
+        self._tasks: set[asyncio.Task[Any]] = set()
         self._lock = threading.Lock()
         self._blocking: set[concurrent.futures.Future[Any]] = set()
         ctx._at_end(self._end)
 
-    async def run(self, input: Any) -> Any:
-        """Calls the task, as the definition form does, and returns its output as it is."""
+    def run(self, input: Any) -> Coroutine[Any, Any, Any]:
+        """Calls the task, as the definition form does, and gives the coroutine of its output.
+
+        The input is taken, and it is the input of the case when it is the first one, when this
+        method is called, so a call that the body never awaits still has its input. The task starts
+        when the body awaits the coroutine. A `TypeError` for an input that is not JSON, or for
+        another input than the one of the first trial, is raised when the body awaits the
+        coroutine: a call that nobody awaits is not awaited, whatever its input is.
+        """
         __tracebackhide__ = True
+        self._on_loop("run")
         self._require_open("run")
         try:
             self._claim(input)
         except TypeError as error:
             self._refuse(error)
-            raise
+            call = self._refused(error)
+            self._runs.append(_Call(call, _call_site()))
+            return call
         self._latest_input = input
+        call = self._call(input)
+        self._runs.append(_Call(call, _call_site()))
+        return call
+
+    async def _refused(self, error: BaseException) -> Any:
+        """The coroutine of a call that core refused: awaiting it raises the error."""
+        __tracebackhide__ = True
+        raise error
+
+    async def _call(self, input: Any) -> Any:
+        __tracebackhide__ = True
+        # A call that a task of its own starts can start after its trial ended: it calls nothing.
+        self._require_open("run")
+        current = asyncio.current_task()
+        apart = current if current is not self._body_task else None
+        if apart is not None:
+            self._tasks.add(apart)
         program, ctx = self._program, self._ctx
         arguments = (input, ctx) if program.task_takes_context else (input,)
         try:
@@ -172,6 +228,9 @@ class EvalTestContext:
         except BaseException as error:
             self._raised.append(error)
             raise
+        finally:
+            if apart is not None:
+                self._tasks.discard(apart)
 
     def score(
         self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None
@@ -183,6 +242,7 @@ class EvalTestContext:
         `run` call of this trial (`None` before the first one), and `expected`.
         """
         __tracebackhide__ = True
+        self._on_loop("score")
         self._require_open("score")
         try:
             self._reserve(scorer)
@@ -199,13 +259,13 @@ class EvalTestContext:
         )
         future = asyncio.ensure_future(self._score(scorer, case, output, len(self._score_names)))
         future.add_done_callback(_retrieve)
-        self._scoring.add(future)
+        self._scoring[future] = _call_site()
         return future
 
     def run_from_thread(self, input: Any) -> Any:
         """`run` for a body that is a plain function: it blocks its thread until it is done."""
         __tracebackhide__ = True
-        return self._call_from_thread(self.run(input))
+        return self._call_from_thread(self._run_awaited(input))
 
     def score_from_thread(
         self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None
@@ -218,6 +278,11 @@ class EvalTestContext:
     def skip(self, reason: str) -> NoReturn:
         """Ends the case with the outcome `skip`, for example when its setup failed."""
         raise SkipSignal(reason)
+
+    async def _run_awaited(self, input: Any) -> Any:
+        # The call is made, and awaited, on the event loop.
+        __tracebackhide__ = True
+        return await self.run(input)
 
     async def _scored(self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any) -> Score:
         __tracebackhide__ = True
@@ -236,7 +301,7 @@ class EvalTestContext:
             raise
         parsed = parse_score(result, "unit")
         if isinstance(parsed, str):
-            bad_result = TypeError(f'scorer "{scorer.name}" returned {parsed}')
+            bad_result = misuse(TypeError(f'scorer "{scorer.name}" returned {parsed}'))
             self._refuse(bad_result)
             raise bad_result
         score = Score(
@@ -262,14 +327,18 @@ class EvalTestContext:
         __tracebackhide__ = True
         name = _scorer_name(scorer)
         if name == ASSERT_SCORE:
-            raise TypeError(
-                f'score: the name "{ASSERT_SCORE}" is reserved for the implicit score of the test '
-                "body"
+            raise misuse(
+                TypeError(
+                    f'score: the name "{ASSERT_SCORE}" is reserved for the implicit score of the '
+                    "test body"
+                )
             )
         if name in self._score_names:
-            raise TypeError(
-                f"score: a scorer named {describe_value(name)} already scored this trial; give "
-                "each scorer a name"
+            raise misuse(
+                TypeError(
+                    f"score: a scorer named {describe_value(name)} already scored this trial; "
+                    "give each scorer a name"
+                )
             )
         self._score_names.add(name)
 
@@ -286,7 +355,26 @@ class EvalTestContext:
 
     def _require_open(self, call: str) -> None:
         if self._ended:
-            raise RuntimeError(f"{call}: the trial has ended")
+            raise misuse(RuntimeError(f"{call}: the trial has ended"))
+
+    def _on_loop(self, call: str) -> None:
+        """Refuses a call of `run` or `score` from a thread that is not the one of the loop.
+
+        They are the calls for a body that is a coroutine function. A plain function runs in a
+        worker thread, and its calls are `run_from_thread` and `score_from_thread`. Like any wrong
+        call, it ends the trial in `error`, also when the body catches the error.
+        """
+        __tracebackhide__ = True
+        if threading.get_ident() != self._thread:
+            error = misuse(
+                RuntimeError(
+                    f"{call}() is the call for a test that is an `async def` function: await it "
+                    f"on the event loop. A plain function runs in a worker thread, and it calls "
+                    f"{call}_from_thread()"
+                )
+            )
+            self._refuse(error)
+            raise error
 
     def _call_from_thread(self, coroutine: Any) -> Any:
         __tracebackhide__ = True
@@ -296,9 +384,12 @@ class EvalTestContext:
             running = None
         if running is not None:
             coroutine.close()
-            raise RuntimeError(
-                "run and score for a plain function block the thread: call them from a worker "
-                "thread, and use `await run(...)` and `await score(...)` on the event loop"
+            raise misuse(
+                RuntimeError(
+                    "run and score for a plain function block the thread: call them from a "
+                    "worker thread, and use `await run(...)` and `await score(...)` on the event "
+                    "loop"
+                )
             )
         future = asyncio.run_coroutine_threadsafe(coroutine, self._loop)
         with self._lock:
@@ -311,7 +402,7 @@ class EvalTestContext:
                 raise error
             return future.result()
         except concurrent.futures.CancelledError:
-            raise RuntimeError("the trial has ended, so the call was cancelled") from None
+            raise misuse(RuntimeError("the trial has ended, so the call was cancelled")) from None
         finally:
             with self._lock:
                 self._blocking.discard(future)
@@ -323,22 +414,37 @@ class EvalTestContext:
         return tuple(self._recorded[order] for order in sorted(self._recorded))
 
     def _settle(self) -> None:
-        """Raises when a score has not settled: the body returned before it ended."""
-        pending = [future for future in self._scoring if not future.done()]
-        if pending:
-            for future in pending:
-                future.cancel()
-            raise TypeError("score() was not awaited")
+        """Raises when the body did not await a call, or when a call has not settled.
+
+        A `run` coroutine that did not start was never awaited, and one that started and has not
+        ended is still running: in both cases the body returned too soon. The same holds for a
+        score that has not settled. The error names the first such call (the `run` calls come
+        first), and it has the place of that call in the body as its traceback, so that the runner
+        points at the line that forgot the `await`.
+        """
+        __tracebackhide__ = True
+        for call, site in self._runs:
+            if inspect.getcoroutinestate(call) in (inspect.CORO_CREATED, inspect.CORO_SUSPENDED):
+                raise misuse(TypeError("run() was not awaited")).with_traceback(site)
+        for future, site in self._scoring.items():
+            if not future.done():
+                raise misuse(TypeError("score() was not awaited")).with_traceback(site)
 
     def _end(self) -> None:
         """The trial ended: stop the calls that are still running, and refuse new ones."""
         self._ended = True
         for future in list(self._scoring):
             future.cancel()
+        for task in list(self._tasks):
+            task.cancel()
+        for call, _ in self._runs:
+            # A call that never started: closing it keeps asyncio from warning about it later.
+            if inspect.getcoroutinestate(call) == inspect.CORO_CREATED:
+                call.close()
         with self._lock:
             blocking = list(self._blocking)
-        for call in blocking:
-            call.cancel()
+        for blocking_call in blocking:
+            blocking_call.cancel()
 
 
 def _assert_score(failure: BaseException | None) -> Score:
@@ -364,7 +470,7 @@ def _input_hash(input: Any) -> str:
         except TypeError as error:
             # A lone surrogate: the attachment writer escapes it, but the hash cannot be made.
             problem = str(error).removeprefix("canonical_json: ")
-    raise TypeError(f"run: the input must be JSON: {problem}")
+    raise misuse(TypeError(f"run: the input must be JSON: {problem}"))
 
 
 def _scorer_name(scorer: object) -> str:
@@ -372,18 +478,52 @@ def _scorer_name(scorer: object) -> str:
     __tracebackhide__ = True
     name = getattr(scorer, "name", None)
     if not isinstance(name, str) or name == "":
-        raise TypeError(f"score: scorer.name must be a non-empty string, got {_shown(name)}")
+        raise misuse(
+            TypeError(f"score: scorer.name must be a non-empty string, got {_shown(name)}")
+        )
     version = getattr(scorer, "version", None)
     if not isinstance(version, str) or version == "":
-        raise TypeError(f"score: scorer.version must be a non-empty string, got {_shown(version)}")
+        raise misuse(
+            TypeError(f"score: scorer.version must be a non-empty string, got {_shown(version)}")
+        )
     score = getattr(scorer, "score", None)
     if not callable(score):
-        raise TypeError(f"score: scorer.score must be a function, got {_shown(score)}")
+        raise misuse(TypeError(f"score: scorer.score must be a function, got {_shown(score)}"))
     return name
 
 
 def _shown(value: object) -> str:
     return "undefined" if value is None else describe_value(value)
+
+
+class _Call(NamedTuple):
+    """A call of `run`: its coroutine, and the place in the body that made the call."""
+
+    coroutine: Coroutine[Any, Any, Any]
+    site: types.TracebackType | None
+
+
+def _call_site() -> types.TracebackType | None:
+    """The place in the body that called `run` or `score`, as a traceback of one entry.
+
+    The error for a call that nobody awaited is made when the body has ended, so its own traceback
+    has no line of the body. Frames that a runner hides with `__tracebackhide__` belong to the
+    adapter: the place is the first frame above them. It is `None` where the runtime has no frames.
+    """
+    frame: types.FrameType | None = sys._getframe(1)
+    while frame is not None and _is_hidden(frame):
+        frame = frame.f_back
+    if frame is None:
+        return None
+    return types.TracebackType(None, frame, frame.f_lasti, frame.f_lineno)
+
+
+def _is_hidden(frame: types.FrameType) -> bool:
+    try:
+        hidden = frame.f_locals.get("__tracebackhide__", frame.f_globals.get("__tracebackhide__"))
+    except Exception:
+        return False
+    return bool(hidden)
 
 
 def _retrieve(future: asyncio.Future[Any]) -> None:

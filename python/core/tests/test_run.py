@@ -21,6 +21,7 @@ from python.core.tests.support import (
     single_case_eval,
 )
 from trialkit.core import (
+    VERSION,
     AtLeast,
     Attachment,
     Dataset,
@@ -1215,7 +1216,7 @@ class TestEvents:
         ]
         assert len({event["runId"] for event in reporter.events}) == 1
         assert reporter.events[0]["labels"] == {"commit": "abc"}
-        assert reporter.events[0]["library"] == {"name": "trialkit-core", "version": "0.0.0"}
+        assert reporter.events[0]["library"] == {"name": "trialkit-core", "version": VERSION}
 
     @asynctest
     async def test_time_has_milliseconds_and_ends_with_z(self) -> None:

@@ -1,4 +1,4 @@
-import { isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
+import { isSkipSignal, misuse, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
 import { ATTACHMENT_LEVELS, eventProblem, RUN_LEVELS } from './json.js';
 import { parseScore } from './score.js';
@@ -25,6 +25,24 @@ export interface TrialInput<I, E> {
   signal: AbortSignal;
   timeoutMs: number;
   bus: EventBus;
+}
+
+/** Why a trial of a runner adapter does not run when `setTimeout` is fake (`refusedForFakeTimers`). */
+const FAKE_TIMERS =
+  'fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
+
+/**
+ * The end of a trial of a runner adapter that would start with fake timers, or `undefined` when
+ * `setTimeout` is real. The adapter turned the runner's timeout off, so the time limit of the trial
+ * is the only one, and fake timers would stop it: the trial does not run, and its case ends in
+ * `error`. The error has no frame, so the test error gets those of the call that declared the suite.
+ */
+export function refusedForFakeTimers(attempt: number): TrialStopped | undefined {
+  if (!fakeTimers()) return undefined;
+  const error = toErrorInfo(misuse(new TypeError(FAKE_TIMERS), ''));
+  return {
+    stopped: { attempt, outcome: 'error', scores: [], durationMs: 0, error, attachments: [] },
+  };
 }
 
 /** What a trial gives when the task, a scorer or the test body called `ctx.skip`. */
@@ -78,9 +96,12 @@ export async function runTrial<I, E>(
   if (signal.aborted) onAbort();
   else signal.addEventListener('abort', onAbort, { once: true });
   // A plain timer, not AbortSignal.timeout: that one does not keep the process alive, so a run
-  // outside a test runner would exit before a hung trial times out.
+  // outside a test runner would exit before a hung trial times out. The pair of functions of the
+  // start of the trial: a body that installs fake timers during the trial gets a fake
+  // `clearTimeout`, which cannot clear this timer.
+  const { setTimeout: startTimer, clearTimeout: clearTimer } = globalThis;
   let timedOut = false;
-  const timer = setTimeout(() => {
+  const timer = startTimer(() => {
     timedOut = true;
     controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
   }, timeoutMs);
@@ -101,11 +122,15 @@ export async function runTrial<I, E>(
     attach(name, value) {
       if (ended) return;
       if (typeof name !== 'string') {
-        throw new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`);
+        throw misuse(
+          new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`),
+        );
       }
       if (name === RUN_ATTACHMENT) {
-        throw new TypeError(
-          `ctx.attach: the name "${RUN_ATTACHMENT}" is reserved for the input and output of each task call`,
+        throw misuse(
+          new TypeError(
+            `ctx.attach: the name "${RUN_ATTACHMENT}" is reserved for the input and output of each task call`,
+          ),
         );
       }
       const recorded = value === undefined ? null : value;
@@ -114,8 +139,8 @@ export async function runTrial<I, E>(
       // would end before `RunCompleted`.
       const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
       if (problem !== undefined) {
-        throw new TypeError(
-          `ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`,
+        throw misuse(
+          new TypeError(`ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`),
         );
       }
       attach(name, recorded);
@@ -130,8 +155,10 @@ export async function runTrial<I, E>(
         outputTokens >= 0 &&
         Number.isFinite(inputTokens + outputTokens);
       if (!valid) {
-        throw new RangeError(
-          `addUsage: token counts must be finite and >= 0, got ${describeValue(inputTokens)}, ${describeValue(outputTokens)}`,
+        throw misuse(
+          new RangeError(
+            `addUsage: token counts must be finite and >= 0, got ${describeValue(inputTokens)}, ${describeValue(outputTokens)}`,
+          ),
         );
       }
       usage.inputTokens += Math.round(inputTokens);
@@ -140,8 +167,10 @@ export async function runTrial<I, E>(
     metric(name, value) {
       if (ended) return;
       if (!Number.isFinite(value)) {
-        throw new RangeError(
-          `metric ${describeValue(name)}: ${describeValue(value)} is not a finite number`,
+        throw misuse(
+          new RangeError(
+            `metric ${describeValue(name)}: ${describeValue(value)} is not a finite number`,
+          ),
         );
       }
       metrics[name] = value;
@@ -160,7 +189,7 @@ export async function runTrial<I, E>(
     set(value: unknown) {
       if (ended) return;
       if (value !== undefined && typeof value !== 'string') {
-        throw new TypeError(`ctx.traceId must be a string, got ${describeValue(value)}`);
+        throw misuse(new TypeError(`ctx.traceId must be a string, got ${describeValue(value)}`));
       }
       traceId = value;
     },
@@ -196,7 +225,10 @@ export async function runTrial<I, E>(
     },
   };
 
-  const started = performance.now();
+  // The clock of the start of the trial, as the timer: fake timers that the body installs replace
+  // `performance`, and their time would make the duration negative.
+  const clock = performance;
+  const started = clock.now();
   const result: TrialResult = { attempt, outcome: 'error', scores: [], durationMs: 0, attachments };
   let stopped = false;
   try {
@@ -215,14 +247,14 @@ export async function runTrial<I, E>(
       : toErrorInfo(error);
   } finally {
     ended = true;
-    clearTimeout(timer);
+    clearTimer(timer);
     signal.removeEventListener('abort', onAbort);
     // Work that outlives the trial stops with it, for example the model call of a scorer whose
     // sibling threw. Nobody would count its usage: the trial has ended.
     controller.abort(new Error('the trial ended'));
   }
 
-  result.durationMs = performance.now() - started;
+  result.durationMs = Math.max(0, clock.now() - started);
   if (usage.inputTokens > 0 || usage.outputTokens > 0) result.usage = usage;
   if (Object.keys(metrics).length > 0) result.metrics = metrics;
   if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
@@ -255,12 +287,30 @@ export function untilAborted<T>(work: T | PromiseLike<T>, signal: AbortSignal): 
   return promise;
 }
 
-/** Validates a scorer's result and records it under the scorer's own name and version. */
+/**
+ * Validates a scorer's result and records it under the scorer's own name and version. A result that
+ * is not valid throws a `TypeError` that marks a mistake in the scorer (`misuse`).
+ */
 export function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown): Score {
   const parsed = parseScore(result, 'unit');
-  if ('problem' in parsed)
-    throw new TypeError(`scorer "${scorer.name}" returned ${parsed.problem}`);
+  if ('problem' in parsed) {
+    throw misuse(new TypeError(`scorer "${scorer.name}" returned ${parsed.problem}`));
+  }
   return { name: scorer.name, version: scorer.version, ...parsed.score };
+}
+
+/**
+ * True when `setTimeout` is a fake of a test runner: the fake timers of Vitest and of Jest, which
+ * @sinonjs/fake-timers makes and marks with their `clock`, and the legacy fake timers of Jest, which
+ * are mock functions. Never throws.
+ */
+function fakeTimers(): boolean {
+  try {
+    const { clock, _isMockFunction } = globalThis.setTimeout as unknown as Record<string, unknown>;
+    return (typeof clock === 'object' && clock !== null) || _isMockFunction === true;
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -16,7 +16,11 @@ interface Declared {
   suites: string[];
   tests: { name: string; fn: () => Promise<void>; timeout: number | undefined; mode?: string }[];
   hooks: { fn: () => Promise<void>; timeout: number | undefined }[];
-  state: { expectedAssertionsNumber: number | null; isExpectingAssertions: boolean };
+  state: {
+    expectedAssertionsNumber: number | null;
+    isExpectingAssertions: boolean;
+    snapshotState?: { added: number; matched: number; unmatched: number; updated: number };
+  };
 }
 const declared = vi.hoisted<Declared>(() => ({
   suites: [],
@@ -276,10 +280,27 @@ describe('describeEval', () => {
       });
     });
     const error = await execute('a');
-    expect(isInfrastructureError(error)).toBe(true);
+    // A refused runner feature is a mistake in the use of the runner: a TypeError.
+    expect(error).toBeInstanceOf(TypeError);
+    expect(isInfrastructureError(error)).toBe(false);
     expect((error as Error).message).toContain(
       'TypeError: expect.assertions and expect.hasAssertions do not work in an eval test',
     );
     expect(declared.state.expectedAssertionsNumber).toBeNull();
+  });
+
+  it('ends the case in error when a trial made a snapshot assertion', async () => {
+    declared.state.snapshotState = { added: 0, matched: 2, unmatched: 0, updated: 0 };
+    describeEval('snapshots', { task: upper }, (it) => {
+      it('a', () => {
+        // As `toMatchSnapshot()` does: the snapshot state of the file counts the assertion.
+        if (declared.state.snapshotState) declared.state.snapshotState.added += 1;
+      });
+    });
+    const error = await execute('a');
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: snapshots do not work in an eval test: each trial asserts on a new output, and the first one that the runner writes becomes the truth; assert on the parts of the output that must hold',
+    );
   });
 });

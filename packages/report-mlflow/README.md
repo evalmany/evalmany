@@ -7,7 +7,7 @@ Pre-release: nothing is published yet.
 - No runtime dependencies. It calls the MLflow REST API with `fetch`. It does not use the `mlflow` package or the MLflow tracing SDK. It never starts a trace and never registers a tracer provider.
 - The root entry is runtime-neutral: it uses only ECMAScript and web APIs (`fetch`, `URL`, `Date`). The `@trialkit/report-mlflow/node` subpath uses the file system.
 - ESM and CommonJS builds, each with its own type declarations.
-- Design: [docs/design.md](../../docs/design.md), section 11.
+- Design: [docs/design.md](https://github.com/lzehrung/trialkit/blob/main/docs/design.md), section 11.
 
 ## Install
 

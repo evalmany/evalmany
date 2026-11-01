@@ -178,6 +178,21 @@ importers:
       '@trialkit/core':
         specifier: workspace:*
         version: link:packages/core
+      '@trialkit/judge':
+        specifier: workspace:*
+        version: link:packages/judge
+      '@trialkit/model-openai':
+        specifier: workspace:*
+        version: link:packages/model-openai
+      '@trialkit/replay':
+        specifier: workspace:*
+        version: link:packages/replay
+      '@trialkit/report-mlflow':
+        specifier: workspace:*
+        version: link:packages/report-mlflow
+      '@trialkit/scorers':
+        specifier: workspace:*
+        version: link:packages/scorers
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -193,6 +208,9 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+      typescript-5.4:
+        specifier: npm:typescript@5.4.5
+        version: typescript@5.4.5
       vitest:
         specifier: ^5.0.5
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2))
@@ -3514,6 +3532,11 @@ packages:
   type-fest@0.21.3:
     resolution: {integrity: sha512-t0rzBq87m3fVcduHDUFhKmyyX+9eo6WQjZvf51Ea/M0Q7+T374Jp1aUiyUl0GKxp8M/OETVHSDvmkyPgvX+X2w==}
     engines: {node: '>=10'}
+
+  typescript@5.4.5:
+    resolution: {integrity: sha512-vcI4UpRgg81oIRUFwR0WSIHKt11nJ7SAVlYNIu+QpqeyXP+gpQJy/Z4+F0aGxSE4MqwjyXvW/TzgkLAx2AGHwQ==}
+    engines: {node: '>=14.17'}
+    hasBin: true
 
   typescript@5.6.1-rc:
     resolution: {integrity: sha512-E3b2+1zEFu84jB0YQi9BORDjz9+jGbwwy1Zi3G0LUNw7a7cePUrHMRNy8aPh53nXpkFGVHSxIZo5vKTfYaFiBQ==}
@@ -6970,6 +6993,8 @@ snapshots:
   type-detect@4.0.8: {}
 
   type-fest@0.21.3: {}
+
+  typescript@5.4.5: {}
 
   typescript@5.6.1-rc: {}
 

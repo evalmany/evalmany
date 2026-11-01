@@ -8,7 +8,9 @@ Deterministic scorers for trialkit: exact match, regex, substring, numeric toler
 npm install --save-dev @trialkit/scorers @trialkit/core
 ```
 
-`@trialkit/core` is a peer dependency. This package has no runtime dependencies. Schema validation takes any Standard Schema v1 validator (Zod, Valibot, ArkType): install that library in your project and pass its schema in. The package never imports it.
+`@trialkit/core` is a peer dependency. This package has no runtime dependencies. TypeScript 5.4 or later, because the types use `NoInfer`. Schema validation takes any Standard Schema v1 validator (Zod, Valibot, ArkType): install that library in your project and pass its schema in. The package never imports it.
+
+The package also exports the type `Scorer` of `@trialkit/core`. With it, `tsc` can write the declaration of a scorer that your code exports, also when your code cannot import `@trialkit/core` (error TS2883 or TS2742). That happens with pnpm when `@trialkit/core` is not in your own `package.json`.
 
 ## Use
 

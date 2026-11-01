@@ -48,7 +48,7 @@ from trialkit.core.definitions import (
     Verdict,
     scorer,
 )
-from trialkit.core.errors import InfrastructureError
+from trialkit.core.errors import InfrastructureError, is_misuse, misuse
 from trialkit.core.events import Reporter
 from trialkit.core.policy import required_passes
 from trialkit.core.results import (
@@ -57,6 +57,7 @@ from trialkit.core.results import (
     CheckOutcome,
     CheckResult,
     RunResult,
+    RunSummary,
     Score,
     TrialResult,
 )
@@ -98,6 +99,8 @@ __all__ = [
     "create_eval_suite",
     "create_suite",
     "eval_settings",
+    "misuse",
+    "named_cases",
     "trial_counts",
 ]
 
@@ -111,6 +114,10 @@ _CHECK_MARKS: dict[CheckOutcome, str] = {"pass": "✓", "fail": "✗", "error": 
 # The outcomes of a case that has a verdict. A case that skipped, or ended in `error`, has none.
 _VERDICTS: tuple[CaseOutcome, ...] = ("pass", "fail", "xfail", "xpass")
 _NO_VERDICT = "no case ran to a verdict"
+_NO_USAGE = "token_budget set but the task reported no usage: call ctx.add_usage"
+
+# A line of `close` names at most this many cases, and says how many more there are.
+_LISTED_CASES = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,11 +163,15 @@ class SuiteTest:
         """Runs the test and returns what the runner does with it.
 
         It raises when the test fails, so that the runner fails the test: an `AssertionError` for a
-        case that failed or a set check that failed, and an `InfrastructureError` for a case that
-        ended in `error`. Its message is one line, and the error of the trial is its `__cause__`.
-        It raises a `RuntimeError` for a case that runs after `set checks`, and the error of
-        `start_run` or of `filter` when they raise. To stop a case, cancel the asyncio task that
-        awaits `run`: the asyncio task of the trial is cancelled, and the cancellation propagates.
+        case that failed or a set check that failed, and an error for a case that ended in `error`.
+        That error is an `InfrastructureError` when the task, a scorer or the body raised: its
+        message is one line, and the error of the trial is its `__cause__`. It has the class of the
+        error that core raised, and the same message, when the call was wrong (a `run` that nobody
+        awaited, an input that is not JSON, a scorer that is not valid): the mistake is in the test,
+        and not in the infrastructure. It raises a `RuntimeError` for a case that runs after
+        `set checks`, and the error of `start_run` or of `filter` when they raise. To stop a case,
+        cancel the asyncio task that awaits `run`: the asyncio task of the trial is cancelled, and
+        the cancellation propagates.
 
         A test runs once. A second call, for example when the runner retries the test, gets the
         first result, or raises the first error again.
@@ -205,9 +216,18 @@ class _SuiteBase:
     of the set checks, and the end of the run.
     """
 
-    def __init__(self, name: str, *, start: Callable[[], Awaitable[Run[Any, Any]]]) -> None:
+    def __init__(
+        self,
+        name: str,
+        *,
+        start: Callable[[], Awaitable[Run[Any, Any]]],
+        dataset: Sequence[EvalCase[Any, Any]],
+        token_budget: int | None,
+    ) -> None:
         self.name = name
         self._start = start
+        self._dataset = dataset
+        self._token_budget = token_budget
         self._run: Run[Any, Any] | None = None
         # The run ends with the `set checks` test, so every case must run before it.
         self._checks_started = False
@@ -224,17 +244,27 @@ class _SuiteBase:
         - `reporter error: <name>: <message>` for each error that a reporter raised.
         - `run stopped early by <cause>: not every case ran to a verdict`, when `summary.stopped_by`
           is set. The cases that did not run skipped, and no skipped test fails.
-        - `no case ran to a verdict`, when the run is `ok`, at least one case ran, and no case ended
-          in `pass`, `fail`, `xfail` or `xpass`: every case skipped, for example with `ctx.skip` or
-          with a `filter` that drops each case. The set checks skip then, so nothing was checked.
-          When the runner selected the `set checks` test only, no case ran, and there is no line.
+        - `no case ran to a verdict`, when no case and no set check ended in `fail` or `error`, the
+          run did not stop early, at least one case ran, and no case ended in `pass`, `fail`,
+          `xfail` or `xpass`: every case skipped, for example with `ctx.skip` or with a `filter`
+          that drops each case. The set checks skip then, so nothing was checked. When the runner
+          selected the `set checks` test only, no case ran, and there is no line.
+        - `set checks are partial: <k> of <n> cases skipped while they ran: ...`, when a set check
+          skipped and a case skipped while it ran (`ctx.skip`, `filter`, the token budget). A set
+          check over part of the cases is not a pass, and a skipped test does not fail. `n` counts
+          the cases that have no `skip` mark and that ran, and `k` the ones of them that skipped. A
+          case that did not run at all (the runner dropped its test) does not count: whoever ran
+          the tests chose that.
+        - `token_budget set but the task reported no usage: call ctx.add_usage`, when the run has a
+          `token_budget`, no trial reported a token, and a case ran a trial: the budget counts only
+          the tokens that reach `ctx.add_usage`, so it could stop nothing.
 
         It returns no line when no test ran, or when `start_run` raised: the tests reported that
         error.
         """
         if self._run is None:
             return []
-        return _problems(await self._run.finish())
+        return _problems(await self._run.finish(), self._dataset, self._token_budget)
 
     async def _start_run(self) -> Run[Any, Any]:
         __tracebackhide__ = True
@@ -262,9 +292,10 @@ class Suite(_SuiteBase):
         *,
         has_checks: bool,
         needs: int,
+        token_budget: int | None,
         start: Callable[[], Awaitable[Run[Any, Any]]],
     ) -> None:
-        super().__init__(name, start=start)
+        super().__init__(name, start=start, dataset=cases, token_budget=token_budget)
         self._needs = needs
         tests = [SuiteTest(case.id, functools.partial(self._run_case, case)) for case in cases]
         if has_checks:
@@ -297,9 +328,10 @@ class EvalSuite(_SuiteBase):
         settings: EvalSettings,
         has_checks: bool,
         needs: int,
+        token_budget: int | None,
         start: Callable[[], Awaitable[Run[Any, Any]]],
     ) -> None:
-        super().__init__(name, start=start)
+        super().__init__(name, start=start, dataset=cases, token_budget=token_budget)
         self._settings = settings
         self._needs = needs
         self.cases: tuple[EvalTest, ...] = tuple(
@@ -382,6 +414,7 @@ def create_suite(
         evaluated.dataset.cases,
         has_checks=has_checks,
         needs=required_passes(checked.policy),
+        token_budget=options.token_budget,
         start=functools.partial(begin_run, checked, options),
     )
 
@@ -537,6 +570,7 @@ def create_eval_suite(
         settings=settings,
         has_checks=has_checks,
         needs=required_passes(checked.policy),
+        token_budget=options.token_budget,
         start=functools.partial(begin_run, checked, options),
     )
 
@@ -584,23 +618,77 @@ def _raises(error: Exception) -> Callable[[], NoReturn]:
     return raise_again
 
 
-def _problems(result: RunResult) -> list[str]:
-    """What fails the suite after its tests.
+def _problems(
+    result: RunResult,
+    dataset: Sequence[EvalCase[Any, Any]] = (),
+    token_budget: int | None = None,
+) -> list[str]:
+    """What fails the suite after its tests: the lines of `close`, in the order that it lists.
 
-    The lines are, in this order: the errors of reporters, a run that stopped early, and a run that
-    is `ok` only because no case that ran came to a verdict: every case skipped. A skipped test does
-    not fail, so without this line a run that checked nothing would look like a pass. A run in which
-    no case ran at all (the runner selected the set checks only, with a name filter) is not a
-    problem of the eval, so it has no line.
+    A skipped test does not fail, so without these lines a run that checked nothing, or only some
+    of its cases, would look like a pass. A run in which no case ran at all (the runner selected the
+    set checks only, with a name filter) is not a problem of the eval, so it has no such line.
+    `dataset` holds the cases that the eval declares, for the `skip` marks, and `token_budget` is
+    the option of the run.
     """
     lines = [f"reporter error: {error.name}: {error.message}" for error in result.reporter_errors]
     summary = result.summary
     if summary.stopped_by is not None:
         lines.append(f"run stopped early by {summary.stopped_by}: not every case ran to a verdict")
+    failed = (
+        summary.cases["fail"]
+        + summary.cases["error"]
+        + summary.checks["fail"]
+        + summary.checks["error"]
+    )
     ran = sum(summary.cases.values())
-    if summary.ok and ran > 0 and not any(summary.cases[outcome] for outcome in _VERDICTS):
+    verdicts = sum(summary.cases[outcome] for outcome in _VERDICTS)
+    if failed == 0 and summary.stopped_by is None and ran > 0 and verdicts == 0:
         lines.append(_NO_VERDICT)
+    lines.extend(_partial_lines(result, dataset))
+    if token_budget is not None and _reported_no_usage(summary):
+        lines.append(_NO_USAGE)
     return lines
+
+
+def _partial_lines(result: RunResult, dataset: Sequence[EvalCase[Any, Any]]) -> list[str]:
+    """The line for set checks that are partial because a case skipped while it ran, or none.
+
+    A set check that skipped, and a case that skipped, are no problem alone: a name filter of the
+    runner drops cases on purpose, and a check that skips over them says so. A case that started
+    and then skipped (`ctx.skip`, `filter`, the token budget) is no choice of the person who ran
+    the tests, so a set check over part of the cases must not pass. Cases with a `skip` mark never
+    count.
+    """
+    if not any(check.outcome == "skip" for check in result.checks):
+        return []
+    results = {case.case_id: case for case in result.cases}
+    counted = [results[case.id] for case in dataset if case.skip is None and case.id in results]
+    skipped = [case for case in counted if case.outcome == "skip"]
+    if not skipped:
+        return []
+    names = [
+        f'"{case.case_id}" ({case.reason})' if case.reason else f'"{case.case_id}"'
+        for case in skipped
+    ]
+    return [
+        f"set checks are partial: {len(skipped)} of {len(counted)} cases skipped while they ran: "
+        f"{named_cases(names)}. A set check over part of the cases is not a pass. "
+        "Make the cases run, or mark them `skip` in the dataset."
+    ]
+
+
+def _reported_no_usage(summary: RunSummary) -> bool:
+    """True when a case ran a trial, and no trial reported a token."""
+    ran_a_trial = any(summary.cases[outcome] for outcome in summary.cases if outcome != "skip")
+    return ran_a_trial and summary.usage.input_tokens + summary.usage.output_tokens == 0
+
+
+def named_cases(names: Sequence[str]) -> str:
+    """The first names, joined by `, `, and how many more there are: `a, b, c and 2 more`."""
+    listed = ", ".join(names[:_LISTED_CASES])
+    more = len(names) - _LISTED_CASES
+    return listed if more <= 0 else f"{listed} and {more} more"
 
 
 def _out_of_order(suite: str, case_id: str) -> str:
@@ -615,8 +703,10 @@ def _case_report(result: CaseResult, needs: int, *, test_form: bool = False) -> 
     """What the test of a case does with its result.
 
     A case that failed or ended in `error` makes the test raise. An `error` always fails: an
-    infrastructure problem must not look like a pass or a skip. `needs` is the number of passes
-    that the verdict needs, for the message. `test_form` says that the trials ran a body.
+    infrastructure problem must not look like a pass or a skip. It is an `InfrastructureError` when
+    the task, a scorer or the body raised, and an error of the class that core raised when the call
+    was wrong (`misuse`). `needs` is the number of passes that the verdict needs, for the message.
+    `test_form` says that the trials ran a body.
     """
     __tracebackhide__ = True
     reason = result.reason if result.reason is not None else result.outcome
@@ -630,8 +720,11 @@ def _case_report(result: CaseResult, needs: int, *, test_form: bool = False) -> 
                 _raise_body_failure(result, needs)
             raise AssertionError(_failed_message(result, needs))
         case "error":
-            error = InfrastructureError(_errored_message(result, reason, needs))
-            raise error from _last_error_trial(result.trials)
+            message = _errored_message(result, reason, needs)
+            last = _last_error_trial(result.trials)
+            if last is not None and is_misuse(last):
+                raise _misuse_error(last, message) from last.__cause__
+            raise InfrastructureError(message) from last
         case "xfail":
             return TestReport("skip", f"xfail: {reason}")
         case "skip":
@@ -747,6 +840,20 @@ def _raise_body_failure(result: CaseResult, needs: int) -> NoReturn:
 def _last_error_trial(trials: Sequence[TrialResult]) -> BaseException | None:
     """The exception of the last trial that ended in `error`, when the run kept it."""
     return next((trial.exception for trial in reversed(trials) if trial.error is not None), None)
+
+
+def _misuse_error(original: BaseException, message: str) -> BaseException:
+    """The test error for a case that ended in `error` because a call was wrong.
+
+    It has the class of the error that core raised (a `TypeError`), the one-line message of an
+    errored case, and the traceback of that error, so that the runner points at the line of the
+    body that made the call. It carries the brand too: it is not an `InfrastructureError`.
+    """
+    try:
+        error = type(original)(message)
+    except Exception:
+        error = TypeError(message)
+    return misuse(error).with_traceback(original.__traceback__)
 
 
 def _errored_message(result: CaseResult, reason: str, needs: int) -> str:

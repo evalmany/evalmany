@@ -27,20 +27,25 @@ const taskFailed = (needs) => ({
 
 // An error case that core ended, not the task: the reason is a timeout, a `TypeError` of `run` or
 // `score`, or an assertion error that the task threw. `at` is the file of the first frame of the
-// stack in user code: the declaring call for an error with no frame of its own (a timeout), the
-// task for an error that it threw, and the body for a call that `run` refused. It is absent for an
-// error that core made after the body returned, which has frames of core only.
-const coreError = (annotations, message, at) => ({
+// stack in user code: the declaring call for an error with no frame of its own (a timeout, a
+// refused runner feature), the task for an error that it threw, and the body for a call of `run`
+// or `score` that core refused or that the body did not await. A mistake in the use of trialkit
+// (`misuse`) keeps the class of its error, `TypeError`; the others are `InfrastructureError`.
+const coreError = (annotations, message, at, name = 'InfrastructureError') => ({
   state: 'failed',
   annotations,
   errors: [
     {
-      name: 'InfrastructureError',
+      name,
       message,
       ...(at !== undefined && { at }),
     },
   ],
 });
+
+// The line of `close()` about set checks that cases which skipped while they ran made partial.
+const partialLine = (count, names) =>
+  `Error: set checks are partial: ${count} cases skipped while they ran: ${names}. A set check over part of the cases is not a pass. Make the cases run, or mark them \`skip\` in the dataset.`;
 
 // A body that fails an assertion of the runner's own `expect`. The message is the runner's (the diff
 // of `toBe`), so the table has its shape only: the counts and the verdict, the message of the last
@@ -219,6 +224,8 @@ export const tests = {
     note: 'no test account',
     annotations: counts('0/0 trials passed'),
   },
+  // `it.skip`: the runner does not run the test. The case has no result, and no check covers it.
+  'form outcomes > not started': { state: 'skipped' },
   // Its error is the custom matcher's: the message is the same in every runner, the name is not.
   'form outcomes > custom matcher': {
     state: 'failed',
@@ -266,8 +273,8 @@ export const tests = {
     annotations: ['warning: - all cases pass: skip — partial: 1 of 2 cases ran'],
   },
   // What only the test form has. An assertion error that the task throws is an `error`: its first
-  // frame in user code is the task. `run` refuses another input at its call in the body. A score that
-  // the body does not await ends the trial after the body returned, so no frame is in user code.
+  // frame in user code is the task. `run` refuses another input at its call in the body. A call of
+  // `run` or `score` that the body does not await points at the call.
   'form errors > invariant': coreError(
     counts('0/0 trials passed, 1 error'),
     '0/0 trials passed, 1 error, needs 2; AssertionError: invariant broken',
@@ -277,10 +284,19 @@ export const tests = {
     counts('1/1 trials passed, 1 error'),
     '1/1 trials passed, 1 error, needs 2; TypeError: a case has one input: trial 2 called run with another input than trial 1',
     'definitions.ts',
+    'TypeError',
   ),
   'form errors > unawaited score': coreError(
     counts('0/0 trials passed, 1 error'),
     '0/0 trials passed, 1 error, needs 2; TypeError: score() was not awaited',
+    'definitions.ts',
+    'TypeError',
+  ),
+  'form errors > unawaited run': coreError(
+    counts('0/0 trials passed, 1 error'),
+    '0/0 trials passed, 1 error, needs 2; TypeError: run() was not awaited',
+    'definitions.ts',
+    'TypeError',
   ),
 };
 
@@ -288,8 +304,9 @@ export const tests = {
  * The runner features that do not combine with trials (design section 10). A test that uses one
  * ends in `error`, and the message says why. Only a runner that has the feature declares the test
  * (`refusals` in `capabilities`), so `refusalTables` gives the tests and the events of one runner.
- * The message of a refused feature comes from core, after the body returned: no frame of its stack
- * is in user code.
+ * The message of a refused feature comes from core, after the body returned, with no frame of its
+ * own: the stack is that of the call that declared the suite. Fake timers have a suite of their
+ * own, with two attempts: the first trial installs them, and the second one does not run.
  */
 const refusals = {
   'expect.soft': {
@@ -302,30 +319,52 @@ const refusals = {
     reason:
       'expect.assertions and expect.hasAssertions do not work in an eval test: the runner counts the assertions of all the trials of the test',
   },
+  snapshot: {
+    test: 'snapshot',
+    reason:
+      'snapshots do not work in an eval test: each trial asserts on a new output, and the first one that the runner writes becomes the truth; assert on the parts of the output that must hold',
+  },
 };
+const FAKE_TIMERS =
+  'fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
 
-/** The tests and the events of the eval `form refusals`, for the listed runner features. */
+/** The tests and the events of `form refusals` and `form fake timers`, for the runner's features. */
 export function refusalTables(features) {
-  const chosen = features.map((feature) => refusals[feature]);
+  const chosen = features.flatMap((feature) => refusals[feature] ?? []);
+  const fakeTimers = features.includes('fake timers');
   return {
-    tests: Object.fromEntries(
-      chosen.map(({ test, reason }) => [
-        `form refusals > ${test}`,
-        coreError(
-          counts('0/0 trials passed, 1 error'),
-          `0/0 trials passed, 1 error, needs 1; TypeError: ${reason}`,
+    tests: {
+      ...Object.fromEntries(
+        chosen.map(({ test, reason }) => [
+          `form refusals > ${test}`,
+          coreError(
+            counts('0/0 trials passed, 1 error'),
+            `0/0 trials passed, 1 error, needs 1; TypeError: ${reason}`,
+            'definitions.ts',
+            'TypeError',
+          ),
+        ]),
+      ),
+      ...(fakeTimers && {
+        'form fake timers > fake timers': coreError(
+          counts('1/1 trials passed, 1 error'),
+          `1/1 trials passed, 1 error, needs 2; TypeError: ${FAKE_TIMERS}`,
+          'definitions.ts',
+          'TypeError',
         ),
-      ]),
-    ),
-    events:
-      chosen.length === 0
-        ? {}
-        : {
-            'form refusals': {
-              cases: Object.fromEntries(chosen.map(({ test }) => [test, 'error 0/1'])),
-              checks: {},
-            },
-          },
+      }),
+    },
+    events: {
+      ...(chosen.length > 0 && {
+        'form refusals': {
+          cases: Object.fromEntries(chosen.map(({ test }) => [test, 'error 0/1'])),
+          checks: {},
+        },
+      }),
+      ...(fakeTimers && {
+        'form fake timers': { cases: { 'fake timers': 'error 1/2' }, checks: {} },
+      }),
+    },
   };
 }
 
@@ -342,6 +381,9 @@ export const suiteErrors = {
   ...reporterErrors,
   'token budget': ['Error: run stopped early by tokenBudget: not every case ran to a verdict'],
   'all skipped': ['Error: no case ran to a verdict'],
+  // A case skipped while it ran (ctx.skip), so the set check over all cases is partial.
+  'partial checks': [partialLine('1 of 2', '"no-account" (no test account)')],
+  'form checks': [partialLine('1 of 2', '"no-account" (no test account)')],
 };
 
 /**
@@ -402,7 +444,12 @@ export const events = {
     checks: { 'all cases pass': 'skip: partial: 1 of 2 cases ran', 'ran cases pass': 'pass' },
   },
   'form errors': {
-    cases: { invariant: 'error 0/1', 'another input': 'error 1/2', 'unawaited score': 'error 0/1' },
+    cases: {
+      invariant: 'error 0/1',
+      'another input': 'error 1/2',
+      'unawaited score': 'error 0/1',
+      'unawaited run': 'error 0/1',
+    },
     checks: {},
   },
 };
@@ -546,7 +593,8 @@ export const nameFilters = [
  *   Jest has no such signal: its adapter cannot stop a case when Jest ends the test.
  * - `refusals`: the runner features that do not combine with trials, which the runner has and the
  *   adapter refuses (`refusalTables`). `expect.soft` is Vitest's alone. Vitest and Jest have
- *   `expect.assertions`, and node:test has neither.
+ *   `expect.assertions`, inline snapshots and fake timers, and node:test has none of them: its
+ *   test body has no snapshot assertion, and its mock timers are not detected (see the README).
  */
 export const capabilities = {
   vitest: {
@@ -555,7 +603,7 @@ export const capabilities = {
     suiteErrors: 'suite',
     testOptions: true,
     abort: true,
-    refusals: ['expect.soft', 'expect.assertions'],
+    refusals: ['expect.soft', 'expect.assertions', 'snapshot', 'fake timers'],
   },
   'node-test': {
     runtimeSkip: true,
@@ -571,6 +619,6 @@ export const capabilities = {
     suiteErrors: 'file',
     testOptions: false,
     abort: false,
-    refusals: ['expect.assertions'],
+    refusals: ['expect.assertions', 'snapshot', 'fake timers'],
   },
 };
