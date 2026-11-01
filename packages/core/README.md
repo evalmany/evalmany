@@ -466,7 +466,7 @@ import {
 
 ## Runner adapters
 
-`@trialkit/vitest`, `@trialkit/jest` and `@trialkit/node-test` declare an eval as a suite of tests in the runner. They share their options, the outcome of each test and the closing hook. This section describes what they share. The README of each adapter has its install steps, an example and what differs for its runner.
+`@trialkit/vitest`, `@trialkit/jest` and `@trialkit/node-test` declare an eval as a suite of tests in the runner. They share their options, the outcome of each test and the closing hook. This section describes what they share. The README of each adapter has its install steps, an example and what differs for its runner. The pytest adapter for Python follows the same rules (see [The Python twin](#the-python-twin)).
 
 ### `evalSuite(definition, options?)`
 
@@ -601,6 +601,16 @@ The runner needs a few settings that `createSuite` cannot make for it:
 
 - Turn off the timeout of the runner for the tests and for the closing hook. A case runs up to `attempts + errorRetries` trials, and a reporter may upload when it closes. Core bounds each trial with `trialTimeoutMs`.
 - Keep the tests in order, and turn off the retries of the runner, where the runner allows it.
+
+### The Python twin
+
+[`trialkit-pytest`](../../python/pytest/README.md) is the adapter for pytest 8 and 9. It maps the outcomes in the same way: one test for each case, named by the case id, and a last test, `set checks`, when the eval has set checks. Its `eval_suite(definition, ...)` takes the options of `SuiteOptions` as keyword arguments (`trial_timeout_ms`, `partial_checks`, `token_budget`, and the others with the same name), and it returns the test function that pytest collects. The code that does not depend on pytest is `create_suite` in `trialkit.core.adapter`, the twin of `createSuite` above: it validates when you call it, with the same rules (including the case ids), runs each test once, and guards the order. See the [core README of the Python package](../../python/core/README.md#runner-adapters).
+
+The Python side differs in these points:
+
+- `Suite.close()` returns the lines that fail the suite, where `close()` here rejects with them. A test has no abort signal. Ctrl+C cancels the task of the running case, and the run then ends with `stoppedBy: 'signal'`.
+- A plugin of the package, `pytest_trialkit`, moves `set checks` to just after the last case of its suite when another plugin (`--ff`, or a random order plugin) changed the order. Only a case that still runs after it fails with the message that says not to randomize the tests.
+- A hook at the end of the session closes the runs, also after `-x` and Ctrl+C. It prints the lines of [The closing hook](#the-closing-hook) in a `trialkit` section and sets the exit status to 1. No test fails. With `pytest-xdist`, each worker has its own run, and the controller prints the lines of each worker.
 
 ## Schema version
 

@@ -91,7 +91,7 @@ evalSuite(classifyEval, {
 - `fail` fails the test, and `error` fails it with an infrastructure error. `skip` and `xfail` skip it with the reason, and `xpass` passes with a warning. Jest cannot skip a test that is running: there, the test passes, and the adapter prints one line.
 - The eval's tests have no runner timeout. Bound each trial with `trialTimeoutMs` (default: 2 minutes).
 - In Jest and `node:test`, do not randomize the order of the tests: `set checks` ends the run, so it must run last.
-- The hook after the tests closes the run. It fails the suite when a reporter threw, or when `tokenBudget` stopped the run: the cases that did not run are skipped, and a skipped test does not fail, so a run that did not run everything must not pass. An eval with no case fails when you declare its suite.
+- The hook after the tests closes the run. It fails the suite when a reporter threw, or when the run stopped early (`tokenBudget` stopped it, or `filter` threw): the cases that did not run are skipped, and a skipped test does not fail, so a run that did not run everything must not pass. An eval with no case, a case id that is empty or used twice, or a case id `set checks` (when the eval has set checks), fails when you declare its suite.
 
 ### Scorers and judges
 
@@ -136,6 +136,85 @@ export const answersEval = defineEval({
 ### A complete example with real models
 
 [`examples/support-triage`](examples/support-triage) is a small app step (ticket triage) behind a small HTTP service, with unit tests, a Vitest component eval run once per model (deterministic scorers and a rubric judge for the summary), a black-box eval that calls the service over HTTP, a calibration of that judge on human-labeled summaries, a no-framework script for model comparisons, and wiring for OpenAI, OpenRouter, Databricks Unity Gateway and any OpenAI-compatible server. Its `history-sample/` holds 18 real runs: 3 models × 3 prompt versions × 2 runs each.
+
+### Python
+
+The Python packages are twins of the core, a runner adapter and the MLflow reporter. A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read it, and one dataset has one hash in both languages. They need Python 3.11 or later. [`trialkit-pytest`](python/pytest/README.md) declares an eval as tests in pytest 8 or 9:
+
+```sh
+pip install trialkit-pytest   # also installs trialkit-core
+```
+
+```python
+# test_classify.py, next to your app package
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    ScoreValue,
+    TrialContext,
+    TrialPolicy,
+    jsonl_file,
+    rate,
+    scorer,
+    tag,
+)
+from trialkit.pytest import eval_suite
+
+from app.classify import classify_ticket  # the production code under test
+
+
+@scorer(name="exact", version="1")
+def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+    passed = output == case.expected
+    reason = f"expected {case.expected}, got {output}"
+    return ScoreValue(1.0 if passed else 0.0, passed, reason=reason)
+
+
+async def subject(text: str, ctx: TrialContext) -> str:
+    return await classify_ticket(text)
+
+
+classify_eval = EvalDefinition(
+    name="classify-ticket",
+    dataset=Dataset(
+        id="tickets-v3",
+        cases=[
+            EvalCase(
+                id="refund-1",
+                input="I want my money back",
+                expected="billing",
+                tags=["regression"],
+            ),
+            EvalCase(id="login-1", input="cannot sign in", expected="auth"),
+        ],
+    ),
+    subject=subject,
+    scorers=[exact],
+    policy=TrialPolicy(attempts=3, verdict="majority"),
+    checks=[rate("no regressions", where=tag("regression")).at_least(1)],
+)
+
+test_classify = eval_suite(
+    classify_eval,
+    reporters=[jsonl_file(dir="eval-results")],
+    trial_timeout_ms=30_000,
+)
+```
+
+Run `pytest -v`. Each case is one test, and `set checks` is the last one:
+
+```text
+test_classify.py::test_classify[refund-1] PASSED
+test_classify.py::test_classify[login-1] PASSED
+test_classify.py::test_classify[set checks] PASSED
+```
+
+- The options, the outcomes and the policy are the ones of TypeScript, with `snake_case` names (`trial_timeout_ms`, `partial_checks`, `token_budget`). `eval_suite` returns the test function: assign it to a name that starts with `test`.
+- `pytest -k login-1` runs one case. A set check that covers a case which did not run is `skip`, never a pass or a fail over a subset (`partial_checks="fail"` makes it fail).
+- A plugin that comes with the package keeps `set checks` after the cases, also under `--ff` and the plugins for a random order. It ends each run when the session ends, also after `-x` and Ctrl+C. It fails the session (exit status 1) when a reporter raised or the run stopped early, because a skipped test does not fail. With `pytest-xdist`, each worker has its own run: use `--dist loadfile` so that the tests of one module stay in one worker.
+- [`trialkit-report-mlflow`](python/report-mlflow/README.md) has `mlflow_reporter(host=..., experiment_name=...)` and `upload_jsonl`. They send the same requests as the TypeScript package (nine shared fixtures in `spec/fixtures/mlflow` pin it) and use only the standard library.
+- Python has no scorers, judges or model adapters yet: write a scorer as a function with `@scorer` (see [`trialkit-core`](python/core/README.md)). A judge from TypeScript cannot run in a Python eval.
 
 ### Results over time
 
@@ -199,27 +278,29 @@ await runEval(classifyEval, {
 
 ### No paid calls in CI
 
-CI calls no model and no other paid API. Library tests use fake subjects, fake reporters and fake model backends: the model adapters run the real `openai` and `ai` SDKs on a fake `fetch` or the SDK's mock models, and the MLflow reporter runs against an in-memory fake of the MLflow REST API. The example's evals run in CI on recorded model replies: a fake `fetch` replays the recorded HTTP exchanges to the app's real SDK client (`examples/support-triage/evals/cassette.ts`). That includes its black-box eval, which calls the example's HTTP service in the test process. Real model runs are on demand.
+CI calls no model and no other paid API. Library tests use fake subjects, fake reporters and fake model backends: the model adapters run the real `openai` and `ai` SDKs on a fake `fetch` or the SDK's mock models, and the MLflow reporters (TypeScript and Python) run against in-memory fakes of the MLflow REST API. The example's evals run in CI on recorded model replies: a fake `fetch` replays the recorded HTTP exchanges to the app's real SDK client (`examples/support-triage/evals/cassette.ts`). That includes its black-box eval, which calls the example's HTTP service in the test process. Real model runs are on demand.
 
 ## Packages
 
-| Package                                                       | Contents                                                                                                                       |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [`@trialkit/core`](packages/core/README.md)                   | Types, `runEval`, trial policies, outcomes, set checks, statistics, events, reporters and the model port. No dependencies.     |
-| [`@trialkit/scorers`](packages/scorers/README.md)             | Deterministic scorers: exact, regex, substring, numeric tolerance, set match, edit distance and schema validation.             |
-| [`@trialkit/judge`](packages/judge/README.md)                 | Rubric and classifier judges, versioned prompt templates and `calibrate`.                                                      |
-| [`@trialkit/model-openai`](packages/model-openai/README.md)   | The model port for an `openai` client: OpenAI, Databricks Unity Gateway, OpenRouter, vLLM and other OpenAI-compatible servers. |
-| [`@trialkit/model-ai-sdk`](packages/model-ai-sdk/README.md)   | The model port for the Vercel AI SDK.                                                                                          |
-| [`@trialkit/vitest`](packages/vitest/README.md)               | The Vitest 4 and 5 adapter.                                                                                                    |
-| [`@trialkit/jest`](packages/jest/README.md)                   | The Jest 29 and 30 adapter.                                                                                                    |
-| [`@trialkit/node-test`](packages/node-test/README.md)         | The `node:test` adapter.                                                                                                       |
-| [`@trialkit/report-junit`](packages/report-junit/README.md)   | A reporter that writes JUnit XML, one file per run, for the test reports of CI.                                                |
-| [`@trialkit/report-otel`](packages/report-otel/README.md)     | A reporter that writes OpenTelemetry spans for runs, cases and trials, through your tracer provider.                           |
-| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | A reporter and an uploader for MLflow (open-source and Databricks): an MLflow run with pass rates, and assessments on traces.  |
-| [`@trialkit/cli`](packages/cli/README.md)                     | `trialkit report` (trends and histograms) and `trialkit compare` (what changed between two runs), over JSON Lines results.     |
-| [`trialkit-core`](python/core/README.md)                      | Python: canonical JSON, the dataset hash, the Wilson interval and the rate difference (partly built).                          |
+| Package                                                       | Contents                                                                                                                                                                                             |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@trialkit/core`](packages/core/README.md)                   | Types, `runEval`, trial policies, outcomes, set checks, statistics, events, reporters and the model port. No dependencies.                                                                           |
+| [`@trialkit/scorers`](packages/scorers/README.md)             | Deterministic scorers: exact, regex, substring, numeric tolerance, set match, edit distance and schema validation.                                                                                   |
+| [`@trialkit/judge`](packages/judge/README.md)                 | Rubric and classifier judges, versioned prompt templates and `calibrate`.                                                                                                                            |
+| [`@trialkit/model-openai`](packages/model-openai/README.md)   | The model port for an `openai` client: OpenAI, Databricks Unity Gateway, OpenRouter, vLLM and other OpenAI-compatible servers.                                                                       |
+| [`@trialkit/model-ai-sdk`](packages/model-ai-sdk/README.md)   | The model port for the Vercel AI SDK.                                                                                                                                                                |
+| [`@trialkit/vitest`](packages/vitest/README.md)               | The Vitest 4 and 5 adapter.                                                                                                                                                                          |
+| [`@trialkit/jest`](packages/jest/README.md)                   | The Jest 29 and 30 adapter.                                                                                                                                                                          |
+| [`@trialkit/node-test`](packages/node-test/README.md)         | The `node:test` adapter.                                                                                                                                                                             |
+| [`@trialkit/report-junit`](packages/report-junit/README.md)   | A reporter that writes JUnit XML, one file per run, for the test reports of CI.                                                                                                                      |
+| [`@trialkit/report-otel`](packages/report-otel/README.md)     | A reporter that writes OpenTelemetry spans for runs, cases and trials, through your tracer provider.                                                                                                 |
+| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | A reporter and an uploader for MLflow (open-source and Databricks): an MLflow run with pass rates, and assessments on traces.                                                                        |
+| [`@trialkit/cli`](packages/cli/README.md)                     | `trialkit report` (trends and histograms) and `trialkit compare` (what changed between two runs), over JSON Lines results.                                                                           |
+| [`trialkit-core`](python/core/README.md)                      | Python: the types, `run_eval`, trial policies, outcomes, set checks, statistics, events, the console and JSON Lines reporters, `read_runs` and the code that runner adapters share. No dependencies. |
+| [`trialkit-pytest`](python/pytest/README.md)                  | The pytest 8 and 9 adapter, with its plugin (`pytest_trialkit`): one test per case and one for the set checks.                                                                                       |
+| [`trialkit-report-mlflow`](python/report-mlflow/README.md)    | The Python twin of `@trialkit/report-mlflow`: a reporter and an uploader for MLflow, over the standard library's HTTP client.                                                                        |
 
-More packages are planned (Python packages, a model adapter for Anthropic, and later reporters); see section 5 of the [design](docs/design.md).
+More packages are planned (Python scorers, judges and model adapters, a model adapter for Anthropic, and later reporters); see section 5 of the [design](docs/design.md).
 
 ## Layout
 
@@ -246,16 +327,16 @@ pnpm format    # Biome and ruff fixes and formatting; run it after you edit a do
 
 `pnpm check` runs, in order:
 
-| Step            | Command                | What it checks                                                                                                                                                                                                                                                 |
-| --------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| lint            | `pnpm lint`            | Biome (TypeScript, JSON, Markdown, YAML) and ruff (Python), formatting included                                                                                                                                                                                |
-| typecheck       | `pnpm typecheck`       | `tsc` per package and for the example app, and `mypy --strict`                                                                                                                                                                                                 |
-| build           | `pnpm build`           | ESM output per package (`dist/esm`), plus CommonJS (`dist/cjs`) for each package that has a `tsconfig.cjs.json` (`scripts/build-package.mjs`)                                                                                                                  |
-| test            | `pnpm test`            | Vitest for `packages/*/test`, the example app's tests (unit tests, and the component eval and the black-box eval on recorded replies), and pytest, including the shared `spec/` fixtures                                                                       |
-| verify:packages | `pnpm verify:packages` | The dependency policy (design section 5), publint and attw                                                                                                                                                                                                     |
-| smoke           | `pnpm smoke`           | Loads the built `@trialkit/core`, `@trialkit/core/node`, `@trialkit/core/util` and `@trialkit/core/adapter` through `import` and `require` in Node.js, Bun and Deno, reads a JSON Lines file back with `readRuns`, and runs the tests of a `createSuite` suite |
-| test:contract   | `pnpm test:contract`   | The runner contract suite on Vitest 4.0, 5.0 and the latest 5, Jest 29 and 30, and `node:test`: all tests, name filters, shards and the extra runs of each runner (`node scripts/contract.mjs jest` runs one runner)                                           |
-| check:docs      | `pnpm check:docs`      | The docs name every package, spec file, event, top-level directory and check step (`scripts/check-docs.mjs`; `AGENTS.md` lists what else to update)                                                                                                            |
-| check:changed   | `pnpm check:changed`   | `vitest run --changed` selects the expected test files in the example app for a prompt, a dataset, a unit test and a service change (`scripts/changed-check.mjs`; it works in a temporary Git repository, so your working tree stays as it is)                 |
+| Step            | Command                | What it checks                                                                                                                                                                                                                                                                      |
+| --------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| lint            | `pnpm lint`            | Biome (TypeScript, JSON, Markdown, YAML) and ruff (Python), formatting included                                                                                                                                                                                                     |
+| typecheck       | `pnpm typecheck`       | `tsc` per package and for the example app, and `mypy --strict`                                                                                                                                                                                                                      |
+| build           | `pnpm build`           | ESM output per package (`dist/esm`), plus CommonJS (`dist/cjs`) for each package that has a `tsconfig.cjs.json` (`scripts/build-package.mjs`)                                                                                                                                       |
+| test            | `pnpm test`            | Vitest for `packages/*/test`, the example app's tests (unit tests, and the component eval and the black-box eval on recorded replies), and pytest (the Python core, the pytest adapter and the MLflow reporter), including the shared `spec/` scenarios and MLflow request fixtures |
+| verify:packages | `pnpm verify:packages` | The dependency policy (design section 5), publint and attw                                                                                                                                                                                                                          |
+| smoke           | `pnpm smoke`           | Loads the built `@trialkit/core`, `@trialkit/core/node`, `@trialkit/core/util` and `@trialkit/core/adapter` through `import` and `require` in Node.js, Bun and Deno, reads a JSON Lines file back with `readRuns`, and runs the tests of a `createSuite` suite                      |
+| test:contract   | `pnpm test:contract`   | The runner contract suite on Vitest 4.0, 5.0 and the latest 5, Jest 29 and 30, and `node:test`: all tests, name filters, shards and the extra runs of each runner (`node scripts/contract.mjs jest` runs one runner)                                                                |
+| check:docs      | `pnpm check:docs`      | The docs name every package, spec file, event, top-level directory and check step (`scripts/check-docs.mjs`; `AGENTS.md` lists what else to update)                                                                                                                                 |
+| check:changed   | `pnpm check:changed`   | `vitest run --changed` selects the expected test files in the example app for a prompt, a dataset, a unit test and a service change (`scripts/changed-check.mjs`; it works in a temporary Git repository, so your working tree stays as it is)                                      |
 
 The monorepo uses pnpm workspaces and a uv workspace, with no task orchestrator: the root scripts run each step across all packages.
