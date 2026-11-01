@@ -33,7 +33,7 @@ vi.mock('@jest/globals', () => ({
 }));
 
 const lines = { info: [] as string[], warn: [] as string[] };
-const subjectCalls: Step[] = [];
+const taskCalls: Step[] = [];
 
 beforeEach(() => {
   declared.suites.length = 0;
@@ -41,7 +41,7 @@ beforeEach(() => {
   declared.hooks.length = 0;
   lines.info.length = 0;
   lines.warn.length = 0;
-  subjectCalls.length = 0;
+  taskCalls.length = 0;
   vi.spyOn(console, 'info').mockImplementation((line: string) => void lines.info.push(line));
   vi.spyOn(console, 'warn').mockImplementation((line: string) => void lines.warn.push(line));
 });
@@ -72,8 +72,8 @@ const exact: Scorer<Step, string> = {
   }),
 };
 
-async function subject(input: Step, ctx: TrialContext): Promise<string> {
-  subjectCalls.push(input);
+async function task(input: Step, ctx: TrialContext): Promise<string> {
+  taskCalls.push(input);
   if (input === 'throw') throw new Error('boom');
   if (input === 'skip') ctx.skip('no account');
   ctx.addUsage({ inputTokens: 10 });
@@ -93,7 +93,7 @@ const outcomes = defineEval({
       { id: 'no-account', input: 'skip' as Step },
     ],
   },
-  subject,
+  task,
   scorers: [exact],
   checks: [rate({ name: 'all pass' }).atLeast(1)],
 });
@@ -133,7 +133,7 @@ describe('declaration', () => {
       defineEval({
         name: 'inferred',
         dataset: { id: 'inferred', cases: [{ id: 'a', input: 'abc', expected: 3 }] },
-        subject: async (input) => input.length,
+        task: async (input) => input.length,
         scorers: [
           {
             name: 'length',
@@ -187,7 +187,7 @@ describe('what a test does', () => {
     const first = await execute('fails');
     await execute('set checks');
     const retried = await execute('fails');
-    expect(subjectCalls).toEqual(['wrong']);
+    expect(taskCalls).toEqual(['wrong']);
     expect((retried as Error).message).toBe((first as Error).message);
   });
 });

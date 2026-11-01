@@ -16,12 +16,12 @@ import {
 import { equals, memoryReporter, scriptedEval } from './helpers.js';
 
 const single = (
-  subject: EvalDefinition<string, string, string>['subject'],
+  task: EvalDefinition<string, string, string>['task'],
   overrides: Partial<EvalDefinition<string, string, string>> = {},
 ): EvalDefinition<string, string, string> => ({
   name: 'single',
   dataset: { id: 'single', cases: [{ id: 'only', input: 'in', expected: 'right' }] },
-  subject,
+  task,
   scorers: [equals],
   ...overrides,
 });
@@ -52,7 +52,7 @@ describe('runEval outcomes', () => {
     expect(result.summary.ok).toBe(true);
   });
 
-  it('skips marked and filtered cases without calling the subject', async () => {
+  it('skips marked and filtered cases without calling the task', async () => {
     const definition = scriptedEval({ a: ['pass'], b: ['pass'], c: ['pass'] });
     const cases = definition.dataset.cases.map((c) =>
       c.id === 'a' ? { ...c, skip: 'setup missing' } : c,
@@ -69,12 +69,12 @@ describe('runEval outcomes', () => {
     expect([...definition.calls.keys()]).toEqual(['c']);
   });
 
-  it('skips the case when the subject calls ctx.skip', async () => {
+  it('skips the case when the task calls ctx.skip', async () => {
     const result = await runEval(single(async (_, ctx) => ctx.skip('login failed')));
     expect(result.cases[0]).toMatchObject({ outcome: 'skip', reason: 'login failed' });
   });
 
-  it('ends a slow trial in error, even if the subject ignores the signal', async () => {
+  it('ends a slow trial in error, even if the task ignores the signal', async () => {
     // A real 20 ms wait: the trial timer is a real setTimeout, and this test is about it firing.
     const result = await runEval(
       single(() => new Promise<string>(() => {})),
@@ -117,7 +117,7 @@ describe('runEval outcomes', () => {
     });
   });
 
-  it('accepts a subject that returns its output without a promise', async () => {
+  it('accepts a task that returns its output without a promise', async () => {
     const result = await runEval(single(() => 'right'));
     expect(result.cases[0]?.outcome).toBe('pass');
   });
@@ -196,7 +196,7 @@ describe('runEval outcomes', () => {
     const definition = scriptedEval(
       { first: ['pass'], second: ['pass'] },
       {
-        subject: async (_, ctx) => {
+        task: async (_, ctx) => {
           controller.abort();
           ctx.signal.throwIfAborted();
           return 'right';
@@ -217,7 +217,7 @@ describe('runEval outcomes', () => {
     const definition = scriptedEval(
       Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((id) => [id, ['pass']])),
       {
-        subject: async () => {
+        task: async () => {
           peak = Math.max(peak, ++running);
           if (running === 2) gate.resolve();
           await gate.promise;
@@ -338,7 +338,7 @@ describe('runEval outcomes', () => {
 });
 
 describe('ctx.attach', () => {
-  /** The error that `ctx.attach` threw to the subject, and the result of the run. */
+  /** The error that `ctx.attach` threw to the task, and the result of the run. */
   async function attachWith(name: unknown, value: unknown) {
     let thrown: unknown;
     const reporter = memoryReporter();
@@ -374,14 +374,14 @@ describe('ctx.attach', () => {
     ['a NaN', Number.NaN, 'NaN is not valid JSON'],
     ['a NaN in an object', { a: [Number.NaN] }, 'NaN is not valid JSON'],
     ['an array that holds itself', selfHolder, 'nested deeper than 500 levels'],
-  ])('throws a TypeError for %s, where the subject calls it', async (_, value, reason) => {
+  ])('throws a TypeError for %s, where the task calls it', async (_, value, reason) => {
     const { thrown, result, events } = await attachWith('reply', value);
 
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as TypeError).message).toBe(
       `ctx.attach: the value of "reply" must be JSON: ${reason}`,
     );
-    // The line of the subject is in the stack of the error.
+    // The line of the task is in the stack of the error.
     expect((thrown as TypeError).stack).toContain('run.test');
     expect(result.cases[0]?.outcome).toBe('error');
     expect(result.cases[0]?.trials[0]?.attachments).toEqual([]);
@@ -390,7 +390,7 @@ describe('ctx.attach', () => {
     expect(events.at(-1)?.type).toBe('RunCompleted');
   });
 
-  it('lets the subject handle the error and record a value that it converted', async () => {
+  it('lets the task handle the error and record a value that it converted', async () => {
     const result = await runEval(
       single(async (_, ctx) => {
         const reply = new Map([['text', 'hi']]);
@@ -529,6 +529,77 @@ describe('an option that is undefined', () => {
   });
 });
 
+describe('the dataset id', () => {
+  // TypeScript with `exactOptionalPropertyTypes` (this repository sets it) forbids `undefined` for
+  // an optional property, and `null` is no string. A JavaScript caller can write both, and so can a
+  // definition that a program reads from JSON, so cast.
+  const cases = [{ id: 'a', input: 'in', expected: 'right' }];
+  const withDataset = (dataset: unknown) =>
+    single(async () => 'right', {
+      name: 'tickets',
+      dataset: dataset as EvalDefinition<string, string, string>['dataset'],
+    });
+
+  /** The dataset id that the `RunStarted` event and the result record. */
+  async function recorded(definition: EvalDefinition<string, string, string>) {
+    const reporter = memoryReporter(); // It checks each event against the schema.
+    const result = await runEval(definition, { reporters: [reporter] });
+    expect(result.reporterErrors).toEqual([]);
+    const [started] = reporter.events;
+    if (started?.type !== 'RunStarted') throw new Error('the first event is not RunStarted');
+    return { event: started.dataset.id, result: result.datasetId };
+  }
+
+  it('is the eval name when the dataset has no id', async () => {
+    // No cast: the type of a dataset has no required id.
+    const definition = single(async () => 'right', { name: 'tickets', dataset: { cases } });
+    expect(await recorded(definition)).toEqual({ event: 'tickets', result: 'tickets' });
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+  ])('is the eval name when the id is %s', async (_, id) => {
+    expect(await recorded(withDataset({ id, cases }))).toEqual({
+      event: 'tickets',
+      result: 'tickets',
+    });
+  });
+
+  it('is the id that the dataset has, not the eval name', async () => {
+    expect(await recorded(withDataset({ id: 'tickets-v1', cases }))).toEqual({
+      event: 'tickets-v1',
+      result: 'tickets-v1',
+    });
+  });
+
+  it('is the same for startRun and a run that a runner adapter finishes', async () => {
+    const run = await startRun(withDataset({ cases }));
+    const [evalCase] = cases;
+    if (!evalCase) throw new Error('no case');
+    await run.runCase(evalCase);
+    expect((await run.finish()).datasetId).toBe('tickets');
+  });
+
+  it('names the dataset by the eval name in the errors about its cases', async () => {
+    await expect(runEval(withDataset({ cases: [] }))).rejects.toThrow(
+      'dataset "tickets" has no cases',
+    );
+    await expect(runEval(withDataset({ cases: [...cases, ...cases] }))).rejects.toThrow(
+      'dataset "tickets" has two cases with id "a"',
+    );
+  });
+
+  it.each([
+    ['an empty string', ''],
+    ['a number', 5],
+  ])('does not take the eval name for %s', async (_, id) => {
+    await expect(runEval(withDataset({ id, cases }))).rejects.toThrow(
+      `dataset.id must be a non-empty string, got ${JSON.stringify(id)}`,
+    );
+  });
+});
+
 describe('startRun', () => {
   it('runs each case once and finishes once', async () => {
     const definition = scriptedEval({ a: ['pass'] });
@@ -628,7 +699,7 @@ describe('a trial that skips after it used tokens', () => {
     const definition = scriptedEval(
       { a: ['pass'], b: ['pass'] },
       {
-        subject: async (_, ctx) => {
+        task: async (_, ctx) => {
           ctx.addUsage({ inputTokens: 10 });
           return ctx.skip('setup failed');
         },
@@ -642,7 +713,7 @@ describe('a trial that skips after it used tokens', () => {
     expect(result.summary).toMatchObject({ ok: false, stoppedBy: 'tokenBudget' });
   });
 
-  it('adds no tokens when the subject skips without any', async () => {
+  it('adds no tokens when the task skips without any', async () => {
     const result = await runEval(single(async (_, ctx) => ctx.skip('login failed')));
     expect(result.summary.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
   });
@@ -662,7 +733,7 @@ describe('ctx.traceId', () => {
     [true, 'true'],
     [{ id: 'x' }, '{"id":"x"}'],
   ])(
-    'ends the trial in error when the subject sets %j, so no event is invalid',
+    'ends the trial in error when the task sets %j, so no event is invalid',
     async (value, text) => {
       const reporter = memoryReporter(); // It checks each event against the schema.
       const result = await runEval(settingTraceId(value), { reporters: [reporter] });
@@ -675,7 +746,7 @@ describe('ctx.traceId', () => {
     },
   );
 
-  it('lets the subject handle the error: the refused value does not replace the earlier one', async () => {
+  it('lets the task handle the error: the refused value does not replace the earlier one', async () => {
     const seen: unknown[] = [];
     const result = await runEval(
       single(async (_, ctx) => {
@@ -818,7 +889,7 @@ describe('an aborted run', () => {
     const definition = scriptedEval(
       { a: ['pass'], b: ['pass'], c: ['pass'] },
       {
-        subject: async (_, ctx) => {
+        task: async (_, ctx) => {
           ctx.addUsage({ inputTokens: 10 });
           return 'right';
         },
@@ -843,9 +914,9 @@ describe('runCase with a signal', () => {
   const a = { id: 'a', input: 'a', expected: 'right' };
   const b = { id: 'b', input: 'b', expected: 'right' };
   const twoCases = (
-    subject: EvalDefinition<string, string, string>['subject'],
+    task: EvalDefinition<string, string, string>['task'],
   ): EvalDefinition<string, string, string> =>
-    single(subject, {
+    single(task, {
       dataset: { id: 'two', cases: [a, b] },
       policy: { attempts: 1, verdict: 'all', errorRetries: 2 },
     });
@@ -995,10 +1066,10 @@ describe('events', () => {
       {
         ...definition,
         dataset: { id: 'all-kinds', cases },
-        subject: async (input, ctx) => {
+        task: async (input, ctx) => {
           ctx.attach('nothing', undefined);
           ctx.addUsage({ inputTokens: 3.4, outputTokens: 1 });
-          return definition.subject(input, ctx);
+          return definition.task(input, ctx);
         },
       },
       { reporters: [reporter] },
@@ -1019,7 +1090,7 @@ describe('events', () => {
     expect(reporter.events.find((e) => e.type === 'Attachment')).toMatchObject({ value: null });
   });
 
-  it('drops what a timed-out subject records after its trial ended', async () => {
+  it('drops what a timed-out task records after its trial ended', async () => {
     const reporter = memoryReporter();
     const release = Promise.withResolvers<void>();
     const late = Promise.withResolvers<void>();
@@ -1088,7 +1159,7 @@ describe('robustness', () => {
       { a: ['pass'], b: ['pass'] },
       {
         // Case `a` waits for nothing but the abort: a trial that nobody aborts never ends.
-        subject: async (_input, ctx) => {
+        task: async (_input, ctx) => {
           signal = ctx.signal;
           const aborted = Promise.withResolvers<void>();
           ctx.signal.addEventListener('abort', () => aborted.resolve(), { once: true });
@@ -1105,7 +1176,7 @@ describe('robustness', () => {
     await expect(
       runEval(definition, { concurrency: 2, filter, reporters: [reporter], trialTimeoutMs: 5000 }),
     ).rejects.toBe(error);
-    // The subject of `a` saw the abort, and its trial ended, before `runEval` rejected.
+    // The task of `a` saw the abort, and its trial ended, before `runEval` rejected.
     expect(signal?.aborted).toBe(true);
     expect(reason).toBe(error);
     // The run is complete without `a`: a case that the abort ended is not recorded, and the cause
@@ -1151,7 +1222,7 @@ describe('robustness', () => {
     const definition = scriptedEval(
       { a: ['pass'], b: ['pass'], c: ['pass'] },
       {
-        subject: async (_, ctx) => {
+        task: async (_, ctx) => {
           ctx.addUsage({ inputTokens: 10 });
           return 'right';
         },
@@ -1197,7 +1268,7 @@ describe('robustness', () => {
     });
   });
 
-  it('ends in error, and does not crash, when the subject throws a value that throws on access', async () => {
+  it('ends in error, and does not crash, when the task throws a value that throws on access', async () => {
     const hostile = new Proxy(
       {},
       {
@@ -1232,7 +1303,7 @@ describe('robustness', () => {
     await expect(runEval(scriptedEval({ a: ['pass'] }), options)).rejects.toThrow(message);
   });
 
-  it('rejects negative token usage as a subject bug', async () => {
+  it('rejects negative token usage as a task bug', async () => {
     const result = await runEval(
       single(async (_, ctx) => {
         ctx.addUsage({ inputTokens: -1 });

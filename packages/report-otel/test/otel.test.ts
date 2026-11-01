@@ -181,7 +181,7 @@ describe('otelReporter', () => {
       'trialkit.score.exact.pass': true,
       'trialkit.tokens.input': 5,
       'trialkit.tokens.output': 7,
-      'trialkit.subject_trace_id': 'abc',
+      'trialkit.task_trace_id': 'abc',
     });
     expect(run.status.code).toBe(SpanStatusCode.UNSET);
     expect(trial.status.code).toBe(SpanStatusCode.UNSET);
@@ -237,7 +237,7 @@ describe('otelReporter', () => {
     expect(msOf(run.events[0]?.time ?? [0, 0])).toBe(T0 + 50);
   });
 
-  it('ends the trial span of a case that the subject skipped (no TrialCompleted)', async () => {
+  it('ends the trial span of a case that the task skipped (no TrialCompleted)', async () => {
     const { reporter, finished } = setup();
     await emit(reporter, [
       runStarted('r1', 0, 'qa'),
@@ -377,7 +377,7 @@ describe('otelReporter', () => {
             { id: 'b', input: 'y' },
           ],
         },
-        subject: async (input: string) => input,
+        task: async (input: string) => input,
         scorers: [{ name: 'exact', version: '1', score: () => ({ value: 1, pass: true }) }],
       }),
       { reporters: [reporter] },

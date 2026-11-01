@@ -46,7 +46,7 @@ const CAPITALS: Record<string, string> = {
   Chad: "N'Djamena",
 };
 
-/** What the subject does in the first and the second trial of each case. */
+/** What the task does in the first and the second trial of each case. */
 const PLAN: Record<string, ('pass' | 'fail' | 'throw')[]> = {
   france: ['pass', 'pass'],
   japan: ['fail', 'pass'],
@@ -112,7 +112,7 @@ export function capitals(): EvalDefinition<string, string, string> {
         { id: 'chad', input: 'Chad', expected: "N'Djamena", skip: 'not ready' },
       ],
     },
-    subject: async (country, ctx) => {
+    task: async (country, ctx) => {
       if (ctx.caseId !== 'rome') ctx.traceId = `tr-${ctx.caseId}-${ctx.attempt}`;
       ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
       const step = PLAN[ctx.caseId]?.[ctx.attempt - 1] ?? 'pass';

@@ -78,7 +78,7 @@ export async function startRun<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions = {},
 ): Promise<Run<I, E>> {
-  const policy = validate(definition, options);
+  const { policy, datasetId } = validate(definition, options);
   const runId = crypto.randomUUID();
   const hash = await datasetHash(definition.dataset);
   const bus = new EventBus(runId, options.reporters ?? []);
@@ -101,7 +101,7 @@ export async function startRun<I, O, E>(
   bus.emit({
     type: 'RunStarted',
     evalName: definition.name,
-    dataset: { id: definition.dataset.id, hash, size: definition.dataset.cases.length },
+    dataset: { id: datasetId, hash, size: definition.dataset.cases.length },
     library: { name: '@trialkit/core', version: VERSION },
     policy,
     labels: options.labels ?? {},
@@ -246,7 +246,7 @@ export async function startRun<I, O, E>(
       return {
         runId,
         evalName: definition.name,
-        datasetId: definition.dataset.id,
+        datasetId,
         datasetHash: hash,
         cases,
         checks,

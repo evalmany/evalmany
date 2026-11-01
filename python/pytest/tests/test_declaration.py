@@ -45,13 +45,13 @@ async def echo(text: str, ctx: TrialContext) -> str:
 def define(
     *case_ids: Any, name: str = "demo", checks: bool = False
 ) -> EvalDefinition[str, str, str]:
-    """An eval whose cases have these ids, and whose subject answers its input."""
+    """An eval whose cases have these ids, and whose task answers its input."""
     return EvalDefinition(
         name=name,
         dataset=Dataset(
             id="demo", cases=[EvalCase(id=id, input="x", expected="x") for id in case_ids]
         ),
-        subject=echo,
+        task=echo,
         scorers=[exact],
         checks=[rate("all pass").at_least(1)] if checks else [],
     )

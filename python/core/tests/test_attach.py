@@ -1,7 +1,7 @@
 """Tests of `ctx.attach` and of the JSON Lines record: one bad value must not cut a file short.
 
 A value that JSON cannot write used to fail the reporter at the event, so the file ended before
-`RunCompleted` and `summary.ok` stayed true. The subject now gets the error where it calls `attach`.
+`RunCompleted` and `summary.ok` stayed true. The task now gets the error where it calls `attach`.
 """
 
 from __future__ import annotations
@@ -74,10 +74,10 @@ def events_of(file: Path) -> list[dict[str, Any]]:
 class TestAttachRefusesAValueThatJsonCannotWrite:
     @pytest.mark.parametrize("value", BAD_VALUES.values(), ids=BAD_VALUES.keys())
     @asynctest
-    async def test_raises_a_type_error_where_the_subject_calls_it(self, value: Any) -> None:
+    async def test_raises_a_type_error_where_the_task_calls_it(self, value: Any) -> None:
         raised: list[BaseException] = []
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             try:
                 ctx.attach("reply", value)
             except BaseException as error:
@@ -85,15 +85,13 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
                 raise
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
 
         (error,) = raised
         assert isinstance(error, TypeError)
         assert str(error).startswith('ctx.attach: the value of "reply" must be JSON: ')
         assert error.__traceback__ is not None
-        assert error.__traceback__.tb_next is not None, (
-            "the call of the subject is in the traceback"
-        )
+        assert error.__traceback__.tb_next is not None, "the call of the task is in the traceback"
         assert result.cases[0].outcome == "error"
         assert (result.cases[0].reason or "").startswith(
             'TypeError: ctx.attach: the value of "reply" must be JSON: '
@@ -101,14 +99,14 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
 
     @pytest.mark.parametrize("value", BAD_VALUES.values(), ids=BAD_VALUES.keys())
     @asynctest
-    async def test_raises_in_a_plain_subject_too_and_leaves_a_whole_file(
+    async def test_raises_in_a_plain_task_too_and_leaves_a_whole_file(
         self, value: Any, tmp_path: Path
     ) -> None:
-        def subject(_: str, ctx: TrialContext) -> str:
+        def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("reply", value)
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        result = await run_eval(single_case_eval(task), reporters=[jsonl_file(dir=tmp_path)])
 
         assert result.cases[0].outcome == "error"
         # The reporter never saw the value, so it did not fail, and the file has its last line.
@@ -124,28 +122,28 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
 
     @asynctest
     async def test_names_the_attachment_in_the_message(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("raw response", Reply("hi"))
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
 
         assert (result.cases[0].reason or "").startswith(
             'TypeError: ctx.attach: the value of "raw response" must be JSON: '
         )
 
     @asynctest
-    async def test_lets_the_subject_handle_the_error_and_record_the_converted_value(self) -> None:
+    async def test_lets_the_task_handle_the_error_and_record_the_converted_value(self) -> None:
         reply = Reply("hi")
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             try:
                 ctx.attach("reply", reply)
             except TypeError:
                 ctx.attach("reply", asdict(reply))
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject), reporters=[MemoryReporter()])
+        result = await run_eval(single_case_eval(task), reporters=[MemoryReporter()])
 
         trial = result.cases[0].trials[0]
         assert trial.outcome == "pass"
@@ -154,11 +152,11 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
     @pytest.mark.parametrize("name", [5, None, b"reply"])
     @asynctest
     async def test_refuses_a_name_that_is_not_a_string(self, name: Any) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach(name, "value")
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
 
         assert (result.cases[0].reason or "").startswith(
             "TypeError: ctx.attach: name must be a string"
@@ -169,9 +167,9 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
         late = asyncio.Event()
         errors: list[BaseException] = []
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             with contextlib.suppress(asyncio.CancelledError):
-                await asyncio.Event().wait()  # A subject that ignores the cancellation goes on.
+                await asyncio.Event().wait()  # A task that ignores the cancellation goes on.
             try:
                 ctx.attach("late", Reply("hi"))
             except TypeError as error:
@@ -179,8 +177,8 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
             late.set()
             return RIGHT
 
-        # A real 10 ms wait: the trial must time out before the subject attaches.
-        await run_eval(single_case_eval(subject), trial_timeout_ms=10)
+        # A real 10 ms wait: the trial must time out before the task attaches.
+        await run_eval(single_case_eval(task), trial_timeout_ms=10)
         await asyncio.wait_for(late.wait(), timeout=5)
 
         assert errors == []
@@ -197,12 +195,12 @@ class TestAttachAcceptsEveryJsonValue:
             "empty": "",
         }
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             for name, value in values.items():
                 ctx.attach(name, value)
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        result = await run_eval(single_case_eval(task), reporters=[jsonl_file(dir=tmp_path)])
 
         assert result.reporter_errors == ()
         (file,) = tmp_path.iterdir()
@@ -222,12 +220,12 @@ class TestAnEventThatHasALoneSurrogate:
     async def test_writes_the_text_as_an_escape_and_ends_the_file_with_run_completed(
         self, tmp_path: Path
     ) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("reply", self.CUT)
             raise ValueError(f"cannot parse {self.CUT}")
 
         result = await run_eval(
-            single_case_eval(subject),
+            single_case_eval(task),
             reporters=[jsonl_file(dir=tmp_path)],
             labels={"note": self.CUT},
         )
@@ -254,11 +252,11 @@ class TestAnEventThatHasALoneSurrogate:
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
                 return ScoreValue(0.5, False, f"got {TestAnEventThatHasALoneSurrogate.CUT}")
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
         result = await run_eval(
-            single_case_eval(subject, scorers=[Cut()]), reporters=[jsonl_file(dir=tmp_path)]
+            single_case_eval(task, scorers=[Cut()]), reporters=[jsonl_file(dir=tmp_path)]
         )
 
         assert result.reporter_errors == ()
@@ -267,11 +265,11 @@ class TestAnEventThatHasALoneSurrogate:
 
     @asynctest
     async def test_keeps_a_valid_emoji_as_text(self, tmp_path: Path) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("reply", "ok 😀")
             return RIGHT
 
-        await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        await run_eval(single_case_eval(task), reporters=[jsonl_file(dir=tmp_path)])
 
         (file,) = tmp_path.iterdir()
         assert "ok 😀".encode() in file.read_bytes()
@@ -291,11 +289,11 @@ class TestTheDataOfAScore:
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
                 return ScoreValue(1.0, True, data=Reply("hi"))
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
         result = await run_eval(
-            single_case_eval(subject, scorers=[Rich()]), reporters=[jsonl_file(dir=tmp_path)]
+            single_case_eval(task, scorers=[Rich()]), reporters=[jsonl_file(dir=tmp_path)]
         )
 
         reason = result.cases[0].reason or ""
@@ -333,10 +331,10 @@ class TestTheDataOfAScore:
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
                 return ScoreValue(1.0, True, data={"raw": [1, 2.5, None, "x"]})
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject, scorers=[Rich()]))
+        result = await run_eval(single_case_eval(task, scorers=[Rich()]))
 
         (score,) = result.cases[0].trials[0].scores
         assert score.data == {"raw": [1, 2.5, None, "x"]}
@@ -366,11 +364,11 @@ class TestAttachRefusesWhatTheWriterWouldChange:
         self, value: Any, reason: str
     ) -> None:
         # `json.dumps` writes {1: "a"} as {"1": "a"} without a word. A reader gets another value.
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("reply", value)
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
 
         assert result.cases[0].reason == (
             f'TypeError: ctx.attach: the value of "reply" must be JSON: {reason}'
@@ -378,11 +376,11 @@ class TestAttachRefusesWhatTheWriterWouldChange:
 
     @asynctest
     async def test_names_a_value_that_holds_itself_by_the_limit_of_the_depth(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("reply", a_cycle())
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
 
         assert result.cases[0].reason == (
             'TypeError: ctx.attach: the value of "reply" must be JSON: '
@@ -417,7 +415,7 @@ PLACES = [
 def eval_with(place: str, value: Any) -> EvalDefinition[str, str, str]:
     """An eval whose value goes to the place, with the value that the test gives."""
 
-    async def subject(_: str, ctx: TrialContext) -> str:
+    async def task(_: str, ctx: TrialContext) -> str:
         if place == "the value of ctx.attach":
             ctx.attach("deep", value)
         return RIGHT
@@ -436,10 +434,10 @@ def eval_with(place: str, value: Any) -> EvalDefinition[str, str, str]:
             return ScoreValue(1, True, data=value)
 
     if place == "the data of a scorer":
-        return single_case_eval(subject, scorers=[DeepScorer()])
+        return single_case_eval(task, scorers=[DeepScorer()])
     if place == "the data of a set check":
-        return single_case_eval(subject, checks=[DeepCheck()])
-    return single_case_eval(subject)
+        return single_case_eval(task, checks=[DeepCheck()])
+    return single_case_eval(task)
 
 
 class TestTheDepthOfTheLinesThatARunWrites:

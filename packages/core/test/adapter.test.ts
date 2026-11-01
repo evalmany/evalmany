@@ -16,9 +16,9 @@ import {
 import { memoryReporter } from './helpers.js';
 
 const cause = new Error('connection refused');
-const thrown = new Error('subject failed', { cause });
+const thrown = new Error('task failed', { cause });
 
-/** Passes when the subject returns `right`. */
+/** Passes when the task returns `right`. */
 const right: Scorer<string, string> = {
   name: 'exact',
   version: '1',
@@ -44,7 +44,7 @@ const outcomes = defineEval({
       { id: 'no-account', input: 'skip' },
     ],
   },
-  subject: async (input, ctx) => {
+  task: async (input, ctx) => {
     if (input === 'throw') throw thrown;
     if (input === 'skip') ctx.skip('no account');
     return input;
@@ -63,7 +63,7 @@ const passing = defineEval({
       { id: 'second', input: 'right' },
     ],
   },
-  subject: async (input) => input,
+  task: async (input) => input,
   scorers: [right],
   checks: [rate({ name: 'all pass' }).atLeast(1)],
 });
@@ -79,7 +79,7 @@ const checked = defineEval({
       { id: 'away', input: 'skip' },
     ],
   },
-  subject: async (input, ctx) => {
+  task: async (input, ctx) => {
     if (input === 'skip') ctx.skip('away');
     return input;
   },
@@ -339,6 +339,15 @@ describe('createSuite: declaration', () => {
     });
   });
 
+  it('names the dataset by the eval name in that error when the dataset has no id', () => {
+    const definition = { ...outcomes, dataset: { cases: [{ id: 'set checks', input: 'x' }] } };
+    expect(thrownBy(() => createSuite(definition as typeof outcomes))).toMatchObject({
+      name: 'TypeError',
+      message:
+        'dataset "report" has a case with id "set checks", the name of the test for the set checks; rename the case',
+    });
+  });
+
   it('allows a case named "set checks" when the eval has no set checks', () => {
     const { checks: _, ...noChecks } = outcomes;
     const definition = {
@@ -360,7 +369,7 @@ describe('createSuite: declaration', () => {
       defineEval({
         name: 'inferred',
         dataset: { id: 'inferred', cases: [{ id: 'a', input: 'abc', expected: 3 }] },
-        subject: async (input) => input.length,
+        task: async (input) => input.length,
         scorers: [
           {
             name: 'length',
@@ -400,7 +409,7 @@ describe('createSuite: what a case test does', () => {
       dataset: { id: 'flaky', cases: [{ id: 'case', input: 'x' }] },
       // The first trial errors and is retried. The second fails, and `all` cannot pass any more.
       policy: { attempts: 2, verdict: 'all', errorRetries: 1 },
-      subject: async (input, ctx) => {
+      task: async (input, ctx) => {
         if (ctx.attempt === 1) throw new Error('connection refused');
         return input;
       },
@@ -414,7 +423,7 @@ describe('createSuite: what a case test does', () => {
     ]);
   });
 
-  it('errors a case that errored: its reason, then the stack and each cause of the subject', async () => {
+  it('errors a case that errored: its reason, then the stack and each cause of the task', async () => {
     const result = (await resultsOf()).errors as CaseResult;
     const { error } = await execute(createSuite(outcomes), 'errors');
     expect(isInfrastructureError(error)).toBe(true);
@@ -427,7 +436,7 @@ describe('createSuite: what a case test does', () => {
     const definition = defineEval({
       name: 'string error',
       dataset: { id: 'string error', cases: [{ id: 'case', input: 'x' }] },
-      subject: async () => {
+      task: async () => {
         // A thrown string has no stack and no cause.
         throw 'out of credit';
       },
@@ -542,7 +551,7 @@ describe('createSuite: order and retries', () => {
     let calls = 0;
     const suite = createSuite({
       ...outcomes,
-      subject: async (input, ctx) => {
+      task: async (input, ctx) => {
         calls += 1;
         if (input === 'skip') ctx.skip('no account');
         return input;
@@ -563,15 +572,15 @@ describe('createSuite: order and retries', () => {
 });
 
 describe('createSuite: the abort signal of a test', () => {
-  it('stops the case with its test: the subject sees the abort, and the case ends in error', async () => {
+  it('stops the case with its test: the task sees the abort, and the case ends in error', async () => {
     const running = Promise.withResolvers<void>();
-    let subjectSignal: AbortSignal | undefined;
+    let taskSignal: AbortSignal | undefined;
     const suite = createSuite(
       defineEval({
         name: 'hanging',
         dataset: { id: 'hanging', cases: [{ id: 'hangs', input: 'x' }] },
-        subject: async (_input, ctx) => {
-          subjectSignal = ctx.signal;
+        task: async (_input, ctx) => {
+          taskSignal = ctx.signal;
           running.resolve();
           // It never answers: only the signal ends the trial.
           return new Promise<string>(() => {});
@@ -582,16 +591,16 @@ describe('createSuite: the abort signal of a test', () => {
     const controller = new AbortController();
     const execution = execute(suite, 'hangs', controller.signal);
     await running.promise;
-    expect(subjectSignal?.aborted).toBe(false);
+    expect(taskSignal?.aborted).toBe(false);
     controller.abort();
     const { error } = await execution;
-    expect(subjectSignal?.aborted).toBe(true);
+    expect(taskSignal?.aborted).toBe(true);
     expect(isInfrastructureError(error)).toBe(true);
     // The name comes from the platform's AbortError, so match a prefix.
     expect(messageOf(error)).toMatch(/^AbortError/);
   });
 
-  it('skips the case, without running the subject, when the signal is aborted before it starts', async () => {
+  it('skips the case, without running the task, when the signal is aborted before it starts', async () => {
     const { report } = await execute(createSuite(outcomes), 'passes', AbortSignal.abort());
     expect(report).toEqual({ status: 'skip', message: 'case aborted' });
   });
@@ -671,7 +680,7 @@ describe('createSuite: a run that stopped early', () => {
         { id: 'second', input: 'right' },
       ],
     },
-    subject: async (input, ctx) => {
+    task: async (input, ctx) => {
       ctx.addUsage({ inputTokens: 10 });
       return input;
     },
@@ -726,7 +735,7 @@ describe('createSuite: a run that stopped early', () => {
 
 describe('createSuite: a run in which no case ran to a verdict', () => {
   // A skipped test does not fail, so a suite in which every case skipped passes unless `close()`
-  // says that nothing ran. The cases skip themselves, as a subject does without an account.
+  // says that nothing ran. The cases skip themselves, as a task does without an account.
   const skipping = defineEval({
     name: 'skipping',
     dataset: {
@@ -736,7 +745,7 @@ describe('createSuite: a run in which no case ran to a verdict', () => {
         { id: 'second', input: 'y' },
       ],
     },
-    subject: async (_input, ctx): Promise<string> => ctx.skip('no account'),
+    task: async (_input, ctx): Promise<string> => ctx.skip('no account'),
     scorers: [right],
     checks: [rate({ name: 'all pass' }).atLeast(1)],
   });
@@ -816,7 +825,7 @@ describe('createSuite: a run in which no case ran to a verdict', () => {
     // The run is not `ok`, and the line about the early stop says that cases did not run.
     const spendingSkip = defineEval({
       ...skipping,
-      subject: async (_input, ctx): Promise<string> => {
+      task: async (_input, ctx): Promise<string> => {
         ctx.addUsage({ inputTokens: 10 });
         return ctx.skip('no account');
       },

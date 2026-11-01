@@ -222,9 +222,9 @@ describe('event-values.json', () => {
     score: () => ({ value: 1, pass: true }),
   };
 
-  /** An eval with one case, whose subject and scorers the test gives. */
+  /** An eval with one case, whose task and scorers the test gives. */
   function oneCase(
-    fields: Pick<EvalDefinition<string, string, unknown>, 'subject' | 'scorers'> &
+    fields: Pick<EvalDefinition<string, string, unknown>, 'task' | 'scorers'> &
       Partial<EvalDefinition<string, string, unknown>>,
   ): EvalDefinition<string, string, unknown> {
     return { name: 'values', dataset: { id: 'd', cases: [{ id: 'a', input: 'x' }] }, ...fields };
@@ -240,7 +240,7 @@ describe('event-values.json', () => {
     const name = 'name' in row ? row.name : 'reply';
     const result = await runEval(
       oneCase({
-        subject: (_input, ctx) => {
+        task: (_input, ctx) => {
           try {
             ctx.attach(revive(name) as string, revive(row.value));
           } catch (error) {
@@ -274,7 +274,7 @@ describe('event-values.json', () => {
         version: '1',
         score: () => ({ value: 1, pass: true, data: revive(row.data) }),
       };
-      const result = await runEval(oneCase({ subject: () => 'right', scorers: [scorer] }));
+      const result = await runEval(oneCase({ task: () => 'right', scorers: [scorer] }));
       const [only] = result.cases;
       if (row.problem === undefined) {
         expect(only?.outcome).toBe('pass');
@@ -294,7 +294,7 @@ describe('event-values.json', () => {
         evaluate: () => ({ value: 1, pass: true, data: revive(row.data) }),
       };
       const result = await runEval(
-        oneCase({ subject: () => 'right', scorers: [passing], checks: [check] }),
+        oneCase({ task: () => 'right', scorers: [passing], checks: [check] }),
       );
       const [only] = result.checks;
       if (row.problem === undefined) {

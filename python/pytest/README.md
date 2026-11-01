@@ -45,7 +45,7 @@ def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValu
     return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 
 
-def subject(country: str) -> str:
+def task(country: str) -> str:
     return CAPITALS.get(country, "")
 
 
@@ -58,7 +58,7 @@ definition = EvalDefinition(
             EvalCase(id="japan", input="Japan", expected="Tokyo"),
         ],
     ),
-    subject=subject,
+    task=task,
     scorers=[exact],
     checks=[rate("pass rate").at_least(0.9)],
 )
@@ -74,7 +74,7 @@ test_capital_cities.py::test_capital_cities[japan] PASSED
 test_capital_cities.py::test_capital_cities[set checks] PASSED
 ```
 
-The reporter writes one JSON Lines file for each run to `eval-results/`. The subject and the scorers are plain functions here. They may be coroutine functions too, and the subject may take the `ctx` of the trial as a second parameter. A failed case shows the reason of the scorer, for example `exact: expected Paris, got Lyon`, so a reason is worth writing.
+The reporter writes one JSON Lines file for each run to `eval-results/`. The task and the scorers are plain functions here. They may be coroutine functions too, and the task may take the `ctx` of the trial as a second parameter. A failed case shows the reason of the scorer, for example `exact: expected Paris, got Lyon`, so a reason is worth writing.
 
 ## `eval_suite`
 
@@ -91,7 +91,7 @@ def eval_suite(
 
 `eval_suite` checks the whole eval when you call it, so that a wrong eval or option fails the test module when pytest collects it, and not each of its tests. The traceback ends in the line of your module and shows no frame of the library. `create_suite` of `trialkit.core.adapter` makes the checks (see the [core README](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#runner-adapters)):
 
-- a `TypeError` for a suite name (the `name` option, or else the name of the eval) that is not a non-empty string, and for a part of the eval of the wrong kind: a `subject` that is not a function, `scorers` that are not a list, a scorer without `score`, a set check without `evaluate` (for example `rate(...)` without `.at_least(...)`), a case that is not an `EvalCase`, and an `input`, `expected` or `metadata` that is not JSON;
+- a `TypeError` for a suite name (the `name` option, or else the name of the eval) that is not a non-empty string, and for a part of the eval of the wrong kind: a `task` that is not a function, `scorers` that are not a list, a scorer without `score`, a set check without `evaluate` (for example `rate(...)` without `.at_least(...)`), a case that is not an `EvalCase`, and an `input`, `expected` or `metadata` that is not JSON;
 - a `ValueError` for a number or a word that is out of range (see the [core README](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running)), for a `trial_timeout_ms`, `token_budget`, `partial_checks` or `labels` that is not valid;
 - a `TypeError`, `dataset "<id>" has no cases`, for a dataset with no case, because a suite with no case has no test that could report the problem;
 - a `TypeError` for a case id that is not a non-empty string, for two cases with one id, and, when the eval has set checks, for a case with the id `set checks`. pytest needs each case id as a test id, and it renames two tests that have one id.
@@ -127,7 +127,7 @@ A case test calls `run_case` and maps the outcome of the case:
 | `xfail`      | skips, with the reason `xfail: <reason>`. It is not a pytest `xfail`: the mark of the case is in the dataset, not on the test.                                                                                              |
 | `xpass`      | passes, with a `pytest.PytestWarning`: the case is marked `xfail` but passed (`marked xfail (<text>) but passed; remove the mark`). The warning is in the warnings summary. `-W error` turns it into a failure of the test. |
 
-An `error` case always fails its test: an infrastructure problem must not look like a pass or a skip. A trial that timed out has no traceback: the message is the reason (`TimeoutError: trial timed out after <n> ms`). pytest shows the message of a failed test without the frames of the adapter. The traceback in the message points at the code of the subject.
+An `error` case always fails its test: an infrastructure problem must not look like a pass or a skip. A trial that timed out has no traceback: the message is the reason (`TimeoutError: trial timed out after <n> ms`). pytest shows the message of a failed test without the frames of the adapter. The traceback in the message points at the code of the task.
 
 ### The `set checks` test
 
@@ -179,7 +179,7 @@ The adapter sends the events to your `reporters`. A hook of the plugin ends each
 - **The run stopped early.** The token budget kept a case or a trial from starting, the `filter` function raised, or Ctrl+C cancelled a case (`summary.stopped_by` is set). The cases without a verdict skipped, and a skipped test does not fail. So the line is `<suite name>: run stopped early by tokenBudget: not every case ran to a verdict`: a run that did not run everything is not a pass.
 - **The run could not close.** One line: `<suite name>: the run did not close: <name>: <message>`.
 - **No case ran to a verdict.** Every case that ran skipped, for example with `ctx.skip`, or because `filter` dropped it. A skipped test does not fail, so without this line a session that checked nothing would pass. The line is `<suite name>: no case ran to a verdict`. There is no line when no case ran at all because you selected only `set checks`.
-- **A case skipped while it ran, and a set check is partial.** A set check that covers a case that did not run skips, or fails with `partial_checks="fail"`. When pytest dropped the case (`-k`, a node id, `--deselect`, `--lf`), you chose that, and the session passes. A case that skipped while it ran is no choice: the subject called `ctx.skip` (for example, no API key in CI), or `filter` dropped the case. A gate that checked only some of the cases must not pass in CI, so the line is `<suite name>: set checks are partial: <k> of <n> cases skipped while they ran: "<case id>" (<reason>), ...`. Make the case run, or mark it `skip` in the dataset: a case that the dataset marks `skip` never counts. The plugin makes the line only when a set check skipped (with `partial_checks="fail"`, the failed `set checks` test says it already), and it names at most five cases.
+- **A case skipped while it ran, and a set check is partial.** A set check that covers a case that did not run skips, or fails with `partial_checks="fail"`. When pytest dropped the case (`-k`, a node id, `--deselect`, `--lf`), you chose that, and the session passes. A case that skipped while it ran is no choice: the task called `ctx.skip` (for example, no API key in CI), or `filter` dropped the case. A gate that checked only some of the cases must not pass in CI, so the line is `<suite name>: set checks are partial: <k> of <n> cases skipped while they ran: "<case id>" (<reason>), ...`. Make the case run, or mark it `skip` in the dataset: a case that the dataset marks `skip` never counts. The plugin makes the line only when a set check skipped (with `partial_checks="fail"`, the failed `set checks` test says it already), and it names at most five cases.
 - **Another pytest-xdist worker has a case, and a set check is partial.** See [pytest-xdist](#pytest-xdist).
 
 The hook prints the lines in a section `trialkit` of the terminal summary, and sets the exit status of pytest to 1 when it was 0. Another exit status stays: a failed test gives 1, and Ctrl+C gives 2.
@@ -188,9 +188,9 @@ The hook does nothing for a suite whose tests did not run (a name filter dropped
 
 ### The event loop
 
-An eval is asynchronous (the subject and the scorers may be coroutine functions), and a pytest test is not. The test function that `eval_suite` returns is a normal function. Each suite has its own `asyncio` event loop, and each test runs its coroutine on it with `asyncio.Runner`. The loop is the same for all the tests of the suite, and the closing step closes it. It is not the current event loop of the thread. The test function needs no pytest plugin for `asyncio`, and an `asyncio` mark has no use on it. An error that a test raises leaves the loop as a value, and the test function raises it again. So pytest shows the message of a failed test, and no frame of `asyncio`.
+An eval is asynchronous (the task and the scorers may be coroutine functions), and a pytest test is not. The test function that `eval_suite` returns is a normal function. Each suite has its own `asyncio` event loop, and each test runs its coroutine on it with `asyncio.Runner`. The loop is the same for all the tests of the suite, and the closing step closes it. It is not the current event loop of the thread. The test function needs no pytest plugin for `asyncio`, and an `asyncio` mark has no use on it. An error that a test raises leaves the loop as a value, and the test function raises it again. So pytest shows the message of a failed test, and no frame of `asyncio`.
 
-Ctrl+C cancels the case that runs: its subject gets an `asyncio.CancelledError`, and pytest stops the session. The closing step still finishes the run, so the reporters get a complete record. The run records nothing for the case that was cancelled, and the run is not `ok`: `summary.stopped_by` is `signal`, so the record does not look like a clean run. The closing step prints `<suite name>: run stopped early by signal: not every case ran to a verdict`.
+Ctrl+C cancels the case that runs: its task gets an `asyncio.CancelledError`, and pytest stops the session. The closing step still finishes the run, so the reporters get a complete record. The run records nothing for the case that was cancelled, and the run is not `ok`: `summary.stopped_by` is `signal`, so the record does not look like a clean run. The closing step prints `<suite name>: run stopped early by signal: not every case ran to a verdict`.
 
 ### Output and reporters
 
@@ -219,7 +219,7 @@ The adapters map the outcomes in the same way. The [Runner adapters](https://git
 | Tests that a name filter drops     | Reported as skipped (node:test: not in the output).                             | Reported as deselected.                                                                                                                                                                                                                               |
 | Skip a test that runs              | Vitest: `ctx.skip(note)`. Jest cannot. node:test: `t.skip(note)`.               | `pytest.skip(note)`. `-rs` shows the note.                                                                                                                                                                                                            |
 | Warning on a passing test          | Vitest: an annotation. Jest: `console.warn`. node:test: a diagnostic.           | A `pytest.PytestWarning` in the warnings summary. `-W error` turns it into a failure.                                                                                                                                                                 |
-| Abort signal for the case          | Vitest and node:test pass the signal of the test. Jest has none.                | None. Ctrl+C cancels the task of the running case, and the run ends with `stoppedBy` set to `signal`.                                                                                                                                                 |
+| Abort signal for the case          | Vitest and node:test pass the signal of the test. Jest has none.                | None. Ctrl+C cancels the asyncio task of the running case, and the run ends with `stoppedBy` set to `signal`.                                                                                                                                         |
 | Timeouts of the runner             | The adapter turns them off.                                                     | pytest has no timeout of its own. The plugin `pytest-timeout` has one, and the plugin of trialkit turns it off for the tests of an eval, unless you mark them (see [pytest-timeout](#pytest-timeout)). Core ends each trial after `trial_timeout_ms`. |
 | Order of the tests                 | Vitest pins it. Jest and node:test cannot keep it under a random order.         | The plugin pins it: it keeps `set checks` after the cases, also under `--ff`, `--lf` and random order plugins. The guard fails a case that still runs after it.                                                                                       |
 | Runner retries                     | Vitest: `retry: 0`. Jest: a retry reports the first result. node:test has none. | A plugin that repeats a test (`pytest-rerunfailures`): the repeat reports the first result and runs nothing.                                                                                                                                          |

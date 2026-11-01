@@ -1,4 +1,4 @@
-"""The context of one trial: what a subject and a scorer can record."""
+"""The context of one trial: what a task and a scorer can record."""
 
 from __future__ import annotations
 
@@ -14,16 +14,16 @@ from trialkit.core.util import describe_value
 
 
 class TrialContext:
-    """What the subject and the scorers get for one trial. The runner makes it.
+    """What the task and the scorers get for one trial. The runner makes it.
 
-    Every method and every property is safe to use from any thread. A plain (not `async`) subject or
+    Every method and every property is safe to use from any thread. A plain (not `async`) task or
     scorer runs in a worker thread, and it may start threads of its own: a thread that calls
     `attach`, `add_usage` or `metric` needs no lock of yours.
 
     Cancellation does not go through the context: a trial that times out, and a run that stops,
-    cancel the task of the subject (`asyncio.CancelledError`). After the trial ended (for example,
-    it timed out), later calls to `attach`, `add_usage` and `metric`, and later assignments to
-    `trace_id`, do nothing.
+    cancel the asyncio task of the trial (`asyncio.CancelledError`). After the trial ended (for
+    example, it timed out), later calls to `attach`, `add_usage` and `metric`, and later
+    assignments to `trace_id`, do nothing.
     """
 
     __slots__ = (
@@ -150,7 +150,7 @@ class TrialContext:
         raise SkipSignal(reason)
 
     def _end(self) -> None:
-        """Called by the runner when the trial ends: later calls of the subject do nothing."""
+        """Called by the runner when the trial ends: later calls of the task do nothing."""
         with self._lock:
             self._ended = True
 

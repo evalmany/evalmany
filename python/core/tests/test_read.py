@@ -175,11 +175,11 @@ class TestReadRuns:
 
     @asynctest
     async def test_leaves_out_attachment_events_which_can_be_large(self, tmp_path: Path) -> None:
-        async def subject(case_id: str, ctx: Any) -> str:
+        async def task(case_id: str, ctx: Any) -> str:
             ctx.attach("raw", {"reply": "x" * 1000})
             return "right"
 
-        definition, _ = scripted_eval({"a": ["pass"]}, subject=subject)
+        definition, _ = scripted_eval({"a": ["pass"]}, task=task)
         result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
         file = tmp_path / f"scripted.{result.run_id}.jsonl"
         assert '"type":"Attachment"' in file.read_text("utf-8")

@@ -2,18 +2,18 @@
 // scripts/contract.mjs compares each run with these tables. The tables are for a runner that has
 // every capability below; the driver adjusts them for a runner that lacks one.
 
-// An error case, whose subject threw. The test fails with an infrastructure error. After the reason,
-// the message has the subject's stack and its cause (the driver leaves out the stack frames, and
-// checks that one points at the subject).
-const subjectFailed = {
+// An error case, whose task threw. The test fails with an infrastructure error. After the reason,
+// the message has the task's stack and its cause (the driver leaves out the stack frames, and
+// checks that one points at the task).
+const taskFailed = {
   state: 'failed',
   errors: [
     {
       name: 'InfrastructureError',
-      message: 'Error: subject failed in trial 1',
+      message: 'Error: task failed in trial 1',
       trialkit: 'infrastructure',
-      details: 'Error: subject failed in trial 1\nCaused by: Error: connection refused',
-      subjectFrame: true,
+      details: 'Error: task failed in trial 1\nCaused by: Error: connection refused',
+      taskFrame: true,
     },
   ],
 };
@@ -39,7 +39,7 @@ export const tests = {
     ],
   },
   'outcomes > flaky': { state: 'passed' },
-  'outcomes > errors': subjectFailed,
+  'outcomes > errors': taskFailed,
   'outcomes > known-bug': { state: 'skipped', note: 'xfail: bug 7' },
   'outcomes > fixed-bug': {
     state: 'passed',
@@ -82,7 +82,7 @@ export const tests = {
       },
     ],
   },
-  'errors > broken': subjectFailed,
+  'errors > broken': taskFailed,
   // The reporter error fails the suite's closing hook, not a test, also not set checks.
   'reporter errors > first': { state: 'passed' },
   'reporter errors > set checks': { state: 'passed' },

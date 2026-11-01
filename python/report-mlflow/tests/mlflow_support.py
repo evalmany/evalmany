@@ -101,7 +101,7 @@ CAPITALS = {
     "Chad": "N'Djamena",
 }
 
-# What the subject does in the first and the second trial of each case.
+# What the task does in the first and the second trial of each case.
 PLAN = {
     "france": ["pass", "pass"],
     "japan": ["fail", "pass"],
@@ -127,7 +127,7 @@ def capitals() -> EvalDefinition[str, str, str]:
     check `europe` passes, and the check `americas` ends in `error`, because `peru` did.
     """
 
-    async def subject(country: str, ctx: TrialContext) -> str:
+    async def task(country: str, ctx: TrialContext) -> str:
         if ctx.case_id != "rome":
             ctx.trace_id = f"tr-{ctx.case_id}-{ctx.attempt}"
         ctx.add_usage(10, 5)
@@ -150,7 +150,7 @@ def capitals() -> EvalDefinition[str, str, str]:
                 EvalCase("chad", "Chad", "N'Djamena", skip="not ready"),
             ],
         ),
-        subject=subject,
+        task=task,
         scorers=[exact, politeness],
         policy=TrialPolicy(attempts=2, verdict=AtLeast(1), early_stop=False),
         checks=[
@@ -163,14 +163,14 @@ def capitals() -> EvalDefinition[str, str, str]:
 def tiny(name: str = "tiny") -> EvalDefinition[str, str, str]:
     """One case that passes, with a trace. Small, for the tests that are not about the metrics."""
 
-    async def subject(text: str, ctx: TrialContext) -> str:
+    async def task(text: str, ctx: TrialContext) -> str:
         ctx.trace_id = f"tr-{name}"
         return text
 
     return EvalDefinition(
         name=name,
         dataset=Dataset(id=f"{name}-v1", cases=[EvalCase("a", "right", "right")]),
-        subject=subject,
+        task=task,
         scorers=[exact],
     )
 
@@ -178,7 +178,7 @@ def tiny(name: str = "tiny") -> EvalDefinition[str, str, str]:
 def animals() -> EvalDefinition[str, str, str]:
     """A small eval that has a trace on each trial: `tr-animals-<case>`."""
 
-    async def subject(text: str, ctx: TrialContext) -> str:
+    async def task(text: str, ctx: TrialContext) -> str:
         ctx.trace_id = f"tr-animals-{ctx.case_id}"
         return text
 
@@ -191,7 +191,7 @@ def animals() -> EvalDefinition[str, str, str]:
                 EvalCase("lion", "lion", "lion", tags=("wild",)),
             ],
         ),
-        subject=subject,
+        task=task,
         scorers=[exact],
     )
 
@@ -203,13 +203,13 @@ def passing(name: str, cases: list[tuple[str, list[str], bool]]) -> EvalDefiniti
         for id_, tags, fails in cases
     ]
 
-    async def subject(text: str, ctx: TrialContext) -> str:
+    async def task(text: str, ctx: TrialContext) -> str:
         return text
 
     return EvalDefinition(
         name=name,
         dataset=Dataset(id=f"{name}-v1", cases=eval_cases),
-        subject=subject,
+        task=task,
         scorers=[exact],
     )
 

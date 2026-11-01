@@ -15,8 +15,11 @@ export interface EvalCase<I, E = unknown> {
 }
 
 export interface Dataset<I, E = unknown> {
-  /** A non-empty string. It is not part of the dataset hash. */
-  id: string;
+  /**
+   * A non-empty string that names the dataset. Default: the eval name. A value of `undefined` or
+   * `null` (from JavaScript or JSON) takes the default too. It is not part of the dataset hash.
+   */
+  id?: string;
   cases: readonly EvalCase<I, E>[];
 }
 
@@ -41,7 +44,7 @@ export interface TrialContext {
    * object made by `{}`, an array, a string, a finite number, a boolean, `null` or `undefined`
    * (recorded as `null`), or an object with `toJSON`, such as a `Date`. A `Map`, a class instance, a
    * `bigint`, a `NaN` and a value with more than 500 levels of arrays and objects make the call throw
-   * a `TypeError`, so that the line of the subject is in the stack. `name` must be a string.
+   * a `TypeError`, so that the line of the task is in the stack. `name` must be a string.
    */
   attach(name: string, value: unknown): void;
   /** Adds model token usage to the trial. Counts must be finite and >= 0; they are rounded. */
@@ -53,7 +56,7 @@ export interface TrialContext {
 }
 
 /** The thing under test: usually a function that production code also calls. */
-export type Subject<I, O> = (input: I, ctx: TrialContext) => O | Promise<O>;
+export type Task<I, O> = (input: I, ctx: TrialContext) => O | Promise<O>;
 
 /**
  * What a scorer or a set check returns. Core checks it: `value` must be a number, `pass` a boolean,
@@ -124,9 +127,9 @@ export interface EvalDefinition<I, O, E = unknown> {
   /** A non-empty string. */
   name: string;
   dataset: Dataset<I, E>;
-  subject: Subject<I, O>;
+  task: Task<I, O>;
   /**
-   * At least one, with unique names. `NoInfer`: the dataset and the subject decide `I`, `O` and `E`,
+   * At least one, with unique names. `NoInfer`: the dataset and the task decide `I`, `O` and `E`,
    * so a scorer from a factory whose generics default to `unknown` cannot widen them.
    */
   scorers: readonly Scorer<NoInfer<I>, NoInfer<O>, NoInfer<E>>[];
@@ -158,7 +161,7 @@ export interface TrialResult {
   scores: Score[];
   durationMs: number;
   usage?: TokenUsage;
-  /** Numbers that the subject recorded with `ctx.metric`, for example `firstChunkMs`. */
+  /** Numbers that the task recorded with `ctx.metric`, for example `firstChunkMs`. */
   metrics?: Record<string, number>;
   error?: ErrorInfo;
   traceId?: string;
@@ -167,7 +170,7 @@ export interface TrialResult {
 
 /**
  * The result of one case. A case that ends in `skip` after some trials ran (the token budget stopped
- * it before its verdict, or the subject called `ctx.skip` in a later trial) keeps the `trials`,
+ * it before its verdict, or the task called `ctx.skip` in a later trial) keeps the `trials`,
  * `passes`, `failures` and `errors` of the trials that ran.
  */
 export interface CaseResult {
@@ -195,7 +198,7 @@ export interface RunSummary {
   /** False when a case or a check ended in `fail` or `error`, or the run stopped early (`stoppedBy`). */
   ok: boolean;
   durationMs: number;
-  /** Tokens of all trials of the run, also the tokens that a subject added before it called `ctx.skip`. */
+  /** Tokens of all trials of the run, also the tokens that a task added before it called `ctx.skip`. */
   usage: Required<TokenUsage>;
   /**
    * Set when the run stopped early. `'tokenBudget'`: the token budget kept a case or a trial from

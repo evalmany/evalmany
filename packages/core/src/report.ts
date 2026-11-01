@@ -98,7 +98,7 @@ function failedCaseMessage(reason: string, trials: readonly TrialResult[]): stri
 
 /**
  * The case reason. When the last trial error has a stack or a cause, they follow after a blank
- * line, so that the test output also points at the subject, not only at the adapter.
+ * line, so that the test output also points at the task, not only at the adapter.
  */
 function erroredCaseMessage(reason: string, trials: readonly TrialResult[]): string {
   const error = trials.findLast((trial) => trial.error)?.error;

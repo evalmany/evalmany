@@ -22,7 +22,7 @@ import { assertValidEvent, equals, memoryReporter } from './helpers.js';
 type StepKind = 'pass' | 'fail' | 'error' | 'skip';
 interface StepObject {
   step: StepKind;
-  /** For `skip`: the reason that the subject gives to `ctx.skip`. */
+  /** For `skip`: the reason that the task gives to `ctx.skip`. */
   reason?: string;
   usage?: TokenUsage;
 }
@@ -34,6 +34,8 @@ interface ScenarioCase extends EvalCase<string, string> {
 }
 
 interface Observed {
+  /** The dataset id of the `RunStarted` event. */
+  datasetId: string;
   /** The policy of the `RunStarted` event: every field, after the defaults. */
   policy: Required<TrialPolicy>;
   datasetHash: string;
@@ -65,13 +67,15 @@ interface Observed {
 
 interface Scenario {
   description: string;
-  dataset: { id: string; cases: ScenarioCase[] };
+  /** `id` is optional: a dataset with no id takes the name of the eval, the name of the file. */
+  dataset: { id?: string; cases: ScenarioCase[] };
   policy?: TrialPolicy;
   /** `filterTag`: only the cases with this tag run; the others are filtered out. */
   options?: { tokenBudget?: number; partialChecks?: 'skip' | 'fail'; filterTag?: string };
   /** Each check is `rate({ name, where: tag(where.tag), over }).atLeast(atLeast)`. */
   checks?: { name: string; where?: { tag: string }; over?: 'cases' | 'trials'; atLeast: number }[];
-  expected: Observed;
+  /** A scenario whose `expected` has no `datasetId` expects the `id` of its dataset. */
+  expected: Omit<Observed, 'datasetId'> & { datasetId?: string };
 }
 
 const SCENARIO_DIR = new URL('../../../spec/fixtures/scenarios/', import.meta.url);
@@ -97,8 +101,8 @@ async function runScenario(name: string, scenario: Scenario) {
   const overruns: string[] = [];
   const definition: EvalDefinition<string, string, string> = {
     name,
-    dataset: { id: scenario.dataset.id, cases },
-    subject: async (_input, ctx) => {
+    dataset: { ...(scenario.dataset.id !== undefined && { id: scenario.dataset.id }), cases },
+    task: async (_input, ctx) => {
       const scripted = scripts.get(ctx.caseId)?.[ctx.attempt - 1];
       if (scripted === undefined) {
         overruns.push(`${ctx.caseId} trial ${ctx.attempt}`);
@@ -138,6 +142,7 @@ async function runScenario(name: string, scenario: Scenario) {
   const [started] = reporter.events;
   if (started?.type !== 'RunStarted') throw new Error('the first event is not RunStarted');
   const observed: Observed = {
+    datasetId: started.dataset.id,
     policy: started.policy,
     datasetHash: result.datasetHash,
     cases: result.cases.map((c) => ({
@@ -164,7 +169,12 @@ async function runScenario(name: string, scenario: Scenario) {
     },
     events: reporter.events.map((event) => event.type),
   };
-  return { observed, overruns, reporterErrors: result.reporterErrors };
+  return {
+    observed,
+    overruns,
+    reporterErrors: result.reporterErrors,
+    resultDatasetId: result.datasetId,
+  };
 }
 
 describe('shared scenarios', () => {
@@ -173,11 +183,20 @@ describe('shared scenarios', () => {
   });
 
   it.each(scenarios)('$name', async ({ name, scenario }) => {
-    const { observed, overruns, reporterErrors } = await runScenario(name, scenario);
+    const { observed, overruns, reporterErrors, resultDatasetId } = await runScenario(
+      name,
+      scenario,
+    );
     expect(overruns).toEqual([]);
     expect(reporterErrors).toEqual([]);
+    // The result and the event record one id.
+    expect(resultDatasetId).toBe(observed.datasetId);
     const { events, ...expected } = scenario.expected;
-    expect(observed).toEqual({ ...expected, events: events.flatMap((line) => line.split(' ')) });
+    expect(observed).toEqual({
+      datasetId: scenario.dataset.id,
+      ...expected,
+      events: events.flatMap((line) => line.split(' ')),
+    });
   });
 });
 

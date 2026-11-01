@@ -22,29 +22,40 @@ describe('defineEval without generic arguments', () => {
     const definition = defineEval({
       name: 'capitals',
       dataset,
-      subject: async (country) => country.toUpperCase(),
+      task: async (country) => country.toUpperCase(),
       scorers: [exact()],
     });
     expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, string, string>>();
     expect((await runEval(definition)).summary.ok).toBe(true);
   });
 
-  it('takes the output type from a subject that returns without a promise', async () => {
+  it('takes the output type from a task that returns without a promise', async () => {
     const definition = defineEval({
       name: 'capitals',
       dataset,
-      subject: (country) => country.toUpperCase(),
+      task: (country) => country.toUpperCase(),
       scorers: [exact()],
     });
     expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, string, string>>();
     expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('takes the types from a dataset that has no id', async () => {
+    const definition = defineEval({
+      name: 'capitals',
+      dataset: { cases: dataset.cases },
+      task: async (country) => country.toUpperCase(),
+      scorers: [exact()],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, string, string>>();
+    expect((await runEval(definition)).datasetId).toBe('capitals');
   });
 
   it('types the arguments of an inline scorer', async () => {
     const definition = defineEval({
       name: 'capitals',
       dataset,
-      subject: async (country) => country.toUpperCase(),
+      task: async (country) => country.toUpperCase(),
       scorers: [
         {
           name: 'same length',
@@ -65,8 +76,8 @@ describe('defineEval without generic arguments', () => {
     defineEval({
       name: 'capitals',
       dataset,
-      subject: async (country) => country.toUpperCase(),
-      // @ts-expect-error The scorer scores numbers, but the subject returns a string.
+      task: async (country) => country.toUpperCase(),
+      // @ts-expect-error The scorer scores numbers, but the task returns a string.
       scorers: [numeric],
     });
   });
@@ -75,7 +86,7 @@ describe('defineEval without generic arguments', () => {
     defineEval({
       name: 'capitals',
       dataset,
-      subject: async (country) => country.toUpperCase(),
+      task: async (country) => country.toUpperCase(),
       scorers: [
         {
           name: 'double',

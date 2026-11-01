@@ -17,29 +17,29 @@ The claims about promptfoo on this page come from its public documentation (the 
 
 ### The mapping
 
-| promptfoo                                               | trialkit                                                                                                                                                  |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `promptfooconfig.yaml`                                  | A definition (`defineEval`) in a `*.eval.ts` file, and a test file that calls `evalSuite`                                                                 |
-| `prompts:`                                              | The prompt of the app. The subject calls the production function, so the eval does not hold a copy of the prompt                                          |
-| `providers:`                                            | The model client that the app already uses. The subject calls it. A judge gets its own `ModelClient` (`@trialkit/model-openai`, `@trialkit/model-ai-sdk`) |
-| `tests:` with `vars`                                    | `dataset.cases`: an `id`, an `input`, an optional `expected`, and `tags`                                                                                  |
-| `defaultTest`                                           | A shared array of scorers, or a function that builds the definition                                                                                       |
-| `assert:` with `type: equals`                           | `exact`                                                                                                                                                   |
-| `contains`, `icontains`, `contains-all`, `contains-any` | `includes` (`ignoreCase`, `mode: 'all'` or `'any'`)                                                                                                       |
-| `regex`                                                 | `regex`                                                                                                                                                   |
-| `is-json`, `contains-json` (with a JSON Schema)         | `schema`, with the validator that the app uses (any Standard Schema v1 library)                                                                           |
-| `levenshtein`                                           | `editDistance`. promptfoo compares a distance with a threshold. trialkit gives `1 - distance / longest length`, so convert the threshold                  |
-| `javascript`, `python`, `ruby`                          | A scorer of your own: an object with `name`, `version` and a `score` function (in Python, a function with the `@scorer` decorator)                        |
-| `llm-rubric`                                            | `rubricJudge` (see [below](#llm-rubric-to-rubricjudge))                                                                                                   |
-| `weight`, a test `threshold`, `assert-set`              | No weights. A trial passes when every scorer passes. See [Thresholds](#thresholds)                                                                        |
-| `metric`                                                | The `name` of the scorer                                                                                                                                  |
-| `transform`                                             | The `output` picker of the scorer, or the subject itself                                                                                                  |
-| `--repeat`, `evaluateOptions.repeat`                    | `policy: { attempts, verdict }`                                                                                                                           |
-| `--filter-pattern`                                      | The name filter of the runner: `vitest run -t <case id>`                                                                                                  |
-| `--max-concurrency`                                     | `runEval(definition, { concurrency })`. The runner adapters run the cases of a suite one after another                                                    |
-| `--grader`                                              | The `model` option of the judge                                                                                                                           |
-| `promptfoo eval`                                        | The test runner (`vitest run`)                                                                                                                            |
-| `promptfoo view`                                        | `trialkit report` and `trialkit compare` (`@trialkit/cli`)                                                                                                |
+| promptfoo                                               | trialkit                                                                                                                                               |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `promptfooconfig.yaml`                                  | A definition (`defineEval`) in a `*.eval.ts` file, and a test file that calls `evalSuite`                                                              |
+| `prompts:`                                              | The prompt of the app. The task calls the production function, so the eval does not hold a copy of the prompt                                          |
+| `providers:`                                            | The model client that the app already uses. The task calls it. A judge gets its own `ModelClient` (`@trialkit/model-openai`, `@trialkit/model-ai-sdk`) |
+| `tests:` with `vars`                                    | `dataset.cases`: an `id`, an `input`, an optional `expected`, and `tags`                                                                               |
+| `defaultTest`                                           | A shared array of scorers, or a function that builds the definition                                                                                    |
+| `assert:` with `type: equals`                           | `exact`                                                                                                                                                |
+| `contains`, `icontains`, `contains-all`, `contains-any` | `includes` (`ignoreCase`, `mode: 'all'` or `'any'`)                                                                                                    |
+| `regex`                                                 | `regex`                                                                                                                                                |
+| `is-json`, `contains-json` (with a JSON Schema)         | `schema`, with the validator that the app uses (any Standard Schema v1 library)                                                                        |
+| `levenshtein`                                           | `editDistance`. promptfoo compares a distance with a threshold. trialkit gives `1 - distance / longest length`, so convert the threshold               |
+| `javascript`, `python`, `ruby`                          | A scorer of your own: an object with `name`, `version` and a `score` function (in Python, a function with the `@scorer` decorator)                     |
+| `llm-rubric`                                            | `rubricJudge` (see [below](#llm-rubric-to-rubricjudge))                                                                                                |
+| `weight`, a test `threshold`, `assert-set`              | No weights. A trial passes when every scorer passes. See [Thresholds](#thresholds)                                                                     |
+| `metric`                                                | The `name` of the scorer                                                                                                                               |
+| `transform`                                             | The `output` picker of the scorer, or the task itself                                                                                                  |
+| `--repeat`, `evaluateOptions.repeat`                    | `policy: { attempts, verdict }`                                                                                                                        |
+| `--filter-pattern`                                      | The name filter of the runner: `vitest run -t <case id>`                                                                                               |
+| `--max-concurrency`                                     | `runEval(definition, { concurrency })`. The runner adapters run the cases of a suite one after another                                                 |
+| `--grader`                                              | The `model` option of the judge                                                                                                                        |
+| `promptfoo eval`                                        | The test runner (`vitest run`)                                                                                                                         |
+| `promptfoo view`                                        | `trialkit report` and `trialkit compare` (`@trialkit/cli`)                                                                                             |
 
 Some promptfoo assertion types have no equivalent in trialkit:
 
@@ -93,7 +93,7 @@ export function migratedEval(target: ModelTarget, judgeModel: ModelClient) {
   return defineEval({
     name: 'triage-migrated',
     dataset: { id: 'migrated-v1', cases },
-    subject: async (ticket, ctx) => {
+    task: async (ticket, ctx) => {
       const { triage, usage } = await triageTicket(ticket, { ...target, signal: ctx.signal });
       ctx.addUsage(usage);
       return triage;
@@ -122,7 +122,7 @@ The test file calls `evalSuite(migratedEval(target, judgeModel))`, as in the [gu
 
 promptfoo calls the model itself, through the providers in the config. So the config holds a copy of the request: a prompt file, the model name and the parameters. The copy can differ from what production sends.
 
-In trialkit, the subject calls the production function with the production client. Move the prompt and the request builder into the app if they live only in the config. The eval then tests what ships. To compare models, give the subject a different client for each model. The example runs one Vitest suite for each model (`evalSuite(..., { name })`), and `examples/support-triage/scripts/run-evals.ts` runs a wide comparison with `runEval` and `concurrency`.
+In trialkit, the task calls the production function with the production client. Move the prompt and the request builder into the app if they live only in the config. The eval then tests what ships. To compare models, give the task a different client for each model. The example runs one Vitest suite for each model (`evalSuite(..., { name })`), and `examples/support-triage/scripts/run-evals.ts` runs a wide comparison with `runEval` and `concurrency`.
 
 A judge needs a `ModelClient`. `openaiModel` from `@trialkit/model-openai` wraps the `openai` client that the app already has. It reaches OpenAI, Databricks Unity Gateway, OpenRouter, vLLM and any other server that speaks the Chat Completions API. For other clients, use `@trialkit/model-ai-sdk` or `fromFunction`.
 
@@ -146,13 +146,13 @@ For a graded result, use `classifierJudge` with labels and a score for each labe
 
 ### Caching: nothing to turn off
 
-promptfoo caches the results of provider calls by default, on disk, for 14 days. `--no-cache` or `evaluateOptions.cache: false` turns it off. trialkit has no response cache for a subject or for a judge. Each attempt calls the model again, so repeated trials also measure the variance of the model and of the judge.
+promptfoo caches the results of provider calls by default, on disk, for 14 days. `--no-cache` or `evaluateOptions.cache: false` turns it off. trialkit has no response cache for a task or for a judge. Each attempt calls the model again, so repeated trials also measure the variance of the model and of the judge.
 
 So remove `--no-cache` from your scripts. If you used the cache to make a rerun cheap, use a recording instead: record the HTTP replies of a real run once, and replay them in CI (see [Record and replay model replies](guide.md#record-and-replay-model-replies)). A replay answers only the exact request that was recorded, so a changed prompt is a visible error, not a stale hit.
 
 ### Thresholds
 
-The promptfoo CLI exits with code 100 when a test fails, or when the pass rate is below `PROMPTFOO_PASS_RATE_THRESHOLD`. The default threshold is 100%: no failure is allowed. For a nondeterministic subject, such a gate says little.
+The promptfoo CLI exits with code 100 when a test fails, or when the pass rate is below `PROMPTFOO_PASS_RATE_THRESHOLD`. The default threshold is 100%: no failure is allowed. For a nondeterministic task, such a gate says little.
 
 In trialkit, a failing case fails its test, so the runner's exit code reports it. For a rate, use a set check, and take the threshold from the low bound of the interval of a baseline:
 

@@ -35,7 +35,7 @@ async def test_attach_gives_the_error_of_the_fixture(row: dict[str, Any]) -> Non
     raised: list[BaseException] = []
     name = revive(row["name"]) if "name" in row else "reply"
 
-    async def subject(_: str, ctx: TrialContext) -> str:
+    async def task(_: str, ctx: TrialContext) -> str:
         try:
             ctx.attach(name, revive(row["value"]))
         except BaseException as error:
@@ -43,7 +43,7 @@ async def test_attach_gives_the_error_of_the_fixture(row: dict[str, Any]) -> Non
             raise
         return "right"
 
-    result = await run_eval(single_case_eval(subject))
+    result = await run_eval(single_case_eval(task))
 
     case = result.cases[0]
     if "error" not in row:
@@ -69,10 +69,10 @@ async def test_the_data_of_a_scorer_gives_the_problem_of_the_fixture(row: dict[s
         def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
             return ScoreValue(1.0, True, data=revive(row["data"]))
 
-    async def subject(_: str, ctx: TrialContext) -> str:
+    async def task(_: str, ctx: TrialContext) -> str:
         return "right"
 
-    result = await run_eval(single_case_eval(subject, scorers=[Rich()]))
+    result = await run_eval(single_case_eval(task, scorers=[Rich()]))
 
     case = result.cases[0]
     if "problem" not in row:

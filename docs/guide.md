@@ -126,7 +126,7 @@ export function triageEval(target: ModelTarget) {
   return defineEval({
     name: 'support-triage',
     dataset: { id: 'support-tickets-v1', cases },
-    subject: async (ticket, ctx) => {
+    task: async (ticket, ctx) => {
       const { triage, usage } = await triageTicket(ticket, { ...target, signal: ctx.signal });
       ctx.addUsage(usage);
       return triage;
@@ -154,9 +154,10 @@ export function triageEval(target: ModelTarget) {
 }
 ```
 
-- `subject` receives the case input and a trial context. Pass `ctx.signal` to the model call, so a timeout or a cancel stops it. Give the token counts to `ctx.addUsage`, so `tokenBudget` and the reports count them.
+- `task` receives the case input and a trial context. Pass `ctx.signal` to the model call, so a timeout or a cancel stops it. Give the token counts to `ctx.addUsage`, so `tokenBudget` and the reports count them.
 - You write no generic arguments. TypeScript takes the types from the typed `cases` and from the parameter types of the pickers.
-- A subject throws only for infrastructure problems (a timeout, an HTTP 5xx, a missing recording). A wrong answer is a return value, and a scorer fails it. A thrown error ends the trial in `error`, and pass rates leave `error` trials out.
+- `dataset.id` names the dataset in the results. Leave it out, and the eval name is the id. Set it when the dataset has a version of its own, as `support-tickets-v1` does. It is not part of the dataset hash.
+- A task throws only for infrastructure problems (a timeout, an HTTP 5xx, a missing recording). A wrong answer is a return value, and a scorer fails it. A thrown error ends the trial in `error`, and pass rates leave `error` trials out.
 
 Run the definition in the test runner. One test is one case, named by its id. A last test, `set checks`, runs the set checks.
 
@@ -183,7 +184,7 @@ Run one case with the runner's name filter: `vitest run -t double-charge`. A set
 
 A black-box eval calls the product through its public interface, as a user's client does. It needs the address of the product and nothing else. It does not import the code of the product. It measures the whole chain: the interface, the steps behind it and the model.
 
-The example serves its triage step as an HTTP service ([`src/server.ts`](../examples/support-triage/src/server.ts): `POST /triage` and `GET /health`). The black-box eval ([`evals/triage.blackbox.ts`](../examples/support-triage/evals/triage.blackbox.ts), run by [`evals/triage.blackbox.test.ts`](../examples/support-triage/evals/triage.blackbox.test.ts)) has the dataset, the scorers, the trial policy and the set checks of the component eval. Only the subject differs. The subject sends an HTTP request.
+The example serves its triage step as an HTTP service ([`src/server.ts`](../examples/support-triage/src/server.ts): `POST /triage` and `GET /health`). The black-box eval ([`evals/triage.blackbox.ts`](../examples/support-triage/evals/triage.blackbox.ts), run by [`evals/triage.blackbox.test.ts`](../examples/support-triage/evals/triage.blackbox.test.ts)) has the dataset, the scorers, the trial policy and the set checks of the component eval. Only the task differs. The task sends an HTTP request.
 
 ```ts
 // evals/guide-blackbox.eval.ts: a shortened version of evals/triage.blackbox.ts
@@ -217,7 +218,7 @@ export function blackboxEval(service: Service, judge?: ModelClient) {
   return defineEval({
     name: 'support-triage-blackbox',
     dataset: tickets,
-    subject: async (ticket, ctx) => {
+    task: async (ticket, ctx) => {
       // With no service there is nothing to measure: skip the case, with the reason.
       const problem = await service.ready();
       if (problem) ctx.skip(problem);
@@ -319,7 +320,7 @@ if (url) {
 
 - **Select the environment by configuration.** The example reads `TRIAGE_URL`. When it is set, the eval calls that service, and the judge makes live calls. When it is not set, the test file starts the service in its own process on a free port, with the model behind it. Under the `replay` project, that model replays the same recordings as the component eval, so the black-box eval runs in `pnpm test` with no model call.
 - **Do not change state that other users share.** If a case must, restore the state in a teardown that also runs when the run is cancelled. The example starts its own service and closes it in `afterAll`.
-- **Fail the run when the setup fails.** The subject checks the service once, before the first case. The check has a time limit of 10 s (a ref'd timer, so a plain Node.js process stays alive until it fires): a service that does not answer is not ready. When the check fails, `ctx.skip(reason)` skips every case, and a page of skipped tests looks like a pass. `partialChecks: 'fail'` makes a set check that covers skipped cases fail, so the run fails. The default reporter of Vitest does not print the reason of a skip. So the example adds one more test, `setup: <origin> is ready`, that throws the same reason.
+- **Fail the run when the setup fails.** The task checks the service once, before the first case. The check has a time limit of 10 s (a ref'd timer, so a plain Node.js process stays alive until it fires): a service that does not answer is not ready. When the check fails, `ctx.skip(reason)` skips every case, and a page of skipped tests looks like a pass. `partialChecks: 'fail'` makes a set check that covers skipped cases fail, so the run fails. The default reporter of Vitest does not print the reason of a skip. So the example adds one more test, `setup: <origin> is ready`, that throws the same reason.
 - **Check facts with deterministic scorers.** The category and the priority are facts, so `exact` and `numeric` score them. The judge reads the summary only.
 - **Attach the request and the response, and link a trace.** `ctx.attach` puts them in the record of the trial. `ctx.traceId` holds the id that links the trial to a trace or a log line. The example uses the `x-request-id` header, and the service logs a failed request with that id. With a tracing backend, put the trace id here.
 - **A bad response is an error of the service.** A 502, a body that is not JSON, and a body that is not a triage end the trial in `error`. They are not failed scores. A wrong category is a failed score.
@@ -464,7 +465,7 @@ A majority verdict per case is a smoke signal. It is not a measurement. A case w
 
 To compare two versions, run a fixed number of trials and compare the trial pass rates with their intervals. `trialkit compare` does this.
 
-One trial per case is not a gate for a nondeterministic subject. The verdict of one trial is one sample, so the same code can pass today and fail tomorrow.
+One trial per case is not a gate for a nondeterministic task. The verdict of one trial is one sample, so the same code can pass today and fail tomorrow.
 
 ## Set checks and thresholds
 
@@ -668,7 +669,7 @@ The same model works in Python with [`trialkit-core`](../python/core/README.md) 
 
 | Anti-pattern                                                               | Do this instead                                                                                                            |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| One trial per case as a gate for a nondeterministic subject                | A trial policy with several attempts, and a set check with a threshold from a baseline                                     |
+| One trial per case as a gate for a nondeterministic task                   | A trial policy with several attempts, and a set check with a threshold from a baseline                                     |
 | An infrastructure error (a judge 5xx, a timeout) counted as a failure      | Let it throw: the trial ends in `error`, and pass rates leave it out                                                       |
 | A judge response cache during a measurement                                | No cache: each attempt calls the model, so trials also measure the variance                                                |
 | Assertions on the exact model text                                         | A scorer for the part that matters (a class, a number, a required phrase), or a judge                                      |

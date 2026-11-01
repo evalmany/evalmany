@@ -2,7 +2,7 @@
 // @trialkit/core/adapter through `import` and through `require`. With each, it runs an eval that
 // writes JSON Lines with jsonlFile and reads the file back with readRuns, calls the util functions,
 // runs the tests and the closing call of a suite from createSuite (the part of a runner adapter
-// that does not depend on the runner), and runs an eval whose subject never answers, which
+// that does not depend on the runner), and runs an eval whose task never answers, which
 // trialTimeoutMs must end in `error`. `pnpm smoke` runs this file in Node.js, and also in Bun and
 // Deno when they are installed: each as a plain script, with no test runner that keeps the process
 // alive.
@@ -46,7 +46,7 @@ for (const [how, load] of Object.entries(loaders)) {
   await writesJsonLines(trialkit, running);
   await usesUtil(trialkit, running);
   await runsSuite(trialkit, running);
-  await timesOutHungSubject(trialkit, running);
+  await timesOutHungTask(trialkit, running);
   running = undefined;
   console.log(`✓ ${runtime}: @trialkit/core, /node, /util and /adapter through ${how}`);
 }
@@ -82,7 +82,7 @@ async function writesJsonLines({ runEval, rate, jsonlFile, readRuns }, label) {
       {
         name: 'smoke',
         dataset: { id: 'smoke', cases: [{ id: 'one', input: 2, expected: 4 }] },
-        subject: async (input) => input * 2,
+        task: async (input) => input * 2,
         scorers: [
           {
             name: 'equals',
@@ -151,7 +151,7 @@ async function runsSuite({ createSuite, rate }, label) {
   const suite = createSuite({
     name: 'suite',
     dataset: { id: 'suite', cases: [{ id: 'one', input: 3, expected: 6 }] },
-    subject: async (input) => input * 2,
+    task: async (input) => input * 2,
     scorers: [
       {
         name: 'equals',
@@ -177,18 +177,18 @@ async function runsSuite({ createSuite, rate }, label) {
   await suite.close();
 }
 
-/** A subject that never answers: the trial timeout must end the case in `error`. */
-async function timesOutHungSubject({ runEval }, label) {
+/** A task that never answers: the trial timeout must end the case in `error`. */
+async function timesOutHungTask({ runEval }, label) {
   const { cases } = await runEval(
     {
       name: 'hung',
       dataset: { id: 'hung', cases: [{ id: 'one', input: 0 }] },
-      subject: () => new Promise(() => {}),
+      task: () => new Promise(() => {}),
       scorers: [{ name: 'any', version: '1', score: () => ({ value: 1, pass: true }) }],
     },
     { trialTimeoutMs: 50 },
   );
   if (cases[0]?.outcome !== 'error' || !cases[0].reason?.startsWith('TimeoutError')) {
-    throw new Error(`${label}: the hung subject ended with ${JSON.stringify(cases[0])}`);
+    throw new Error(`${label}: the hung task ended with ${JSON.stringify(cases[0])}`);
   }
 }

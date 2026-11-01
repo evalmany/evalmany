@@ -24,7 +24,7 @@ from trialkit.core import (
     EvalCase,
     EvalDefinition,
     ScoreValue,
-    Subject,
+    Task,
     TrialContext,
     scorer,
 )
@@ -353,7 +353,7 @@ Step = Literal["pass", "fail", "error"]
 def scripted_eval(
     scripts: Mapping[str, Sequence[Step]], **overrides: Any
 ) -> tuple[EvalDefinition[str, str, str], dict[str, int]]:
-    """An eval whose subject follows a script for each case: trial n takes step n.
+    """An eval whose task follows a script for each case: trial n takes step n.
 
     Returns the definition and the number of trials that ran for each case. A trial past the end of
     its script ends in `error`. `overrides` replaces fields of the definition.
@@ -361,7 +361,7 @@ def scripted_eval(
     calls: dict[str, int] = {}
     cases = [EvalCase(id=case_id, input=case_id, expected="right") for case_id in scripts]
 
-    async def subject(case_id: str, ctx: TrialContext) -> str:
+    async def task(case_id: str, ctx: TrialContext) -> str:
         attempt = calls.get(case_id, 0) + 1
         calls[case_id] = attempt
         steps = scripts[case_id]
@@ -373,18 +373,18 @@ def scripted_eval(
     definition = EvalDefinition(
         name="scripted",
         dataset=Dataset(id="scripted", cases=cases),
-        subject=subject,
+        task=task,
         scorers=[equals],
     )
     return replace(definition, **overrides), calls
 
 
-def single_case_eval(subject: Subject[str, str], **overrides: Any) -> EvalDefinition[str, str, str]:
+def single_case_eval(task: Task[str, str], **overrides: Any) -> EvalDefinition[str, str, str]:
     """An eval with one case, `only`, whose expected value is `right`."""
     definition = EvalDefinition(
         name="single",
         dataset=Dataset(id="single", cases=[EvalCase(id="only", input="in", expected="right")]),
-        subject=subject,
+        task=task,
         scorers=[equals],
     )
     return replace(definition, **overrides)

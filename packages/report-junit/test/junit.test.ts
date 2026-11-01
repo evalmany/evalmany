@@ -41,7 +41,7 @@ function mixedEval(name = 'suite <&> "x"') {
         { id: 'xpass-case', input: 'pass', expected: 'ok', xfail: 'fixed?' },
       ],
     },
-    async subject(input: string) {
+    async task(input: string) {
       if (input === 'error') throw new Error('boom');
       if (input === 'pass') return 'ok';
       // Markup, an ampersand, quotes and a control character must come out escaped or dropped.
@@ -175,7 +175,7 @@ describe('junitFile', () => {
     const first = defineEval({
       name: 'first',
       dataset: { id: 'first', cases: [{ id: 'one', input: 'pass', expected: 'ok' }] },
-      async subject() {
+      async task() {
         return 'ok';
       },
       scorers: [equals],
@@ -183,7 +183,7 @@ describe('junitFile', () => {
     const second = defineEval({
       name: 'second',
       dataset: { id: 'second', cases: [{ id: 'two', input: 'fail', expected: 'ok' }] },
-      async subject() {
+      async task() {
         return 'wrong';
       },
       scorers: [equals],

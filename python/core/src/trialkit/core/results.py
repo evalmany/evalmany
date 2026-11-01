@@ -17,7 +17,7 @@ StoppedBy = Literal["tokenBudget", "signal", "error"]
 
 @dataclass(frozen=True, slots=True)
 class TokenUsage:
-    """Tokens of a model. A trial records only the counts that its subject reported."""
+    """Tokens of a model. A trial records only the counts that its task reported."""
 
     input_tokens: int = 0
     output_tokens: int = 0
@@ -35,7 +35,7 @@ class ErrorInfo:
 
 @dataclass(frozen=True, slots=True)
 class Attachment:
-    """A named value that the subject recorded with `ctx.attach`."""
+    """A named value that the task recorded with `ctx.attach`."""
 
     name: str
     value: Any
@@ -60,7 +60,7 @@ class TrialResult:
     scores: tuple[Score, ...]
     duration_ms: float
     usage: TokenUsage | None = None
-    # Numbers that the subject recorded with `ctx.metric`, for example a latency.
+    # Numbers that the task recorded with `ctx.metric`, for example a latency.
     metrics: Mapping[str, float] | None = None
     error: ErrorInfo | None = None
     trace_id: str | None = None
@@ -72,7 +72,7 @@ class CaseResult:
     """The result of one case.
 
     A case that ends in `skip` after some trials ran (the token budget stopped it before its
-    verdict, or the subject called `ctx.skip` in a later trial) keeps the `trials`, `passes`,
+    verdict, or the task called `ctx.skip` in a later trial) keeps the `trials`, `passes`,
     `failures` and `errors` of the trials that ran.
     """
 
@@ -104,7 +104,7 @@ class RunSummary:
     # (`stopped_by`).
     ok: bool
     duration_ms: float
-    # Tokens of all trials of the run, also the tokens that a subject added before it called
+    # Tokens of all trials of the run, also the tokens that a task added before it called
     # `ctx.skip`.
     usage: TokenUsage
     stopped_by: StoppedBy | None = None

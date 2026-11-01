@@ -247,18 +247,18 @@
             "durationMs": 1,
             "error": {
               "name": "Error",
-              "message": "subject failed"
+              "message": "task failed"
             }
           }
         ],
         "passes": 0,
         "failures": 0,
         "errors": 1,
-        "reason": "Error: subject failed"
+        "reason": "Error: task failed"
       },
       "error": {
         "kind": "infrastructure",
-        "message": "Error: subject failed"
+        "message": "Error: task failed"
       }
     },
     {
@@ -293,7 +293,7 @@
             "error": {
               "name": "Error",
               "message": "boom",
-              "stack": "Error: boom\n    at subject (file.ts:1:1)"
+              "stack": "Error: boom\n    at task (file.ts:1:1)"
             }
           }
         ],
@@ -304,7 +304,7 @@
       },
       "error": {
         "kind": "infrastructure",
-        "message": "Error: boom\n\nError: boom\n    at subject (file.ts:1:1)"
+        "message": "Error: boom\n\nError: boom\n    at task (file.ts:1:1)"
       }
     },
     {

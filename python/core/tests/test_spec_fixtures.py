@@ -102,7 +102,7 @@ def definition_of(value: Any) -> Any:
     return EvalDefinition(
         name=value.get("name"),  # type: ignore[arg-type]
         dataset=dataset_of(value.get("dataset")),
-        subject=value.get("subject"),  # type: ignore[arg-type]
+        task=value.get("task"),  # type: ignore[arg-type]
         scorers=[namespace(s) for s in scorers] if isinstance(scorers, list) else scorers,
         policy=policy_of(value.get("policy")),
         checks=[namespace(c) for c in checks] if isinstance(checks, list) else checks,

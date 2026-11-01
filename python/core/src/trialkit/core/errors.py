@@ -36,7 +36,7 @@ def is_infrastructure_error(value: object) -> bool:
 class SkipSignal(BaseException):
     """Raised by `ctx.skip()`: ends the case with the outcome `skip`.
 
-    It is a `BaseException`, so that an `except Exception` in a subject does not swallow it.
+    It is a `BaseException`, so that an `except Exception` in a task does not swallow it.
     """
 
     def __init__(self, reason: str) -> None:

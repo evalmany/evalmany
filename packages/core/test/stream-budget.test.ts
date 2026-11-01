@@ -3,14 +3,14 @@ import { type EvalDefinition, fromStream, runEval } from '../src/index.js';
 import { equals, memoryReporter } from './helpers.js';
 
 function definition(
-  subject: EvalDefinition<string, string, string>['subject'],
+  task: EvalDefinition<string, string, string>['task'],
   ids = ['a'],
   overrides: Partial<EvalDefinition<string, string, string>> = {},
 ): EvalDefinition<string, string, string> {
   return {
     name: 'stream',
     dataset: { id: 'd', cases: ids.map((id) => ({ id, input: id, expected: 'right' })) },
-    subject,
+    task,
     scorers: [equals],
     ...overrides,
   };
@@ -108,7 +108,7 @@ describe('fromStream', () => {
 });
 
 describe('ctx.metric', () => {
-  it('rejects a number that is not finite, as a subject bug', async () => {
+  it('rejects a number that is not finite, as a task bug', async () => {
     const result = await runEval(
       definition(async (_, ctx) => {
         ctx.metric('latency', Number.NaN);

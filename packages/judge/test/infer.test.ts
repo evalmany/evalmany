@@ -44,11 +44,11 @@ const RUBRIC = 'The summary is faithful.';
 const CHOICES = { good: 1, bad: 0 };
 
 describe('judges in defineEval, without generic arguments', () => {
-  it('take the types from the subject and the dataset when they have no pickers', async () => {
+  it('take the types from the task and the dataset when they have no pickers', async () => {
     const definition = defineEval({
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
+      task: async (ticket) => triage(ticket),
       scorers: [
         rubricJudge({ model, rubric: RUBRIC }),
         classifierJudge({ model, rubric: RUBRIC, choices: CHOICES }),
@@ -62,7 +62,7 @@ describe('judges in defineEval, without generic arguments', () => {
     const definition = defineEval({
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
+      task: async (ticket) => triage(ticket),
       scorers: [
         rubricJudge({
           name: 'summary',
@@ -89,7 +89,7 @@ describe('judges in defineEval, without generic arguments', () => {
     const definition: EvalDefinition<Ticket, Triage, Expected> = {
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
+      task: async (ticket) => triage(ticket),
       scorers: [
         rubricJudge({
           model,
@@ -107,7 +107,7 @@ describe('judges in defineEval, without generic arguments', () => {
     defineEval({
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
+      task: async (ticket) => triage(ticket),
       // @ts-expect-error The picker takes a number, but the cases have a Ticket as input.
       scorers: [rubricJudge({ model, rubric: RUBRIC, input: (input: number) => String(input) })],
     });
@@ -117,8 +117,8 @@ describe('judges in defineEval, without generic arguments', () => {
     defineEval({
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
-      // @ts-expect-error The picker takes a number, but the subject returns a Triage.
+      task: async (ticket) => triage(ticket),
+      // @ts-expect-error The picker takes a number, but the task returns a Triage.
       scorers: [rubricJudge({ model, rubric: RUBRIC, output: (output: number) => `${output}` })],
     });
   });

@@ -133,7 +133,7 @@ export function promptHashOf({ data }: ScoreValue): string {
   throw new Error('the score has no data.judge.promptHash');
 }
 
-/** An eval with one case per id. The subject turns the input `input <id>` into `output <id>`. */
+/** An eval with one case per id. The task turns the input `input <id>` into `output <id>`. */
 export function evalOf(
   scorers: Scorer<string, string, string>[],
   ids: string[],
@@ -145,7 +145,7 @@ export function evalOf(
       id: 'judged',
       cases: ids.map((id) => ({ id, input: `input ${id}`, expected: 'reference' })),
     },
-    subject: async (input) => input.replace('input ', 'output '),
+    task: async (input) => input.replace('input ', 'output '),
     scorers,
     ...(policy && { policy }),
   });

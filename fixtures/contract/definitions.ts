@@ -53,11 +53,11 @@ export const slowReporter: Reporter = {
   },
 };
 
-async function subject(script: Script, ctx: TrialContext): Promise<string> {
+async function task(script: Script, ctx: TrialContext): Promise<string> {
   const step = script[Math.min(ctx.attempt, script.length) - 1] ?? 'wrong';
   if (step === 'throw') {
     const cause = new Error('connection refused');
-    throw new Error(`subject failed in trial ${ctx.attempt}`, { cause });
+    throw new Error(`task failed in trial ${ctx.attempt}`, { cause });
   }
   if (step === 'skip') ctx.skip('no test account');
   if (step === 'hang') return new Promise<string>(() => {});
@@ -85,7 +85,7 @@ function scripted(
   cases: EvalCase<Script>[],
   extra: Pick<EvalDefinition<Script, string>, 'policy' | 'checks'>,
 ): EvalDefinition<Script, string> {
-  return defineEval({ name, dataset: { id: name, cases }, subject, scorers: [exact], ...extra });
+  return defineEval({ name, dataset: { id: name, cases }, task, scorers: [exact], ...extra });
 }
 
 /** All covered cases must pass. */
@@ -191,7 +191,7 @@ export const overBudget = scripted(
 const noCases = scripted('no cases', [], {});
 
 /**
- * Every case skips itself, as a subject does without a test account. No test fails, but no case
+ * Every case skips itself, as a task does without a test account. No test fails, but no case
  * ran to a verdict, so the suite fails when it closes.
  */
 export const allSkipped = scripted(
@@ -225,7 +225,7 @@ function declaring(
     name,
     dataset: { id: name, cases },
     // The message of `startRun` for the same definition. `exact` passes on `right`.
-    subject: async () => (thrown === message ? 'right' : thrown),
+    task: async () => (thrown === message ? 'right' : thrown),
     scorers: [exact],
   });
 }
@@ -267,7 +267,7 @@ export const foreignRealm = defineEval({
       },
     ],
   },
-  subject: async (input) => fromAnotherRealm(JSON.stringify(input)),
+  task: async (input) => fromAnotherRealm(JSON.stringify(input)),
   scorers: [sameJson],
 });
 
@@ -278,9 +278,9 @@ export const foreignRealm = defineEval({
 const ABORT_TRIAL_TIMEOUT_MS = 20_000;
 
 /**
- * A case whose subject waits until the runner aborts the test, for the `abort` suite. The subject
+ * A case whose task waits until the runner aborts the test, for the `abort` suite. The task
  * calls `running` when it starts: the test file of each runner makes that abort the test, in the
- * way of the runner. The subject then prints why its signal aborted. A signal that the adapter did
+ * way of the runner. The task then prints why its signal aborted. A signal that the adapter did
  * not connect to the test aborts at the trial timeout instead, and the line says so.
  */
 function abortable(running: () => void): EvalDefinition<Script, string> {
@@ -288,7 +288,7 @@ function abortable(running: () => void): EvalDefinition<Script, string> {
   return defineEval({
     name: 'abort',
     dataset: { id: 'abort', cases },
-    subject: async (_script, ctx) => {
+    task: async (_script, ctx) => {
       const { promise: aborted, resolve } = Promise.withResolvers<void>();
       ctx.signal.addEventListener(
         'abort',
@@ -364,7 +364,7 @@ export const suites = {
     // reporters. The contract configs set both to 100 ms.
     evalSuite(testTimeout, { reporters });
     evalSuite(slowClose, { reporters: [...reporters, slowReporter] });
-    // The subject never answers, and the trial timeout ends the case in `error`.
+    // The task never answers, and the trial timeout ends the case in `error`.
     evalSuite(trialTimeout, { reporters, trialTimeoutMs: 50 });
   },
 

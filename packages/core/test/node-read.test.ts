@@ -87,7 +87,7 @@ describe('readRuns', () => {
     const result = await runEval(
       {
         ...scriptedEval({ a: ['pass'] }),
-        subject: async (_input, ctx) => {
+        task: async (_input, ctx) => {
           ctx.attach('raw', { reply: 'x'.repeat(1000) });
           return 'right';
         },

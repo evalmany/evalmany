@@ -51,18 +51,18 @@ RIGHT = "right"
 
 @scorer(name="exact", version="1")
 def right(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-    """Passes when the subject returns `right`."""
+    """Passes when the task returns `right`."""
     passed = output == RIGHT
     return ScoreValue(1.0 if passed else 0.0, passed, f"got {output}")
 
 
-async def subject(text: str, ctx: TrialContext) -> str:
+async def task(text: str, ctx: TrialContext) -> str:
     """The input says what to do: `throw` raises an error with a cause, `skip` calls `ctx.skip`."""
     if text == "throw":
         try:
             raise ConnectionError("connection refused")
         except ConnectionError as cause:
-            raise RuntimeError("subject failed") from cause
+            raise RuntimeError("task failed") from cause
     if text == "skip":
         ctx.skip("no account")
     return text
@@ -74,7 +74,7 @@ def define(
     return EvalDefinition(
         name=name,
         dataset=Dataset(id=name, cases=cases),
-        subject=subject,
+        task=task,
         scorers=[right],
         **fields,
     )
@@ -367,7 +367,21 @@ class TestDeclaration:
         # Without set checks there is no such test, so the id is free.
         assert create_suite(without_checks(definition)).name == "report"
 
-    def test_takes_no_signal_the_runner_cancels_the_task_of_the_test(self) -> None:
+    def test_names_the_dataset_by_the_eval_name_in_that_error_when_the_dataset_has_no_id(
+        self,
+    ) -> None:
+        cases = [EvalCase(id="set checks", input=RIGHT)]
+        definition = define(cases, checks=[rate("all pass").at_least(1)])
+
+        with pytest.raises(TypeError) as raised:
+            create_suite(replace(definition, dataset=Dataset(cases=cases)))
+
+        assert str(raised.value) == (
+            'dataset "report" has a case with id "set checks", the name of the test for the set '
+            "checks; rename the case"
+        )
+
+    def test_takes_no_signal_the_runner_cancels_the_asyncio_task_of_the_test(self) -> None:
         with pytest.raises(TypeError, match="signal"):
             create_suite(OUTCOMES, signal=object())  # type: ignore[call-arg]
 
@@ -389,7 +403,7 @@ class TestDeclaration:
             EvalDefinition(
                 name="inferred",
                 dataset=Dataset(id="inferred", cases=[EvalCase(id="a", input="abc", expected=3)]),
-                subject=length,
+                task=length,
                 scorers=[is_three],
             ),
             labels={"source": "test"},
@@ -431,7 +445,7 @@ class TestCaseTests:
         definition = EvalDefinition(
             name="flaky",
             dataset=Dataset(id="flaky", cases=[EvalCase(id="case", input="x")]),
-            subject=flaky,
+            task=flaky,
             scorers=[low],
             policy=TrialPolicy(attempts=2, verdict="all", error_retries=1),
         )
@@ -444,7 +458,7 @@ class TestCaseTests:
         ]
 
     @asynctest
-    async def test_errors_a_case_that_errored_with_its_reason_then_the_traceback_of_the_subject(
+    async def test_errors_a_case_that_errored_with_its_reason_then_the_traceback_of_the_task(
         self,
     ) -> None:
         result = (await results_of(OUTCOMES))["errors"]
@@ -459,18 +473,18 @@ class TestCaseTests:
         assert message.index("ConnectionError: connection refused") < message.index(
             "The above exception was the direct cause of the following exception:"
         )
-        assert message.rstrip().endswith("RuntimeError: subject failed")
+        assert message.rstrip().endswith("RuntimeError: task failed")
 
     @asynctest
     async def test_gives_only_the_reason_of_a_trial_error_that_has_no_traceback(self) -> None:
-        # A trial that takes too long ends in `error`, and no subject code raised for it. The
-        # timeout is the subject of this test, so it is a real timer: 20 ms.
+        # A trial that takes too long ends in `error`, and no task code raised for it. The
+        # timeout is what this test checks, so it is a real timer: 20 ms.
         async def hangs(text: str, ctx: TrialContext) -> str:
             await asyncio.Event().wait()
             return text
 
         definition = define([EvalCase(id="case", input="x")])
-        suite = create_suite(replace(definition, subject=hangs), trial_timeout_ms=20)
+        suite = create_suite(replace(definition, task=hangs), trial_timeout_ms=20)
 
         error = (await execute(suite, "case")).error
 
@@ -599,9 +613,9 @@ class TestOrderAndRetries:
 
         async def counting(text: str, ctx: TrialContext) -> str:
             calls.append(text)
-            return await subject(text, ctx)
+            return await task(text, ctx)
 
-        suite = create_suite(replace(OUTCOMES, subject=counting))
+        suite = create_suite(replace(OUTCOMES, task=counting))
         first = await execute(suite, "fails")
         await execute(suite, "set checks")
 
@@ -622,14 +636,14 @@ class TestOrderAndRetries:
         assert await execute(suite, "passes") == first
 
     @asynctest
-    async def test_does_not_run_the_subject_of_a_case_that_runs_after_set_checks(self) -> None:
+    async def test_does_not_run_the_task_of_a_case_that_runs_after_set_checks(self) -> None:
         calls: list[str] = []
 
         async def counting(text: str, ctx: TrialContext) -> str:
             calls.append(text)
             return text
 
-        suite = create_suite(replace(PASSING, subject=counting))
+        suite = create_suite(replace(PASSING, task=counting))
         await execute(suite, "set checks")
 
         first = await execute(suite, "first")
@@ -889,7 +903,7 @@ class TestTracebackOfADeclaration:
         "wrong",
         [
             {"scorers": []},
-            {"subject": 5},
+            {"task": 5},
             {"name": ""},
             {"checks": [rate("no threshold")]},
             {"dataset": Dataset(id="bad", cases=[EvalCase(id="a", input=object())])},
@@ -932,7 +946,7 @@ class TestARunThatStoppedEarly:
                 [EvalCase(id="first", input=RIGHT), EvalCase(id="second", input=RIGHT)],
                 name="spending",
             ),
-            subject=spend,
+            task=spend,
         )
 
     @asynctest
@@ -985,7 +999,7 @@ class TestARunThatStoppedEarly:
         ]
 
     @asynctest
-    async def test_cancelling_the_task_of_a_test_cancels_its_subject_and_stops_the_run(
+    async def test_cancelling_the_asyncio_task_of_a_test_cancels_the_trial_and_stops_the_run(
         self,
     ) -> None:
         entered = asyncio.Event()
@@ -1002,7 +1016,7 @@ class TestARunThatStoppedEarly:
             return text
 
         suite = create_suite(
-            replace(define([EvalCase(id="hangs", input=RIGHT)]), subject=hangs),
+            replace(define([EvalCase(id="hangs", input=RIGHT)]), task=hangs),
             reporters=[reporter],
         )
         task = asyncio.ensure_future(find(suite, "hangs").run())

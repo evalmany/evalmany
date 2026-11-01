@@ -77,7 +77,7 @@ const exact: Scorer<Step, string> = {
   }),
 };
 
-async function subject(input: Step, ctx: TrialContext): Promise<string> {
+async function task(input: Step, ctx: TrialContext): Promise<string> {
   if (input === 'throw') throw new Error('boom');
   if (input === 'skip') ctx.skip('no account');
   ctx.addUsage({ inputTokens: 10 });
@@ -97,7 +97,7 @@ const outcomes = defineEval({
       { id: 'no-account', input: 'skip' as Step },
     ],
   },
-  subject,
+  task,
   scorers: [exact],
   checks: [rate({ name: 'all pass' }).atLeast(1)],
 });
@@ -139,7 +139,7 @@ describe('declaration', () => {
       defineEval({
         name: 'inferred',
         dataset: { id: 'inferred', cases: [{ id: 'a', input: 'abc', expected: 3 }] },
-        subject: async (input) => input.length,
+        task: async (input) => input.length,
         scorers: [
           {
             name: 'length',
@@ -181,15 +181,15 @@ describe('what a test does', () => {
     expect(diagnostics).toEqual([expect.stringMatching(/^warning: .*bug 8/)]);
   });
 
-  it('passes the signal of the test to the case: aborting the test stops the subject, and the case errors', async () => {
+  it('passes the signal of the test to the case: aborting the test stops the task, and the case errors', async () => {
     const running = Promise.withResolvers<void>();
-    let subjectSignal: AbortSignal | undefined;
+    let taskSignal: AbortSignal | undefined;
     evalSuite(
       defineEval({
         name: 'hanging',
         dataset: { id: 'hanging', cases: [{ id: 'hangs', input: 'wrong' as Step }] },
-        subject: async (_input, ctx) => {
-          subjectSignal = ctx.signal;
+        task: async (_input, ctx) => {
+          taskSignal = ctx.signal;
           running.resolve();
           // It never answers: only the signal ends the trial.
           return new Promise<string>(() => {});
@@ -200,10 +200,10 @@ describe('what a test does', () => {
     const controller = new AbortController();
     const execution = execute('hangs', controller.signal);
     await running.promise;
-    expect(subjectSignal?.aborted).toBe(false);
+    expect(taskSignal?.aborted).toBe(false);
     controller.abort();
     const { error } = await execution;
-    expect(subjectSignal?.aborted).toBe(true);
+    expect(taskSignal?.aborted).toBe(true);
     expect(isInfrastructureError(error)).toBe(true);
     expect((error as Error).message).toMatch(/^AbortError/);
   });

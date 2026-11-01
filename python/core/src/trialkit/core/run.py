@@ -68,9 +68,10 @@ class _CaseState:
 class Run(Generic[InputT, ExpectedT]):
     """A started run. A runner adapter calls `run_case` once per test and `finish` once at the end.
 
-    Stop a run by cancelling the task that awaits `run_case`: the task of the subject is cancelled
-    and the cancellation propagates. The run records nothing for a case that was cancelled, and it
-    is not `ok`: `summary.stopped_by` is `"signal"`, so a run that lost a case never looks clean.
+    Stop a run by cancelling the asyncio task that awaits `run_case`: the asyncio task of the trial
+    is cancelled and the cancellation propagates. The run records nothing for a case that was
+    cancelled, and it is not `ok`: `summary.stopped_by` is `"signal"`, so a run that lost a case
+    never looks clean.
     """
 
     def __init__(
@@ -294,7 +295,7 @@ class Run(Generic[InputT, ExpectedT]):
         return RunResult(
             run_id=self._id,
             eval_name=definition.name,
-            dataset_id=definition.dataset.id,
+            dataset_id=self._checked.dataset_id,
             dataset_hash=self._hash,
             cases=cases,
             checks=checks,
@@ -361,7 +362,7 @@ async def begin_run(checked: CheckedDefinition, options: RunOptions) -> Run[Any,
             "type": "RunStarted",
             "evalName": definition.name,
             "dataset": {
-                "id": definition.dataset.id,
+                "id": checked.dataset_id,
                 "hash": checked.digest,
                 "size": len(definition.dataset.cases),
             },
@@ -387,16 +388,16 @@ async def run_eval(
     """Runs every case of the eval, then its set checks.
 
     `concurrency` is the number of cases that run at the same time: an integer >= 1, or `math.inf`.
-    Default: 1. The trials of one case always run in sequence. A plain subject runs in a worker
-    thread, so a case that blocks does not stop the others. The other options are the options of
-    `start_run`, and `None` is the default for each of them, `concurrency` included.
+    Default: 1. The trials of one case always run in sequence. A task that is a plain function runs
+    in a worker thread, so a case that blocks does not stop the others. The other options are the
+    options of `start_run`, and `None` is the default for each of them, `concurrency` included.
 
     The run always finishes. When `filter` raises, the workers stop taking cases, the run emits
     `RunCompleted` (`ok` is false and `stoppedBy` is `"error"`) and closes its reporters, and
-    then `run_eval` raises the error again. When the task that runs `run_eval` is cancelled, the
-    tasks of the subjects are cancelled, the run emits `RunCompleted` (`ok` is false and
-    `stoppedBy` is `"signal"`), and the cancellation propagates. A set check that raises ends in
-    `error`: `run_eval` does not raise for it.
+    then `run_eval` raises the error again. When the asyncio task that runs `run_eval` is
+    cancelled, the asyncio tasks of the trials are cancelled, the run emits `RunCompleted` (`ok`
+    is false and `stoppedBy` is `"signal"`), and the cancellation propagates. A set check that
+    raises ends in `error`: `run_eval` does not raise for it.
     """
     __tracebackhide__ = True
     limit = resolve_concurrency(concurrency)

@@ -1,4 +1,4 @@
-"""What you give to a run: dataset, subject, scorers, trial policy and set checks."""
+"""What you give to a run: dataset, task, scorers, trial policy and set checks."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from trialkit.core.results import CaseResult
 InputT = TypeVar("InputT")
 OutputT = TypeVar("OutputT")
 # A case and a dataset only hold a value, so they are covariant. A scorer only takes values, so it
-# is contravariant: a scorer for any input also scores a subject that takes strings.
+# is contravariant: a scorer for any input also scores a task that takes strings.
 InputT_co = TypeVar("InputT_co", covariant=True)
 InputT_contra = TypeVar("InputT_contra", contravariant=True)
 OutputT_contra = TypeVar("OutputT_contra", contravariant=True)
@@ -66,12 +66,16 @@ class EvalCase(Generic[InputT_co, ExpectedT_co]):
             object.__setattr__(self, "metadata", {})
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Dataset(Generic[InputT_co, ExpectedT_co]):
-    """An ordered list of cases, with an id. The id is not part of the dataset hash."""
+    """An ordered list of cases, with an id. The id is not part of the dataset hash.
 
-    id: str
+    `id` is a non-empty string. Default: `None`, which is the name of the eval. Give the arguments
+    by keyword: `Dataset(cases=[...])` or `Dataset(id="capitals-v1", cases=[...])`.
+    """
+
     cases: Sequence[EvalCase[InputT_co, ExpectedT_co]]
+    id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,7 +222,7 @@ class SetCheck(Protocol):
 
 # The thing under test: a function `(input, ctx)` or `(input)` that returns the output, or an
 # awaitable of it.
-Subject: TypeAlias = (
+Task: TypeAlias = (
     Callable[[InputT, TrialContext], OutputT | Awaitable[OutputT]]
     | Callable[[InputT], OutputT | Awaitable[OutputT]]
 )
@@ -226,9 +230,9 @@ Subject: TypeAlias = (
 
 @dataclass(frozen=True, slots=True)
 class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
-    """A dataset, a subject, scorers, a trial policy and set checks.
+    """A dataset, a task, scorers, a trial policy and set checks.
 
-    `subject` takes `(input)` or `(input, ctx)`. It may be a coroutine function or a plain
+    `task` takes `(input)` or `(input, ctx)`. It may be a coroutine function or a plain
     function. A plain function runs in a worker thread, so a call that blocks does not stop the
     time limit of the trial or the other cases. `policy` and `checks` may be `None`: that is the
     default.
@@ -236,7 +240,7 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
 
     name: str
     dataset: Dataset[InputT, ExpectedT]
-    subject: Subject[InputT, OutputT]
+    task: Task[InputT, OutputT]
     # At least one, with unique names.
     scorers: Sequence[Scorer[InputT, OutputT, ExpectedT]]
     # Default: `TrialPolicy()`, one attempt.

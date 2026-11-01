@@ -2,7 +2,7 @@
   "description": "What startRun, createSuite and runEval refuse and accept, in both languages. A group is one place and the values that it refuses, or one call, with the kind of the error (range: RangeError in TypeScript and ValueError in Python; type: TypeError) and its message. spec/README.md says how to read a group.",
   "base": {
     "name": "valid",
-    "subject": {
+    "task": {
       "$function": true
     },
     "scorers": [
@@ -224,12 +224,12 @@
       }
     },
     {
-      "title": "subject",
-      "put": "definition.subject",
+      "title": "task",
+      "put": "definition.task",
       "values": [5, "x", null, [], {}],
       "error": {
         "kind": "type",
-        "message": "subject must be a function, got {value}"
+        "message": "task must be a function, got {value}"
       }
     },
     {
@@ -445,7 +445,7 @@
     {
       "title": "the id of the dataset",
       "put": "definition.dataset.id",
-      "values": ["", 5, null, [], {}],
+      "values": ["", 5, [], {}],
       "error": {
         "kind": "type",
         "message": "dataset.id must be a non-empty string, got {value}"
@@ -471,6 +471,18 @@
       "error": {
         "kind": "type",
         "message": "dataset \"d\" has no cases"
+      }
+    },
+    {
+      "title": "a dataset with no id and no case",
+      "definition": {
+        "dataset": {
+          "cases": []
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset \"valid\" has no cases"
       }
     },
     {
@@ -524,6 +536,31 @@
       "error": {
         "kind": "type",
         "message": "dataset \"d\" has two cases with id \"a\""
+      }
+    },
+    {
+      "title": "two cases with one id, and a dataset with no id",
+      "definition": {
+        "dataset": {
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "x"
+            },
+            {
+              "id": "a",
+              "input": "x"
+            }
+          ]
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset \"valid\" has two cases with id \"a\""
       }
     },
     {
@@ -1182,7 +1219,66 @@
       }
     },
     {
+      "title": "a case named like the test of the set checks, and a dataset with no id",
+      "calls": ["createSuite"],
+      "definition": {
+        "checks": [
+          {
+            "name": "all",
+            "evaluate": {
+              "$function": true
+            }
+          }
+        ],
+        "dataset": {
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "set checks",
+              "input": "x"
+            }
+          ]
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset \"valid\" has a case with id \"set checks\", the name of the test for the set checks; rename the case"
+      }
+    },
+    {
       "title": "the minimal eval",
+      "accepted": true
+    },
+    {
+      "title": "a dataset with no id",
+      "definition": {
+        "dataset": {
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            }
+          ]
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "a dataset whose id is not given",
+      "definition": {
+        "dataset": {
+          "id": null,
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            }
+          ]
+        }
+      },
       "accepted": true
     },
     {

@@ -219,26 +219,26 @@ function runSuite(dir, harness, args, command = harness.command) {
 }
 
 /**
- * The abort run: the runner aborts the test of a case whose subject waits (the `abort` suite in
+ * The abort run: the runner aborts the test of a case whose task waits (the `abort` suite in
  * definitions.ts), and the adapter must stop the case with it. The runners differ in what they
  * make of the aborted test and of its case, so the run checks what they share:
  *
- * - the signal of the subject aborted with the test, not at the trial timeout (20 s), which would
- *   also abort it. The subject prints one line to say which;
+ * - the signal of the task aborted with the test, not at the trial timeout (20 s), which would
+ *   also abort it. The task prints one line to say which;
  * - the run still ended, with a record that matches the event schema.
  */
 function checkAbort(dir, harness) {
   const result = runSuite(dir, harness, [], harness.abort.command);
   if (result.failure) return { problems: [result.failure], sizes: [] };
   const problems = [...result.eventProblems];
-  // The line that the subject prints, in definitions.ts.
+  // The line that the task prints, in definitions.ts.
   const aborted = result.printed.filter((line) => line.startsWith('aborted: '));
   if (aborted.length !== 1) {
     problems.push(
-      `the subject printed ${aborted.length} lines about its abort, expected 1: ${json(result.printed)}`,
+      `the task printed ${aborted.length} lines about its abort, expected 1: ${json(result.printed)}`,
     );
   } else if (aborted[0].includes('trial timed out')) {
-    problems.push('the signal of the subject aborted at the trial timeout, not with the test');
+    problems.push('the signal of the task aborted at the trial timeout, not with the test');
   }
   const runs = result.events.abort ?? [];
   if (Object.keys(result.events).length !== 1 || runs.length !== 1 || !runs[0].completed) {
@@ -294,7 +294,7 @@ function compareTests(records, expected, testOptions) {
 /**
  * The adapter puts the stack and the causes of a trial error after a blank line in the message.
  * Stack frames depend on the runtime and the file system: keep the other lines as `details`, and
- * whether a frame points at the subject's file (definitions.ts).
+ * whether a frame points at the task's file (definitions.ts).
  */
 function errorRecord({ name, message, trialkit }) {
   const [head, ...rest] = message.split('\n\n');
@@ -305,7 +305,7 @@ function errorRecord({ name, message, trialkit }) {
   return {
     ...record,
     details: lines.filter((line) => !isFrame(line)).join('\n'),
-    subjectFrame: lines.some((line) => isFrame(line) && line.includes('definitions.ts')),
+    taskFrame: lines.some((line) => isFrame(line) && line.includes('definitions.ts')),
   };
 }
 

@@ -12,7 +12,7 @@ npm install --save-dev @trialkit/scorers @trialkit/core
 
 ## Use
 
-Give the scorers to `defineEval`. You write no generic argument: TypeScript takes the types from the dataset and the subject.
+Give the scorers to `defineEval`. You write no generic argument: TypeScript takes the types from the dataset and the task.
 
 ```ts
 import { defineEval } from '@trialkit/core';
@@ -36,7 +36,7 @@ export const triageEval = defineEval({
       },
     ],
   },
-  subject: async (ticket) => triageTicket(ticket), // returns a Triage
+  task: async (ticket) => triageTicket(ticket), // returns a Triage
   scorers: [
     exact({
       name: 'category',
@@ -61,12 +61,12 @@ Every factory returns a `Scorer` with `version: '1'`. Each takes an optional `na
 
 Most scorers take the same two options, `output` and `expected`.
 
-- `output` picks the field to score from the output of the subject. Default: the output itself. The function may return `undefined`. `exact` then fails the score, because nothing equals `undefined`. `schema` gives `undefined` to the validator. The other scorers throw a `TypeError`.
+- `output` picks the field to score from the output of the task. Default: the output itself. The function may return `undefined`. `exact` then fails the score, because nothing equals `undefined`. `schema` gives `undefined` to the validator. The other scorers throw a `TypeError`.
 - `expected` is a value, or a function that picks the value from the `expected` of the case. Default: the `expected` of the case. A value in the option (`exact({ expected: 'OK' })`) does not need an `expected` in the case.
 
 The function of `expected` gets the `expected` value of the case, not the case. It is not called for a case that has no `expected`. When the case has no `expected`, or the function returns `undefined`, the scorer throws `<name>: case <id> has no expected value`. The trial then ends in `error`: a missing reference is a problem of the dataset, not a wrong answer.
 
-Write the type of a picker once, on its parameter: `output: (triage: Triage) => triage.category`. TypeScript takes the output type of the scorer from it, and checks it against the type that the subject returns. When the definition has its types already (`const definition: EvalDefinition<string, Triage, Expected> = { … }`), a picker needs no annotation. A scorer without a picker type fits any subject and any dataset.
+Write the type of a picker once, on its parameter: `output: (triage: Triage) => triage.category`. TypeScript takes the output type of the scorer from it, and checks it against the type that the task returns. When the definition has its types already (`const definition: EvalDefinition<string, Triage, Expected> = { … }`), a picker needs no annotation. A scorer without a picker type fits any task and any dataset.
 
 ### `exact({ name = 'exact', ignoreCase?, trim?, output?, expected? })`
 

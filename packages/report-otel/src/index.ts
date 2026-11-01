@@ -128,7 +128,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     const evalCase = run.cases.get(event.caseId);
     if (!evalCase) return;
     run.cases.delete(event.caseId);
-    // A subject that calls ctx.skip ends its trial without TrialCompleted: end that span here.
+    // A task that calls ctx.skip ends its trial without TrialCompleted: end that span here.
     for (const span of evalCase.trials.values()) {
       span.setAttribute('trialkit.outcome', event.outcome);
       endSpan(span, new Date(event.time));
@@ -225,7 +225,7 @@ function endSpan(span: OtelSpan, time: Date | undefined, error?: string): void {
   else span.end();
 }
 
-/** Writes the outcome, scores, tokens and subject trace id of a finished trial. */
+/** Writes the outcome, scores, tokens and task trace id of a finished trial. */
 function recordTrialResult(span: OtelSpan, event: TrialCompleted): void {
   span.setAttribute('trialkit.outcome', event.outcome);
   for (const score of event.scores) {
@@ -236,5 +236,5 @@ function recordTrialResult(span: OtelSpan, event: TrialCompleted): void {
     span.setAttribute('trialkit.tokens.input', event.usage.inputTokens);
   if (event.usage?.outputTokens !== undefined)
     span.setAttribute('trialkit.tokens.output', event.usage.outputTokens);
-  if (event.traceId !== undefined) span.setAttribute('trialkit.subject_trace_id', event.traceId);
+  if (event.traceId !== undefined) span.setAttribute('trialkit.task_trace_id', event.traceId);
 }

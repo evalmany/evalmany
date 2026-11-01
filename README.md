@@ -22,7 +22,7 @@ export const classifyEval = defineEval({
       { id: 'login-1', input: 'cannot sign in', expected: 'auth' },
     ],
   },
-  subject: (input, ctx) => classifyTicket(input, { signal: ctx.signal }),
+  task: (input, ctx) => classifyTicket(input, { signal: ctx.signal }),
   scorers: [
     {
       name: 'exact',
@@ -114,7 +114,7 @@ export const answersEval = defineEval({
     id: 'answers-v1',
     cases: [{ id: 'refund', input: 'Can I get a refund?', expected: '30 days' }],
   },
-  subject: (question, ctx) => answerQuestion(question, { signal: ctx.signal }),
+  task: (question, ctx) => answerQuestion(question, { signal: ctx.signal }),
   scorers: [
     includes({ name: 'names-the-limit' }), // deterministic: the answer contains the expected text
     rubricJudge({
@@ -175,7 +175,7 @@ def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValu
     return ScoreValue(1.0 if passed else 0.0, passed, reason=reason)
 
 
-async def subject(text: str, ctx: TrialContext) -> str:
+async def task(text: str, ctx: TrialContext) -> str:
     return await classify_ticket(text)
 
 
@@ -193,7 +193,7 @@ classify_eval = EvalDefinition(
             EvalCase(id="login-1", input="cannot sign in", expected="auth"),
         ],
     ),
-    subject=subject,
+    task=task,
     scorers=[exact],
     policy=TrialPolicy(attempts=3, verdict="majority"),
     checks=[rate("no regressions", where=tag("regression")).at_least(1)],
@@ -277,12 +277,12 @@ await runEval(classifyEval, {
 });
 ```
 
-- `@trialkit/report-mlflow` makes one MLflow run for each run, with tags, params and pass rates. When your subject makes MLflow traces, it adds each score as an assessment to its trace. It works with open-source MLflow and Databricks. Each request has a time limit (`requestTimeoutMs`, default 30 seconds). `uploadJsonl` in `@trialkit/report-mlflow/node` sends finished JSON Lines files.
+- `@trialkit/report-mlflow` makes one MLflow run for each run, with tags, params and pass rates. When your task makes MLflow traces, it adds each score as an assessment to its trace. It works with open-source MLflow and Databricks. Each request has a time limit (`requestTimeoutMs`, default 30 seconds). `uploadJsonl` in `@trialkit/report-mlflow/node` sends finished JSON Lines files.
 - `@trialkit/report-otel` never registers a tracer provider: it uses the one that your app registered.
 
 ### No paid calls in CI
 
-CI calls no model and no other paid API. Library tests use fake subjects, fake reporters and fake model backends: the model adapters run the real `openai` and `ai` SDKs on a fake `fetch` or the SDK's mock models, and the MLflow reporters (TypeScript and Python) run against in-memory fakes of the MLflow REST API. The example's evals run in CI on recorded model replies: a fake `fetch` replays the recorded HTTP exchanges to the app's real SDK client (`examples/support-triage/evals/cassette.ts`). That includes its black-box eval, which calls the example's HTTP service in the test process. Real model runs are on demand.
+CI calls no model and no other paid API. Library tests use fake tasks, fake reporters and fake model backends: the model adapters run the real `openai` and `ai` SDKs on a fake `fetch` or the SDK's mock models, and the MLflow reporters (TypeScript and Python) run against in-memory fakes of the MLflow REST API. The example's evals run in CI on recorded model replies: a fake `fetch` replays the recorded HTTP exchanges to the app's real SDK client (`examples/support-triage/evals/cassette.ts`). That includes its black-box eval, which calls the example's HTTP service in the test process. Real model runs are on demand.
 
 ## Packages
 

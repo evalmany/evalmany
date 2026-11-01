@@ -38,6 +38,7 @@ from trialkit.core.run import Run, begin_run
 from trialkit.core.util import js_number
 from trialkit.core.validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
+    CheckedDefinition,
     check_definition,
     require_text,
     resolve_options,
@@ -95,8 +96,8 @@ class SuiteTest:
         case that failed or a set check that failed, and an `InfrastructureError` for a case that
         ended in `error` (its message has the traceback of the trial error). It raises a
         `RuntimeError` for a case that runs after `set checks`, and the error of `start_run` or of
-        `filter` when they raise. To stop a case, cancel the task that awaits `run`: the subject
-        is cancelled, and the cancellation propagates.
+        `filter` when they raise. To stop a case, cancel the asyncio task that awaits `run`: the
+        asyncio task of the trial is cancelled, and the cancellation propagates.
 
         A test runs once. A second call, for example when the runner retries the test, gets the
         first result, or raises the first error again.
@@ -199,7 +200,7 @@ def create_suite(
     It makes every check of `start_run` when you call it, so that a wrong eval or option fails the
     test module at once, with the line of your code in the traceback, and not each of its tests. It
     raises a `TypeError` for a suite name that is not a non-empty string (the `name` option, or
-    else the name of the eval), for a part of the wrong kind (a `subject` that is not a function,
+    else the name of the eval), for a part of the wrong kind (a `task` that is not a function,
     `scorers` that are not a list, a scorer without `score`, a set check without `evaluate`, for
     example `rate(...)` without `.at_least(...)`, a case that is not an `EvalCase`), for a dataset
     with no case, for a value of `input`, `expected` or `metadata` that is not JSON, for a case id
@@ -223,7 +224,7 @@ def create_suite(
     evaluated = checked.definition
     has_checks = len(evaluated.checks) > 0
     if has_checks:
-        _reject_checks_test_id(evaluated)
+        _reject_checks_test_id(checked)
     return Suite(
         evaluated.name if name is None else name,
         evaluated.dataset.cases,
@@ -232,12 +233,12 @@ def create_suite(
     )
 
 
-def _reject_checks_test_id(definition: EvalDefinition[Any, Any, Any]) -> None:
+def _reject_checks_test_id(checked: CheckedDefinition) -> None:
     """The test for the set checks has a name that a case id must not take."""
     __tracebackhide__ = True
-    if any(case.id == CHECKS_TEST for case in definition.dataset.cases):
+    if any(case.id == CHECKS_TEST for case in checked.definition.dataset.cases):
         raise TypeError(
-            f'dataset "{definition.dataset.id}" has a case with id "{CHECKS_TEST}", the name of '
+            f'dataset "{checked.dataset_id}" has a case with id "{CHECKS_TEST}", the name of '
             "the test for the set checks; rename the case"
         )
 

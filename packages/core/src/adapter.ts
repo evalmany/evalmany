@@ -76,13 +76,13 @@ export function createSuite<I, O, E>(
 ): Suite {
   const { name: suiteName, ...runOptions } = options;
   if (suiteName !== undefined) requireText('name', suiteName);
-  validate(definition, runOptions);
+  const { datasetId } = validate(definition, runOptions);
   canonicalCases(definition.dataset);
   const name = suiteName ?? definition.name;
-  const { id, cases } = definition.dataset;
+  const { cases } = definition.dataset;
   if (definition.checks?.length && cases.some((evalCase) => evalCase.id === CHECKS_TEST)) {
     throw new TypeError(
-      `dataset "${id}" has a case with id "${CHECKS_TEST}", the name of the test for the set checks; rename the case`,
+      `dataset "${datasetId}" has a case with id "${CHECKS_TEST}", the name of the test for the set checks; rename the case`,
     );
   }
 

@@ -1,7 +1,7 @@
 """The JSON text of an event: the settings of the JSON Lines writer, and the checks that guard it.
 
 `jsonl_file` writes each event with `json_text`. `ctx.attach` and the `data` of a score call
-`json_problem`, so a value that the writer cannot write fails where the subject or the scorer made
+`json_problem`, so a value that the writer cannot write fails where the task or the scorer made
 it, not later in a reporter that then has a file without `RunCompleted`. `read_runs` calls
 `nests_too_deep` before it parses a line. This module imports nothing from core, so every other
 module can import it. TypeScript has the same rules (`json.ts`) and the same texts.

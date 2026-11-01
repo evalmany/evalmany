@@ -1,4 +1,4 @@
-"""Runs the subject once for a case and scores its output."""
+"""Runs the task once for a case and scores its output."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from trialkit.core.validate import CheckedDefinition
 
 @dataclass(frozen=True, slots=True)
 class Skipped:
-    """What `run_trial` returns when the subject (or a scorer) called `ctx.skip`.
+    """What `run_trial` returns when the task (or a scorer) called `ctx.skip`.
 
     `usage` is what the trial used before it skipped. It counts toward the run, but no trial
     result records it.
@@ -40,14 +40,14 @@ async def run_trial(
     timeout_ms: int,
     bus: EventBus,
 ) -> TrialResult | Skipped:
-    """Runs the subject once, then the scorers, within the time limit of the trial.
+    """Runs the task once, then the scorers, within the time limit of the trial.
 
-    The subject and the scorers run in their own task. A coroutine function runs on the event loop,
-    and a plain function runs in a worker thread, so that a blocking call does not stop the timer.
-    A trial that takes longer than `timeout_ms` ends in `error`, even when the subject ignores the
-    cancellation of its task or sits in a call that blocks: nobody waits for it. When the task that
-    awaits `run_trial` is cancelled, the task of the subject is cancelled too, and the cancellation
-    propagates.
+    The task and the scorers run in their own asyncio task. A coroutine function runs on the event
+    loop, and a plain function runs in a worker thread, so that a blocking call does not stop the
+    timer. A trial that takes longer than `timeout_ms` ends in `error`, even when the task ignores
+    the cancellation of its asyncio task or sits in a call that blocks: nobody waits for it. When
+    the asyncio task that awaits `run_trial` is cancelled, the asyncio task of the trial is
+    cancelled too, and the cancellation propagates.
     """
 
     def attach(name: str, value: Any) -> None:
@@ -68,7 +68,7 @@ async def run_trial(
     try:
         done, _ = await asyncio.wait({task}, timeout=timeout_ms / 1000)
     finally:
-        # A subject that ignores the cancellation can still call `ctx` later: those calls do
+        # A task that ignores the cancellation can still call `ctx` later: those calls do
         # nothing. Work that outlives the trial stops with it.
         ctx._end()
         task.cancel()
@@ -80,7 +80,7 @@ async def run_trial(
     if not done:
         error = ErrorInfo(name="TimeoutError", message=f"trial timed out after {timeout_ms} ms")
     elif task.cancelled():
-        error = ErrorInfo(name="CancelledError", message="the subject or a scorer was cancelled")
+        error = ErrorInfo(name="CancelledError", message="the task or a scorer was cancelled")
     else:
         failure = task.exception()
         if isinstance(failure, SkipSignal):
@@ -109,8 +109,8 @@ async def _execute(
     checked: CheckedDefinition, case: EvalCase[Any, Any], ctx: TrialContext
 ) -> tuple[Score, ...]:
     definition = checked.definition
-    arguments = (case.input, ctx) if checked.subject_takes_context else (case.input,)
-    output = await _call(definition.subject, *arguments)
+    arguments = (case.input, ctx) if checked.task_takes_context else (case.input,)
+    output = await _call(definition.task, *arguments)
     return await _score_all(definition.scorers, case, output, ctx)
 
 

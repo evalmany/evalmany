@@ -45,12 +45,12 @@ from trialkit.core.adapter import create_suite
 RIGHT = "right"
 
 
-async def subject(text: str, ctx: TrialContext) -> str:
+async def task(text: str, ctx: TrialContext) -> str:
     return RIGHT
 
 
 def definition(**overrides: Any) -> Any:
-    return single_case_eval(overrides.pop("subject", subject), **overrides)
+    return single_case_eval(overrides.pop("task", task), **overrides)
 
 
 @dataclass
@@ -59,16 +59,16 @@ class Ticket:
 
 
 WRONG_DEFINITIONS: list[tuple[dict[str, Any], type[Exception], str]] = [
-    ({"subject": 5}, TypeError, "subject must be a function, got 5"),
+    ({"task": 5}, TypeError, "task must be a function, got 5"),
     (
-        {"subject": lambda: RIGHT},
+        {"task": lambda: RIGHT},
         TypeError,
-        "subject must take (input) or (input, ctx), but its signature is ()",
+        "task must take (input) or (input, ctx), but its signature is ()",
     ),
     (
-        {"subject": lambda a, b, c: RIGHT},
+        {"task": lambda a, b, c: RIGHT},
         TypeError,
-        "subject must take (input) or (input, ctx), but its signature is (a, b, c)",
+        "task must take (input) or (input, ctx), but its signature is (a, b, c)",
     ),
     ({"scorers": "abc"}, TypeError, 'scorers must be a list or tuple of scorers, got "abc"'),
     ({"scorers": {}}, TypeError, "scorers must be a list or tuple of scorers, got {}"),
@@ -215,7 +215,7 @@ class TestAWrongDefinitionOrOption:
         assert calls == []
 
 
-class TestASubjectThatTakesTheInputOnly:
+class TestATaskThatTakesTheInputOnly:
     def one_argument(self, text: str) -> str:
         return RIGHT
 
@@ -224,14 +224,14 @@ class TestASubjectThatTakesTheInputOnly:
         [
             lambda: lambda text: RIGHT,
             lambda: functools.partial(lambda prefix, text: RIGHT, "prefix"),
-            lambda: TestASubjectThatTakesTheInputOnly().one_argument,
+            lambda: TestATaskThatTakesTheInputOnly().one_argument,
             lambda: _CallableObject(),
         ],
         ids=["a lambda", "a partial", "a bound method", "an object that is callable"],
     )
     @asynctest
     async def test_calls_it_with_the_input_only(self, make: Any) -> None:
-        result = await run_eval(definition(subject=make()))
+        result = await run_eval(definition(task=make()))
 
         assert result.cases[0].outcome == "pass"
 
@@ -240,7 +240,7 @@ class TestASubjectThatTakesTheInputOnly:
         async def one(text: str) -> str:
             return RIGHT
 
-        assert (await run_eval(definition(subject=one))).cases[0].outcome == "pass"
+        assert (await run_eval(definition(task=one))).cases[0].outcome == "pass"
 
     @asynctest
     async def test_gives_the_context_to_a_function_that_can_take_it(self) -> None:
@@ -254,8 +254,8 @@ class TestASubjectThatTakesTheInputOnly:
             seen.append(arguments[1])
             return RIGHT
 
-        await run_eval(definition(subject=optional))
-        await run_eval(definition(subject=variadic))
+        await run_eval(definition(task=optional))
+        await run_eval(definition(task=variadic))
 
         assert all(isinstance(ctx, TrialContext) for ctx in seen)
         assert len(seen) == 2
@@ -450,7 +450,7 @@ class TestWholeFloatsForIntegerOptions:
             ctx.add_usage(input_tokens=10)
             return RIGHT
 
-        eval_, _ = scripted_eval({"a": ["pass"], "b": ["pass"]}, subject=spends)
+        eval_, _ = scripted_eval({"a": ["pass"], "b": ["pass"]}, task=spends)
 
         result = await run_eval(eval_, token_budget=10.0)  # type: ignore[arg-type]
 
@@ -474,7 +474,7 @@ class TestWholeFloatsForIntegerOptions:
             running -= 1
             return RIGHT
 
-        eval_, _ = scripted_eval({name: ["pass"] for name in "abcd"}, subject=waits)
+        eval_, _ = scripted_eval({name: ["pass"] for name in "abcd"}, task=waits)
 
         await run_eval(eval_, concurrency=2.0)
 
@@ -524,8 +524,8 @@ class TestWholeFloatsForIntegerOptions:
             wilson(1.5, 2)  # type: ignore[arg-type]
 
 
-def test_infers_the_types_from_a_subject_that_takes_the_input_only() -> None:
-    # mypy checks this: no generic argument, and the subject has one parameter.
+def test_infers_the_types_from_a_task_that_takes_the_input_only() -> None:
+    # mypy checks this: no generic argument, and the task has one parameter.
     def length(text: str) -> int:
         return len(text)
 
@@ -538,7 +538,7 @@ def test_infers_the_types_from_a_subject_that_takes_the_input_only() -> None:
         EvalDefinition(
             name="inferred",
             dataset=Dataset(id="inferred", cases=[EvalCase(id="a", input="abc", expected=3)]),
-            subject=length,
+            task=length,
             scorers=[is_three],
         )
     )

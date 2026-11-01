@@ -227,7 +227,7 @@ def test_a_retry_of_a_failed_test_gets_the_first_result_and_runs_nothing(
             definition = EvalDefinition(
                 name="flaky",
                 dataset=Dataset(id="flaky", cases=[case("flaky-case")]),
-                subject=flaky,
+                task=flaky,
                 scorers=[exact],
                 checks=[rate("all pass").at_least(1)],
             )
@@ -257,9 +257,9 @@ def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValu
 
 
 def counting_declaration(calls: list[str]) -> Declaration:
-    """A suite of two cases and a set check. Its subject writes its input to `calls`."""
+    """A suite of two cases and a set check. Its task writes its input to `calls`."""
 
-    async def subject(text: str, ctx: TrialContext) -> str:
+    async def task(text: str, ctx: TrialContext) -> str:
         calls.append(text)
         return text
 
@@ -268,14 +268,14 @@ def counting_declaration(calls: list[str]) -> Declaration:
         dataset=Dataset(
             id="demo", cases=[EvalCase(id=id, input=id, expected=id) for id in ("one", "two")]
         ),
-        subject=subject,
+        task=task,
         scorers=[exact],
         checks=[rate("all pass").at_least(1)],
     )
     return declare(definition)
 
 
-def test_a_case_that_runs_after_set_checks_does_not_run_its_subject() -> None:
+def test_a_case_that_runs_after_set_checks_does_not_run_its_task() -> None:
     calls: list[str] = []
     run = SuiteRun(counting_declaration(calls))
     try:

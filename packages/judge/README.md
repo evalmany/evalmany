@@ -69,13 +69,13 @@ export const supportEval = defineEval({
       },
     ],
   },
-  subject: (input, ctx) => answerQuestion(input.question, { signal: ctx.signal }),
+  task: (input, ctx) => answerQuestion(input.question, { signal: ctx.signal }),
   scorers: [refundPolicy],
   policy: { attempts: 3, verdict: 'majority', earlyStop: false, errorRetries: 1 },
 });
 ```
 
-You write no generic argument. A picker (`input`, `output` or `expected`) has one parameter. Write its type once, on the parameter, as `input` does above. TypeScript takes the type of the scorer from it, and checks it against the dataset and the subject in `defineEval`. When the definition has its types already (`const definition: EvalDefinition<…> = { … }`), a picker needs no annotation.
+You write no generic argument. A picker (`input`, `output` or `expected`) has one parameter. Write its type once, on the parameter, as `input` does above. TypeScript takes the type of the scorer from it, and checks it against the dataset and the task in `defineEval`. When the definition has its types already (`const definition: EvalDefinition<…> = { … }`), a picker needs no annotation.
 
 Each call does this:
 
@@ -220,7 +220,7 @@ for (const d of report.disagreements)
 
 `label` is the human label: a boolean for a rubric judge (compared with `pass`), or a label string for a classifier (compared with `data.label`). It is not the `expected` of the case. The case keeps its own `expected`, the reference answer, as in an eval. The calibration makes one model call per case.
 
-`calibrate` runs the labeled outputs on `runEval` from `@trialkit/core`, as an eval with one trial per case. The subject returns the labeled output, and the judge is the only scorer. So the cases follow the rules of a dataset: `input`, `expected` and `metadata` must be JSON values, the ids must differ, and the list must not be empty. Otherwise `calibrate` rejects with a `TypeError`. A judge call has the context of a trial: `ctx.signal`, `ctx.addUsage` and the time limit.
+`calibrate` runs the labeled outputs on `runEval` from `@trialkit/core`, as an eval with one trial per case. The task returns the labeled output, and the judge is the only scorer. So the cases follow the rules of a dataset: `input`, `expected` and `metadata` must be JSON values, the ids must differ, and the list must not be empty. Otherwise `calibrate` rejects with a `TypeError`. A judge call has the context of a trial: `ctx.signal`, `ctx.addUsage` and the time limit.
 
 | Option           | Default  | Meaning                                                                                                                                                        |
 | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |

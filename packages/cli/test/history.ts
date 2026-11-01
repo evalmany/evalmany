@@ -82,7 +82,7 @@ export async function record(dir: string, recording: Recording): Promise<string>
       scorers: scorers ?? [exact, closeness],
       policy: policy ?? { attempts: 3, verdict: 'majority', earlyStop: false },
       ...(checks && { checks }),
-      async subject(input, ctx) {
+      async task(input, ctx) {
         ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
         const step = script[input]?.[ctx.attempt - 1] ?? 'error';
         if (step === 'error') throw new Error(`scripted error in ${input}`);

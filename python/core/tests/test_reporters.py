@@ -104,11 +104,11 @@ class TestJsonlFile:
 
     @asynctest
     async def test_writes_non_ascii_text_as_utf8(self, tmp_path: Path) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("text", "café 日本")
             return RIGHT
 
-        await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        await run_eval(single_case_eval(task), reporters=[jsonl_file(dir=tmp_path)])
         raw = next(tmp_path.iterdir()).read_bytes()
         assert "café 日本".encode() in raw
 
@@ -224,13 +224,13 @@ class TestJsonlFile:
         assert (tmp_path / "x" / "one.jsonl").exists()
 
     @asynctest
-    async def test_a_file_has_every_attachment_the_subject_recorded(self, tmp_path: Path) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+    async def test_a_file_has_every_attachment_the_task_recorded(self, tmp_path: Path) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("request", {"prompt": "p", "n": [1, 2.5, None, True]})
             ctx.attach("nothing", None)
             return RIGHT
 
-        await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        await run_eval(single_case_eval(task), reporters=[jsonl_file(dir=tmp_path)])
         attachments = [
             e for e in read_events(next(tmp_path.iterdir())) if e["type"] == "Attachment"
         ]

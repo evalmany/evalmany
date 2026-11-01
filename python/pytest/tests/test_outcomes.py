@@ -87,7 +87,7 @@ def test_a_failed_case_fails_its_test_with_the_reason_and_each_failing_score(
         result.stdout.no_fnmatch_line(frame_of)
 
 
-def test_an_error_case_fails_its_test_with_an_infrastructure_error_and_the_subject_traceback(
+def test_an_error_case_fails_its_test_with_an_infrastructure_error_and_the_task_traceback(
     pytester: pytest.Pytester,
 ) -> None:
     result = run_module(
@@ -102,7 +102,7 @@ def test_an_error_case_fails_its_test_with_an_infrastructure_error_and_the_subje
         definition = EvalDefinition(
             name="broken",
             dataset=Dataset(id="broken", cases=[case("errors")]),
-            subject=broken,
+            task=broken,
             scorers=[exact],
         )
         test_broken = eval_suite(definition)
@@ -126,7 +126,7 @@ def test_an_error_case_fails_its_test_with_an_infrastructure_error_and_the_subje
 def test_a_trial_that_takes_too_long_fails_its_test_with_an_infrastructure_error(
     pytester: pytest.Pytester,
 ) -> None:
-    # The timeout is the subject of this test, so it is a real timer: 50 ms is the shortest wait
+    # The timeout is what this test checks, so it is a real timer: 50 ms is the shortest wait
     # that the option allows us to be sure of on a slow machine.
     result = run_module(
         pytester,

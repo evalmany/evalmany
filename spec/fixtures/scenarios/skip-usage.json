@@ -1,5 +1,5 @@
 {
-  "description": "Tokens that a subject adds before it calls ctx.skip count toward summary.usage and the token budget, although the trial has no TrialCompleted event. The budget is 20. Case a uses 5 tokens and passes. Case b adds 15 tokens and skips, so the budget is reached and case c does not start. The run is not ok.",
+  "description": "Tokens that a task adds before it calls ctx.skip count toward summary.usage and the token budget, although the trial has no TrialCompleted event. The budget is 20. Case a uses 5 tokens and passes. Case b adds 15 tokens and skips, so the budget is reached and case c does not start. The run is not ok.",
   "dataset": {
     "id": "skip-usage",
     "cases": [

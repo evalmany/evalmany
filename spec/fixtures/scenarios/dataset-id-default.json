@@ -1,0 +1,45 @@
+{
+  "description": "A dataset that has no id takes the name of the eval as its id, and the name of the eval is the name of this file. RunStarted and the result record that id. The id is not part of the dataset hash.",
+  "dataset": {
+    "cases": [
+      { "id": "first", "input": "first", "expected": "right", "script": ["pass"] },
+      { "id": "second", "input": "second", "expected": "right", "script": ["pass"] }
+    ]
+  },
+  "expected": {
+    "datasetId": "dataset-id-default",
+    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:bc6ae3d43d9cfb283729c4631ac31c4c039c95f08cc144701d5a1516983565ef",
+    "cases": [
+      {
+        "caseId": "first",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "second",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 2, "fail": 0, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": true,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

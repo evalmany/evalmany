@@ -38,7 +38,7 @@ function passing(name: string, cases: { id: string; tags?: string[]; fails?: boo
         ...(tags && { tags }),
       })),
     },
-    subject: async (input: string) => input,
+    task: async (input: string) => input,
     scorers: [exact],
   });
 }
@@ -119,7 +119,7 @@ describe('the MLflow run', () => {
     const judged = defineEval({
       name: 'judged',
       dataset: { id: 'j', cases: [{ id: 'a', input: 'right', expected: 'right' }] },
-      subject: async (input: string) => input,
+      task: async (input: string) => input,
       scorers: ['helpful/v1', 'helpful:v1'].map((name) => ({
         ...exact,
         name,
@@ -165,7 +165,7 @@ describe('the MLflow run', () => {
     const budget = defineEval({
       name: 'budget',
       dataset: { id: 'b', cases: ['a', 'b', 'c'].map((id) => ({ id, input: id, expected: id })) },
-      subject: async (input: string, ctx) => {
+      task: async (input: string, ctx) => {
         ctx.addUsage({ inputTokens: 10 });
         return input;
       },
@@ -197,7 +197,7 @@ describe('the MLflow run', () => {
     const definition = defineEval({
       name: 'inferred',
       dataset: { id: 'i', cases: [{ id: 'a', input: 1, expected: 2 }] },
-      subject: async (n) => n + 1,
+      task: async (n) => n + 1,
       scorers: [
         {
           name: 'equal',
@@ -291,7 +291,7 @@ describe('the metrics', () => {
         id: 's',
         cases: [{ id: 'x', input: 'x', expected: 'x', skip: 'later', tags: ['t'] }],
       },
-      subject: async (input: string) => input,
+      task: async (input: string) => input,
       scorers: [exact],
     });
 
@@ -473,7 +473,7 @@ describe('the assessments', () => {
     const dotted = defineEval({
       name: 'dotted',
       dataset: { id: 'd', cases: [{ id: 'a', input: 'right', expected: 'right' }] },
-      subject: async (input: string, ctx) => {
+      task: async (input: string, ctx) => {
         ctx.traceId = 'tr-dotted';
         return input;
       },

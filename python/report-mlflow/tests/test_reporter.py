@@ -150,7 +150,7 @@ class TestTheMlflowRun:
         definition = EvalDefinition(
             name="judged",
             dataset=Dataset(id="j", cases=[EvalCase("a", "right", "right")]),
-            subject=lambda text, ctx: text,
+            task=lambda text, ctx: text,
             scorers=[judged("helpful/v1"), judged("helpful:v1")],
         )
         long_key = "k" * 300
@@ -191,14 +191,14 @@ class TestTheMlflowRun:
     async def test_tags_trialkit_stopped_by_when_the_token_budget_stopped_the_run(self) -> None:
         fake, reporter = setup()
 
-        async def subject(text: str, ctx: TrialContext) -> str:
+        async def task(text: str, ctx: TrialContext) -> str:
             ctx.add_usage(10)
             return text
 
         budget = EvalDefinition(
             name="budget",
             dataset=Dataset(id="b", cases=[EvalCase(id_, id_, id_) for id_ in ("a", "b", "c")]),
-            subject=subject,
+            task=task,
             scorers=[exact],
         )
 
@@ -217,7 +217,7 @@ class TestTheMlflowRun:
         fake, reporter = setup()
         started = asyncio.Event()
 
-        async def subject(text: str, ctx: TrialContext) -> str:
+        async def task(text: str, ctx: TrialContext) -> str:
             started.set()
             await asyncio.sleep(3600)
             return text
@@ -225,15 +225,15 @@ class TestTheMlflowRun:
         definition = EvalDefinition(
             name="cancelled",
             dataset=Dataset(id="c", cases=[EvalCase("a", "right", "right")]),
-            subject=subject,
+            task=task,
             scorers=[exact],
         )
-        task = asyncio.ensure_future(run_eval(definition, reporters=[reporter]))
+        running = asyncio.ensure_future(run_eval(definition, reporters=[reporter]))
         await started.wait()
 
-        task.cancel()
+        running.cancel()
         with pytest.raises(asyncio.CancelledError):
-            await task
+            await running
 
         run = only_run(fake)
         assert run.tags["trialkit.stopped_by"] == "signal"
@@ -317,7 +317,7 @@ class TestTheMetrics:
         skipped = EvalDefinition(
             name="skipped",
             dataset=Dataset(id="s", cases=[EvalCase("x", "x", "x", tags=("t",), skip="later")]),
-            subject=lambda text, ctx: text,
+            task=lambda text, ctx: text,
             scorers=[exact],
         )
 
@@ -514,7 +514,7 @@ class TestTheAssessments:
     async def test_keep_the_dot_in_the_name_of_a_scorer_mlflow_has_no_rule_against_it(self) -> None:
         fake, reporter = setup()
 
-        async def subject(text: str, ctx: TrialContext) -> str:
+        async def task(text: str, ctx: TrialContext) -> str:
             ctx.trace_id = "tr-dotted"
             return text
 
@@ -525,7 +525,7 @@ class TestTheAssessments:
         definition = EvalDefinition(
             name="dotted",
             dataset=Dataset(id="d", cases=[EvalCase("a", "right", "right")]),
-            subject=subject,
+            task=task,
             scorers=[dotted],
         )
 

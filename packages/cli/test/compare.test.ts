@@ -173,7 +173,7 @@ describe('readHistory', () => {
           scorer('text', { judge: 'x' }),
           scorer('none', undefined),
         ],
-        subject: async (input: string) => input,
+        task: async (input: string) => input,
       },
       { reporters: [jsonlFile({ dir: odd })] },
     );

@@ -64,7 +64,7 @@ Trial span:
 - `trialkit.outcome` when the trial completes
 - `trialkit.score.<name>.value` and `trialkit.score.<name>.pass` for each score
 - `trialkit.tokens.input` and `trialkit.tokens.output` when the trial has usage
-- `trialkit.subject_trace_id` when the trial has a `traceId`
+- `trialkit.task_trace_id` when the trial has a `traceId`
 
 ### Check results
 
@@ -74,7 +74,7 @@ Each `CheckCompleted` event adds a span event `trialkit.check` to the run span. 
 
 A trial that ends in `error` sets its span status to ERROR, with the error message. Its case span gets the same status, with the message of the first errored trial of that case.
 
-A subject that calls `ctx.skip` ends its trial without `TrialCompleted`; the reporter ends that trial span at `CaseCompleted`, with `trialkit.outcome` `skip`. The reporter has no `close()`: every span ends at its own event.
+A task that calls `ctx.skip` ends its trial without `TrialCompleted`; the reporter ends that trial span at `CaseCompleted`, with `trialkit.outcome` `skip`. The reporter has no `close()`: every span ends at its own event.
 
 ## Notes
 

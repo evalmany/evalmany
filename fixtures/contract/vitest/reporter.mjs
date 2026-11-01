@@ -4,7 +4,7 @@
 // from a hook) by suite, and the lines that the tests printed. It uses only reporter APIs that
 // Vitest 4 and 5 both have. The report has the format that scripts/contract.mjs describes.
 //
-// In the abort run, the subject prints a line that asks for the cancel of the run (a test cannot
+// In the abort run, the task prints a line that asks for the cancel of the run (a test cannot
 // cancel a Vitest run), and the reporter cancels it, as Ctrl+C does.
 import { writeFileSync } from 'node:fs';
 

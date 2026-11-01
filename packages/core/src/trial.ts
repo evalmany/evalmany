@@ -24,14 +24,14 @@ export interface TrialInput<I, O, E> {
   bus: EventBus;
 }
 
-/** What `runTrial` returns when the subject or a scorer called `ctx.skip`. */
+/** What `runTrial` returns when the task or a scorer called `ctx.skip`. */
 export interface TrialSkipped {
   skip: string;
   /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
   usage: Required<TokenUsage>;
 }
 
-/** Runs the subject once and scores its output. Returns `TrialSkipped` when a call of `ctx.skip` ended the trial. */
+/** Runs the task once and scores its output. Returns `TrialSkipped` when a call of `ctx.skip` ended the trial. */
 export async function runTrial<I, O, E>(
   input: TrialInput<I, O, E>,
 ): Promise<TrialResult | TrialSkipped> {
@@ -48,7 +48,7 @@ export async function runTrial<I, O, E>(
     controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
   }, timeoutMs);
 
-  // A subject that ignores the signal can still call ctx after the trial ended; those calls do nothing.
+  // A task that ignores the signal can still call ctx after the trial ended; those calls do nothing.
   let ended = false;
   const attachments: Attachment[] = [];
   const usage: Required<TokenUsage> = { inputTokens: 0, outputTokens: 0 };
@@ -63,7 +63,7 @@ export async function runTrial<I, O, E>(
         throw new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`);
       }
       const recorded = value === undefined ? null : value;
-      // Check the value where the subject calls `attach`, so that its line is in the stack. A
+      // Check the value where the task calls `attach`, so that its line is in the stack. A
       // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
       // would end before `RunCompleted`.
       const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
@@ -105,7 +105,7 @@ export async function runTrial<I, O, E>(
       throw skipSignal(reason);
     },
   };
-  // `traceId` looks like a plain property to the subject. A value that is not a string would make
+  // `traceId` looks like a plain property to the task. A value that is not a string would make
   // the TrialCompleted event invalid, so the setter refuses it, as `addUsage` and `metric` refuse
   // their input. After the trial ended, a late assignment does nothing.
   let traceId: string | undefined;
@@ -124,7 +124,7 @@ export async function runTrial<I, O, E>(
   const started = performance.now();
   const result: TrialResult = { attempt, outcome: 'error', scores: [], durationMs: 0, attachments };
   try {
-    const output = await untilAborted(definition.subject(evalCase.input, ctx), controller.signal);
+    const output = await untilAborted(definition.task(evalCase.input, ctx), controller.signal);
     const args = { evalCase, output, ctx };
     result.scores = await untilAborted(
       Promise.all(

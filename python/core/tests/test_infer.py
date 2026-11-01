@@ -53,21 +53,28 @@ async def upper(country: str, ctx: TrialContext) -> str:
     return country.upper()
 
 
-def test_takes_the_types_from_the_dataset_and_an_async_subject() -> None:
-    definition = EvalDefinition(
-        name="capitals", dataset=DATASET, subject=upper, scorers=[same_length]
-    )
+def test_takes_the_types_from_the_dataset_and_an_async_task() -> None:
+    definition = EvalDefinition(name="capitals", dataset=DATASET, task=upper, scorers=[same_length])
     assert_type(definition, EvalDefinition[str, str, str])
     assert asyncio.run(run_eval(definition)).summary.ok
 
 
-def test_takes_the_output_type_from_a_subject_that_returns_without_awaiting() -> None:
-    def subject(country: str, ctx: TrialContext) -> str:
+def test_takes_the_types_from_a_dataset_that_has_no_id() -> None:
+    definition = EvalDefinition(
+        name="capitals",
+        dataset=Dataset(cases=[EvalCase(id="france", input="France", expected="FRANCE")]),
+        task=upper,
+        scorers=[same_length],
+    )
+    assert_type(definition, EvalDefinition[str, str, str])
+    assert asyncio.run(run_eval(definition)).dataset_id == "capitals"
+
+
+def test_takes_the_output_type_from_a_task_that_returns_without_awaiting() -> None:
+    def task(country: str, ctx: TrialContext) -> str:
         return country.upper()
 
-    definition = EvalDefinition(
-        name="capitals", dataset=DATASET, subject=subject, scorers=[same_length]
-    )
+    definition = EvalDefinition(name="capitals", dataset=DATASET, task=task, scorers=[same_length])
     assert_type(definition, EvalDefinition[str, str, str])
     assert asyncio.run(run_eval(definition)).summary.ok
 
@@ -76,7 +83,7 @@ def test_takes_the_types_of_a_lambda_from_the_dataset() -> None:
     definition = EvalDefinition(
         name="capitals",
         dataset=DATASET,
-        subject=lambda country, ctx: country.upper(),
+        task=lambda country, ctx: country.upper(),
         scorers=[same_length],
     )
     assert_type(definition, EvalDefinition[str, str, str])
@@ -85,16 +92,14 @@ def test_takes_the_types_of_a_lambda_from_the_dataset() -> None:
 
 def test_a_scorer_that_takes_any_types_fits_every_eval() -> None:
     definition = EvalDefinition(
-        name="capitals", dataset=DATASET, subject=upper, scorers=[AnyScorer(), same_length]
+        name="capitals", dataset=DATASET, task=upper, scorers=[AnyScorer(), same_length]
     )
     assert asyncio.run(run_eval(definition)).summary.ok
 
 
 def test_a_scorer_can_be_a_coroutine_function() -> None:
     assert_type(slow_length, Scorer[str, str, str])
-    definition = EvalDefinition(
-        name="capitals", dataset=DATASET, subject=upper, scorers=[slow_length]
-    )
+    definition = EvalDefinition(name="capitals", dataset=DATASET, task=upper, scorers=[slow_length])
     assert asyncio.run(run_eval(definition)).summary.ok
 
 
@@ -111,19 +116,19 @@ def test_rejects_a_scorer_for_other_types() -> None:
     _: EvalDefinition[str, str, str] = EvalDefinition(
         name="capitals",
         dataset=DATASET,
-        subject=upper,
+        task=upper,
         scorers=[numeric],  # type: ignore[list-item]
     )
 
 
-def test_rejects_a_subject_for_other_types() -> None:
+def test_rejects_a_task_for_other_types() -> None:
     def numbers(value: int, ctx: TrialContext) -> int:
         return value
 
     _: EvalDefinition[str, str, str] = EvalDefinition(
         name="capitals",
         dataset=DATASET,
-        subject=numbers,  # type: ignore[arg-type]
+        task=numbers,  # type: ignore[arg-type]
         scorers=[same_length],
     )
 
@@ -131,7 +136,7 @@ def test_rejects_a_subject_for_other_types() -> None:
 def test_a_set_check_is_made_from_a_rate_and_a_tag() -> None:
     check = rate("billing", where=tag("billing")).at_least(0.95)
     definition = EvalDefinition(
-        name="capitals", dataset=DATASET, subject=upper, scorers=[same_length], checks=[check]
+        name="capitals", dataset=DATASET, task=upper, scorers=[same_length], checks=[check]
     )
     assert definition.checks == [check]
 

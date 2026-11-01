@@ -65,7 +65,7 @@ describe('the lines of a file', () => {
     tempDirs.push(dir);
     const definition = scriptedEval({ a: ['fail'] });
     const result = await runEval(
-      { ...definition, subject: async () => output },
+      { ...definition, task: async () => output },
       { reporters: [jsonlFile({ dir })] },
     );
     const text = await readFile(join(dir, `scripted.${result.runId}.jsonl`), 'utf8');
@@ -159,7 +159,7 @@ describe('the depth of the lines that a run writes', () => {
     if (place === 'the value of ctx.attach') {
       return {
         ...definition,
-        subject: async (_input: string, ctx: TrialContext) => {
+        task: async (_input: string, ctx: TrialContext) => {
           ctx.attach('deep', value);
           return 'right';
         },

@@ -28,7 +28,7 @@ evalSuite(
         { id: 'thanks', input: 'Thanks, great product!', expected: 'other' },
       ],
     },
-    subject: (ticket) => classify(client, model, ticket),
+    task: (ticket) => classify(client, model, ticket),
     scorers: [exact()],
     policy: { attempts: 3, verdict: 'majority' },
   }),

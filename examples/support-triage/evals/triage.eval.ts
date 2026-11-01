@@ -74,7 +74,7 @@ export const promptLabel = `${TRIAGE_PROMPT.id}@${TRIAGE_PROMPT.version}+${creat
 
 /**
  * The scorers of the component eval and of the black-box eval: the same checks of the same dataset.
- * Without a `judge` there is no model call except the subject's: category and priority only.
+ * Without a `judge` there is no model call except the task's: category and priority only.
  */
 export function triageScorers(judge?: ModelClient) {
   return judge ? [category, priority, summaryJudge(judge)] : [category, priority];
@@ -94,13 +94,13 @@ export const checks: readonly SetCheck[] = [
   rate({ name: 'overall', over: 'trials' }).atLeast(0.75),
 ];
 
-/** Without a `judge`, the eval has no model call except the subject's: it still scores category and priority. */
+/** Without a `judge`, the eval has no model call except the task's: it still scores category and priority. */
 export function triageEval(target: ModelTarget, judge?: ModelClient) {
   return defineEval({
     name: 'support-triage',
     dataset: tickets,
     // The production function, with the eval's signal and usage tracking.
-    subject: async (ticket, ctx) => {
+    task: async (ticket, ctx) => {
       const { triage, usage } = await triageTicket(ticket, { ...target, signal: ctx.signal });
       ctx.addUsage(usage);
       ctx.attach('triage', triage);

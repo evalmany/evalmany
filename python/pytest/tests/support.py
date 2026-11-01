@@ -1,7 +1,7 @@
 """Helpers that the tests of trialkit.pytest share.
 
 Each test writes a small test module and runs pytest on it with `pytester`. `HEADER` is the start of
-every such module: a scorer, a subject that does what its input says, and short ways to make cases
+every such module: a scorer, a task that does what its input says, and short ways to make cases
 and an eval. The module writes the events of its runs as JSON Lines to `results/`, and the test
 reads them with `read_runs`. `declare` is for the tests that do not run pytest.
 """
@@ -48,7 +48,7 @@ def exact(case, output, ctx):
     return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected!r}, got {output!r}")
 
 
-async def subject(text, ctx):
+async def task(text, ctx):
     """The input says what to do: `throw`, `skip` (ctx.skip), `spend` (10 tokens), `hang` or
     `interrupt`.
 
@@ -63,7 +63,7 @@ async def subject(text, ctx):
     if text == "hang":
         await asyncio.Event().wait()
     if text == "interrupt":
-        # What Ctrl+C does, at the moment that the subject waits.
+        # What Ctrl+C does, at the moment that the task waits.
         signal.raise_signal(signal.SIGINT)
         await asyncio.Event().wait()
     return text
@@ -78,7 +78,7 @@ def define(*cases, name="demo", **fields):
     return EvalDefinition(
         name=name,
         dataset=Dataset(id=name, cases=list(cases)),
-        subject=subject,
+        task=task,
         scorers=[exact],
         **fields,
     )
