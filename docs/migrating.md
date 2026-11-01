@@ -1,13 +1,95 @@
 # Migrating to trialkit
 
-This page tells you how to move an existing eval to trialkit. It covers two starting points:
+This page tells you how to move an existing eval to trialkit. It covers three starting points:
 
+- [From vitest-evals](#from-vitest-evals): evals as Vitest tests, with a harness and judges.
 - [From promptfoo](#from-promptfoo): a YAML config that the promptfoo CLI runs.
 - [From a hand-written judge](#from-a-hand-written-judge): a prompt string, a model call and a `JSON.parse` in your own code.
 
-Read the [guide](guide.md) first for the three levels of test, and for the way trialkit uses trial policies and set checks. Every code snippet here type-checks against the packages of this repository. Imports end in `.ts` because the [example app](../examples/support-triage) runs TypeScript directly in Node.js.
+Read the [guide](guide.md) first for the three levels of test, and for the way trialkit uses trial policies and set checks. Every code snippet here type-checks against the packages of this repository. Imports end in `.ts` because the [example app](../examples/support-triage) runs TypeScript directly in Node.js. The snippets show the test form first (`describeEval`: each case is a test). The definition form (`defineEval` with `evalSuite`) is for an eval that a script also runs.
 
-The snippets are TypeScript. A Python app uses the same ideas with [`trialkit-core`](../python/core/README.md) and [`trialkit-pytest`](../python/pytest/README.md). Its mapping is the same: a promptfoo `tests:` row is an `EvalCase`, an assertion is a scorer, `--repeat` is the `attempts` of the trial policy, and `promptfoo eval` is `pytest`. Python has no built-in scorers, judges or model adapters yet. Write the scorer as a function with the `@scorer` decorator.
+The snippets are TypeScript. A Python app uses the same ideas with [`trialkit-core`](../python/core/README.md) and [`trialkit-pytest`](../python/pytest/README.md): a promptfoo `tests:` row is a test function in a module that `describe_eval` marks, or a row of `@pytest.mark.parametrize`; an assertion is an `assert`, or a scorer that the fixture `score` runs; `--repeat` is the `attempts` of the trial policy; and `promptfoo eval` is `pytest`. Python has no built-in scorers, judges or model adapters yet. Write a scorer as a function with the `@scorer` decorator.
+
+## From vitest-evals
+
+vitest-evals 0.17 writes evals as Vitest tests: `describeEval(name, options, (it) => …)`, with `it.for` for a table. The test form of trialkit has the same shape, so a move changes the options and a few calls, not the layout of the file. The claims about vitest-evals on this page come from the README of version 0.17.0 and its npm metadata (the links are at the end of this section), read on 2026-11-01.
+
+### The mapping
+
+| vitest-evals 0.17                                                                 | trialkit                                                                                                                                                          |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `describeEval(name, { harness, judges, judgeThreshold }, (it) => …)`              | `describeEval(name, { task, attempts, verdict }, (it) => …)` from `@trialkit/vitest`. `trialTimeoutMs`, `reporters`, `labels` and `checks` go in the same options |
+| `harness: piAiHarness({ agent })`, or `createHarness({ run })`                    | `task: (input, { signal }) => app(input, { signal })`: the app's own entry, with no harness                                                                       |
+| `const result = await run(input)`, then `result.output`                           | `const output = await run(input)`                                                                                                                                 |
+| `it.for(rows)('$name', async (row, { run }) => …)`                                | The same                                                                                                                                                          |
+| `await expect(result).toSatisfyJudge(judge, { threshold })`                       | `await score(judge, output)`, with a judge from `@trialkit/judge`. The judge decides `pass`, so there is no threshold                                             |
+| Suite `judges`, which run after each `run`                                        | A `score` call in the body, or the `scorers` of the definition form                                                                                               |
+| `judgeHarness`, the model of the judges                                           | The `model` option of each judge: a `ModelClient` from `@trialkit/model-openai`, `@trialkit/model-ai-sdk` or `fromFunction`                                       |
+| `toolCalls(result)` and the normalized session                                    | No transcript model: assert on the output of the task. Tool-call sequences are an open question ([design section 15](design.md#15-open-questions))                |
+| `vitest-evals/reporter`, the JSON report, `vitest-evals serve`, the GitHub action | The reporters of Vitest, which show the trial counts; `jsonlFile`, then `trialkit report` and `trialkit compare`                                                  |
+| Record and replay (`toolReplay` on the harness)                                   | `@trialkit/replay`, at the HTTP layer: `replayFetch` for the `fetch` option of the SDK client                                                                     |
+| Vitest 4 (peer `vitest >=4 <5`)                                                   | Vitest 4 and 5, Jest 29 and 30, `node:test`, and pytest 8 and 9                                                                                                   |
+
+What changes in meaning:
+
+- Each test runs as up to `attempts` trials, and a verdict rule decides the case (`verdict: 'majority'`). In vitest-evals, a test runs once, as any Vitest test does.
+- A throw that is not an assertion error (a timeout, a 5xx, a judge reply that does not parse) ends the trial in `error`, not in `fail`, and pass rates leave it out.
+- A score that does not pass fails the trial, as a failed `expect` does. A judge decides `pass` itself: a rubric judge from its reply, and a classifier judge with its `pass` option.
+
+### An example
+
+The comments name the part of vitest-evals that each line replaces:
+
+```ts
+// evals/migrated-vitest-evals.eval.test.ts
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+import { triageTicket } from '../src/triage.ts';
+import { evalSetup } from './setup.ts';
+import { summaryJudge } from './triage.eval.ts';
+
+const { target, judge } = evalSetup('openrouter:z-ai/glm-5.3-flash');
+const summary = summaryJudge(judge); // was: a judge with a judgeHarness
+
+describeEval(
+  'triage',
+  {
+    // was: harness: createHarness({ run })
+    task: async (ticket: string, { signal }) =>
+      (await triageTicket(ticket, { ...target, signal })).triage,
+    attempts: 3, // new: up to three trials for each case
+    verdict: 'majority',
+  },
+  (it) => {
+    it.for([
+      {
+        name: 'double-charge',
+        input: 'I was charged twice for my March invoice.',
+        category: 'billing',
+      },
+      { name: 'outage', input: 'The app shows a blank page since this morning.', category: 'bug' },
+    ])('$name', async ({ input, category }, { run, score }) => {
+      const triage = await run(input); // was: const result = await run(input), then result.output
+      expect(triage.category).toBe(category);
+      await score(summary, triage); // was: await expect(result).toSatisfyJudge(judge, { threshold })
+    });
+  },
+);
+```
+
+### Checklist
+
+1. Replace the harness with `task`: the function that production calls.
+2. Use the value of `run(input)` as the output: remove `.output`.
+3. Replace `toSatisfyJudge` and the suite `judges` with `score` calls, and each judge with a `rubricJudge` or a `classifierJudge`. Calibrate each judge (see the [guide](guide.md#calibrate-before-you-trust-a-judge)).
+4. Choose a trial policy: `attempts` and `verdict`.
+5. Add a `jsonlFile` reporter and labels (`model`, `prompt`), and replace the report UI with `trialkit report`.
+6. Record the replies of one real run with `@trialkit/replay`, and run the eval on the recording in CI (see the [guide](guide.md#record-and-replay-model-replies)).
+
+### Sources
+
+- README of vitest-evals 0.17.0 (`describeEval`, harnesses, judges, `toSatisfyJudge`, reporting, `toolReplay`): <https://unpkg.com/vitest-evals@0.17.0/README.md>
+- npm metadata of vitest-evals 0.17.0 (the peer range of Vitest): <https://registry.npmjs.org/vitest-evals/0.17.0>
 
 ## From promptfoo
 
@@ -17,29 +99,29 @@ The claims about promptfoo on this page come from its public documentation (the 
 
 ### The mapping
 
-| promptfoo                                               | trialkit                                                                                                                                               |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `promptfooconfig.yaml`                                  | A definition (`defineEval`) in a `*.eval.ts` file, and a test file that calls `evalSuite`                                                              |
-| `prompts:`                                              | The prompt of the app. The task calls the production function, so the eval does not hold a copy of the prompt                                          |
-| `providers:`                                            | The model client that the app already uses. The task calls it. A judge gets its own `ModelClient` (`@trialkit/model-openai`, `@trialkit/model-ai-sdk`) |
-| `tests:` with `vars`                                    | `dataset.cases`: an `id`, an `input`, an optional `expected`, and `tags`                                                                               |
-| `defaultTest`                                           | A shared array of scorers, or a function that builds the definition                                                                                    |
-| `assert:` with `type: equals`                           | `exact`                                                                                                                                                |
-| `contains`, `icontains`, `contains-all`, `contains-any` | `includes` (`ignoreCase`, `mode: 'all'` or `'any'`)                                                                                                    |
-| `regex`                                                 | `regex`                                                                                                                                                |
-| `is-json`, `contains-json` (with a JSON Schema)         | `schema`, with the validator that the app uses (any Standard Schema v1 library)                                                                        |
-| `levenshtein`                                           | `editDistance`. promptfoo compares a distance with a threshold. trialkit gives `1 - distance / longest length`, so convert the threshold               |
-| `javascript`, `python`, `ruby`                          | A scorer of your own: an object with `name`, `version` and a `score` function (in Python, a function with the `@scorer` decorator)                     |
-| `llm-rubric`                                            | `rubricJudge` (see [below](#llm-rubric-to-rubricjudge))                                                                                                |
-| `weight`, a test `threshold`, `assert-set`              | No weights. A trial passes when every scorer passes. See [Thresholds](#thresholds)                                                                     |
-| `metric`                                                | The `name` of the scorer                                                                                                                               |
-| `transform`                                             | The `output` picker of the scorer, or the task itself                                                                                                  |
-| `--repeat`, `evaluateOptions.repeat`                    | `policy: { attempts, verdict }`                                                                                                                        |
-| `--filter-pattern`                                      | The name filter of the runner: `vitest run -t <case id>`                                                                                               |
-| `--max-concurrency`                                     | `runEval(definition, { concurrency })`. The runner adapters run the cases of a suite one after another                                                 |
-| `--grader`                                              | The `model` option of the judge                                                                                                                        |
-| `promptfoo eval`                                        | The test runner (`vitest run`)                                                                                                                         |
-| `promptfoo view`                                        | `trialkit report` and `trialkit compare` (`@trialkit/cli`)                                                                                             |
+| promptfoo                                               | trialkit                                                                                                                                                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `promptfooconfig.yaml`                                  | A test file with `describeEval` (`*.eval.test.ts`). For an eval that a script also runs: a definition (`defineEval`) and a test file that calls `evalSuite`                                      |
+| `prompts:`                                              | The prompt of the app. The task calls the production function, so the eval does not hold a copy of the prompt                                                                                    |
+| `providers:`                                            | The model client that the app already uses. The task calls it. A judge gets its own `ModelClient` (`@trialkit/model-openai`, `@trialkit/model-ai-sdk`)                                           |
+| `tests:` with `vars`                                    | One test for each row: `it(id, body)`, or `it.for(rows)` for a table. In a definition: `dataset.cases`, each with an `id`, an `input`, an optional `expected` and `tags`                         |
+| `defaultTest`                                           | A function that the bodies call, or a shared array of scorers in a definition                                                                                                                    |
+| `assert:` with `type: equals`                           | `expect(output).toBe(value)`, or the scorer `exact`                                                                                                                                              |
+| `contains`, `icontains`, `contains-all`, `contains-any` | `expect(output).toContain(text)`, or the scorer `includes` (`ignoreCase`, `mode: 'all'` or `'any'`)                                                                                              |
+| `regex`                                                 | `expect(output).toMatch(pattern)`, or the scorer `regex`                                                                                                                                         |
+| `is-json`, `contains-json` (with a JSON Schema)         | `schema`, with the validator that the app uses (any Standard Schema v1 library)                                                                                                                  |
+| `levenshtein`                                           | `editDistance`. promptfoo compares a distance with a threshold. trialkit gives `1 - distance / longest length`, so convert the threshold                                                         |
+| `javascript`, `python`, `ruby`                          | Code in the body that ends in an `expect`, or a scorer of your own: an object with `name`, `version` and a `score` function (in Python, an `assert`, or a function with the `@scorer` decorator) |
+| `llm-rubric`                                            | `await score(rubricJudge(...), output)` (see [below](#llm-rubric-to-rubricjudge))                                                                                                                |
+| `weight`, a test `threshold`, `assert-set`              | No weights. A trial passes when its body returns, so every `expect` and every `score` passed; in a definition, when every scorer passes. See [Thresholds](#thresholds)                           |
+| `metric`                                                | The `name` of the scorer                                                                                                                                                                         |
+| `transform`                                             | Code in the body, or the `output` picker of the scorer                                                                                                                                           |
+| `--repeat`, `evaluateOptions.repeat`                    | `attempts` and `verdict`: options of `describeEval`, or the `policy` of a definition                                                                                                             |
+| `--filter-pattern`                                      | The name filter of the runner: `vitest run -t <case id>`                                                                                                                                         |
+| `--max-concurrency`                                     | `runEval(definition, { concurrency })`. The runner adapters run the cases of a suite one after another                                                                                           |
+| `--grader`                                              | The `model` option of the judge                                                                                                                                                                  |
+| `promptfoo eval`                                        | The test runner (`vitest run`)                                                                                                                                                                   |
+| `promptfoo view`                                        | `trialkit report` and `trialkit compare` (`@trialkit/cli`)                                                                                                                                       |
 
 Some promptfoo assertion types have no equivalent in trialkit:
 
@@ -67,7 +149,56 @@ tests:
         value: The summary is faithful to the ticket and invents no amount, date or cause.
 ```
 
-In trialkit, the output is a value, not text. So the check on the category is an `exact` match on a field, and the rubric moves to a judge. The prompt stays in the app.
+In trialkit, the output is a value, not text. So the check on the category is an `expect` on a field, and the rubric moves to a judge that `score` runs. The prompt stays in the app.
+
+```ts
+// evals/migrated.eval.test.ts
+import { rubricJudge } from '@trialkit/judge';
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+import { type Triage, triageTicket } from '../src/triage.ts';
+import { evalSetup } from './setup.ts';
+
+const { target, judge } = evalSetup('openai:gpt-5-mini'); // providers:
+
+// assert: type: llm-rubric
+const summary = rubricJudge({
+  name: 'summary',
+  model: judge,
+  rubric: 'The summary is faithful to the ticket and invents no amount, date or cause.',
+  output: (triage: Pick<Triage, 'summary'>) => triage.summary,
+});
+
+describeEval(
+  'triage-migrated',
+  {
+    // prompts: the prompt stays in the app, and the task calls the production function
+    task: async (ticket: string, ctx) => {
+      const { triage, usage } = await triageTicket(ticket, { ...target, signal: ctx.signal });
+      ctx.addUsage(usage);
+      return triage;
+    },
+    attempts: 3, // --repeat
+    verdict: 'majority',
+    earlyStop: false,
+    errorRetries: 1,
+  },
+  (it) => {
+    // tests: one test for each row
+    it('double-charge', async ({ run, score }) => {
+      const triage = await run(
+        'I was charged twice for my March invoice, please refund one of the charges.',
+      );
+      expect(triage.category).toBe('billing'); // assert: type: contains
+      await score(summary, triage);
+    });
+  },
+);
+```
+
+Then `vitest run` replaces `promptfoo eval`.
+
+When a script also runs the eval, for example `runEval` over a model matrix, write it as a definition. The same eval, with the scorer `exact` for the category:
 
 ```ts
 // evals/migrated.eval.ts
@@ -116,7 +247,7 @@ export function migratedEval(target: ModelTarget, judgeModel: ModelClient) {
 }
 ```
 
-The test file calls `evalSuite(migratedEval(target, judgeModel))`, as in the [guide](guide.md#level-2-a-component-eval). Then `vitest run` replaces `promptfoo eval`.
+The test file calls `evalSuite(migratedEval(target, judgeModel))`, as in the [guide](guide.md#the-definition-form-when-a-script-shares-the-eval).
 
 ### Providers: use the app's own client
 
@@ -154,7 +285,7 @@ So remove `--no-cache` from your scripts. If you used the cache to make a rerun 
 
 The promptfoo CLI exits with code 100 when a test fails, or when the pass rate is below `PROMPTFOO_PASS_RATE_THRESHOLD`. The default threshold is 100%: no failure is allowed. For a nondeterministic task, such a gate says little.
 
-In trialkit, a failing case fails its test, so the runner's exit code reports it. For a rate, use a set check, and take the threshold from the low bound of the interval of a baseline:
+In trialkit, a failing case fails its test, so the runner's exit code reports it. For a rate, use a set check (the `checks` option of `describeEval`), and take the threshold from the low bound of the interval of a baseline:
 
 ```ts
 // evals/migrated-checks.ts
@@ -176,13 +307,13 @@ A test `threshold` and `weight` in promptfoo combine the assertion scores of one
 ### Checklist
 
 1. Put the prompt and the request builder in the app, if they live only in the YAML file.
-2. Turn each row of `tests` into a case. Give it an `id`, and tag the cases that must never fail (`regression`).
-3. Turn each assertion into a scorer. Use deterministic scorers first.
-4. Rewrite each `llm-rubric` as a `rubricJudge`, and calibrate it.
+2. Turn each row of `tests` into a test (`it`), or into a row of `it.for`. Give it an id, and tag the cases that must never fail (`regression`).
+3. Turn each assertion into an `expect` or a scorer. Use deterministic checks first.
+4. Rewrite each `llm-rubric` as a `rubricJudge` that `score` runs, and calibrate it.
 5. Choose a trial policy. Replace `--repeat` with `attempts` and a `verdict`.
 6. Replace the pass-rate threshold with set checks.
-7. Declare the eval with `evalSuite` in a test file of your runner. Add a `jsonlFile` reporter and labels (`model`, `prompt`).
-8. Record the replies of one real run, and run the eval on the recording in CI.
+7. Declare the eval with `describeEval` in a test file of your runner. Add a `jsonlFile` reporter and labels (`model`, `prompt`).
+8. Record the replies of one real run with `@trialkit/replay`, and run the eval on the recording in CI.
 9. Replace `promptfoo view` with `trialkit report`, and keep the JSON Lines files as the history.
 
 ### Sources
@@ -324,5 +455,5 @@ export async function compareJudges(labeled: LabeledOutput<string, Pick<Triage, 
 2. Delete your parser. The judge reads the reply strictly.
 3. Delete your retry loop. Set `errorRetries`, and `maxRetries` on the SDK client.
 4. Label real outputs. Run `calibrate` for the old judge and for the new one.
-5. Put the judge in a `defineEval`, run it with several attempts, and give it a set check with a threshold from a baseline.
+5. Run the judge with `score` in an eval with several attempts (or put it in the `scorers` of a definition), and give the eval a set check with a threshold from a baseline.
 6. Record the judge replies once, so CI can run the calibration without a model call (see the [guide](guide.md#record-and-replay-model-replies)).

@@ -1,6 +1,6 @@
 # Example: support-ticket triage
 
-> New to trialkit? Start with [`examples/minimal`](../minimal): one model call and one eval file. This example adds every level.
+> New to trialkit? Start with [`examples/minimal`](../minimal): one model call and one eval file in the test form, with exact checks, a judge, and a recording that [`@trialkit/replay`](../../packages/replay/README.md) replays. This example adds every level.
 
 An LLM step from a small invoicing app: it reads a support ticket and returns a category, a priority and a summary. A small HTTP service serves the step. The example shows the three levels from the design guide, each wired to real models: unit tests, a component eval of the step, and a black-box eval of the service. Deterministic scorers check the category and the priority. A judge (a second model) checks the summary. CI replays recorded HTTP responses, so it makes no model call and no call outside this machine.
 
@@ -27,7 +27,7 @@ An LLM step from a small invoicing app: it reads a support ticket and returns a 
 | `evals/triage.blackbox.ts`                          | The black-box eval definition: the dataset, scorers, policy and set checks of the component eval; the task calls the service over HTTP                                          | Imported by every runner                                           |                                                        |
 | `evals/tickets.json`                                | The dataset: 16 tickets with the expected category and priority                                                                                                                 | Imported by the eval                                               |                                                        |
 | `evals/setup.ts`                                    | Builds the models and the judge from environment variables, for the Vitest file, the calibration and the scripts                                                                | Imported by every runner                                           |                                                        |
-| `evals/cassette.ts`                                 | `recordingFetch` and `replayFetch`: record and replay HTTP responses                                                                                                            | Imported by `evals/setup.ts` and the unit tests                    |                                                        |
+| `evals/cassette.ts`                                 | `recordingFetch` and `replayFetch`: record and replay HTTP responses. An older copy of what `@trialkit/replay` packages (see [Cassettes](#cassettes))                           | Imported by `evals/setup.ts` and the unit tests                    |                                                        |
 | `evals/cassettes/*.json`                            | The recordings: one file per model under test (with the judge calls that grade it), and `calibration.json`                                                                      | Read by `replay`, written by `record`                              |                                                        |
 | `evals/triage.eval.test.ts`, project `replay`       | The whole eval on the recordings: three models and the judge                                                                                                                    | Every change (`pnpm test`, CI)                                     | Nothing                                                |
 | `evals/triage.eval.test.ts`, project `evals`        | The same eval on real models, one suite per model                                                                                                                               | On demand (`pnpm eval`)                                            | Model calls                                            |
@@ -138,6 +138,8 @@ Both projects load `test/no-network.ts`, which replaces the global `fetch` with 
 ### Cassettes
 
 A cassette is a JSON file with the HTTP responses of one real run. `recordingFetch(path)` wraps the real `fetch` and writes the file. `replayFetch(path)` serves it. Both go to the `fetch` option of `modelFromEnv`, so the app's request builder, the real SDK and the parser run in every mode. Only the network is replaced.
+
+This example keeps its own recorder, `evals/cassette.ts`. [`@trialkit/replay`](../../packages/replay/README.md) is the package form of it, and [`examples/minimal`](../minimal) uses the package. The two cassette formats differ: this one keys a request by the SHA-256 of its body, and the package keys a request by its method, its URL and its body as canonical JSON, and keeps the whole request next to its responses. So a cassette of one recorder does not replay with the other.
 
 ```json
 {
