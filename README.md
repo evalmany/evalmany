@@ -133,6 +133,10 @@ export const answersEval = defineEval({
 - Each judge score records the template, a hash of the prompt and the judge model, so you can tell when verdicts stop being comparable.
 - Before you trust a judge, run `calibrate(judge, labeled)` on outputs that people labeled (`{ evalCase, output, label }`). It reports the agreement and Cohen's kappa.
 
+### A minimal example
+
+[`examples/minimal`](examples/minimal) is the smallest eval to read first: one model call (`classify`) and one Vitest file with three cases, the `exact` scorer and a trial policy. It runs on a fake model by default, so it makes no network call. With `TRIALKIT_LIVE=1` and `OPENAI_API_KEY` it calls a real model.
+
 ### A complete example with real models
 
 [`examples/support-triage`](examples/support-triage) is a small app step (ticket triage) behind a small HTTP service, with unit tests, a Vitest component eval run once per model (deterministic scorers and a rubric judge for the summary), a black-box eval that calls the service over HTTP, a calibration of that judge on human-labeled summaries, a no-framework script for model comparisons, and wiring for OpenAI, OpenRouter, Databricks Unity Gateway and any OpenAI-compatible server. Its `history-sample/` holds 18 real runs: 3 models × 3 prompt versions × 2 runs each.
@@ -310,7 +314,7 @@ More packages are planned (Python scorers, judges and model adapters, a model ad
 | `python/`   | Python distributions, published as `trialkit-*`, imported as `trialkit.*` (uv workspace)                               |
 | `spec/`     | Language-neutral contracts: the event JSON Schema, judge templates and fixtures that both implementations test against |
 | `fixtures/` | Private workspaces that run the runner-adapter contract suite against each supported runner version                    |
-| `examples/` | Example apps that use trialkit as an app would, with real model wiring                                                 |
+| `examples/` | Example apps that use trialkit as an app would: `minimal` (start here) and `support-triage` (real model wiring)        |
 | `scripts/`  | Build, package verification, smoke, contract, docs and changed-test scripts                                            |
 | `docs/`     | Design, plan, the guide and the migration notes                                                                        |
 | `.github/`  | CI: `check.yml` (`pnpm check` on Linux and Windows) and `evals.yml` (real models; by hand only)                        |
