@@ -1,0 +1,192 @@
+import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import * as util from '../src/util.js';
+import {
+  canonicalJson,
+  describeValue,
+  errorMessage,
+  isPlainObject,
+  sha256Hex,
+} from '../src/util.js';
+
+/**
+ * A value made in a new vm context. Jest and Vitest `vmThreads` hand such values to a test: their
+ * prototypes are not the ones of the test, so `instanceof` and prototype identity fail for them.
+ */
+const foreign = (code: string): unknown => runInNewContext(code);
+
+describe('@trialkit/core/util', () => {
+  it('exports the documented helpers and nothing else', () => {
+    expect(Object.keys(util).sort()).toEqual([
+      'canonicalJson',
+      'describeValue',
+      'errorMessage',
+      'isPlainObject',
+      'sha256Hex',
+    ]);
+  });
+});
+
+describe('sha256Hex', () => {
+  it('gives 64 lowercase hex digits, without a prefix', async () => {
+    expect(await sha256Hex('abc')).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+  });
+
+  it.each(['', 'héllo 😀', '\ud800'])(
+    'hashes the UTF-8 bytes of %j like node:crypto',
+    async (text) => {
+      expect(await sha256Hex(text)).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
+    },
+  );
+});
+
+describe('describeValue', () => {
+  it('gives the JSON text of a value', () => {
+    expect(describeValue({ a: [1, 'b', null] })).toBe('{"a":[1,"b",null]}');
+    expect(describeValue('text')).toBe('"text"');
+    expect(describeValue(undefined)).toBe('undefined');
+    expect(describeValue(null)).toBe('null');
+  });
+
+  it('shows the numbers that JSON cannot write', () => {
+    expect(describeValue(Number.NaN)).toBe('NaN');
+    expect(describeValue(Number.NEGATIVE_INFINITY)).toBe('-Infinity');
+  });
+
+  it('writes a bigint, also inside an object', () => {
+    expect(describeValue(12n)).toBe('12n');
+    expect(describeValue({ n: 2n })).toBe('{"n":"2n"}');
+  });
+
+  it('never throws, whatever the value is', () => {
+    const boom = (): never => {
+      throw new Error('boom');
+    };
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    const revoked = Proxy.revocable({}, {});
+    revoked.revoke();
+    const values: unknown[] = [
+      cycle,
+      {
+        get value() {
+          return boom();
+        },
+      },
+      { toJSON: boom },
+      { [Symbol.toStringTag]: boom, toJSON: boom },
+      new Proxy({}, { get: boom }),
+      revoked.proxy,
+      Object.create(null),
+      Symbol('s'),
+      () => 1,
+    ];
+    for (const value of values) expect(typeof describeValue(value)).toBe('string');
+  });
+
+  it('clips long text to 200 characters, and never splits a surrogate pair', () => {
+    expect(describeValue('x'.repeat(198))).toBe(`"${'x'.repeat(198)}"`);
+    expect(describeValue('x'.repeat(199))).toBe(`"${'x'.repeat(199)}…`);
+    const clipped = describeValue('😀'.repeat(300));
+    expect(clipped.isWellFormed()).toBe(true);
+    expect(Array.from(clipped)).toHaveLength(201);
+    expect(clipped.endsWith('…')).toBe(true);
+  });
+});
+
+describe('isPlainObject', () => {
+  class Point {}
+
+  it.each([{}, { a: 1 }, Object.create(null), JSON.parse('{"a":{"b":1}}')])(
+    'accepts the object %j',
+    (value) => {
+      expect(isPlainObject(value)).toBe(true);
+    },
+  );
+
+  it.each([
+    [[]],
+    [null],
+    [undefined],
+    [new Date()],
+    [new Map()],
+    [new Point()],
+    [Object.create({})],
+    [() => ({})],
+    ['text'],
+    [1],
+  ])('rejects %j', (value) => {
+    expect(isPlainObject(value)).toBe(false);
+  });
+
+  it('accepts an object from another realm, where Object.prototype is not ours', () => {
+    const value = foreign('({ a: 1 })');
+    expect(value instanceof Object).toBe(false);
+    expect(isPlainObject(value)).toBe(true);
+    expect(isPlainObject(foreign('Object.create(null)'))).toBe(true);
+    expect(isPlainObject(foreign('JSON.parse(\'{"a":{"b":1}}\')'))).toBe(true);
+  });
+
+  it.each(['[]', 'new Date()', 'new Map()', 'new (class Point {})()', 'Object.create({})'])(
+    'rejects %s from another realm',
+    (code) => {
+      expect(isPlainObject(foreign(code))).toBe(false);
+    },
+  );
+});
+
+describe('canonicalJson', () => {
+  it('writes an object from another realm like an object of the caller', () => {
+    expect(canonicalJson(foreign('({ b: 2, a: [1, { d: 4, c: 3 }] })'))).toBe(
+      '{"a":[1,{"c":3,"d":4}],"b":2}',
+    );
+  });
+
+  it('still refuses a Map from another realm', () => {
+    expect(() => canonicalJson(foreign('new Map()'))).toThrow(TypeError);
+  });
+});
+
+describe('errorMessage', () => {
+  it('gives the message of an error, also one from another realm', () => {
+    expect(errorMessage(new TypeError('fetch failed'))).toBe('fetch failed');
+    const error = foreign('new TypeError("fetch failed")');
+    expect(error instanceof Error).toBe(false);
+    expect(errorMessage(error)).toBe('fetch failed');
+  });
+
+  it('reads any object that has a string message', () => {
+    expect(errorMessage({ message: 'plain object' })).toBe('plain object');
+  });
+
+  it('describes a value that has no string message', () => {
+    expect(errorMessage({ message: 5 })).toBe('{"message":5}');
+    expect(errorMessage('boom')).toBe('"boom"');
+    expect(errorMessage(42)).toBe('42');
+    expect(errorMessage(undefined)).toBe('undefined');
+    expect(errorMessage(null)).toBe('null');
+    expect(errorMessage(Object.create(null))).toBe('{}');
+  });
+
+  it('never throws, whatever the value is', () => {
+    const boom = (): never => {
+      throw new Error('boom');
+    };
+    const revoked = Proxy.revocable({}, {});
+    revoked.revoke();
+    const values: unknown[] = [
+      {
+        get message() {
+          return boom();
+        },
+      },
+      new Proxy({}, { get: boom, has: boom }),
+      revoked.proxy,
+      { toJSON: boom },
+    ];
+    for (const value of values) expect(typeof errorMessage(value)).toBe('string');
+  });
+});

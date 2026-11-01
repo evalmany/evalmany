@@ -67,9 +67,9 @@ describe('schema', () => {
   });
 
   it('reads the value to validate from the output picker', async () => {
-    const scorer = schema<unknown, { body: unknown }, unknown>({
+    const scorer = schema({
       schema: person,
-      output: (o) => o.body,
+      output: (output: { body: unknown }) => output.body,
     });
     expect((await scoreOf(scorer, { body: { name: 'Lin', age: 1 } })).pass).toBe(true);
   });

@@ -1,17 +1,27 @@
 // The cassette: record the responses of a real server, replay them with no network.
 // The "real server" here is a fake `fetch`, so these tests cost nothing and need no key.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { recordingFetch, replayFetch, requestKey } from '../evals/cassette.ts';
-import { modelFromEnv } from '../src/model.ts';
+import { type Fetch, modelFromEnv } from '../src/model.ts';
 import { triageTicket } from '../src/triage.ts';
 import { fakeFetch } from './fake-openai.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'trialkit-cassette-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const ENV = { OPENROUTER_API_KEY: 'key' };
+const CHAT_URL = 'http://fake.invalid/v1/chat/completions';
+
+/** A response with status 200 and a JSON body. */
+function jsonReply(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
 
 /** A server that gives a different summary on each call, so the order of the replies shows. */
 function numberedServer() {
@@ -30,19 +40,29 @@ async function summaries(path: string, tickets: string[]) {
 }
 
 describe('requestKey', () => {
-  it('does not depend on the order of keys or on white space', () => {
-    const a = requestKey('{"model":"m","messages":[{"role":"user","content":"hi"}],"n":1}');
-    const b = requestKey(
+  it('does not depend on the order of keys or on white space', async () => {
+    const a = await requestKey('{"model":"m","messages":[{"role":"user","content":"hi"}],"n":1}');
+    const b = await requestKey(
       ' { "n": 1, "messages": [ { "content": "hi", "role": "user" } ], "model": "m" } ',
     );
     expect(a).toBe(b);
     expect(a).toMatch(/^sha256:[0-9a-f]{64}$/);
   });
 
-  it('changes with any value in the request', () => {
-    expect(requestKey('{"messages":[{"content":"hi"}]}')).not.toBe(
-      requestKey('{"messages":[{"content":"ho"}]}'),
+  it('changes with any value in the request', async () => {
+    expect(await requestKey('{"messages":[{"content":"hi"}]}')).not.toBe(
+      await requestKey('{"messages":[{"content":"ho"}]}'),
     );
+  });
+
+  // The recordings in evals/cassettes are keyed this way. A change here makes every replay a 404.
+  it('is the SHA-256 of the body with sorted keys and no white space', async () => {
+    const canonical =
+      '{"messages":[{"content":"héllo \\"q\\"","role":"user"}],"model":"m","n":1,"nested":{"a":[1,2.5,null,true],"b":{}}}';
+    const body =
+      ' {"n":1,"nested":{"b":{},"a":[1,2.5,null,true]},"model":"m","messages":[{"role":"user","content":"héllo \\"q\\""}]} ';
+    const digest = createHash('sha256').update(canonical).digest('hex');
+    expect(await requestKey(body)).toBe(`sha256:${digest}`);
   });
 });
 
@@ -113,6 +133,31 @@ describe('recordingFetch and replayFetch', () => {
     });
     expect(response.status).toBe(503);
     await expect(summaries(path, ['x'])).rejects.toThrow(/does not exist/);
+  });
+
+  // Some servers answer an error with status 200. Recorded, it would replay for ever.
+  it('does not record a 2xx response whose body has an error field, and passes it on', async () => {
+    const path = join(dir, 'error-body.json');
+    const body = JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'x' }] });
+    const errorWithStatus200: Fetch = async () =>
+      jsonReply({ error: { message: 'upstream failed' } });
+
+    const response = await recordingFetch(path, errorWithStatus200)(CHAT_URL, {
+      method: 'POST',
+      body,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ error: { message: 'upstream failed' } });
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('records a 2xx response whose error field is null', async () => {
+    const path = join(dir, 'null-error.json');
+    const body = JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'x' }] });
+    const noError: Fetch = async () => jsonReply({ error: null, choices: [] });
+
+    await recordingFetch(path, noError)(CHAT_URL, { method: 'POST', body });
+    expect(existsSync(path)).toBe(true);
   });
 
   it('answers a request that it does not hold with 404, names the cassette and says to record again', async () => {

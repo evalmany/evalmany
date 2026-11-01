@@ -1,5 +1,5 @@
 import type { EvalCase, ModelClient, ModelReply, Scorer } from '@trialkit/core';
-import { isRecord } from './guards.js';
+import { describeValue, isPlainObject, sha256Hex } from '@trialkit/core/util';
 import { parseChoice, parseVerdict } from './reply.js';
 import {
   type JudgeTemplate,
@@ -9,13 +9,13 @@ import {
   type TemplateVars,
 } from './template.js';
 import { classifierV1, rubricV1 } from './templates.js';
-import { asText, sha256, show } from './text.js';
 
 /** What the prompt shows when a case has no reference answer. */
 const NO_EXPECTED = '(none)';
 const PASS_THRESHOLD = 0.5;
+const MAX_TEMPERATURE = 2;
 
-export interface JudgeOptions<I = unknown, O = unknown, E = unknown> {
+export interface JudgeOptions<I, O, E> {
   /** The name of the scorer. Default: `rubric` for a rubric judge, `classifier` for a classifier. */
   name?: string;
   /** The model that judges. Each score records its `id`. */
@@ -28,23 +28,31 @@ export interface JudgeOptions<I = unknown, O = unknown, E = unknown> {
   rubric: string;
   /** Default: `rubric.v1` for a rubric judge, `classifier.v1` for a classifier. */
   template?: JudgeTemplate;
-  /** The input that the judge sees. Default: the case input; a non-string becomes JSON. */
-  input?: (evalCase: EvalCase<I, E>) => string;
-  /** The text that the judge grades. Default: the output; a non-string becomes JSON. */
-  output?: (output: O) => string;
-  /** The reference answer. Default: the case's `expected` as text, or none. */
-  expected?: (evalCase: EvalCase<I, E>) => string | undefined;
   /**
-   * Default: 0. `null` leaves the temperature out of the request, for a model that does not accept
-   * one (the OpenAI gpt-5 models reject `temperature: 0`).
+   * The input that the judge sees, picked from the input of the case. Default: the case input; a
+   * non-string becomes JSON. An `undefined` result throws.
+   */
+  input?: (input: I) => string | undefined;
+  /**
+   * The text that the judge grades, picked from the output. Default: the output; a non-string
+   * becomes JSON. An `undefined` result throws.
+   */
+  output?: (output: O) => string | undefined;
+  /**
+   * The reference answer: a string for every case, or a function of the `expected` of the case. The
+   * function is not called for a case without `expected`, and an `undefined` result throws.
+   * Default: the `expected` of the case when it is a string. A value that is not a string is not
+   * sent: the judge shows `(none)`.
+   */
+  expected?: string | ((expected: E) => string | undefined);
+  /**
+   * A number from 0 to 2. Default: 0. `null` leaves the temperature out of the request, for a model
+   * that does not accept one (the OpenAI gpt-5 models reject `temperature: 0`).
    */
   temperature?: number | null;
 }
 
-export type RubricJudgeOptions<I = unknown, O = unknown, E = unknown> = JudgeOptions<I, O, E>;
-
-export interface ClassifierJudgeOptions<I = unknown, O = unknown, E = unknown>
-  extends JudgeOptions<I, O, E> {
+export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
   /** The labels that the judge can pick, each with its score from 0 to 1. */
   choices: Readonly<Record<string, number>>;
   /** Tells whether a label passes. Default: the score of the label is at least 0.5. */
@@ -60,6 +68,8 @@ interface Reading {
 }
 
 interface Setup {
+  /** The name of the public function, for error messages. */
+  judge: 'rubricJudge' | 'classifierJudge';
   name: string;
   template: JudgeTemplate;
   /** The placeholder values that are the same for every case. */
@@ -74,9 +84,10 @@ interface Setup {
  * JSON throws, so the trial ends in `error`, never in `pass` or `fail`.
  */
 export function rubricJudge<I = unknown, O = unknown, E = unknown>(
-  options: RubricJudgeOptions<I, O, E>,
+  options: JudgeOptions<I, O, E>,
 ): Scorer<I, O, E> {
   return judgeScorer(options, {
+    judge: 'rubricJudge',
     name: options.name ?? 'rubric',
     template: templateFor('rubricJudge', options.template ?? rubricV1, 'verdict'),
     vars: { rubric: rubricText('rubricJudge', options.rubric) },
@@ -96,7 +107,9 @@ export function classifierJudge<I = unknown, O = unknown, E = unknown>(
   options: ClassifierJudgeOptions<I, O, E>,
 ): Scorer<I, O, E> {
   const scores = readChoices(options.choices);
+  checkFunction('classifierJudge', 'pass', options.pass);
   return judgeScorer(options, {
+    judge: 'classifierJudge',
     name: options.name ?? 'classifier',
     template: templateFor('classifierJudge', options.template ?? classifierV1, 'choice'),
     vars: {
@@ -111,26 +124,107 @@ export function classifierJudge<I = unknown, O = unknown, E = unknown>(
   });
 }
 
+/** A string stays as it is. Any other value becomes its JSON text. */
+function asText(value: unknown): string {
+  return typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
+}
+
+/** The text that a picker returned. `undefined` is a bug in the picker, so it throws. */
+function textFrom(
+  judge: string,
+  picker: 'input' | 'output' | 'expected',
+  text: string | undefined,
+  caseId: string,
+): string {
+  if (text === undefined) {
+    throw new TypeError(`${judge}: the ${picker} picker returned undefined for case ${caseId}`);
+  }
+  return text;
+}
+
+/**
+ * The reference answer of a case. A string `expected` option is the same for every case, also for
+ * a case without `expected`. Without the option, a string `expected` of the case is the reference.
+ */
+function referenceFrom<I, O, E>(
+  judge: string,
+  options: JudgeOptions<I, O, E>,
+): (evalCase: EvalCase<I, E>) => string | undefined {
+  const { expected } = options;
+  if (typeof expected === 'string') return () => expected;
+  if (expected === undefined) {
+    return (evalCase) => (typeof evalCase.expected === 'string' ? evalCase.expected : undefined);
+  }
+  return (evalCase) =>
+    evalCase.expected === undefined
+      ? undefined
+      : textFrom(judge, 'expected', expected(evalCase.expected), evalCase.id);
+}
+
+/** Throws a TypeError when the option is set and is not a function. */
+function checkFunction(judge: string, option: string, value: unknown): void {
+  if (value !== undefined && typeof value !== 'function') {
+    throw new TypeError(`${judge}: ${option} must be a function, got ${describeValue(value)}`);
+  }
+}
+
+function isModelClient(value: unknown): value is ModelClient {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'generate' in value &&
+    typeof value.generate === 'function'
+  );
+}
+
+/** Checks the types of the options, so that a bad option throws when the judge is made. */
+function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>): void {
+  const { name, model, input, output, expected } = options;
+  if (name !== undefined && typeof name !== 'string') {
+    throw new TypeError(`${judge}: name must be a string, got ${describeValue(name)}`);
+  }
+  if (!isModelClient(model)) {
+    throw new TypeError(
+      `${judge}: model must be a ModelClient (an id and a generate function), got ${describeValue(model)}`,
+    );
+  }
+  checkFunction(judge, 'input', input);
+  checkFunction(judge, 'output', output);
+  if (expected !== undefined && typeof expected !== 'string' && typeof expected !== 'function') {
+    throw new TypeError(
+      `${judge}: expected must be a string or a function, got ${describeValue(expected)}`,
+    );
+  }
+}
+
 function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Scorer<I, O, E> {
-  const { name, template, vars, read } = setup;
-  const {
-    model,
-    temperature = 0,
-    input = (evalCase) => asText(evalCase.input),
-    output = asText,
-    expected = (evalCase) =>
-      evalCase.expected === undefined ? undefined : asText(evalCase.expected),
-  } = options;
+  const { judge, name, template, vars, read } = setup;
+  checkOptions(judge, options);
+  const { model, temperature = 0, input = asText, output = asText } = options;
+  checkTemperature(judge, temperature);
+  const reference = referenceFrom(judge, options);
   const templateName = `${template.id}@${template.version}`;
+  // Each rendered system prompt is hashed once, not once per score.
+  const hashes = new Map<string, Promise<string>>();
+  const hashOf = (system: string): Promise<string> => {
+    let hash = hashes.get(system);
+    if (hash === undefined) {
+      hash = sha256Hex(system).then((hex) => `sha256:${hex}`);
+      hashes.set(system, hash);
+    }
+    return hash;
+  };
   return {
     name,
     version: templateName,
     async score({ evalCase, output: result, ctx }) {
       const prompt = renderTemplate(template, {
         ...vars,
-        input: input(evalCase),
-        output: output(result),
-        expected: expected(evalCase) ?? NO_EXPECTED,
+        input: textFrom(judge, 'input', input(evalCase.input), evalCase.id),
+        output: textFrom(judge, 'output', output(result), evalCase.id),
+        expected: reference(evalCase) ?? NO_EXPECTED,
       });
       const reply = await model.generate(
         {
@@ -153,7 +247,7 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
             model: model.id,
             replyModel: reply.model,
             template: templateName,
-            promptHash: await sha256(prompt.system),
+            promptHash: await hashOf(prompt.system),
           },
           ...(label !== undefined && { label }),
         },
@@ -179,16 +273,28 @@ function templateFor(
 
 function rubricText(judge: string, rubric: unknown): string {
   if (typeof rubric !== 'string' || rubric.trim() === '') {
-    throw new TypeError(`${judge}: rubric must be a non-empty string, got ${show(rubric)}`);
+    throw new TypeError(
+      `${judge}: rubric must be a non-empty string, got ${describeValue(rubric)}`,
+    );
   }
   return rubric;
 }
 
+/** A number from 0 to 2 (NaN and Infinity are out), or `null` for no temperature in the request. */
+function checkTemperature(judge: string, temperature: unknown): void {
+  if (temperature === null) return;
+  if (!(typeof temperature === 'number' && temperature >= 0 && temperature <= MAX_TEMPERATURE)) {
+    throw new RangeError(
+      `${judge}: temperature must be a number from 0 to ${MAX_TEMPERATURE}, or null, got ${describeValue(temperature)}`,
+    );
+  }
+}
+
 /** A Map, so a label such as `constructor` is never a property of Object.prototype. */
 function readChoices(choices: unknown): ReadonlyMap<string, number> {
-  if (!isRecord(choices)) {
+  if (!isPlainObject(choices)) {
     throw new TypeError(
-      `classifierJudge: choices must map each label to a score, got ${show(choices)}`,
+      `classifierJudge: choices must map each label to a score, got ${describeValue(choices)}`,
     );
   }
   const entries = Object.entries(choices);
@@ -199,7 +305,7 @@ function readChoices(choices: unknown): ReadonlyMap<string, number> {
   for (const [label, score] of entries) {
     if (!(typeof score === 'number' && score >= 0 && score <= 1)) {
       throw new RangeError(
-        `classifierJudge: the score of ${show(label)} must be from 0 to 1, got ${show(score)}`,
+        `classifierJudge: the score of ${describeValue(label)} must be from 0 to 1, got ${describeValue(score)}`,
       );
     }
     scores.set(label, score);

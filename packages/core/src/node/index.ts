@@ -1,25 +1,84 @@
 import { type FileHandle, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Reporter, RunStarted } from '../events.js';
+import type { Reporter } from '../events.js';
 
-export type JsonlFileOptions =
-  /** Writes `<dir>/<eval name>.<run id>.jsonl`, so two evals, workers or runs never share a file. */
+export {
+  type FileRuns,
+  type ReadEvent,
+  type ReadProblem,
+  type ReadRun,
+  type ReadRunsOptions,
+  readRuns,
+} from './read.js';
+
+/** Where a file reporter writes. `jsonlFile`, `junitFile` and other file reporters take it. */
+export type RunFileOptions =
+  /** Writes `<dir>/<eval name>.<run id>.<extension>`, so two evals, workers or runs never share a file. */
   | { dir: string }
-  /** Writes exactly this file. It must not exist: lines from two writers would interleave. */
+  /** Writes exactly this file. It must not exist: two writers would mix their output. */
   | { path: string };
+
+/**
+ * For a file reporter: checks the options once, and returns the function that opens the file of one
+ * run. The options must have exactly one of `dir` or `path`, as a non-empty string; a key whose
+ * value is `undefined` counts as not given. Otherwise it throws a `TypeError`, so a wrong option
+ * fails when the reporter is created, not at its first run. `reporter` names the caller in error
+ * messages, and `extension` ends the file name that `{ dir }` makes. The returned function creates
+ * the directory and the file, refuses a file that exists, and resolves to the open handle.
+ */
+export function runFileOpener(
+  options: RunFileOptions,
+  reporter: string,
+  extension: string,
+): (run: { evalName: string; runId: string }) => Promise<FileHandle> {
+  const target = fileTarget(options, reporter);
+  return async ({ evalName, runId }) => {
+    const path =
+      'dir' in target ? join(target.dir, `${slug(evalName)}.${runId}.${extension}`) : target.path;
+    await mkdir(dirname(path), { recursive: true });
+    try {
+      return await open(path, 'wx');
+    } catch (error) {
+      // Node.js and Bun set `code`; Deno sets the name `AlreadyExists`.
+      const { code, name } = error as NodeJS.ErrnoException;
+      if (code !== 'EEXIST' && name !== 'AlreadyExists') throw error;
+      throw new Error(
+        `${reporter}: ${path} already exists; delete it, or use { dir } for one file per run`,
+      );
+    }
+  };
+}
+
+/** The one place that the options name. It never reads a key that is `undefined`. */
+function fileTarget(options: RunFileOptions, reporter: string): { dir: string } | { path: string } {
+  const { dir, path } = (options ?? {}) as Partial<Record<'dir' | 'path', unknown>>;
+  if ((dir === undefined) === (path === undefined)) {
+    throw new TypeError(`${reporter} needs exactly one of { dir } or { path }`);
+  }
+  if (dir !== undefined) return { dir: nonEmptyString(reporter, 'dir', dir) };
+  return { path: nonEmptyString(reporter, 'path', path) };
+}
+
+function nonEmptyString(reporter: string, key: string, value: unknown): string {
+  if (typeof value !== 'string' || value === '') {
+    throw new TypeError(`${reporter}: ${key} must be a non-empty string`);
+  }
+  return value;
+}
 
 /**
  * Writes each event as one line of JSON to a file: one file per run, also when several runs share
  * the reporter. Node.js, Bun and Deno.
  */
-export function jsonlFile(options: JsonlFileOptions): Reporter {
+export function jsonlFile(options: RunFileOptions): Reporter {
+  const openFile = runFileOpener(options, 'jsonlFile', 'jsonl');
   const files = new Map<string, Promise<FileHandle>>();
 
   // No close(): a shared reporter gets close() from each run. Each run's file closes on its own
   // RunCompleted, or on the write error that disables the reporter for that run.
   return {
     async onEvent(event) {
-      if (event.type === 'RunStarted') files.set(event.runId, openFile(options, event));
+      if (event.type === 'RunStarted') files.set(event.runId, openFile(event));
       const file = files.get(event.runId);
       try {
         await (await file)?.write(`${JSON.stringify(event)}\n`);
@@ -36,26 +95,14 @@ export function jsonlFile(options: JsonlFileOptions): Reporter {
   };
 }
 
-async function openFile(
-  options: JsonlFileOptions,
-  { evalName, runId }: RunStarted,
-): Promise<FileHandle> {
-  const path =
-    'path' in options ? options.path : join(options.dir, `${slug(evalName)}.${runId}.jsonl`);
-  await mkdir(dirname(path), { recursive: true });
-  try {
-    return await open(path, 'wx');
-  } catch (error) {
-    // Node.js and Bun set `code`; Deno sets the name `AlreadyExists`.
-    const { code, name } = error as NodeJS.ErrnoException;
-    if (code !== 'EEXIST' && name !== 'AlreadyExists') throw error;
-    throw new Error(
-      `jsonlFile: ${path} already exists; delete it, or use { dir } for one file per run`,
-    );
-  }
-}
+const MAX_SLUG = 100;
 
-/** Keeps letters and digits of any script, so non-English eval names stay readable. */
+/**
+ * Keeps letters and digits of any script, so non-English eval names stay readable. Cut to 100 code
+ * points: the run id already makes the file name unique, and long names hit path limits.
+ */
 function slug(name: string): string {
-  return name.replace(/[^\p{L}\p{N}_.-]+/gu, '-');
+  return Array.from(name.replace(/[^\p{L}\p{N}_.-]+/gu, '-'))
+    .slice(0, MAX_SLUG)
+    .join('');
 }

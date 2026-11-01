@@ -5,7 +5,9 @@
     // Typecheck runs before the build, so resolve the workspace packages to their sources.
     "paths": {
       "@trialkit/core": ["../core/src/index.ts"],
+      "@trialkit/core/adapter": ["../core/src/adapter.ts"],
       "@trialkit/core/node": ["../core/src/node/index.ts"],
+      "@trialkit/core/util": ["../core/src/util.ts"],
       "@trialkit/vitest": ["./src/index.ts"]
     }
   },

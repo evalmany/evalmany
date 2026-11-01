@@ -50,7 +50,7 @@ export function modelFromEnv(
   const separator = spec.indexOf(':');
   const providerName = spec.slice(0, separator);
   const model = spec.slice(separator + 1);
-  const provider = PROVIDERS[providerName];
+  const provider = Object.hasOwn(PROVIDERS, providerName) ? PROVIDERS[providerName] : undefined;
   if (separator < 1 || !model || !provider) {
     throw new Error(
       `model "${spec}": use <provider>:<model>, provider one of ${Object.keys(PROVIDERS).join(', ')}`,

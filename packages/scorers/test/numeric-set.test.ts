@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { numeric, setMatch } from '../src/index.js';
-import { caseOf, scoreCase, scoreOf } from './helpers.js';
+import { scoreOf } from './helpers.js';
 
 describe('numeric', () => {
   it('passes exact equality by default', async () => {
@@ -22,13 +22,16 @@ describe('numeric', () => {
     expect(await scoreOf(scorer, 10, 10)).toMatchObject({ value: 1, pass: true });
   });
 
-  it('reads the number from the output picker', async () => {
-    const scorer = numeric<unknown, { total: number }, unknown>({
-      output: (o) => o.total,
-      expected: () => 3,
-    });
-    const result = await scoreCase(scorer, { total: 3 }, caseOf());
-    expect(result.pass).toBe(true);
+  it('reads the number from the output picker, and the expected number as a literal', async () => {
+    const scorer = numeric({ output: (output: { total: number }) => output.total, expected: 3 });
+    expect((await scoreOf(scorer, { total: 3 })).pass).toBe(true);
+    expect((await scoreOf(scorer, { total: 4 })).pass).toBe(false);
+  });
+
+  it('reads the expected number from a function of the expected value of the case', async () => {
+    const scorer = numeric({ expected: (expected: { limit: number }) => expected.limit });
+    expect((await scoreOf(scorer, 5, { limit: 5 })).pass).toBe(true);
+    await expect(scoreOf(scorer, 5)).rejects.toThrow('case case-1 has no expected value');
   });
 
   it('throws for a non-finite number in the output or the expected value', async () => {
@@ -40,6 +43,11 @@ describe('numeric', () => {
     expect(() => numeric({ tolerance: -1 })).toThrow(RangeError);
     expect(() => numeric({ tolerance: Number.NaN })).toThrow(RangeError);
     expect(() => numeric({ scale: 0 })).toThrow(RangeError);
+  });
+
+  it('throws at creation for an expected number that is not finite', () => {
+    expect(() => numeric({ expected: Number.NaN })).toThrow(TypeError);
+    expect(() => numeric({ name: 'limit', expected: '3' as never })).toThrow('limit: expected');
   });
 });
 
@@ -104,8 +112,25 @@ describe('setMatch', () => {
     await expect(scoreOf(setMatch(), 'abc' as never, ['a'])).rejects.toThrow(TypeError);
   });
 
-  it('throws at creation for a bad metric or threshold', () => {
+  it('reads the items from pickers, and the expected items as a literal', async () => {
+    const scorer = setMatch({
+      output: (output: { tags: string[] }) => output.tags,
+      expected: ['a', 'b'],
+    });
+    expect((await scoreOf(scorer, { tags: ['b', 'a'] })).pass).toBe(true);
+    const picked = setMatch({ expected: (expected: { tags: string[] }) => expected.tags });
+    expect((await scoreOf(picked, ['a'], { tags: ['a'] })).pass).toBe(true);
+  });
+
+  it('can score again with an expected iterable that has one pass only', async () => {
+    const scorer = setMatch({ expected: new Set(['a']).values() });
+    expect((await scoreOf(scorer, ['a'])).pass).toBe(true);
+    expect((await scoreOf(scorer, ['a'])).pass).toBe(true);
+  });
+
+  it('throws at creation for a bad metric, a bad threshold or an expected value that is no set', () => {
     expect(() => setMatch({ metric: 'mean' as never })).toThrow(TypeError);
     expect(() => setMatch({ threshold: 2 })).toThrow(RangeError);
+    expect(() => setMatch({ expected: 'abc' as never })).toThrow(TypeError);
   });
 });

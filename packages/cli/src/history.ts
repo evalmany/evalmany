@@ -1,133 +1,55 @@
-import { createReadStream } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
-import { type CaseOutcome, wilson } from '@trialkit/core';
+import type { CaseOutcome } from '@trialkit/core';
+import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
 import {
+  type CompletedEvent,
   type DecodedEvent,
   decodeEvent,
   InvalidEvent,
+  JUDGE_FIELDS,
   type StartedEvent,
   type TrialEvent,
+  type TrialScore,
 } from './decode.js';
-import type { CaseRecord, History, HistoryRun, RateEstimate } from './types.js';
-import { compareNames } from './util.js';
+import { estimates } from './rates.js';
+import type { CaseRecord, History, HistoryRun, ScorerRecord } from './types.js';
+import { compareNames, sum } from './util.js';
 
 /** Per file, the invalid lines that get their own warning; one more warning counts the rest. */
 const MAX_LINE_WARNINGS = 3;
 
 interface RunBuilder {
-  started: StartedEvent | undefined;
-  completed: boolean;
-  events: number;
+  /** The tags from `CaseStarted`, per case id. */
+  tags: Map<string, string[]>;
   cases: CaseRecord[];
+  /** The `RunCompleted` event, when the run has one. */
+  completion: CompletedEvent | undefined;
   trials: number;
   durationMs: number;
   tokens: { input: number; output: number } | null;
   scores: Map<string, number[]>;
-}
-
-interface Line {
-  text: string;
-  number: number;
-  last: boolean;
+  scorers: Map<string, ScorerRecord>;
 }
 
 /**
  * Reads the runs from JSON Lines files: each path that is a file, and the `.jsonl` files under
- * each directory, recursively. It groups the events by run id. Invalid lines and files are skipped
- * with a warning. A run that is in two files (a copy) is read from the first file only.
- * A path that does not exist throws.
+ * each directory, recursively (`readRuns` of `@trialkit/core/node` finds and reads them). It
+ * skips invalid lines and files with a warning. A run that is in two files (a copy) is read from
+ * the first file only. A path that does not exist throws.
  */
 export async function readHistory(paths: readonly string[]): Promise<History> {
   const warnings: string[] = [];
-  const runs = new Map<string, HistoryRun>();
-  for (const file of await findFiles(paths)) {
-    for (const run of await readRuns(file, warnings)) {
-      const first = runs.get(run.runId);
-      if (first) warnings.push(`${file}: run ${run.runId} is also in ${first.file}; skipped`);
-      else runs.set(run.runId, run);
-    }
+  const runs: HistoryRun[] = [];
+  for await (const { file, runs: read, problems } of readRuns(paths, { check: invalidFields })) {
+    warnings.push(...fileWarnings(file, problems));
+    for (const run of read) runs.push(readRun(run, file));
   }
-  return { runs: [...runs.values()], warnings };
+  return { runs, warnings };
 }
 
-async function findFiles(paths: readonly string[]): Promise<string[]> {
-  const files = new Map<string, string>();
-  for (const path of paths) {
-    for (const file of await filesAt(path)) {
-      if (!files.has(resolve(file))) files.set(resolve(file), file);
-    }
-  }
-  return [...files.values()].sort(compareNames);
-}
-
-async function filesAt(path: string): Promise<string[]> {
-  if ((await stat(path)).isFile()) return [path];
-  const entries = await readdir(path, { recursive: true, withFileTypes: true });
-  return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.jsonl'))
-    .map((entry) => join(entry.parentPath, entry.name));
-}
-
-async function readRuns(file: string, warnings: string[]): Promise<HistoryRun[]> {
-  const builders = new Map<string, RunBuilder>();
-  const invalid: string[] = [];
-  let contentLines = 0;
+/** Why the reports cannot use the event, or undefined: the fields that they read must be valid. */
+function invalidFields(event: ReadEvent): string | undefined {
   try {
-    for await (const line of lines(file)) {
-      if (line.text.trim() === '') continue;
-      contentLines++;
-      const problem = readLine(line, builders);
-      if (problem) invalid.push(`line ${line.number}: ${problem}`);
-    }
-  } catch (error) {
-    if (!isSystemError(error)) throw error;
-    warnings.push(`${file}: cannot read the file (${error.message}); skipped`);
-    return [];
-  }
-  if (contentLines === 0) warnings.push(`${file}: the file is empty; skipped`);
-  warnings.push(...lineWarnings(file, invalid));
-  return [...builders].flatMap(([runId, builder]) => {
-    if (builder.started) return [buildRun(builder.started, builder, file)];
-    warnings.push(
-      `${file}: run ${runId} has no RunStarted event; skipped ${builder.events} events`,
-    );
-    return [];
-  });
-}
-
-/** The lines of the file, numbered from 1. `last` tells which line is the last one. */
-async function* lines(file: string): AsyncGenerator<Line> {
-  const reader = createInterface({
-    input: createReadStream(file, 'utf8'),
-    crlfDelay: Number.POSITIVE_INFINITY,
-  });
-  let pending: Omit<Line, 'last'> | undefined;
-  let number = 0;
-  for await (const text of reader) {
-    if (pending) yield { ...pending, last: false };
-    number++;
-    // A byte order mark at the start of the file is not part of the JSON.
-    pending = { text: number === 1 ? text.replace(/^\uFEFF/, '') : text, number };
-  }
-  if (pending) yield { ...pending, last: true };
-}
-
-/** Adds the event on the line to its run. Returns why the line is invalid, or undefined. */
-function readLine({ text, last }: Line, builders: Map<string, RunBuilder>): string | undefined {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    // A writer that stops in the middle of a line leaves the last line cut off.
-    return last
-      ? 'invalid JSON (the line is cut off, or the file is not JSON Lines)'
-      : 'invalid JSON';
-  }
-  try {
-    const event = decodeEvent(value);
-    if (event) addEvent(builders, event);
+    decodeEvent(event);
     return undefined;
   } catch (error) {
     if (error instanceof InvalidEvent) return error.message;
@@ -135,31 +57,50 @@ function readLine({ text, last }: Line, builders: Map<string, RunBuilder>): stri
   }
 }
 
-function addEvent(builders: Map<string, RunBuilder>, event: DecodedEvent): void {
-  let run = builders.get(event.runId);
-  if (!run) {
-    run = {
-      started: undefined,
-      completed: false,
-      events: 0,
-      cases: [],
-      trials: 0,
-      durationMs: 0,
-      tokens: null,
-      scores: new Map(),
-    };
-    builders.set(event.runId, run);
+/** One warning for each problem of the file. The invalid lines get a warning each, up to a limit. */
+function fileWarnings(file: string, problems: readonly ReadProblem[]): string[] {
+  const warnings: string[] = [];
+  let lines = 0;
+  for (const { line, reason } of problems) {
+    if (line === undefined) {
+      warnings.push(`${file}: ${reason}; skipped`);
+      continue;
+    }
+    lines++;
+    if (lines <= MAX_LINE_WARNINGS) warnings.push(`${file}: line ${line}: ${reason}; skipped`);
   }
-  // RunCompleted is the last event of a run, so a later event is from a second copy of the run.
-  if (run.completed) throw new InvalidEvent(`an event after RunCompleted of run ${event.runId}`);
-  run.events++;
-  if (event.type === 'RunStarted') {
-    if (run.started) throw new InvalidEvent(`a second RunStarted event for run ${event.runId}`);
-    run.started = event;
+  if (lines > MAX_LINE_WARNINGS) {
+    warnings.push(`${file}: ${lines - MAX_LINE_WARNINGS} more invalid lines; skipped`);
   }
-  if (event.type === 'CaseCompleted') run.cases.push(event.record);
+  return warnings;
+}
+
+function readRun({ events }: ReadRun, file: string): HistoryRun {
+  const [first, ...rest] = events;
+  const builder: RunBuilder = {
+    tags: new Map(),
+    cases: [],
+    completion: undefined,
+    trials: 0,
+    durationMs: 0,
+    tokens: null,
+    scores: new Map(),
+    scorers: new Map(),
+  };
+  for (const event of rest) {
+    const decoded = decodeEvent(event);
+    if (decoded) addEvent(builder, decoded);
+  }
+  return buildRun(decodeEvent(first), builder, file);
+}
+
+function addEvent(run: RunBuilder, event: DecodedEvent): void {
+  if (event.type === 'CaseStarted') run.tags.set(event.caseId, event.tags);
+  if (event.type === 'CaseCompleted') {
+    run.cases.push({ ...event.record, tags: run.tags.get(event.record.caseId) ?? [] });
+  }
   if (event.type === 'TrialCompleted') addTrial(run, event);
-  if (event.type === 'RunCompleted') run.completed = true;
+  if (event.type === 'RunCompleted') run.completion = event;
 }
 
 function addTrial(run: RunBuilder, { durationMs, usage, scores }: TrialEvent): void {
@@ -171,16 +112,34 @@ function addTrial(run: RunBuilder, { durationMs, usage, scores }: TrialEvent): v
       output: (run.tokens?.output ?? 0) + usage.output,
     };
   }
-  for (const { scorer, value } of scores) {
-    const values = run.scores.get(scorer);
-    if (values) values.push(value);
-    else run.scores.set(scorer, [value]);
+  for (const score of scores) {
+    const key = `${score.name}@${score.version}`;
+    const values = run.scores.get(key);
+    if (values) values.push(score.value);
+    else run.scores.set(key, [score.value]);
+    addScorer(run, score);
+  }
+}
+
+/** Remembers the version of the scorer and the judge fields of the score, once each. */
+function addScorer(run: RunBuilder, { name, version, judge }: TrialScore): void {
+  let scorer = run.scorers.get(name);
+  if (!scorer) {
+    scorer = { name, versions: [], judge: { template: [], model: [], promptHash: [] } };
+    run.scorers.set(name, scorer);
+  }
+  if (!scorer.versions.includes(version)) scorer.versions.push(version);
+  for (const field of JUDGE_FIELDS) {
+    const value = judge[field];
+    if (value !== undefined && !scorer.judge[field].includes(value))
+      scorer.judge[field].push(value);
   }
 }
 
 function buildRun(started: StartedEvent, builder: RunBuilder, file: string): HistoryRun {
-  const { cases } = builder;
+  const { cases, completion } = builder;
   const outcomes = countOutcomes(cases);
+  const rates = estimates(cases);
   return {
     runId: started.runId,
     evalName: started.evalName,
@@ -188,20 +147,22 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     labels: started.labels,
     dataset: started.dataset,
     policy: started.policy,
-    completed: builder.completed,
+    completed: completion !== undefined,
+    ok: completion?.ok ?? null,
+    ...(completion?.stoppedBy !== undefined && { stoppedBy: completion.stoppedBy }),
     file,
     cases,
     outcomes,
-    casePassRate: estimate(outcomes.pass, outcomes.pass + outcomes.fail),
-    trialPassRate: estimate(
-      sum(cases, (c) => c.passes),
-      sum(cases, (c) => c.passes + c.failures),
-    ),
+    casePassRate: rates.cases,
+    trialPassRate: rates.trials,
     errors: sum(cases, (c) => c.errors),
     trials: builder.trials,
     tokens: builder.tokens,
     meanTrialMs: builder.trials === 0 ? null : builder.durationMs / builder.trials,
     scores: Object.fromEntries(builder.scores),
+    scorers: [...builder.scorers.values()]
+      .map(sortedScorer)
+      .sort((a, b) => compareNames(a.name, b.name)),
   };
 }
 
@@ -211,23 +172,14 @@ function countOutcomes(cases: readonly CaseRecord[]): Record<CaseOutcome, number
   return outcomes;
 }
 
-function estimate(passes: number, n: number): RateEstimate | null {
-  return n === 0 ? null : { passes, n, rate: passes / n, ...wilson(passes, n) };
-}
-
-function sum<T>(items: readonly T[], value: (item: T) => number): number {
-  return items.reduce((total, item) => total + value(item), 0);
-}
-
-function lineWarnings(file: string, invalid: readonly string[]): string[] {
-  const shown = invalid
-    .slice(0, MAX_LINE_WARNINGS)
-    .map((problem) => `${file}: ${problem}; skipped`);
-  const more = invalid.length - shown.length;
-  return more > 0 ? [...shown, `${file}: ${more} more invalid lines; skipped`] : shown;
-}
-
-/** An error from the file system, such as ENOENT or EACCES. */
-function isSystemError(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && typeof (error as NodeJS.ErrnoException).code === 'string';
+function sortedScorer({ name, versions, judge }: ScorerRecord): ScorerRecord {
+  return {
+    name,
+    versions: versions.sort(compareNames),
+    judge: {
+      template: judge.template.sort(compareNames),
+      model: judge.model.sort(compareNames),
+      promptHash: judge.promptHash.sort(compareNames),
+    },
+  };
 }

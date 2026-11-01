@@ -30,7 +30,14 @@ export {
   type StartRunOptions,
   startRun,
 } from './run.js';
-export { type Interval, type Rate, type RateDifference, rateDifference, wilson } from './stats.js';
+export {
+  type Interval,
+  passRates,
+  type Rate,
+  type RateDifference,
+  rateDifference,
+  wilson,
+} from './stats.js';
 export { fromStream } from './stream.js';
 export type * from './types.js';
 export { VERSION } from './version.js';

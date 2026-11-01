@@ -10,7 +10,6 @@ export {
   type ClassifierJudgeOptions,
   classifierJudge,
   type JudgeOptions,
-  type RubricJudgeOptions,
   rubricJudge,
 } from './judge.js';
 export { type JudgeTemplate, loadTemplate, type TemplateOutput } from './template.js';

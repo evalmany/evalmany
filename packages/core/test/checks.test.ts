@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { type EvalDefinition, rate, runEval, startRun, tag } from '../src/index.js';
-import { type Step, scriptedEval } from './helpers.js';
+import {
+  type CasePredicate,
+  type EvalDefinition,
+  rate,
+  runEval,
+  type ScoreValue,
+  type SetCheck,
+  startRun,
+  tag,
+} from '../src/index.js';
+import { memoryReporter, type Step, scriptedEval } from './helpers.js';
 
 function taggedEval(
   scripts: Record<string, Step[]>,
@@ -117,5 +126,71 @@ describe('set checks', () => {
 
   it('rejects a threshold outside 0..1', () => {
     expect(() => rate({ name: 'x' }).atLeast(95)).toThrow(RangeError);
+  });
+
+  it('uses the result of `where` as a boolean', async () => {
+    // A JavaScript predicate may return undefined instead of false. TypeScript forbids it, so cast.
+    const where = ((c: { tags?: readonly string[] }) =>
+      c.tags?.includes('x') ? true : undefined) as unknown as CasePredicate;
+    const definition = taggedEval(
+      { a: ['pass'], b: ['fail'] },
+      { a: ['x'], b: [] },
+      { checks: [rate({ name: 'x', where }).atLeast(1)] },
+    );
+    const { checks } = await runEval(definition);
+    expect(checks[0]).toMatchObject({ outcome: 'pass', data: { passes: 1, n: 1 } });
+  });
+});
+
+describe('the result of a set check', () => {
+  // TypeScript forbids these results, so cast: JavaScript code can return anything.
+  const returning = (result: unknown): SetCheck => ({
+    name: 'custom',
+    evaluate: () => result as ScoreValue,
+  });
+  const run = (check: SetCheck, reporter = memoryReporter()) =>
+    runEval(scriptedEval({ a: ['pass'] }, { checks: [check] }), { reporters: [reporter] });
+
+  it.each([
+    [{ value: Number.NaN, pass: true }, 'value NaN; it must be a finite number'],
+    [{ value: Number.POSITIVE_INFINITY, pass: true }, 'value Infinity; it must be a finite number'],
+    [{ value: '1', pass: true }, 'value "1"; it must be a finite number'],
+    [{ pass: true }, 'value undefined; it must be a finite number'],
+    [{ value: 1, pass: 'yes' }, 'pass "yes"; it must be a boolean'],
+    [{ value: 7, pass: 'yes', reason: 5 }, 'pass "yes"; it must be a boolean'],
+    [{ value: 1, pass: true, reason: 5 }, 'reason 5; it must be a string'],
+    [{ value: 1, pass: false, reason: null }, 'reason null; it must be a string'],
+    [undefined, 'undefined; it must be an object with value and pass'],
+    [3, '3; it must be an object with value and pass'],
+  ])('ends in error for %j, and the reason names the check', async (result, problem) => {
+    const reporter = memoryReporter(); // The event must still match the schema.
+    const { checks, reporterErrors, summary } = await run(returning(result), reporter);
+    expect(checks).toEqual([
+      { name: 'custom', outcome: 'error', reason: `check "custom" returned ${problem}` },
+    ]);
+    expect(reporterErrors).toEqual([]);
+    expect(summary.ok).toBe(false);
+  });
+
+  it('accepts a value outside 0 to 1, because the schema asks only for a number', async () => {
+    const { checks } = await run(returning({ value: 450, pass: true, reason: 'p95 in ms' }));
+    expect(checks[0]).toEqual({ name: 'custom', outcome: 'pass', value: 450, reason: 'p95 in ms' });
+  });
+
+  it('records the check under its own name and outcome, with value, reason and data only', async () => {
+    const result = { value: 1, pass: false, data: { n: 2 }, name: 'other', outcome: 'pass', x: 1 };
+    const { checks } = await run(returning(result));
+    expect(checks).toEqual([{ name: 'custom', outcome: 'fail', value: 1, data: { n: 2 } }]);
+  });
+
+  it('ends in error when evaluate throws, as before', async () => {
+    const throwing: SetCheck = {
+      name: 'custom',
+      evaluate: () => {
+        throw new Error('no data');
+      },
+    };
+    const { checks } = await run(throwing);
+    expect(checks[0]).toMatchObject({ outcome: 'error', reason: 'the check threw: no data' });
   });
 });

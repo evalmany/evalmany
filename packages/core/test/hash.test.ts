@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { canonicalJson, datasetHash } from '../src/hash.js';
+import { datasetHash } from '../src/hash.js';
 import type { Dataset } from '../src/index.js';
+import { canonicalJson } from '../src/util.js';
 import { readSpec } from './helpers.js';
 
 const fixture = readSpec<{ dataset: Dataset<unknown>; canonical: string; hash: string }>(

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { runEval, type Scorer } from '@trialkit/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { classifierJudge, rubricJudge, rubricV1 } from '../src/index.js';
 import {
   aCase,
@@ -11,6 +11,7 @@ import {
   fakeModel,
   promptHashOf,
   type Reply,
+  rejection,
   verdictText,
 } from './helpers.js';
 
@@ -27,7 +28,7 @@ describe('judges in a real run', () => {
       if (id === 'bad') return verdictText(false, 'misses it');
       return 'I cannot decide';
     });
-    const judge = rubricJudge<string, string, string>({ model, rubric: RUBRIC });
+    const judge = rubricJudge({ model, rubric: RUBRIC });
     const result = await runEval(evalOf([judge], ids), { concurrency: 3 });
 
     expect(result.cases.map((c) => [c.caseId, c.outcome])).toEqual([
@@ -59,7 +60,7 @@ describe('judges in a real run', () => {
     ['a pass field instead of a label', verdictText(true), '"label"'],
     ['text that is not JSON', 'polite', 'JSON'],
   ])('end in error for %s', async (_name, reply, mention) => {
-    const judge = classifierJudge<string, string, string>({
+    const judge = classifierJudge({
       model: fakeModel([reply]),
       rubric: 'Rate the tone.',
       choices: CHOICES,
@@ -73,7 +74,7 @@ describe('judges in a real run', () => {
   });
 
   it('record the label of a classifier on the trial', async () => {
-    const judge = classifierJudge<string, string, string>({
+    const judge = classifierJudge({
       model: fakeModel([choiceText('neutral')]),
       rubric: 'Rate the tone.',
       choices: CHOICES,
@@ -91,7 +92,7 @@ describe('judges in a real run', () => {
 
   it('can be retried after an unreadable reply: the error is not an attempt', async () => {
     const model = fakeModel(['garbage', verdictText(true)]);
-    const judge = rubricJudge<string, string, string>({ model, rubric: RUBRIC });
+    const judge = rubricJudge({ model, rubric: RUBRIC });
     const policy = { attempts: 1, verdict: 'all', errorRetries: 1 } as const;
     const result = await runEval(evalOf([judge], ['a'], policy));
     expect(result.cases[0]).toMatchObject({ outcome: 'pass', passes: 1, failures: 0, errors: 1 });
@@ -129,7 +130,7 @@ describe('usage', () => {
         ? { text: verdictText(true), usage: { inputTokens: 50, outputTokens: 7 } }
         : { text: 'garbage', usage: { inputTokens: 40, outputTokens: 3 } },
     );
-    const judge = rubricJudge<string, string, string>({ model, rubric: RUBRIC });
+    const judge = rubricJudge({ model, rubric: RUBRIC });
     const result = await runEval(evalOf([judge], ids));
     expect(result.cases[0]?.trials[0]?.usage).toEqual({ inputTokens: 50, outputTokens: 7 });
     expect(result.cases[1]?.trials[0]).toMatchObject({
@@ -155,7 +156,7 @@ describe('signal', () => {
       run.abort();
       return Promise.withResolvers<Reply>().promise;
     });
-    const inner = rubricJudge<string, string, string>({ model, rubric: RUBRIC });
+    const inner = rubricJudge({ model, rubric: RUBRIC });
     let trialSignal: AbortSignal | undefined;
     const spy: Scorer<string, string, string> = {
       ...inner,
@@ -228,5 +229,136 @@ describe('promptHash', () => {
     expect(promptHashOf(await classifierScore({ a: 0.9, b: 0.1 }))).toBe(promptHashOf(base));
     expect(promptHashOf(await classifierScore({ a: 1, b: 0, c: 0 }))).not.toBe(promptHashOf(base));
     expect(promptHashOf(await classifierScore({ b: 0, a: 1 }))).not.toBe(promptHashOf(base));
+  });
+});
+
+describe('expected', () => {
+  it('is a string for every case, or a function of the expected of the case', async () => {
+    const model = fakeModel([verdictText(true), verdictText(true)]);
+    const ctx = fakeContext();
+    await rubricJudge<string, string, string>({ model, rubric: RUBRIC, expected: 'fixed' }).score({
+      evalCase: refund,
+      output: 'x',
+      ctx,
+    });
+    await rubricJudge<string, string, string>({
+      model,
+      rubric: RUBRIC,
+      expected: (answer) => answer.toUpperCase(),
+    }).score({ evalCase: refund, output: 'x', ctx });
+    expect(model.requests[0]?.messages[1]?.content).toContain('<expected>\nfixed\n</expected>');
+    expect(model.requests[1]?.messages[1]?.content).toContain(
+      '<expected>\nYES, WITHIN 30 DAYS.\n</expected>',
+    );
+  });
+
+  it('is not called for a case without expected', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const pick = vi.fn((answer: string) => answer);
+    await rubricJudge<string, string, string>({ model, rubric: RUBRIC, expected: pick }).score({
+      evalCase: { id: 'bare', input: 'q' },
+      output: 'x',
+      ctx: fakeContext(),
+    });
+    expect(pick).not.toHaveBeenCalled();
+    expect(model.requests[0]?.messages[1]?.content).toContain('<expected>\n(none)\n</expected>');
+  });
+
+  it('throws, naming the judge and the picker, when the picker returns undefined', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const judge = rubricJudge<string, string, string>({
+      model,
+      rubric: RUBRIC,
+      expected: () => undefined,
+    });
+    const error = await rejection(
+      Promise.resolve(judge.score({ evalCase: refund, output: 'x', ctx: fakeContext() })),
+    );
+    expect(error.message).toBe(
+      'rubricJudge: the expected picker returned undefined for case refund',
+    );
+    expect(model.requests).toHaveLength(0);
+  });
+});
+
+describe('input and output pickers', () => {
+  it('may return text', async () => {
+    const model = fakeModel([verdictText(true)]);
+    await rubricJudge<string, string, string>({
+      model,
+      rubric: RUBRIC,
+      input: (question) => question.toUpperCase(),
+      output: (answer) => `[${answer}]`,
+    }).score({ evalCase: refund, output: 'x', ctx: fakeContext() });
+    const user = model.requests[0]?.messages[1]?.content ?? '';
+    expect(user).toContain('<input>\nCAN I GET A REFUND?\n</input>');
+    expect(user).toContain('<output>\n[x]\n</output>');
+  });
+
+  it.each(['input', 'output'] as const)(
+    'throw, naming the judge and the picker, when the %s picker returns undefined',
+    async (picker) => {
+      const model = fakeModel([verdictText(true)]);
+      const judge = rubricJudge<string, string, string>({
+        model,
+        rubric: RUBRIC,
+        [picker]: () => undefined,
+      });
+      const error = await rejection(
+        Promise.resolve(judge.score({ evalCase: refund, output: 'x', ctx: fakeContext() })),
+      );
+      expect(error.message).toBe(
+        `rubricJudge: the ${picker} picker returned undefined for case refund`,
+      );
+      expect(model.requests).toHaveLength(0);
+    },
+  );
+});
+
+describe('option types', () => {
+  const model = fakeModel([]);
+
+  it('are checked when the judge is created', () => {
+    expect(() => rubricJudge({ model: {} as never, rubric: RUBRIC })).toThrow(
+      /^rubricJudge: model must be a ModelClient/,
+    );
+    expect(() => rubricJudge({ model, rubric: RUBRIC, name: 3 as never })).toThrow(
+      /^rubricJudge: name must be a string/,
+    );
+    expect(() => rubricJudge({ model, rubric: RUBRIC, input: 'q' as never })).toThrow(
+      /^rubricJudge: input must be a function/,
+    );
+    expect(() => rubricJudge({ model, rubric: RUBRIC, output: 1 as never })).toThrow(
+      /^rubricJudge: output must be a function/,
+    );
+    expect(() => rubricJudge({ model, rubric: RUBRIC, expected: 3 as never })).toThrow(
+      /^rubricJudge: expected must be a string or a function/,
+    );
+    expect(() =>
+      classifierJudge({ model, rubric: RUBRIC, choices: CHOICES, pass: 'yes' as never }),
+    ).toThrow(/^classifierJudge: pass must be a function/);
+  });
+
+  it('throw a TypeError', () => {
+    expect(() => rubricJudge({ model, rubric: RUBRIC, expected: 3 as never })).toThrow(TypeError);
+  });
+});
+
+describe('prompt hash', () => {
+  it('is computed once for the same system prompt, however many cases are scored', async () => {
+    const digest = vi.spyOn(crypto.subtle, 'digest');
+    try {
+      const model = fakeModel([verdictText(true), verdictText(false), verdictText(true)]);
+      const judge = rubricJudge({ model, rubric: RUBRIC });
+      const ctx = fakeContext();
+      const hashes: string[] = [];
+      for (const output of ['a', 'b', 'c']) {
+        hashes.push(promptHashOf(await judge.score({ evalCase: refund, output, ctx })));
+      }
+      expect(new Set(hashes).size).toBe(1);
+      expect(digest).toHaveBeenCalledTimes(1);
+    } finally {
+      digest.mockRestore();
+    }
   });
 });

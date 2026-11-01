@@ -10,9 +10,9 @@
 // A request finds its replies by the SHA-256 of its body, so a replay only answers the exact request
 // that was recorded. A changed prompt, model or judge rubric is a different request: it gets HTTP 404
 // until someone records again.
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, sep } from 'node:path';
+import { canonicalJson, isPlainObject, sha256Hex } from '@trialkit/core/util';
 import type { Fetch } from '../src/model.ts';
 
 /** What a cassette holds for one request. */
@@ -42,25 +42,12 @@ interface Call {
 }
 
 /** The key of a request body: the SHA-256 of its canonical JSON (sorted keys, no white space). */
-export function requestKey(body: string): string {
-  const digest = createHash('sha256')
-    .update(canonicalJson(JSON.parse(body)))
-    .digest('hex');
-  return `sha256:${digest}`;
-}
-
-/** The same JSON value always gives the same text: the order of the keys does not matter. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
-  const members = Object.entries(value)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, member]) => `${JSON.stringify(key)}:${canonicalJson(member)}`);
-  return `{${members.join(',')}}`;
+export async function requestKey(body: string): Promise<string> {
+  return `sha256:${await sha256Hex(canonicalJson(JSON.parse(body)))}`;
 }
 
 /** Reads the request that the SDK sends: its key, and the parts that a reader of the file needs. */
-function readCall(init: RequestInit | undefined): Call {
+async function readCall(init: RequestInit | undefined): Promise<Call> {
   const body = init?.body;
   if (typeof body !== 'string') {
     throw new TypeError('cassette: the request body is not a JSON string');
@@ -68,7 +55,7 @@ function readCall(init: RequestInit | undefined): Call {
   const { model = '', messages = [] } = JSON.parse(body) as ChatRequest;
   const content = messages.findLast((message) => message.role === 'user')?.content;
   return {
-    key: requestKey(body),
+    key: await requestKey(body),
     model,
     lastUserMessage: typeof content === 'string' ? content : JSON.stringify(content ?? ''),
   };
@@ -77,13 +64,14 @@ function readCall(init: RequestInit | undefined): Call {
 /**
  * Wraps `realFetch` and writes the cassette at `path` after each successful response (2xx JSON). A
  * recording replaces the file: it holds only the requests of this run. A response with another
- * status goes to the caller and is not recorded, so the SDK retries as in a live run. Streams are not
- * recorded.
+ * status goes to the caller and is not recorded, so the SDK retries as in a live run. A 2xx
+ * response whose body has an `error` field is not recorded either: some servers send an error with
+ * status 200, and a recorded error would replay for ever. Streams are not recorded.
  */
 export function recordingFetch(path: string, realFetch: Fetch = fetch): Fetch {
   const cassette: Cassette = {};
   return async (input, init) => {
-    const { key, model, lastUserMessage } = readCall(init);
+    const { key, model, lastUserMessage } = await readCall(init);
     const response = await realFetch(input, init);
     const body: unknown = response.ok
       ? await response
@@ -91,7 +79,8 @@ export function recordingFetch(path: string, realFetch: Fetch = fetch): Fetch {
           .json()
           .catch(() => undefined)
       : undefined;
-    if (body !== undefined) {
+    const isError = isPlainObject(body) && body.error !== undefined && body.error !== null;
+    if (body !== undefined && !isError) {
       const entry = cassette[key] ?? { model, lastUserMessage, responses: [] };
       entry.responses.push(body);
       cassette[key] = entry;
@@ -114,7 +103,7 @@ export function replayFetch(path: string): Fetch {
   const cassette = loadCassette(path, name);
   const served = new Map<string, number>();
   return async (_input, init) => {
-    const call = readCall(init);
+    const call = await readCall(init);
     const responses = cassette?.[call.key]?.responses ?? [];
     if (responses.length === 0) return notRecorded(name, cassette !== undefined, call);
     const count = served.get(call.key) ?? 0;

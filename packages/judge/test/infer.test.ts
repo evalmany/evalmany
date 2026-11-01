@@ -1,0 +1,173 @@
+import { defineEval, type EvalDefinition, runEval } from '@trialkit/core';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { calibrate, classifierJudge, rubricJudge } from '../src/index.js';
+import { choiceText, fakeContext, fakeModel, verdictText } from './helpers.js';
+
+// These tests are checked by tsc (`pnpm --filter @trialkit/judge typecheck`): a type error fails
+// them. No test writes a generic argument, and no picker has more than one annotated parameter.
+
+interface Ticket {
+  text: string;
+  customer: string;
+}
+
+interface Triage {
+  category: string;
+  summary: string;
+}
+
+interface Expected {
+  category: string;
+}
+
+const triage = async (_ticket: Ticket): Promise<Triage> => ({
+  category: 'billing',
+  summary: 'Charged twice',
+});
+
+const tickets = {
+  id: 'tickets',
+  cases: [
+    {
+      id: 'double-charge',
+      input: { text: 'I was charged twice', customer: 'Ada' },
+      expected: { category: 'billing' },
+    },
+  ],
+};
+
+/** A model that answers a rubric judge with a pass and a classifier with the label `good`. */
+const model = fakeModel((request) =>
+  request.jsonSchema?.name === 'classifier' ? choiceText('good') : verdictText(true),
+);
+const RUBRIC = 'The summary is faithful.';
+const CHOICES = { good: 1, bad: 0 };
+
+describe('judges in defineEval, without generic arguments', () => {
+  it('take the types from the subject and the dataset when they have no pickers', async () => {
+    const definition = defineEval({
+      name: 'triage',
+      dataset: tickets,
+      subject: async (ticket) => triage(ticket),
+      scorers: [
+        rubricJudge({ model, rubric: RUBRIC }),
+        classifierJudge({ model, rubric: RUBRIC, choices: CHOICES }),
+      ],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<Ticket, Triage, Expected>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('take the types of the pickers, each annotated once', async () => {
+    const definition = defineEval({
+      name: 'triage',
+      dataset: tickets,
+      subject: async (ticket) => triage(ticket),
+      scorers: [
+        rubricJudge({
+          name: 'summary',
+          model,
+          rubric: RUBRIC,
+          input: (input: Ticket) => input.text,
+          output: (output: Triage) => output.summary,
+          expected: (expected: Expected) => expected.category,
+        }),
+        classifierJudge({
+          name: 'tone',
+          model,
+          rubric: RUBRIC,
+          choices: CHOICES,
+          output: (output: Triage) => output.summary,
+        }),
+      ],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<Ticket, Triage, Expected>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('need no annotation on a picker when the definition has its types', async () => {
+    const definition: EvalDefinition<Ticket, Triage, Expected> = {
+      name: 'triage',
+      dataset: tickets,
+      subject: async (ticket) => triage(ticket),
+      scorers: [
+        rubricJudge({
+          model,
+          rubric: RUBRIC,
+          input: (input) => input.text,
+          output: (output) => output.summary,
+          expected: (expected) => expected.category,
+        }),
+      ],
+    };
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('reject a judge whose input picker takes another input type', () => {
+    defineEval({
+      name: 'triage',
+      dataset: tickets,
+      subject: async (ticket) => triage(ticket),
+      // @ts-expect-error The picker takes a number, but the cases have a Ticket as input.
+      scorers: [rubricJudge({ model, rubric: RUBRIC, input: (input: number) => String(input) })],
+    });
+  });
+
+  it('reject a judge whose output picker takes another output type', () => {
+    defineEval({
+      name: 'triage',
+      dataset: tickets,
+      subject: async (ticket) => triage(ticket),
+      // @ts-expect-error The picker takes a number, but the subject returns a Triage.
+      scorers: [rubricJudge({ model, rubric: RUBRIC, output: (output: number) => `${output}` })],
+    });
+  });
+
+  it('reject a judge whose picker returns something other than a string', () => {
+    // @ts-expect-error The judge shows text, and the picker returns a number.
+    rubricJudge({ model, rubric: RUBRIC, output: (output: Triage) => output.summary.length });
+  });
+});
+
+describe('calibrate, without generic arguments', () => {
+  const judge = classifierJudge({
+    model,
+    rubric: RUBRIC,
+    choices: CHOICES,
+    output: (output: Triage) => output.summary,
+  });
+
+  it('takes the types from the judge and the labeled outputs', async () => {
+    const labeled = tickets.cases.map((evalCase) => ({
+      evalCase,
+      output: { category: 'billing', summary: 'Charged twice' },
+      label: 'good',
+    }));
+    const report = await calibrate(judge, labeled);
+    expectTypeOf(report.agreement).toEqualTypeOf<number>();
+    expect(report).toMatchObject({ n: 1, agreement: 1, errors: [] });
+  });
+
+  it('rejects labeled outputs of another output type than the judge reads', () => {
+    const labeled = tickets.cases.map((evalCase) => ({
+      evalCase,
+      output: { other: 1 },
+      label: 'good',
+    }));
+    // @ts-expect-error The judge reads a Triage, and the outputs are { other: number }.
+    const run = () => calibrate(judge, labeled);
+    expect(run).toBeTypeOf('function');
+  });
+});
+
+describe('a judge from a factory', () => {
+  it('scores a case and an output of any type when it has no picker types', async () => {
+    // The judge takes the case as it is: no generic argument is needed to call it.
+    const result = await rubricJudge({ model, rubric: RUBRIC }).score({
+      evalCase: { id: 'a', input: { any: 'input' }, expected: 3 },
+      output: ['any', 'output'],
+      ctx: fakeContext(),
+    });
+    expect(result.pass).toBe(true);
+  });
+});

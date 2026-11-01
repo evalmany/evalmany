@@ -1,4 +1,4 @@
-import { isInfrastructureError } from '@trialkit/core';
+import { type EvalCase, isInfrastructureError } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { loadTemplate, rubricJudge, rubricV1 } from '../src/index.js';
 import { aCase, fakeContext, fakeModel, type Reply, rejection, verdictText } from './helpers.js';
@@ -10,6 +10,14 @@ const RUBRIC = 'The answer says that a refund is possible within 30 days.';
 async function rubricScore(reply: Reply) {
   const judge = rubricJudge({ model: fakeModel([reply]), rubric: RUBRIC });
   return judge.score({ evalCase: refund, output: 'Yes.', ctx: fakeContext() });
+}
+
+/** The user prompt that a rubric judge builds for one case and the output `answer`. */
+async function promptFor(evalCase: EvalCase<string, unknown>): Promise<string> {
+  const model = fakeModel([verdictText(true)]);
+  const judge = rubricJudge({ model, rubric: RUBRIC });
+  await judge.score({ evalCase, output: 'answer', ctx: fakeContext() });
+  return model.userPrompt();
 }
 
 describe('rubricJudge: the prompt', () => {
@@ -76,30 +84,40 @@ describe('rubricJudge: the prompt', () => {
     expect(withReference.userPrompt()).not.toContain('(none)');
   });
 
-  it('writes a value that is not a string as JSON', async () => {
+  it('writes an input and an output that are not strings as JSON', async () => {
     const model = fakeModel([verdictText(true)]);
-    const judge = rubricJudge<{ question: string }, { total: number }, { answer: string }>({
-      model,
-      rubric: RUBRIC,
-    });
+    const judge = rubricJudge({ model, rubric: RUBRIC });
     await judge.score({
-      evalCase: aCase('c', { question: 'How much?' }, { answer: 'yes' }),
+      evalCase: aCase('c', { question: 'How much?' }),
       output: { total: 42 },
       ctx: fakeContext(),
     });
     expect(model.userPrompt()).toContain('{"question":"How much?"}');
-    expect(model.userPrompt()).toContain('{"answer":"yes"}');
     expect(model.userPrompt()).toContain('{"total":42}');
+  });
+
+  // The default reference answer is a string `expected` and nothing else. A judge is a paid call:
+  // structured data that nobody chose to show it does not go into the prompt.
+  it.each([
+    ['an object', { category: 'billing', priority: 2 }],
+    ['an array', ['a', 'b']],
+    ['a number', 42],
+    ['a boolean', true],
+    ['null', null],
+  ])('does not send an expected value that is %s, and shows (none)', async (_name, expected) => {
+    const without = await promptFor(aCase('c', 'question'));
+    expect(without).toContain('(none)');
+    expect(await promptFor(aCase('c', 'question', expected))).toBe(without);
   });
 
   it('uses the input, output and expected functions of the options', async () => {
     const model = fakeModel([verdictText(true)]);
-    const judge = rubricJudge<{ question: string }, { text: string }, { answer: string }>({
+    const judge = rubricJudge({
       model,
       rubric: RUBRIC,
-      input: (c) => c.input.question,
-      output: (o) => o.text,
-      expected: (c) => c.expected?.answer,
+      input: (input: { question: string }) => input.question,
+      output: (output: { text: string }) => output.text,
+      expected: (expected: { answer: string }) => expected.answer,
     });
     await judge.score({
       evalCase: aCase('c', { question: 'Q?' }, { answer: 'A.' }),
@@ -110,6 +128,24 @@ describe('rubricJudge: the prompt', () => {
     for (const json of ['"question"', '"answer"', '"text"']) {
       expect(model.userPrompt()).not.toContain(json);
     }
+  });
+
+  it('calls the expected function with the expected value, and not for a case without one', async () => {
+    const seen: unknown[] = [];
+    const model = fakeModel([verdictText(true), verdictText(true)]);
+    const judge = rubricJudge({
+      model,
+      rubric: RUBRIC,
+      expected: (expected: { answer: string }) => {
+        seen.push(expected);
+        return expected.answer;
+      },
+    });
+    const ctx = fakeContext();
+    await judge.score({ evalCase: aCase('c', 'Q?', { answer: 'A.' }), output: 'x', ctx });
+    await judge.score({ evalCase: aCase('d', 'Q?'), output: 'x', ctx });
+    expect(seen).toEqual([{ answer: 'A.' }]);
+    expect(model.requests).toHaveLength(2);
   });
 
   it('does not expand placeholder text in a value', async () => {
@@ -279,5 +315,20 @@ describe('rubricJudge: options', () => {
     const options = { model: fakeModel([]), rubric: rubric as unknown as string };
     expect(() => rubricJudge(options)).toThrow(TypeError);
     expect(() => rubricJudge(options)).toThrow('rubric');
+  });
+
+  // The cast feeds a value that a JavaScript caller could pass.
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0.1, 2.1, '0.5'])(
+    'rejects the temperature %j',
+    (temperature) => {
+      const options = { model: fakeModel([]), rubric: RUBRIC, temperature: temperature as number };
+      expect(() => rubricJudge(options)).toThrow(RangeError);
+      expect(() => rubricJudge(options)).toThrow('temperature');
+    },
+  );
+
+  it.each([0, 0.7, 2, null])('accepts the temperature %j', (temperature) => {
+    const options = { model: fakeModel([]), rubric: RUBRIC, temperature };
+    expect(() => rubricJudge(options)).not.toThrow();
   });
 });

@@ -1,6 +1,5 @@
 import { infrastructureError, type ModelReply } from '@trialkit/core';
-import { isRecord } from './guards.js';
-import { show } from './text.js';
+import { describeValue, isPlainObject } from '@trialkit/core/util';
 
 export interface Verdict {
   reason: string;
@@ -24,8 +23,9 @@ const JSON_FENCE = /^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$/;
 export function parseVerdict(reply: ModelReply): Verdict {
   const { reason, pass } = readFields(reply, ['reason', 'pass']);
   if (typeof reason !== 'string')
-    throw unreadable(`"reason" must be a string, got ${show(reason)}`);
-  if (typeof pass !== 'boolean') throw unreadable(`"pass" must be a boolean, got ${show(pass)}`);
+    throw unreadable(`"reason" must be a string, got ${describeValue(reason)}`);
+  if (typeof pass !== 'boolean')
+    throw unreadable(`"pass" must be a boolean, got ${describeValue(pass)}`);
   return { reason, pass };
 }
 
@@ -33,11 +33,11 @@ export function parseVerdict(reply: ModelReply): Verdict {
 export function parseChoice(reply: ModelReply, scores: ReadonlyMap<string, number>): Choice {
   const { reason, label } = readFields(reply, ['reason', 'label']);
   if (typeof reason !== 'string')
-    throw unreadable(`"reason" must be a string, got ${show(reason)}`);
+    throw unreadable(`"reason" must be a string, got ${describeValue(reason)}`);
   const value = typeof label === 'string' ? scores.get(label) : undefined;
   if (typeof label !== 'string' || value === undefined) {
     const labels = Array.from(scores.keys(), (name) => JSON.stringify(name)).join(', ');
-    throw unreadable(`"label" must be one of ${labels}, got ${show(label)}`);
+    throw unreadable(`"label" must be one of ${labels}, got ${describeValue(label)}`);
   }
   return { reason, label, value };
 }
@@ -53,15 +53,16 @@ function readFields(reply: ModelReply, names: readonly string[]): Record<string,
 
 /** The structured output when it is an object, else the reply text as JSON. */
 function readObject(reply: ModelReply): Record<string, unknown> {
-  if (isRecord(reply.json)) return reply.json;
+  if (isPlainObject(reply.json)) return reply.json;
   const text = typeof reply.text === 'string' ? reply.text.trim() : '';
   let value: unknown;
   try {
     value = JSON.parse(JSON_FENCE.exec(text)?.[1] ?? text);
   } catch (cause) {
-    throw unreadable(`the reply is not valid JSON: ${show(text)}`, cause);
+    throw unreadable(`the reply is not valid JSON: ${describeValue(text)}`, cause);
   }
-  if (!isRecord(value)) throw unreadable(`the reply is not a JSON object: ${show(text)}`);
+  if (!isPlainObject(value))
+    throw unreadable(`the reply is not a JSON object: ${describeValue(text)}`);
   return value;
 }
 

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { type Rate, rateDifference, wilson } from '../src/index.js';
-import { readSpec } from './helpers.js';
+import {
+  type CaseOutcome,
+  passRates,
+  type Rate,
+  rate,
+  rateDifference,
+  runEval,
+  wilson,
+} from '../src/index.js';
+import { readSpec, scriptedEval } from './helpers.js';
 
 /** The shared fixtures say "within <tolerance>". The Python tests use the same absolute tolerance. */
 function expectWithin(actual: number, expected: number, tolerance: number): void {
@@ -71,5 +79,54 @@ describe('rateDifference', () => {
 
   it('rejects an empty rate', () => {
     expect(() => rateDifference({ passes: 0, n: 0 }, { passes: 1, n: 2 })).toThrow(RangeError);
+  });
+});
+
+describe('passRates', () => {
+  const result = (outcome: CaseOutcome, passes: number, failures: number) => ({
+    outcome,
+    passes,
+    failures,
+  });
+
+  it('counts the passing cases of the cases that passed or failed, and the passing trials of their trials', () => {
+    const rates = passRates([result('pass', 2, 0), result('fail', 1, 2), result('pass', 3, 1)]);
+    expect(rates).toEqual({ cases: { passes: 2, n: 3 }, trials: { passes: 6, n: 9 } });
+  });
+
+  it('leaves out the cases that have no verdict, and their trials', () => {
+    const rates = passRates([
+      result('pass', 1, 0),
+      result('error', 1, 0),
+      result('skip', 0, 0),
+      result('xfail', 0, 3),
+      result('xpass', 2, 0),
+    ]);
+    expect(rates).toEqual({ cases: { passes: 1, n: 1 }, trials: { passes: 1, n: 1 } });
+  });
+
+  it('gives n = 0 when no case has a verdict', () => {
+    const none = { cases: { passes: 0, n: 0 }, trials: { passes: 0, n: 0 } };
+    expect(passRates([])).toEqual(none);
+    expect(passRates([result('skip', 0, 0), result('error', 0, 0)])).toEqual(none);
+  });
+
+  it('gives the counts that rate() checks, for cases and for trials', async () => {
+    const definition = scriptedEval(
+      { a: ['pass', 'pass', 'fail'], b: ['fail', 'fail', 'pass'], c: ['pass', 'pass', 'pass'] },
+      {
+        policy: { attempts: 3, verdict: 'majority', earlyStop: false },
+        checks: [
+          rate({ name: 'cases' }).atLeast(0),
+          rate({ name: 'trials', over: 'trials' }).atLeast(0),
+        ],
+      },
+    );
+    const { cases, checks } = await runEval(definition);
+    const rates = passRates(cases);
+    expect(rates).toEqual({ cases: { passes: 2, n: 3 }, trials: { passes: 6, n: 9 } });
+    const [byCases, byTrials] = checks.map(({ data }) => data);
+    expect(byCases).toMatchObject(rates.cases);
+    expect(byTrials).toMatchObject(rates.trials);
   });
 });

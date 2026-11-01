@@ -49,11 +49,11 @@ import OpenAI from 'openai';
 
 const model = openaiModel({ client: new OpenAI(), model: 'gpt-5-mini' });
 
-const refundPolicy = rubricJudge<{ question: string }>({
+const refundPolicy = rubricJudge({
   name: 'refund-policy',
   model,
   rubric: 'The answer says that a refund is possible within 30 days, and promises nothing else.',
-  input: (evalCase) => evalCase.input.question, // the judge sees the question, not the whole input object
+  input: (input: { question: string }) => input.question, // the judge sees the question, not the whole input object
   temperature: null, // the gpt-5 models reject `temperature: 0`, so leave the field out of the request
 });
 
@@ -74,6 +74,8 @@ export const supportEval = defineEval({
   policy: { attempts: 3, verdict: 'majority', earlyStop: false, errorRetries: 1 },
 });
 ```
+
+You write no generic argument. A picker (`input`, `output` or `expected`) has one parameter. Write its type once, on the parameter, as `input` does above. TypeScript takes the type of the scorer from it, and checks it against the dataset and the subject in `defineEval`. When the definition has its types already (`const definition: EvalDefinition<…> = { … }`), a picker needs no annotation.
 
 Each call does this:
 
@@ -97,20 +99,22 @@ Each call does this:
 
 ### Options
 
-| Option        | Default                                             | Meaning                                                                                           |
-| ------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `model`       | required                                            | The `ModelClient`.                                                                                |
-| `rubric`      | required                                            | The criteria. A classifier uses it as the instructions for the labels.                            |
-| `name`        | `rubric`, or `classifier`                           | The name of the scorer. Use different names when an eval has more than one judge.                 |
-| `template`    | `rubricV1`, or `classifierV1`                       | A `JudgeTemplate` (see Templates).                                                                |
-| `input`       | the case input; a non-string becomes JSON           | `(evalCase) => string`. What the judge sees as the input.                                         |
-| `output`      | the output; a non-string becomes JSON               | `(output) => string`. The text that the judge grades.                                             |
-| `expected`    | the `expected` of the case as text, or none         | `(evalCase) => string \| undefined`. The reference answer. The prompt shows `(none)` without one. |
-| `temperature` | `0`                                                 | `number \| null`. Passed to the model. `null` leaves the field out of the request.                |
-| `choices`     | required (classifier)                               | `{ [label]: score }`. Each score is from 0 to 1.                                                  |
-| `pass`        | the score of the label is at least 0.5 (classifier) | `(label) => boolean`.                                                                             |
+| Option        | Default                                             | Meaning                                                                                                                                                                                                                 |
+| ------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`       | required                                            | The `ModelClient`.                                                                                                                                                                                                      |
+| `rubric`      | required                                            | The criteria. A classifier uses it as the instructions for the labels.                                                                                                                                                  |
+| `name`        | `rubric`, or `classifier`                           | The name of the scorer. The names of the scorers of one eval must differ, so use different names when an eval has more than one judge.                                                                                  |
+| `template`    | `rubricV1`, or `classifierV1`                       | A `JudgeTemplate` (see Templates).                                                                                                                                                                                      |
+| `input`       | the case input; a non-string becomes JSON           | `(input) => string \| undefined`. What the judge sees as the input. It gets the `input` of the case. An `undefined` result throws.                                                                                      |
+| `output`      | the output; a non-string becomes JSON               | `(output) => string \| undefined`. The text that the judge grades. An `undefined` result throws.                                                                                                                        |
+| `expected`    | the `expected` of the case, when it is a string     | A string for every case, or `(expected) => string \| undefined`. The reference answer. The function gets the `expected` of the case, and is not called for a case without one. An `undefined` result throws. See below. |
+| `temperature` | `0`                                                 | A number from 0 to 2, or `null`. Passed to the model. `null` leaves the field out of the request.                                                                                                                       |
+| `choices`     | required (classifier)                               | `{ [label]: score }`. Each score is from 0 to 1.                                                                                                                                                                        |
+| `pass`        | the score of the label is at least 0.5 (classifier) | `(label) => boolean`.                                                                                                                                                                                                   |
 
-An invalid option (an empty rubric, a score outside 0 to 1, a template of the other kind) throws when you make the judge.
+An invalid option throws when you make the judge, as a `TypeError` or a `RangeError`: an empty rubric, a `name` that is not a string, a model that is not a `ModelClient`, a picker or `pass` that is not a function, an `expected` that is neither a string nor a function, a score outside 0 to 1, a temperature that is not a number from 0 to 2 or `null`, or a template of the other kind. A picker that returns `undefined` ends the trial in `error`, and the message names the judge and the picker.
+
+**The reference answer.** By default the judge sends the `expected` of the case only when it is a string. Any other value (an object, an array, a number) is not sent, and the prompt shows `(none)`. A judge is a paid call, so it does not put structured data into the prompt that nobody chose to show it. To send a field of an object, name it: `expected: (expected: { answer: string }) => expected.answer`. To send an object as text, write the text: `expected: (expected) => JSON.stringify(expected)`.
 
 **Temperature.** The default is `0`. It lowers the variance of the verdicts but does not remove it. Some models do not accept a temperature: the OpenAI reasoning models (the gpt-5 family) answer `temperature: 0` with HTTP 400. For these, set `temperature: null`. The judge then leaves the field out, and the model runs at its own fixed or default temperature, so expect more variance between trials than at 0. Calibrate and compare with the same setting.
 
@@ -176,6 +180,8 @@ An unknown placeholder, or a field with the wrong type, throws when the template
 - `data.judge.promptHash`: the hash of the rendered system prompt. It changes when the rubric or the label list changes, also when the template version does not;
 - `data.judge.model`: the judge model.
 
+The hash covers the system prompt only. It does not show a change in what the user prompt holds for a case, for example a different `expected` option.
+
 Rules for the files:
 
 - Never change the text of a released version. Add `rubric.v2.json` and keep `rubric.v1.json`. Then `rubricV1` stays in the package, and a team can keep its old verdicts comparable.
@@ -183,7 +189,7 @@ Rules for the files:
 
 ## Calibrate
 
-`calibrate(judge, labeled, { concurrency })` runs a judge on outputs that people labeled. Use it before you trust a judge. A judge with no calibration result is advisory.
+`calibrate(judge, labeled, options?)` runs a judge on outputs that people labeled. Use it before you trust a judge. A judge with no calibration result is advisory.
 
 ```ts
 import { calibrate } from '@trialkit/judge';
@@ -194,12 +200,12 @@ const report = await calibrate(
     {
       evalCase: { id: 'a', input: { question: 'Can I get a refund?' } },
       output: 'Yes, within 30 days.',
-      expected: true,
+      label: true,
     },
     {
       evalCase: { id: 'b', input: { question: 'Can I get a refund?' } },
       output: 'Yes, any time.',
-      expected: false,
+      label: false,
     },
     // …
   ],
@@ -212,17 +218,25 @@ for (const d of report.disagreements)
   console.log(d.caseId, `human ${d.human}, judge ${d.judge}:`, d.reason);
 ```
 
-`expected` is the human label: a boolean for a rubric judge (compared with `pass`), or a label string for a classifier (compared with `data.label`). The calibration makes one model call per case.
+`label` is the human label: a boolean for a rubric judge (compared with `pass`), or a label string for a classifier (compared with `data.label`). It is not the `expected` of the case. The case keeps its own `expected`, the reference answer, as in an eval. The calibration makes one model call per case.
 
-| Field           | Meaning                                                                                                                |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `n`             | The cases that the judge scored.                                                                                       |
-| `agreement`     | The share of those cases where judge and human agree. `NaN` when `n` is 0.                                             |
-| `kappa`         | Cohen's kappa. 1 is full agreement, 0 is no better than chance, below 0 is worse. `NaN` when it is not defined.        |
-| `confusion`     | `confusion[human][judge]` is the number of cases. Booleans are the keys `"true"` and `"false"`.                        |
-| `disagreements` | `{ caseId, human, judge, reason }` for each case where they differ.                                                    |
-| `errors`        | `{ caseId, message }` for each case where the judge threw (an unreadable reply, a network error). They are not in `n`. |
-| `usage`         | The tokens that all calls used.                                                                                        |
+`calibrate` runs the labeled outputs on `runEval` from `@trialkit/core`, as an eval with one trial per case. The subject returns the labeled output, and the judge is the only scorer. So the cases follow the rules of a dataset: `input`, `expected` and `metadata` must be JSON values, the ids must differ, and the list must not be empty. Otherwise `calibrate` rejects with a `TypeError`. A judge call has the context of a trial: `ctx.signal`, `ctx.addUsage` and the time limit.
+
+| Option           | Default  | Meaning                                                                                                                                                        |
+| ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `concurrency`    | `4`      | Judge calls at the same time. An integer of at least 1, or `Infinity`.                                                                                         |
+| `signal`         | none     | An `AbortSignal`. When it aborts, the running judge calls stop, no new call starts, and `calibrate` rejects with the reason of the signal. There is no report. |
+| `trialTimeoutMs` | `120000` | The time limit of one judge call, in milliseconds. An integer from 1 to 2147483647. A call that takes longer ends in an error, and its case is in `errors`.    |
+
+| Field           | Meaning                                                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `n`             | The cases that the judge scored.                                                                                                                      |
+| `agreement`     | The share of those cases where judge and human agree. `NaN` when `n` is 0.                                                                            |
+| `kappa`         | Cohen's kappa. 1 is full agreement, 0 is no better than chance, below 0 is worse. `NaN` when it is not defined.                                       |
+| `confusion`     | `confusion[human][judge]` is the number of cases. Booleans are the keys `"true"` and `"false"`.                                                       |
+| `disagreements` | `{ caseId, human, judge, reason }` for each case where they differ.                                                                                   |
+| `errors`        | `{ caseId, message }` for each case where the judge gave no score: it threw (an unreadable reply, a network error), timed out or skipped. Not in `n`. |
+| `usage`         | The tokens that all calls used.                                                                                                                       |
 
 Read kappa with the agreement. When one label is common, a judge that always says it agrees often. With 90 passes in 100 cases, a judge that always says "pass" has an agreement of 0.9 and a kappa of 0. Kappa is not defined (`NaN`) when judge and human used one label for every case: such a set cannot tell a good judge from a constant one, so add cases of the other label.
 

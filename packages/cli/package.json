@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/cli",
   "version": "0.0.0",
-  "description": "Command line for trialkit: trend and histogram reports over a history of JSON Lines results.",
+  "description": "Command line for trialkit: trend reports over a history of JSON Lines results, and a comparison of two runs.",
   "type": "module",
   "sideEffects": false,
   "bin": {

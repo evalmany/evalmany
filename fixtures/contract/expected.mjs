@@ -1,14 +1,32 @@
-// The results that every runner version must report for the contract suite.
-// scripts/contract.mjs compares each run with these tables.
+// The results that every runner must report for the contract suite (at every version of it).
+// scripts/contract.mjs compares each run with these tables. The tables are for a runner that has
+// every capability below; the driver adjusts them for a runner that lacks one.
 
 const invalidEval = {
   state: 'failed',
   errors: [{ name: 'TypeError', message: 'eval "invalid" needs at least one scorer' }],
 };
 
+// An error case, whose subject threw. The test fails with an infrastructure error. After the reason,
+// the message has the subject's stack and its cause (the driver leaves out the stack frames, and
+// checks that one points at the subject).
+const subjectFailed = {
+  state: 'failed',
+  errors: [
+    {
+      name: 'InfrastructureError',
+      message: 'Error: subject failed in trial 1',
+      trialkit: 'infrastructure',
+      details: 'Error: subject failed in trial 1\nCaused by: Error: connection refused',
+      subjectFrame: true,
+    },
+  ],
+};
+
 /**
- * Each test by full name (`<eval name> > <test name>`), as reporter.mjs records it. Keys that a test
- * does not have (no errors, no note, no annotations) are left out.
+ * Each test by full name (`<eval name> > <test name>`), as the reporter of the runner records it
+ * (scripts/contract.mjs describes the record). Keys that a test does not have (no errors, no note,
+ * no annotations) are left out.
  */
 export const tests = {
   'outcomes > passes': { state: 'passed' },
@@ -26,20 +44,7 @@ export const tests = {
     ],
   },
   'outcomes > flaky': { state: 'passed' },
-  // After the reason, the message has the subject's stack and its cause (reporter.mjs leaves out
-  // the stack frames, and checks that one points at the subject).
-  'outcomes > errors': {
-    state: 'failed',
-    errors: [
-      {
-        name: 'InfrastructureError',
-        message: 'Error: subject failed in trial 1',
-        trialkit: 'infrastructure',
-        details: 'Error: subject failed in trial 1\nCaused by: Error: connection refused',
-        subjectFrame: true,
-      },
-    ],
-  },
+  'outcomes > errors': subjectFailed,
   'outcomes > known-bug': { state: 'skipped', note: 'xfail: bug 7' },
   'outcomes > fixed-bug': {
     state: 'passed',
@@ -82,15 +87,15 @@ export const tests = {
       },
     ],
   },
-  'errors > broken': { state: 'skipped', note: 'error: Error: subject failed in trial 1' },
+  'errors > broken': subjectFailed,
   'invalid > case': invalidEval,
   'invalid > set checks': invalidEval,
-  // The reporter error fails the suite's afterAll hook, not a test, also not set checks.
+  // The reporter error fails the suite's closing hook, not a test, also not set checks.
   'reporter errors > first': { state: 'passed' },
   'reporter errors > set checks': { state: 'passed' },
-  // It runs longer than the contract config's testTimeout (100 ms).
+  // It runs longer than the contract configs' test timeout (100 ms).
   'test timeout > slow': { state: 'passed' },
-  // Its reporter takes longer to close than the contract config's hookTimeout (100 ms).
+  // Its reporter takes longer to close than the contract configs' hook timeout (100 ms).
   'slow close > first': { state: 'passed' },
   'trial timeout > hangs': {
     state: 'failed',
@@ -102,11 +107,26 @@ export const tests = {
       },
     ],
   },
+  // Declaring the suite of an eval with no case throws, and the test of this eval reports that.
+  'empty dataset > declaring the suite throws': { state: 'passed' },
+  // The first case uses the token budget, so the second case skips. The suite fails when it closes.
+  'token budget > first': { state: 'passed' },
+  'token budget > second': { state: 'skipped', note: 'token budget of 10 reached' },
+  // The dataset and the output hold objects of another realm.
+  'foreign realm > object': { state: 'passed' },
 };
 
-/** The errors outside the tests, by suite: only the hook of the suite with a failing reporter. */
+// The closing hook of the suite with a failing reporter fails. Its tests pass.
+const reporterErrors = { 'reporter errors': ['Error: reporter error: Error: disk full'] };
+
+/**
+ * The errors outside the tests, by suite: the closing hook of the suite with a failing reporter, and
+ * that of the suite that the token budget stopped. A runner that reports them for the test file, not
+ * the suite (`suiteErrors: 'file'` below), is compared on the messages only.
+ */
 export const suiteErrors = {
-  'reporter errors': ['Error: reporter error: Error: disk full'],
+  ...reporterErrors,
+  'token budget': ['Error: run stopped early by tokenBudget: not every case ran to a verdict'],
 };
 
 /**
@@ -147,11 +167,16 @@ export const events = {
   'test timeout': { cases: { slow: 'pass 1/1' }, checks: {} },
   'slow close': { cases: { first: 'pass 1/1' }, checks: {} },
   'trial timeout': { cases: { hangs: 'error 0/1' }, checks: {} },
+  'empty dataset': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
+  'token budget': { cases: { first: 'pass 1/1', second: 'skip 0/0' }, checks: {} },
+  'foreign realm': { cases: { object: 'pass 1/1' }, checks: {} },
 };
 
 /**
- * Runs with a name filter (`-t <pattern>`). Only the listed tests run; the others are skipped
- * without a note. Only the evals of those tests start a run, and no check passes over a subset.
+ * Runs with a name filter (the pattern is a regular expression on the test name and its suite).
+ * Only the listed tests run. The others are skipped without a note, or the runner leaves them out
+ * (`filteredTests` below). Only the evals of those tests start a run, and no check passes over a
+ * subset.
  */
 export const nameFilters = [
   {
@@ -199,7 +224,8 @@ export const nameFilters = [
         note: '- all cases pass: skip — partial: 0 of 1 cases ran',
       },
     },
-    suiteErrors,
+    // The token budget suite has no `set checks` test, so no test of it runs, and its hook passes.
+    suiteErrors: reporterErrors,
     events: {
       outcomes: {
         cases: {},
@@ -231,3 +257,43 @@ export const nameFilters = [
     },
   },
 ];
+
+/**
+ * Where the runners genuinely differ, by the name of the runner. Everything that is not here is
+ * the same for every runner.
+ *
+ * - `runtimeSkip`: a running test can skip itself. Jest cannot, so a test that the tables show as
+ *   skipped with a note passes, and its note is a line on the console.
+ * - `filteredTests`: what a name filter does to the tests that it drops: `skipped` reports them as
+ *   skipped, `omitted` leaves them out of the results (node:test).
+ * - `suiteErrors`: where the runner reports an error of the closing hook: for the `suite` or for
+ *   the test file (Jest).
+ * - `testOptions`: the harness can read the options that the adapter sets on each test (Vitest).
+ * - `abort`: the runner gives each test an abort signal, which aborts when the runner cancels the
+ *   test (Vitest: `ctx.signal`; node:test: `t.signal`), and the harness can make the runner cancel
+ *   it. Then the adapter passes the signal to the case, and the contract suite has an abort run.
+ *   Jest has no such signal: its adapter cannot stop a case when Jest ends the test.
+ */
+export const capabilities = {
+  vitest: {
+    runtimeSkip: true,
+    filteredTests: 'skipped',
+    suiteErrors: 'suite',
+    testOptions: true,
+    abort: true,
+  },
+  'node-test': {
+    runtimeSkip: true,
+    filteredTests: 'omitted',
+    suiteErrors: 'suite',
+    testOptions: false,
+    abort: true,
+  },
+  jest: {
+    runtimeSkip: false,
+    filteredTests: 'skipped',
+    suiteErrors: 'file',
+    testOptions: false,
+    abort: false,
+  },
+};

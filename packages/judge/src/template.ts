@@ -1,5 +1,4 @@
-import { isRecord } from './guards.js';
-import { show } from './text.js';
+import { describeValue, isPlainObject } from '@trialkit/core/util';
 
 /** What the model replies. `verdict`: `{ reason, pass }`. `choice`: `{ reason, label }`. */
 export type TemplateOutput = 'verdict' | 'choice';
@@ -42,15 +41,17 @@ const KNOWN_NAMES: Record<TemplateOutput, readonly string[]> = {
  * `{{expected}}` and `{{rubric}}`, and `{{choices}}` in a `choice` template.
  */
 export function loadTemplate(data: unknown): JudgeTemplate {
-  if (!isRecord(data)) throw new TypeError(`judge template must be an object, got ${show(data)}`);
+  if (!isPlainObject(data)) {
+    throw new TypeError(`judge template must be an object, got ${describeValue(data)}`);
+  }
   const { output, schema } = data;
   if (output !== 'verdict' && output !== 'choice') {
     throw new TypeError(
-      `judge template "output" must be "verdict" or "choice", got ${show(output)}`,
+      `judge template "output" must be "verdict" or "choice", got ${describeValue(output)}`,
     );
   }
-  if (!isRecord(schema)) {
-    throw new TypeError(`judge template "schema" must be an object, got ${show(schema)}`);
+  if (!isPlainObject(schema)) {
+    throw new TypeError(`judge template "schema" must be an object, got ${describeValue(schema)}`);
   }
   const template: JudgeTemplate = {
     id: stringField(data, 'id', ID),
@@ -85,10 +86,12 @@ function fill(text: string, vars: TemplateVars): string {
 function stringField(data: Record<string, unknown>, key: string, pattern?: RegExp): string {
   const value = data[key];
   if (typeof value !== 'string') {
-    throw new TypeError(`judge template "${key}" must be a string, got ${show(value)}`);
+    throw new TypeError(`judge template "${key}" must be a string, got ${describeValue(value)}`);
   }
   if (pattern && !pattern.test(value)) {
-    throw new TypeError(`judge template "${key}" must match ${pattern}, got ${show(value)}`);
+    throw new TypeError(
+      `judge template "${key}" must match ${pattern}, got ${describeValue(value)}`,
+    );
   }
   return value;
 }

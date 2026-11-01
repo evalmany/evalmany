@@ -9,26 +9,37 @@ import type {
   CaseResult,
   CheckOutcome,
   CheckResult,
+  Dataset,
   EvalCase,
   EvalDefinition,
   RunResult,
   RunSummary,
   TrialResult,
 } from './types.js';
+import { describeValue, isPlainObject } from './util.js';
 import { VERSION } from './version.js';
 
 /** Options for one run. */
 export interface StartRunOptions {
-  /** Aborts a trial that takes longer; the trial ends in `error`. An integer from 1 to 2147483647. */
+  /**
+   * Aborts a trial that takes longer; the trial ends in `error`. An integer from 1 to 2147483647.
+   * Default: 120000 (2 minutes).
+   */
   trialTimeoutMs?: number;
   reporters?: readonly Reporter[];
   /** Cases that do not match get the outcome `skip`. */
   filter?: CasePredicate;
-  /** Aborts the run: running trials end in `error`, and cases that did not start are skipped. */
+  /**
+   * Aborts the run: running trials end in `error`, and cases that did not start are skipped. When the
+   * signal kept a case or a trial from starting, the run is not `ok` and `summary.stoppedBy` is `signal`.
+   */
   signal?: AbortSignal;
-  /** Free-form labels for the run, for example the git commit or the environment. */
+  /**
+   * Free-form labels for the run, for example the git commit or the environment. Each value must be
+   * a string. Default: none.
+   */
   labels?: Record<string, string>;
-  /** The outcome of a set check when some of its cases did not run. Default: `skip`. */
+  /** The outcome of a set check when some of its cases did not run: `skip` or `fail`. Default: `skip`. */
   partialChecks?: 'skip' | 'fail';
   /**
    * Stops the run when its trials have used this many tokens (input + output, from `ctx.addUsage`).
@@ -44,11 +55,16 @@ export interface RunOptions extends StartRunOptions {
 }
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
+const DEFAULT_TRIAL_TIMEOUT_MS = 120_000;
 
 /** A started run. Runner adapters call `runCase` once per test and `finish` once at the end. */
 export interface Run<I, E> {
   readonly id: string;
-  runCase(evalCase: EvalCase<I, E>): Promise<CaseResult>;
+  /**
+   * Runs one case. The signal in `options` aborts this case only: its running trial ends in `error`,
+   * and no new trial of the case starts. The signal of the run applies as well.
+   */
+  runCase(evalCase: EvalCase<I, E>, options?: { signal?: AbortSignal }): Promise<CaseResult>;
   /** Runs the set checks, emits `RunCompleted` and closes the reporters. Safe to call twice. */
   finish(): Promise<RunResult>;
 }
@@ -62,6 +78,7 @@ export async function startRun<I, O, E>(
   const hash = await datasetHash(definition.dataset);
   const bus = new EventBus(runId, options.reporters ?? []);
   const runSignal = options.signal ?? new AbortController().signal;
+  const timeoutMs = options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS;
   const results = new Map<string, CaseResult>();
   const started = performance.now();
   const usage = { inputTokens: 0, outputTokens: 0 };
@@ -69,8 +86,9 @@ export async function startRun<I, O, E>(
   const budgetReached = () =>
     budget !== undefined && usage.inputTokens + usage.outputTokens >= budget;
   const budgetReason = () => `token budget of ${budget} reached`;
-  // True once the budget kept a trial from starting; a run that used the budget up exactly is complete.
-  let stoppedByBudget = false;
+  // The first reason that kept a case or a trial from starting. A run that used its budget up
+  // exactly, or that was aborted after its last case, is complete: it has no reason.
+  let stoppedBy: RunSummary['stoppedBy'];
   let finished: Promise<RunResult> | undefined;
 
   bus.emit({
@@ -83,24 +101,34 @@ export async function startRun<I, O, E>(
   });
 
   /** Why the case does not run, or undefined when it runs. */
-  function skipReasonFor(evalCase: EvalCase<I, E>): string | undefined {
+  function skipReasonFor(
+    evalCase: EvalCase<I, E>,
+    caseSignal: AbortSignal | undefined,
+  ): string | undefined {
     if (evalCase.skip !== undefined) return evalCase.skip;
     if (options.filter && !options.filter(evalCase)) return 'filtered out';
-    if (runSignal.aborted) return 'run aborted';
+    if (runSignal.aborted) {
+      stoppedBy ??= 'signal';
+      return 'run aborted';
+    }
+    if (caseSignal?.aborted) return 'case aborted';
     if (!budgetReached()) return undefined;
-    stoppedByBudget = true;
+    stoppedBy ??= 'tokenBudget';
     return budgetReason();
   }
 
-  async function runCase(evalCase: EvalCase<I, E>): Promise<CaseResult> {
+  async function runCase(
+    evalCase: EvalCase<I, E>,
+    { signal: caseSignal }: { signal?: AbortSignal } = {},
+  ): Promise<CaseResult> {
     if (finished !== undefined) throw new Error(`run ${runId} is finished; start a new run`);
     if (results.has(evalCase.id)) {
       throw new Error(`case "${evalCase.id}" already ran in run ${runId}`);
     }
-    const skipReason = skipReasonFor(evalCase);
+    const skipReason = skipReasonFor(evalCase, caseSignal);
     const result =
       skipReason === undefined
-        ? await runTrials(evalCase)
+        ? await runTrials(evalCase, caseSignal)
         : { ...emptyResult(evalCase), outcome: 'skip' as const, reason: skipReason };
     // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
     if (finished !== undefined) return result;
@@ -118,24 +146,52 @@ export async function startRun<I, O, E>(
     return result;
   }
 
-  async function runTrials(evalCase: EvalCase<I, E>): Promise<CaseResult> {
+  async function runTrials(
+    evalCase: EvalCase<I, E>,
+    caseSignal: AbortSignal | undefined,
+  ): Promise<CaseResult> {
+    const signal = caseSignal ? AbortSignal.any([runSignal, caseSignal]) : runSignal;
     bus.emit({ type: 'CaseStarted', caseId: evalCase.id, tags: evalCase.tags ?? [] });
     const result = emptyResult(evalCase);
-    while (!budgetReached() && shouldContinue(result, policy, runSignal)) {
+    // After finish() no trial starts: nobody records it, and its model calls would still cost money.
+    while (
+      finished === undefined &&
+      !signal.aborted &&
+      !budgetReached() &&
+      shouldContinue(result, policy)
+    ) {
       const attempt = result.trials.length + 1;
       bus.emit({ type: 'TrialStarted', caseId: evalCase.id, attempt });
-      const timeoutMs = options.trialTimeoutMs;
-      const trial = await runTrial({ definition, evalCase, attempt, runSignal, timeoutMs, bus });
+      const trial = await runTrial({ definition, evalCase, attempt, signal, timeoutMs, bus });
       if ('skip' in trial) return { ...result, outcome: 'skip', reason: trial.skip };
       recordTrial(evalCase, result, trial);
     }
-    if (budgetReached() && shouldContinue(result, policy, runSignal)) stoppedByBudget = true;
+    return settle(evalCase, result);
+  }
+
+  /**
+   * The case result once no more trials start. When the policy wanted another trial but the run
+   * signal or the budget did not let it start, that is why the run stopped.
+   */
+  function settle(evalCase: EvalCase<I, E>, result: CaseResult): CaseResult {
+    const stop = shouldContinue(result, policy) ? stopCause() : undefined;
+    if (stop !== undefined) stoppedBy ??= stop;
     const verdict = caseVerdict(evalCase, result, policy);
     // The budget stopped the trials before the verdict: the case did not finish; it is not an error.
-    if (verdict.outcome === 'error' && stoppedByBudget && result.errors <= policy.errorRetries) {
+    if (
+      verdict.outcome === 'error' &&
+      stop === 'tokenBudget' &&
+      result.errors <= policy.errorRetries
+    ) {
       return { ...result, outcome: 'skip', reason: `${budgetReason()} before the verdict` };
     }
     return { ...result, ...verdict };
+  }
+
+  /** What kept the next trial from starting. The signal of one case is no cause: it stops that case only. */
+  function stopCause(): 'signal' | 'tokenBudget' | undefined {
+    if (runSignal.aborted) return 'signal';
+    return budgetReached() ? 'tokenBudget' : undefined;
   }
 
   function recordTrial(evalCase: EvalCase<I, E>, result: CaseResult, trial: TrialResult): void {
@@ -158,7 +214,7 @@ export async function startRun<I, O, E>(
       for (const check of checks) bus.emit({ type: 'CheckCompleted', ...check });
       const summary = summarize(cases, checks, performance.now() - started, {
         usage: { ...usage },
-        ...(stoppedByBudget && { stoppedBy: 'tokenBudget' as const }),
+        ...(stoppedBy !== undefined && { stoppedBy }),
       });
       bus.emit({ type: 'RunCompleted', summary });
       const reporterErrors = await bus.close();
@@ -219,10 +275,66 @@ function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions,
 ): ResolvedPolicy {
-  if (definition.scorers.length === 0) {
-    throw new TypeError(`eval "${definition.name}" needs at least one scorer`);
+  requireText('name', definition.name);
+  validateScorers(definition.name, definition.scorers);
+  validateChecks(definition.checks ?? []);
+  validateDataset(definition.dataset);
+  validateOptions(options);
+  return resolvePolicy(definition.policy);
+}
+
+function validateScorers(
+  evalName: string,
+  scorers: readonly { name: string; version: string }[],
+): void {
+  if (scorers.length === 0) throw new TypeError(`eval "${evalName}" needs at least one scorer`);
+  for (const [index, { name, version }] of scorers.entries()) {
+    requireText(`scorers[${index}].name`, name);
+    requireText(`scorers[${index}].version`, version);
   }
-  const { trialTimeoutMs, tokenBudget } = options;
+  requireUniqueNames('scorer', scorers);
+}
+
+function validateChecks(checks: readonly { name: string }[]): void {
+  for (const [index, { name }] of checks.entries()) requireText(`checks[${index}].name`, name);
+  requireUniqueNames('check', checks);
+}
+
+function validateDataset({ id, cases }: Dataset<unknown, unknown>): void {
+  requireText('dataset.id', id);
+  if (cases.length === 0) throw new TypeError(`dataset "${id}" has no cases`);
+  const ids = new Set<string>();
+  for (const [index, evalCase] of cases.entries()) {
+    validateCase(index, evalCase);
+    if (ids.has(evalCase.id)) {
+      throw new TypeError(`dataset "${id}" has two cases with id "${evalCase.id}"`);
+    }
+    ids.add(evalCase.id);
+  }
+}
+
+function validateCase(index: number, { id, tags }: EvalCase<unknown, unknown>): void {
+  requireText(`dataset.cases[${index}].id`, id);
+  if (
+    tags !== undefined &&
+    !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))
+  ) {
+    throw new TypeError(
+      `dataset.cases[${index}].tags must be an array of strings, got ${describeValue(tags)}`,
+    );
+  }
+}
+
+/**
+ * Throws for an option of `startRun` that is not valid: a `RangeError` for a number or a word that is
+ * out of range, a `TypeError` for a label value that is not a string. It needs no definition.
+ */
+export function validateOptions({
+  trialTimeoutMs,
+  tokenBudget,
+  partialChecks,
+  labels,
+}: StartRunOptions): void {
   if (tokenBudget !== undefined && !(Number.isInteger(tokenBudget) && tokenBudget >= 1)) {
     throw new RangeError(`tokenBudget must be a positive integer, got ${tokenBudget}`);
   }
@@ -234,13 +346,39 @@ function validate<I, O, E>(
       `trialTimeoutMs must be an integer from 1 to ${MAX_TIMER_MS}, got ${trialTimeoutMs}`,
     );
   }
-  const ids = new Set<string>();
-  for (const { id } of definition.dataset.cases) {
-    if (ids.has(id))
-      throw new TypeError(`dataset "${definition.dataset.id}" has two cases with id "${id}"`);
-    ids.add(id);
+  if (partialChecks !== undefined && partialChecks !== 'skip' && partialChecks !== 'fail') {
+    throw new RangeError(
+      `partialChecks must be 'skip' or 'fail', got ${describeValue(partialChecks)}`,
+    );
   }
-  return resolvePolicy(definition.policy);
+  if (labels !== undefined) validateLabels(labels);
+}
+
+function validateLabels(labels: unknown): void {
+  if (!isPlainObject(labels)) {
+    throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
+  }
+  for (const [key, value] of Object.entries(labels)) {
+    if (typeof value !== 'string') {
+      throw new TypeError(`labels.${key} must be a string, got ${describeValue(value)}`);
+    }
+  }
+}
+
+/** Throws unless the value is a non-empty string. `path` names the option, for example `scorers[0].name`. */
+export function requireText(path: string, value: unknown): void {
+  if (typeof value !== 'string' || value === '') {
+    throw new TypeError(`${path} must be a non-empty string, got ${describeValue(value)}`);
+  }
+}
+
+/** Throws when two items have one name: reports key scores and checks by name, so they would merge. */
+function requireUniqueNames(noun: 'scorer' | 'check', items: readonly { name: string }[]): void {
+  const names = new Set<string>();
+  for (const { name } of items) {
+    if (names.has(name)) throw new TypeError(`two ${noun}s are named "${name}"; give each a name`);
+    names.add(name);
+  }
 }
 
 function emptyResult(evalCase: EvalCase<unknown, unknown>): CaseResult {
@@ -255,14 +393,10 @@ function emptyResult(evalCase: EvalCase<unknown, unknown>): CaseResult {
   };
 }
 
-function shouldContinue(
-  result: CaseResult,
-  policy: ResolvedPolicy,
-  runSignal: AbortSignal,
-): boolean {
+/** True while the policy needs another trial: the verdict is open, and the errors did not use up the retries. */
+function shouldContinue(result: CaseResult, policy: ResolvedPolicy): boolean {
   const counted = result.passes + result.failures;
-  if (runSignal.aborted || counted >= policy.attempts || result.errors > policy.errorRetries)
-    return false;
+  if (counted >= policy.attempts || result.errors > policy.errorRetries) return false;
   return !(policy.earlyStop && decide(result.passes, counted, policy));
 }
 

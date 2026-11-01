@@ -66,6 +66,14 @@ describe('modelFromEnv', () => {
     expect(() => modelFromEnv('nope', {})).toThrow('<provider>:<model>');
   });
 
+  // A name that is a property of Object.prototype is not a provider.
+  it.each(['constructor:x', 'toString:x', '__proto__:x', 'hasOwnProperty:x'])(
+    'rejects the provider in %s with the list of providers',
+    (spec) => {
+      expect(() => modelFromEnv(spec, {})).toThrow('<provider>:<model>');
+    },
+  );
+
   it('sends its requests through the `fetch` option, to the provider endpoint, with the key', async () => {
     const seen: { url: string; authorization: string | null }[] = [];
     const answer = fakeFetch(() => ({

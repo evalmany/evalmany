@@ -1,13 +1,22 @@
 import type { Scorer } from '@trialkit/core';
-import { type PickOptions, pickExpected, pickOutput, show } from './common.js';
+import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { expectedFrom, pickOutput } from './common.js';
 
-export interface ExactOptions<I, O, E, T = O, X = E> extends PickOptions<I, O, E, T, X> {
+export interface ExactOptions<O, E, X> {
   /** Name of the scorer. Default: `exact`. */
   name?: string;
   /** Compare strings without regard to case. Default: false. */
   ignoreCase?: boolean;
   /** Trim strings before they are compared. Default: false. */
   trim?: boolean;
+  /** Picks the field to score. Default: the output itself. */
+  output?: (output: O) => unknown;
+  /**
+   * The expected value: a value, or a function that picks it from the `expected` of the case.
+   * Default: the `expected` of the case. A case without `expected`, and a function that returns
+   * `undefined`, throw.
+   */
+  expected?: X | ((expected: E) => X | undefined);
 }
 
 /**
@@ -15,22 +24,27 @@ export interface ExactOptions<I, O, E, T = O, X = E> extends PickOptions<I, O, E
  * strings, numbers, booleans, null, arrays and plain objects. `ignoreCase` and `trim` apply to
  * every string at any depth. Any other object throws a TypeError.
  */
-export function exact<I = unknown, O = unknown, E = unknown, T = O, X = E>(
-  options: ExactOptions<I, O, E, T, X> = {},
-): Scorer<I, O, E> {
+export function exact<O = unknown, E = unknown, X = unknown>(
+  options: ExactOptions<O, E, X> = {},
+): Scorer<unknown, O, E> {
   const { name = 'exact', ignoreCase = false, trim = false, output, expected } = options;
   const fold = (text: string): string => {
     const trimmed = trim ? text.trim() : text;
     return ignoreCase ? trimmed.toLowerCase() : trimmed;
   };
+  const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
     version: '1',
     score({ evalCase, output: raw }) {
       const actual = pickOutput(raw, output);
-      const want = pickExpected(evalCase, name, expected);
+      const want = wanted(evalCase);
       const pass = sameJson(actual, want, fold, name);
-      return { value: pass ? 1 : 0, pass, reason: `expected ${show(want)}, got ${show(actual)}` };
+      return {
+        value: pass ? 1 : 0,
+        pass,
+        reason: `expected ${describeValue(want)}, got ${describeValue(actual)}`,
+      };
     },
   };
 }
@@ -50,12 +64,6 @@ function sameJson(a: unknown, b: unknown, fold: (text: string) => string, name: 
   assertJson(a, name);
   assertJson(b, name);
   return a === b;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) return false;
-  const proto: unknown = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function assertJson(value: unknown, name: string): void {

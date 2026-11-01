@@ -1,7 +1,9 @@
-// The evals of the contract suite. They do not depend on a runner: each adapter declares them with
-// its own API, and scripts/contract.mjs compares the results with expected.mjs.
+// The evals of the contract suite, and how each test file declares them. They do not depend on a
+// runner: each adapter declares them with its own `evalSuite`, and scripts/contract.mjs compares
+// the results with expected.mjs.
 
 import { setTimeout as sleep } from 'node:timers/promises';
+import { runInNewContext } from 'node:vm';
 import {
   defineEval,
   type EvalCase,
@@ -10,18 +12,22 @@ import {
   rate,
   type Scorer,
   type SetCheck,
+  type StartRunOptions,
   type TrialContext,
   tag,
 } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
+import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 
 /**
  * The step of each trial in turn. The last step repeats. `slow` gives the right answer after
- * SLOW_MS, and `hang` never answers. SLOW_MS is real time: it must outlast the Vitest timeouts of
- * the contract config (100 ms), which run on real timers.
+ * SLOW_MS, and `hang` never answers. SLOW_MS is real time: it must outlast the runner timeouts of
+ * the contract configs (100 ms), which run on real timers. `spend` uses the token budget of the
+ * `token budget` suite, and gives the right answer.
  */
-type Script = readonly ('right' | 'wrong' | 'throw' | 'skip' | 'slow' | 'hang')[];
+type Script = readonly ('right' | 'wrong' | 'throw' | 'skip' | 'slow' | 'hang' | 'spend')[];
 const SLOW_MS = 300;
+const TOKEN_BUDGET = 10;
 
 /**
  * The reporters that the suites of a test file share. scripts/contract.mjs reads the events of each
@@ -55,6 +61,10 @@ async function subject(script: Script, ctx: TrialContext): Promise<string> {
   }
   if (step === 'skip') ctx.skip('no test account');
   if (step === 'hang') return new Promise<string>(() => {});
+  if (step === 'spend') {
+    ctx.addUsage({ inputTokens: TOKEN_BUDGET });
+    return 'right';
+  }
   if (step !== 'slow') return step;
   await sleep(SLOW_MS);
   return 'right';
@@ -137,7 +147,7 @@ export const runOptions = scripted(
   { checks: [check('all cases pass')] },
 );
 
-/** An error case, for the adapter option that skips error cases. */
+/** An error case: its test fails with an infrastructure error. */
 export const errors = scripted('errors', [{ id: 'broken', input: ['throw'] }], {});
 
 /** A definition that core rejects (no scorers): its tests fail, and no run starts. */
@@ -151,7 +161,7 @@ export const reporterErrors = scripted('reporter errors', [{ id: 'first', input:
   checks: [check('all cases pass')],
 });
 
-/** A case that runs longer than the Vitest test timeout of the contract config. */
+/** A case that runs longer than the test timeout of the contract configs. */
 export const testTimeout = scripted('test timeout', [{ id: 'slow', input: ['slow'] }], {});
 
 /** A case that never answers, for a suite with trialTimeoutMs. */
@@ -159,6 +169,186 @@ export const trialTimeout = scripted('trial timeout', [{ id: 'hangs', input: ['h
 
 /**
  * For a suite with slowReporter. It has no set checks, so the hook that ends the suite closes the
- * reporters, and that takes longer than the Vitest hook timeout of the contract config.
+ * reporters, and that takes longer than the hook timeout of the contract configs.
  */
 export const slowClose = scripted('slow close', [{ id: 'first', input: ['right'] }], {});
+
+/**
+ * For a suite with the option `tokenBudget`: the first case uses the whole budget, so the second
+ * does not start, and its test skips. No test fails, but the run stopped early, so the suite fails
+ * when it closes.
+ */
+export const overBudget = scripted(
+  'token budget',
+  [
+    { id: 'first', input: ['spend'] },
+    { id: 'second', input: ['right'] },
+  ],
+  {},
+);
+
+/** An eval with no case. Its suite would have no test, so nothing could report the problem. */
+const noCases = scripted('no cases', [], {});
+
+/**
+ * Declares the suite of `noCases`, which must throw, and returns an eval whose test reports what
+ * the call threw. The call is here, at the top level of the test file, where an app makes it.
+ */
+function declaration(evalSuite: EvalSuite): EvalDefinition<Script, string> {
+  let message = 'the call did not throw';
+  try {
+    evalSuite(noCases);
+  } catch (error) {
+    message = errorMessage(error);
+  }
+  const cases: EvalCase<Script>[] = [{ id: 'declaring the suite throws', input: ['right'] }];
+  return defineEval({
+    name: 'empty dataset',
+    dataset: { id: 'empty dataset', cases },
+    // The message of `startRun` for the same dataset. `exact` passes on `right`.
+    subject: async () => (message === 'dataset "no cases" has no cases' ? 'right' : message),
+    scorers: [exact],
+  });
+}
+
+/**
+ * An object that another realm made, as `fetch().json()` returns in Jest and in Vitest with
+ * `vmThreads`: its prototype is not the `Object.prototype` of this realm. `node:vm` makes one in
+ * every runner.
+ */
+function fromAnotherRealm(json: string): unknown {
+  return runInNewContext(`(${json})`);
+}
+
+/** Passes when the output is a plain object with the same JSON as the expected value. */
+const sameJson: Scorer<unknown, unknown, unknown> = {
+  name: 'same json',
+  version: '1',
+  score: ({ output, evalCase }) => {
+    const pass =
+      isPlainObject(output) && canonicalJson(output) === canonicalJson(evalCase.expected);
+    return {
+      value: Number(pass),
+      pass,
+      reason: `expected ${JSON.stringify(evalCase.expected)}, got ${JSON.stringify(output)}`,
+    };
+  },
+};
+
+/** The dataset and the output hold objects of another realm. Each must count as a plain JSON object. */
+export const foreignRealm = defineEval({
+  name: 'foreign realm',
+  dataset: {
+    id: 'foreign realm',
+    cases: [
+      {
+        id: 'object',
+        input: fromAnotherRealm('{ "answer": "right" }'),
+        expected: fromAnotherRealm('{ "answer": "right" }'),
+      },
+    ],
+  },
+  subject: async (input) => fromAnotherRealm(JSON.stringify(input)),
+  scorers: [sameJson],
+});
+
+/**
+ * The trial timeout of the `abort` suite. The runner must abort the test long before it: the
+ * driver (scripts/contract.mjs) tells an abort by the runner from the trial timeout.
+ */
+const ABORT_TRIAL_TIMEOUT_MS = 20_000;
+
+/**
+ * A case whose subject waits until the runner aborts the test, for the `abort` suite. The subject
+ * calls `running` when it starts: the test file of each runner makes that abort the test, in the
+ * way of the runner. The subject then prints why its signal aborted. A signal that the adapter did
+ * not connect to the test aborts at the trial timeout instead, and the line says so.
+ */
+function abortable(running: () => void): EvalDefinition<Script, string> {
+  const cases: EvalCase<Script>[] = [{ id: 'hangs', input: ['hang'] }];
+  return defineEval({
+    name: 'abort',
+    dataset: { id: 'abort', cases },
+    subject: async (_script, ctx) => {
+      const { promise: aborted, resolve } = Promise.withResolvers<void>();
+      ctx.signal.addEventListener(
+        'abort',
+        () => {
+          console.log(`aborted: ${ctx.signal.reason?.name}: ${ctx.signal.reason?.message}`);
+          resolve();
+        },
+        { once: true },
+      );
+      running();
+      await aborted;
+      return 'right';
+    },
+    scorers: [exact],
+  });
+}
+
+/**
+ * The `evalSuite` of an adapter, with the options that the contract suite passes: the options of
+ * `startRun` except `signal`.
+ */
+export type EvalSuite = <I, O, E>(
+  definition: EvalDefinition<I, O, E>,
+  options?: Omit<StartRunOptions, 'signal'>,
+) => void;
+
+/**
+ * What each test file declares, by file name. Every runner has one test file for each key, which
+ * calls its function with the adapter's `evalSuite`. Thus all runners declare the same suites with
+ * the same options. A runner shards by file, so each key is a file. The exception is `abort`, which
+ * only the runners with an abort signal for each test declare, and in a file of its own: the driver
+ * runs it apart from the other files, because it aborts its run.
+ */
+export const suites = {
+  outcomes(evalSuite: EvalSuite): void {
+    evalSuite(outcomes, { reporters });
+  },
+
+  checks(evalSuite: EvalSuite): void {
+    evalSuite(passingChecks, { reporters });
+    evalSuite(partialChecks, { reporters });
+    // The run options reach the run: the filter skips `dropped`, so the check is partial and, with
+    // partialChecks: 'fail', fails. RunStarted has the labels.
+    evalSuite(runOptions, {
+      reporters,
+      filter: (evalCase) => evalCase.id !== 'dropped',
+      partialChecks: 'fail',
+      labels: { source: 'contract' },
+    });
+  },
+
+  errors(evalSuite: EvalSuite): void {
+    evalSuite(errors, { reporters });
+    evalSuite(invalid, { reporters });
+    evalSuite(reporterErrors, { reporters: [...reporters, failingReporter] });
+  },
+
+  timeouts(evalSuite: EvalSuite): void {
+    // The adapter turns off the runner timeouts of the eval's tests and of the hook that closes the
+    // reporters. The contract configs set both to 100 ms.
+    evalSuite(testTimeout, { reporters });
+    evalSuite(slowClose, { reporters: [...reporters, slowReporter] });
+    // The subject never answers, and the trial timeout ends the case in `error`.
+    evalSuite(trialTimeout, { reporters, trialTimeoutMs: 50 });
+  },
+
+  /**
+   * What a suite does at the edges of a run: it rejects an eval with no case when it is declared,
+   * fails when it closes after the token budget stopped the run, and accepts the values of another
+   * realm.
+   */
+  edges(evalSuite: EvalSuite): void {
+    evalSuite(declaration(evalSuite), { reporters });
+    evalSuite(overBudget, { reporters, tokenBudget: TOKEN_BUDGET });
+    evalSuite(foreignRealm, { reporters });
+  },
+
+  /** The runner aborts the test of the case, and the adapter must stop the case with it. */
+  abort(evalSuite: EvalSuite, running: () => void): void {
+    evalSuite(abortable(running), { reporters, trialTimeoutMs: ABORT_TRIAL_TIMEOUT_MS });
+  },
+};

@@ -1,5 +1,6 @@
 import { toErrorInfo } from './errors.js';
-import { wilson } from './stats.js';
+import { parseScore } from './score.js';
+import { passRates, wilson } from './stats.js';
 import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
 
 /** Selects the cases that have the tag. */
@@ -27,10 +28,7 @@ export function rate({ name, where, over = 'cases' }: RateOptions): {
         name,
         ...(where && { where }),
         evaluate(results) {
-          const passes = sum(results, (r) =>
-            over === 'cases' ? Number(r.outcome === 'pass') : r.passes,
-          );
-          const n = over === 'cases' ? results.length : sum(results, (r) => r.passes + r.failures);
+          const { passes, n } = passRates(results)[over];
           const value = passes / n;
           const { low, high } = wilson(passes, n);
           return {
@@ -73,7 +71,9 @@ function decideCheck(
   partialChecks: 'skip' | 'fail',
 ): Omit<CheckResult, 'name'> {
   // Cases marked `skip` in the dataset are left out by design, so they never make a check partial.
-  const covered = cases.filter((c) => c.skip === undefined && (check.where?.(c) ?? true));
+  const covered = cases.filter(
+    (c) => c.skip === undefined && (check.where === undefined || Boolean(check.where(c))),
+  );
   if (covered.length === 0) return { outcome: 'error', reason: 'no cases match' };
 
   const ran = covered.flatMap((c) => {
@@ -94,12 +94,20 @@ function decideCheck(
   if (counted.length === 0)
     return { outcome: 'skip', reason: 'every covered case is xfail or xpass' };
 
-  const { pass, ...rest } = check.evaluate(counted);
-  return { outcome: pass ? 'pass' : 'fail', ...rest };
+  return checkResult(check, check.evaluate(counted));
 }
 
-function sum<T>(items: readonly T[], value: (item: T) => number): number {
-  return items.reduce((total, item) => total + value(item), 0);
+/**
+ * The outcome of a check from what `evaluate` returned. A result that is not a valid score ends in
+ * `error`, and the reason names the check. The result keeps only `value`, `reason` and `data`.
+ */
+function checkResult(check: SetCheck, result: unknown): Omit<CheckResult, 'name'> {
+  const parsed = parseScore(result, 'finite');
+  if ('problem' in parsed) {
+    return { outcome: 'error', reason: `check "${check.name}" returned ${parsed.problem}` };
+  }
+  const { pass, ...score } = parsed.score;
+  return { outcome: pass ? 'pass' : 'fail', ...score };
 }
 
 function percent(fraction: number): string {

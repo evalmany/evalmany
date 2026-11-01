@@ -1,3 +1,5 @@
+import type { CaseResult } from './types.js';
+
 export interface Interval {
   low: number;
   high: number;
@@ -50,4 +52,29 @@ export function rateDifference(a: Rate, b: Rate): RateDifference {
     low: difference - Math.hypot(pa - ia.low, ib.high - pb),
     high: difference + Math.hypot(ia.high - pa, pb - ib.low),
   };
+}
+
+/**
+ * The pass counts of the cases that ran to a verdict. `cases` counts the cases with the outcome
+ * `pass` out of the cases with the outcome `pass` or `fail`. `trials` counts the passing trials out
+ * of the counted trials (pass and fail trials) of those cases. A case with another outcome (`error`,
+ * `skip`, `xfail` or `xpass`) is in neither count. `rate()` counts this way, so a report and a set
+ * check give the same numbers. With no case that has a verdict, `n` is `0` in both.
+ */
+export function passRates(
+  results: readonly Pick<CaseResult, 'outcome' | 'passes' | 'failures'>[],
+): {
+  cases: Rate;
+  trials: Rate;
+} {
+  const cases: Rate = { passes: 0, n: 0 };
+  const trials: Rate = { passes: 0, n: 0 };
+  for (const { outcome, passes, failures } of results) {
+    if (outcome !== 'pass' && outcome !== 'fail') continue;
+    cases.passes += Number(outcome === 'pass');
+    cases.n += 1;
+    trials.passes += passes;
+    trials.n += passes + failures;
+  }
+  return { cases, trials };
 }

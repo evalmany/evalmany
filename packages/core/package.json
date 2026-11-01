@@ -27,6 +27,26 @@
         "default": "./dist/cjs/node/index.js"
       }
     },
+    "./util": {
+      "import": {
+        "types": "./dist/esm/util.d.ts",
+        "default": "./dist/esm/util.js"
+      },
+      "require": {
+        "types": "./dist/cjs/util.d.ts",
+        "default": "./dist/cjs/util.js"
+      }
+    },
+    "./adapter": {
+      "import": {
+        "types": "./dist/esm/adapter.d.ts",
+        "default": "./dist/esm/adapter.js"
+      },
+      "require": {
+        "types": "./dist/cjs/adapter.d.ts",
+        "default": "./dist/cjs/adapter.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

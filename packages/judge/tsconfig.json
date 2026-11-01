@@ -3,7 +3,8 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "@trialkit/core": ["../core/src/index.ts"]
+      "@trialkit/core": ["../core/src/index.ts"],
+      "@trialkit/core/util": ["../core/src/util.ts"]
     }
   },
   "include": ["src", "test"]

@@ -1,4 +1,4 @@
-import { generateText } from 'ai';
+import { generateText, InvalidPromptError } from 'ai';
 import { MockLanguageModelV3, MockLanguageModelV4 } from 'ai/test';
 import { describe, expect, it } from 'vitest';
 import { describeAiSdkModel, type MockFactory, messages, textResult } from './suite.js';
@@ -29,8 +29,9 @@ describe('ai 7', () => {
   it('rejects a system message in `messages` unless the call allows it', async () => {
     const model = new MockLanguageModelV4({ doGenerate: async () => textResult('ok') });
 
-    await expect(generateText({ model, messages })).rejects.toThrow(
-      'System messages are not allowed in the prompt or messages fields',
+    // The error class is what the AI SDK documents. Its message text is not ours to pin.
+    await expect(generateText({ model, messages })).rejects.toSatisfy((error) =>
+      InvalidPromptError.isInstance(error),
     );
     await expect(
       generateText({ model, messages, allowSystemInMessages: true }),

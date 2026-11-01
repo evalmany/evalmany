@@ -11,11 +11,11 @@ export interface StandardSchemaV1 {
   };
 }
 
-export type StandardResult =
+type StandardResult =
   | { readonly value: unknown; readonly issues?: undefined }
   | { readonly issues: readonly StandardIssue[] };
 
-export interface StandardIssue {
+interface StandardIssue {
   readonly message: string;
   readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[];
 }
@@ -35,9 +35,7 @@ const MAX_ISSUES = 5;
  * Passes when the picked output satisfies the schema. The validator may be async. A validator that
  * throws ends the trial in `error`.
  */
-export function schema<I = unknown, O = unknown, E = unknown>(
-  options: SchemaOptions<O>,
-): Scorer<I, O, E> {
+export function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, O, unknown> {
   const { name = 'schema', schema: target, output } = options;
   const validator = target['~standard'];
   if (typeof validator?.validate !== 'function') {

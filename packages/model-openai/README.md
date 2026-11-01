@@ -34,12 +34,14 @@ reply.usage; // { inputTokens: 21, outputTokens: 2 }
 
 `generate(request, signal)` takes an optional abort signal. Give the model to a judge from `@trialkit/judge`: the judge passes the trial's signal and adds `reply.usage` to the trial.
 
-| Option                 | Meaning                                                                                                                                              |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `client`               | Your `openai` client, v6 or v7. Its `baseURL` selects the server. Any object with `chat.completions.create` fits, for example a test double.         |
-| `model`                | The model name that the server expects, for example `gpt-5-mini`.                                                                                    |
-| `id`                   | The id that judge scores record. Default: `openai:<model>`. Use one id per server, for example `databricks:<model service>` or `openrouter:<model>`. |
-| `maxOutputTokensParam` | The request field for `maxOutputTokens`: `max_completion_tokens` (default) or `max_tokens`, for a server that does not accept the newer field.       |
+| Option                 | Meaning                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client`               | Your `openai` client, v6 or v7. Its `baseURL` selects the server. Any object with `chat.completions.create` fits, for example a test double.                               |
+| `model`                | The model name that the server expects, for example `gpt-5-mini`. It must not be empty.                                                                                    |
+| `id`                   | The id that judge scores record. Default: `openai:<model>`. Use one id per server, for example `databricks:<model service>` or `openrouter:<model>`. It must not be empty. |
+| `maxOutputTokensParam` | The request field for `maxOutputTokens`: `max_completion_tokens` (default) or `max_tokens`, for a server that does not accept the newer field.                             |
+
+`openaiModel` throws a `TypeError` when `model` or `id` is empty, so a wrong option fails when you create the model and not on its first request.
 
 ### What the adapter sends and returns
 

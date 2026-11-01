@@ -5,6 +5,7 @@ import type {
   ModelRequest,
   TokenUsage,
 } from '@trialkit/core';
+import { describeValue } from '@trialkit/core/util';
 
 /**
  * The request body that `openaiModel` sends. It is a local type, so the declarations of this package
@@ -74,12 +75,18 @@ export interface OpenAIModelOptions {
  * It does not retry and does not stream: the SDK owns transport retries.
  */
 export function openaiModel(options: OpenAIModelOptions): ModelClient {
-  const {
-    client,
-    model,
-    id = `openai:${model}`,
-    maxOutputTokensParam = 'max_completion_tokens',
-  } = options;
+  const { client, model, maxOutputTokensParam = 'max_completion_tokens' } = options;
+  const id = options.id ?? `openai:${model}`;
+  for (const [option, value] of [
+    ['model', model],
+    ['id', id],
+  ] as const) {
+    if (typeof value !== 'string' || value === '') {
+      throw new TypeError(
+        `openaiModel: ${option} must be a non-empty string, got ${describeValue(value)}`,
+      );
+    }
+  }
   return {
     id,
     async generate(request, signal) {

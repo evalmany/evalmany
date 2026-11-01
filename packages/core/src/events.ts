@@ -101,7 +101,7 @@ interface Queue {
 /**
  * Sends events to reporters. Each reporter gets events in order, but the run does not wait for a
  * slow reporter. A reporter that throws is recorded once and gets no more events (it is still
- * closed); its error never changes an outcome.
+ * closed, and a second error from its `close()` is not recorded); its error never changes an outcome.
  */
 export class EventBus {
   readonly #runId: string;
@@ -134,7 +134,7 @@ export class EventBus {
     }
   }
 
-  /** Waits for every reporter, closes them, and returns the errors they threw. */
+  /** Waits for every reporter, closes them, and returns the errors they threw: one at most per reporter. */
   async close(): Promise<ErrorInfo[]> {
     this.#closed = true;
     await Promise.all(
@@ -147,7 +147,9 @@ export class EventBus {
     return [...this.#errors];
   }
 
+  /** Records the first error of a reporter. A reporter that failed already adds no second error. */
   #fail(queue: Queue, error: unknown): void {
+    if (queue.failed) return;
     queue.failed = true;
     this.#errors.push(toErrorInfo(error));
   }

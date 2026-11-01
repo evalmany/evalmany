@@ -19,7 +19,7 @@ export const labeledSummaries: LabeledOutput<string, { summary: string }, Expect
         `summary-labels.json: "${id}" names the ticket "${ticket}", not in the dataset`,
       );
     }
-    return { evalCase: { ...evalCase, id }, output: { summary }, expected: pass };
+    return { evalCase: { ...evalCase, id }, output: { summary }, label: pass };
   });
 
 /** One line for each case where judge and human differ: the label, both verdicts and the judge's reason. */

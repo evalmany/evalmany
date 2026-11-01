@@ -1,5 +1,6 @@
+export { compareRuns } from './compare.js';
+export { renderComparison } from './compare-render.js';
 export { readHistory } from './history.js';
-export { renderHtml } from './html.js';
-export { renderMarkdown } from './markdown.js';
+export { renderReport } from './report-render.js';
 export { summarizeHistory } from './summary.js';
 export type * from './types.js';

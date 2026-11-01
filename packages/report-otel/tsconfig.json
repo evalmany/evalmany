@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": {
+      "@trialkit/core": ["../core/src/index.ts"],
+      "@trialkit/core/node": ["../core/src/node/index.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}

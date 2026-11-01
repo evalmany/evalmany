@@ -139,7 +139,7 @@ export function evalOf(
   ids: string[],
   policy?: TrialPolicy,
 ) {
-  return defineEval<string, string, string>({
+  return defineEval({
     name: 'judged',
     dataset: {
       id: 'judged',

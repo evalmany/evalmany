@@ -12,12 +12,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         # Lowest supported (Node.js 22.12 for Vitest 5, Python 3.11) and current (Node.js 26 LTS, Python 3.15).
+        # The node:test fixture of the contract suite runs on the Node.js of the job.
         runtime:
           - { node: "22.12", python: "3.11" }
           - { node: "26", python: "3.15" }
     runs-on: ${{ matrix.os }}
-    # The adapter turns off Vitest's timeouts, and scripts/contract.mjs stops each Vitest run after
-    # 120 s; this stops anything else that hangs.
+    # The adapters turn off the timeouts of their runners, and scripts/contract.mjs stops each runner
+    # call after 120 s; this stops anything else that hangs.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5

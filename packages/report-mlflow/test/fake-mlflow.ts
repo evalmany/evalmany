@@ -1,0 +1,414 @@
+// An in-memory MLflow tracking server: the part of the REST API that the reporter uses, behind a
+// `fetch`. It follows the rules of the real server that matter here (the limits of `log-batch`,
+// the characters and the length of a key, a param that never changes, a param key once in a batch),
+// so a request that the real server would refuse fails in a test. Nothing leaves the process.
+import type { Fetch } from '../src/client.js';
+
+/** One request that reached the fake. */
+export interface Call {
+  url: string;
+  method: string;
+  /** The path without the query. */
+  path: string;
+  query: Record<string, string>;
+  /** The header names are lower case. */
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+export interface FakeExperiment {
+  id: string;
+  name: string;
+  lifecycle: 'active' | 'deleted';
+}
+
+export interface FakeRun {
+  id: string;
+  experimentId: string;
+  name: string | undefined;
+  status: string;
+  startTime: number | undefined;
+  endTime: number | undefined;
+  tags: Map<string, string>;
+  params: Map<string, string>;
+  metrics: { key: string; value: number; timestamp: number; step: number }[];
+}
+
+export interface FakeAssessment {
+  traceId: string;
+  assessment: Record<string, unknown>;
+}
+
+export interface FakeOptions {
+  experiments?: readonly { id: string; name: string }[];
+  /** The traces that exist. An assessment on another trace gets 404. Default: every trace exists. */
+  traces?: Iterable<string>;
+  /** A path in front of `/api`, for a server behind a proxy. Default: none. */
+  prefix?: string;
+  /** The token that the server needs. Default: the server needs none. */
+  token?: string;
+  /** Sees each call first. A `Response` replaces the answer of the server. */
+  intercept?: (
+    call: Call,
+    server: FakeMlflow,
+  ) => Response | undefined | Promise<Response | undefined>;
+}
+
+export interface FakeMlflow {
+  fetch: Fetch;
+  calls: Call[];
+  experiments: Map<string, FakeExperiment>;
+  runs: FakeRun[];
+  assessments: FakeAssessment[];
+}
+
+const HTTP_STATUS: Record<string, number> = {
+  INVALID_PARAMETER_VALUE: 400,
+  RESOURCE_ALREADY_EXISTS: 400,
+  ALREADY_EXISTS: 400,
+  UNAUTHENTICATED: 401,
+  RESOURCE_DOES_NOT_EXIST: 404,
+  ENDPOINT_NOT_FOUND: 404,
+};
+
+const LIMITS = { metrics: 1000, params: 100, tags: 100, total: 1000, bytes: 1e6, key: 250 };
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+
+type Json = Record<string, unknown>;
+
+class Refusal extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+export function errorReply(code: string, message: string): Response {
+  return json(HTTP_STATUS[code] ?? 500, { error_code: code, message });
+}
+
+export function fakeMlflow(options: FakeOptions = {}): FakeMlflow {
+  const server: FakeMlflow = {
+    fetch: async (url, init) => {
+      const parsed = new URL(url);
+      // A path outside the prefix reaches no endpoint.
+      const prefix = options.prefix ?? '';
+      const inside = parsed.pathname.startsWith(`${prefix}/api/`);
+      const call: Call = {
+        url,
+        method: init.method,
+        path: inside ? parsed.pathname.slice(prefix.length) : `outside:${parsed.pathname}`,
+        query: Object.fromEntries(parsed.searchParams),
+        headers: Object.fromEntries(
+          Object.entries(init.headers).map(([name, value]) => [name.toLowerCase(), value]),
+        ),
+        body: init.body === undefined ? undefined : JSON.parse(init.body),
+      };
+      server.calls.push(call);
+      const replaced = await options.intercept?.(call, server);
+      if (replaced) return replaced;
+      try {
+        return json(200, handle(server, options, call));
+      } catch (error) {
+        if (error instanceof Refusal) return errorReply(error.code, error.message);
+        throw error;
+      }
+    },
+    calls: [],
+    experiments: new Map(
+      (options.experiments ?? []).map(({ id, name }) => [id, { id, name, lifecycle: 'active' }]),
+    ),
+    runs: [],
+    assessments: [],
+  };
+  return server;
+}
+
+function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
+  if (options.token !== undefined && call.headers.authorization !== `Bearer ${options.token}`) {
+    throw new Refusal('UNAUTHENTICATED', 'the token is missing or wrong');
+  }
+  if (call.method === 'POST' && call.headers['content-type'] !== 'application/json') {
+    throw new Refusal('INVALID_PARAMETER_VALUE', 'a POST needs the content type application/json');
+  }
+  const body = (call.body ?? {}) as Json;
+  switch (`${call.method} ${call.path}`) {
+    case 'GET /api/2.0/mlflow/experiments/get-by-name':
+      return getExperimentByName(server, call.query.experiment_name);
+    case 'POST /api/2.0/mlflow/experiments/create':
+      return createExperiment(server, body);
+    case 'POST /api/2.0/mlflow/runs/create':
+      return createRun(server, body);
+    case 'POST /api/2.0/mlflow/runs/log-batch':
+      return logBatch(server, body);
+    case 'POST /api/2.0/mlflow/runs/update':
+      return updateRun(server, body);
+  }
+  const assessment = /^\/api\/3\.0\/mlflow\/traces\/([^/]+)\/assessments$/.exec(call.path);
+  if (call.method === 'POST' && assessment?.[1] !== undefined) {
+    const traces = options.traces === undefined ? undefined : new Set(options.traces);
+    return createAssessment(server, traces, decodeURIComponent(assessment[1]), body);
+  }
+  throw new Refusal('ENDPOINT_NOT_FOUND', `no endpoint ${call.method} ${call.path}`);
+}
+
+function getExperimentByName(server: FakeMlflow, name: string | undefined) {
+  const found = [...server.experiments.values()].find((experiment) => experiment.name === name);
+  if (!found) {
+    throw new Refusal('RESOURCE_DOES_NOT_EXIST', `Could not find experiment with name '${name}'`);
+  }
+  return {
+    experiment: {
+      experiment_id: found.id,
+      name: found.name,
+      lifecycle_stage: found.lifecycle,
+    },
+  };
+}
+
+function createExperiment(server: FakeMlflow, { name }: Json) {
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid experiment name: '${name}'`);
+  }
+  if ([...server.experiments.values()].some((experiment) => experiment.name === name)) {
+    throw new Refusal('RESOURCE_ALREADY_EXISTS', `Experiment '${name}' already exists.`);
+  }
+  const id = String(100 + server.experiments.size);
+  server.experiments.set(id, { id, name, lifecycle: 'active' });
+  return { experiment_id: id };
+}
+
+function createRun(server: FakeMlflow, body: Json) {
+  const experiment = server.experiments.get(String(body.experiment_id));
+  if (!experiment) {
+    throw new Refusal('RESOURCE_DOES_NOT_EXIST', `No experiment with id ${body.experiment_id}`);
+  }
+  if (experiment.lifecycle !== 'active') {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      'Could not create run under non-active experiment',
+    );
+  }
+  const run: FakeRun = {
+    id: `run-${server.runs.length + 1}`,
+    experimentId: experiment.id,
+    name: typeof body.run_name === 'string' ? body.run_name : undefined,
+    status: 'RUNNING',
+    startTime: typeof body.start_time === 'number' ? body.start_time : undefined,
+    endTime: undefined,
+    tags: new Map(),
+    params: new Map(),
+    metrics: [],
+  };
+  const tags = array(body.tags, 'tags');
+  if (tags.length > LIMITS.tags) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `A run starts with at most ${LIMITS.tags} tags`);
+  }
+  for (const [index, tag] of tags.entries()) {
+    const { key, value } = entry(tag, `tags[${index}]`);
+    run.tags.set(key, value);
+  }
+  server.runs.push(run);
+  return { run: { info: { run_id: run.id, experiment_id: run.experimentId, status: run.status } } };
+}
+
+function logBatch(server: FakeMlflow, body: Json) {
+  const run = findRun(server, body.run_id);
+  const metrics = array(body.metrics, 'metrics');
+  const params = array(body.params, 'params');
+  const tags = array(body.tags, 'tags');
+  const total = metrics.length + params.length + tags.length;
+  const size = JSON.stringify(body).length;
+  for (const [what, count, limit] of [
+    ['metrics', metrics.length, LIMITS.metrics],
+    ['params', params.length, LIMITS.params],
+    ['tags', tags.length, LIMITS.tags],
+    ['metrics, params and tags', total, LIMITS.total],
+    ['bytes', size, LIMITS.bytes],
+  ] as const) {
+    if (count > limit) {
+      throw new Refusal(
+        'INVALID_PARAMETER_VALUE',
+        `A batch has at most ${limit} ${what}, got ${count}`,
+      );
+    }
+  }
+  // Check everything first: the real server too refuses a bad batch.
+  const metricEntries = metrics.map((metric, index) => checkedMetric(metric, `metrics[${index}]`));
+  const paramEntries = params.map((param, index) => entry(param, `params[${index}]`));
+  const tagEntries = tags.map((tag, index) => entry(tag, `tags[${index}]`));
+  // `_validate_param_keys_unique` in `mlflow/utils/validation.py`, called by `log_batch` of the SQL store.
+  const paramKeys = new Set<string>();
+  for (const { key } of paramEntries) {
+    if (paramKeys.has(key)) {
+      throw new Refusal(
+        'INVALID_PARAMETER_VALUE',
+        `Duplicate parameter keys have been submitted: '${key}'. Please ensure all parameter keys are unique.`,
+      );
+    }
+    paramKeys.add(key);
+  }
+  for (const { key, value } of paramEntries) {
+    const old = run.params.get(key);
+    if (old !== undefined && old !== value) {
+      throw new Refusal(
+        'INVALID_PARAMETER_VALUE',
+        `Changing param values is not allowed. Param with key='${key}' was already logged with value='${old}'`,
+      );
+    }
+  }
+  run.metrics.push(...metricEntries);
+  for (const { key, value } of paramEntries) run.params.set(key, value);
+  for (const { key, value } of tagEntries) run.tags.set(key, value);
+  return {};
+}
+
+function updateRun(server: FakeMlflow, body: Json) {
+  const run = findRun(server, body.run_id);
+  if (!['RUNNING', 'SCHEDULED', 'FINISHED', 'FAILED', 'KILLED'].includes(String(body.status))) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid run status ${body.status}`);
+  }
+  run.status = String(body.status);
+  if (typeof body.end_time === 'number') run.endTime = body.end_time;
+  return { run_info: { run_id: run.id, status: run.status } };
+}
+
+function createAssessment(
+  server: FakeMlflow,
+  traces: Set<string> | undefined,
+  traceId: string,
+  body: Json,
+) {
+  if (traces && !traces.has(traceId)) {
+    throw new Refusal(
+      'RESOURCE_DOES_NOT_EXIST',
+      `Trace with ID '${traceId}' not found. It may have been deleted.`,
+    );
+  }
+  const assessment = object(body.assessment, 'assessment');
+  const name = assessment.assessment_name;
+  if (typeof name !== 'string' || name === '') {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid assessment name ${JSON.stringify(name)}`);
+  }
+  checkSource(object(assessment.source, 'assessment.source'));
+  checkFeedback(object(assessment.feedback, 'assessment.feedback'));
+  checkMetadataAndTimes(assessment, traceId);
+  server.assessments.push({ traceId, assessment });
+  return { assessment: { ...assessment, assessment_id: `a-${server.assessments.length}` } };
+}
+
+function checkSource(source: Json): void {
+  if (!['HUMAN', 'LLM_JUDGE', 'CODE'].includes(String(source.source_type))) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid source type ${source.source_type}`);
+  }
+  if (typeof source.source_id !== 'string' || source.source_id === '') {
+    throw new Refusal('INVALID_PARAMETER_VALUE', 'The source needs a source_id');
+  }
+}
+
+/** A feedback has a value of a simple type, or no value and an error. */
+function checkFeedback(feedback: Json): void {
+  if (feedback.value === undefined || feedback.value === null) {
+    const error = object(feedback.error, 'assessment.feedback.error');
+    if (typeof error.error_code !== 'string') {
+      throw new Refusal('INVALID_PARAMETER_VALUE', 'A feedback without a value needs an error');
+    }
+  } else if (!['number', 'string', 'boolean'].includes(typeof feedback.value)) {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      'The value of a feedback is a number, text or boolean',
+    );
+  }
+}
+
+function checkMetadataAndTimes(assessment: Json, traceId: string): void {
+  for (const [key, value] of Object.entries(object(assessment.metadata ?? {}, 'metadata'))) {
+    if (typeof value !== 'string') {
+      throw new Refusal('INVALID_PARAMETER_VALUE', `The metadata ${key} is not a string`);
+    }
+  }
+  for (const field of ['create_time', 'last_update_time']) {
+    const time = assessment[field];
+    if (time !== undefined && !(typeof time === 'string' && TIME.test(time))) {
+      throw new Refusal('INVALID_PARAMETER_VALUE', `${field} is no RFC 3339 time: ${time}`);
+    }
+  }
+  if (assessment.trace_id !== undefined && assessment.trace_id !== traceId) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', 'The trace id of the body and of the path differ');
+  }
+}
+
+function findRun(server: FakeMlflow, id: unknown): FakeRun {
+  const run = server.runs.find((candidate) => candidate.id === id);
+  if (!run) throw new Refusal('RESOURCE_DOES_NOT_EXIST', `Run '${id}' not found`);
+  return run;
+}
+
+function array(value: unknown, path: string): unknown[] {
+  if (value === undefined) return [];
+  if (Array.isArray(value)) return value;
+  throw new Refusal('INVALID_PARAMETER_VALUE', `${path} is not a list`);
+}
+
+function object(value: unknown, path: string): Json {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) return value as Json;
+  throw new Refusal('INVALID_PARAMETER_VALUE', `${path} is missing or is not an object`);
+}
+
+function entry(value: unknown, path: string): { key: string; value: string } {
+  const { key, value: text } = object(value, path);
+  if (typeof key !== 'string')
+    throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.key is no text`);
+  checkKey(key, `${path}.key`);
+  if (typeof text !== 'string') {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.value is no text`);
+  }
+  return { key, value: text };
+}
+
+function checkedMetric(value: unknown, path: string) {
+  const { key, value: number, timestamp, step } = object(value, path);
+  if (typeof key !== 'string')
+    throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.key is no text`);
+  checkKey(key, `${path}.key`);
+  if (typeof number !== 'number' || !Number.isFinite(number)) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.value is no finite number`);
+  }
+  if (typeof timestamp !== 'number' || !Number.isInteger(timestamp) || timestamp < 0) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.timestamp is no time in milliseconds`);
+  }
+  if (typeof step !== 'number' || !Number.isInteger(step)) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.step is no integer`);
+  }
+  return { key, value: number, timestamp, step };
+}
+
+/** The rule of MLflow for the key of a metric, a param and a tag (`mlflow/utils/validation.py`). */
+function checkKey(key: string, path: string): void {
+  const segments = key.split('/');
+  const resolvesElsewhere =
+    key.startsWith('/') ||
+    segments.some((segment, i) => segment === '' && i > 0) ||
+    segments.includes('.') ||
+    segments.includes('..');
+  if (key.length > LIMITS.key || !/^[\p{L}\p{N}_/.\- :]*$/u.test(key) || resolvesElsewhere) {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Invalid value ${JSON.stringify(key)} for ${path}`,
+    );
+  }
+}
+
+/** The run's metrics as the server shows them: the last value of each key. */
+export function latestMetrics(run: FakeRun): Record<string, number> {
+  return Object.fromEntries(run.metrics.map(({ key, value }) => [key, value]));
+}

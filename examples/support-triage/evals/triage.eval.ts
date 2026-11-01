@@ -1,14 +1,6 @@
 // The eval definition: importing it runs nothing. Both the Vitest suite and the script use it.
 import { createHash } from 'node:crypto';
-import {
-  type Dataset,
-  defineEval,
-  type EvalCase,
-  type ModelClient,
-  rate,
-  type Scorer,
-  tag,
-} from '@trialkit/core';
+import { type Dataset, defineEval, type ModelClient, rate, tag } from '@trialkit/core';
 import { rubricJudge } from '@trialkit/judge';
 import { exact, numeric } from '@trialkit/scorers';
 import type { ModelTarget } from '../src/model.ts';
@@ -23,13 +15,11 @@ export interface Expected {
 
 export const tickets = dataset as Dataset<string, Expected>;
 
-type TriageCase = EvalCase<string, Expected>;
-
 /** Exact match: a category is a class, so no judge is needed. */
 const category = exact({
   name: 'category',
   output: (triage: Triage) => triage.category,
-  expected: (evalCase: TriageCase) => evalCase.expected?.category,
+  expected: (expected: Expected) => expected.category,
 });
 
 /** Partial credit: one step off is a pass with a lower value; the value feeds the score histogram. */
@@ -38,7 +28,7 @@ const priority = numeric({
   tolerance: 1,
   scale: 3,
   output: (triage: Triage) => triage.priority,
-  expected: (evalCase: TriageCase) => evalCase.expected?.priority,
+  expected: (expected: Expected) => expected.priority,
 });
 
 /**
@@ -55,18 +45,16 @@ const SUMMARY_RUBRIC = [
 
 /**
  * The `summary` judge: a model grades `output.summary` against `SUMMARY_RUBRIC`. `evals/calibration.ts`
- * checks it against human labels. The judge reads the ticket and the summary only: the expected
- * category and priority say nothing about a summary, so it gets no reference answer.
+ * checks it against human labels. The judge reads the ticket and the summary only. `expected` is an
+ * object (the category and the priority), and a judge sends a string `expected` only, so it gets no
+ * reference answer: the expected category and priority say nothing about a summary.
  */
-export function summaryJudge(
-  model: ModelClient,
-): Scorer<string, Pick<Triage, 'summary'>, Expected> {
-  return rubricJudge<string, Pick<Triage, 'summary'>, Expected>({
+export function summaryJudge(model: ModelClient) {
+  return rubricJudge({
     name: 'summary',
     model,
     rubric: SUMMARY_RUBRIC,
-    output: (triage) => triage.summary,
-    expected: () => undefined,
+    output: (triage: Pick<Triage, 'summary'>) => triage.summary,
   });
 }
 

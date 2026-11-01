@@ -1,10 +1,40 @@
-// Runs the adapter contract suite (fixtures/contract) in each fixture workspace, with the Vitest
-// version of the workspace, and compares the results with fixtures/contract/expected.mjs.
-// Each workspace runs the suite in these ways: all tests; each name filter (-t) of expected.mjs;
-// shuffled, concurrent and with runner retries, which the adapter turns off for its tests; and in
-// two shards, which together must report what one run of all tests reports. Every line of JSON
-// Lines that the runs write must match spec/schemas/events.schema.json.
+// Runs the adapter contract suite (fixtures/contract) in each fixture workspace, with the runner
+// and the runner version of the workspace, and compares the results with
+// fixtures/contract/expected.mjs. Each workspace runs the suite in these ways: all tests; each name
+// filter of expected.mjs (`-t`, whatever the runner calls it); the extra runs of its runner
+// (Vitest: shuffled, concurrent and with runner retries, and in a vm context with `vmThreads`;
+// Jest: with `jest.retryTimes` and without globals); the abort run, when the runner can abort a
+// test; and in two shards, which together must report what one run of all tests reports. Every
+// line of JSON Lines that the runs write must match spec/schemas/events.schema.json.
 // The fixtures load the built packages: run `pnpm build` first.
+//
+//   node scripts/contract.mjs [runner or workspace ...]    (default: every runner)
+//
+// A runner has a harness, fixtures/contract/<runner>/harness.mjs. Its default export has:
+//   name           the runner's name, the key of `capabilities` in expected.mjs
+//   workspaces     the fixture workspaces (directories in fixtures/)
+//   packages       the packages that a workspace installs as copies: each must be the current build
+//   version(dir)   the runner version in the workspace
+//   command(dir, args)   the arguments for Node.js that run the suite once in the workspace, with
+//                  the arguments of the run mode
+//   nameFilter(pattern), shard(index, count)   the arguments of those run modes
+//   extraRuns      [{ name, args, detail }]: runs that must report the same results as all tests
+//   testOptions    the options that the adapter sets on each test, when the reporter reads them
+//   abort          { command(dir) }, for a runner with the `abort` capability: the arguments for
+//                  Node.js that run the abort run, with its test file alone (see `checkAbort`)
+// The runner's reporter writes the report to the file in TRIALKIT_CONTRACT_REPORT:
+//   tests   [{ name, state, errors, note, annotations, options }], one for each test that ran
+//             name          `<suite> > <test>`
+//             state         'passed', 'failed' or 'skipped'
+//             errors        [{ name, message, trialkit }]: what the test threw
+//             note          the reason of a skip
+//             annotations   ['warning: <text>']
+//             options       the options of the test, as `testOptions`
+//   errors  { <suite or test file>: ['<name>: <message>'] }: the errors outside the tests
+//   output  ['<line>']: the lines that the tests printed (the abort run reads them; a runner with
+//             no abort run may leave them out)
+// The workspace's test files write the events of each run, one JSON Lines file for each run, in the
+// directory in TRIALKIT_CONTRACT_EVENTS.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,128 +42,209 @@ import { join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { events, nameFilters, suiteErrors, tests } from '../fixtures/contract/expected.mjs';
+import {
+  capabilities,
+  events,
+  nameFilters,
+  suiteErrors,
+  tests,
+} from '../fixtures/contract/expected.mjs';
+import jest from '../fixtures/contract/jest/harness.mjs';
+import nodeTest from '../fixtures/contract/node-test/harness.mjs';
+import vitest from '../fixtures/contract/vitest/harness.mjs';
 
 const root = join(import.meta.dirname, '..');
-const reporter = join(root, 'fixtures/contract/reporter.mjs');
-const workspaces = ['vitest-4.0', 'vitest-5.0', 'vitest-5'];
-/** The adapter turns off the Vitest timeouts, so a hang would last until the CI job times out. */
+const harnesses = [vitest, nodeTest, jest];
+/** The adapter turns off the runner timeouts, so a hang would last until the CI job times out. */
 const INVOCATION_TIMEOUT_MS = 120_000;
-/** The adapter sets these options on each test. */
-const runnerOptions = { concurrent: false, shuffle: false, retry: 0, repeats: 0 };
-const seed = Math.floor(Math.random() * 1_000_000);
-const shuffled = [
-  '--sequence.shuffle',
-  `--sequence.seed=${seed}`,
-  '--sequence.concurrent',
-  '--retry=2',
-];
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
 const schema = JSON.parse(readFileSync(join(root, 'spec/schemas/events.schema.json'), 'utf8'));
 const validateEvent = ajv.compile(schema);
 
-/** Each run is one or more Vitest invocations; the union of their results must match. */
-const runs = [
-  { name: 'all', invocations: [[]], tests, suiteErrors, events },
-  ...nameFilters.map(nameFilterRun),
-  { name: 'shuffled', invocations: [shuffled], tests, suiteErrors, events },
-  // Vitest shards by test file, so each eval runs in one shard, and each test in exactly one.
-  { name: 'sharded', invocations: [['--shard=1/2'], ['--shard=2/2']], tests, suiteErrors, events },
-];
+const only = process.argv.slice(2);
+const names = harnesses.flatMap(({ name, workspaces }) => [name, ...workspaces]);
+const unknown = only.filter((name) => !names.includes(name));
+if (unknown.length > 0) {
+  throw new Error(`Unknown runner or workspace ${json(unknown)}; choose from ${names.join(', ')}`);
+}
+const selected = (...candidates) => only.length === 0 || candidates.some((c) => only.includes(c));
 
-console.log(`Contract suite: ${Object.keys(tests).length} tests; shuffled: ${shuffled.join(' ')}`);
+console.log(`Contract suite: ${Object.keys(tests).length} tests`);
+for (const harness of harnesses.filter(({ name }) => selected(name))) {
+  for (const { name, detail } of harness.extraRuns) {
+    if (detail) console.log(`${harness.name} ${name}: ${detail}`);
+  }
+}
 let failed = false;
-for (const workspace of workspaces) {
-  const dir = join(root, 'fixtures', workspace);
-  const vitest = JSON.parse(readFileSync(join(dir, 'node_modules/vitest/package.json'), 'utf8'));
-  const stale = staleCopies(dir);
-  const results = stale.length > 0 ? [] : runs.map((run) => ({ run, ...check(dir, run) }));
-  const marks = results.map(({ run, problems, sizes }) => {
-    const split = sizes.length > 1 ? ` ${sizes.join('+')}` : '';
-    return `${problems.length ? '✗' : '✓'} ${run.name}${split}`;
-  });
-  console.log(`${workspace.padEnd(11)} vitest ${vitest.version.padEnd(7)} ${marks.join('  ')}`);
-  const problems = [
-    ...stale,
-    ...results.flatMap((r) => r.problems.map((p) => `${r.run.name}: ${p}`)),
-  ];
-  for (const problem of problems) console.log(`  ✗ ${problem}`);
-  failed ||= problems.length > 0;
+for (const harness of harnesses) {
+  const runs = runsOf(harness);
+  for (const workspace of harness.workspaces.filter((w) => selected(harness.name, w))) {
+    const dir = join(root, 'fixtures', workspace);
+    const stale = staleCopies(dir, harness.packages);
+    const results =
+      stale.length > 0
+        ? []
+        : runs.map((run) => ({ run, ...(run.check?.(dir) ?? check(dir, harness, run)) }));
+    const marks = results.map(({ run, problems, sizes }) => {
+      const split = sizes.length > 1 ? ` ${sizes.join('+')}` : '';
+      return `${problems.length ? '✗' : '✓'} ${run.name}${split}`;
+    });
+    const runner = `${harness.name} ${harness.version(dir)}`;
+    console.log(`${workspace.padEnd(11)} ${runner.padEnd(18)} ${marks.join('  ')}`);
+    const problems = [
+      ...stale,
+      ...results.flatMap((r) => r.problems.map((p) => `${r.run.name}: ${p}`)),
+    ];
+    for (const problem of problems) console.log(`  ✗ ${problem}`);
+    failed ||= problems.length > 0;
+  }
 }
 process.exitCode = failed ? 1 : 0;
 
-/** A run with `-t <pattern>`: the tests that the filter lists run, and the others are skipped. */
-function nameFilterRun(filter) {
-  const unknown = Object.keys(filter.tests).filter((name) => !(name in tests));
-  if (unknown.length > 0) {
-    throw new Error(`expected.mjs: -t "${filter.pattern}" lists unknown tests ${json(unknown)}`);
+/** Each run is one or more invocations of the runner; the union of their results must match. */
+function runsOf(harness) {
+  const can = capabilities[harness.name];
+  if (can.abort && harness.abort === undefined) {
+    throw new Error(
+      `${harness.name} has the abort capability, but its harness has no abort command`,
+    );
   }
+  const all = { tests: expectedTests(can), suiteErrors, events };
+  return [
+    { name: 'all', invocations: [[]], ...all },
+    ...nameFilters.map((filter) => nameFilterRun(harness, can, filter)),
+    ...harness.extraRuns.map(({ name, args }) => ({ name, invocations: [args], ...all })),
+    ...(can.abort ? [{ name: 'abort', check: (dir) => checkAbort(dir, harness) }] : []),
+    // Each eval is in one test file, so it runs in one shard, and each test in exactly one.
+    { name: 'sharded', invocations: [harness.shard(1, 2), harness.shard(2, 2)], ...all },
+  ];
+}
+
+/** The shared table, adjusted for a runner that lacks a capability. */
+function expectedTests(can) {
+  return Object.fromEntries(
+    Object.entries(tests).map(([name, test]) => [name, forRunner(can, test)]),
+  );
+}
+
+/** A runner that cannot skip a test that runs passes it: the note is on the console. */
+function forRunner(can, test) {
+  return !can.runtimeSkip && test.state === 'skipped' && test.note !== undefined
+    ? { ...test, state: 'passed' }
+    : test;
+}
+
+/** A run with a name filter: the tests that the filter lists run, and the others do not. */
+function nameFilterRun(harness, can, filter) {
+  const unknownTests = Object.keys(filter.tests).filter((name) => !(name in tests));
+  if (unknownTests.length > 0) {
+    throw new Error(`expected.mjs: "${filter.pattern}" lists unknown tests ${json(unknownTests)}`);
+  }
+  const listed = Object.fromEntries(
+    Object.entries(filter.tests).map(([name, test]) => [name, forRunner(can, test)]),
+  );
   return {
     name: `-t "${filter.pattern}"`,
-    invocations: [['-t', filter.pattern]],
-    tests: Object.fromEntries(
-      Object.keys(tests).map((name) => [name, filter.tests[name] ?? { state: 'skipped' }]),
-    ),
+    invocations: [harness.nameFilter(filter.pattern)],
+    tests:
+      can.filteredTests === 'omitted'
+        ? listed
+        : Object.fromEntries(
+            Object.keys(tests).map((name) => [name, listed[name] ?? { state: 'skipped' }]),
+          ),
     suiteErrors: filter.suiteErrors,
     events: filter.events,
   };
 }
 
 /**
- * Runs Vitest once per invocation of the run, and compares the union of the results with the
+ * Runs the runner once per invocation of the run, and compares the union of the results with the
  * expected results. Returns the differences, and the number of tests of each invocation.
  */
-function check(dir, run) {
-  const results = run.invocations.map((args) => runVitest(dir, args));
+function check(dir, harness, run) {
+  const results = run.invocations.map((args) => runSuite(dir, harness, args));
   const failures = results.flatMap((result) => result.failure ?? []);
   if (failures.length > 0) return { problems: failures, sizes: [] };
   const records = results.flatMap((result) => result.records);
   const errors = mergeLists(results.map((result) => result.errors));
+  const can = capabilities[harness.name];
   const problems = [
     ...results.flatMap((result) => result.eventProblems),
-    ...(isDeepStrictEqual(errors, run.suiteErrors)
-      ? []
-      : [`errors outside the tests: expected ${json(run.suiteErrors)}, got ${json(errors)}`]),
-    ...compareTests(records, run.tests),
+    ...compareSuiteErrors(errors, run.suiteErrors, can),
+    ...compareTests(records, run.tests, can.testOptions && harness.testOptions),
     ...compareEvents(mergeLists(results.map((result) => result.events)), run.events),
   ];
   return { problems, sizes: results.map((result) => result.records.length) };
 }
 
-/** Runs Vitest once in the workspace: the reporter's tests and errors, and the trialkit runs. */
-function runVitest(dir, args) {
+/**
+ * Runs the runner once in the workspace: the reporter's tests, errors and printed lines, and the
+ * trialkit runs. `command` builds the arguments of the run, as `harness.command` does.
+ */
+function runSuite(dir, harness, args, command = harness.command) {
   const out = mkdtempSync(join(tmpdir(), 'trialkit-contract-'));
   try {
     const report = join(out, 'report.json');
     const eventsDir = join(out, 'events');
-    const vitest = spawnSync(
-      process.execPath,
-      [join(dir, 'node_modules/vitest/vitest.mjs'), 'run', `--reporter=${reporter}`, ...args],
-      {
-        cwd: dir,
-        encoding: 'utf8',
-        timeout: INVOCATION_TIMEOUT_MS,
-        env: {
-          ...process.env,
-          TRIALKIT_CONTRACT_REPORT: report,
-          TRIALKIT_CONTRACT_EVENTS: eventsDir,
-        },
+    const run = spawnSync(process.execPath, command(dir, args), {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: INVOCATION_TIMEOUT_MS,
+      env: {
+        ...process.env,
+        TRIALKIT_CONTRACT_REPORT: report,
+        TRIALKIT_CONTRACT_EVENTS: eventsDir,
       },
-    );
-    const output = `${vitest.stdout}${vitest.stderr}`;
-    if (vitest.error?.code === 'ETIMEDOUT') {
+    });
+    const output = `${run.stdout}${run.stderr}`;
+    if (run.error?.code === 'ETIMEDOUT') {
       const seconds = INVOCATION_TIMEOUT_MS / 1000;
-      return { failure: `vitest run ${args.join(' ')} did not finish in ${seconds} s\n${output}` };
+      return {
+        failure: `${harness.name} ${args.join(' ')} did not finish in ${seconds} s\n${output}`,
+      };
     }
-    if (vitest.error) return { failure: `Vitest did not start: ${vitest.error.message}` };
-    if (!existsSync(report)) return { failure: `Vitest wrote no report\n${output}` };
-    const { tests: records, errors } = JSON.parse(readFileSync(report, 'utf8'));
-    return { records, errors, ...readEvents(eventsDir) };
+    if (run.error) return { failure: `${harness.name} did not start: ${run.error.message}` };
+    if (!existsSync(report)) return { failure: `${harness.name} wrote no report\n${output}` };
+    const {
+      tests: records,
+      errors,
+      output: printed = [],
+    } = JSON.parse(readFileSync(report, 'utf8'));
+    return { records, errors, printed, ...readEvents(eventsDir) };
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
+}
+
+/**
+ * The abort run: the runner aborts the test of a case whose subject waits (the `abort` suite in
+ * definitions.ts), and the adapter must stop the case with it. The runners differ in what they
+ * make of the aborted test and of its case, so the run checks what they share:
+ *
+ * - the signal of the subject aborted with the test, not at the trial timeout (20 s), which would
+ *   also abort it. The subject prints one line to say which;
+ * - the run still ended, with a record that matches the event schema.
+ */
+function checkAbort(dir, harness) {
+  const result = runSuite(dir, harness, [], harness.abort.command);
+  if (result.failure) return { problems: [result.failure], sizes: [] };
+  const problems = [...result.eventProblems];
+  // The line that the subject prints, in definitions.ts.
+  const aborted = result.printed.filter((line) => line.startsWith('aborted: '));
+  if (aborted.length !== 1) {
+    problems.push(
+      `the subject printed ${aborted.length} lines about its abort, expected 1: ${json(result.printed)}`,
+    );
+  } else if (aborted[0].includes('trial timed out')) {
+    problems.push('the signal of the subject aborted at the trial timeout, not with the test');
+  }
+  const runs = result.events.abort ?? [];
+  if (Object.keys(result.events).length !== 1 || runs.length !== 1 || !runs[0].completed) {
+    problems.push(`events: expected one completed run of "abort", got ${json(result.events)}`);
+  }
+  return { problems, sizes: [] };
 }
 
 /** Joins objects whose values are lists: the lists of each key are concatenated. */
@@ -147,25 +258,55 @@ function mergeLists(objects) {
   return merged;
 }
 
-function compareTests(records, expected) {
+/**
+ * The errors outside the tests. A runner that reports them for the test file, not for the suite,
+ * does not say which suite failed: then only the messages are compared.
+ */
+function compareSuiteErrors(actual, expected, can) {
+  const comparable = (errors) =>
+    can.suiteErrors === 'file' ? Object.values(errors).flat().sort() : errors;
+  return isDeepStrictEqual(comparable(actual), comparable(expected))
+    ? []
+    : [`errors outside the tests: expected ${json(expected)}, got ${json(actual)}`];
+}
+
+function compareTests(records, expected, testOptions) {
   const problems = [];
   const seen = new Set();
-  for (const { name, options, ...record } of records) {
-    const actual = withoutEmptyKeys(record);
+  for (const { name, options, errors, ...record } of records) {
+    const actual = withoutEmptyKeys({ ...record, errors: errors.map(errorRecord) });
     if (seen.has(name)) problems.push(`test "${name}" ran more than once`);
     seen.add(name);
     if (!(name in expected)) problems.push(`unexpected test "${name}"`);
     else if (!isDeepStrictEqual(actual, expected[name])) {
       problems.push(`"${name}": expected ${json(expected[name])}, got ${json(actual)}`);
     }
-    if (!isDeepStrictEqual(options, runnerOptions)) {
-      problems.push(`"${name}": runner options ${json(options)}, expected ${json(runnerOptions)}`);
+    if (testOptions && !isDeepStrictEqual(options, testOptions)) {
+      problems.push(`"${name}": runner options ${json(options)}, expected ${json(testOptions)}`);
     }
   }
   for (const name of Object.keys(expected)) {
     if (!seen.has(name)) problems.push(`missing test "${name}"`);
   }
   return problems;
+}
+
+/**
+ * The adapter puts the stack and the causes of a trial error after a blank line in the message.
+ * Stack frames depend on the runtime and the file system: keep the other lines as `details`, and
+ * whether a frame points at the subject's file (definitions.ts).
+ */
+function errorRecord({ name, message, trialkit }) {
+  const [head, ...rest] = message.split('\n\n');
+  const record = { name, message: head, ...(trialkit !== undefined && { trialkit }) };
+  if (rest.length === 0) return record;
+  const lines = rest.join('\n\n').split('\n');
+  const isFrame = (line) => /^\s+at /.test(line);
+  return {
+    ...record,
+    details: lines.filter((line) => !isFrame(line)).join('\n'),
+    subjectFrame: lines.some((line) => isFrame(line) && line.includes('definitions.ts')),
+  };
 }
 
 /** The expected table leaves out the keys that a test does not have. */
@@ -259,8 +400,8 @@ function compareEvents(actual, expected) {
 }
 
 /** The fixtures install copies of the packages, and `pnpm build` refreshes them. */
-function staleCopies(dir) {
-  return ['core', 'vitest'].flatMap((name) =>
+function staleCopies(dir, packages) {
+  return packages.flatMap((name) =>
     isDeepStrictEqual(
       files(join(root, 'packages', name, 'dist')),
       files(join(dir, 'node_modules/@trialkit', name, 'dist')),

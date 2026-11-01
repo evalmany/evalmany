@@ -180,6 +180,16 @@ describe('judge options', () => {
     expect(() => classifierJudge(options)).toThrow('rubric');
   });
 
+  // The cast feeds a value that a JavaScript caller could pass.
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 2.5, '1'])(
+    'reject the temperature %j of a classifier',
+    (temperature) => {
+      const options = { model, choices: CHOICES, rubric: 'r', temperature: temperature as number };
+      expect(() => classifierJudge(options)).toThrow(RangeError);
+      expect(() => classifierJudge(options)).toThrow('classifierJudge: temperature');
+    },
+  );
+
   it('reject a template of the other kind', () => {
     expect(() => rubricJudge({ model, rubric: 'r', template: classifierV1 })).toThrow(
       'classifier@1',

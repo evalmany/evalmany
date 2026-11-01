@@ -1,6 +1,12 @@
-import type { EvalCase, Scorer, ScoreValue, TokenUsage, TrialContext } from '@trialkit/core';
-import { isRecord } from './guards.js';
-import { show } from './text.js';
+import {
+  type CaseResult,
+  type EvalCase,
+  runEval,
+  type Score,
+  type Scorer,
+  type TokenUsage,
+} from '@trialkit/core';
+import { describeValue, isPlainObject } from '@trialkit/core/util';
 
 const DEFAULT_CONCURRENCY = 4;
 
@@ -12,12 +18,22 @@ export interface LabeledOutput<I = unknown, O = unknown, E = unknown> {
    * The human label. A boolean says whether the output passes (compared with `pass` of the
    * score). A string is a class label (compared with `data.label`, which a classifier sets).
    */
-  expected: boolean | string;
+  label: boolean | string;
 }
 
 export interface CalibrateOptions {
   /** Judge calls at the same time. An integer >= 1, or Infinity. Default: 4. */
   concurrency?: number;
+  /**
+   * Aborts the calibration: running judge calls stop, no new call starts, and `calibrate` rejects
+   * with the reason of the signal.
+   */
+  signal?: AbortSignal;
+  /**
+   * Aborts a judge call that takes longer. The case is then listed in `errors`. An integer from 1
+   * to 2147483647. Default: 120000 (2 minutes).
+   */
+  trialTimeoutMs?: number;
 }
 
 /** A case where the judge and the human gave different labels. */
@@ -29,7 +45,10 @@ export interface Disagreement {
   reason?: string;
 }
 
-/** A case where the judge threw. Its message is the error's message. */
+/**
+ * A case where the judge gave no score. `message` is the message of the error that it threw or that
+ * ended its trial (a timeout), or the reason that it gave for skipping the case.
+ */
 export interface CalibrationError {
   caseId: string;
   message: string;
@@ -59,112 +78,72 @@ type Label = boolean | string;
 type Pair = Disagreement;
 
 /**
- * Runs the judge on outputs that people labeled, and tells how well the two agree. A case where
- * the judge throws is listed in `errors` and left out of the agreement. A judge with no
- * calibration result is advisory: its verdicts may differ from what people decide.
+ * Runs the judge on outputs that people labeled, and tells how well the two agree. It runs on
+ * `runEval`, so the cases are JSON values with unique ids, as in an eval, and each judge call has
+ * a trial timeout. A case where the judge throws, times out or skips is listed in `errors` and
+ * left out of the agreement. A judge with no calibration result is advisory: its verdicts may
+ * differ from what people decide.
  */
 export async function calibrate<I, O, E>(
   judge: Scorer<I, O, E>,
   labeled: readonly LabeledOutput<I, O, E>[],
-  { concurrency = DEFAULT_CONCURRENCY }: CalibrateOptions = {},
+  { concurrency = DEFAULT_CONCURRENCY, ...options }: CalibrateOptions = {},
 ): Promise<CalibrationReport> {
-  if (
-    !(Number.isInteger(concurrency) || concurrency === Number.POSITIVE_INFINITY) ||
-    concurrency < 1
-  ) {
-    throw new RangeError(`concurrency must be an integer >= 1 or Infinity, got ${concurrency}`);
-  }
-  const usage: Required<TokenUsage> = { inputTokens: 0, outputTokens: 0 };
-  const signal = new AbortController().signal;
-  const results = await mapConcurrent(labeled, concurrency, (item) =>
-    judgeOne(judge, item, calibrationContext(item.evalCase.id, signal, usage)),
+  const outputs = new Map(labeled.map(({ evalCase, output }) => [evalCase.id, output] as const));
+  const run = await runEval(
+    {
+      name: 'calibration',
+      dataset: { id: 'calibration', cases: labeled.map(({ evalCase }) => evalCase) },
+      // The ids are unique (`runEval` checks), so each case finds its own output.
+      subject: (_input, { caseId }) => outputs.get(caseId) as O,
+      scorers: [judge],
+    },
+    { concurrency, ...options },
   );
-  const pairs = results.filter((result): result is Pair => 'judge' in result);
-  const errors = results.filter((result): result is CalibrationError => 'message' in result);
+  // The cases that the abort cut short have no score. A report over the rest would mislead.
+  options.signal?.throwIfAborted();
+  const results = new Map(run.cases.map((result) => [result.caseId, result] as const));
+  const compared = labeled.map(({ evalCase, label }) =>
+    compare(evalCase.id, label, results.get(evalCase.id)),
+  );
+  const pairs = compared.filter((result): result is Pair => 'judge' in result);
   return {
     ...agreementStats(pairs),
     disagreements: pairs.filter((pair) => pair.human !== pair.judge),
-    errors,
-    usage,
+    errors: compared.filter((result): result is CalibrationError => 'message' in result),
+    usage: run.summary.usage,
   };
 }
 
-async function judgeOne<I, O, E>(
-  judge: Scorer<I, O, E>,
-  { evalCase, output, expected }: LabeledOutput<I, O, E>,
-  ctx: TrialContext,
-): Promise<Pair | CalibrationError> {
-  try {
-    const score = await judge.score({ evalCase, output, ctx });
-    const { reason } = score;
-    return {
-      caseId: evalCase.id,
-      human: expected,
-      judge: judgeLabel(score, expected),
-      ...(reason !== undefined && { reason }),
-    };
-  } catch (error) {
-    return { caseId: evalCase.id, message: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-/** The judge's label, of the same kind as the human label. */
-function judgeLabel(score: ScoreValue, human: Label): Label {
-  if (typeof human === 'boolean') return score.pass;
-  const label = isRecord(score.data) ? score.data.label : undefined;
-  if (typeof label !== 'string') {
-    throw new TypeError(
-      `the score has no data.label, but the human label is a string: ${show(human)}. Use a classifier judge for string labels`,
-    );
-  }
-  return label;
-}
-
-/** The context of a trial that no runner starts: it never aborts and only collects usage. */
-function calibrationContext(
+/** Puts the score of the judge next to the human label. A case without a score is an error. */
+function compare(
   caseId: string,
-  signal: AbortSignal,
-  usage: Required<TokenUsage>,
-): TrialContext {
-  return {
-    caseId,
-    attempt: 1,
-    signal,
-    attach() {
-      // A calibration keeps no attachments.
-    },
-    metric() {
-      // A calibration keeps no metrics.
-    },
-    addUsage({ inputTokens = 0, outputTokens = 0 }) {
-      if (!(Number.isFinite(inputTokens + outputTokens) && inputTokens >= 0 && outputTokens >= 0)) {
-        throw new RangeError(
-          `addUsage: token counts must be finite and >= 0, got ${inputTokens}, ${outputTokens}`,
-        );
-      }
-      usage.inputTokens += Math.round(inputTokens);
-      usage.outputTokens += Math.round(outputTokens);
-    },
-    skip(reason) {
-      throw new Error(`a calibration cannot skip a case: ${reason}`);
-    },
-  };
+  human: Label,
+  result: CaseResult | undefined,
+): Pair | CalibrationError {
+  const score = result?.trials[0]?.scores[0];
+  if (score === undefined) {
+    // The judge threw or timed out (the error of its trial), or it called `ctx.skip` (the case).
+    const message =
+      result?.trials[0]?.error?.message ?? result?.reason ?? 'the judge gave no score';
+    return { caseId, message };
+  }
+  const judge = judgeLabel(score, human);
+  if (judge === undefined) {
+    return {
+      caseId,
+      message: `the score has no data.label, but the human label is a string: ${describeValue(human)}. Use a classifier judge for string labels`,
+    };
+  }
+  const { reason } = score;
+  return { caseId, human, judge, ...(reason !== undefined && { reason }) };
 }
 
-/** Runs `work` on every item, `limit` at a time. The results keep the order of the items. */
-async function mapConcurrent<T, R>(
-  items: readonly T[],
-  limit: number,
-  work: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = [];
-  // The workers share one iterator: each `next()` call hands out one item.
-  const queue = items.entries();
-  const worker = async () => {
-    for (const [index, item] of queue) results[index] = await work(item);
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
+/** The label of the judge, of the same kind as the human label. A string label needs `data.label`. */
+function judgeLabel(score: Score, human: Label): Label | undefined {
+  if (typeof human === 'boolean') return score.pass;
+  const label = isPlainObject(score.data) ? score.data.label : undefined;
+  return typeof label === 'string' ? label : undefined;
 }
 
 /**

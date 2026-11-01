@@ -36,7 +36,7 @@ export function labelChangeText({ label: name, value }: LabelChange): string {
 }
 
 /** A policy value as text; the verdict `{ atLeast: 2 }` is `at least 2`. */
-function policyValueText(value: PolicyChange['value']): string {
+export function policyValueText(value: PolicyChange['value']): string {
   return typeof value === 'object' ? `at least ${value.atLeast}` : String(value);
 }
 
@@ -62,8 +62,24 @@ export function timeText(iso: string): string {
 /** The `commit` label, shortened to 7 characters when it is a git hash, or `–`. */
 export function commitText(labels: Record<string, string>): string {
   const commit = label(labels, 'commit');
-  if (!commit) return '–';
+  return commit ? shortCommit(commit) : '–';
+}
+
+/** A commit shortened to 7 characters when it is a git hash. */
+export function shortCommit(commit: string): string {
   return /^[0-9a-f]{8,40}$/i.test(commit) ? commit.slice(0, 7) : commit;
+}
+
+/** `sha256:0123456789ab…`: each `sha256:` hash in the text, cut to its first 12 hex digits. */
+export function shortHashes(text: string): string {
+  return text.replace(/sha256:[0-9a-f]{64}/g, (hash) => `${hash.slice(0, 19)}…`);
+}
+
+/** `+8.3` or `-8.3`: a change in percentage points, with one decimal. `0.0` for no change. */
+export function signedPoints(fraction: number): string {
+  const points = (fraction * 100).toFixed(1);
+  if (Number(points) === 0) return '0.0';
+  return fraction > 0 ? `+${points}` : points;
 }
 
 /** `fail (1/3)`: the case outcome, with the passed and the counted trials, and the error trials. */
@@ -74,6 +90,11 @@ export function caseText({ outcome, passes, failures, errors }: CaseRecord): str
 
 export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/** `classify · openai:gpt-5.2`: an eval and the values of the `by` labels of its series. Just the eval when `by` is empty. */
+export function evalText(name: string, key: readonly string[]): string {
+  return key.length === 0 ? name : `${name} · ${key.join(' · ')}`;
 }
 
 /** One sentence each: what the report covers, how runs make series, and the window. */

@@ -1,7 +1,15 @@
-import type { EvalCase, Scorer } from '@trialkit/core';
-import { assertUnit, pickExpected, pickOutput, requireString, show } from './common.js';
+import type { Scorer } from '@trialkit/core';
+import { describeValue } from '@trialkit/core/util';
+import { assertUnit, expectedFrom, pickOutput, requireString } from './common.js';
 
-export interface EditDistanceOptions<I, O, E> {
+/**
+ * The longest string, in code points. The work grows with the product of the two lengths and blocks
+ * the event loop, so no timer fires meanwhile, `trialTimeoutMs` included. At this length it takes
+ * a fraction of a second.
+ */
+const MAX_LENGTH = 10_000;
+
+export interface EditDistanceOptions<O, E> {
   /** Name of the scorer. Default: `edit-distance`. */
   name?: string;
   /** The similarity needed to pass, from 0 to 1. Default: 0.8. */
@@ -9,37 +17,48 @@ export interface EditDistanceOptions<I, O, E> {
   /** Compare without regard to case. Default: false. */
   ignoreCase?: boolean;
   /** Picks the string to score. Default: the output itself. */
-  output?: (output: O) => string;
-  /** Picks the expected string. Default: `evalCase.expected`. `undefined` throws (the case has no expected value). */
-  expected?: (evalCase: EvalCase<I, E>) => string | undefined;
+  output?: (output: O) => string | undefined;
+  /**
+   * The expected string: a string, or a function that picks it from the `expected` of the case.
+   * Default: the `expected` of the case. A case without `expected`, and a function that returns
+   * `undefined`, throw.
+   */
+  expected?: string | ((expected: E) => string | undefined);
 }
 
 /**
  * The value is the similarity `1 - levenshtein / longest`, where lengths count code points. Two
  * empty strings have the similarity 1. Strings are not normalized: `é` as one code point and `é`
- * as `e` plus a combining mark are different.
+ * as `e` plus a combining mark are different. A string of more than 10,000 code points throws a
+ * RangeError.
  */
-export function editDistance<I = unknown, O = unknown, E = unknown>(
-  options: EditDistanceOptions<I, O, E> = {},
-): Scorer<I, O, E> {
+export function editDistance<O = unknown, E = unknown>(
+  options: EditDistanceOptions<O, E> = {},
+): Scorer<unknown, O, E> {
   const { name = 'edit-distance', threshold = 0.8, ignoreCase = false, output, expected } = options;
   assertUnit(name, 'threshold', threshold);
+  const wanted = expectedFrom(name, expected, (value) => requireString(name, 'expected', value));
   return {
     name,
     version: '1',
     score({ evalCase, output: raw }) {
       const actual = requireString(name, 'output', pickOutput(raw, output));
-      const want = requireString(name, 'expected', pickExpected(evalCase, name, expected));
+      const want = wanted(evalCase);
       const a = Array.from(ignoreCase ? actual.toLowerCase() : actual);
       const b = Array.from(ignoreCase ? want.toLowerCase() : want);
       const longest = Math.max(a.length, b.length);
+      if (longest > MAX_LENGTH) {
+        throw new RangeError(
+          `${name}: a string can have at most ${MAX_LENGTH} code points, got ${a.length} (output) and ${b.length} (expected)`,
+        );
+      }
       const distance = levenshtein(a, b);
       const value = longest === 0 ? 1 : 1 - distance / longest;
       return {
         value,
         pass: value >= threshold,
         reason:
-          `expected ${show(want)} (similarity at least ${threshold}), got ${show(actual)}; ` +
+          `expected ${describeValue(want)} (similarity at least ${threshold}), got ${describeValue(actual)}; ` +
           `similarity ${value.toFixed(3)}, distance ${distance}`,
       };
     },

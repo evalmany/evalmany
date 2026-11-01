@@ -1,4 +1,5 @@
 import type { ModelClient, ModelReply, ModelRequest, TokenUsage } from '@trialkit/core';
+import { describeValue } from '@trialkit/core/util';
 import {
   generateText,
   jsonSchema,
@@ -24,8 +25,13 @@ export type AiSdkLanguageModel =
 export interface AiSdkModelOptions {
   /** The model to call. */
   model: AiSdkLanguageModel;
-  /** The id that judge scores record, for example `anthropic:claude-haiku-5.5`. */
-  id: string;
+  /**
+   * The id that judge scores record. Default: `<provider>:<model id>`, where the provider is the
+   * part of the `provider` of the model before the first dot, for example
+   * `anthropic:claude-haiku-5.5`. A model that is a string gets `gateway:<model>`. Set it to name
+   * another route, for example `bedrock:<model>`.
+   */
+  id?: string;
 }
 
 /** The part of an AI SDK result that this adapter reads. */
@@ -41,8 +47,18 @@ type JsonSchemaRequest = NonNullable<ModelRequest['jsonSchema']>;
  * Makes a `ModelClient` that calls `generateText` of the AI SDK (`ai` 6 or 7). With a JSON schema
  * in the request, it asks for structured output. The AI SDK owns transport retries.
  */
-export function aiSdkModel({ model, id }: AiSdkModelOptions): ModelClient {
-  const requestedModel = typeof model === 'string' ? model : model.modelId;
+export function aiSdkModel(options: AiSdkModelOptions): ModelClient {
+  const { model } = options;
+  const requestedModel = typeof model === 'string' ? model : model?.modelId;
+  if (typeof requestedModel !== 'string' || requestedModel === '') {
+    throw new TypeError(
+      `aiSdkModel: model must be a non-empty string or a language model that has a modelId, got ${describeValue(requestedModel)}`,
+    );
+  }
+  const id = options.id ?? defaultId(model);
+  if (typeof id !== 'string' || id === '') {
+    throw new TypeError(`aiSdkModel: id must be a non-empty string, got ${describeValue(id)}`);
+  }
   return {
     id,
     async generate(request, signal) {
@@ -63,6 +79,15 @@ export function aiSdkModel({ model, id }: AiSdkModelOptions): ModelClient {
       return generateJson(settings, request.jsonSchema, requestedModel);
     },
   };
+}
+
+/**
+ * `<provider>:<model id>`. The provider of an AI SDK model is `<name>.<kind>`, for example
+ * `anthropic.messages`. The AI SDK sends a model that is a string to the AI Gateway.
+ */
+function defaultId(model: AiSdkLanguageModel): string {
+  if (typeof model === 'string') return `gateway:${model}`;
+  return `${model.provider.split('.')[0]}:${model.modelId}`;
 }
 
 async function generateJson(

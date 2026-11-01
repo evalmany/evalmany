@@ -1,0 +1,19 @@
+import { passRates, type Rate, wilson } from '@trialkit/core';
+import type { CaseRecord, RateEstimate } from './types.js';
+
+/**
+ * The case pass rate and the trial pass rate of the cases, as `passRates` of `@trialkit/core`
+ * counts them (only a case that passed or failed counts), each with its 95% Wilson interval.
+ * A rate is null when nothing counts.
+ */
+export function estimates(cases: readonly CaseRecord[]): {
+  cases: RateEstimate | null;
+  trials: RateEstimate | null;
+} {
+  const rates = passRates(cases);
+  return { cases: estimate(rates.cases), trials: estimate(rates.trials) };
+}
+
+function estimate({ passes, n }: Rate): RateEstimate | null {
+  return n === 0 ? null : { passes, n, rate: passes / n, ...wilson(passes, n) };
+}

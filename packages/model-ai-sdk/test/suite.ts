@@ -280,5 +280,11 @@ export function describeAiSdkModel(title: string, mock: MockFactory): void {
         'anthropic:claude-haiku-5.5',
       );
     });
+
+    it('has an id of the form <provider>:<model id> when the options give none', () => {
+      const { model } = mock(() => textResult('ok'));
+
+      expect(aiSdkModel({ model }).id).toMatch(/^[^:.]+:mock-model$/);
+    });
   });
 }

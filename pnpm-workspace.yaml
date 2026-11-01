@@ -13,10 +13,13 @@ dedupeInjectedDeps: false
 syncInjectedDepsAfterScripts:
   - build
 
-# Vite 7 (under Vitest 4) depends on esbuild. Its install script only checks the platform binary,
-# which pnpm installs as an optional dependency.
+# These install scripts only check or fetch a platform binary that pnpm already installs as an
+# optional dependency: esbuild (under Vite 7 and Vitest 4), and @parcel/watcher and unrs-resolver
+# (under Jest).
 allowBuilds:
   esbuild: false
+  "@parcel/watcher": false
+  unrs-resolver: false
 
 overrides:
   # Vite 7.2 calls a module runner method (getBuiltins) that Vitest 4.0.0 does not implement.

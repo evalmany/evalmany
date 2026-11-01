@@ -1,0 +1,330 @@
+import {
+  type RunCompleted,
+  type RunStarted,
+  SCHEMA_VERSION,
+  type Score,
+  type TrialCompleted,
+} from '@trialkit/core';
+import { describe, expect, it } from 'vitest';
+import {
+  assessmentsOf,
+  judgeOf,
+  judgeParams,
+  millis,
+  runMetrics,
+  runParams,
+  runTags,
+  safeKey,
+} from '../src/mapping.js';
+
+const base = {
+  schemaVersion: SCHEMA_VERSION,
+  runId: 'run-a',
+  time: '2026-01-01T00:00:00.000Z',
+} as const;
+
+function started(overrides: Partial<RunStarted> = {}): RunStarted {
+  return {
+    ...base,
+    type: 'RunStarted',
+    evalName: 'demo',
+    dataset: { id: 'd1', hash: `sha256:${'0'.repeat(64)}`, size: 2 },
+    library: { name: '@trialkit/core', version: '1.2.3' },
+    policy: { attempts: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+    labels: {},
+    ...overrides,
+  };
+}
+
+function completed(summary: Partial<RunCompleted['summary']> = {}): RunCompleted {
+  return {
+    ...base,
+    type: 'RunCompleted',
+    summary: {
+      cases: { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 },
+      checks: { pass: 0, fail: 0, error: 0, skip: 0 },
+      ok: true,
+      durationMs: 1,
+      usage: { inputTokens: 0, outputTokens: 0 },
+      ...summary,
+    },
+  };
+}
+
+function trial(overrides: Partial<TrialCompleted> = {}): TrialCompleted {
+  return {
+    ...base,
+    type: 'TrialCompleted',
+    caseId: 'c',
+    attempt: 1,
+    outcome: 'pass',
+    scores: [],
+    durationMs: 1,
+    ...overrides,
+  };
+}
+
+const score = (overrides: Partial<Score> = {}): Score => ({
+  name: 's',
+  version: '1',
+  value: 1,
+  pass: true,
+  ...overrides,
+});
+
+describe('safeKey', () => {
+  it.each([
+    ['plain', 'plain'],
+    ['with space', 'with space'],
+    ['dots.and-dashes_and_underscores', 'dots.and-dashes_and_underscores'],
+    ['café', 'café'],
+    ['日本語 123', '日本語 123'],
+    ['a/b', 'a_b'],
+    ['a:b', 'a_b'],
+    ['c++', 'c__'],
+    ['(draft) 100%', '_draft_ 100_'],
+    ['emoji 🎉', 'emoji _'],
+    // A combining mark is no letter: MLflow's `\w` does not match it either.
+    ['e\u0301', 'e_'],
+    ['', ''],
+  ])('turns %j into %j', (text, key) => {
+    expect(safeKey(text)).toBe(key);
+  });
+});
+
+describe('millis', () => {
+  it('reads an ISO 8601 time', () => {
+    expect(millis('2026-01-01T00:00:00.250Z')).toBe(Date.UTC(2026, 0, 1, 0, 0, 0, 250));
+  });
+
+  it('gives the current time for text that is no time', () => {
+    const before = Date.now();
+    expect(millis('not a time')).toBeGreaterThanOrEqual(before);
+  });
+});
+
+describe('runTags and runParams', () => {
+  it('turn each label into a tag, and refuse no label key', () => {
+    const tags = runTags(started({ labels: { model: 'm', 'ci/job': '7' } }));
+
+    expect(tags.slice(3)).toEqual([
+      { key: 'trialkit.label.model', value: 'm' },
+      { key: 'trialkit.label.ci_job', value: '7' },
+    ]);
+  });
+
+  it('keeps two labels apart when their keys become the same tag', () => {
+    const labels = { 'a/b': '1', 'a:b': '2' };
+
+    const tags = runTags(started({ labels })).slice(3);
+
+    expect(tags[0]).toEqual({ key: 'trialkit.label.a_b', value: '1' });
+    expect(tags[1]?.key).toMatch(/^trialkit\.label\.a_b_[0-9a-f]{8}$/);
+    // The same labels give the same keys in every run.
+    expect(runTags(started({ labels })).slice(3)).toEqual(tags);
+  });
+
+  it('shortens the key of a label with a long name, and keeps two long names apart', () => {
+    const tags = runTags(
+      started({ labels: { [`${'k'.repeat(300)}1`]: 'x', [`${'k'.repeat(300)}2`]: 'y' } }),
+    );
+
+    const keys = tags.slice(3).map(({ key }) => key);
+
+    expect(new Set(keys).size).toBe(2);
+    for (const key of keys) expect(key.length).toBeLessThanOrEqual(250);
+  });
+
+  it.each([
+    ['all', 'all'],
+    ['majority', 'majority'],
+    [{ atLeast: 3 }, 'atLeast:3'],
+  ] as const)('writes the verdict %j as %s', (verdict, text) => {
+    const params = runParams(
+      started({ policy: { attempts: 5, verdict, earlyStop: false, errorRetries: 2 } }),
+    );
+
+    expect(params.find((param) => param.key === 'policy.verdict')?.value).toBe(text);
+    expect(params.find((param) => param.key === 'policy.attempts')?.value).toBe('5');
+    expect(params.find((param) => param.key === 'policy.earlyStop')?.value).toBe('false');
+    expect(params.find((param) => param.key === 'policy.errorRetries')?.value).toBe('2');
+  });
+});
+
+describe('judgeOf', () => {
+  it('reads the template, the prompt hash and the model of a judge, and leaves the reply model', () => {
+    const data = {
+      judge: { model: 'm', replyModel: 'r', template: 't@1', promptHash: 'sha256:x' },
+    };
+
+    expect(judgeOf(score({ data }))).toEqual({
+      model: 'm',
+      template: 't@1',
+      promptHash: 'sha256:x',
+    });
+  });
+
+  it('keeps the fields that are text, and leaves the others', () => {
+    expect(
+      judgeOf(score({ data: { judge: { model: 'm', template: 7, promptHash: null } } })),
+    ).toEqual({
+      model: 'm',
+    });
+  });
+
+  it.each([undefined, null, 'judge', { judge: true }, { judge: [] }, { other: {} }, []])(
+    'finds no judge in the data %j',
+    (data) => {
+      expect(judgeOf(score({ data }))).toBeUndefined();
+    },
+  );
+
+  it('names each param after the scorer, and makes its name safe for MLflow', () => {
+    const params = judgeParams(new Map([['tone/v2', { model: 'm', template: 't@1' }]]));
+
+    expect(params).toEqual([
+      { key: 'judge.tone_v2.model', value: 'm' },
+      { key: 'judge.tone_v2.template', value: 't@1' },
+    ]);
+  });
+
+  it('keeps two scorers apart when their names become the same key', () => {
+    const judges = new Map([
+      ['helpful/v1', { model: 'm' }],
+      ['helpful:v1', { model: 'n' }],
+    ]);
+
+    const params = judgeParams(judges);
+
+    expect(params[0]).toEqual({ key: 'judge.helpful_v1.model', value: 'm' });
+    expect(new Set(params.map(({ key }) => key)).size).toBe(2);
+    expect(judgeParams(judges)).toEqual(params);
+  });
+
+  it('shortens the key of a scorer with a long name, and keeps two long names apart', () => {
+    const judges = new Map([
+      [`${'a'.repeat(300)}1`, { model: 'm', promptHash: 'h' }],
+      [`${'a'.repeat(300)}2`, { model: 'n', promptHash: 'i' }],
+    ]);
+
+    const keys = judgeParams(judges).map(({ key }) => key);
+
+    expect(keys).toHaveLength(4);
+    expect(new Set(keys).size).toBe(4);
+    for (const key of keys) expect(key.length).toBeLessThanOrEqual(250);
+  });
+});
+
+describe('runMetrics', () => {
+  it('leaves the tokens out when the writer of the events left them out', () => {
+    // The event schema leaves `usage` optional. This is an event from another implementation.
+    const noUsage = completed();
+    const { usage: _, ...summary } = noUsage.summary;
+    const foreign = { ...noUsage, summary } as RunCompleted;
+
+    const keys = runMetrics([], foreign).map(({ key }) => key);
+
+    expect(keys).toContain('cases.pass');
+    expect(keys.some((key) => key.startsWith('tokens.'))).toBe(false);
+  });
+
+  it('keeps a token count that is there, and leaves the one that is not', () => {
+    const keys = runMetrics(
+      [],
+      completed({ usage: { inputTokens: 5 } as RunCompleted['summary']['usage'] }),
+    );
+
+    expect(keys.find(({ key }) => key === 'tokens.input')?.value).toBe(5);
+    expect(keys.some(({ key }) => key === 'tokens.output')).toBe(false);
+  });
+
+  it('counts a case that ended in xfail or xpass in no rate', () => {
+    const cases = (['pass', 'xfail', 'xpass', 'skip', 'error'] as const).map((outcome) => ({
+      outcome,
+      passes: 1,
+      failures: 0,
+      tags: ['t'],
+    }));
+
+    const metrics = Object.fromEntries(
+      runMetrics(cases, completed()).map(({ key, value }) => [key, value]),
+    );
+
+    expect(metrics['cases.pass_rate']).toBe(1);
+    expect(metrics['trials.pass_rate']).toBe(1);
+    expect(metrics['tag.t.cases.pass_rate']).toBe(1);
+  });
+
+  it('shortens the metric names of a long case tag, and keeps two long tags apart', () => {
+    const tags = [`${'t'.repeat(300)}1`, `${'t'.repeat(300)}2`];
+    const cases = tags.map((tag) => ({
+      outcome: 'pass' as const,
+      passes: 1,
+      failures: 0,
+      tags: [tag],
+    }));
+
+    const keys = runMetrics(cases, completed()).map(({ key }) => key);
+
+    const tagKeys = keys.filter((key) => key.startsWith('tag.'));
+    expect(tagKeys).toHaveLength(12);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const key of keys) expect(key.length).toBeLessThanOrEqual(250);
+  });
+});
+
+describe('assessmentsOf', () => {
+  const run = { mlflowRunId: 'm1', source: '@trialkit/core@1.2.3' };
+
+  it('cuts a stack trace at 1000 characters, as MLflow does', () => {
+    const error = {
+      name: 'Error',
+      message: 'boom',
+      stack: `Error: boom\n${'at x\n'.repeat(1000)}`,
+    };
+
+    const [assessment] = assessmentsOf(trial({ outcome: 'error', error }), 'tr-1', run);
+
+    const feedback = assessment?.body.assessment.feedback;
+    expect(feedback).toMatchObject({
+      value: null,
+      error: { error_code: 'Error', error_message: 'boom' },
+    });
+    expect(JSON.stringify(feedback)).toContain('Error: boom');
+    expect(assessment?.body.assessment.feedback).toEqual({
+      value: null,
+      error: expect.objectContaining({ stack_trace: expect.stringMatching(/^[\s\S]{1000}$/) }),
+    });
+  });
+
+  it('leaves the stack out when the error has none', () => {
+    const error = { name: 'TimeoutError', message: 'trial timed out after 5 ms' };
+
+    const [assessment] = assessmentsOf(trial({ outcome: 'error', error }), 'tr-1', run);
+
+    expect(assessment?.body.assessment.feedback).toEqual({
+      value: null,
+      error: { error_code: 'TimeoutError', error_message: 'trial timed out after 5 ms' },
+    });
+  });
+
+  it('still reports a trial in error when another writer left its error out', () => {
+    const [assessment] = assessmentsOf(trial({ outcome: 'error' }), 'tr-1', run);
+
+    expect(assessment?.body.assessment.feedback).toEqual({
+      value: null,
+      error: { error_code: 'Error', error_message: 'the trial ended in error' },
+    });
+  });
+
+  it('makes none for a trial that has no score', () => {
+    expect(assessmentsOf(trial({ outcome: 'pass', scores: [] }), 'tr-1', run)).toEqual([]);
+  });
+
+  it('keeps the trace id of the trial, for the path of the request', () => {
+    const [assessment] = assessmentsOf(trial({ scores: [score()] }), 'tr/with slash', run);
+
+    expect(assessment?.traceId).toBe('tr/with slash');
+    expect(assessment?.body.assessment.trace_id).toBe('tr/with slash');
+  });
+});

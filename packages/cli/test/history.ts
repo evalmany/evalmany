@@ -7,14 +7,20 @@ import { vi } from 'vitest';
 
 type Step = 'pass' | 'fail' | 'error';
 
-interface Recording {
+export interface Recording {
   time: string;
   labels: Record<string, string>;
   /** Per case, the outcome of each trial. */
-  script: Record<string, Step[]>;
+  script: Record<string, readonly Step[]>;
+  /** Per case id, the tags of the case. */
+  tags?: Record<string, readonly string[]>;
+  /** Default: `exact` and `closeness`. */
+  scorers?: Scorer<string, string, string>[];
   evalName?: string;
   /** Default: 3 attempts, majority, no early stop. */
   policy?: TrialPolicy;
+  /** Stops the run when its trials used this many tokens. Each trial of `record` uses 15. */
+  tokenBudget?: number;
 }
 
 /** The run ids of the generated history. B3 is cut off in the middle of a line. */
@@ -32,7 +38,10 @@ export interface RunIds {
 
 export const OTHER_EVAL = '<other & "eval">';
 
-const exact: Scorer<string, string, string> = {
+/** The `summary` of a valid `RunCompleted` event. */
+export const COMPLETED_SUMMARY = { cases: {}, checks: {}, ok: true, durationMs: 0 };
+
+export const exact: Scorer<string, string, string> = {
   name: 'exact',
   version: '1',
   score: ({ output, evalCase }) => {
@@ -51,19 +60,18 @@ const closeness: Scorer<string, string, string> = {
 };
 
 /** Runs the scripted eval at the given time and writes its JSON Lines file to the directory. */
-async function record(dir: string, recording: Recording): Promise<string> {
-  const { time, labels, script, evalName, policy } = recording;
+export async function record(dir: string, recording: Recording): Promise<string> {
+  const { time, labels, script, tags, scorers, evalName, policy, tokenBudget } = recording;
   vi.setSystemTime(new Date(time));
-  const cases: EvalCase<string, string>[] = Object.keys(script).map((id) => ({
-    id,
-    input: id,
-    expected: 'right',
-  }));
+  const cases: EvalCase<string, string>[] = Object.keys(script).map((id) => {
+    const caseTags = tags?.[id];
+    return { id, input: id, expected: 'right', ...(caseTags && { tags: caseTags }) };
+  });
   const result = await runEval(
     {
       name: evalName ?? 'classify',
       dataset: { id: 'tickets', cases },
-      scorers: [exact, closeness],
+      scorers: scorers ?? [exact, closeness],
       policy: policy ?? { attempts: 3, verdict: 'majority', earlyStop: false },
       async subject(input, ctx) {
         ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
@@ -72,7 +80,11 @@ async function record(dir: string, recording: Recording): Promise<string> {
         return step === 'pass' ? 'right' : 'wrong';
       },
     },
-    { reporters: [jsonlFile({ dir })], labels },
+    {
+      reporters: [jsonlFile({ dir })],
+      labels,
+      ...(tokenBudget !== undefined && { tokenBudget }),
+    },
   );
   return result.runId;
 }
@@ -177,7 +189,13 @@ export async function writeHistory(dir: string): Promise<RunIds> {
       [
         'not json',
         '{"schemaVersion":2,"runId":"future","time":"2026-10-01T00:00:00.000Z","type":"RunStarted"}',
-        '{"schemaVersion":1,"runId":"orphan","time":"2026-10-01T00:00:00.000Z","type":"RunCompleted","summary":{}}',
+        JSON.stringify({
+          schemaVersion: 1,
+          runId: 'orphan',
+          time: '2026-10-01T00:00:00.000Z',
+          type: 'RunCompleted',
+          summary: COMPLETED_SUMMARY,
+        }),
       ].join('\n'),
     );
     await writeFile(join(dir, 'notes.txt'), 'not a history file\n');
@@ -188,14 +206,15 @@ export async function writeHistory(dir: string): Promise<RunIds> {
 }
 
 /** Records a run in another directory, then writes its file cut off after the first case. */
-async function recordCutOff(dir: string, recording: Recording): Promise<string> {
+export async function recordCutOff(dir: string, recording: Recording): Promise<string> {
   const scratch = await mkdtemp(join(tmpdir(), 'trialkit-cli-scratch-'));
   try {
     const runId = await record(scratch, recording);
-    const name = `classify.${runId}.jsonl`;
+    const name = `${recording.evalName ?? 'classify'}.${runId}.jsonl`;
     const lines = (await readFile(join(scratch, name), 'utf8')).split('\n');
     const firstCase = lines.findIndex((line) => line.includes('"type":"CaseCompleted"'));
     const kept = [...lines.slice(0, firstCase + 1), lines[firstCase + 1]?.slice(0, 25) ?? ''];
+    await mkdir(dir, { recursive: true });
     await writeFile(join(dir, name), kept.join('\n'));
     return runId;
   } finally {

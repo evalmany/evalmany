@@ -1,9 +1,11 @@
 export type Metadata = Record<string, string | number | boolean>;
 
 export interface EvalCase<I, E = unknown> {
+  /** A non-empty string, unique within the dataset. */
   id: string;
   input: I;
   expected?: E;
+  /** An array of strings. */
   tags?: readonly string[];
   metadata?: Metadata;
   /** Do not run the case. Its outcome is `skip`, with this reason. */
@@ -13,6 +15,7 @@ export interface EvalCase<I, E = unknown> {
 }
 
 export interface Dataset<I, E = unknown> {
+  /** A non-empty string. It is not part of the dataset hash. */
   id: string;
   cases: readonly EvalCase<I, E>[];
 }
@@ -26,7 +29,7 @@ export interface TrialContext {
   readonly caseId: string;
   /** 1-based. Trials that end in `error` also get a number. */
   readonly attempt: number;
-  /** Aborts when the run aborts or the trial times out. */
+  /** Aborts when the run aborts, the trial times out, or the trial ends. */
   readonly signal: AbortSignal;
   /** Set it to link the trial to a trace in your tracing backend. */
   traceId?: string;
@@ -41,11 +44,15 @@ export interface TrialContext {
 }
 
 /** The thing under test: usually a function that production code also calls. */
-export type Subject<I, O> = (input: I, ctx: TrialContext) => Promise<O>;
+export type Subject<I, O> = (input: I, ctx: TrialContext) => O | Promise<O>;
 
-/** What a scorer returns. */
+/**
+ * What a scorer or a set check returns. Core checks it: `value` must be a number, `pass` a boolean,
+ * and `reason`, when it is there, a string. A result that is not valid ends the trial, or the set
+ * check, in `error`.
+ */
 export interface ScoreValue {
-  /** From 0 to 1. */
+  /** The value of a scorer is from 0 to 1. The value of a set check is any finite number. */
   value: number;
   pass: boolean;
   reason?: string;
@@ -74,9 +81,9 @@ export interface Scorer<I, O, E = unknown> {
 export type Verdict = 'all' | 'majority' | { atLeast: number };
 
 export interface TrialPolicy {
-  /** The most trials that count toward the verdict. */
+  /** The most trials that count toward the verdict. An integer >= 1. Default: 1. */
   attempts: number;
-  /** How many of the attempts must pass. */
+  /** How many of the attempts must pass. Default: `'all'`. */
   verdict: Verdict;
   /** Stop when the remaining attempts cannot change the verdict. Default: true. */
   earlyStop?: boolean;
@@ -84,28 +91,32 @@ export interface TrialPolicy {
   errorRetries?: number;
 }
 
+/** Selects cases. Core uses the result as a boolean: a falsy result leaves the case out. */
 export type CasePredicate = (evalCase: EvalCase<unknown, unknown>) => boolean;
 
-/** What a set check computes: a value (usually a rate), whether it passes, and why. */
-export type CheckValue = ScoreValue;
-
-/** A check over many cases, for example the pass rate of one tag. */
+/** A check over many cases, for example the pass rate of one tag. Its name is unique in the eval. */
 export interface SetCheck {
   name: string;
   /** The cases that the check covers. Default: all cases. Cases with `skip` are never covered. */
   where?: CasePredicate;
   /**
    * Gets the results of the covered cases that ran to a verdict; `xfail` and `xpass` cases are left
-   * out. Core decides missing, skipped and errored cases before it calls this function.
+   * out. Core decides missing, skipped and errored cases before it calls this function. Core checks
+   * the result as it checks the result of a scorer (see `ScoreValue`).
    */
-  evaluate(results: readonly CaseResult[]): CheckValue;
+  evaluate(results: readonly CaseResult[]): ScoreValue;
 }
 
 export interface EvalDefinition<I, O, E = unknown> {
+  /** A non-empty string. */
   name: string;
   dataset: Dataset<I, E>;
   subject: Subject<I, O>;
-  scorers: readonly Scorer<I, O, E>[];
+  /**
+   * At least one, with unique names. `NoInfer`: the dataset and the subject decide `I`, `O` and `E`,
+   * so a scorer from a factory whose generics default to `unknown` cannot widen them.
+   */
+  scorers: readonly Scorer<NoInfer<I>, NoInfer<O>, NoInfer<E>>[];
   /** Default: one attempt. */
   policy?: TrialPolicy;
   checks?: readonly SetCheck[];
@@ -163,13 +174,13 @@ export interface CheckResult {
 export interface RunSummary {
   cases: Record<CaseOutcome, number>;
   checks: Record<CheckOutcome, number>;
-  /** False when a case or a check ended in `fail` or `error`, or the token budget stopped the run. */
+  /** False when a case or a check ended in `fail` or `error`, or the token budget or the run signal stopped the run. */
   ok: boolean;
   durationMs: number;
   /** Tokens of all trials of the run. */
   usage: Required<TokenUsage>;
-  /** Set when the run stopped early: `tokenBudget` when the token budget was reached. */
-  stoppedBy?: 'tokenBudget';
+  /** Set when the run stopped early: the token budget was reached, or the run signal aborted. */
+  stoppedBy?: 'tokenBudget' | 'signal';
 }
 
 export interface RunResult {

@@ -56,6 +56,55 @@ describe('fromStream', () => {
     expect(read).toBe(2);
     expect(closed).toBe(true);
   });
+
+  it('stops and closes a source that is stuck in next()', async () => {
+    const closed = Promise.withResolvers<void>();
+    const controller = new AbortController();
+    const source = (): AsyncIterable<string> => ({
+      [Symbol.asyncIterator]: () => ({
+        next: () => {
+          // The run aborts while the source waits for its next chunk.
+          queueMicrotask(() => controller.abort());
+          return new Promise<IteratorResult<string>>(() => {});
+        },
+        return: async () => {
+          closed.resolve();
+          return { value: undefined, done: true };
+        },
+      }),
+    });
+    const result = await runEval(definition(fromStream(source, (parts) => parts.join(''))), {
+      signal: controller.signal,
+    });
+    expect(result.cases[0]?.outcome).toBe('error');
+    await closed.promise;
+  });
+
+  it('does not close a source that ended on its own, and passes the error of a failing source', async () => {
+    let closes = 0;
+    const source = (fail: boolean) => (): AsyncIterable<string> => ({
+      [Symbol.asyncIterator]: () => {
+        let sent = false;
+        return {
+          next: async () => {
+            if (sent && fail) throw new Error('stream broke');
+            const done = sent;
+            sent = true;
+            return done ? { value: undefined, done: true } : { value: 'right', done: false };
+          },
+          return: async () => {
+            closes++;
+            return { value: undefined, done: true };
+          },
+        };
+      },
+    });
+    const ended = await runEval(definition(fromStream(source(false), (parts) => parts.join(''))));
+    expect(ended.cases[0]?.outcome).toBe('pass');
+    expect(closes).toBe(0);
+    const broken = await runEval(definition(fromStream(source(true), (parts) => parts.join(''))));
+    expect(broken.cases[0]).toMatchObject({ outcome: 'error', reason: 'Error: stream broke' });
+  });
 });
 
 describe('ctx.metric', () => {

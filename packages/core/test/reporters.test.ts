@@ -53,6 +53,17 @@ describe('jsonlFile', () => {
     expect((await readEvents(join(dir, 'nested', file))).at(-1)?.type).toBe('RunCompleted');
   });
 
+  it('cuts a long eval name to 100 characters in the file name', async () => {
+    const dir = await tempDir();
+    const result = await runEval(
+      { ...scriptedEval({ a: ['pass'] }), name: 'é'.repeat(300) },
+      {
+        reporters: [jsonlFile({ dir })],
+      },
+    );
+    expect(await readdir(dir)).toEqual([`${'é'.repeat(100)}.${result.runId}.jsonl`]);
+  });
+
   it('keeps two concurrent runs that share one reporter in separate, complete files', async () => {
     const dir = await tempDir();
     const reporter = jsonlFile({ dir });

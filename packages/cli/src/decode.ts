@@ -1,8 +1,8 @@
-import type { CaseOutcome, Verdict } from '@trialkit/core';
-import type { CaseRecord, RunPolicy } from './types.js';
+import type { CaseOutcome, RunStarted, Verdict } from '@trialkit/core';
+import type { ReadEvent } from '@trialkit/core/node';
+import { isPlainObject } from '@trialkit/core/util';
+import type { CaseRecord, JudgeField, RunPolicy, StoppedBy } from './types.js';
 
-/** The event schema version that this reader understands (spec/schemas/events.schema.json). */
-const SCHEMA_VERSION = 1;
 const CASE_OUTCOMES: readonly unknown[] = [
   'pass',
   'fail',
@@ -11,6 +11,8 @@ const CASE_OUTCOMES: readonly unknown[] = [
   'xfail',
   'xpass',
 ] satisfies CaseOutcome[];
+
+const STOPPED_BY: readonly unknown[] = ['tokenBudget', 'signal'] satisfies StoppedBy[];
 
 export interface StartedEvent {
   type: 'RunStarted';
@@ -22,21 +24,43 @@ export interface StartedEvent {
   labels: Record<string, string>;
 }
 
+/** The values of `data.judge` that a score carries. A field is set only when it is a string. */
+export type JudgeFields = Partial<Record<JudgeField, string>>;
+
+/** The fields of `data.judge` that decide whether two judges compare (spec/judge-templates). */
+export const JUDGE_FIELDS: readonly JudgeField[] = ['template', 'model', 'promptHash'];
+
+export interface TrialScore {
+  name: string;
+  version: string;
+  value: number;
+  judge: JudgeFields;
+}
+
 export interface TrialEvent {
   type: 'TrialCompleted';
   runId: string;
   durationMs: number;
   usage: { input: number; output: number } | null;
-  /** `scorer` is `<name>@<version>`. */
-  scores: { scorer: string; value: number }[];
+  scores: TrialScore[];
 }
 
-/** The fields of the events that the report uses. */
+export interface CompletedEvent {
+  type: 'RunCompleted';
+  runId: string;
+  /** `summary.ok`. */
+  ok: boolean;
+  /** `summary.stoppedBy`, when the run stopped early. */
+  stoppedBy?: StoppedBy;
+}
+
+/** The fields of the events that the reports use. */
 export type DecodedEvent =
   | StartedEvent
   | TrialEvent
-  | { type: 'CaseCompleted'; runId: string; record: CaseRecord }
-  | { type: 'RunCompleted'; runId: string };
+  | { type: 'CaseStarted'; runId: string; caseId: string; tags: string[] }
+  | { type: 'CaseCompleted'; runId: string; record: Omit<CaseRecord, 'tags'> }
+  | CompletedEvent;
 
 /** A line that is JSON, but not a valid event. */
 export class InvalidEvent extends Error {}
@@ -44,21 +68,21 @@ export class InvalidEvent extends Error {}
 type Json = Record<string, unknown>;
 
 /**
- * Checks the fields that the report uses. Returns undefined for the event types that the report
- * does not use, also for types that a later schema version adds. Throws `InvalidEvent`.
+ * Checks the fields that the reports use. Returns undefined for the event types that the reports
+ * do not use, also for types that a later schema version adds. Throws `InvalidEvent`. The reader
+ * (`readRuns`) has checked `type`, `runId` and `schemaVersion`.
  */
-export function decodeEvent(value: unknown): DecodedEvent | undefined {
-  const event = object(value, 'event');
-  if (event.schemaVersion !== SCHEMA_VERSION) {
-    throw new InvalidEvent(`schemaVersion ${JSON.stringify(event.schemaVersion)} is not supported`);
-  }
-  const type = field(event, 'type', isString);
-  const runId = field(event, 'runId', isId);
+export function decodeEvent(event: RunStarted): StartedEvent;
+export function decodeEvent(event: ReadEvent): DecodedEvent | undefined;
+export function decodeEvent(event: ReadEvent): DecodedEvent | undefined {
+  const { type, runId } = event;
+  const json = event as unknown as Json;
   try {
-    if (type === 'RunStarted') return { type, runId, ...runStarted(event) };
-    if (type === 'TrialCompleted') return { type, runId, ...trialCompleted(event) };
-    if (type === 'CaseCompleted') return { type, runId, record: caseRecord(event) };
-    if (type === 'RunCompleted') return { type, runId };
+    if (type === 'RunStarted') return { type, runId, ...runStarted(json) };
+    if (type === 'TrialCompleted') return { type, runId, ...trialCompleted(json) };
+    if (type === 'CaseStarted') return { type, runId, ...caseStarted(json) };
+    if (type === 'CaseCompleted') return { type, runId, record: caseRecord(json) };
+    if (type === 'RunCompleted') return { type, runId, ...runCompleted(json) };
     return undefined;
   } catch (error) {
     if (error instanceof InvalidEvent) throw new InvalidEvent(`${type}: ${error.message}`);
@@ -106,13 +130,28 @@ function labels(value: unknown): Record<string, string> {
 }
 
 function trialCompleted(event: Json): Omit<TrialEvent, 'type' | 'runId'> {
-  const scores = field(event, 'scores', isArray).map((item) => {
+  const scores = field(event, 'scores', isArray).map((item): TrialScore => {
     const score = object(item, 'score');
-    const name = field(score, 'name', isString, 'score name');
-    const version = field(score, 'version', isString, 'score version');
-    return { scorer: `${name}@${version}`, value: field(score, 'value', isUnit, 'score value') };
+    return {
+      name: field(score, 'name', isString, 'score name'),
+      version: field(score, 'version', isString, 'score version'),
+      value: field(score, 'value', isUnit, 'score value'),
+      judge: judgeFields(score.data),
+    };
   });
   return { durationMs: field(event, 'durationMs', isDuration), usage: usage(event.usage), scores };
+}
+
+/** The strings of `data.judge`. The data is free-form, so anything else is ignored. */
+function judgeFields(data: unknown): JudgeFields {
+  const judge = isPlainObject(data) ? data.judge : undefined;
+  const fields: JudgeFields = {};
+  if (!isPlainObject(judge)) return fields;
+  for (const name of JUDGE_FIELDS) {
+    const value = judge[name];
+    if (typeof value === 'string') fields[name] = value;
+  }
+  return fields;
 }
 
 function usage(value: unknown): { input: number; output: number } | null {
@@ -124,7 +163,14 @@ function usage(value: unknown): { input: number; output: number } | null {
   return { input, output };
 }
 
-function caseRecord(event: Json): CaseRecord {
+function caseStarted(event: Json): { caseId: string; tags: string[] } {
+  return {
+    caseId: field(event, 'caseId', isString),
+    tags: field(event, 'tags', isStringArray),
+  };
+}
+
+function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
   const { reason } = event;
   if (reason !== undefined && typeof reason !== 'string') throw new InvalidEvent('invalid reason');
   return {
@@ -135,6 +181,15 @@ function caseRecord(event: Json): CaseRecord {
     errors: field(event, 'errors', isCount),
     ...(reason !== undefined && { reason }),
   };
+}
+
+function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
+  const summary = object(event.summary, 'summary');
+  const ok = field(summary, 'ok', isBoolean, 'summary.ok');
+  const { stoppedBy } = summary;
+  if (stoppedBy === undefined) return { ok };
+  if (!isStoppedBy(stoppedBy)) throw new InvalidEvent('invalid summary.stoppedBy');
+  return { ok, stoppedBy };
 }
 
 function field<T>(
@@ -149,14 +204,11 @@ function field<T>(
 }
 
 function object(value: unknown, path: string): Json {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new InvalidEvent(`invalid ${path}: not an object`);
-  }
-  return value as Json;
+  if (!isPlainObject(value)) throw new InvalidEvent(`invalid ${path}: not an object`);
+  return value;
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string';
-const isId = (value: unknown): value is string => isString(value) && value.length > 0;
 const isTime = (value: unknown): value is string =>
   isString(value) && !Number.isNaN(Date.parse(value));
 const isCount = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0;
@@ -168,4 +220,7 @@ const isDuration = (value: unknown): value is number =>
 const isUnit = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 1;
 const isArray = (value: unknown): value is unknown[] => Array.isArray(value);
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isString);
 const isCaseOutcome = (value: unknown): value is CaseOutcome => CASE_OUTCOMES.includes(value);
+const isStoppedBy = (value: unknown): value is StoppedBy => STOPPED_BY.includes(value);

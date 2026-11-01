@@ -34,7 +34,7 @@ Everything below is exported from `trialkit.core`.
 
 ### `canonical_json(value) -> str`
 
-JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in RFC 8785. It gives the same bytes as the TypeScript `canonicalJson` in `@trialkit/core`.
+JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in RFC 8785. It gives the same bytes as the TypeScript `canonicalJson` in `@trialkit/core/util`.
 
 It accepts JSON values only: dicts with string keys, lists and tuples, strings, finite numbers, booleans and `None`. Anything else raises a `TypeError`: a lone surrogate, an object key that is not a string, a `NaN` or infinite number, a number that is too large, `bytes`, a `set`, or an object of another type.
 
@@ -72,7 +72,7 @@ The two languages must give the same results. The files in [`spec/fixtures`](../
 
 The Python tests are in `python/core/tests`. The module also has `py.typed`, so type checkers use its annotations.
 
-The TypeScript package does not export `canonicalJson` or `datasetHash`. They are internal. The dataset hash appears there as `RunResult.datasetHash`.
+The TypeScript package exports `canonicalJson` from its `@trialkit/core/util` subpath. It does not export `datasetHash`: the dataset hash appears there as `RunResult.datasetHash`.
 
 ## Planned
 

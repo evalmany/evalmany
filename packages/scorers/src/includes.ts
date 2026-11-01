@@ -1,17 +1,19 @@
-import type { EvalCase, Scorer } from '@trialkit/core';
-import { pickExpected, pickOutput, requireString, show } from './common.js';
+import type { Scorer } from '@trialkit/core';
+import { describeValue } from '@trialkit/core/util';
+import { expectedFrom, pickOutput, requireString } from './common.js';
 
-export interface IncludesOptions<I, O, E> {
+/** One string, or an array of strings. */
+type Needles = string | readonly string[];
+
+export interface IncludesOptions<O, E> {
   /** Name of the scorer. Default: `includes`. */
   name?: string;
   /**
-   * The strings to find: one string or an array of strings. A function picks them from the case.
-   * Default: `evalCase.expected`.
+   * The strings to find: one string or an array of strings, or a function that picks them from the
+   * `expected` of the case. They must not be empty. Default: the `expected` of the case. A case
+   * without `expected`, and a function that returns `undefined`, throw.
    */
-  expected?:
-    | string
-    | readonly string[]
-    | ((evalCase: EvalCase<I, E>) => string | readonly string[]);
+  expected?: Needles | ((expected: E) => Needles | undefined);
   /**
    * `all`: the value is the fraction of the strings found, and the score passes when all are found.
    * `any`: the value is 1 when one string is found, else 0. Default: `all`.
@@ -20,34 +22,24 @@ export interface IncludesOptions<I, O, E> {
   /** Match without regard to case. Default: false. */
   ignoreCase?: boolean;
   /** Picks the string to search. Default: the output itself. */
-  output?: (output: O) => string;
+  output?: (output: O) => string | undefined;
 }
 
 /** Passes when the output contains the expected strings. The output must be a string. */
-export function includes<I = unknown, O = unknown, E = unknown>(
-  options: IncludesOptions<I, O, E> = {},
-): Scorer<I, O, E> {
+export function includes<O = unknown, E = unknown>(
+  options: IncludesOptions<O, E> = {},
+): Scorer<unknown, O, E> {
   const { name = 'includes', mode = 'all', ignoreCase = false, output, expected } = options;
   if (mode !== 'all' && mode !== 'any') {
-    throw new TypeError(`${name}: mode must be "all" or "any", got ${show(mode)}`);
+    throw new TypeError(`${name}: mode must be "all" or "any", got ${describeValue(mode)}`);
   }
-  const literal =
-    typeof expected === 'function' || expected === undefined
-      ? undefined
-      : toNeedles(name, expected, 'expected');
-  const fromCase = typeof expected === 'function' ? expected : undefined;
+  const needles = expectedFrom(name, expected, (value) => toNeedles(name, value));
   return {
     name,
     version: '1',
     score({ evalCase, output: raw }) {
       const text = requireString(name, 'output', pickOutput(raw, output));
-      const want =
-        literal ??
-        toNeedles(
-          name,
-          pickExpected(evalCase, name, fromCase),
-          `expected value of case ${evalCase.id}`,
-        );
+      const want = needles(evalCase);
       const haystack = ignoreCase ? text.toLowerCase() : text;
       const found = want.filter((needle) =>
         haystack.includes(ignoreCase ? needle.toLowerCase() : needle),
@@ -58,17 +50,22 @@ export function includes<I = unknown, O = unknown, E = unknown>(
       return {
         value,
         pass,
-        reason: `expected ${quantifier} ${show(want)} in ${show(text)}; found ${show(found)}`,
+        reason: `expected ${quantifier} ${describeValue(want)} in ${describeValue(text)}; found ${describeValue(found)}`,
       };
     },
   };
 }
 
-function toNeedles(name: string, value: unknown, label: string): string[] {
+/** An empty string is in every text, so it would pass whatever the output is. */
+function toNeedles(name: string, value: unknown): string[] {
   const list: unknown = typeof value === 'string' ? [value] : value;
-  if (!Array.isArray(list) || list.length === 0 || !list.every((s) => typeof s === 'string')) {
+  if (
+    !Array.isArray(list) ||
+    list.length === 0 ||
+    !list.every((item) => typeof item === 'string' && item !== '')
+  ) {
     throw new TypeError(
-      `${name}: ${label} must be a string or a non-empty array of strings, got ${show(value)}`,
+      `${name}: expected must be a non-empty string or a non-empty array of non-empty strings, got ${describeValue(value)}`,
     );
   }
   return list;

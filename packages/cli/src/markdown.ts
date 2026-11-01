@@ -167,6 +167,6 @@ function row(cells: readonly string[]): string {
 }
 
 /** Escapes the characters that Markdown or a table would read as syntax. */
-function escapeMarkdown(text: string): string {
+export function escapeMarkdown(text: string): string {
   return text.replace(/[\\`*_[\]<>|#~&]/g, '\\$&').replace(/\s*[\r\n]+\s*/g, ' ');
 }

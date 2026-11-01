@@ -2,7 +2,7 @@ import type { ModelMessage, ModelRequest } from '@trialkit/core';
 import OpenAI7 from 'openai';
 import OpenAI6 from 'openai6';
 import { describe, expect, it, vi } from 'vitest';
-import { type OpenAIChatClient, openaiModel } from '../src/index.js';
+import { type OpenAIChatClient, type OpenAIModelOptions, openaiModel } from '../src/index.js';
 import {
   chatCompletion,
   completionWithContent,
@@ -379,5 +379,24 @@ describe('openaiModel with a hand-written client', () => {
       { body: { model: 'double', messages, temperature: 0 }, signal: controller.signal },
     ]);
     expect(reply).toStrictEqual({ text: 'hello', model: 'double-1' });
+  });
+});
+
+describe('openaiModel options', () => {
+  const client: OpenAIChatClient = {
+    chat: { completions: { create: async () => ({ model: 'double', choices: [] }) } },
+  };
+
+  it.each<[unknown, string]>([
+    [{ model: '' }, 'model must be a non-empty string, got ""'],
+    [{}, 'model must be a non-empty string, got undefined'],
+    [{ model: 42 }, 'model must be a non-empty string, got 42'],
+    [{ model: 'gpt-5-mini', id: '' }, 'id must be a non-empty string, got ""'],
+    [{ model: 'gpt-5-mini', id: 7 }, 'id must be a non-empty string, got 7'],
+  ])('rejects the options %j when it makes the model', (options, message) => {
+    const make = () => openaiModel({ client, ...(options as object) } as OpenAIModelOptions);
+
+    expect(make).toThrow(TypeError);
+    expect(make).toThrow(`openaiModel: ${message}`);
   });
 });

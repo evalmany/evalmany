@@ -1,12 +1,13 @@
-import type { EvalCase, Scorer } from '@trialkit/core';
-import { assertUnit, pickExpected, pickOutput, show } from './common.js';
+import type { Scorer } from '@trialkit/core';
+import { describeValue } from '@trialkit/core/util';
+import { assertUnit, expectedFrom, pickOutput } from './common.js';
 
 export type SetMetric = 'f1' | 'jaccard' | 'precision' | 'recall';
 
 /** An item of a set: a string or a finite number. Duplicates count once. */
 export type SetItem = string | number;
 
-export interface SetMatchOptions<I, O, E> {
+export interface SetMatchOptions<O, E> {
   /** Name of the scorer. Default: `set-match`. */
   name?: string;
   /** The metric that is the value. Default: `f1`. */
@@ -14,9 +15,13 @@ export interface SetMatchOptions<I, O, E> {
   /** The value needed to pass, from 0 to 1. Default: 1 (an exact match). */
   threshold?: number;
   /** Picks the items of the output. Default: the output itself. */
-  output?: (output: O) => Iterable<SetItem>;
-  /** Picks the expected items. Default: `evalCase.expected`. `undefined` throws (the case has no expected value). */
-  expected?: (evalCase: EvalCase<I, E>) => Iterable<SetItem> | undefined;
+  output?: (output: O) => Iterable<SetItem> | undefined;
+  /**
+   * The expected items: an iterable, or a function that picks it from the `expected` of the case.
+   * Default: the `expected` of the case. A case without `expected`, and a function that returns
+   * `undefined`, throw.
+   */
+  expected?: Iterable<SetItem> | ((expected: E) => Iterable<SetItem> | undefined);
 }
 
 const MAX_LISTED = 10;
@@ -34,22 +39,23 @@ const METRICS: Record<SetMetric, (hits: number, actual: number, expected: number
  * when the value is at least `threshold`. Two empty sets match exactly, with the value 1. A bare
  * string is not a set: it throws, because iterating it would give characters.
  */
-export function setMatch<I = unknown, O = unknown, E = unknown>(
-  options: SetMatchOptions<I, O, E> = {},
-): Scorer<I, O, E> {
+export function setMatch<O = unknown, E = unknown>(
+  options: SetMatchOptions<O, E> = {},
+): Scorer<unknown, O, E> {
   const { name = 'set-match', metric = 'f1', threshold = 1, output, expected } = options;
   if (!Object.hasOwn(METRICS, metric)) {
     throw new TypeError(
-      `${name}: metric must be one of f1, jaccard, precision, recall, got ${show(metric)}`,
+      `${name}: metric must be one of f1, jaccard, precision, recall, got ${describeValue(metric)}`,
     );
   }
   assertUnit(name, 'threshold', threshold);
+  const wanted = expectedFrom(name, expected, (value) => toSet(name, 'expected', value));
   return {
     name,
     version: '1',
     score({ evalCase, output: raw }) {
       const actual = toSet(name, 'output', pickOutput(raw, output));
-      const want = toSet(name, 'expected', pickExpected(evalCase, name, expected));
+      const want = wanted(evalCase);
       const extra = [...actual].filter((item) => !want.has(item));
       const missing = [...want].filter((item) => !actual.has(item));
       const hits = actual.size - extra.length;
@@ -78,7 +84,7 @@ function setValue(
 function toSet(name: string, label: string, value: unknown): Set<SetItem> {
   if (typeof value !== 'object' || value === null || !(Symbol.iterator in value)) {
     throw new TypeError(
-      `${name}: ${label} must be an iterable of strings or numbers, got ${show(value)}`,
+      `${name}: ${label} must be an iterable of strings or numbers, got ${describeValue(value)}`,
     );
   }
   const set = new Set<SetItem>();
@@ -87,7 +93,7 @@ function toSet(name: string, label: string, value: unknown): Set<SetItem> {
     else if (typeof item === 'number' && Number.isFinite(item)) set.add(item);
     else
       throw new TypeError(
-        `${name}: ${label} items must be strings or finite numbers, got ${show(item)}`,
+        `${name}: ${label} items must be strings or finite numbers, got ${describeValue(item)}`,
       );
   }
   return set;
@@ -96,7 +102,7 @@ function toSet(name: string, label: string, value: unknown): Set<SetItem> {
 /** Shows up to 10 items, then how many more there are. */
 function listed(items: readonly SetItem[]): string {
   if (items.length === 0) return 'none';
-  const shown = items.slice(0, MAX_LISTED).map((item) => show(item));
+  const shown = items.slice(0, MAX_LISTED).map((item) => describeValue(item));
   const more = items.length - MAX_LISTED;
   return more > 0 ? `${shown.join(', ')}, and ${more} more` : shown.join(', ');
 }

@@ -1,0 +1,185 @@
+import type {
+  CaseCompleted,
+  CheckCompleted,
+  ErrorInfo,
+  RunCompleted,
+  RunStarted,
+  TrialCompleted,
+  TrialOutcome,
+} from '@trialkit/core';
+import { attributes, escapeText, seconds } from './xml.js';
+
+/** What the reporter keeps of a trial: enough for the report, without the score data. */
+export interface TrialRecord {
+  attempt: number;
+  outcome: TrialOutcome;
+  durationMs: number;
+  /** The scores that did not pass. */
+  failing: { name: string; value: number; reason: string | undefined }[];
+  error?: ErrorInfo;
+}
+
+/** The events of one run, collected until `RunCompleted`. */
+export interface RunRecord {
+  started: RunStarted;
+  /** Trials by case id, in the order they ended. */
+  trials: Map<string, TrialRecord[]>;
+  cases: CaseCompleted[];
+  checks: CheckCompleted[];
+}
+
+export function trialRecord({
+  attempt,
+  outcome,
+  durationMs,
+  scores,
+  error,
+}: TrialCompleted): TrialRecord {
+  return {
+    attempt,
+    outcome,
+    durationMs,
+    failing: scores
+      .filter((score) => !score.pass)
+      .map(({ name, value, reason }) => ({ name, value, reason })),
+    ...(error && { error }),
+  };
+}
+
+/** One `testcase`. `kind` is the child element that marks its outcome; `pass` has none. */
+interface TestCase {
+  name: string;
+  /** Milliseconds. Undefined for set checks: their events have no duration. */
+  durationMs?: number;
+  kind: 'pass' | 'failure' | 'error' | 'skipped';
+  message?: string;
+  /** Element text: the details of the failing trials, or the value of a set check. */
+  body?: string | undefined;
+  /** The `system-out` note of a passing test case. */
+  output?: string;
+}
+
+/** The JUnit XML document of one run. Each case and each set check is one `testcase`. */
+export function junitXml(run: RunRecord, completed: RunCompleted): string {
+  const testCases = [
+    ...run.cases.map((c) => caseTestCase(c, run.trials.get(c.caseId) ?? [])),
+    ...run.checks.map(checkTestCase),
+  ];
+  const count = (kind: TestCase['kind']) =>
+    String(testCases.filter((testCase) => testCase.kind === kind).length);
+  const { evalName, dataset, labels } = run.started;
+  const properties = [
+    `      <property${attributes({ name: 'dataset.hash', value: dataset.hash })}/>`,
+    ...Object.entries(labels).map(
+      ([name, value]) => `      <property${attributes({ name, value })}/>`,
+    ),
+  ];
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuites>',
+    `  <testsuite${attributes({
+      name: evalName,
+      tests: String(testCases.length),
+      failures: count('failure'),
+      errors: count('error'),
+      skipped: count('skipped'),
+      time: seconds(completed.summary.durationMs),
+      timestamp: run.started.time,
+    })}>`,
+    '    <properties>',
+    ...properties,
+    '    </properties>',
+    ...testCases.map((testCase) => renderTestCase(evalName, testCase)),
+    '  </testsuite>',
+    '</testsuites>',
+    '',
+  ].join('\n');
+}
+
+function caseTestCase(c: CaseCompleted, trials: TrialRecord[]): TestCase {
+  const durationMs = trials.reduce((sum, trial) => sum + trial.durationMs, 0);
+  const base = { name: c.caseId, durationMs };
+  switch (c.outcome) {
+    case 'pass':
+      return { ...base, kind: 'pass' };
+    case 'xpass':
+      return { ...base, kind: 'pass', output: c.reason ?? 'known failure passed' };
+    case 'fail':
+      return {
+        ...base,
+        kind: 'failure',
+        message: c.reason ?? 'case failed',
+        body: trialDetails(trials),
+      };
+    case 'error':
+      return {
+        ...base,
+        kind: 'error',
+        message: c.reason ?? 'case errored',
+        body: trialDetails(trials),
+      };
+    case 'skip':
+      return { ...base, kind: 'skipped', message: c.reason ?? 'skipped' };
+    case 'xfail':
+      return { ...base, kind: 'skipped', message: `known failure: ${c.reason ?? ''}` };
+  }
+}
+
+function checkTestCase(c: CheckCompleted): TestCase {
+  const name = `set checks > ${c.name}`;
+  const value = c.value === undefined ? undefined : `value ${c.value}`;
+  switch (c.outcome) {
+    case 'pass':
+      return { name, kind: 'pass' };
+    case 'fail':
+      return { name, kind: 'failure', message: c.reason ?? 'check failed', body: value };
+    case 'error':
+      return { name, kind: 'error', message: c.reason ?? 'check errored', body: value };
+    case 'skip':
+      return { name, kind: 'skipped', message: c.reason ?? 'skipped' };
+  }
+}
+
+/** One block per trial that did not pass: its outcome, the failing scores, and the error. */
+function trialDetails(trials: TrialRecord[]): string {
+  return trials
+    .filter((trial) => trial.outcome !== 'pass')
+    .map((trial) => {
+      const lines = [`attempt ${trial.attempt}: ${trial.outcome}`];
+      for (const { name, value, reason } of trial.failing) {
+        lines.push(`  ${name}: value ${value}${reason ? `, ${reason}` : ''}`);
+      }
+      if (trial.error) lines.push(describeError(trial.error));
+      return lines.join('\n');
+    })
+    .join('\n');
+}
+
+/** `Name: message`, then the cause chain, then the stack. */
+function describeError(error: ErrorInfo): string {
+  const cause = error.cause ? `\n  caused by ${describeError(error.cause)}` : '';
+  const stack = error.stack ? `\n${error.stack}` : '';
+  return `${error.name}: ${error.message}${cause}${stack}`;
+}
+
+function renderTestCase(classname: string, testCase: TestCase): string {
+  const open = `    <testcase${attributes({
+    classname,
+    name: testCase.name,
+    time: testCase.durationMs === undefined ? undefined : seconds(testCase.durationMs),
+  })}`;
+  const children: string[] = [];
+  if (testCase.kind !== 'pass') {
+    const message = attributes({ message: testCase.message });
+    children.push(
+      testCase.body
+        ? `      <${testCase.kind}${message}>${escapeText(testCase.body)}</${testCase.kind}>`
+        : `      <${testCase.kind}${message}/>`,
+    );
+  }
+  if (testCase.output !== undefined) {
+    children.push(`      <system-out>${escapeText(testCase.output)}</system-out>`);
+  }
+  if (children.length === 0) return `${open}/>`;
+  return [`${open}>`, ...children, '    </testcase>'].join('\n');
+}

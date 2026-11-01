@@ -1,0 +1,21 @@
+{
+  "name": "fixture-jest-29",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs the contract suite (fixtures/contract) on the latest Jest 29.",
+  "type": "module",
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "@trialkit/jest": "workspace:*",
+    "esbuild": "^0.28.2",
+    "jest": "^29.7.0"
+  },
+  "dependenciesMeta": {
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/jest": {
+      "injected": true
+    }
+  }
+}

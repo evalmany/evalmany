@@ -34,7 +34,7 @@ function fromTable<T extends Human>(table: readonly (readonly [T, T, number])[])
       labeled.push({
         evalCase: aCase<string, string>(id, `input ${id}`),
         output: `output ${id}`,
-        expected: human,
+        label: human,
       });
       verdicts[id] = judge;
     }
@@ -149,19 +149,13 @@ describe('calibrate: statistics', () => {
     expect([report.agreement, report.kappa]).toEqual([0.5, 0]);
   });
 
-  it('has no kappa when everybody used one label, and no numbers when there are no cases', async () => {
+  it('has no kappa when everybody used one label', async () => {
     const same = fromTable([[true, true, 5]]);
     const report = await calibrate(same.judge, same.labeled);
     expect(report.n).toBe(5);
     expect(report.agreement).toBe(1);
     expect(report.kappa).toBeNaN();
     expect(report.confusion).toEqual({ true: { true: 5 } });
-
-    const empty = await calibrate(fixedJudge({}), []);
-    expect(empty.n).toBe(0);
-    expect(empty.agreement).toBeNaN();
-    expect(empty.kappa).toBeNaN();
-    expect(empty).toMatchObject({ confusion: {}, disagreements: [], errors: [] });
   });
 
   it('keeps a label such as __proto__ as a key of the matrix', async () => {
@@ -169,6 +163,24 @@ describe('calibrate: statistics', () => {
     const report = await calibrate(judge, labeled);
     expect(Object.keys(report.confusion)).toEqual(['__proto__', 'x']);
     expect(Object.getPrototypeOf(report.confusion)).toBe(Object.prototype);
+  });
+});
+
+describe('calibrate: input', () => {
+  // `calibrate` runs on `runEval`, which does not run an eval that has no case.
+  it('rejects an empty list: there is nothing to agree on', async () => {
+    const error = await rejection(calibrate(fixedJudge({}), []));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toContain('no cases');
+  });
+
+  it('rejects two cases with one id, because a result is found by its case id', async () => {
+    const { labeled, judge } = fromTable([[true, true, 2]]);
+    const [first] = labeled;
+    const twice = first ? [first, first] : [];
+    const error = await rejection(calibrate(judge, twice));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toContain('"c1"');
   });
 });
 
@@ -212,12 +224,29 @@ describe('calibrate: errors', () => {
     expect(report.n).toBe(1);
   });
 
+  // A handler that can throw would turn one failed judge call into a failed calibration.
+  it('describes a thrown value that cannot be turned into text, without throwing itself', async () => {
+    const { labeled, judge: fixed } = fromTable([[true, true, 2]]);
+    const judge: Scorer<string, string, string> = {
+      ...fixed,
+      score(args) {
+        if (args.evalCase.id === 'c1') throw Object.create(null);
+        return fixed.score(args);
+      },
+    };
+    const report = await calibrate(judge, labeled);
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0]?.caseId).toBe('c1');
+    expect(typeof report.errors[0]?.message).toBe('string');
+    expect(report.n).toBe(1);
+  });
+
   it('lists every case when no verdict can be read, and reports no numbers', async () => {
     const judge = rubricJudge({ model: fakeModel(() => 'no JSON here'), rubric: 'r' });
     const labeled: Labeled[] = ['a', 'b'].map((id) => ({
       evalCase: aCase<string, string>(id, id),
       output: id,
-      expected: true,
+      label: true,
     }));
     const report = await calibrate(judge, labeled);
     expect(report.n).toBe(0);
@@ -229,28 +258,26 @@ describe('calibrate: errors', () => {
   it('lists a case with a class label when the score has no data.label', async () => {
     const { labeled, judge } = fromTable([[true, true, 1]]);
     const [only] = labeled;
-    const report = await calibrate(judge, only ? [{ ...only, expected: 'polite' }] : []);
+    const report = await calibrate(judge, only ? [{ ...only, label: 'polite' }] : []);
     expect(report.n).toBe(0);
     expect(report.errors).toHaveLength(1);
     expect(report.errors[0]?.message).toContain('data.label');
     expect(report.errors[0]?.message).toContain('polite');
   });
 
-  it('lists a case where the judge calls ctx.skip', async () => {
+  it('lists a case where the judge calls ctx.skip, with the reason', async () => {
     const judge: Scorer<string, string, string> = {
       name: 'skipper',
       version: '1',
       score: ({ ctx }) => ctx.skip('not today'),
     };
     const report = await calibrate(judge, fromTable([[true, true, 1]]).labeled);
-    expect(report.errors).toHaveLength(1);
-    expect(report.errors[0]?.caseId).toBe('c1');
-    expect(report.errors[0]?.message).toContain('not today');
+    expect(report.errors).toEqual([{ caseId: 'c1', message: 'not today' }]);
   });
 });
 
 describe('calibrate: the trial context', () => {
-  it('has the case id, one attempt and a signal that never aborts', async () => {
+  it('has the case id, one attempt and a signal that is not aborted', async () => {
     const seen: [string, number, boolean][] = [];
     const judge: Scorer<string, string, string> = {
       name: 'spy',
@@ -302,31 +329,41 @@ describe('calibrate: the trial context', () => {
 describe('calibrate: concurrency', () => {
   /**
    * A judge whose calls wait until `open()`. `state.running` is the number of calls that wait now,
-   * and `state.most` the most that waited together. The first calls start before `calibrate`
-   * returns its promise, so a test can count them without any timer.
+   * and `state.most` the most that waited together. The calls start after the run starts, so
+   * `reached(n)` waits until n calls wait at once: no timer.
    */
   function gatedJudge() {
     const gate = Promise.withResolvers<void>();
     const state = { running: 0, most: 0 };
+    const watchers: { count: number; reached: () => void }[] = [];
     const judge: Scorer<string, string, string> = {
       name: 'gated',
       version: '1',
       async score() {
         state.running += 1;
         state.most = Math.max(state.most, state.running);
+        for (const watcher of watchers) {
+          if (state.running >= watcher.count) watcher.reached();
+        }
         await gate.promise;
         state.running -= 1;
         return { value: 0, pass: false };
       },
     };
-    return { judge, state, open: () => gate.resolve() };
+    const reached = (count: number): Promise<void> => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      if (state.running >= count) resolve();
+      else watchers.push({ count, reached: resolve });
+      return promise;
+    };
+    return { judge, state, reached, open: () => gate.resolve() };
   }
   const humans = (count: number) => fromTable([[true, true, count]]).labeled;
 
   it('runs 4 calls at a time by default', async () => {
-    const { judge, state, open } = gatedJudge();
+    const { judge, state, reached, open } = gatedJudge();
     const run = calibrate(judge, humans(10));
-    expect(state.running).toBe(4);
+    await reached(4);
     open();
     const report = await run;
     expect(report.n).toBe(10);
@@ -336,9 +373,9 @@ describe('calibrate: concurrency', () => {
   it.each([1, 2, 3, Number.POSITIVE_INFINITY])(
     'runs %s calls at a time when asked, with 6 cases',
     async (concurrency) => {
-      const { judge, state, open } = gatedJudge();
+      const { judge, state, reached, open } = gatedJudge();
       const run = calibrate(judge, humans(6), { concurrency });
-      expect(state.running).toBe(Math.min(concurrency, 6));
+      await reached(Math.min(concurrency, 6));
       open();
       const report = await run;
       expect(report.n).toBe(6);
@@ -347,18 +384,25 @@ describe('calibrate: concurrency', () => {
   );
 
   it('keeps the order of the cases, whatever call ends first', async () => {
-    const gates = new Map(['c1', 'c2', 'c3'].map((id) => [id, Promise.withResolvers<void>()]));
+    const gates = Object.fromEntries(
+      ['c1', 'c2', 'c3'].map((id) => [id, Promise.withResolvers<void>()]),
+    );
+    const allStarted = Promise.withResolvers<void>();
+    let started = 0;
     const judge: Scorer<string, string, string> = {
       name: 'ordered',
       version: '1',
       async score({ evalCase }) {
-        await gates.get(evalCase.id)?.promise;
+        started += 1;
+        if (started === 3) allStarted.resolve();
+        await gates[evalCase.id]?.promise;
         return { value: 0, pass: false };
       },
     };
     const run = calibrate(judge, humans(3), { concurrency: 3 });
+    await allStarted.promise;
     // The calls end in the reverse order of the cases.
-    for (const id of ['c3', 'c2', 'c1']) gates.get(id)?.resolve();
+    for (const id of ['c3', 'c2', 'c1']) gates[id]?.resolve();
     const report = await run;
     expect(report.disagreements.map((d) => d.caseId)).toEqual(['c1', 'c2', 'c3']);
   });
@@ -371,13 +415,86 @@ describe('calibrate: concurrency', () => {
   });
 });
 
+describe('calibrate: signal and time limit', () => {
+  const humans = (count: number) => fromTable([[true, true, count]]).labeled;
+
+  it('rejects with the reason of the signal, stops the call that waits and starts no other', async () => {
+    const controller = new AbortController();
+    const reason = new Error('stop calibrating');
+    const started = Promise.withResolvers<void>();
+    const signals: AbortSignal[] = [];
+    const judge: Scorer<string, string, string> = {
+      name: 'waiting',
+      version: '1',
+      async score({ ctx }) {
+        signals.push(ctx.signal);
+        started.resolve();
+        const aborted = Promise.withResolvers<never>();
+        ctx.signal.addEventListener('abort', () => aborted.reject(ctx.signal.reason), {
+          once: true,
+        });
+        await aborted.promise;
+        return { value: 1, pass: true };
+      },
+    };
+    const run = calibrate(judge, humans(3), { concurrency: 1, signal: controller.signal });
+    await started.promise;
+    controller.abort(reason);
+    await expect(run).rejects.toBe(reason);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it('rejects at once when the signal is aborted already, and calls no judge', async () => {
+    const controller = new AbortController();
+    controller.abort(new Error('never started'));
+    let calls = 0;
+    const judge: Scorer<string, string, string> = {
+      name: 'counting',
+      version: '1',
+      score() {
+        calls += 1;
+        return { value: 1, pass: true };
+      },
+    };
+    await expect(calibrate(judge, humans(2), { signal: controller.signal })).rejects.toThrow(
+      'never started',
+    );
+    expect(calls).toBe(0);
+  });
+
+  // This test is about a real timer: a call that never answers ends when the time limit passes.
+  // The limit is 20 ms, so the test stays short.
+  it('lists a call that takes longer than trialTimeoutMs, even when it ignores the signal', async () => {
+    const judge: Scorer<string, string, string> = {
+      name: 'hanging',
+      version: '1',
+      async score({ evalCase }) {
+        if (evalCase.id === 'c2') return Promise.withResolvers<never>().promise;
+        return { value: 1, pass: true };
+      },
+    };
+    const report = await calibrate(judge, humans(3), { trialTimeoutMs: 20 });
+    expect(report.n).toBe(2);
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0]?.caseId).toBe('c2');
+    expect(report.errors[0]?.message).toMatch(/timed out/);
+  });
+
+  it.each([0, 1.5, Number.NaN])('rejects the trialTimeoutMs %s', async (trialTimeoutMs) => {
+    const error = await rejection(calibrate(fixedJudge({}), humans(1), { trialTimeoutMs }));
+    expect(error).toBeInstanceOf(RangeError);
+    expect(error.message).toContain('trialTimeoutMs');
+  });
+});
+
 describe('calibrate: real judges', () => {
   const ids = ['a', 'b', 'c', 'd'];
-  const cases = (expected: (id: string) => Human): Labeled[] =>
+  const cases = (label: (id: string) => Human): Labeled[] =>
     ids.map((id) => ({
       evalCase: aCase<string, string>(id, `input ${id}`),
       output: `output ${id}`,
-      expected: expected(id),
+      label: label(id),
     }));
 
   it('compares the pass flag of a rubric judge with a human pass or fail', async () => {
@@ -386,7 +503,7 @@ describe('calibrate: real judges', () => {
       text: verdictText(decisions[caseIn(request, ids)] ?? false, 'because'),
       usage: { inputTokens: 200, outputTokens: 20 },
     }));
-    const judge = rubricJudge<string, string, string>({ model, rubric: 'Names the limit.' });
+    const judge = rubricJudge({ model, rubric: 'Names the limit.' });
     const human: Record<string, boolean> = { a: true, b: false, c: false, d: true };
     const report = await calibrate(
       judge,
@@ -411,7 +528,7 @@ describe('calibrate: real judges', () => {
       const id = caseIn(request, ids);
       return choiceText(replies[id] ?? 'polite', `reason ${id}`);
     });
-    const judge = classifierJudge<string, string, string>({
+    const judge = classifierJudge({
       model,
       rubric: 'Rate the tone.',
       choices: { polite: 1, rude: 0 },
@@ -442,7 +559,7 @@ describe('calibrate: real judges', () => {
     const model = fakeModel((request) =>
       choiceText(polite.includes(caseIn(request, ids)) ? 'polite' : 'rude'),
     );
-    const judge = classifierJudge<string, string, string>({
+    const judge = classifierJudge({
       model,
       rubric: 'Rate the tone.',
       choices: { polite: 1, rude: 0 },

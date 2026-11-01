@@ -12,16 +12,14 @@ Node.js 22.12 or later. The package has no dependencies. `@trialkit/core` and `a
 
 ## API
 
-### `aiSdkModel({ model, id }): ModelClient`
+### `aiSdkModel({ model, id? }): ModelClient`
 
 ```ts
 import { anthropic } from '@ai-sdk/anthropic';
 import { aiSdkModel } from '@trialkit/model-ai-sdk';
 
-const judgeModel = aiSdkModel({
-  model: anthropic('claude-haiku-5.5'),
-  id: 'anthropic:claude-haiku-5.5',
-});
+const judgeModel = aiSdkModel({ model: anthropic('claude-haiku-5.5') });
+judgeModel.id; // 'anthropic:claude-haiku-5.5'
 
 const reply = await judgeModel.generate({
   messages: [
@@ -36,10 +34,12 @@ reply.usage; // { inputTokens: 21, outputTokens: 2 }
 
 `generate(request, signal)` takes an optional abort signal. Give the model to a judge from `@trialkit/judge`: the judge passes the trial's signal and adds `reply.usage` to the trial.
 
-| Option  | Meaning                                                                                                                                                                                     |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model` | An AI SDK language model, such as `anthropic('claude-haiku-5.5')`, or a model id string that the AI SDK's default provider (the AI Gateway) serves, such as `'anthropic/claude-haiku-5.5'`. |
-| `id`    | Required. The id that judge scores record, for example `anthropic:claude-haiku-5.5`. Use one id per provider and model, so that a change of model shows in the scores.                      |
+| Option  | Meaning                                                                                                                                                                                                                                                                                                                                                                       |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model` | An AI SDK language model, such as `anthropic('claude-haiku-5.5')`, or a model id string that the AI SDK's default provider (the AI Gateway) serves, such as `'anthropic/claude-haiku-5.5'`. A string must not be empty, and a language model needs a `modelId`.                                                                                                               |
+| `id`    | The id that judge scores record. Default: `<provider>:<model id>`. The provider is the part of the `provider` of the model before the first dot: `anthropic('claude-haiku-5.5')` has the provider `anthropic.messages` and gets `anthropic:claude-haiku-5.5`. A model that you give as a string gets `gateway:<model>`. Set `id` to name another route. It must not be empty. |
+
+Use one id per provider and model, so that a change of model shows in the scores. `aiSdkModel` throws a `TypeError` when `model` or `id` is empty.
 
 ### What the adapter sends and returns
 

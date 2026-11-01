@@ -10,7 +10,7 @@ _CASE_FIELDS = ("id", "input", "expected", "tags", "metadata", "skip", "xfail")
 
 def canonical_json(value: Any) -> str:
     """JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in
-    RFC 8785 (JCS). It gives the same bytes as `canonicalJson` in @trialkit/core.
+    RFC 8785 (JCS). It gives the same bytes as `canonicalJson` in @trialkit/core/util.
 
     Accepts JSON values only: dicts with string keys, lists and tuples, strings, finite numbers,
     booleans and None. Anything else, a lone surrogate included, raises a TypeError."""

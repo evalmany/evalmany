@@ -1,10 +1,29 @@
 // A Vitest reporter for scripts/contract.mjs. Vitest's JSON reporter leaves out skip notes and
 // annotations. This reporter writes, for each test: the state, the errors, the skip note, the
 // annotations and the runner options. It also writes the errors outside the tests (for example,
-// from a hook) by suite. It uses only reporter APIs that Vitest 4 and 5 both have.
+// from a hook) by suite, and the lines that the tests printed. It uses only reporter APIs that
+// Vitest 4 and 5 both have. The report has the format that scripts/contract.mjs describes.
+//
+// In the abort run, the subject prints a line that asks for the cancel of the run (a test cannot
+// cancel a Vitest run), and the reporter cancels it, as Ctrl+C does.
 import { writeFileSync } from 'node:fs';
 
+/** The line that the test file of the abort run prints (abort/abort.eval.ts). */
+const CANCEL_REQUEST = 'trialkit-contract: cancel the run';
+
 export default class ContractReporter {
+  #vitest;
+  #output = [];
+
+  onInit(vitest) {
+    this.#vitest = vitest;
+  }
+
+  onUserConsoleLog({ content }) {
+    this.#output.push(...content.trimEnd().split('\n'));
+    if (content.includes(CANCEL_REQUEST)) this.#vitest.cancelCurrentRun('keyboard-input');
+  }
+
   onTestRunEnd(testModules, unhandledErrors) {
     const tests = testModules.flatMap((testModule) =>
       Array.from(testModule.children.allTests(), record),
@@ -18,7 +37,8 @@ export default class ContractReporter {
       add(testModule.relativeModuleId, testModule.errors());
       for (const suite of testModule.children.allSuites()) add(suite.fullName, suite.errors());
     }
-    writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, JSON.stringify({ tests, errors }));
+    const output = this.#output;
+    writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, JSON.stringify({ tests, errors, output }));
   }
 }
 
@@ -28,28 +48,9 @@ function record(test) {
   return {
     name: test.fullName,
     state,
-    errors: errors.map(errorRecord),
+    errors: errors.map(({ name, message, trialkit }) => ({ name, message, trialkit })),
     note,
     annotations: test.annotations().map(({ type, message }) => `${type}: ${message}`),
     options: { concurrent: Boolean(concurrent), shuffle: Boolean(shuffle), retry, repeats },
-  };
-}
-
-/**
- * The adapter puts the stack and the causes of a trial error after a blank line in the message.
- * Stack frames depend on the runtime and the file system: keep the other lines as `details`, and
- * whether a frame points at the subject's file (definitions.ts).
- */
-function errorRecord({ name, message, trialkit }) {
-  const [head, ...rest] = message.split('\n\n');
-  if (rest.length === 0) return { name, message, trialkit };
-  const lines = rest.join('\n\n').split('\n');
-  const isFrame = (line) => /^\s+at /.test(line);
-  return {
-    name,
-    message: head,
-    trialkit,
-    details: lines.filter((line) => !isFrame(line)).join('\n'),
-    subjectFrame: lines.some((line) => isFrame(line) && line.includes('definitions.ts')),
   };
 }

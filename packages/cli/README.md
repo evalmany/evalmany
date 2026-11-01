@@ -1,12 +1,16 @@
 # @trialkit/cli
 
-Command line for trialkit. `trialkit report` reads the JSON Lines files of many eval runs and shows how the results change over time. Per eval and series (for example per model and prompt version), the report shows:
+Command line for trialkit. It has two commands.
+
+`trialkit report` reads the JSON Lines files of many eval runs and shows how the results change over time. Per eval and series (for example per model and prompt version), the report shows:
 
 - the trial pass rate of each run as a trend, with 95% intervals;
 - a histogram of case consistency and a histogram of the values of each scorer;
 - the latest run, the cases that changed outcome since the run before it, and the runs that did not complete.
 
 Formats: one self-contained HTML file, Markdown (for `$GITHUB_STEP_SUMMARY` or a pull request comment), or JSON.
+
+`trialkit compare` compares two sets of results, for example the results of your main branch and of a pull request. It pairs the runs of an eval by their `model` label. For each pair, it shows the cases that changed outcome, the change of the pass rates (overall and per tag) with 95% intervals, and what differs between the two runs: the dataset, the trial policy, the scorers, the judges and the labels. Formats: text, Markdown (for a pull request comment), or JSON. It can fail a CI job when an eval regressed.
 
 ## Install
 
@@ -48,6 +52,8 @@ Labels are free-form strings. The report uses these names:
 | `branch` | Git branch                                                                      | Use `--by branch` to compare branches                               |
 | `env`    | `ci`, `local` or another name                                                   | Use `--by env`, or keep one history per environment                 |
 
+Give the cases of your dataset `tags`: `trialkit compare` shows the pass rates per tag. It also lists every label that differs between two runs, and it pairs the runs of an eval by the `model` label (see [Compare](#compare)).
+
 ## Report
 
 ```sh
@@ -57,6 +63,8 @@ trialkit report eval-history --format markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 `trialkit report <paths...>` reads each file path, and the `.jsonl` files under each directory (also in subdirectories). It skips invalid lines and files with a warning on stderr, for example an empty file or a last line that a stopped process cut off.
+
+Pass a directory, not a pattern. On Windows, `cmd.exe` and PowerShell do not expand a pattern such as `eval-history\*.jsonl` before they start the program. The command then gets the pattern as text, finds no such file, and exits with code 2. A directory works in every shell, because the command finds the `.jsonl` files itself.
 
 | Option            | Meaning                                                                                                                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -74,7 +82,7 @@ Exit codes: 0 when the report is written, 1 when no run matches or an error occu
 ### What the numbers mean
 
 - **Series**: the runs of one eval that have the same values of the `--by` labels. A missing label shows as `-`. Runs are in the order of their start time.
-- **Case pass rate**: `pass / (pass + fail)` over the cases of a run; `error`, `skip`, `xfail` and `xpass` cases are not in it. **Trial pass rate**: passed trials / (passed + failed trials), over the trials of all cases of a run; error trials are not in it. Each rate has its 95% Wilson interval.
+- **Case pass rate**: `pass / (pass + fail)` over the cases of a run; `error`, `skip`, `xfail` and `xpass` cases are not in it. **Trial pass rate**: passed trials / (passed + failed trials), over the trials of the cases that passed or failed; the trials of the other cases are not in it. Each rate has its 95% Wilson interval.
 - **Error trials**: the trials that ended in `error` (a timeout, a 5xx). They tell you about infrastructure, not quality.
 - **Incomplete run**: a run without `RunCompleted` (the process stopped, or the file is cut off). The report lists it, but it is not in the trend, the histograms or the flips.
 - **Dataset or policy change**: the dataset hash, or the trial policy (`attempts`, `verdict`, `earlyStop`, `errorRetries`, compared as canonical JSON), differs from the previous completed run of the series. The rates do not compare, so the HTML trend marks the run with a hollow diamond and a dashed line and breaks the series line there. The tables and the Markdown flag it, for example `policy changed: attempts 3 → 5`.
@@ -84,6 +92,147 @@ Exit codes: 0 when the report is written, 1 when no run matches or an error occu
 - **Flips**: the cases in the latest completed run and in the completed run before it whose outcome is different.
 
 Dataset, policy and label changes, and flips, compare with the run before, also when that run is outside the window. The Markdown table lists the changes in the window per series. The HTML trend starts its y axis 10% below the lowest interval bound (rounded down to 10%), and says so on the axis. The Markdown sparkline uses a fixed scale from `▁` (0%) to `█` (100%), so rows compare.
+
+## Compare
+
+```sh
+trialkit compare main-results pr-results                       # text, for the terminal
+trialkit compare main-results pr-results --format markdown --out comparison.md
+trialkit compare main-results pr-results --fail-on-regression  # exit code 1 for a regression
+trialkit compare main-results pr-results --by=                 # pair the runs by eval name only
+```
+
+`trialkit compare <base> <head>` compares two sets of results. Each one is a file path, or a directory with `.jsonl` files (also in subdirectories). Pass a directory, not a pattern (see [Report](#report)). Use the results of your main branch as the base, and the results of a pull request as the head. Like `report`, the command skips invalid lines and files with a warning on stderr.
+
+The command pairs the runs by eval name and by the values of the `--by` labels (default: `model`). The runs of one eval that have the same values are a **series**. A suite per model gives one series per model, and the command never compares a run of one model with a run of another. For each series that both sides have, the command takes the latest completed run of each side, by start time. When a side has several runs of the series, the output says so (`the latest completed of 3 runs`). Per series, the output has:
+
+- a verdict: `Regression:` with the reasons, or `No regression.`;
+- the run of each side, and the labels that differ;
+- a warning for each difference that can make the two runs not comparable;
+- the cases that only one run has, and the cases that the pass rates leave out;
+- the cases that changed outcome, regressions first;
+- the trial pass rate and the case pass rate of both runs, with their change and its 95% interval, over all cases and per tag.
+
+The heading of a series shows the eval and the values of the `--by` labels, for example `classify · openai:gpt-5.2`. Choose the labels that must be the same in base and head. A label that you change on purpose in the pull request, such as `prompt`, does not belong in `--by`: with `--by model,prompt`, a new prompt makes a new series, and nothing is compared. To compare two models of one eval, use `--by=`. Then the latest completed run of each side is one pair, whatever its labels, so each side needs the runs of one model only.
+
+A series that cannot be compared is listed under **Not compared**: a side has no run of it, a side has no completed run of it, or the two runs have no case in common (for example, after you rename the cases). It does not make the command fail. But when nothing was compared (for example, after you rename an eval or change its model), the command exits with code 1, so that the change does not pass unseen.
+
+| Option                 | Meaning                                                                                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--by <labels>`        | The labels whose values pair the runs, comma-separated. Default: `model`. A run without the label has the value `-`. `--by=` pairs the latest completed run of each eval, whatever its labels. |
+| `--eval <name>`        | Compare only this eval.                                                                                                                                                                        |
+| `--format <f>`         | `text` (default), `markdown` or `json`.                                                                                                                                                        |
+| `--out <file>`         | The output file, or `-` for stdout. Default: stdout.                                                                                                                                           |
+| `--fail-on-regression` | Exit with code 1 when an eval regressed (see below). Default: off, so the exit code is 0.                                                                                                      |
+| `-h`, `--help`         | Show the usage text and exit with code 0.                                                                                                                                                      |
+
+Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, no eval regressed. 1 for a regression (only with `--fail-on-regression`), when nothing was compared, when a side has no completed run (or no run of the `--eval`), or when an error occurs. 2 for invalid arguments. The command writes its output before it exits with code 1 for a regression or for nothing compared, so a later CI step can still post it. For a side with no completed run, it writes no output.
+
+### What the output means
+
+- **Which runs**: per series and side, the latest completed run. A run without `RunCompleted` is not used; it counts in `of 3 runs`. A run that stopped early (`stoppedBy` in its `RunCompleted`: the token budget or the run signal kept a case or a trial from starting) is used, and the output says `stopped early (tokenBudget)`.
+- **Cases**: the flips cover the cases that both runs have. The pass rates cover the cases that passed or failed in both runs, so both sides of a rate count the same cases. The output lists the others: the cases that only one run has (`Cases in the head run only: g.`), and the cases that did not pass or fail in both runs (`error`, `skip`, `xfail` or `xpass` in at least one run). A new case, or a case that errored, does not change the rates.
+- **Flips**: the cases whose outcome differs. A `regression` is `pass` to `fail` or `error`. An `improvement` is `fail` or `error` to `pass`. Any other change (for example `pass` to `skip`) is a `change`.
+- **Pass rates**: the case pass rate and the trial pass rate, as in the report, over the cases that passed or failed in both runs. The change is head minus base, in percentage points (pp), with its 95% interval. When the interval includes 0, the data do not show a change.
+- **The interval** comes from `rateDifference` in `@trialkit/core`: Newcombe's method for two independent samples. Your data are not independent in two ways. The two runs have the same cases, and a case that is hard in one run is hard in the other. A method for independent samples ignores this pairing, so its interval is wider than it needs to be (conservative). The trials of one case are not independent either, because they have the same input. The method counts each trial as a new sample, so its interval is narrower than it should be (optimistic). Which effect is stronger depends on your data. Use the interval as a guide, not as a test.
+- **Tags**: a case counts for each of its tags, which the `CaseStarted` event holds. A case that was skipped before it started has no `CaseStarted` event, so it has no tags.
+- **Regression**: an eval regressed when a case changed from `pass` to `fail` or `error`, when the 95% interval of the change of its overall trial pass rate is below 0, or when the head run stopped early. The cases that did not run cannot show a regression, so a head run that stopped early counts as one. A base run that stopped early does not. `--fail-on-regression` checks this. A tag, an improvement or a series that only one side has is never a regression.
+- **Differences**: see the table. The first four kinds get a warning (`⚠ The runs may not compare`): the outcomes and the rates of the two runs may not compare. The command still computes them, and `--fail-on-regression` still checks them. Labels such as `commit` differ in most comparisons, so they are listed without a warning.
+
+| Kind    | What it compares                                                                                | Output                                                                                   |
+| ------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Dataset | The dataset hash                                                                                | `dataset hash: sha256:0123456789ab… → sha256:ba9876543210…`                              |
+| Policy  | `attempts`, `verdict`, `earlyStop` and `errorRetries`, as canonical JSON                        | `policy attempts: 3 → 5`                                                                 |
+| Scorer  | The version of each scorer, found by its name. A scorer that only one run has shows as `-`.     | `scorer tone version: classifier@1 → classifier@2`                                       |
+| Judge   | `data.judge.template`, `data.judge.model` and `data.judge.promptHash` of the scores of a scorer | `judge tone prompt hash: sha256:15163b3a5520… → sha256:30498effa1fe…`                    |
+| Label   | Every label of either run. A missing label shows as `-`.                                        | `Labels that differ: commit 879b9a0 → 1c2d3e4; prompt triage@4+879b9a → triage@5+1c2d3e` |
+
+### Example
+
+The Markdown output for a prompt change. It renders as headings, lists and tables in a pull request comment or in `$GITHUB_STEP_SUMMARY`. Here, two cases of the `refund` tag changed from pass to fail, the change of the trial pass rate is within the noise, and the judge rubric changed too:
+
+```md
+## trialkit compare
+
+2 evals compared; 1 with a regression. Runs are paired by eval name and by the label model. A change is head minus base, in percentage points (pp), with its 95% interval.
+
+### classify · openai:gpt-5.2
+
+Regression: 2 cases changed from pass to fail or error.
+
+- Base: run f14a308b-e487-48d1-b2bb-82f2c583bee8, started 2026-10-30 14:05 UTC, the latest completed of 2 runs
+- Head: run e86dd6f0-cac7-44c2-b472-35b6b1620f93, started 2026-10-31 10:30 UTC
+- Labels that differ: commit 879b9a0 → 1c2d3e4; prompt triage@4+879b9a → triage@5+1c2d3e
+
+⚠ The runs may not compare:
+
+- judge tone prompt hash: sha256:15163b3a5520… → sha256:30498effa1fe…
+
+3 cases changed outcome (outcome, passed / counted trials), regressions first:
+
+| Case      | Base       | Head       | Kind        |
+| :-------- | :--------- | :--------- | :---------- |
+| refund-3  | pass (3/3) | fail (1/3) | regression  |
+| refund-4  | pass (2/3) | fail (1/3) | regression  |
+| billing-2 | fail (1/3) | pass (3/3) | improvement |
+
+Trial pass rate (passed / counted trials), over the 12 cases that passed or failed in both runs:
+
+| Scope       |          Base |           Head |           Change (95% CI) |
+| :---------- | ------------: | -------------: | ------------------------: |
+| All cases   | 88.9% (32/36) |  86.1% (31/36) |  -2.8 pp (-19.0 to +13.4) |
+| Tag billing | 83.3% (10/12) | 100.0% (12/12) | +16.7 pp (-10.4 to +44.8) |
+| Tag general | 91.7% (11/12) | 100.0% (12/12) |  +8.3 pp (-16.9 to +35.4) |
+| Tag refund  | 91.7% (11/12) |   58.3% (7/12) |  -33.3 pp (-60.6 to +1.8) |
+
+Case pass rate (passed / counted cases):
+
+| Scope       |          Base |          Head |           Change (95% CI) |
+| :---------- | ------------: | ------------: | ------------------------: |
+| All cases   | 91.7% (11/12) | 83.3% (10/12) |  -8.3 pp (-37.3 to +21.3) |
+| Tag billing |   75.0% (3/4) |  100.0% (4/4) | +25.0 pp (-28.1 to +69.9) |
+| Tag general |  100.0% (4/4) |  100.0% (4/4) |   0.0 pp (-49.0 to +49.0) |
+| Tag refund  |  100.0% (4/4) |   50.0% (2/4) | -50.0 pp (-85.0 to +10.2) |
+
+### extract · openai:gpt-5.2
+
+No regression.
+
+- Base: run 913f5c16-6535-41c2-83d1-0cb44e219622, started 2026-10-30 14:06 UTC
+- Head: run aca7ea47-a09b-4b07-8785-94577fc7c295, started 2026-10-31 10:31 UTC
+- Labels that differ: commit 879b9a0 → 1c2d3e4
+
+No case changed outcome.
+
+Trial pass rate (passed / counted trials), over the 6 cases that passed or failed in both runs:
+
+| Scope     |           Base |           Head |         Change (95% CI) |
+| :-------- | -------------: | -------------: | ----------------------: |
+| All cases | 100.0% (18/18) | 100.0% (18/18) | 0.0 pp (-17.6 to +17.6) |
+
+Case pass rate (passed / counted cases):
+
+| Scope     |         Base |         Head |         Change (95% CI) |
+| :-------- | -----------: | -----------: | ----------------------: |
+| All cases | 100.0% (6/6) | 100.0% (6/6) | 0.0 pp (-39.0 to +39.0) |
+
+### Not compared
+
+- summarize · openai:gpt-5.2: no run in base
+```
+
+### Post the comparison to a pull request
+
+Get the base from where you keep the history (see below), for example the files on the `eval-history` branch. This job step compares and posts the comparison, also when the comparison found a regression:
+
+```yaml
+- run: trialkit compare eval-history eval-results --format markdown --out comparison.md --fail-on-regression
+- if: always() && hashFiles('comparison.md') != ''
+  run: gh pr comment "$PR_NUMBER" --body-file comparison.md
+  env:
+    GH_TOKEN: ${{ github.token }}
+    PR_NUMBER: ${{ github.event.pull_request.number }}
+```
 
 ## Keep the history
 
@@ -114,14 +263,40 @@ The same steps are functions:
 
 ```ts
 import { writeFile } from 'node:fs/promises';
-import { readHistory, renderHtml, renderMarkdown, summarizeHistory } from '@trialkit/cli';
+import {
+  compareRuns,
+  readHistory,
+  renderComparison,
+  renderReport,
+  summarizeHistory,
+} from '@trialkit/cli';
 
 const { runs, warnings } = await readHistory(['eval-history']);
 const summary = summarizeHistory(runs, { by: ['model'], last: 30 });
-await writeFile('report.html', renderHtml(summary));
-await writeFile('summary.md', renderMarkdown(summary));
+await writeFile('report.html', renderReport(summary, 'html'));
+await writeFile('summary.md', renderReport(summary, 'markdown'));
+
+const head = await readHistory(['eval-results']);
+const comparison = compareRuns(runs, head.runs);
+await writeFile('comparison.md', renderComparison(comparison, 'markdown'));
+if (comparison.regressed || comparison.evals.length === 0) process.exitCode = 1; // as the command does
 ```
 
-`summarizeHistory` takes `by`, `mark`, `evalName`, `since` (a `Date`) and `last`. Its result is plain JSON: `trialkit report --format json` writes it.
+`summarizeHistory(runs, options)` and `compareRuns(base, head, options)` take these options:
 
-`readHistory(paths)` reads files and directories as the command does. It throws for a path that does not exist; the command checks the paths first and exits with code 2. The package is ESM only: use `import`.
+| Option     | Function           | Meaning                                                                           | Default                                           |
+| ---------- | ------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `by`       | `summarizeHistory` | The labels whose values make a series.                                            | `['model', 'prompt']`                             |
+| `mark`     | `summarizeHistory` | The labels whose changes inside a series are marked.                              | `['prompt']` when `by` has no `prompt`, else none |
+| `evalName` | `summarizeHistory` | Keep only the runs of this eval.                                                  | all evals                                         |
+| `since`    | `summarizeHistory` | A `Date`. Keep only the runs that started at or after it.                         | no limit                                          |
+| `last`     | `summarizeHistory` | Per series, keep only the latest n runs (an integer >= 1). Applied after `since`. | no limit                                          |
+| `by`       | `compareRuns`      | The labels whose values pair the runs. A run without the label has the value `-`. | `['model']`                                       |
+
+Both results are plain JSON: `trialkit report --format json` and `trialkit compare --format json` write them. To compare one eval, filter the runs of `compareRuns`: `runs.filter((run) => run.evalName === 'classify')`.
+
+The result of `compareRuns` has `by`, `evals`, `notCompared` and `regressed`. `evals` holds one comparison per series, with `name`, `key` (the values of the `by` labels), `base` and `head` (the run that it used), `differences`, `cases`, `rates`, `tags`, `flips` and `regression`. A series that cannot be compared is in `notCompared`, with the state of each side (`completed`, `incomplete` or `none`) and, for two runs without a case in common, the ids of the cases that only one run has. `evals` is empty when nothing was compared; the command exits with code 1 then.
+
+`renderReport(summary, format)` writes `'html'` (default) or `'markdown'`. `renderComparison(comparison, format)` writes `'text'` (default) or `'markdown'`. Any other format throws a `RangeError`. For JSON, use `JSON.stringify`.
+
+`readHistory(paths)` reads files and directories as the commands do. It reads them with `readRuns` of `@trialkit/core/node`, and it also checks the fields that the reports read. It returns the `runs` and the `warnings`. A warning names the file, and the line when it is about one line. A file gets a warning for each of its first 3 invalid lines (a line that is not a valid event, or an event after `RunCompleted`, as in a file that holds its run twice) and one count for the others. Other warnings tell about an empty or unreadable file, a run without its `RunStarted` event, and a run that an earlier file has too. It throws for a path that does not exist; the commands check the paths first and exit with code 2. The package is ESM only: use `import`.

@@ -5,35 +5,89 @@ Deterministic scorers for trialkit: exact match, regex, substring, numeric toler
 ## Install
 
 ```sh
-npm install @trialkit/scorers @trialkit/core
+npm install --save-dev @trialkit/scorers @trialkit/core
 ```
 
 `@trialkit/core` is a peer dependency. This package has no runtime dependencies. Schema validation takes any Standard Schema v1 validator (Zod, Valibot, ArkType): install that library in your project and pass its schema in. The package never imports it.
 
+## Use
+
+Give the scorers to `defineEval`. You write no generic argument: TypeScript takes the types from the dataset and the subject.
+
+```ts
+import { defineEval } from '@trialkit/core';
+import { exact, numeric } from '@trialkit/scorers';
+import { type Triage, triageTicket } from '../src/triage';
+
+interface Expected {
+  category: string;
+  priority: number;
+}
+
+export const triageEval = defineEval({
+  name: 'triage',
+  dataset: {
+    id: 'tickets-v1',
+    cases: [
+      {
+        id: 'double-charge',
+        input: 'I was charged twice for my March invoice.',
+        expected: { category: 'billing', priority: 2 },
+      },
+    ],
+  },
+  subject: async (ticket) => triageTicket(ticket), // returns a Triage
+  scorers: [
+    exact({
+      name: 'category',
+      output: (triage: Triage) => triage.category,
+      expected: (expected: Expected) => expected.category,
+    }),
+    numeric({
+      name: 'priority',
+      tolerance: 1,
+      output: (triage: Triage) => triage.priority,
+      expected: (expected: Expected) => expected.priority,
+    }),
+  ],
+});
+```
+
 ## API
 
-Every factory returns a `Scorer<I, O, E>` with `version: '1'`. Each takes an optional `name` (default shown below). Options are checked when the scorer is created: a bad threshold, tolerance or pattern throws at once.
+Every factory returns a `Scorer` with `version: '1'`. Each takes an optional `name` (default shown below). The names of the scorers of one eval must differ, so give a name to a second scorer of the same kind. Options are checked when the scorer is created: a bad threshold, tolerance, mode or pattern throws at once. So does an `expected` value in the options that the scorer cannot use, except for `exact`, which checks its JSON values when it scores.
 
-The `output` option picks the field to score from the output (default: the output itself). The `expected` option picks the expected value from the case (default: `evalCase.expected`). When an expected value is needed and missing, the scorer throws `<name>: case <id> has no expected value`. The trial then ends in `error`.
+### Pickers
 
-### `exact({ name = 'exact', ignoreCase?, trim? })`
+Most scorers take the same two options, `output` and `expected`.
 
-Passes when the output deep-equals the expected value. Both must be plain JSON: strings, numbers, booleans, null, arrays and plain objects. `ignoreCase` and `trim` apply to every string.
+- `output` picks the field to score from the output of the subject. Default: the output itself. The function may return `undefined`. `exact` then fails the score, because nothing equals `undefined`. `schema` gives `undefined` to the validator. The other scorers throw a `TypeError`.
+- `expected` is a value, or a function that picks the value from the `expected` of the case. Default: the `expected` of the case. A value in the option (`exact({ expected: 'OK' })`) does not need an `expected` in the case.
+
+The function of `expected` gets the `expected` value of the case, not the case. It is not called for a case that has no `expected`. When the case has no `expected`, or the function returns `undefined`, the scorer throws `<name>: case <id> has no expected value`. The trial then ends in `error`: a missing reference is a problem of the dataset, not a wrong answer.
+
+Write the type of a picker once, on its parameter: `output: (triage: Triage) => triage.category`. TypeScript takes the output type of the scorer from it, and checks it against the type that the subject returns. When the definition has its types already (`const definition: EvalDefinition<string, Triage, Expected> = { … }`), a picker needs no annotation. A scorer without a picker type fits any subject and any dataset.
+
+### `exact({ name = 'exact', ignoreCase?, trim?, output?, expected? })`
+
+Passes when the output deep-equals the expected value. Both must be plain JSON: strings, numbers, booleans, null, arrays and plain objects. `ignoreCase` and `trim` apply to every string. Both default to `false`.
 
 ```ts
 import { exact } from '@trialkit/scorers';
 
-const scorer = exact<unknown, string, string>({ ignoreCase: true, trim: true });
+const scorer = exact({ ignoreCase: true, trim: true });
+const fixed = exact({ name: 'is-ok', expected: 'OK' }); // the same value for every case
 ```
 
 ### `includes({ name = 'includes', expected?, mode = 'all', ignoreCase?, output? })`
 
-Works on a string output. `expected` is one string or an array of strings. In mode `all` the value is the fraction found, and it passes when all are found. In mode `any` the value is 1 when one is found, else 0.
+Works on a string output. `expected` is one string, an array of strings, or a function that picks one of them from the `expected` of the case. A string must not be empty: an empty string is in every text, so it would pass for any output, and the scorer throws. In mode `all` the value is the fraction found, and it passes when all are found. In mode `any` the value is 1 when one is found, else 0. `ignoreCase` defaults to `false`.
 
 ```ts
 import { includes } from '@trialkit/scorers';
 
-const scorer = includes<unknown, string, unknown>({ expected: ['Paris', 'France'] });
+const scorer = includes({ expected: ['Paris', 'France'] });
+const fromCase = includes({ expected: (expected: { keywords: string[] }) => expected.keywords });
 ```
 
 ### `regex({ name = 'regex', pattern, output? })`
@@ -43,7 +97,7 @@ Value 1 when the pattern matches the string output, else 0. The scorer copies th
 ```ts
 import { regex } from '@trialkit/scorers';
 
-const scorer = regex<unknown, string, unknown>({ pattern: /^\d{4}-\d{2}-\d{2}$/ });
+const scorer = regex({ pattern: /^\d{4}-\d{2}-\d{2}$/ });
 ```
 
 ### `numeric({ name = 'numeric', tolerance = 0, scale?, output?, expected? })`
@@ -53,27 +107,29 @@ Passes when `|output - expected| <= tolerance`. Without `scale` the value is 1 o
 ```ts
 import { numeric } from '@trialkit/scorers';
 
-const scorer = numeric<unknown, number, number>({ tolerance: 0.01, scale: 1 });
+const scorer = numeric({ tolerance: 0.01, scale: 1 });
 ```
 
 ### `setMatch({ name = 'set-match', metric = 'f1', threshold = 1, output?, expected? })`
 
-Compares two iterables of strings or finite numbers as sets. `metric` is `f1`, `jaccard`, `precision` or `recall`. The value is the metric, and the score passes when the value is at least `threshold`. Two empty sets give 1. The reason lists up to 10 missing and up to 10 extra items.
+Compares two iterables of strings or finite numbers as sets. `metric` is `f1`, `jaccard`, `precision` or `recall`. The value is the metric, and the score passes when the value is at least `threshold`. Two empty sets give 1. The reason lists up to 10 missing and up to 10 extra items. A bare string is not a set: it throws.
 
 ```ts
 import { setMatch } from '@trialkit/scorers';
 
-const scorer = setMatch<unknown, string[], string[]>({ metric: 'jaccard', threshold: 0.8 });
+const scorer = setMatch({ metric: 'jaccard', threshold: 0.8 });
 ```
 
 ### `editDistance({ name = 'edit-distance', threshold = 0.8, ignoreCase?, output?, expected? })`
 
-The value is `1 - levenshtein / longest`, counted in code points. Two empty strings give 1. Passes when the value is at least `threshold`. Strings are not normalized, so precomposed and decomposed forms of a letter differ.
+The value is `1 - levenshtein / longest`, counted in code points. Two empty strings give 1. Passes when the value is at least `threshold`. Strings are not normalized, so precomposed and decomposed forms of a letter differ. `ignoreCase` defaults to `false`.
+
+A string of more than 10,000 code points throws a `RangeError`. The work grows with the product of the two lengths, and it blocks the event loop: no timer fires meanwhile, `trialTimeoutMs` included. At the limit it takes a fraction of a second.
 
 ```ts
 import { editDistance } from '@trialkit/scorers';
 
-const scorer = editDistance<unknown, string, string>({ threshold: 0.9, ignoreCase: true });
+const scorer = editDistance({ threshold: 0.9, ignoreCase: true });
 ```
 
 ### `schema({ name = 'schema', schema, output? })`
@@ -84,11 +140,17 @@ Validates the picked output with a Standard Schema v1 validator, which may be as
 import { z } from 'zod';
 import { schema } from '@trialkit/scorers';
 
-const scorer = schema<unknown, unknown, unknown>({
+const scorer = schema({
   schema: z.object({ name: z.string(), age: z.number().int() }),
 });
 ```
 
-## Planned
+## Reasons and errors
+
+A score has a `reason` that shows what the scorer compared. The scorers describe values with `describeValue` from `@trialkit/core/util`: the JSON text, clipped to 200 characters. It never throws, so a `bigint` or a circular value in an output gives a reason, not a crash.
+
+A scorer throws for input that it cannot score: a missing `expected`, an output of the wrong kind, a non-finite number. The trial then ends in `error` and is not a fail. A wrong answer is a failed score.
+
+## Not in this package
 
 Model-based scoring is not in this package. It belongs in `@trialkit/judge`.

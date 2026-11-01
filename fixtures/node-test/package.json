@@ -1,0 +1,19 @@
+{
+  "name": "fixture-node-test",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs the contract suite (fixtures/contract) with node:test, on the Node.js that runs scripts/contract.mjs.",
+  "type": "module",
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "@trialkit/node-test": "workspace:*"
+  },
+  "dependenciesMeta": {
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/node-test": {
+      "injected": true
+    }
+  }
+}

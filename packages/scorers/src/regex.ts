@@ -1,5 +1,6 @@
 import type { Scorer } from '@trialkit/core';
-import { pickOutput, requireString, show } from './common.js';
+import { describeValue } from '@trialkit/core/util';
+import { pickOutput, requireString } from './common.js';
 
 export interface RegexOptions<O> {
   /** Name of the scorer. Default: `regex`. */
@@ -7,16 +8,14 @@ export interface RegexOptions<O> {
   /** The pattern to find in the output. The scorer copies it; the caller's object is not changed. */
   pattern: RegExp;
   /** Picks the string to search. Default: the output itself. */
-  output?: (output: O) => string;
+  output?: (output: O) => string | undefined;
 }
 
 /** Passes when the output matches the pattern. The output must be a string. */
-export function regex<I = unknown, O = unknown, E = unknown>(
-  options: RegexOptions<O>,
-): Scorer<I, O, E> {
+export function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O, unknown> {
   const { name = 'regex', pattern: source, output } = options;
   if (!(source instanceof RegExp)) {
-    throw new TypeError(`${name}: pattern must be a RegExp, got ${show(source)}`);
+    throw new TypeError(`${name}: pattern must be a RegExp, got ${describeValue(source)}`);
   }
   // A copy has its own lastIndex, so a global or sticky pattern keeps its state here.
   const pattern = new RegExp(source);
@@ -30,7 +29,7 @@ export function regex<I = unknown, O = unknown, E = unknown>(
       return {
         value: matched ? 1 : 0,
         pass: matched,
-        reason: `expected a match for ${String(pattern)}, got ${show(text)}: ${matched ? 'matched' : 'no match'}`,
+        reason: `expected a match for ${String(pattern)}, got ${describeValue(text)}: ${matched ? 'matched' : 'no match'}`,
       };
     },
   };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runEval, type TrialPolicy, type Verdict } from '../src/index.js';
-import { type Step, scriptedEval } from './helpers.js';
+import { memoryReporter, type Step, scriptedEval } from './helpers.js';
 
 /** Every sequence of `length` steps drawn from `steps`. */
 function* sequences(steps: readonly Step[], length: number): Generator<Step[]> {
@@ -100,12 +100,83 @@ describe('trial policy', () => {
     expect(cases.map((c) => c.outcome)).toEqual(['fail', 'error']);
   });
 
-  it.each<[TrialPolicy, RegExp]>([
-    [{ attempts: 0, verdict: 'all' }, /attempts/],
+  it.each<[unknown, RegExp]>([
+    [{ attempts: 0, verdict: 'all' }, /policy\.attempts must be an integer >= 1, got 0/],
+    [{ attempts: '3', verdict: 'all' }, /policy\.attempts must be an integer >= 1, got "3"/],
     [{ attempts: 3, verdict: { atLeast: 4 } }, /needs 4 passes/],
     [{ attempts: 3, verdict: { atLeast: 0 } }, /needs 0 passes/],
     [{ attempts: 1, verdict: 'all', errorRetries: -1 }, /errorRetries/],
+    // A verdict that is not one of the three kinds says so. It is not "needs undefined passes".
+    [
+      { attempts: 3, verdict: 'mostly' },
+      /policy\.verdict must be 'all', 'majority' or \{ atLeast: n \}, got "mostly"/,
+    ],
+    [{ attempts: 3, verdict: {} }, /policy\.verdict must be .*got \{\}/],
+    [{ attempts: 3, verdict: { atLeast: '2' } }, /policy\.verdict must be .*got \{"atLeast":"2"\}/],
   ])('rejects %j', async (policy, message) => {
-    await expect(runEval(scriptedEval({ a: ['pass'] }, { policy }))).rejects.toThrow(message);
+    const definition = scriptedEval({ a: ['pass'] }, { policy: policy as TrialPolicy });
+    await expect(runEval(definition)).rejects.toThrow(message);
+  });
+});
+
+describe('a policy field that is undefined', () => {
+  // TypeScript with `exactOptionalPropertyTypes` (this repository sets it) forbids `undefined` for
+  // an optional field. A JavaScript caller and most TypeScript projects can write it, so cast.
+  const given: Required<TrialPolicy> = {
+    attempts: 2,
+    verdict: { atLeast: 1 },
+    earlyStop: false,
+    errorRetries: 1,
+  };
+  const defaults: Required<TrialPolicy> = {
+    attempts: 1,
+    verdict: 'all',
+    earlyStop: true,
+    errorRetries: 0,
+  };
+
+  async function startedPolicy(policy: unknown) {
+    const reporter = memoryReporter(); // It checks each event against the schema.
+    const definition = scriptedEval({ a: ['pass'] }, { policy: policy as TrialPolicy });
+    const result = await runEval(definition, { reporters: [reporter] });
+    expect(result.reporterErrors).toEqual([]);
+    return reporter.events[0];
+  }
+
+  it.each(Object.keys(given))(
+    'takes the default for %s, and RunStarted keeps its schema',
+    async (field) => {
+      const started = await startedPolicy({ ...given, [field]: undefined });
+      expect(started).toHaveProperty('policy', {
+        ...given,
+        [field]: defaults[field as keyof TrialPolicy],
+      });
+    },
+  );
+
+  it.each([
+    ['missing', undefined],
+    ['empty', {}],
+    ['all undefined', { attempts: undefined, verdict: undefined, errorRetries: undefined }],
+    ['all null', { attempts: null, verdict: null, earlyStop: null, errorRetries: null }],
+  ])('takes every default for a policy that is %s', async (_, policy) => {
+    expect(await startedPolicy(policy)).toHaveProperty('policy', defaults);
+  });
+
+  it('copies no other key of the policy into the event', async () => {
+    const started = await startedPolicy({
+      attempts: 1,
+      verdict: 'all',
+      note: 'x',
+      earlystop: false,
+    });
+    expect(started).toHaveProperty('policy', defaults);
+  });
+
+  it('keeps early stop on when earlyStop is undefined, so a failing case runs once', async () => {
+    const policy = { attempts: 3, verdict: 'all', earlyStop: undefined } as unknown as TrialPolicy;
+    const definition = scriptedEval({ bad: ['fail', 'fail', 'fail'] }, { policy });
+    await runEval(definition);
+    expect(definition.calls.get('bad')).toBe(1);
   });
 });

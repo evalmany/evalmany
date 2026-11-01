@@ -49,8 +49,8 @@
     },
     {
       "includes": [
-        "packages/{core,scorers,judge}/src/**",
-        "!packages/{core,scorers,judge}/src/node/**"
+        "packages/{core,scorers,judge,model-openai,model-ai-sdk,report-mlflow,report-otel}/src/**",
+        "!packages/*/src/node/**"
       ],
       "linter": {
         "rules": {

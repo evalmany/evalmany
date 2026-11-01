@@ -76,11 +76,11 @@ describe('summary labels', () => {
   it('has one id per label, both verdicts, and no passing summary over the word limit', () => {
     const ids = labeledSummaries.map(({ evalCase }) => evalCase.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(labeledSummaries.some(({ expected }) => expected === true)).toBe(true);
-    expect(labeledSummaries.some(({ expected }) => expected === false)).toBe(true);
-    for (const { evalCase, output, expected } of labeledSummaries) {
+    expect(labeledSummaries.some(({ label }) => label === true)).toBe(true);
+    expect(labeledSummaries.some(({ label }) => label === false)).toBe(true);
+    for (const { evalCase, output, label } of labeledSummaries) {
       const words = output.summary.split(/\s+/).length;
-      if (expected) expect(words, evalCase.id).toBeLessThanOrEqual(15);
+      if (label) expect(words, evalCase.id).toBeLessThanOrEqual(15);
     }
   });
 });

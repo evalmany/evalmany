@@ -1,12 +1,12 @@
 import { isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
+import { parseScore } from './score.js';
 import type {
   Attachment,
   EvalCase,
   EvalDefinition,
   Score,
   Scorer,
-  ScoreValue,
   TokenUsage,
   TrialContext,
   TrialResult,
@@ -16,8 +16,9 @@ export interface TrialInput<I, O, E> {
   definition: EvalDefinition<I, O, E>;
   evalCase: EvalCase<I, E>;
   attempt: number;
-  runSignal: AbortSignal;
-  timeoutMs: number | undefined;
+  /** Aborts the trial from outside: the run signal, combined with the signal of the case if it has one. */
+  signal: AbortSignal;
+  timeoutMs: number;
   bus: EventBus;
 }
 
@@ -25,21 +26,18 @@ export interface TrialInput<I, O, E> {
 export async function runTrial<I, O, E>(
   input: TrialInput<I, O, E>,
 ): Promise<TrialResult | { skip: string }> {
-  const { definition, evalCase, attempt, runSignal, timeoutMs, bus } = input;
+  const { definition, evalCase, attempt, signal, timeoutMs, bus } = input;
   const controller = new AbortController();
-  const onRunAbort = () => controller.abort(runSignal.reason);
-  if (runSignal.aborted) onRunAbort();
-  else runSignal.addEventListener('abort', onRunAbort, { once: true });
+  const onAbort = () => controller.abort(signal.reason);
+  if (signal.aborted) onAbort();
+  else signal.addEventListener('abort', onAbort, { once: true });
   // A plain timer, not AbortSignal.timeout: that one does not keep the process alive, so a run
   // outside a test runner would exit before a hung trial times out.
   let timedOut = false;
-  const timer =
-    timeoutMs === undefined
-      ? undefined
-      : setTimeout(() => {
-          timedOut = true;
-          controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
-        }, timeoutMs);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
+  }, timeoutMs);
 
   // A subject that ignores the signal can still call ctx after the trial ended; those calls do nothing.
   let ended = false;
@@ -97,7 +95,10 @@ export async function runTrial<I, O, E>(
   } finally {
     ended = true;
     clearTimeout(timer);
-    runSignal.removeEventListener('abort', onRunAbort);
+    signal.removeEventListener('abort', onAbort);
+    // Work that outlives the trial stops with it, for example the model call of a scorer whose
+    // sibling threw. Nobody would count its usage: the trial has ended.
+    controller.abort(new Error('the trial ended'));
   }
 
   result.durationMs = performance.now() - started;
@@ -108,32 +109,21 @@ export async function runTrial<I, O, E>(
 }
 
 /** Rejects with the abort reason as soon as the signal aborts, even if the work ignores it. */
-function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+export function untilAborted<T>(work: T | PromiseLike<T>, signal: AbortSignal): Promise<T> {
   const { promise, resolve, reject } = Promise.withResolvers<T>();
   const onAbort = () => reject(signal.reason);
   if (signal.aborted) onAbort();
   else signal.addEventListener('abort', onAbort, { once: true });
-  void work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  void Promise.resolve(work)
+    .then(resolve, reject)
+    .finally(() => signal.removeEventListener('abort', onAbort));
   return promise;
 }
 
 /** Validates a scorer's result and records it under the scorer's own name and version. */
-function checkedScore<I, O, E>(
-  scorer: Scorer<I, O, E>,
-  { value, pass, reason, data }: ScoreValue,
-): Score {
-  if (!(typeof value === 'number' && value >= 0 && value <= 1)) {
-    throw new TypeError(`scorer "${scorer.name}" returned value ${value}; it must be from 0 to 1`);
-  }
-  if (typeof pass !== 'boolean') {
-    throw new TypeError(`scorer "${scorer.name}" returned pass ${pass}; it must be a boolean`);
-  }
-  return {
-    name: scorer.name,
-    version: scorer.version,
-    value,
-    pass,
-    ...(reason !== undefined && { reason }),
-    ...(data !== undefined && { data }),
-  };
+function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown): Score {
+  const parsed = parseScore(result, 'unit');
+  if ('problem' in parsed)
+    throw new TypeError(`scorer "${scorer.name}" returned ${parsed.problem}`);
+  return { name: scorer.name, version: scorer.version, ...parsed.score };
 }

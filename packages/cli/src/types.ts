@@ -1,7 +1,10 @@
-import type { CaseOutcome, TrialPolicy } from '@trialkit/core';
+import type { CaseOutcome, RateDifference, RunSummary, TrialPolicy } from '@trialkit/core';
 
 /** The trial policy of a run, as `RunStarted` records it: every field is set. */
 export type RunPolicy = Required<TrialPolicy>;
+
+/** Why a run stopped early: the token budget kept a trial from starting, or the run signal aborted. */
+export type StoppedBy = NonNullable<RunSummary['stoppedBy']>;
 
 /** A pass rate with its 95% Wilson interval. */
 export interface RateEstimate {
@@ -13,14 +16,30 @@ export interface RateEstimate {
   high: number;
 }
 
-/** One case of a run, from its `CaseCompleted` event. */
+/** One case of a run, from its `CaseStarted` and `CaseCompleted` events. */
 export interface CaseRecord {
   caseId: string;
+  /** The tags of the case. Empty for a case that was skipped before it started. */
+  tags: string[];
   outcome: CaseOutcome;
   passes: number;
   failures: number;
   errors: number;
   reason?: string;
+}
+
+/** The fields of `data.judge` that decide whether two judges compare. */
+export type JudgeField = 'template' | 'model' | 'promptHash';
+
+/**
+ * What a run recorded about one scorer: the values that the scores of its trials carry. A list has
+ * one value, unless the run mixed values. Each list is sorted.
+ */
+export interface ScorerRecord {
+  name: string;
+  versions: string[];
+  /** The values of `data.judge` in the scores. A list is empty when no score has the field. */
+  judge: Record<JudgeField, string[]>;
 }
 
 /** One run, read from its events. */
@@ -34,6 +53,13 @@ export interface HistoryRun {
   policy: RunPolicy;
   /** True when the run has `RunCompleted`. A run without it stopped before the end. */
   completed: boolean;
+  /**
+   * `summary.ok` of `RunCompleted`: false when a case or a set check failed or errored, or the run
+   * stopped early. Null for a run without `RunCompleted`.
+   */
+  ok: boolean | null;
+  /** `summary.stoppedBy` of `RunCompleted`. Absent when the run did not stop early, and for a run without `RunCompleted`. */
+  stoppedBy?: StoppedBy;
   /** The file that holds the run. */
   file: string;
   /** The completed cases, in event order. */
@@ -42,7 +68,7 @@ export interface HistoryRun {
   outcomes: Record<CaseOutcome, number>;
   /** `pass / (pass + fail)` over the cases. Null when no case passed or failed. */
   casePassRate: RateEstimate | null;
-  /** `Σ passes / Σ (passes + failures)` over the cases. Null when no trial passed or failed. */
+  /** `Σ passes / Σ (passes + failures)` over the cases that passed or failed. Null when there is none. */
   trialPassRate: RateEstimate | null;
   /** The trials that ended in `error` (`Σ errors` over the cases). */
   errors: number;
@@ -54,6 +80,8 @@ export interface HistoryRun {
   meanTrialMs: number | null;
   /** The score values per scorer, keyed by `<name>@<version>`, in event order. */
   scores: Record<string, number[]>;
+  /** The scorers of the run, sorted by name. */
+  scorers: ScorerRecord[];
 }
 
 /** The runs read from JSON Lines files. */
@@ -181,4 +209,149 @@ export interface Flip {
   caseId: string;
   previous: CaseRecord;
   latest: CaseRecord;
+}
+
+/** What one side has of a series of an eval: a completed run, only runs that did not complete, or no run. */
+export type SideState = 'completed' | 'incomplete' | 'none';
+
+export interface CompareOptions {
+  /**
+   * The labels whose values pair the runs. The runs of an eval that have the same values of these
+   * labels are one series, and each series is compared on its own. A run without a label has the
+   * value `-`. An empty list makes one series per eval. Default: `['model']`.
+   */
+  by?: readonly string[];
+}
+
+/** The run that one side contributes for a series. */
+export interface RunRef {
+  runId: string;
+  /** The time of `RunStarted`, ISO 8601. */
+  time: string;
+  labels: Record<string, string>;
+  /** The file that holds the run. */
+  file: string;
+  /** How many runs of the series this side has, completed or not. The comparison uses the latest completed one. */
+  runs: number;
+  /** `stoppedBy` of the `RunCompleted` of the run. Absent when the run did not stop early. */
+  stoppedBy?: StoppedBy;
+}
+
+export type DifferenceKind = 'dataset' | 'policy' | 'scorer' | 'judge' | 'label';
+
+/** One thing that differs between the base run and the head run. */
+export interface Difference {
+  /**
+   * A `label` difference is information: labels such as `commit` differ in most comparisons. The
+   * other kinds are warnings: the outcomes and the pass rates of the two runs may not compare.
+   */
+  kind: DifferenceKind;
+  /**
+   * What differs: `hash`, a policy field, a label, `<scorer> version`, `<scorer> template`,
+   * `<scorer> model` or `<scorer> prompt hash`.
+   */
+  name: string;
+  /** The value in the base run, or `-` when the base run has none. Several values are joined with `, `. */
+  base: string;
+  /** The value in the head run, or `-` when the head run has none. */
+  head: string;
+}
+
+export interface RateChange {
+  base: RateEstimate | null;
+  head: RateEstimate | null;
+  /** `head - base`, with its 95% interval. Null when a side has no counted case or trial. */
+  change: RateDifference | null;
+}
+
+export interface PassRates {
+  /** The case pass rate. */
+  cases: RateChange;
+  /** The trial pass rate. */
+  trials: RateChange;
+}
+
+export interface TagRates extends PassRates {
+  tag: string;
+}
+
+export type FlipKind = 'regression' | 'improvement' | 'change';
+
+/** A case in both runs whose outcome differs. */
+export interface CaseFlip {
+  caseId: string;
+  /** `regression`: pass to fail or error. `improvement`: fail or error to pass. `change`: any other change. */
+  kind: FlipKind;
+  base: CaseRecord;
+  head: CaseRecord;
+}
+
+/** Why an eval counts as a regression. At least one of the reasons applies. */
+export interface Regression {
+  /** The number of cases that changed from pass to fail or error. */
+  cases: number;
+  /** True when the 95% interval of the change of the overall trial pass rate is below 0. */
+  trialPassRate: boolean;
+  /** True when the head run stopped early (`head.stoppedBy`): the cases that did not run cannot show a regression. */
+  stoppedEarly: boolean;
+}
+
+/** The comparison of one series of an eval: the latest completed run of each side. */
+export interface EvalComparison {
+  /** The name of the eval. */
+  name: string;
+  /** The values of the `by` labels that the two runs share, in order; `-` for a missing label. Empty when `by` is empty. */
+  key: string[];
+  base: RunRef;
+  head: RunRef;
+  /** What differs between the two runs: the dataset, the trial policy, the scorers, the judges and the labels. */
+  differences: Difference[];
+  cases: {
+    /** The number of cases in both runs. The flips cover all of them. */
+    compared: number;
+    /**
+     * The ids of the cases in both runs that did not pass or fail in both (`error`, `skip`, `xfail`
+     * or `xpass` in at least one run), sorted. The rates and the tags leave them out, so that both
+     * sides count the same cases.
+     */
+    uncounted: string[];
+    /** The ids of the cases that only the base run has, sorted. */
+    onlyBase: string[];
+    /** The ids of the cases that only the head run has, sorted. */
+    onlyHead: string[];
+  };
+  /** The pass rates over the cases in both runs that passed or failed in both. */
+  rates: PassRates;
+  /** The same pass rates per tag, sorted by tag. */
+  tags: TagRates[];
+  /** The cases in both runs whose outcome differs: regressions first, then improvements, then other changes. Each group is sorted by case id. */
+  flips: CaseFlip[];
+  /** Null when the eval did not regress. */
+  regression: Regression | null;
+}
+
+/**
+ * A series that cannot be compared, because a side has no completed run of it, or because the two
+ * runs have no case in common.
+ */
+export interface NotCompared {
+  /** The name of the eval. */
+  name: string;
+  /** As in `EvalComparison`. */
+  key: string[];
+  base: SideState;
+  head: SideState;
+  /** Set when both sides have a completed run but no case is in both: the ids of the cases that only one run has, sorted. */
+  cases?: { onlyBase: string[]; onlyHead: string[] };
+}
+
+export interface Comparison {
+  /** The labels whose values paired the runs. */
+  by: string[];
+  /** The series that have a completed run on both sides and a case in both runs, sorted by eval name, then by key. */
+  evals: EvalComparison[];
+  /** The other series, sorted in the same way. */
+  notCompared: NotCompared[];
+  /** True when an eval regressed. */
+  regressed: boolean;
 }

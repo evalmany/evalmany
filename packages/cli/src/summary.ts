@@ -1,17 +1,17 @@
+import { describeValue } from '@trialkit/core/util';
+import { labelChanges, policyChanges } from './changes.js';
 import type {
   Flip,
   Flips,
   HistogramBin,
   HistoryRun,
   HistorySummary,
-  LabelChange,
-  PolicyChange,
   ScoreDistribution,
   SeriesRun,
   SeriesSummary,
   SummaryOptions,
 } from './types.js';
-import { compareNames, label } from './util.js';
+import { byStartTime, compareNames, label, MISSING } from './util.js';
 
 /** The options with their defaults. */
 interface Settings {
@@ -22,8 +22,6 @@ interface Settings {
 }
 
 const DEFAULT_BY = ['model', 'prompt'];
-const MISSING_LABEL = '-';
-const POLICY_FIELDS = ['attempts', 'verdict', 'earlyStop', 'errorRetries'] as const;
 const CONSISTENCY_LABELS = ['0%', '(0, 25%]', '(25%, 50%]', '(50%, 75%]', '(75%, 100%)', '100%'];
 const SCORE_BINS = 10;
 // Score values such as 0.1 + 0.7 (0.7999…) belong in the bin of the decimal value that they stand for.
@@ -60,7 +58,9 @@ export function summarizeHistory(
 
 function resolveOptions({ by = DEFAULT_BY, mark, since, last }: SummaryOptions): Settings {
   if (last !== undefined && !(Number.isInteger(last) && last >= 1)) {
-    throw new RangeError(`summarizeHistory: last must be an integer >= 1, got ${last}`);
+    throw new RangeError(
+      `summarizeHistory: last must be an integer >= 1, got ${describeValue(last)}`,
+    );
   }
   if (since !== undefined && Number.isNaN(since.getTime())) {
     throw new RangeError('summarizeHistory: since is an invalid date');
@@ -71,7 +71,7 @@ function resolveOptions({ by = DEFAULT_BY, mark, since, last }: SummaryOptions):
 function summarizeEval(runs: readonly HistoryRun[], settings: Settings): SeriesSummary[] {
   const groups = new Map<string, { key: string[]; runs: HistoryRun[] }>();
   for (const run of runs) {
-    const key = settings.by.map((name) => label(run.labels, name) || MISSING_LABEL);
+    const key = settings.by.map((name) => label(run.labels, name) || MISSING);
     const id = JSON.stringify(key);
     const group = groups.get(id);
     if (group) group.runs.push(run);
@@ -88,12 +88,7 @@ function summarizeSeries(
   runs: readonly HistoryRun[],
   { mark, since, last }: Settings,
 ): SeriesSummary {
-  const all = markChanges(
-    [...runs].sort(
-      (a, b) => Date.parse(a.time) - Date.parse(b.time) || compareNames(a.runId, b.runId),
-    ),
-    mark,
-  );
+  const all = markChanges([...runs].sort(byStartTime), mark);
   const recent =
     since === undefined ? all : all.filter((run) => Date.parse(run.time) >= since.getTime());
   const window = last === undefined ? recent : recent.slice(-last);
@@ -118,30 +113,13 @@ function markChanges(runs: readonly HistoryRun[], mark: readonly string[]): Seri
     const before = run.completed ? previous : undefined;
     if (run.completed) previous = run;
     if (!before) return { ...run, datasetChanged: false, policyChanges: [], labelChanges: [] };
-    const policyChanges = POLICY_FIELDS.flatMap((field): PolicyChange[] => {
-      const old = before.policy[field];
-      const value = run.policy[field];
-      return canonicalJson(old) === canonicalJson(value) ? [] : [{ field, previous: old, value }];
-    });
-    const labelChanges = mark.flatMap((name): LabelChange[] => {
-      const old = label(before.labels, name) || MISSING_LABEL;
-      const value = label(run.labels, name) || MISSING_LABEL;
-      return old === value ? [] : [{ label: name, previous: old, value }];
-    });
-    const datasetChanged = run.dataset.hash !== before.dataset.hash;
-    return { ...run, datasetChanged, policyChanges, labelChanges };
+    return {
+      ...run,
+      datasetChanged: run.dataset.hash !== before.dataset.hash,
+      policyChanges: policyChanges(before.policy, run.policy),
+      labelChanges: labelChanges(before.labels, run.labels, mark),
+    };
   });
-}
-
-/** JSON with the object keys in sorted order, so that equal values give equal text. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
-  const keys = Object.keys(value).sort();
-  const members = keys.map(
-    (key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`,
-  );
-  return `{${members.join(',')}}`;
 }
 
 /** Per case, `Σ passes / Σ (passes + failures)` over the runs, counted in 6 bins. */

@@ -1,4 +1,5 @@
-import type { TrialPolicy } from './types.js';
+import type { TrialPolicy, Verdict } from './types.js';
+import { describeValue, isPlainObject } from './util.js';
 
 export type ResolvedPolicy = Required<TrialPolicy>;
 
@@ -9,20 +10,39 @@ const DEFAULT_POLICY: ResolvedPolicy = {
   errorRetries: 0,
 };
 
+/**
+ * The policy with every field set. Each field that is missing, `undefined` or `null` takes its
+ * default: a spread of the defaults and the policy would let an explicit `undefined` win, and
+ * `earlyStop: undefined` would then switch early stop off. The result has the four fields only.
+ */
 export function resolvePolicy(policy: TrialPolicy | undefined): ResolvedPolicy {
-  const resolved = { ...DEFAULT_POLICY, ...policy };
-  if (!isCount(resolved.attempts, 1)) {
-    throw new RangeError(`policy.attempts must be an integer >= 1, got ${resolved.attempts}`);
+  const attempts = policy?.attempts ?? DEFAULT_POLICY.attempts;
+  const verdict = policy?.verdict ?? DEFAULT_POLICY.verdict;
+  const earlyStop = policy?.earlyStop ?? DEFAULT_POLICY.earlyStop;
+  const errorRetries = policy?.errorRetries ?? DEFAULT_POLICY.errorRetries;
+  if (!isCount(attempts, 1)) {
+    throw new RangeError(`policy.attempts must be an integer >= 1, got ${describeValue(attempts)}`);
   }
-  if (!isCount(resolved.errorRetries, 0)) {
+  if (!isCount(errorRetries, 0)) {
     throw new RangeError(
-      `policy.errorRetries must be an integer >= 0, got ${resolved.errorRetries}`,
+      `policy.errorRetries must be an integer >= 0, got ${describeValue(errorRetries)}`,
     );
   }
-  const required = requiredPasses(resolved);
-  if (!isCount(required, 1) || required > resolved.attempts) {
+  if (!isVerdict(verdict)) {
     throw new RangeError(
-      `policy.verdict needs ${required} passes, but there are ${resolved.attempts} attempts`,
+      `policy.verdict must be 'all', 'majority' or { atLeast: n }, got ${describeValue(verdict)}`,
+    );
+  }
+  const resolved: ResolvedPolicy = {
+    attempts,
+    verdict: typeof verdict === 'object' ? { atLeast: verdict.atLeast } : verdict,
+    earlyStop,
+    errorRetries,
+  };
+  const required = requiredPasses(resolved);
+  if (!isCount(required, 1) || required > attempts) {
+    throw new RangeError(
+      `policy.verdict needs ${required} passes, but there are ${attempts} attempts`,
     );
   }
   return resolved;
@@ -52,4 +72,13 @@ export function decide(
 
 function isCount(value: number, min: number): boolean {
   return Number.isInteger(value) && value >= min;
+}
+
+/** The kinds of verdict. The number of passes of `{ atLeast }` is checked against the attempts later. */
+function isVerdict(value: unknown): value is Verdict {
+  return (
+    value === 'all' ||
+    value === 'majority' ||
+    (isPlainObject(value) && typeof value.atLeast === 'number')
+  );
 }

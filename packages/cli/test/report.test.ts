@@ -7,8 +7,7 @@ import {
   type History,
   type HistorySummary,
   readHistory,
-  renderHtml,
-  renderMarkdown,
+  renderReport,
   type SeriesSummary,
   summarizeHistory,
 } from '../src/index.js';
@@ -62,15 +61,16 @@ describe('readHistory', () => {
         `${at('empty.jsonl')}: the file is empty; skipped`,
         `${at('broken.jsonl')}: line 1: invalid JSON; skipped`,
         `${at('broken.jsonl')}: line 2: schemaVersion 2 is not supported; skipped`,
-        `${at('broken.jsonl')}: run orphan has no RunStarted event; skipped 1 events`,
+        `${at('broken.jsonl')}: run orphan has no RunStarted event; skipped`,
         expect.stringMatching(
           /: line \d+: invalid JSON \(the line is cut off, or the file is not JSON Lines\); skipped$/,
         ),
         `${at(`copies/classify.${ids.a1}.jsonl`)}: run ${ids.a1} is also in ${at(`classify.${ids.a1}.jsonl`)}; skipped`,
+        // The second copy has 10 events, and each one comes after RunCompleted.
         second(11),
-        second(14),
-        second(16),
-        `${otherFile}: 3 more invalid lines; skipped`,
+        second(12),
+        second(13),
+        `${otherFile}: 7 more invalid lines; skipped`,
       ]),
     );
     expect(history.warnings.find((w) => w.includes('cut off'))).toContain(
@@ -86,6 +86,7 @@ describe('readHistory', () => {
       labels: { model: 'model-a', prompt: 'p@1', commit: '0123456789abcdef0123' },
       dataset: { id: 'tickets', size: 4 },
       completed: true,
+      ok: false,
       outcomes: { pass: 1, fail: 2, error: 1, skip: 0, xfail: 0, xpass: 0 },
       casePassRate: { passes: 1, n: 3, rate: 1 / 3, ...wilson(1, 3) },
       trialPassRate: { passes: 5, n: 9, rate: 5 / 9, ...wilson(5, 9) },
@@ -118,8 +119,16 @@ describe('readHistory', () => {
   it('keeps the cases of a run whose file is cut off, and flags it as incomplete', () => {
     expect(run(ids.b3)).toMatchObject({
       completed: false,
+      ok: null,
       cases: [{ caseId: 'a', outcome: 'pass' }],
     });
+  });
+
+  it('reads ok from the summary of RunCompleted; no run of the history stopped early', () => {
+    // C1 passes its only case. A2 has cases that failed or errored.
+    expect(run(ids.c1).ok).toBe(true);
+    expect(run(ids.a2).ok).toBe(false);
+    for (const { stoppedBy } of history.runs) expect(stoppedBy).toBeUndefined();
   });
 
   it('throws for a path that does not exist', async () => {
@@ -274,9 +283,9 @@ describe('summarizeHistory', () => {
   });
 });
 
-describe('renderHtml', () => {
+describe('renderReport as HTML', () => {
   it('writes one page with a chart per eval, each series, and escaped strings', () => {
-    const page = renderHtml(summarizeHistory(history.runs, { by: ['model'] }));
+    const page = renderReport(summarizeHistory(history.runs, { by: ['model'] }), 'html');
     expect(page.startsWith('<!doctype html>')).toBe(true);
     expect(page).not.toContain('<script');
     expect(page.match(/<svg class="trend"/g)).toHaveLength(2);
@@ -291,9 +300,9 @@ describe('renderHtml', () => {
   });
 });
 
-describe('renderMarkdown', () => {
+describe('renderReport as Markdown', () => {
   it('writes a table per eval with rates, a fixed-scale sparkline, prompt changes and flips', () => {
-    const text = renderMarkdown(summarizeHistory(history.runs, { by: ['model'] }));
+    const text = renderReport(summarizeHistory(history.runs, { by: ['model'] }), 'markdown');
     expect(text).toContain('### classify');
     expect(text).toContain('### \\<other \\& "eval"\\>');
     // Trial pass rates: A1 8/12, A2 5/9, A3 11/15; B1 and B2 10/12.
@@ -309,6 +318,16 @@ describe('renderMarkdown', () => {
     expect(text).toContain('| model-a | b | fail (1/3) | pass (3/3) |');
     expect(text).toContain(`run \`${ids.b3}\``);
     expect(text).toContain('fixed scale from ▁ 0% to █ 100%');
+  });
+});
+
+describe('renderReport', () => {
+  it('writes HTML by default, and rejects a format that it cannot write', () => {
+    const summary = summarizeHistory(history.runs, { by: ['model'] });
+    expect(renderReport(summary)).toBe(renderReport(summary, 'html'));
+    expect(() => renderReport(summary, 'json' as never)).toThrow(
+      'renderReport: format must be "html" or "markdown", got "json"',
+    );
   });
 });
 
