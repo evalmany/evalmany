@@ -31,7 +31,7 @@ await runEval(classifyEval, {
   reporters: [jsonlFile({ dir: 'eval-results' })],
   labels: {
     model: 'openrouter:deepseek/deepseek-v4.1-flash',
-    prompt: 'triage@3',
+    prompt: 'triage@4+879b9a', // the declared version plus a hash of the prompt text
     commit: process.env.GITHUB_SHA ?? 'local',
     env: process.env.CI ? 'ci' : 'local',
   },
@@ -40,13 +40,13 @@ await runEval(classifyEval, {
 
 Labels are free-form strings. The report uses these names:
 
-| Label    | Value                                            | Use in the report                                                   |
-| -------- | ------------------------------------------------ | ------------------------------------------------------------------- |
-| `model`  | Provider and model, for example `openai:gpt-5.2` | Makes the series (default `--by model,prompt`)                      |
-| `prompt` | Prompt id and version, or a hash of the prompt   | Makes the series; with `--by model`, each prompt change gets a mark |
-| `commit` | Git commit                                       | Shown with the latest run (a Git hash is cut to 7 characters)       |
-| `branch` | Git branch                                       | Use `--by branch` to compare branches                               |
-| `env`    | `ci`, `local` or another name                    | Use `--by env`, or keep one history per environment                 |
+| Label    | Value                                                                           | Use in the report                                                   |
+| -------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `model`  | Provider and model, for example `openai:gpt-5.2`                                | Makes the series (default `--by model,prompt`)                      |
+| `prompt` | Prompt id and version, with a hash of the prompt text (`<id>@<version>+<hash>`) | Makes the series; with `--by model`, each prompt change gets a mark |
+| `commit` | Git commit                                                                      | Shown with the latest run (a Git hash is cut to 7 characters)       |
+| `branch` | Git branch                                                                      | Use `--by branch` to compare branches                               |
+| `env`    | `ci`, `local` or another name                                                   | Use `--by env`, or keep one history per environment                 |
 
 ## Report
 
