@@ -62,7 +62,7 @@ describe('runEval outcomes', () => {
   });
 
   it('ends a slow trial in error, even if the subject ignores the signal', async () => {
-    // The trial timeout is AbortSignal.timeout, which fake timers do not control: 20 ms of real time.
+    // A real 20 ms wait: the trial timer is a real setTimeout, and this test is about it firing.
     const result = await runEval(
       single(() => new Promise<string>(() => {})),
       { trialTimeoutMs: 20 },

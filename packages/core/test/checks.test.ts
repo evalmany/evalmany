@@ -78,6 +78,19 @@ describe('set checks', () => {
     ]);
   });
 
+  it('skips a check whose covered cases are all xfail or xpass', async () => {
+    const definition = scriptedEval(
+      { known: ['fail'], fixed: ['pass'] },
+      { checks: [rate({ name: 'all' }).atLeast(1)] },
+    );
+    const cases = definition.dataset.cases.map((c) => ({ ...c, xfail: 'bug 7' }));
+    const { checks } = await runEval({ ...definition, dataset: { id: 'x', cases } });
+    expect(checks[0]).toMatchObject({
+      outcome: 'skip',
+      reason: 'every covered case is xfail or xpass',
+    });
+  });
+
   it('leaves xfail and xpass cases out of the rate', async () => {
     const definition = scriptedEval(
       { a: ['pass'], b: ['fail'] },

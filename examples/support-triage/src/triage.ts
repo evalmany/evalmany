@@ -18,7 +18,7 @@ export interface TokenUsage {
 /** The prompt is versioned data: change `version` when you change `system`. Evals record both. */
 export const TRIAGE_PROMPT = {
   id: 'triage',
-  version: '3',
+  version: '4',
   system: [
     'You triage customer support tickets for a SaaS invoicing product.',
     'Categories: billing (charges, refunds, invoices, plans), account (login, access, profile, deletion),',
@@ -27,7 +27,8 @@ export const TRIAGE_PROMPT = {
     '(for example, invoices that are not sent, or wrong totals). Billing is about what the customer pays us.',
     'Priority: 1 = outage, security issue or data loss; 2 = a customer is blocked or charged wrongly;',
     '3 = degraded but a workaround exists; 4 = question or idea.',
-    'Summarize the ticket in at most 15 words.',
+    'Summarize the ticket in at most 12 words. State only what the ticket says: add no cause,',
+    'no conclusion and no number of your own.',
   ].join('\n'),
 } as const;
 

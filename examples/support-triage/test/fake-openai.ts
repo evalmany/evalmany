@@ -1,6 +1,7 @@
 // A fake OpenAI-compatible backend: a real `OpenAI` client whose `fetch` never leaves the process.
 // The app's request builder, the SDK and the reply parser all run; only the HTTP call is fake.
 import OpenAI from 'openai';
+import type { Fetch } from '../src/model.ts';
 
 export interface FakeReply {
   /** The assistant message content; `null` for an empty reply. */
@@ -16,9 +17,9 @@ export interface ChatRequestBody {
   [key: string]: unknown;
 }
 
-/** Builds a client that answers each chat completion request with `respond(body)`. */
-export function fakeOpenAI(respond: (body: ChatRequestBody) => FakeReply): OpenAI {
-  const fetch = async (_url: string | URL | Request, init?: RequestInit) => {
+/** A `fetch` that answers each chat completion request with `respond(body)`. */
+export function fakeFetch(respond: (body: ChatRequestBody) => FakeReply): Fetch {
+  return async (_url, init) => {
     const body = JSON.parse(String(init?.body)) as ChatRequestBody;
     const { content, usage, status = 200 } = respond(body);
     const payload =
@@ -41,5 +42,10 @@ export function fakeOpenAI(respond: (body: ChatRequestBody) => FakeReply): OpenA
       headers: { 'content-type': 'application/json' },
     });
   };
+}
+
+/** Builds a client that answers each chat completion request with `respond(body)`. */
+export function fakeOpenAI(respond: (body: ChatRequestBody) => FakeReply): OpenAI {
+  const fetch = fakeFetch(respond);
   return new OpenAI({ apiKey: 'fake', baseURL: 'http://fake.invalid/v1', fetch, maxRetries: 0 });
 }

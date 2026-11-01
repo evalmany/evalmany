@@ -1,10 +1,9 @@
 // Unit tests: the real request builder, SDK call and reply parser, with a fake HTTP response.
 // No model, no key, no cost; they run on every change.
 import { describe, expect, it } from 'vitest';
-import { replayModel } from '../evals/replay.ts';
 import { modelFromEnv } from '../src/model.ts';
 import { parseTriage, triageTicket } from '../src/triage.ts';
-import { type ChatRequestBody, fakeOpenAI } from './fake-openai.ts';
+import { type ChatRequestBody, fakeFetch, fakeOpenAI } from './fake-openai.ts';
 
 describe('triageTicket', () => {
   it('sends the prompt with a strict JSON schema and returns the triage and usage', async () => {
@@ -39,17 +38,6 @@ describe('triageTicket', () => {
   });
 });
 
-describe('replayModel', () => {
-  it('fails loudly on a ticket that has no recording', async () => {
-    const target = replayModel('replay:openrouter:z-ai/glm-5.3-flash');
-    await expect(triageTicket('a ticket nobody recorded', target)).rejects.toThrow(/404/);
-  });
-
-  it('names the recorded models when one is missing', () => {
-    expect(() => replayModel('replay:openai:nope')).toThrow('recorded models: ');
-  });
-});
-
 describe('parseTriage', () => {
   it.each([
     ['not json', /not JSON/],
@@ -76,5 +64,28 @@ describe('modelFromEnv', () => {
   it('names the missing variable', () => {
     expect(() => modelFromEnv('openrouter:x', {})).toThrow('set OPENROUTER_API_KEY');
     expect(() => modelFromEnv('nope', {})).toThrow('<provider>:<model>');
+  });
+
+  it('sends its requests through the `fetch` option, to the provider endpoint, with the key', async () => {
+    const seen: { url: string; authorization: string | null }[] = [];
+    const answer = fakeFetch(() => ({
+      content: '{"category":"bug","priority":3,"summary":"Slow search"}',
+    }));
+    const target = modelFromEnv(
+      'openrouter:z-ai/glm-5.3-flash',
+      { OPENROUTER_API_KEY: 'key-1' },
+      {
+        fetch: async (url, init) => {
+          const authorization = new Headers(init?.headers).get('authorization');
+          seen.push({ url: String(url), authorization });
+          return answer(url, init);
+        },
+      },
+    );
+    const { triage } = await triageTicket('search is slow', target);
+    expect(triage.summary).toBe('Slow search');
+    expect(seen).toEqual([
+      { url: 'https://openrouter.ai/api/v1/chat/completions', authorization: 'Bearer key-1' },
+    ]);
   });
 });

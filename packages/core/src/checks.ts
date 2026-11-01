@@ -92,7 +92,7 @@ function decideCheck(
 
   const counted = ran.filter((r) => r.outcome === 'pass' || r.outcome === 'fail');
   if (counted.length === 0)
-    return { outcome: 'skip', reason: 'every covered case is marked xfail' };
+    return { outcome: 'skip', reason: 'every covered case is xfail or xpass' };
 
   const { pass, ...rest } = check.evaluate(counted);
   return { outcome: pass ? 'pass' : 'fail', ...rest };

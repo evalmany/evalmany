@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { type Rate, rateDifference, wilson } from '../src/index.js';
 import { readSpec } from './helpers.js';
 
+/** The shared fixtures say "within <tolerance>". The Python tests use the same absolute tolerance. */
+function expectWithin(actual: number, expected: number, tolerance: number): void {
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance);
+}
+
 interface WilsonCase {
   passes: number;
   n: number;
@@ -22,8 +27,8 @@ describe('wilson', () => {
     'matches the shared fixture for $passes of $n',
     ({ passes, n, low, high }) => {
       const interval = wilson(passes, n);
-      expect(interval.low).toBeCloseTo(low, 12);
-      expect(interval.high).toBeCloseTo(high, 12);
+      expectWithin(interval.low, low, 1e-12);
+      expectWithin(interval.high, high, 1e-12);
     },
   );
 
@@ -58,9 +63,9 @@ describe('rateDifference', () => {
     'matches Newcombe for $a.passes/$a.n vs $b.passes/$b.n',
     ({ a, b, difference, low, high }) => {
       const result = rateDifference(a, b);
-      expect(result.difference).toBeCloseTo(difference, 4);
-      expect(result.low).toBeCloseTo(low, 4);
-      expect(result.high).toBeCloseTo(high, 4);
+      expectWithin(result.difference, difference, 1e-4);
+      expectWithin(result.low, low, 1e-4);
+      expectWithin(result.high, high, 1e-4);
     },
   );
 

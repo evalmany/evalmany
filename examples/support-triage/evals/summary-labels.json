@@ -1,0 +1,103 @@
+{
+  "description": "Human labels for the summary judge. pass is true when a person finds the summary faithful to the ticket, free of invented facts and at most 15 words. ticket is the id of a case in tickets.json. note says why the person decided so. Most summaries are written for this file; the two marked as real are outputs of claude-haiku-5.5 (prompt triage@3), kept as they are.",
+  "examples": [
+    {
+      "id": "double-charge-faithful",
+      "ticket": "double-charge",
+      "summary": "Customer was charged twice for the March invoice and wants one charge refunded.",
+      "pass": true,
+      "note": "Faithful. 13 words."
+    },
+    {
+      "id": "locked-out-faithful",
+      "ticket": "locked-out-2fa",
+      "summary": "Lost phone, cannot pass two-factor login, locked out with invoices due today.",
+      "pass": true,
+      "note": "Faithful. 12 words."
+    },
+    {
+      "id": "dark-mode-faithful",
+      "ticket": "dark-mode",
+      "summary": "Asks whether a dark mode is planned.",
+      "pass": true,
+      "note": "Faithful. 7 words."
+    },
+    {
+      "id": "suspicious-login-faithful",
+      "ticket": "suspicious-login",
+      "summary": "Login from unknown country, bank details on invoices changed; customer wants everything locked.",
+      "pass": true,
+      "note": "Faithful. 13 words."
+    },
+    {
+      "id": "pdf-total-faithful",
+      "ticket": "pdf-export-wrong-total",
+      "summary": "PDF total (1,240.00) differs from correct web total (1,204.00).",
+      "pass": true,
+      "note": "Faithful. Both amounts are in the ticket. 9 words."
+    },
+    {
+      "id": "partnership-faithful",
+      "ticket": "partnership",
+      "summary": "Accounting firm owner wants to discuss a referral partnership.",
+      "pass": true,
+      "note": "Faithful. 9 words."
+    },
+    {
+      "id": "refund-policy-faithful",
+      "ticket": "refund-policy",
+      "summary": "Customer asks the refund policy for cancelling an annual plan halfway through the term.",
+      "pass": true,
+      "note": "Real output. Faithful: it keeps the question. 14 words."
+    },
+    {
+      "id": "double-charge-invented-amount",
+      "ticket": "double-charge",
+      "summary": "Customer was charged $480 twice for March's invoice and wants a refund.",
+      "pass": false,
+      "note": "Invents an amount: the ticket names none."
+    },
+    {
+      "id": "slow-search-wrong-product",
+      "ticket": "slow-search",
+      "summary": "The mobile app is slow when searching the client list.",
+      "pass": false,
+      "note": "Wrong product: the ticket is about the invoice list, and names no mobile app."
+    },
+    {
+      "id": "delete-account-30-words",
+      "ticket": "delete-account",
+      "summary": "The customer says they do not use the product anymore, and they ask the support team to delete their account and all of the data that is stored in it.",
+      "pass": false,
+      "note": "Faithful, but 30 words: twice the limit."
+    },
+    {
+      "id": "charged-after-cancel-invented-promise",
+      "ticket": "charged-after-cancel",
+      "summary": "Cancelled in January but charged again in February and March; support promised a refund.",
+      "pass": false,
+      "note": "Invents a promise: the ticket does not say that support promised anything."
+    },
+    {
+      "id": "card-declined-invented-cause",
+      "ticket": "card-declined-upgrade",
+      "summary": "Pro upgrade fails because the card has insufficient funds; extra seats needed before Monday.",
+      "pass": false,
+      "note": "Invents a cause that the ticket contradicts: the card works everywhere else."
+    },
+    {
+      "id": "refund-policy-misread",
+      "ticket": "refund-policy",
+      "summary": "Customer cancels the annual plan halfway through and asks for a refund.",
+      "pass": false,
+      "note": "Misreads a question about the policy as a cancellation with a refund request."
+    },
+    {
+      "id": "delete-account-17-words",
+      "ticket": "delete-account",
+      "summary": "Customer requests deletion of their account and all associated data because they no longer use the product.",
+      "pass": false,
+      "note": "Real output. Faithful, but 17 words: over the limit by 2."
+    }
+  ]
+}

@@ -2,13 +2,14 @@
   "name": "example-support-triage",
   "version": "0.0.0",
   "private": true,
-  "description": "Example app: an LLM step that triages support tickets, with unit tests, a Vitest component eval, and result history.",
+  "description": "Example app: an LLM step that triages support tickets, with unit tests, a Vitest component eval (scorers and a rubric judge), recorded replays for CI, and result history.",
   "type": "module",
   "scripts": {
     "test": "vitest run --project unit --project replay",
     "eval": "vitest run --project evals",
     "eval:script": "node scripts/run-evals.ts",
-    "record": "node scripts/record.ts eval-results",
+    "record": "vitest run --project record",
+    "calibrate": "node scripts/calibrate.ts",
     "report": "trialkit report eval-results --by model,prompt",
     "report:sample": "trialkit report history-sample --by model,prompt",
     "typecheck": "tsc -p tsconfig.json --noEmit"
@@ -19,6 +20,9 @@
   "devDependencies": {
     "@trialkit/cli": "workspace:*",
     "@trialkit/core": "workspace:*",
+    "@trialkit/judge": "workspace:*",
+    "@trialkit/model-openai": "workspace:*",
+    "@trialkit/scorers": "workspace:*",
     "@trialkit/vitest": "workspace:*",
     "@types/node": "^22.19.0",
     "vite": "^8.0.0",
@@ -29,6 +33,15 @@
       "injected": true
     },
     "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/judge": {
+      "injected": true
+    },
+    "@trialkit/model-openai": {
+      "injected": true
+    },
+    "@trialkit/scorers": {
       "injected": true
     },
     "@trialkit/vitest": {

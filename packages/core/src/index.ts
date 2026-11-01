@@ -13,6 +13,13 @@ export {
   type TrialkitEvent,
   type TrialStarted,
 } from './events.js';
+export {
+  fromFunction,
+  type ModelClient,
+  type ModelMessage,
+  type ModelReply,
+  type ModelRequest,
+} from './model.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
 export { jsonl, type LineSink } from './reporters/jsonl.js';
 export {
@@ -24,5 +31,6 @@ export {
   startRun,
 } from './run.js';
 export { type Interval, type Rate, type RateDifference, rateDifference, wilson } from './stats.js';
+export { fromStream } from './stream.js';
 export type * from './types.js';
 export { VERSION } from './version.js';

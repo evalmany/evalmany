@@ -13,6 +13,7 @@ import type {
   EvalDefinition,
   RunResult,
   RunSummary,
+  TrialResult,
 } from './types.js';
 import { VERSION } from './version.js';
 
@@ -29,6 +30,12 @@ export interface StartRunOptions {
   labels?: Record<string, string>;
   /** The outcome of a set check when some of its cases did not run. Default: `skip`. */
   partialChecks?: 'skip' | 'fail';
+  /**
+   * Stops the run when its trials have used this many tokens (input + output, from `ctx.addUsage`).
+   * Running trials finish; no new trial starts. Cases that have no verdict yet end in `skip`, and
+   * the run is not `ok`. A positive integer.
+   */
+  tokenBudget?: number;
 }
 
 export interface RunOptions extends StartRunOptions {
@@ -57,6 +64,13 @@ export async function startRun<I, O, E>(
   const runSignal = options.signal ?? new AbortController().signal;
   const results = new Map<string, CaseResult>();
   const started = performance.now();
+  const usage = { inputTokens: 0, outputTokens: 0 };
+  const budget = options.tokenBudget;
+  const budgetReached = () =>
+    budget !== undefined && usage.inputTokens + usage.outputTokens >= budget;
+  const budgetReason = () => `token budget of ${budget} reached`;
+  // True once the budget kept a trial from starting; a run that used the budget up exactly is complete.
+  let stoppedByBudget = false;
   let finished: Promise<RunResult> | undefined;
 
   bus.emit({
@@ -68,15 +82,22 @@ export async function startRun<I, O, E>(
     labels: options.labels ?? {},
   });
 
+  /** Why the case does not run, or undefined when it runs. */
+  function skipReasonFor(evalCase: EvalCase<I, E>): string | undefined {
+    if (evalCase.skip !== undefined) return evalCase.skip;
+    if (options.filter && !options.filter(evalCase)) return 'filtered out';
+    if (runSignal.aborted) return 'run aborted';
+    if (!budgetReached()) return undefined;
+    stoppedByBudget = true;
+    return budgetReason();
+  }
+
   async function runCase(evalCase: EvalCase<I, E>): Promise<CaseResult> {
     if (finished !== undefined) throw new Error(`run ${runId} is finished; start a new run`);
-    if (results.has(evalCase.id))
+    if (results.has(evalCase.id)) {
       throw new Error(`case "${evalCase.id}" already ran in run ${runId}`);
-    const skipReason =
-      evalCase.skip ??
-      (options.filter && !options.filter(evalCase) ? 'filtered out' : undefined) ??
-      (runSignal.aborted ? 'run aborted' : undefined);
-
+    }
+    const skipReason = skipReasonFor(evalCase);
     const result =
       skipReason === undefined
         ? await runTrials(evalCase)
@@ -100,27 +121,32 @@ export async function startRun<I, O, E>(
   async function runTrials(evalCase: EvalCase<I, E>): Promise<CaseResult> {
     bus.emit({ type: 'CaseStarted', caseId: evalCase.id, tags: evalCase.tags ?? [] });
     const result = emptyResult(evalCase);
-    while (shouldContinue(result, policy, runSignal)) {
+    while (!budgetReached() && shouldContinue(result, policy, runSignal)) {
       const attempt = result.trials.length + 1;
       bus.emit({ type: 'TrialStarted', caseId: evalCase.id, attempt });
-      const trial = await runTrial({
-        definition,
-        evalCase,
-        attempt,
-        runSignal,
-        timeoutMs: options.trialTimeoutMs,
-        bus,
-      });
+      const timeoutMs = options.trialTimeoutMs;
+      const trial = await runTrial({ definition, evalCase, attempt, runSignal, timeoutMs, bus });
       if ('skip' in trial) return { ...result, outcome: 'skip', reason: trial.skip };
-
-      const { attachments: _, ...event } = trial;
-      bus.emit({ type: 'TrialCompleted', caseId: evalCase.id, ...event });
-      result.trials.push(trial);
-      if (trial.outcome === 'pass') result.passes++;
-      if (trial.outcome === 'fail') result.failures++;
-      if (trial.outcome === 'error') result.errors++;
+      recordTrial(evalCase, result, trial);
     }
-    return { ...result, ...caseVerdict(evalCase, result, policy) };
+    if (budgetReached() && shouldContinue(result, policy, runSignal)) stoppedByBudget = true;
+    const verdict = caseVerdict(evalCase, result, policy);
+    // The budget stopped the trials before the verdict: the case did not finish; it is not an error.
+    if (verdict.outcome === 'error' && stoppedByBudget && result.errors <= policy.errorRetries) {
+      return { ...result, outcome: 'skip', reason: `${budgetReason()} before the verdict` };
+    }
+    return { ...result, ...verdict };
+  }
+
+  function recordTrial(evalCase: EvalCase<I, E>, result: CaseResult, trial: TrialResult): void {
+    const { attachments: _, ...event } = trial;
+    bus.emit({ type: 'TrialCompleted', caseId: evalCase.id, ...event });
+    result.trials.push(trial);
+    usage.inputTokens += trial.usage?.inputTokens ?? 0;
+    usage.outputTokens += trial.usage?.outputTokens ?? 0;
+    result.passes += Number(trial.outcome === 'pass');
+    result.failures += Number(trial.outcome === 'fail');
+    result.errors += Number(trial.outcome === 'error');
   }
 
   function finish(): Promise<RunResult> {
@@ -130,7 +156,10 @@ export async function startRun<I, O, E>(
         evaluateCheck(check, definition.dataset.cases, results, options.partialChecks ?? 'skip'),
       );
       for (const check of checks) bus.emit({ type: 'CheckCompleted', ...check });
-      const summary = summarize(cases, checks, performance.now() - started);
+      const summary = summarize(cases, checks, performance.now() - started, {
+        usage: { ...usage },
+        ...(stoppedByBudget && { stoppedBy: 'tokenBudget' as const }),
+      });
       bus.emit({ type: 'RunCompleted', summary });
       const reporterErrors = await bus.close();
       return {
@@ -158,8 +187,8 @@ export function defineEval<I, O, E = unknown>(
 }
 
 /**
- * Runs every case of the eval, then its set checks. When something throws (a filter or a set
- * check's `where`, for example), the run still finishes and closes its reporters, then rethrows.
+ * Runs every case of the eval, then its set checks. When `filter` throws, the run still finishes
+ * and closes its reporters, then rethrows. (A set check that throws ends in `error` instead.)
  */
 export async function runEval<I, O, E>(
   definition: EvalDefinition<I, O, E>,
@@ -193,7 +222,10 @@ function validate<I, O, E>(
   if (definition.scorers.length === 0) {
     throw new TypeError(`eval "${definition.name}" needs at least one scorer`);
   }
-  const { trialTimeoutMs } = options;
+  const { trialTimeoutMs, tokenBudget } = options;
+  if (tokenBudget !== undefined && !(Number.isInteger(tokenBudget) && tokenBudget >= 1)) {
+    throw new RangeError(`tokenBudget must be a positive integer, got ${tokenBudget}`);
+  }
   if (
     trialTimeoutMs !== undefined &&
     !(Number.isInteger(trialTimeoutMs) && trialTimeoutMs >= 1 && trialTimeoutMs <= MAX_TIMER_MS)
@@ -266,7 +298,12 @@ function caseVerdict(
   };
 }
 
-function summarize(cases: CaseResult[], checks: CheckResult[], durationMs: number): RunSummary {
+function summarize(
+  cases: CaseResult[],
+  checks: CheckResult[],
+  durationMs: number,
+  extra: Pick<RunSummary, 'usage' | 'stoppedBy'>,
+): RunSummary {
   const caseCounts: Record<CaseOutcome, number> = {
     pass: 0,
     fail: 0,
@@ -278,6 +315,7 @@ function summarize(cases: CaseResult[], checks: CheckResult[], durationMs: numbe
   const checkCounts: Record<CheckOutcome, number> = { pass: 0, fail: 0, error: 0, skip: 0 };
   for (const { outcome } of cases) caseCounts[outcome]++;
   for (const { outcome } of checks) checkCounts[outcome]++;
-  const ok = caseCounts.fail + caseCounts.error + checkCounts.fail + checkCounts.error === 0;
-  return { cases: caseCounts, checks: checkCounts, ok, durationMs };
+  const failed = caseCounts.fail + caseCounts.error + checkCounts.fail + checkCounts.error;
+  const ok = failed === 0 && extra.stoppedBy === undefined;
+  return { cases: caseCounts, checks: checkCounts, ok, durationMs, ...extra };
 }

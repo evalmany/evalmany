@@ -45,6 +45,7 @@ export async function runTrial<I, O, E>(
   let ended = false;
   const attachments: Attachment[] = [];
   const usage: Required<TokenUsage> = { inputTokens: 0, outputTokens: 0 };
+  const metrics: Record<string, number> = {};
   const ctx: TrialContext = {
     caseId: evalCase.id,
     attempt,
@@ -56,14 +57,20 @@ export async function runTrial<I, O, E>(
       bus.emit({ type: 'Attachment', caseId: evalCase.id, attempt, name, value: recorded });
     },
     addUsage({ inputTokens = 0, outputTokens = 0 }) {
+      if (ended) return;
       if (!(Number.isFinite(inputTokens + outputTokens) && inputTokens >= 0 && outputTokens >= 0)) {
         throw new RangeError(
           `addUsage: token counts must be finite and >= 0, got ${inputTokens}, ${outputTokens}`,
         );
       }
-      if (ended) return;
       usage.inputTokens += Math.round(inputTokens);
       usage.outputTokens += Math.round(outputTokens);
+    },
+    metric(name, value) {
+      if (ended) return;
+      if (!Number.isFinite(value))
+        throw new RangeError(`metric "${name}": ${value} is not a finite number`);
+      metrics[name] = value;
     },
     skip(reason) {
       throw skipSignal(reason);
@@ -95,6 +102,7 @@ export async function runTrial<I, O, E>(
 
   result.durationMs = performance.now() - started;
   if (usage.inputTokens > 0 || usage.outputTokens > 0) result.usage = usage;
+  if (Object.keys(metrics).length > 0) result.metrics = metrics;
   if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
   return result;
 }

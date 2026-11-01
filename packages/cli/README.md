@@ -10,11 +10,13 @@ Formats: one self-contained HTML file, Markdown (for `$GITHUB_STEP_SUMMARY` or a
 
 ## Install
 
+Pre-release: nothing is published yet, so this command works after the first release.
+
 ```sh
 npm install --save-dev @trialkit/cli @trialkit/core
 ```
 
-Node.js 22 or later. The package has no dependencies; `@trialkit/core` is a peer.
+Node.js 22.12 or later. ESM only. The package has no dependencies; `@trialkit/core` is a peer.
 
 ## Record each run
 
@@ -42,7 +44,7 @@ Labels are free-form strings. The report uses these names:
 | -------- | ------------------------------------------------ | ------------------------------------------------------------------- |
 | `model`  | Provider and model, for example `openai:gpt-5.2` | Makes the series (default `--by model,prompt`)                      |
 | `prompt` | Prompt id and version, or a hash of the prompt   | Makes the series; with `--by model`, each prompt change gets a mark |
-| `commit` | Git commit                                       | Shown on the latest run (the first 7 characters)                    |
+| `commit` | Git commit                                       | Shown with the latest run (a Git hash is cut to 7 characters)       |
 | `branch` | Git branch                                       | Use `--by branch` to compare branches                               |
 | `env`    | `ci`, `local` or another name                    | Use `--by env`, or keep one history per environment                 |
 
@@ -56,15 +58,16 @@ trialkit report eval-history --format markdown >> "$GITHUB_STEP_SUMMARY"
 
 `trialkit report <paths...>` reads each file path, and the `.jsonl` files under each directory (also in subdirectories). It skips invalid lines and files with a warning on stderr, for example an empty file or a last line that a stopped process cut off.
 
-| Option            | Meaning                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `--by <labels>`   | The labels whose values make a series, comma-separated. Default: `model,prompt`. `--by=` gives one series per eval. |
-| `--mark <labels>` | The labels whose changes inside a series get a mark. Default: `prompt` when `--by` does not contain `prompt`.       |
-| `--eval <name>`   | Report only this eval.                                                                                              |
-| `--since <date>`  | Use only the runs that started at or after this ISO 8601 date or time.                                              |
-| `--last <n>`      | Per series, use only the latest n runs (after `--since`). Incomplete runs count.                                    |
-| `--format <f>`    | `html` (default), `markdown` or `json`.                                                                             |
-| `--out <file>`    | The output file, or `-` for stdout. Default: `trialkit-report.html` for HTML, stdout for Markdown and JSON.         |
+| Option            | Meaning                                                                                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--by <labels>`   | The labels whose values make a series, comma-separated. Default: `model,prompt`. `--by=` gives one series per eval.                                                               |
+| `--mark <labels>` | The labels whose changes inside a series get a mark. Default: `prompt` when `--by` does not contain `prompt`. `--mark=` marks nothing.                                            |
+| `--eval <name>`   | Report only this eval.                                                                                                                                                            |
+| `--since <date>`  | Use only the runs that started at or after this ISO 8601 date or date-time. Without a time zone, a date is UTC and a date-time is local time. Write `Z` or an offset to be exact. |
+| `--last <n>`      | Per series, use only the latest n runs (after `--since`). Incomplete runs count.                                                                                                  |
+| `--format <f>`    | `html` (default), `markdown` or `json`.                                                                                                                                           |
+| `--out <file>`    | The output file, or `-` for stdout. Default: `trialkit-report.html` for HTML, stdout for Markdown and JSON.                                                                       |
+| `-h`, `--help`    | Show the usage text and exit with code 0.                                                                                                                                         |
 
 Exit codes: 0 when the report is written, 1 when no run matches or an error occurs, 2 for invalid arguments.
 
@@ -120,3 +123,5 @@ await writeFile('summary.md', renderMarkdown(summary));
 ```
 
 `summarizeHistory` takes `by`, `mark`, `evalName`, `since` (a `Date`) and `last`. Its result is plain JSON: `trialkit report --format json` writes it.
+
+`readHistory(paths)` reads files and directories as the command does. It throws for a path that does not exist; the command checks the paths first and exits with code 2. The package is ESM only: use `import`.

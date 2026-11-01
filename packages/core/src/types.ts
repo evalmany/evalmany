@@ -32,8 +32,10 @@ export interface TrialContext {
   traceId?: string;
   /** Records a named value on the trial, for example the raw response. */
   attach(name: string, value: unknown): void;
-  /** Adds model token usage to the trial. Judges call it too. */
+  /** Adds model token usage to the trial. Counts must be finite and >= 0; they are rounded. */
   addUsage(usage: TokenUsage): void;
+  /** Records a number on the trial, for example a latency. The last value for a name wins. */
+  metric(name: string, value: number): void;
   /** Ends the case with the outcome `skip`, for example when its setup failed. */
   skip(reason: string): never;
 }
@@ -132,6 +134,8 @@ export interface TrialResult {
   scores: Score[];
   durationMs: number;
   usage?: TokenUsage;
+  /** Numbers that the subject recorded with `ctx.metric`, for example `firstChunkMs`. */
+  metrics?: Record<string, number>;
   error?: ErrorInfo;
   traceId?: string;
   attachments: Attachment[];
@@ -159,9 +163,13 @@ export interface CheckResult {
 export interface RunSummary {
   cases: Record<CaseOutcome, number>;
   checks: Record<CheckOutcome, number>;
-  /** False when a case or a check ended in `fail` or `error`. */
+  /** False when a case or a check ended in `fail` or `error`, or the token budget stopped the run. */
   ok: boolean;
   durationMs: number;
+  /** Tokens of all trials of the run. */
+  usage: Required<TokenUsage>;
+  /** Set when the run stopped early: `tokenBudget` when the token budget was reached. */
+  stoppedBy?: 'tokenBudget';
 }
 
 export interface RunResult {

@@ -1,15 +1,15 @@
 // Component eval of the triage step: one Vitest suite per model.
 //
-//   pnpm test                       # includes the `replay` project: recorded replies, no model calls, no fees
+//   pnpm test                       # includes the `replay` project: recorded replies, no network, no fees
+//   pnpm record                     # real models and judge; writes evals/cassettes (paid; a person runs it)
 //   TRIAGE_EVAL_MODELS=openrouter:z-ai/glm-5.3-flash,openrouter:anthropic/claude-haiku-5.5 pnpm eval   # real, paid
 //   pnpm eval -t outage             # one case, on every model
 //
-// Without TRIAGE_EVAL_MODELS the file skips.
+// Without TRIAGE_EVAL_MODELS the file skips. `evals/setup.ts` explains TRIALKIT_CASSETTES.
 import { jsonlFile } from '@trialkit/core/node';
 import { evalSuite } from '@trialkit/vitest';
 import { test } from 'vitest';
-import { modelFromEnv } from '../src/model.ts';
-import { replayModel } from './replay.ts';
+import { evalSetup } from './setup.ts';
 import { runLabels, triageEval } from './triage.eval.ts';
 
 const models = (process.env.TRIAGE_EVAL_MODELS ?? '').split(',').filter(Boolean);
@@ -19,12 +19,11 @@ const results = jsonlFile({ dir: process.env.TRIALKIT_RESULTS_DIR ?? 'eval-resul
 if (models.length === 0) test.skip('support-triage: set TRIAGE_EVAL_MODELS to run the eval');
 
 for (const spec of models) {
-  const replay = spec.startsWith('replay:') ? replayModel(spec) : undefined;
-  const target = replay ?? modelFromEnv(spec);
-  evalSuite(triageEval(target), {
+  const { target, judge } = evalSetup(spec);
+  evalSuite(triageEval(target, judge), {
     name: `support-triage [${target.id}]`,
     reporters: [results],
-    labels: { ...runLabels(target), ...(replay && { recordedPrompt: replay.recordedPrompt }) },
+    labels: runLabels(target, judge),
     trialTimeoutMs: 60_000,
   });
 }

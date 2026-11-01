@@ -1,0 +1,75 @@
+// Checks that the docs name what the repository contains. It catches a new package, fixture, event,
+// top-level directory or check step that nobody documented. It does not check prose; AGENTS.md lists
+// which docs to update when a file changes.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const read = (path) => readFileSync(path, 'utf8');
+const list = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
+const problems = [];
+const expect = (ok, problem) => ok || problems.push(problem);
+
+const readme = read('README.md');
+const design = read('docs/design.md');
+const specReadme = read('spec/README.md');
+const agents = read('AGENTS.md');
+const designPackages = design.slice(
+  design.indexOf('## 5. Architecture'),
+  design.indexOf('**Package format'),
+);
+
+// Each TypeScript package: its own README, and a line in the design's package list.
+for (const dir of list('packages')) {
+  const { name } = JSON.parse(read(join('packages', dir, 'package.json')));
+  const own = join('packages', dir, 'README.md');
+  expect(existsSync(own) && read(own).includes(name), `${own}: missing, or does not name ${name}`);
+  expect(designPackages.includes(name), `docs/design.md §5: package list does not name ${name}`);
+}
+
+// Each Python distribution: a line in the design's package list.
+for (const dir of list('python')) {
+  const pyproject = read(join('python', dir, 'pyproject.toml'));
+  const name = /^name = "([^"]+)"/m.exec(pyproject)?.[1];
+  expect(
+    name && designPackages.includes(name),
+    `docs/design.md §5: package list does not name ${name}`,
+  );
+}
+
+// Each spec file: named in spec/README.md.
+for (const dir of ['fixtures', 'schemas', 'judge-templates']) {
+  for (const file of list(join('spec', dir))) {
+    expect(specReadme.includes(file), `spec/README.md: does not name ${dir}/${file}`);
+  }
+}
+
+// Each event type: in the JSON Schema and in the design's event table.
+const events = read('packages/core/src/events.ts');
+const schema = read('spec/schemas/events.schema.json');
+for (const [, type] of events.matchAll(/type: '(\w+)';/g)) {
+  expect(
+    schema.includes(`"const": "${type}"`),
+    `spec/schemas/events.schema.json: no ${type} event`,
+  );
+  expect(
+    new RegExp(`\\|\\s*${type}\\s*\\|`).test(design),
+    `docs/design.md §11: event table has no ${type}`,
+  );
+}
+
+// Each top-level directory: in the README layout table and in AGENTS.md.
+for (const dir of ['packages', 'python', 'spec', 'fixtures', 'examples', 'scripts', 'docs']) {
+  expect(readme.includes(`| \`${dir}/\``), `README.md: layout table has no ${dir}/`);
+  expect(agents.includes(`${dir}/`), `AGENTS.md: does not mention ${dir}/`);
+}
+
+// Each step of `pnpm check`: in the README's check table.
+const { scripts } = JSON.parse(read('package.json'));
+for (const [, step] of scripts.check.matchAll(/pnpm ([\w:-]+)/g)) {
+  expect(readme.includes(`| ${step} `), `README.md: check table has no ${step} step`);
+}
+
+for (const problem of problems) console.log(`✗ ${problem}`);
+if (problems.length === 0)
+  console.log('✓ docs name every package, spec file, event, directory and check step');
+process.exitCode = problems.length > 0 ? 1 : 0;

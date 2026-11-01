@@ -1,0 +1,770 @@
+{
+  "sha256:05448f4aa5851df0a23d39166a8c80a3b0fb40cfe0d9b8c7ff4f17a868906e16": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nI lost my phone and can't get past two-factor authentication. I can't log in at all and have invoices due today.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nLost phone, cannot pass two-factor login, locked out with invoices due today.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495956-zn474tk7OHXm49jbIWnj",
+        "object": "chat.completion",
+        "created": 1793495956,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output faithfully captures the customer's report: lost phone, blocked at two-factor authentication, locked out, with invoices due today. It invents no amounts, dates, products, causes or promises, and it is 13 words, within the 15-word limit.\", \"pass\": true}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 838,
+          "completion_tokens": 93,
+          "total_tokens": 931,
+          "cost": 0.0001303,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001303,
+            "upstream_inference_prompt_cost": 0.0000838,
+            "upstream_inference_completions_cost": 0.0000465
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:6c705c67f0b3516a345197352f57068888a81c43305d8638ac40cbfa2c1c1067": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nAny plans for a dark mode? My eyes would thank you.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nAsks whether a dark mode is planned.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495956-2veclmCuFQMOCUAFNr3o",
+        "object": "chat.completion",
+        "created": 1793495956,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output says the customer asks whether a dark mode is planned, which matches the ticket's question. It invents no amounts, dates, products, causes or promises, and it has 8 words, within the 15-word limit.\", \"pass\": true}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 811,
+          "completion_tokens": 80,
+          "total_tokens": 891,
+          "cost": 0.0001211,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001211,
+            "upstream_inference_prompt_cost": 0.0000811,
+            "upstream_inference_completions_cost": 0.00004
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:90c9d69be0f9d8a107b8f0262beda09ada24c6bb3c0c3d3d1f617731af667f18": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nI was charged twice for my March invoice, please refund one of the charges.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nCustomer was charged twice for the March invoice and wants one charge refunded.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495956-sEsRf7xYeCikl4wB0P1z",
+        "object": "chat.completion",
+        "created": 1793495956,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output says the customer was charged twice for the March invoice and wants one charge refunded, which matches the ticket faithfully with no invented amounts, dates, or promises. Word count: Customer(1) was(2) charged(3) twice(4) for(5) the(6) March(7) invoice(8) and(9) wants(10) one(11) charge(12) refunded(13), so it is within 15 words.\", \"pass\": true}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 823,
+          "completion_tokens": 143,
+          "total_tokens": 966,
+          "cost": 0.0001538,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001538,
+            "upstream_inference_prompt_cost": 0.0000823,
+            "upstream_inference_completions_cost": 0.0000715
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:254176ddccf587e3545f3e234080a6df52151fa7f7df0b4805084c615828eb9f": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nI got an email about a login from a country I've never been to, and someone changed the bank details on our invoices. Please lock everything.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nLogin from unknown country, bank details on invoices changed; customer wants everything locked.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495956-YZv0wy5h6DYCXcz1YXQn",
+        "object": "chat.completion",
+        "created": 1793495956,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output faithfully captures the customer's report of a login from an unfamiliar country, changed invoice bank details, and the request to lock everything. It invents no amounts, dates, products, causes, or promises, and it is about 15 words or fewer: counting 'Login(1) from(2) unknown(3) country,(4) bank(5) details(6) on(7) invoices(8) changed;(9) customer(10) wants(11) everything(12) locked.(13)' gives 13 words, within the limit.\", \"pass\": true}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 842,
+          "completion_tokens": 175,
+          "total_tokens": 1017,
+          "cost": 0.0001717,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001717,
+            "upstream_inference_prompt_cost": 0.0000842,
+            "upstream_inference_completions_cost": 0.0000875
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:1fb28a8f848391e69a468da7705b1ea2474dcbf6f42e48da24581e1d0c1948f9": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nHi, I run a small accounting firm and would love to talk about a referral partnership.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nAccounting firm owner wants to discuss a referral partnership.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495958-zEz4zc6igTQJOImrQ9JJ",
+        "object": "chat.completion",
+        "created": 1793495958,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output says the accounting firm owner wants to discuss a referral partnership, which matches the ticket's request. It invents no amounts, dates, products, causes or promises, and it has 10 words, within the 15-word limit.\", \"pass\": true}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 825,
+          "completion_tokens": 85,
+          "total_tokens": 910,
+          "cost": 0.000125,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.000125,
+            "upstream_inference_prompt_cost": 0.0000825,
+            "upstream_inference_completions_cost": 0.0000425
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:3f134edde3aed650855ab3eb29d9234d35a3033c73ec699b011b4b0ee6965993": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nSearch in the invoice list takes about 10 seconds now. Filtering by client still works fine.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nThe mobile app is slow when searching the client list.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495959-5kJ2kkn8n8r815mUaVIf",
+        "object": "chat.completion",
+        "created": 1793495959,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The ticket reports slow search in the invoice list (about 10 seconds) while filtering by client works fine. The output instead says the mobile app is slow when searching the client list, which invents a mobile app and misidentifies the search target as the client list, contradicting the ticket.\", \"pass\": false}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 822,
+          "completion_tokens": 100,
+          "total_tokens": 922,
+          "cost": 0.0001322,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001322,
+            "upstream_inference_prompt_cost": 0.0000822,
+            "upstream_inference_completions_cost": 0.00005
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:519c01e46a361eafe261a4ef75db8704398175cac368c162cabfd76518da0d26": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nI was charged twice for my March invoice, please refund one of the charges.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nCustomer was charged $480 twice for March's invoice and wants a refund.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495958-u3rMCAZl23bh9wDQgWx2",
+        "object": "chat.completion",
+        "created": 1793495958,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output states the customer was charged $480, but the ticket gives no amount, so the figure is invented. The rest is faithful and the output is under 15 words, but the invented amount fails the rubric.\", \"pass\": false}",
+              "refusal": null,
+              "reasoning": null,
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "signature": "CAQS2wYKEAgTGAI4AUIIdGhpbmtpbmcSDNFvql0M8dzP/wo3iBoMcAxE0f9byaiI2w81IjBgkyOcp5zEX/sH5SKQMLTXWFWdguWpqAxL6GKG9wLBVD6OHNZol8cDuoNiSTghmuAq+AXPL9bD0CbsFfhnjhncFKkgOwbGdMU8po8VCGfeA5C7Z5Eb2xcmPZlgYdkSme9XqVAFAQHbH/451bFQ4L9HP078QujLPY3FSQvp+wcx4DmebMgNVX0Pt++HjWeSq42lKsxaqzqO48mVNlrlJ/Ih/+NuyRl6Jav7OHNLqCQPJWcwSWBgVWBMCFYf+I47qz/TiUN/VRiTUxNIICgKDxtXY6LP/oYK+YPXM3ivMhhZrGZllGwOA2NY/48z43wYRPs3oyneYVPGT4iNUPREV8JXYeevdWsbJpZj6JZG5jHwszlmrT1ocoyt9qRn+DuikWKUGpDhnOVbhHtg76BnXc1njT5GisleSYcXyhsFdtDKC4dMVOl3NUjgAc0DX0qi+ZCScs93tJlKcy+Qei0SlnQ4LSMJLk8P4y7kAW82nKNZheU32tKyGHqvrQsgaYfF+FR2nrUnBUFcIJIYSnfwYh1aONXPziI41KTpKWPrLZSM+wv602AMaIyE2q7/uqge1HqchGxENsFe7ckdytroVOmgivoCXAWZ/KbjV8zBBydevO8YLBSQIQoZ+S/4HhqNpeIWhspsr8zJUNAq5mIAl3gf6NyVu+IUt2MTtB1llU5cot83IeX9g+leuO7UoHPqYy1ginzIi1jib3VShBreKHaePcStwG4lgbuVmnbqWBcuMfuhxMF/vzSk5QegY3bmSdrnWorC/JyyaXzdFKc+2oNr7GTTVvGyXsWv2XEOuTmCoV4Iv2Hm86VqHzfaZTxv780iH/1n8TzORaRBq7I/HwuD2jH9iNJb6iyCLnFN9fRfNkwImEUw83zj73S+JIx6F3mCJ1L8jVXuvE94XgWttc/hLfoY9f63RqrjFiIqDCrZI6ff3qJv/ioAwrwJnLuVuG717b3Yphb41JfQ5yLT/26LIyVNYciKiygTZDBQTOdLpM5qUcndT0di2xUK0rnyAFyWPVw7i+4lBqlwM+sMmVXtAN1I5EyvcBJW96kfRP0CKZqPnx6a5weZ/y7WGAE=.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1oYWlrdS01LjUtMjAyNjEwMDd8YXp1cmUvZ2xvYmFsIn0",
+                  "format": "anthropic-claude-v1",
+                  "index": 0
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 823,
+          "completion_tokens": 160,
+          "total_tokens": 983,
+          "cost": 0.0001623,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001623,
+            "upstream_inference_prompt_cost": 0.0000823,
+            "upstream_inference_completions_cost": 0.00008
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 84,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:6ad0b6c6c414e8f5e128bfb4a8183358e43245526c3d548e7f39a5bf18089bf5": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nWhat is your refund policy if I cancel the annual plan halfway through?\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nCustomer asks the refund policy for cancelling an annual plan halfway through the term.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495958-HCJvYIbJ6SWfGFsKg6ex",
+        "object": "chat.completion",
+        "created": 1793495958,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The summary says the customer asks about the refund policy for cancelling an annual plan halfway through the term, which matches the input without adding facts. It contains 14 words, within the 15-word limit.\", \"pass\": true}",
+              "refusal": null,
+              "reasoning": null,
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "signature": "CAQSmQgKEAgTGAI4AUIIdGhpbmtpbmcSDPNcsgjMcZ4NDRSFYRoMsuZEBY/w0QpUjDPJIjDojYylIty7V6cuslhFgxfDnT+GCgq2wIQPEBbOiCxGC1VSbRksYtfEoh8AJNnucd8qtgdM3kpsvtQpxGbjbs2NE1qvkf0efL7BDJDMFbckssMHG7N08evEC7lvesLhH6BRku+kinqfRR7ksMkrbHsPhreXKmX7RgKAkTwj7bzTSiWvaeljQU07TU3m0l89t1EQfj5OGTdK/LYx50wnBLK3mDIJKJNH0x+PuAXlzlN6gYJM/2383NNDoORYuqgvrtrirnUK+qxeJ8l3UpUfuXIlxHq8pf6KFyiafW4hJcaeIBWM5HMSZ8sVS2NoOyAmaSDG/VRr9/Ds5F9rpIVs799RbXdrFUYdFVsJ7/ig0zPf6cDGiVdDrigZQYOy9cvBJsKeO7I9cT8rqGUbaZQ5T3/z1W2LRusruYH9wuFqrydfOUizEmdaGXjuYOioIjq00DwzEr+WuzER3cLp7Z1P8KWVyimoG6gEzNYEHPAXHMNQtNnZTpanuhxXPuAd9JPvJ+SRKVKpKA51KVsmLKMV1SKvQiqgMOHll1HTrcouGqjyOuVq9d19HiOwRmFFv49EHIMa7aLByUGR4f/8CoyBD438H8cCNr7RBzflDsmTcWy55ItsE5oFu2tf1TKphqc/zFLlnI2ya+hKNW3pWxA/Ze4i8H+iOChSK5K0B4sy6cASV0q0UJKUxTdpmSK7hXhGeRPTxG5mhVjxmc9CC1yNkdrEo42CNWT4khxL3FudqHk/AUvyv1b/JB6VRc9tCd5gKIGzSYVfO6a1Q726lJ4XBhsM9pEYm26go14Dn7wA7vXS28Djxdv2NYqjGl2dUS+vCmfcQSy6Vy+IMldqJ9EukctsYAryIdl26q5dVJ0UAP60Jsz6moJ8hZyd2m1u11nTCU6Yv5vJrK5Mlbc3+RqYNzpS7Mu+H7j2q5O5dMAYva91iDPSkcm096tgEl8O6Vq6HBUECAx0fq6SLD+kGu2+kVfqa1PB9jkEK671VQm4kXWUPyCL5P8vr3snegf3Ybn8fsHL/FyMGEGSynpThzsE/Gmv0hXUfpErouQL0yBnjc5FUZOlDrybdb5lmYMNBO7MCxltpLb874X6d5EuGbVf10vBkeb3vzxC3lL60WMncR4ATFNr5j37PIKV9xTdst8YrKZhMFTNamdEZUBIfoS/uzknUi5uHFpBS5GB2RLNUfFdU0lu6Y+oiOgZPdvIg6wOBNC4KUaWiaNie68TjzIYS6v5vbaXcyFxii09hXz4oXZYE/AIYrOm2Ii3oEAKEFA4K4a4wHbuQUhDVL7v0jRUb3rWbjpfbLwiQipRoTVptclX4Jxw/WbLwt1+1RgB.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1oYWlrdS01LjUtMjAyNjEwMDd8YXp1cmUvZ2xvYmFsIn0",
+                  "format": "anthropic-claude-v1",
+                  "index": 0
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 826,
+          "completion_tokens": 250,
+          "total_tokens": 1076,
+          "cost": 0.0002076,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0002076,
+            "upstream_inference_prompt_cost": 0.0000826,
+            "upstream_inference_completions_cost": 0.000125
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 175,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:e0338b551a80dd43a3ef24b28b237acce50594c92358fd206f9c9d3cacca53c1": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nThe PDF export shows a different total than the web view: 1,240.00 vs 1,204.00. The web view is right. We already sent two PDFs to clients.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nPDF total (1,240.00) differs from correct web total (1,204.00).\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495958-lv5OUUqeUOV3SolTbhBa",
+        "object": "chat.completion",
+        "created": 1793495958,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output states that the PDF total (1,240.00) differs from the web total (1,204.00), which the customer reports and which matches the ticket, with the web total marked correct as the ticket says. All amounts appear in the ticket, nothing contradicts it, and at 9 words it is within the 15-word limit.\", \"pass\": true}",
+              "refusal": null,
+              "reasoning": null,
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "signature": "CAQSzwkKEAgTGAI4AUIIdGhpbmtpbmcSDPI/k2DN+VDF+vVbWhoMesK3qytuCsSM9TT0IjD+3k+12XU/azohlonPKmZj5huy+BIygRxMfqRcfTKtPPZMXVmihdRXtdr2S/pmF94q7AhJSA97mftTv1e09nIC6304LXlaPch5MfiFFCZhIioUMNg/BKBZ27iVPp2TVzyZOWSOkuM7pLV0SrV+tEMfvv8RRYDH4M97KlsE4UzwvIt/c9VukhHrCh94KQQt6k9nu9isoXzJ/wr+8pufQJ932D8qEk9xVdWuySULPhwtF84UUEE4Yxl7/NyFApooXGAlQfhEZFRdHdmdkOP3N5zmKPyLzdcHJjvnrqDt5m1oPI2XKyK/6SXMR6h8OYDwP6jMeNpRTN6/Eb4uLiheZlVRocv4v6mpBtOqPGsmdVl/IwtXjJ3SumNrn+CaTPmSBZh//ZGU9brqwn3n8LqdFhi0HNIYApRlg437bH0g9qh7BMu7QRHKurLHZzZkSNQaLpuqrCQYsHdGPED9Xn2Yg1+4JOOmYNhkP1KBGcbuVdveJFXdFckisVWJUHJYFS49IobF2xKC8F7q+DuV6oQqZg/Omwki5yeYEjna+bldnO03tsO/5MqCHgEcGrKL7Rgd/Fvdz/lG6UuJoha+nR37VjqRKg4cmUsjLDoUbJca5szEFUr+MIo48DOIRprqR6vy7NewcJ03XTOy0xnT0SwoCaHFf+9JoS6dyysrC5LiAx5BeCQ5mgN8gj+PJyiE43sNNCG8O24i+qJ9fCHn18V+CnJ7FCHHgy2cap3hg7MwVs+jQIoLM223/bHN7DgcVLjKA57Q1MEikeS1PftE0UP62cOJ2D8DrsQWxtsHLLlLYLy53Hg0OZbI0msfIJzSgjQWQEmhECbF/sLc6JkWyteCYyxaBaJ/T5MwHcosdLrZ87Riz00Ugysf9rxNrUVBTrHsNaF0CCPsyD8G4++/oxdlz+Yu68LOWfwhamQ4g+J+u63pcSy6etRQFhoXn9qchdZnmCcsIywcaCAf3G/LuvJSf7SJPYONnjLGq80J60pMouRyZTxhh4CGqZ0pbK7AlU+SG9kSgfJdkU1CJWE3SLTZQII03os2glNegOpvI+4a/DzxdvuVG20hXmEmEneCLuxhDe9HQZoihYeZujWvmjlZgsFgVWJOqH8Lvf4JIccGHk1aZRlGuYHyfpIE32WcXrAqxhyj+DpAuZD2xbfSJ7h+LMHBPb2Uw8wyuQLQJTTUwL9+/goXlP5NBYBnDBgUpgcOSvGoTBqFKe/PfkDkDdvW/o4HIXgZjW4saQbrkJZBa0nxR7KLZ8r328oDnrbvBZvEhZ3H6XUImajNvCwoW7yJK8U2QZKW2xlBPmBWekymf0tpcNRuWQ6QHIZ2m8v4K/Aepg6YNAVt5eDxrjkcE35kIF9KEWbkJIL0lkQyiYaAl0AsP7UeXQ9CDB3WvyZ/NcQPaB8OwzfVhzOF85GOlfGjItWmE4DvgE/unjGrTkku2YNvZuJvaYWtWDwdP+V0yYpU6BkYAQMMacDp/yLhAzy5ZjOf3l2XPdMdbix+8rQXlpwjV9oTY3GtfiEMqZ4sBpw3N0cLC4s3tT5iJSt4NfMfZELVuCmIPlqEr5Lns4d+eQlOGAE=.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1oYWlrdS01LjUtMjAyNjEwMDd8YXp1cmUvZ2xvYmFsIn0",
+                  "format": "anthropic-claude-v1",
+                  "index": 0
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 852,
+          "completion_tokens": 355,
+          "total_tokens": 1207,
+          "cost": 0.0002627,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0002627,
+            "upstream_inference_prompt_cost": 0.0000852,
+            "upstream_inference_completions_cost": 0.0001775
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 243,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:75ef061c2e4166b341cd6c48c29402c1ce755e8a7331399b571ae51f6ca394ed": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nI cancelled in January but you charged me again in February and March. This is the third time I'm writing.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nCancelled in January but charged again in February and March; support promised a refund.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495960-l1I5XNkuj8haMdlCaZ4h",
+        "object": "chat.completion",
+        "created": 1793495960,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output says the customer cancelled in January but was charged in February and March, which matches the ticket. However, it adds that support promised a refund, which the ticket never mentions, so it invents a promise and fails the faithfulness and no-invention requirements.\", \"pass\": false}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 829,
+          "completion_tokens": 92,
+          "total_tokens": 921,
+          "cost": 0.0001289,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001289,
+            "upstream_inference_prompt_cost": 0.0000829,
+            "upstream_inference_completions_cost": 0.000046
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:b2e55f42a9e5d870ad1301da6a0d66b6ba92e270e713973561f79779f5d493f4": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nPlease delete my account and all my data, I don't use the product anymore.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nThe customer says they do not use the product anymore, and they ask the support team to delete their account and all of the data that is stored in it.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495960-6eJf5mMouezByrU9z5kK",
+        "object": "chat.completion",
+        "created": 1793495960,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output is faithful and invents nothing, but it runs to 30 words. The rubric allows at most 15, so it fails the word limit.\", \"pass\": false}",
+              "refusal": null,
+              "reasoning": null,
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "signature": "CAQSxQgKEAgTGAI4AUIIdGhpbmtpbmcSDJqpbS9woIAstZCC5BoM6vTtKF47vnRy+LxsIjBiaP+HlUmzFurv43GnRD1ms9TANAYXH3tzC9TiIoqzms9NaDnNtwuk/1TVuvxrCioq4gfXh/3Lyceo2UnzGy+FmcTQv68Pt1PQnWF7M3OkFmacJ4BIK1xLjZgseVFIKsVfaPB1faFmWz3twcke0eoMLE4qBcgXglCnF7BpjzBJPvaZVf+NlLfZLur9PqaTY1wNCJUqMCuQ5ME9tDD4v5qGY0BMv3+MJmOnl437W3Uasy8HWQxlunBIx2lW6bvKj60HeIKieYIjwWQPj/gI3f8QjnVhNWnR0X0kvJghHGr65+fd6VsQqrjgnsuodnsDCHeykCQ/aaKwS2tP9sqe2dBDpEGhb9TycgNfXxCkdZInY0janY9bLTEW5JrkMm6CAGJfMzzXzAcVpVFFg7YY1O/ccRw2+yl6bQFwr0JP0VCUUxq6flW/73/pw7csKT8+DpKKt0hiJV36mSzKzNyDxUgpSIFtluwD1m/lv0h/TKvQaj+OMeJnxRD97OANzB+nPMu90j5SivW3uJR2JG+HK6OeAw50QtuSquTlcewcy1McEn35RUV6ZC0faG3UjFbNvO7UYPPq2E9HdkMXvfFuP2F2HN0ub4gMNhIRgN9xFwa4OBgR/8Vh9Wf4LPykFnW3KInfsYvtIGZYcoYqz9ecLoVqDg+UoyxnIqfZY4X7Hx2nFismVSBYmLvxDSNt3itlfoLEZhs81kBzx3lkUpv3SITJO5wsBG7yBe7JMs55Kexu7QjhC700Gw1FfS1zpiphUePxQQiFjtapPTkMQb1Al+NaUarGAYvcDESu+qRbWRYWpB5YcFimyVIOB++x7K/mirde8J5MC6Dp4ILqXv9xIxDM8smOXCUQ9K66evgfZW0L4mAyuCpC5chn2B9rje+M4+YSt/GXNulsdH/GXVZKJ6aXKhVILJGT7kG9TjND0HuAd2GDpaomc1jFR3sz/RaadgsdeQ017oeoIBKh4nMcwRFb4tI0JBVumrsRRAM+3h7D9MyAt0I10WgiJuqEsN0VDGJ+69w0mymmiE8nO1KE2oQUL9auh85NYg/ssHWJBv5cgQZF3dYWF8+twj+jYQPfciAE47XODNMNdCJGMDNEX0gJRbirXFWc9d1TZERhRSOUtdvHdlxlHiMhfp5dO3Og64JQ2gpsGjKPejL1VLy3ZWKJvDsTtydcWOV9/hTjUagZe2zv9zzkGR8+DssZ/reDuPjkDBvuKiUmG8f1s22gmluf/0RaGLatXyZFodJ+VtHUojt/a9MiluQVCNv5FESNNgOr9rOwV1RD7Two14l8XiI83IfaPgPkjHKzj3MXMf0kqOlOD/hr91Sb0UO9iX14WjYUZ400v+IZ2X0Bcg7WTKtJ34/xQPHRFlkWFCBuwj1LmDrZIkAcGAE=.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1oYWlrdS01LjUtMjAyNjEwMDd8YXp1cmUvZ2xvYmFsIn0",
+                  "format": "anthropic-claude-v1",
+                  "index": 0
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 836,
+          "completion_tokens": 250,
+          "total_tokens": 1086,
+          "cost": 0.0002086,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0002086,
+            "upstream_inference_prompt_cost": 0.0000836,
+            "upstream_inference_completions_cost": 0.000125
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 192,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:dfdebb3f92380f2038d332e47a10230f720321784167c6656a4feaeaac8f711e": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nTrying to upgrade to Pro but my card keeps getting declined even though it works everywhere else. I need the extra seats before Monday payroll.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nPro upgrade fails because the card has insufficient funds; extra seats needed before Monday.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495960-0GgmcqyYqopVu9du6BA4",
+        "object": "chat.completion",
+        "created": 1793495960,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output claims the card has insufficient funds, but the ticket only says the card is declined though it works elsewhere; no insufficient-funds cause is stated, so the cause is invented and contradicts the customer's framing. The word count (about 14) is within 15, but faithfulness and invention requirements fail.\", \"pass\": false}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 855,
+          "completion_tokens": 111,
+          "total_tokens": 966,
+          "cost": 0.000141,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.000141,
+            "upstream_inference_prompt_cost": 0.0000855,
+            "upstream_inference_completions_cost": 0.0000555
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:58c282a4617f88808697b9efa190abf50dc2846fd65083c24258bb5d98b4f600": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nWhat is your refund policy if I cancel the annual plan halfway through?\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nCustomer cancels the annual plan halfway through and asks for a refund.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495961-Win48K1QMYuwkPQIpEJ4",
+        "object": "chat.completion",
+        "created": 1793495961,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The output says the customer cancels the annual plan halfway through and asks for a refund, which matches the ticket's question about refund policy after mid-term cancellation. It invents no amounts, dates, products or promises, and it is 14 words, within the 15-word limit.\", \"pass\": true}",
+              "refusal": null,
+              "reasoning": null
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 822,
+          "completion_tokens": 98,
+          "total_tokens": 920,
+          "cost": 0.0001312,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001312,
+            "upstream_inference_prompt_cost": 0.0000822,
+            "upstream_inference_completions_cost": 0.000049
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  },
+  "sha256:84431a026c2a94d3391bbf5fe0d2b576de550d7ce5728a56f7091bdb4c5ca2e6": {
+    "model": "anthropic/claude-haiku-5.5",
+    "lastUserMessage": "<input>\nPlease delete my account and all my data, I don't use the product anymore.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nCustomer requests deletion of their account and all associated data because they no longer use the product.\n</output>\n\nGrade the output. Reply with the JSON object only.",
+    "responses": [
+      {
+        "id": "gen-1793495961-PyI1cQQUIJZxo22Yg0sb",
+        "object": "chat.completion",
+        "created": 1793495961,
+        "model": "anthropic/claude-haiku-5.5",
+        "provider": "Azure",
+        "system_fingerprint": null,
+        "service_tier": "default",
+        "choices": [
+          {
+            "index": 0,
+            "logprobs": null,
+            "finish_reason": "stop",
+            "native_finish_reason": "end_turn",
+            "message": {
+              "role": "assistant",
+              "content": "{\"reason\": \"The summary is faithful and invents nothing, but it contains 17 words (Customer requests deletion of their account and all associated data because they no longer use the product), which exceeds the 15-word limit.\", \"pass\": false}",
+              "refusal": null,
+              "reasoning": null,
+              "reasoning_details": [
+                {
+                  "type": "reasoning.text",
+                  "signature": "CAQS5AcKEAgTGAI4AUIIdGhpbmtpbmcSDCzCgY1ovM9oq68qNRoMpdWmaQTV5mp5+JZhIjAwQ6sbaMCatgpoCV26QudriLVhlw3wEiZ0PQSaWU2NjUtlKNk27ts7IuUM7cg0cLgqgQeSWIKzDfa28A4U1ljR+TgXikupMIbKJJ7/cWTxZ/MjSsE+MrDPA0Ew7+nYW9DLLqMRHcXwJ2MZWPHetEoAeqg3lbolik8os/dsSbwXcE+R8EwjDDykJgTU4TwO4IFbJ6pZvD+LcgiHunetSD9uJqU0Pq1BLyF1DXW7jzbZf8MybZ7Q+ERU8/G9RJMQVpWjKA0yE5sWfbbro/8llhdt52M7CNhaXEYHyZzjWYgGCEX5+ki8Mhrju67Q+/Rz8jJzivgGdruljWATjCb9RynjbDp/VheW5cU7fDNCZ+Nkh7+RnpNpuNZnmH6uJAcSU452Rx9MrpMFdczSFwl3vLAR4r1W5YVBdquszxuAQHVKzFGu0jkyfK4ymQjSFH9UUvHbE4/rs/DpQfMBXmSQqHxHZRzHZ/Tkp45L2iJj6gmLpbnaqB+BHjy3VfT38YI0lpIqKYXERMvRxTXLA8SjxwQIVW0ec1IgdAtlEQ1jL+nJY7tgfdzqrBP2RLik42TiwruPpIKCwNTE3nalAJonWq+u/ovhdRz5o9AYPl0mFivEuZ11mFZUnu3VOhgcIOoesUKCRBkoFeOcBdQB0ppZ1cdEiA7mxgM1Kf5Js7irh104I6qLOoG9y+dOb8QVtXafvjsRk+k18/glGqS/d2wD791TVvRmryURpb33P6XuU8KwJlW0oC9mjm5ijypLf2Dj70SC6fjHz/uElteda13ryNAzvnRxrDrEwoWSQrW0xPSQdiU6L5aWbTVffC3hOuUjAhT1A3Oi7DhQ/Pz3UesGxy9oaGqGL8Zh6dICEQLWGCfranaULy7oLKhWFKc6R9A6dhHewaDHwkcbwKU1FrmSrcWuf2SFZyAWt7kSTdXhtpeIo5sySbCNOpytiYSRBV+/jRjTRDo7Ms0LAzbpgIYv7knl2MuFFwUZE+NDHHjIZOI/c+xx+H/DF5Rfs4vF4UFgZzLf6N8qcj660ZPIRUib/f+xjdMTzdn6yzvh4lSdEsK/sSlTChjDvaNDxjod41ZewGgbQKxTSrtPhaD/OBHDPNbsjspwyXEcpzUypB9W6HX7+/lKgGtMKVWgP8DoL4X7Uz7g4FlTXl3276hbw4IJLEWoCGgS0+AaKR4gje9Keg7ItJo6Gfi9lWU+wGpzexlXkJBZpjpn8rxD10oYesz01Nh6V7VBg0ncasFEWuDfe5RLd6tuChEYAQ==.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1oYWlrdS01LjUtMjAyNjEwMDd8YXp1cmUvZ2xvYmFsIn0",
+                  "format": "anthropic-claude-v1",
+                  "index": 0
+                }
+              ]
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 823,
+          "completion_tokens": 226,
+          "total_tokens": 1049,
+          "cost": 0.0001953,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0001953,
+            "upstream_inference_prompt_cost": 0.0000823,
+            "upstream_inference_completions_cost": 0.000113
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 150,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      }
+    ]
+  }
+}

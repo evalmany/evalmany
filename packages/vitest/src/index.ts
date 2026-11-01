@@ -19,6 +19,8 @@ export interface EvalSuiteOptions {
   labels?: Record<string, string>;
   /** The outcome of a set check when some of its cases did not run, for example with `-t`. Default: `skip`. */
   partialChecks?: 'skip' | 'fail';
+  /** Stops the run at this many tokens; the cases without a verdict skip. See `StartRunOptions`. */
+  tokenBudget?: number;
   /** Cases that do not match get the outcome `skip`. */
   filter?: CasePredicate;
   /** `fail` (default): an `error` case fails its test with an infrastructure error; `skip`: it skips with the reason. */

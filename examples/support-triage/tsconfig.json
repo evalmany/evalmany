@@ -10,6 +10,9 @@
     "paths": {
       "@trialkit/core": ["../../packages/core/src/index.ts"],
       "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
+      "@trialkit/judge": ["../../packages/judge/src/index.ts"],
+      "@trialkit/model-openai": ["../../packages/model-openai/src/index.ts"],
+      "@trialkit/scorers": ["../../packages/scorers/src/index.ts"],
       "@trialkit/vitest": ["../../packages/vitest/src/index.ts"]
     }
   },

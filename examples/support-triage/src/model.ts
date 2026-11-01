@@ -1,11 +1,19 @@
 import OpenAI from 'openai';
 
+/** The `fetch` that a client uses to send requests. */
+export type Fetch = typeof fetch;
+
 /** A model the app can call: an OpenAI-compatible client and the model name to send. */
 export interface ModelTarget {
   /** `<provider>:<model>`, for example `openrouter:deepseek/deepseek-v4.1-flash`. Recorded as the `model` label. */
   id: string;
   model: string;
   client: OpenAI;
+}
+
+export interface ModelOptions {
+  /** Default: the global `fetch`. Evals give the client a `fetch` that records or replays the replies. */
+  fetch?: Fetch | undefined;
 }
 
 interface Provider {
@@ -30,8 +38,15 @@ const PROVIDERS: Record<string, Provider> = {
   compatible: { baseURL: (env) => env.OPENAI_BASE_URL, apiKey: 'OPENAI_API_KEY' },
 };
 
-/** Builds a client for `<provider>:<model>` from environment variables. Throws when one is missing. */
-export function modelFromEnv(spec: string, env: NodeJS.ProcessEnv = process.env): ModelTarget {
+/**
+ * Builds a client for `<provider>:<model>` from environment variables. Throws when one is missing.
+ * Without `options.fetch`, the client sends real requests.
+ */
+export function modelFromEnv(
+  spec: string,
+  env: NodeJS.ProcessEnv = process.env,
+  { fetch }: ModelOptions = {},
+): ModelTarget {
   const separator = spec.indexOf(':');
   const providerName = spec.slice(0, separator);
   const model = spec.slice(separator + 1);
@@ -47,5 +62,6 @@ export function modelFromEnv(spec: string, env: NodeJS.ProcessEnv = process.env)
   if (providerName !== 'openai' && !baseURL)
     throw new Error(`model "${spec}": set the base URL variable for ${providerName}`);
   // The SDK retries 429 and 5xx itself. Those are transport retries, not eval attempts.
-  return { id: spec, model, client: new OpenAI({ apiKey, baseURL, maxRetries: 2 }) };
+  const client = new OpenAI({ apiKey, baseURL, maxRetries: 2, ...(fetch && { fetch }) });
+  return { id: spec, model, client };
 }
