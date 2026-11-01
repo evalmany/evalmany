@@ -14,6 +14,8 @@ const DEFAULT_POLICY: ResolvedPolicy = {
  * The policy with every field set. Each field that is missing, `undefined` or `null` takes its
  * default: a spread of the defaults and the policy would let an explicit `undefined` win, and
  * `earlyStop: undefined` would then switch early stop off. The result has the four fields only.
+ * Throws a `RangeError` for a number or a verdict that is out of range, and a `TypeError` for an
+ * `earlyStop` that is not a boolean: an event with it would not match the schema.
  */
 export function resolvePolicy(policy: TrialPolicy | undefined): ResolvedPolicy {
   const attempts = policy?.attempts ?? DEFAULT_POLICY.attempts;
@@ -28,9 +30,17 @@ export function resolvePolicy(policy: TrialPolicy | undefined): ResolvedPolicy {
       `policy.errorRetries must be an integer >= 0, got ${describeValue(errorRetries)}`,
     );
   }
+  if (typeof earlyStop !== 'boolean') {
+    throw new TypeError(`policy.earlyStop must be a boolean, got ${describeValue(earlyStop)}`);
+  }
   if (!isVerdict(verdict)) {
     throw new RangeError(
       `policy.verdict must be 'all', 'majority' or { atLeast: n }, got ${describeValue(verdict)}`,
+    );
+  }
+  if (typeof verdict === 'object' && !isCount(verdict.atLeast, 1)) {
+    throw new RangeError(
+      `policy.verdict.atLeast must be an integer >= 1, got ${describeValue(verdict.atLeast)}`,
     );
   }
   const resolved: ResolvedPolicy = {
@@ -40,7 +50,7 @@ export function resolvePolicy(policy: TrialPolicy | undefined): ResolvedPolicy {
     errorRetries,
   };
   const required = requiredPasses(resolved);
-  if (!isCount(required, 1) || required > attempts) {
+  if (required > attempts) {
     throw new RangeError(
       `policy.verdict needs ${required} passes, but there are ${attempts} attempts`,
     );
@@ -74,7 +84,7 @@ function isCount(value: number, min: number): boolean {
   return Number.isInteger(value) && value >= min;
 }
 
-/** The kinds of verdict. The number of passes of `{ atLeast }` is checked against the attempts later. */
+/** The kinds of verdict. `resolvePolicy` checks the number of passes of `{ atLeast }` after this. */
 function isVerdict(value: unknown): value is Verdict {
   return (
     value === 'all' ||

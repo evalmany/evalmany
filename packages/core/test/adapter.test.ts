@@ -131,6 +131,14 @@ function thrownBy(fn: () => void): unknown {
   return undefined;
 }
 
+/** What the promise rejects with, or undefined. */
+function rejectedBy(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+}
+
 /** The message of an error that a test threw. */
 function messageOf(error: unknown): string {
   return (error as Error).message;
@@ -199,12 +207,15 @@ describe('createSuite: declaration', () => {
     });
   });
 
-  it('checks the name of the eval too, unless the name option replaces it', () => {
+  it('checks the name of the eval too, also when the name option replaces it', () => {
+    // `startRun` would refuse the eval name, so the suite is refused when it is declared.
     const unnamed = { ...outcomes, name: '' };
-    expect(thrownBy(() => createSuite(unnamed))).toMatchObject({
-      message: 'name must be a non-empty string, got ""',
-    });
-    expect(createSuite(unnamed, { name: 'named' }).name).toBe('named');
+    for (const options of [undefined, { name: 'named' }]) {
+      expect(thrownBy(() => createSuite(unnamed, options))).toMatchObject({
+        name: 'TypeError',
+        message: 'name must be a non-empty string, got ""',
+      });
+    }
   });
 
   it.each([
@@ -216,29 +227,125 @@ describe('createSuite: declaration', () => {
     { tokenBudget: Number.NaN },
     { partialChecks: 'maybe' },
   ])('throws what startRun throws for %j, but when the suite is declared', async (options) => {
-    const expected = await startRun(outcomes, options as StartRunOptions).then(
-      () => undefined,
-      (error: unknown) => error as Error,
-    );
+    const expected = await rejectedBy(startRun(outcomes, options as StartRunOptions));
     expect(expected).toBeInstanceOf(RangeError);
     expect(thrownBy(() => createSuite(outcomes, options as SuiteOptions))).toMatchObject({
       name: 'RangeError',
-      message: expected?.message,
+      message: messageOf(expected),
     });
   });
 
-  it('rejects an eval with no case when the suite is declared, with the error of startRun', async () => {
-    // A suite with no case has no test, so nothing else could report the problem.
-    const empty = { ...outcomes, dataset: { id: 'empty', cases: [] } };
-    const expected = await startRun(empty).then(
-      () => undefined,
-      (error: unknown) => error as Error,
-    );
-    expect(expected).toBeInstanceOf(TypeError);
-    expect(thrownBy(() => createSuite(empty))).toMatchObject({
+  /** Cases that an eval with this dataset can name its tests after. */
+  const withCases = (cases: unknown[]) => ({ ...outcomes, dataset: { id: 'd', cases } });
+  const duplicate = withCases([
+    { id: 'a', input: 'x' },
+    { id: 'a', input: 'y' },
+  ]);
+
+  it.each([
+    ['no scorer', { ...outcomes, scorers: [] }, {}, 'eval "report" needs at least one scorer'],
+    [
+      'a scorer without a version',
+      { ...outcomes, scorers: [{ ...right, version: '' }] },
+      {},
+      'scorers[0].version must be a non-empty string, got ""',
+    ],
+    [
+      'two scorers with one name',
+      { ...outcomes, scorers: [right, right] },
+      {},
+      'two scorers are named "exact"; give each a name',
+    ],
+    [
+      'a set check without a name',
+      { ...outcomes, checks: [{ ...rate({ name: '' }).atLeast(1) }] },
+      {},
+      'checks[0].name must be a non-empty string, got ""',
+    ],
+    [
+      'a dataset with no case',
+      { ...outcomes, dataset: { id: 'empty', cases: [] } },
+      {},
+      'dataset "empty" has no cases',
+    ],
+    [
+      'a dataset id that is empty',
+      { ...outcomes, dataset: { id: '', cases: [{ id: 'a', input: 'x' }] } },
+      {},
+      'dataset.id must be a non-empty string, got ""',
+    ],
+    [
+      'an empty case id',
+      withCases([{ id: '', input: 'x' }]),
+      {},
+      'dataset.cases[0].id must be a non-empty string, got ""',
+    ],
+    [
+      'a case id that is not a string',
+      withCases([{ id: 5, input: 'x' }]),
+      {},
+      'dataset.cases[0].id must be a non-empty string, got 5',
+    ],
+    ['two cases with one id', duplicate, {}, 'dataset "d" has two cases with id "a"'],
+    [
+      'tags that are not an array',
+      withCases([{ id: 'a', input: 'x', tags: 'x' }]),
+      {},
+      'dataset.cases[0].tags must be an array of strings, got "x"',
+    ],
+    [
+      'an input that is not JSON',
+      withCases([
+        { id: 'a', input: 'x' },
+        { id: 'b', input: 'y' },
+        { id: 'c', input: '\ud83d' },
+      ]),
+      {},
+      'dataset.cases[2].input must be a JSON value: a string has a lone surrogate',
+    ],
+    [
+      'a policy that is out of range',
+      { ...outcomes, policy: { attempts: 0, verdict: 'all' } },
+      {},
+      'policy.attempts must be an integer >= 1, got 0',
+    ],
+    [
+      'labels that are not strings',
+      outcomes,
+      { labels: { a: 1 } },
+      'labels.a must be a string, got 1',
+    ],
+  ])(
+    'throws what startRun throws for %s, but when the suite is declared',
+    async (_, definition, options, message) => {
+      const expected = await rejectedBy(
+        startRun(definition as typeof outcomes, options as StartRunOptions),
+      );
+      expect(messageOf(expected)).toBe(message);
+      const thrown = thrownBy(() =>
+        createSuite(definition as typeof outcomes, options as SuiteOptions),
+      );
+      expect(thrown).toMatchObject({ name: (expected as Error).name, message });
+    },
+  );
+
+  it('throws for a case named like the checks test when the eval has set checks, and says why', () => {
+    // The runner would give two tests one name, and the second one would run out of order.
+    const definition = withCases([{ id: 'set checks', input: 'x' }]);
+    expect(thrownBy(() => createSuite(definition as typeof outcomes))).toMatchObject({
       name: 'TypeError',
-      message: expected?.message,
+      message:
+        'dataset "d" has a case with id "set checks", the name of the test for the set checks; rename the case',
     });
+  });
+
+  it('allows a case named "set checks" when the eval has no set checks', () => {
+    const { checks: _, ...noChecks } = outcomes;
+    const definition = {
+      ...noChecks,
+      dataset: { id: 'd', cases: [{ id: 'set checks', input: 'x' }] },
+    };
+    expect(createSuite(definition).tests.map((t) => t.name)).toEqual(['set checks']);
   });
 
   it('takes no signal: the test runner owns it, and the adapter passes the one of the test', () => {
@@ -427,7 +534,7 @@ describe('createSuite: order and retries', () => {
     await execute(suite, 'set checks');
     const { error } = await execute(suite, 'passes');
     expect(messageOf(error)).toBe(
-      'report > passes ran after "set checks", which ends the run. The tests of an eval must run in order: do not randomize them.',
+      'report > passes ran after "set checks", which ends the run. The tests of an eval must run in order: do not randomize or reorder them.',
     );
   });
 
@@ -541,8 +648,11 @@ describe('createSuite: starting and closing the run', () => {
     await expect(suite.close()).rejects.toThrow('reporter error: Error: disk full');
   });
 
-  it('fails every test with the error of startRun for an invalid definition, and close() passes', async () => {
-    const suite = createSuite({ ...outcomes, scorers: [] });
+  it('fails every test with the error of startRun, and close() passes, when the definition changed after the declaration', async () => {
+    // `createSuite` checked the definition, so only a change after that can make `startRun` throw.
+    const scorers = [right];
+    const suite = createSuite({ ...outcomes, scorers });
+    scorers.length = 0;
     const message = 'eval "report" needs at least one scorer';
     expect(messageOf((await execute(suite, 'passes')).error)).toBe(message);
     expect(messageOf((await execute(suite, 'set checks')).error)).toBe(message);
@@ -598,5 +708,123 @@ describe('createSuite: a run that stopped early', () => {
     await expect(suite.close()).rejects.toThrow(
       'reporter error: Error: disk full\nrun stopped early by tokenBudget',
     );
+  });
+
+  it('fails the test of a case whose filter threw, and close() names the error as the cause', async () => {
+    const filter = ({ id }: { id: string }) => {
+      if (id === 'second') throw new Error('bad filter');
+      return true;
+    };
+    const suite = createSuite(spending, { filter });
+    expect((await execute(suite, 'first')).report).toEqual({ status: 'pass' });
+    expect((await execute(suite, 'second')).error).toMatchObject({ message: 'bad filter' });
+    await expect(suite.close()).rejects.toThrow(
+      'run stopped early by error: not every case ran to a verdict',
+    );
+  });
+});
+
+describe('createSuite: a run in which no case ran to a verdict', () => {
+  // A skipped test does not fail, so a suite in which every case skipped passes unless `close()`
+  // says that nothing ran. The cases skip themselves, as a subject does without an account.
+  const skipping = defineEval({
+    name: 'skipping',
+    dataset: {
+      id: 'skipping',
+      cases: [
+        { id: 'first', input: 'x' },
+        { id: 'second', input: 'y' },
+      ],
+    },
+    subject: async (_input, ctx): Promise<string> => ctx.skip('no account'),
+    scorers: [right],
+    checks: [rate({ name: 'all pass' }).atLeast(1)],
+  });
+  const failure = 'no case ran to a verdict';
+
+  it('fails close() when every case skipped, and no test failed', async () => {
+    const suite = createSuite(skipping);
+    const last = await executeAll(suite);
+    for (const name of ['first', 'second']) {
+      expect((await execute(suite, name)).report).toEqual({
+        status: 'skip',
+        message: 'no account',
+      });
+    }
+    expect(last.error).toBeUndefined();
+    await expect(suite.close()).rejects.toMatchObject({ message: failure });
+  });
+
+  it('fails close() when a filter dropped every case', async () => {
+    const suite = createSuite(passing, { filter: () => false });
+    await executeAll(suite);
+    await expect(suite.close()).rejects.toMatchObject({ message: failure });
+  });
+
+  it('does not fail close() when a name filter ran the set checks only: no case ran', async () => {
+    // The test of the set checks skips, and the person who chose it knows that no case ran.
+    const suite = createSuite(passing);
+    expect((await execute(suite, 'set checks')).report).toMatchObject({ status: 'skip' });
+    await expect(suite.close()).resolves.toBeUndefined();
+  });
+
+  it('fails close() when only cases that the dataset skips ran', async () => {
+    const suite = createSuite(outcomes);
+    await execute(suite, 'not-ready');
+    await expect(suite.close()).rejects.toMatchObject({ message: failure });
+  });
+
+  it.each([
+    ['a case that passed', 'passes'],
+    ['a case that failed', 'fails'],
+    ['a case that is known to fail (xfail)', 'known-bug'],
+    ['a case that is known to fail and passed (xpass)', 'fixed-bug'],
+  ])('does not fail close() when %s ran', async (_, caseId) => {
+    // The failed case fails its own test: close() has nothing to add.
+    const suite = createSuite(outcomes);
+    await execute(suite, caseId);
+    await expect(suite.close()).resolves.toBeUndefined();
+  });
+
+  it('does not add the line when the only case ended in error: its test failed', async () => {
+    const suite = createSuite(outcomes);
+    expect(isInfrastructureError((await execute(suite, 'errors')).error)).toBe(true);
+    await expect(suite.close()).resolves.toBeUndefined();
+  });
+
+  it('names the reporter errors first, then the missing verdict', async () => {
+    const failing: Reporter = {
+      onEvent: ({ type }) => {
+        if (type === 'RunStarted') throw new Error('disk full');
+      },
+    };
+    const suite = createSuite(skipping, { reporters: [failing] });
+    await executeAll(suite);
+    await expect(suite.close()).rejects.toMatchObject({
+      message: `reporter error: Error: disk full\n${failure}`,
+    });
+  });
+
+  it('fails close() when the runner aborted every case', async () => {
+    const suite = createSuite(passing);
+    await execute(suite, 'first', AbortSignal.abort());
+    await execute(suite, 'second', AbortSignal.abort());
+    await expect(suite.close()).rejects.toMatchObject({ message: failure });
+  });
+
+  it('names the early stop only, not the missing verdict, when the run stopped early', async () => {
+    // The run is not `ok`, and the line about the early stop says that cases did not run.
+    const spendingSkip = defineEval({
+      ...skipping,
+      subject: async (_input, ctx): Promise<string> => {
+        ctx.addUsage({ inputTokens: 10 });
+        return ctx.skip('no account');
+      },
+    });
+    const suite = createSuite(spendingSkip, { tokenBudget: 10 });
+    await executeAll(suite);
+    await expect(suite.close()).rejects.toMatchObject({
+      message: 'run stopped early by tokenBudget: not every case ran to a verdict',
+    });
   });
 });

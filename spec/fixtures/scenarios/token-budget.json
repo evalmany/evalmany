@@ -1,0 +1,79 @@
+{
+  "description": "A token budget of 30. Each trial uses 10 tokens. The budget stops the run before case b has its verdict, and before cases c and d start. Running trials finish, the run is not ok, and a set check over the cases is partial.",
+  "dataset": {
+    "id": "token-budget",
+    "cases": [
+      {
+        "id": "a",
+        "input": "a",
+        "expected": "right",
+        "script": [
+          { "step": "pass", "usage": { "inputTokens": 8, "outputTokens": 2 } },
+          { "step": "pass", "usage": { "inputTokens": 8, "outputTokens": 2 } }
+        ]
+      },
+      {
+        "id": "b",
+        "input": "b",
+        "expected": "right",
+        "script": [{ "step": "pass", "usage": { "inputTokens": 8, "outputTokens": 2 } }]
+      },
+      { "id": "c", "input": "c", "expected": "right", "script": [] },
+      { "id": "d", "input": "d", "expected": "right", "script": [] }
+    ]
+  },
+  "policy": { "attempts": 2, "verdict": "all", "earlyStop": false },
+  "options": { "tokenBudget": 30 },
+  "checks": [{ "name": "all cases", "atLeast": 1 }],
+  "expected": {
+    "policy": { "attempts": 2, "verdict": "all", "earlyStop": false, "errorRetries": 0 },
+    "datasetHash": "sha256:7b972391903811ca6d378b80aefc617c6adc7bcc1a9fd4347016c58ae03f52c2",
+    "cases": [
+      { "caseId": "a", "outcome": "pass", "passes": 2, "failures": 0, "errors": 0, "trials": 2 },
+      {
+        "caseId": "b",
+        "outcome": "skip",
+        "reason": "token budget of 30 reached before the verdict",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "c",
+        "outcome": "skip",
+        "reason": "token budget of 30 reached",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      },
+      {
+        "caseId": "d",
+        "outcome": "skip",
+        "reason": "token budget of 30 reached",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      }
+    ],
+    "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 4 cases ran" }],
+    "summary": {
+      "cases": { "pass": 1, "fail": 0, "error": 0, "skip": 3, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 1 },
+      "ok": false,
+      "stoppedBy": "tokenBudget",
+      "usage": { "inputTokens": 24, "outputTokens": 6 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseCompleted",
+      "CaseCompleted",
+      "CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

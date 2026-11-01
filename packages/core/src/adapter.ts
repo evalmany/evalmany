@@ -2,9 +2,11 @@
 // `@trialkit/jest` and `@trialkit/node-test` use it, and so can an adapter for another runner. It
 // uses only ECMAScript and web APIs, so it runs in every runtime. The package exports this file as
 // `@trialkit/core/adapter`.
-import { infrastructureError } from './errors.js';
-import { type Run, requireText, type StartRunOptions, startRun, validateOptions } from './run.js';
-import type { CaseResult, CheckResult, EvalDefinition, RunResult, TrialResult } from './types.js';
+import { canonicalCases } from './hash.js';
+import { caseReport, checksReport, problems, type TestReport } from './report.js';
+import { type Run, type StartRunOptions, startRun } from './run.js';
+import type { EvalDefinition } from './types.js';
+import { requireText, validate } from './validate.js';
 
 /**
  * The options of `evalSuite` in every runner adapter: the options of `startRun` except `signal`,
@@ -19,13 +21,7 @@ export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
   name?: string;
 }
 
-/**
- * What the runner does with a test that did not fail. `pass`: the test passes, and the `warning`, if
- * there is one, is a note for the person who reads the result. `skip`: the test skips, with
- * `message` as the note. A runner that cannot skip a test that is running passes it and shows the
- * note instead.
- */
-export type TestReport = { status: 'pass'; warning?: string } | { status: 'skip'; message: string };
+export type { TestReport };
 
 /** One test of a suite: a case, or the set checks. */
 export interface SuiteTest {
@@ -51,45 +47,47 @@ export interface Suite {
   /**
    * Ends the run and closes the reporters. Call it once, from a hook that runs after the tests and
    * has no timeout: a reporter may upload when it closes. It rejects, so that the runner fails the
-   * suite, when a reporter threw, or when the run stopped early (`summary.stoppedBy`): the cases
-   * that did not run are skipped, and no skipped test fails. It does nothing when no test ran, or
-   * when `startRun` threw: the tests reported that error.
+   * suite, when a reporter threw, when the run stopped early (`summary.stoppedBy`), or when cases
+   * ran but none ran to a verdict, for example when every case skipped. A skipped test does not
+   * fail, so without this such a run would pass. It does nothing when no test ran, or when
+   * `startRun` threw: the tests reported that error.
    */
   close(): Promise<void>;
 }
 
 const CHECKS_TEST = 'set checks';
 
-const CHECK_MARK: Record<CheckResult['outcome'], string> = {
-  pass: '✓',
-  fail: '✗',
-  error: '!',
-  skip: '-',
-};
-
 /**
  * Prepares the tests of an eval for a runner: validates, starts the run when the first test runs,
  * and tells what each test does. The runner adapter declares one test for each of `tests`, and a
  * hook that calls `close()` after them.
  *
- * It throws when you call it, so that a wrong option fails the test file at once, not the first
- * test: for a suite name that is not a non-empty string (the `name` option, or else the name of the
- * eval), for an option of `startRun` that is out of range, and for a dataset with no case. A suite
- * with no case has no test that could report the problem. It does not check the rest of the
- * definition: `startRun` does that when the first test runs, and the tests fail with its error.
+ * It throws when you call it, so that a wrong definition or option fails the test file at once,
+ * with one error, not every test with the same error. It checks what `startRun` checks, and its
+ * errors have the same messages: the name of the suite (the `name` option, or else the name of the
+ * eval), the definition, the dataset (it needs a case, and a runner uses each case id as the name of
+ * a test, so the ids must be non-empty and unique), the JSON values of the dataset, and the options.
+ * It also throws when the eval has set checks and a case has the id `set checks`, the name of the
+ * last test.
  */
 export function createSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: SuiteOptions = {},
 ): Suite {
-  const { name = definition.name, ...runOptions } = options;
-  requireText('name', name);
-  validateOptions(runOptions);
+  const { name: suiteName, ...runOptions } = options;
+  if (suiteName !== undefined) requireText('name', suiteName);
+  validate(definition, runOptions);
+  canonicalCases(definition.dataset);
+  const name = suiteName ?? definition.name;
   const { id, cases } = definition.dataset;
-  if (cases.length === 0) throw new TypeError(`dataset "${id}" has no cases`);
+  if (definition.checks?.length && cases.some((evalCase) => evalCase.id === CHECKS_TEST)) {
+    throw new TypeError(
+      `dataset "${id}" has a case with id "${CHECKS_TEST}", the name of the test for the set checks; rename the case`,
+    );
+  }
 
-  // The first test that runs starts the run. Thus a name filter works, and an invalid definition
-  // fails the tests that run.
+  // The first test that runs starts the run. Thus a name filter that drops every test starts no
+  // run, and no reporter writes a file.
   let run: Promise<Run<I, E>> | undefined;
   const started = (): Promise<Run<I, E>> => {
     run ??= startRun(definition, runOptions);
@@ -137,86 +135,7 @@ function once(fn: SuiteTest['run']): SuiteTest['run'] {
   };
 }
 
-/** What fails the suite after the tests: an error that a reporter threw, and a run that stopped early. */
-function problems({ reporterErrors, summary }: RunResult): string[] {
-  const lines = reporterErrors.map(({ name, message }) => `reporter error: ${name}: ${message}`);
-  if (summary.stoppedBy !== undefined) {
-    lines.push(`run stopped early by ${summary.stoppedBy}: not every case ran to a verdict`);
-  }
-  return lines;
-}
-
-/** Random order can run `set checks`, which ends the run, before a case. */
+/** Random or changed order can run `set checks`, which ends the run, before a case. */
 function outOfOrder(suite: string, caseId: string): string {
-  return `${suite} > ${caseId} ran after "${CHECKS_TEST}", which ends the run. The tests of an eval must run in order: do not randomize them.`;
-}
-
-/**
- * What the test of a case does with its result. A case that failed or ended in `error` makes the
- * test throw: `error` always fails the test, so an infrastructure problem never looks like a pass
- * or a skip.
- */
-function caseReport(result: CaseResult): TestReport {
-  const reason = result.reason ?? result.outcome;
-  switch (result.outcome) {
-    case 'pass':
-      return { status: 'pass' };
-    case 'xpass':
-      return { status: 'pass', warning: reason };
-    case 'fail':
-      throw new Error(failedCaseMessage(reason, result.trials));
-    case 'error':
-      throw infrastructureError(erroredCaseMessage(reason, result.trials));
-    case 'xfail':
-      return { status: 'skip', message: `xfail: ${reason}` };
-    case 'skip':
-      return { status: 'skip', message: reason };
-  }
-}
-
-/**
- * What the test of the set checks does with their results. It throws when a check failed or
- * errored, and skips when every check skipped. When only some checks skipped (some of their cases
- * did not run), it passes with a warning that lists them.
- */
-function checksReport(checks: readonly CheckResult[]): TestReport {
-  const failed = checks.filter(({ outcome }) => outcome === 'fail' || outcome === 'error');
-  if (failed.length > 0) {
-    const head = `${failed.length} of ${checks.length} set checks failed`;
-    throw new Error([head, ...checks.map(checkLine)].join('\n'));
-  }
-  const skipped = checks.filter(({ outcome }) => outcome === 'skip');
-  if (skipped.length === 0) return { status: 'pass' };
-  const lines = skipped.map(checkLine).join('; ');
-  return skipped.length === checks.length
-    ? { status: 'skip', message: lines }
-    : { status: 'pass', warning: lines };
-}
-
-/** The case reason, then the failing scores and the error of each trial, one per line. */
-function failedCaseMessage(reason: string, trials: readonly TrialResult[]): string {
-  const lines = trials.flatMap(({ attempt, scores, error }) => [
-    ...scores
-      .filter((score) => !score.pass)
-      .map((score) => `trial ${attempt}: ${score.name}: ${score.reason ?? `value ${score.value}`}`),
-    ...(error ? [`trial ${attempt}: ${error.name}: ${error.message}`] : []),
-  ]);
-  return [reason, ...lines.map((line) => `  ${line}`)].join('\n');
-}
-
-/**
- * The case reason. When the last trial error has a stack or a cause, they follow after a blank
- * line, so that the test output also points at the subject, not only at the adapter.
- */
-function erroredCaseMessage(reason: string, trials: readonly TrialResult[]): string {
-  const error = trials.findLast((trial) => trial.error)?.error;
-  const details = error?.stack === undefined ? [] : [error.stack];
-  for (let cause = error?.cause; cause; cause = cause.cause) {
-    details.push(`Caused by: ${cause.stack ?? `${cause.name}: ${cause.message}`}`);
-  }
-  return details.length > 0 ? [reason, '', ...details].join('\n') : reason;
-}
-
-function checkLine({ name, outcome, reason }: CheckResult): string {
-  return `${CHECK_MARK[outcome]} ${name}: ${outcome}${reason ? ` — ${reason}` : ''}`;
+  return `${suite} > ${caseId} ran after "${CHECKS_TEST}", which ends the run. The tests of an eval must run in order: do not randomize or reorder them.`;
 }

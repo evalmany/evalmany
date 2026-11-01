@@ -1,0 +1,771 @@
+{
+  "description": "What a runner adapter does with the results of a run: the report of the test of a case (cases), the report of the test of the set checks (checks), and the lines that close() raises for the suite (close). A result is JSON in the shape of the events. A report is { status: pass, warning? } or { status: skip, message }. An error is the failure of the test: failure is an Error in TypeScript and an AssertionError in Python, infrastructure is an InfrastructureError.",
+  "cases": [
+    {
+      "title": "a case that passed",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "pass",
+        "trials": [],
+        "passes": 1,
+        "failures": 0,
+        "errors": 0
+      },
+      "report": {
+        "status": "pass"
+      }
+    },
+    {
+      "title": "a case that is known to fail and passed (xpass) passes with a warning",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "xpass",
+        "trials": [],
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "reason": "marked xfail (bug 8) but passed; remove the mark"
+      },
+      "report": {
+        "status": "pass",
+        "warning": "marked xfail (bug 8) but passed; remove the mark"
+      }
+    },
+    {
+      "title": "a case that is known to fail (xfail) skips",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "xfail",
+        "trials": [],
+        "passes": 0,
+        "failures": 1,
+        "errors": 0,
+        "reason": "bug 7"
+      },
+      "report": {
+        "status": "skip",
+        "message": "xfail: bug 7"
+      }
+    },
+    {
+      "title": "a case that skipped skips, with its reason",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "skip",
+        "trials": [],
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "reason": "not ready"
+      },
+      "report": {
+        "status": "skip",
+        "message": "not ready"
+      }
+    },
+    {
+      "title": "a case that skipped with no reason names its outcome",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "skip",
+        "trials": [],
+        "passes": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "report": {
+        "status": "skip",
+        "message": "skip"
+      }
+    },
+    {
+      "title": "a case that failed: its reason, then the failing score of each trial",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "fail",
+        "trials": [
+          {
+            "attempt": 1,
+            "outcome": "fail",
+            "scores": [
+              {
+                "name": "exact",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "got wrong"
+              }
+            ],
+            "durationMs": 1
+          }
+        ],
+        "passes": 0,
+        "failures": 1,
+        "errors": 0,
+        "reason": "0 of 1 trials passed, needs 1; exact: got wrong"
+      },
+      "error": {
+        "kind": "failure",
+        "message": "0 of 1 trials passed, needs 1; exact: got wrong\n  trial 1: exact: got wrong"
+      }
+    },
+    {
+      "title": "a failing score with no reason shows its value",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "fail",
+        "trials": [
+          {
+            "attempt": 1,
+            "outcome": "fail",
+            "scores": [
+              {
+                "name": "length",
+                "version": "1",
+                "value": 0.25,
+                "pass": false
+              }
+            ],
+            "durationMs": 1
+          }
+        ],
+        "passes": 0,
+        "failures": 1,
+        "errors": 0,
+        "reason": "R"
+      },
+      "error": {
+        "kind": "failure",
+        "message": "R\n  trial 1: length: value 0.25"
+      }
+    },
+    {
+      "title": "a passing score is not listed",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "fail",
+        "trials": [
+          {
+            "attempt": 1,
+            "outcome": "fail",
+            "scores": [
+              {
+                "name": "a",
+                "version": "1",
+                "value": 1,
+                "pass": true,
+                "reason": "fine"
+              },
+              {
+                "name": "b",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "bad"
+              }
+            ],
+            "durationMs": 1
+          }
+        ],
+        "passes": 0,
+        "failures": 1,
+        "errors": 0,
+        "reason": "R"
+      },
+      "error": {
+        "kind": "failure",
+        "message": "R\n  trial 1: b: bad"
+      }
+    },
+    {
+      "title": "each trial is listed, with its error or its failing scores",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "fail",
+        "trials": [
+          {
+            "attempt": 1,
+            "outcome": "error",
+            "scores": [],
+            "durationMs": 1,
+            "error": {
+              "name": "Error",
+              "message": "connection refused"
+            }
+          },
+          {
+            "attempt": 2,
+            "outcome": "fail",
+            "scores": [
+              {
+                "name": "length",
+                "version": "1",
+                "value": 0.25,
+                "pass": false
+              },
+              {
+                "name": "exact",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "got x"
+              }
+            ],
+            "durationMs": 1
+          }
+        ],
+        "passes": 0,
+        "failures": 1,
+        "errors": 1,
+        "reason": "R"
+      },
+      "error": {
+        "kind": "failure",
+        "message": "R\n  trial 1: Error: connection refused\n  trial 2: length: value 0.25\n  trial 2: exact: got x"
+      }
+    },
+    {
+      "title": "a case that ended in error: its reason",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "error",
+        "trials": [
+          {
+            "attempt": 1,
+            "outcome": "error",
+            "scores": [],
+            "durationMs": 1,
+            "error": {
+              "name": "Error",
+              "message": "subject failed"
+            }
+          }
+        ],
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "reason": "Error: subject failed"
+      },
+      "error": {
+        "kind": "infrastructure",
+        "message": "Error: subject failed"
+      }
+    },
+    {
+      "title": "a case that ended in error and has no trial",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "error",
+        "trials": [],
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "reason": "no trial ran"
+      },
+      "error": {
+        "kind": "infrastructure",
+        "message": "no trial ran"
+      }
+    },
+    {
+      "title": "the stack of the error follows after a blank line",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "error",
+        "trials": [
+          {
+            "attempt": 1,
+            "outcome": "error",
+            "scores": [],
+            "durationMs": 1,
+            "error": {
+              "name": "Error",
+              "message": "boom",
+              "stack": "Error: boom\n    at subject (file.ts:1:1)"
+            }
+          }
+        ],
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "reason": "Error: boom"
+      },
+      "error": {
+        "kind": "infrastructure",
+        "message": "Error: boom\n\nError: boom\n    at subject (file.ts:1:1)"
+      }
+    },
+    {
+      "title": "an error with no stack follows with each cause that it names",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "error",
+        "trials": [
+          {
+            "attempt": 1,
+            "outcome": "error",
+            "scores": [],
+            "durationMs": 1,
+            "error": {
+              "name": "Error",
+              "message": "judge returned 503",
+              "cause": {
+                "name": "OSError",
+                "message": "connection reset",
+                "cause": {
+                  "name": "TimeoutError",
+                  "message": "timed out"
+                }
+              }
+            }
+          }
+        ],
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "reason": "Error: judge returned 503"
+      },
+      "error": {
+        "kind": "infrastructure",
+        "message": "Error: judge returned 503\n\nCaused by: OSError: connection reset\nCaused by: TimeoutError: timed out"
+      }
+    },
+    {
+      "title": "the error of the last trial that has one",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "error",
+        "trials": [
+          {
+            "attempt": 1,
+            "outcome": "error",
+            "scores": [],
+            "durationMs": 1,
+            "error": {
+              "name": "Error",
+              "message": "first",
+              "stack": "S1"
+            }
+          },
+          {
+            "attempt": 2,
+            "outcome": "error",
+            "scores": [],
+            "durationMs": 1,
+            "error": {
+              "name": "Error",
+              "message": "second",
+              "stack": "S2"
+            }
+          }
+        ],
+        "passes": 0,
+        "failures": 0,
+        "errors": 2,
+        "reason": "R"
+      },
+      "error": {
+        "kind": "infrastructure",
+        "message": "R\n\nS2"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "title": "every check passed",
+      "checks": [
+        {
+          "name": "a",
+          "outcome": "pass",
+          "reason": "2/2 cases passed"
+        },
+        {
+          "name": "b",
+          "outcome": "pass"
+        }
+      ],
+      "report": {
+        "status": "pass"
+      }
+    },
+    {
+      "title": "no check",
+      "checks": [],
+      "report": {
+        "status": "pass"
+      }
+    },
+    {
+      "title": "every check skipped",
+      "checks": [
+        {
+          "name": "a",
+          "outcome": "skip",
+          "reason": "partial: 0 of 2 cases ran"
+        },
+        {
+          "name": "b",
+          "outcome": "skip",
+          "reason": "partial: 0 of 1 cases ran"
+        }
+      ],
+      "report": {
+        "status": "skip",
+        "message": "- a: skip — partial: 0 of 2 cases ran; - b: skip — partial: 0 of 1 cases ran"
+      }
+    },
+    {
+      "title": "some checks skipped and the others passed: a warning that lists the skipped ones",
+      "checks": [
+        {
+          "name": "a",
+          "outcome": "pass",
+          "reason": "fine"
+        },
+        {
+          "name": "b",
+          "outcome": "skip",
+          "reason": "partial: 1 of 2 cases ran"
+        },
+        {
+          "name": "c",
+          "outcome": "skip"
+        }
+      ],
+      "report": {
+        "status": "pass",
+        "warning": "- b: skip — partial: 1 of 2 cases ran; - c: skip"
+      }
+    },
+    {
+      "title": "a check failed: the head, then every check",
+      "checks": [
+        {
+          "name": "a",
+          "outcome": "pass",
+          "reason": "fine"
+        },
+        {
+          "name": "b",
+          "outcome": "fail",
+          "reason": "1/3 cases passed"
+        },
+        {
+          "name": "c",
+          "outcome": "skip",
+          "reason": "partial: 1 of 2 cases ran"
+        }
+      ],
+      "error": {
+        "kind": "failure",
+        "message": "1 of 3 set checks failed\n✓ a: pass — fine\n✗ b: fail — 1/3 cases passed\n- c: skip — partial: 1 of 2 cases ran"
+      }
+    },
+    {
+      "title": "a check errored",
+      "checks": [
+        {
+          "name": "a",
+          "outcome": "error",
+          "reason": "no cases match"
+        }
+      ],
+      "error": {
+        "kind": "failure",
+        "message": "1 of 1 set checks failed\n! a: error — no cases match"
+      }
+    },
+    {
+      "title": "two checks failed",
+      "checks": [
+        {
+          "name": "a",
+          "outcome": "fail",
+          "reason": "x"
+        },
+        {
+          "name": "b",
+          "outcome": "error",
+          "reason": "y"
+        }
+      ],
+      "error": {
+        "kind": "failure",
+        "message": "2 of 2 set checks failed\n✗ a: fail — x\n! b: error — y"
+      }
+    },
+    {
+      "title": "a check with no reason, and one with an empty reason, has no dash",
+      "checks": [
+        {
+          "name": "a",
+          "outcome": "fail"
+        },
+        {
+          "name": "b",
+          "outcome": "pass",
+          "reason": ""
+        }
+      ],
+      "error": {
+        "kind": "failure",
+        "message": "1 of 2 set checks failed\n✗ a: fail\n✓ b: pass"
+      }
+    }
+  ],
+  "close": [
+    {
+      "title": "a run that passed",
+      "summary": {
+        "cases": {
+          "pass": 2
+        },
+        "ok": true
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a run in which a case failed",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "fail": 1
+        },
+        "ok": false
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a reporter error",
+      "summary": {
+        "cases": {
+          "pass": 1
+        },
+        "ok": true
+      },
+      "reporterErrors": [
+        {
+          "name": "Error",
+          "message": "disk full"
+        }
+      ],
+      "lines": ["reporter error: Error: disk full"]
+    },
+    {
+      "title": "two reporter errors, in order",
+      "summary": {
+        "cases": {
+          "pass": 1
+        },
+        "ok": true
+      },
+      "reporterErrors": [
+        {
+          "name": "Error",
+          "message": "disk full"
+        },
+        {
+          "name": "OSError",
+          "message": "no space"
+        }
+      ],
+      "lines": ["reporter error: Error: disk full", "reporter error: OSError: no space"]
+    },
+    {
+      "title": "a run that the token budget stopped",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "skip": 1
+        },
+        "ok": false,
+        "stoppedBy": "tokenBudget"
+      },
+      "reporterErrors": [],
+      "lines": ["run stopped early by tokenBudget: not every case ran to a verdict"]
+    },
+    {
+      "title": "a run that a signal stopped",
+      "summary": {
+        "cases": {
+          "error": 1,
+          "skip": 1
+        },
+        "ok": false,
+        "stoppedBy": "signal"
+      },
+      "reporterErrors": [],
+      "lines": ["run stopped early by signal: not every case ran to a verdict"]
+    },
+    {
+      "title": "a run that an error of the filter stopped",
+      "summary": {
+        "cases": {
+          "pass": 1
+        },
+        "ok": false,
+        "stoppedBy": "error"
+      },
+      "reporterErrors": [],
+      "lines": ["run stopped early by error: not every case ran to a verdict"]
+    },
+    {
+      "title": "every case skipped",
+      "summary": {
+        "cases": {
+          "skip": 3
+        },
+        "ok": true
+      },
+      "reporterErrors": [],
+      "lines": ["no case ran to a verdict"]
+    },
+    {
+      "title": "every case skipped, and a reporter error: the reporter error comes first",
+      "summary": {
+        "cases": {
+          "skip": 1
+        },
+        "ok": true
+      },
+      "reporterErrors": [
+        {
+          "name": "Error",
+          "message": "disk full"
+        }
+      ],
+      "lines": ["reporter error: Error: disk full", "no case ran to a verdict"]
+    },
+    {
+      "title": "a case that passed and cases that skipped",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "skip": 2
+        },
+        "ok": true
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "only cases that are known to fail (xfail)",
+      "summary": {
+        "cases": {
+          "xfail": 2
+        },
+        "ok": true
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "only a case that was known to fail and passed (xpass)",
+      "summary": {
+        "cases": {
+          "xpass": 1
+        },
+        "ok": true
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a case that is known to fail, and skipped cases",
+      "summary": {
+        "cases": {
+          "xfail": 1,
+          "skip": 1
+        },
+        "ok": true
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "no case ran at all, as when a name filter chose the set checks only",
+      "summary": {
+        "cases": {},
+        "ok": true
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "no case ran, and a reporter error",
+      "summary": {
+        "cases": {},
+        "ok": true
+      },
+      "reporterErrors": [
+        {
+          "name": "Error",
+          "message": "disk full"
+        }
+      ],
+      "lines": ["reporter error: Error: disk full"]
+    },
+    {
+      "title": "only an error: the failed test says so",
+      "summary": {
+        "cases": {
+          "error": 1
+        },
+        "ok": false
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "an error and a skipped case",
+      "summary": {
+        "cases": {
+          "error": 1,
+          "skip": 1
+        },
+        "ok": false
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a check that failed makes the run not ok, so it adds nothing",
+      "summary": {
+        "cases": {
+          "skip": 2
+        },
+        "ok": false
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a run that was stopped early and in which every case skipped names the early stop only",
+      "summary": {
+        "cases": {
+          "skip": 2
+        },
+        "ok": false,
+        "stoppedBy": "tokenBudget"
+      },
+      "reporterErrors": [],
+      "lines": ["run stopped early by tokenBudget: not every case ran to a verdict"]
+    }
+  ]
+}

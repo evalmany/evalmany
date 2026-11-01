@@ -1,5 +1,5 @@
 {
-  "description": "Dataset hash: sha256 of the canonical JSON (RFC 8785 style) of the cases' id, input, expected, tags, metadata, skip and xfail. Keys sort by UTF-16 code units; numbers use ECMAScript formatting (1.0 -> 1, 1e21 -> 1e+21); absent fields are omitted. A null value is kept; an absent field is omitted.",
+  "description": "Dataset hash: sha256 of the canonical JSON (RFC 8785 style) of the cases' id, input, expected, tags, metadata, skip and xfail. Keys sort by UTF-16 code units; numbers use ECMAScript formatting (1.0 -> 1, 1e21 -> 1e+21). A field that has no value is left out, so an absent field and an empty one hash alike: an expected that is null, and tags or metadata that are empty (an empty array or object). Any other value stays: a null input, an expected that is 0, false or an empty array, a mark. `canonical` is the canonical JSON of the cases after that rule, and `hash` is its sha256. Every implementation reads `dataset` and gives `canonical` and `hash`.",
   "dataset": {
     "id": "fixture",
     "cases": [
@@ -26,9 +26,30 @@
         "input": null,
         "id": "c",
         "expected": null
+      },
+      {
+        "id": "d",
+        "input": "plain",
+        "expected": null,
+        "tags": [],
+        "metadata": {}
+      },
+      {
+        "id": "e",
+        "input": 0,
+        "expected": false
+      },
+      {
+        "id": "f",
+        "input": [],
+        "expected": [],
+        "tags": [""],
+        "metadata": {
+          "n": false
+        }
       }
     ]
   },
-  "canonical": "[{\"expected\":\"b\",\"id\":\"a\",\"input\":{\"x\":1,\"y\":[true,null,2.5],\"z\":1e+21},\"tags\":[\"t\"]},{\"id\":\"b\",\"input\":\"é\",\"metadata\":{\"k\":3}},{\"expected\":null,\"id\":\"c\",\"input\":null,\"skip\":\"not ready\",\"xfail\":\"bug\"}]",
-  "hash": "sha256:3c30927c11d2943dbce27cf1e43ab93c1b0fa9e0ca1414d4dfca7dcec6d41ca8"
+  "canonical": "[{\"expected\":\"b\",\"id\":\"a\",\"input\":{\"x\":1,\"y\":[true,null,2.5],\"z\":1e+21},\"tags\":[\"t\"]},{\"id\":\"b\",\"input\":\"é\",\"metadata\":{\"k\":3}},{\"id\":\"c\",\"input\":null,\"skip\":\"not ready\",\"xfail\":\"bug\"},{\"id\":\"d\",\"input\":\"plain\"},{\"expected\":false,\"id\":\"e\",\"input\":0},{\"expected\":[],\"id\":\"f\",\"input\":[],\"metadata\":{\"n\":false},\"tags\":[\"\"]}]",
+  "hash": "sha256:cf88549b8ec1faf2bafa4a64ffe23ab793eb59144a718a502b83c1e32961a66c"
 }

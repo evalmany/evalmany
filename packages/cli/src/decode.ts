@@ -12,8 +12,6 @@ const CASE_OUTCOMES: readonly unknown[] = [
   'xpass',
 ] satisfies CaseOutcome[];
 
-const STOPPED_BY: readonly unknown[] = ['tokenBudget', 'signal'] satisfies StoppedBy[];
-
 export interface StartedEvent {
   type: 'RunStarted';
   runId: string;
@@ -223,4 +221,6 @@ const isArray = (value: unknown): value is unknown[] => Array.isArray(value);
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isString);
 const isCaseOutcome = (value: unknown): value is CaseOutcome => CASE_OUTCOMES.includes(value);
-const isStoppedBy = (value: unknown): value is StoppedBy => STOPPED_BY.includes(value);
+// Any non-empty string: a newer writer may add a reason, and the report only shows it.
+const isStoppedBy = (value: unknown): value is StoppedBy =>
+  typeof value === 'string' && value !== '';

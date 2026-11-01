@@ -14,3 +14,4 @@ build/
 eval-results/
 trialkit-report.html
 .DS_Store
+.codegraph/

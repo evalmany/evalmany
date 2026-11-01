@@ -261,19 +261,22 @@ describe('readHistory', () => {
     expect(cutOff).not.toHaveProperty('stoppedBy');
   });
 
-  it('reads stoppedBy signal, and skips a RunCompleted event without a valid summary', async () => {
-    const signal = join(dir, 'signal.jsonl');
-    await writeRun(signal, 'r3', { ...COMPLETED_SUMMARY, ok: false, stoppedBy: 'signal' });
-    expect((await readHistory([signal])).runs[0]).toMatchObject({
-      completed: true,
-      ok: false,
-      stoppedBy: 'signal',
-    });
+  it('reads any stoppedBy reason, and skips a RunCompleted event without a valid summary', async () => {
+    for (const reason of ['signal', 'error', 'quota']) {
+      const file = join(dir, `stopped-${reason}.jsonl`);
+      await writeRun(file, `r-${reason}`, { ...COMPLETED_SUMMARY, ok: false, stoppedBy: reason });
+      // A reason a newer writer adds ('quota') is read, not rejected.
+      expect((await readHistory([file])).runs[0]).toMatchObject({
+        completed: true,
+        ok: false,
+        stoppedBy: reason,
+      });
+    }
 
     const invalid = [
       ['no-ok', {}, 'invalid summary.ok'],
       ['ok-text', { ...COMPLETED_SUMMARY, ok: 'yes' }, 'invalid summary.ok'],
-      ['stopped-by', { ...COMPLETED_SUMMARY, stoppedBy: 'quota' }, 'invalid summary.stoppedBy'],
+      ['stopped-by', { ...COMPLETED_SUMMARY, stoppedBy: '' }, 'invalid summary.stoppedBy'],
       ['summary-text', 'done', 'invalid summary: not an object'],
     ] as const;
     for (const [name, summary, problem] of invalid) {

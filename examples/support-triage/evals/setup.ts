@@ -89,3 +89,15 @@ export function evalSetup(spec: string, env: NodeJS.ProcessEnv = process.env): E
 export function calibrationJudge(env: NodeJS.ProcessEnv = process.env): ModelClient {
   return judgeModel(env.TRIAGE_JUDGE_MODEL || DEFAULT_JUDGE, wire('calibration', env));
 }
+
+/**
+ * The judge for a run against a service that this process does not start (`TRIAGE_URL`). It makes
+ * live calls and has no cassette: the model calls of that service cannot be replayed from here.
+ */
+export function liveJudge(env: NodeJS.ProcessEnv = process.env): ModelClient {
+  return judgeModel(env.TRIAGE_JUDGE_MODEL || DEFAULT_JUDGE, {
+    env,
+    fetch: undefined,
+    idPrefix: '',
+  });
+}

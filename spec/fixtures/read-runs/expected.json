@@ -1,0 +1,515 @@
+{
+  "description": "What readRuns (TypeScript) and read_runs (Python) find in each file of this folder when they read the folder: the runs, with the types of their events in order, and the problems. The file has one entry for each .jsonl file.",
+  "files": {
+    "attachments.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000021",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 3,
+          "reason": "schemaVersion 2 is not supported"
+        },
+        {
+          "line": 4,
+          "reason": "no run id"
+        }
+      ]
+    },
+    "blank-only.jsonl": {
+      "runs": [],
+      "problems": [
+        {
+          "reason": "the file is empty"
+        }
+      ]
+    },
+    "bom-mid-file.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000004",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 3,
+          "reason": "invalid JSON"
+        }
+      ]
+    },
+    "clean.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000001",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "crlf-bom-blank.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000002",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "cut-off.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000012",
+          "complete": false,
+          "events": "RunStarted TrialStarted TrialCompleted CaseCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 2,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 6,
+          "reason": "invalid JSON (the line is cut off, or the file is not JSON Lines)"
+        }
+      ]
+    },
+    "duplicates.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000011",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 3,
+          "reason": "RunStarted is not the first event of run 00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "line": 8,
+          "reason": "an event after RunCompleted of run 00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "line": 9,
+          "reason": "an event after RunCompleted of run 00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "line": 10,
+          "reason": "an event after RunCompleted of run 00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "line": 11,
+          "reason": "an event after RunCompleted of run 00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "line": 12,
+          "reason": "an event after RunCompleted of run 00000000-0000-4000-8000-000000000011"
+        },
+        {
+          "line": 13,
+          "reason": "an event after RunCompleted of run 00000000-0000-4000-8000-000000000011"
+        }
+      ]
+    },
+    "empty.jsonl": {
+      "runs": [],
+      "problems": [
+        {
+          "reason": "the file is empty"
+        }
+      ]
+    },
+    "interleaved.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000015",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        },
+        {
+          "runId": "00000000-0000-4000-8000-000000000016",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "invalid-utf8.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000005",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 3,
+          "reason": "invalid JSON"
+        }
+      ]
+    },
+    "lone-cr.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000003",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "missing-fields.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000009",
+          "complete": false,
+          "events": "RunStarted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 2,
+          "reason": "CaseStarted has no caseId"
+        },
+        {
+          "line": 3,
+          "reason": "TrialStarted has no attempt"
+        },
+        {
+          "line": 4,
+          "reason": "TrialCompleted has no scores, durationMs"
+        },
+        {
+          "line": 5,
+          "reason": "CaseCompleted has no passes, errors"
+        },
+        {
+          "line": 6,
+          "reason": "CheckCompleted has no name, outcome"
+        },
+        {
+          "line": 7,
+          "reason": "RunCompleted has no summary"
+        },
+        {
+          "line": 8,
+          "reason": "RunStarted has no policy, labels"
+        }
+      ]
+    },
+    "nan-and-infinity.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000006",
+          "complete": true,
+          "events": "RunStarted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 2,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 3,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 4,
+          "reason": "invalid JSON"
+        }
+      ]
+    },
+    "nested-at-limit.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000022",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted CheckCompleted CheckCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "nested-too-deep.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000023",
+          "complete": true,
+          "events": "RunStarted CaseStarted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 3,
+          "reason": "invalid JSON: nested deeper than 500 levels"
+        },
+        {
+          "line": 4,
+          "reason": "invalid JSON: nested deeper than 500 levels"
+        },
+        {
+          "line": 5,
+          "reason": "invalid JSON: nested deeper than 500 levels"
+        },
+        {
+          "line": 6,
+          "reason": "invalid JSON: nested deeper than 500 levels"
+        },
+        {
+          "line": 7,
+          "reason": "invalid JSON: nested deeper than 500 levels"
+        },
+        {
+          "line": 8,
+          "reason": "invalid JSON: nested deeper than 500 levels"
+        },
+        {
+          "line": 9,
+          "reason": "invalid JSON: nested deeper than 500 levels"
+        },
+        {
+          "line": 10,
+          "reason": "invalid JSON: nested deeper than 500 levels"
+        }
+      ]
+    },
+    "no-run-started.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000014",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "reason": "run 00000000-0000-4000-8000-000000000013 has no RunStarted event"
+        }
+      ]
+    },
+    "not-events.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000010",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 1,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 2,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 3,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 4,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 5,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 6,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 7,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 8,
+          "reason": "schemaVersion undefined is not supported"
+        },
+        {
+          "line": 9,
+          "reason": "no run id"
+        },
+        {
+          "line": 10,
+          "reason": "no run id"
+        },
+        {
+          "line": 11,
+          "reason": "no run id"
+        },
+        {
+          "line": 12,
+          "reason": "invalid JSON"
+        }
+      ]
+    },
+    "odd-types.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000008",
+          "complete": true,
+          "events": "RunStarted __proto__ constructor toString hasOwnProperty RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 6,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 7,
+          "reason": "not a trialkit event"
+        },
+        {
+          "line": 8,
+          "reason": "not a trialkit event"
+        }
+      ]
+    },
+    "padded-lines.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000020",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "proto-run-ids.jsonl": {
+      "runs": [
+        {
+          "runId": "__proto__",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        },
+        {
+          "runId": "constructor",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "schema-versions.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000007",
+          "complete": true,
+          "events": "RunStarted CaseStarted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 3,
+          "reason": "schemaVersion \"1\" is not supported"
+        },
+        {
+          "line": 4,
+          "reason": "schemaVersion true is not supported"
+        },
+        {
+          "line": 5,
+          "reason": "schemaVersion 2 is not supported"
+        },
+        {
+          "line": 6,
+          "reason": "schemaVersion null is not supported"
+        },
+        {
+          "line": 7,
+          "reason": "schemaVersion 1.5 is not supported"
+        },
+        {
+          "line": 8,
+          "reason": "schemaVersion [1] is not supported"
+        },
+        {
+          "line": 9,
+          "reason": "schemaVersion {\"v\":1} is not supported"
+        },
+        {
+          "line": 10,
+          "reason": "schemaVersion undefined is not supported"
+        }
+      ]
+    },
+    "separators-in-strings.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000018",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "ts-run.jsonl": {
+      "runs": [
+        {
+          "runId": "1987068c-dc6b-4db3-acd6-a082b99f101a",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted CaseCompleted CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted CaseStarted TrialStarted CaseCompleted CheckCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "whitespace-lines.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000019",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 4,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 5,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 6,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 7,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 8,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 9,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 10,
+          "reason": "invalid JSON"
+        },
+        {
+          "line": 11,
+          "reason": "invalid JSON"
+        }
+      ]
+    }
+  }
+}

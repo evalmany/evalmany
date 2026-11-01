@@ -1,0 +1,765 @@
+"""Tests of the requests that the reporter sends, and of what it does when a request fails.
+
+They mirror `requests.test.ts`. The tests of a time limit are about a real timer: each waits
+for 20 ms or a little more.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextvars
+import threading
+from typing import Any
+
+import pytest
+from mlflow_fake import Call, FakeExperiment, FakeMlflow, error_reply, latest_metrics
+from mlflow_support import (
+    CREATE_EXPERIMENT,
+    GET_BY_NAME,
+    HOST,
+    LOG,
+    Recorder,
+    animals,
+    asynctest,
+    calls_to,
+    capitals,
+    event_of,
+    metadata_of,
+    only_run,
+    run_with,
+    tiny,
+)
+
+from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
+from trialkit.report_mlflow import _reporter as reporter_module
+
+EXPERIMENTS = [("7", "evals")]
+
+
+def reporter_for(fake: FakeMlflow, **options: Any) -> Any:
+    return mlflow_reporter(host=HOST, transport=fake.transport, **{"experiment_id": "7", **options})
+
+
+class TestTheExperiment:
+    @asynctest
+    async def test_is_used_by_its_id_with_no_call_to_look_it_up(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+
+        await run_with(reporter_for(fake), tiny())
+
+        assert not [call for call in fake.calls if "/experiments/" in call.path]
+        assert only_run(fake).experiment_id == "7"
+
+    @asynctest
+    async def test_is_found_by_its_name(self) -> None:
+        fake = FakeMlflow(experiments=[("7", "/Shared/evals")])
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="/Shared/evals")
+
+        await run_with(reporter, tiny())
+
+        assert [call.query for call in calls_to(fake, "GET", GET_BY_NAME)] == [
+            {"experiment_name": "/Shared/evals"}
+        ]
+        assert calls_to(fake, "POST", CREATE_EXPERIMENT) == []
+        assert only_run(fake).experiment_id == "7"
+
+    @asynctest
+    async def test_is_created_when_no_experiment_has_the_name(self) -> None:
+        fake = FakeMlflow()
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="new evals")
+
+        await run_with(reporter, tiny())
+
+        assert [call.body for call in calls_to(fake, "POST", CREATE_EXPERIMENT)] == [
+            {"name": "new evals"}
+        ]
+        (experiment,) = fake.experiments.values()
+        assert experiment.name == "new evals"
+        assert only_run(fake).experiment_id == experiment.id
+
+    @pytest.mark.parametrize("code", ["RESOURCE_ALREADY_EXISTS", "ALREADY_EXISTS"])
+    @asynctest
+    async def test_is_the_one_that_another_process_created_between_the_lookup_and_the_create(
+        self, code: str
+    ) -> None:
+        def intercept(call: Call, fake: FakeMlflow) -> HttpResponse | None:
+            if call.path != CREATE_EXPERIMENT:
+                return None
+            fake.experiments["55"] = FakeExperiment("55", "raced")
+            return error_reply(code, "exists") if code == "ALREADY_EXISTS" else None
+
+        fake = FakeMlflow(intercept=intercept)
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="raced")
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors == ()
+        assert only_run(fake).experiment_id == "55"
+
+    @asynctest
+    async def test_is_looked_up_once_for_runs_that_share_the_reporter_also_at_the_same_time(
+        self,
+    ) -> None:
+        fake = FakeMlflow()
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="shared")
+
+        await asyncio.gather(run_with(reporter, tiny("one")), run_with(reporter, tiny("two")))
+        await run_with(reporter, tiny("three"))
+
+        assert len(calls_to(fake, "GET", GET_BY_NAME)) == 1
+        assert len(calls_to(fake, "POST", CREATE_EXPERIMENT)) == 1
+        assert len({run.experiment_id for run in fake.runs}) == 1
+        assert len(fake.runs) == 3
+
+    @asynctest
+    async def test_is_looked_up_again_by_the_next_run_when_the_lookup_failed(self) -> None:
+        lookups = 0
+
+        def intercept(call: Call, fake: FakeMlflow) -> HttpResponse | None:
+            nonlocal lookups
+            if call.path == GET_BY_NAME:
+                lookups += 1
+                if lookups == 1:
+                    return error_reply("INTERNAL_ERROR", "later")
+            return None
+
+        fake = FakeMlflow(experiments=EXPERIMENTS, intercept=intercept)
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="evals")
+
+        _, first = await run_with(reporter, tiny())
+        _, second = await run_with(reporter, tiny())
+
+        assert len(first.reporter_errors) == 1
+        assert second.reporter_errors == ()
+        assert len(fake.runs) == 1
+
+    @asynctest
+    async def test_is_kept_for_the_next_runs_of_another_event_loop(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="evals")
+
+        await run_with(reporter, tiny())
+        # A second `asyncio.run` is another event loop: the reporter needs no task of the first.
+        await asyncio.get_running_loop().run_in_executor(
+            None, lambda: asyncio.run(run_with(reporter, tiny()))
+        )
+
+        assert len(fake.runs) == 2
+        assert len(calls_to(fake, "GET", GET_BY_NAME)) == 1
+
+    @asynctest
+    async def test_is_not_created_when_the_lookup_fails_for_another_reason_than_a_missing_one(
+        self,
+    ) -> None:
+        def intercept(call: Call, fake: FakeMlflow) -> HttpResponse | None:
+            if call.path == GET_BY_NAME:
+                return HttpResponse(404, b"<html>Not Found</html>")
+            return None
+
+        fake = FakeMlflow(intercept=intercept)
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="evals")
+
+        _, result = await run_with(reporter, tiny())
+
+        assert calls_to(fake, "POST", CREATE_EXPERIMENT) == []
+        assert fake.runs == []
+        assert f"GET {GET_BY_NAME}?experiment_name=evals returned 404" in (
+            result.reporter_errors[0].message
+        )
+
+    @asynctest
+    async def test_is_refused_when_it_was_deleted_because_a_run_cannot_go_into_it(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        fake.experiments["7"].lifecycle = "deleted"
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="evals")
+
+        _, result = await run_with(reporter, tiny())
+
+        assert 'experiment "evals" is deleted' in result.reporter_errors[0].message
+        assert fake.runs == []
+
+    @asynctest
+    async def test_is_looked_up_with_a_name_that_a_url_query_must_encode(self) -> None:
+        name = "/Shared/trialkit evals (new)?a=b&c#d+é"
+        fake = FakeMlflow(experiments=[("7", name)])
+        reporter = reporter_for(fake, experiment_id=None, experiment_name=name)
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors == ()
+        (lookup,) = calls_to(fake, "GET", GET_BY_NAME)
+        assert lookup.query == {"experiment_name": name}
+        # The URL has the characters that JavaScript leaves alone, and encodes the others.
+        assert lookup.url.endswith(
+            "?experiment_name=%2FShared%2Ftrialkit%20evals%20(new)%3Fa%3Db%26c%23d%2B%C3%A9"
+        )
+
+
+class TestTheRequests:
+    @asynctest
+    async def test_go_to_the_host_with_its_path_also_when_the_host_ends_in_slashes(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS, prefix="/mlflow")
+        reporter = mlflow_reporter(
+            host="http://proxy.test/mlflow//", experiment_id="7", transport=fake.transport
+        )
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors == ()
+        assert fake.calls[0].url == "http://proxy.test/mlflow/api/2.0/mlflow/runs/create"
+
+    @asynctest
+    async def test_ask_for_json_and_say_that_the_body_is_json(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+
+        await run_with(reporter_for(fake), tiny())
+
+        for call in fake.calls:
+            assert call.headers["accept"] == "application/json"
+            assert call.headers["content-type"] == "application/json"
+
+    @asynctest
+    async def test_say_no_content_type_for_a_get(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        reporter = reporter_for(fake, experiment_id=None, experiment_name="evals")
+
+        await run_with(reporter, tiny())
+
+        (lookup,) = calls_to(fake, "GET", GET_BY_NAME)
+        assert lookup.headers["accept"] == "application/json"
+        assert "content-type" not in lookup.headers
+
+    @asynctest
+    async def test_carry_a_token_as_a_bearer_token_and_no_authorization_header_without_one(
+        self,
+    ) -> None:
+        with_token = FakeMlflow(experiments=EXPERIMENTS, token="secret")
+        open_server = FakeMlflow(experiments=EXPERIMENTS)
+
+        _, authorized = await run_with(reporter_for(with_token, token="secret"), tiny())
+        await run_with(reporter_for(open_server), tiny())
+
+        assert authorized.reporter_errors == ()
+        assert all(call.headers["authorization"] == "Bearer secret" for call in with_token.calls)
+        assert not any("authorization" in call.headers for call in open_server.calls)
+
+    @pytest.mark.parametrize("kind", ["function", "coroutine function"])
+    @asynctest
+    async def test_call_a_token_function_before_each_request_so_a_renewed_token_is_used(
+        self, kind: str
+    ) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        issued = 0
+
+        def token() -> str:
+            nonlocal issued
+            issued += 1
+            return f"token-{issued}"
+
+        async def async_token() -> str:
+            return token()
+
+        reporter = reporter_for(fake, token=token if kind == "function" else async_token)
+
+        await run_with(reporter)
+
+        assert len(fake.calls) > 10
+        assert issued == len(fake.calls)
+        assert [call.headers["authorization"] for call in fake.calls] == [
+            f"Bearer token-{index + 1}" for index in range(len(fake.calls))
+        ]
+
+    @asynctest
+    async def test_call_a_token_function_in_a_worker_thread_so_that_it_may_block(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        threads: set[str] = set()
+
+        def token() -> str:
+            threads.add(threading.current_thread().name)
+            return "t"
+
+        await run_with(reporter_for(fake, token=token), tiny())
+
+        assert threads
+        assert threading.current_thread().name not in threads
+
+    @asynctest
+    async def test_report_a_token_function_that_raises_with_its_own_message(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+
+        def token() -> str:
+            raise RuntimeError("the vault is sealed")
+
+        _, result = await run_with(reporter_for(fake, token=token), tiny())
+
+        assert result.reporter_errors[0].message == "the vault is sealed"
+        assert fake.calls == []
+
+    @asynctest
+    async def test_report_a_token_function_that_returns_no_text(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+
+        _, result = await run_with(reporter_for(fake, token=lambda: ""), tiny())
+
+        assert "the token must be a non-empty string" in result.reporter_errors[0].message
+        assert fake.calls == []
+
+    @asynctest
+    async def test_give_the_transport_the_time_limit_in_seconds(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        limits: list[float] = []
+
+        def transport(request: HttpRequest) -> HttpResponse:
+            limits.append(request.timeout)
+            return fake.transport(request)
+
+        reporter = mlflow_reporter(
+            host=HOST, experiment_id="7", transport=transport, request_timeout_ms=1500
+        )
+
+        await run_with(reporter, tiny())
+
+        assert limits
+        assert set(limits) == {1.5}
+
+    @pytest.mark.parametrize(
+        ("value", "seconds"), [(None, 30.0), (60000.0, 60.0)], ids=["none", "whole-float"]
+    )
+    @asynctest
+    async def test_give_the_default_or_a_whole_float_as_the_time_limit(
+        self, value: Any, seconds: float
+    ) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        limits: list[float] = []
+
+        def transport(request: HttpRequest) -> HttpResponse:
+            limits.append(request.timeout)
+            return fake.transport(request)
+
+        reporter = mlflow_reporter(
+            host=HOST, experiment_id="7", transport=transport, request_timeout_ms=value
+        )
+
+        await run_with(reporter, tiny())
+
+        assert set(limits) == {seconds}
+
+    @asynctest
+    async def test_give_a_function_a_worker_thread_and_a_coroutine_function_the_loop(
+        self,
+    ) -> None:
+        # A function runs in a worker thread, and a coroutine function in the loop.
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        loop_thread = threading.current_thread()
+        seen: dict[str, set[bool]] = {"function": set(), "coroutine": set()}
+
+        def function(request: HttpRequest) -> HttpResponse:
+            seen["function"].add(threading.current_thread() is loop_thread)
+            return fake.transport(request)
+
+        async def coroutine(request: HttpRequest) -> HttpResponse:
+            seen["coroutine"].add(threading.current_thread() is loop_thread)
+            return fake.transport(request)
+
+        await run_with(mlflow_reporter(host=HOST, experiment_id="7", transport=function), tiny())
+        await run_with(mlflow_reporter(host=HOST, experiment_id="7", transport=coroutine), tiny())
+
+        assert seen == {"function": {False}, "coroutine": {True}}
+
+    @asynctest
+    async def test_give_a_transport_the_context_variables_of_the_caller(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        variable: contextvars.ContextVar[str] = contextvars.ContextVar("variable", default="none")
+        seen: set[str] = set()
+
+        def transport(request: HttpRequest) -> HttpResponse:
+            seen.add(variable.get())
+            return fake.transport(request)
+
+        variable.set("caller")
+        await run_with(mlflow_reporter(host=HOST, experiment_id="7", transport=transport), tiny())
+
+        assert seen == {"caller"}
+
+    @asynctest
+    async def test_use_the_urllib_transport_when_there_is_no_transport_option(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        monkeypatch.setattr(reporter_module, "urllib_transport", fake.transport)
+
+        _, result = await run_with(mlflow_reporter(host=HOST, experiment_id="7"), tiny())
+
+        assert result.reporter_errors == ()
+        assert len(only_run(fake).metrics) > 0
+
+    @asynctest
+    async def test_report_a_transport_that_returns_no_response(self) -> None:
+        reporter = mlflow_reporter(
+            host=HOST,
+            experiment_id="7",
+            transport=lambda request: {"status": 200},  # type: ignore[arg-type,return-value]
+        )
+
+        _, result = await run_with(reporter, tiny())
+
+        assert "the transport returned" in result.reporter_errors[0].message
+        assert "not an HttpResponse" in result.reporter_errors[0].message
+
+
+class TestAnError:
+    @asynctest
+    async def test_from_the_server_names_the_method_the_path_the_status_and_the_start_of_the_body(
+        self,
+    ) -> None:
+        def intercept(call: Call, fake: FakeMlflow) -> HttpResponse | None:
+            if call.path == LOG:
+                return error_reply("INTERNAL_ERROR", f"database is down {'.' * 500}")
+            return None
+
+        fake = FakeMlflow(experiments=EXPERIMENTS, intercept=intercept)
+
+        _, result = await run_with(reporter_for(fake))
+
+        assert len(result.reporter_errors) == 1
+        (error,) = result.reporter_errors
+        assert error.name == "InfrastructureError"
+        assert "POST /api/2.0/mlflow/runs/log-batch returned 500" in error.message
+        assert '"error_code": "INTERNAL_ERROR"' in error.message
+        assert "database is down" in error.message
+        # Only the start of a long body.
+        assert len(error.message) < 500
+
+    @asynctest
+    async def test_never_changes_an_outcome_and_ends_the_run_as_failed(self) -> None:
+        def intercept(call: Call, fake: FakeMlflow) -> HttpResponse | None:
+            return error_reply("INTERNAL_ERROR", "down") if call.path == LOG else None
+
+        fake = FakeMlflow(experiments=EXPERIMENTS, intercept=intercept)
+
+        _, result = await run_with(reporter_for(fake))
+
+        assert dict(result.summary.cases) == {
+            "pass": 3,
+            "fail": 1,
+            "error": 1,
+            "skip": 1,
+            "xfail": 0,
+            "xpass": 0,
+        }
+        assert only_run(fake).status == "FAILED"
+        # The first call to log-batch failed, so the run got no event after RunStarted.
+        assert ["/".join(call.path.split("/")[-2:]) for call in fake.calls] == [
+            "runs/create",
+            "runs/log-batch",
+            "runs/update",
+        ]
+
+    @asynctest
+    async def test_while_the_run_completes_leaves_the_metrics_out_and_ends_the_run_as_failed(
+        self,
+    ) -> None:
+        batches = 0
+
+        def intercept(call: Call, fake: FakeMlflow) -> HttpResponse | None:
+            nonlocal batches
+            if call.path == LOG:
+                batches += 1
+                if batches == 2:
+                    return error_reply("INTERNAL_ERROR", "down")
+            return None
+
+        fake = FakeMlflow(experiments=EXPERIMENTS, intercept=intercept)
+
+        _, result = await run_with(reporter_for(fake))
+
+        assert len(result.reporter_errors) == 1
+        run = only_run(fake)
+        assert run.status == "FAILED"
+        assert run.metrics == []
+        # No assessment goes to a trace of a run that failed.
+        assert fake.assessments == []
+
+    @asynctest
+    async def test_from_an_event_that_is_not_valid_ends_the_run_as_failed_and_is_forgotten(
+        self,
+    ) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        reporter = reporter_for(fake)
+        events, _ = await run_with(Recorder(), tiny())
+        trial = event_of(events, "TrialCompleted")
+        # An event that another writer made, and that breaks the schema: the scores are missing.
+        broken = {**trial, "scores": None}
+
+        await reporter.on_event(event_of(events, "RunStarted"))
+        with pytest.raises(TypeError):
+            await reporter.on_event(broken)
+        calls = len(fake.calls)
+        await reporter.on_event(event_of(events, "CaseCompleted"))
+        await reporter.on_event(event_of(events, "RunCompleted"))
+
+        assert only_run(fake).status == "FAILED"
+        # The run is gone from the reporter: the events after the error send nothing.
+        assert len(fake.calls) == calls
+
+    @asynctest
+    async def test_from_the_network_names_the_method_and_the_path_and_keeps_the_cause(self) -> None:
+        def transport(request: HttpRequest) -> HttpResponse:
+            raise ConnectionRefusedError("connect ECONNREFUSED 127.0.0.1:5000")
+
+        reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
+
+        _, result = await run_with(reporter, tiny())
+
+        (error,) = result.reporter_errors
+        assert error.name == "InfrastructureError"
+        assert error.message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create failed: connect ECONNREFUSED 127.0.0.1:5000"
+        )
+        assert error.cause is not None
+        assert error.cause.name == "ConnectionRefusedError"
+
+    @asynctest
+    async def test_from_a_transport_that_raises_an_error_without_a_message_names_its_class(
+        self,
+    ) -> None:
+        def transport(request: HttpRequest) -> HttpResponse:
+            raise TimeoutError
+
+        reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors[0].message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create failed: TimeoutError"
+        )
+
+    @asynctest
+    async def test_from_a_function_that_gets_no_reply_within_the_time_limit_names_the_limit(
+        self,
+    ) -> None:
+        release = threading.Event()
+
+        def transport(request: HttpRequest) -> HttpResponse:
+            # A function that ignores its time limit: the worker thread waits, the reporter not.
+            release.wait(30)
+            return HttpResponse(200, b"{}")
+
+        reporter = mlflow_reporter(
+            host=HOST, experiment_id="7", request_timeout_ms=20, transport=transport
+        )
+
+        try:
+            _, result = await run_with(reporter, tiny())
+        finally:
+            release.set()
+
+        assert result.reporter_errors[0].name == "InfrastructureError"
+        assert result.reporter_errors[0].message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 20 ms"
+        )
+
+    @asynctest
+    async def test_from_a_coroutine_function_that_gets_no_reply_in_time_names_the_limit(
+        self,
+    ) -> None:
+        cancelled = asyncio.Event()
+
+        async def transport(request: HttpRequest) -> HttpResponse:
+            try:
+                await asyncio.sleep(3600)
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return HttpResponse(200, b"{}")
+
+        # 200 ms, not 20: on Windows the clock of the event loop ticks every 15.6 ms, so a limit of
+        # 20 ms can pass before the coroutine has started. This test needs it to start.
+        reporter = mlflow_reporter(
+            host=HOST, experiment_id="7", request_timeout_ms=200, transport=transport
+        )
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors[0].message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 200 ms"
+        )
+        # The limit cancelled the coroutine of the transport.
+        assert cancelled.is_set()
+
+    @asynctest
+    async def test_from_a_token_function_that_gets_no_reply_in_time_names_the_limit(
+        self,
+    ) -> None:
+        release = threading.Event()
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+
+        def token() -> str:
+            # A token function that ignores the time limit: the thread waits, the reporter does not.
+            release.wait(30)
+            return "t"
+
+        reporter = reporter_for(fake, token=token, request_timeout_ms=100)
+
+        try:
+            _, result = await run_with(reporter, tiny())
+        finally:
+            release.set()
+
+        assert result.reporter_errors[0].message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 100 ms"
+        )
+        assert fake.calls == []
+
+    @asynctest
+    async def test_from_a_transport_that_times_out_itself_has_the_text_of_the_transport(
+        self,
+    ) -> None:
+        def transport(request: HttpRequest) -> HttpResponse:
+            raise TimeoutError("timed out")
+
+        reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors[0].message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create failed: timed out"
+        )
+
+    @asynctest
+    async def test_is_clear_when_the_reply_is_not_json_for_example_the_login_page_of_a_proxy(
+        self,
+    ) -> None:
+        reporter = mlflow_reporter(
+            host=HOST,
+            experiment_id="7",
+            transport=lambda request: HttpResponse(200, b"<html>Sign in</html>"),
+        )
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors[0].message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create replied with text that is not JSON: "
+            "<html>Sign in</html>"
+        )
+
+    @asynctest
+    async def test_is_clear_when_a_reply_has_no_run_id(self) -> None:
+        reporter = mlflow_reporter(
+            host=HOST,
+            experiment_id="7",
+            transport=lambda request: HttpResponse(200, b'{"run":{}}'),
+        )
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors[0].message == (
+            'mlflow: the reply of POST /api/2.0/mlflow/runs/create has no "run.info.run_id"'
+        )
+
+    @asynctest
+    async def test_is_clear_when_the_reply_has_bytes_that_are_not_utf8(self) -> None:
+        reporter = mlflow_reporter(
+            host=HOST,
+            experiment_id="7",
+            transport=lambda request: HttpResponse(500, b"bad \xff byte"),
+        )
+
+        _, result = await run_with(reporter, tiny())
+
+        assert result.reporter_errors[0].message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create returned 500: bad \ufffd byte"
+        )
+
+    @asynctest
+    async def test_is_a_401_when_the_token_is_wrong_with_the_code_of_the_server(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS, token="right")
+
+        _, result = await run_with(reporter_for(fake, token="s3cr3t-token"), tiny())
+
+        message = result.reporter_errors[0].message
+        assert "returned 401" in message
+        assert "UNAUTHENTICATED" in message
+        # The error never holds the token.
+        assert "s3cr3t-token" not in message
+
+
+class TestAReporterThatSeveralRunsShare:
+    def expect_separate(self, fake: FakeMlflow, run_ids: dict[str, str]) -> None:
+        assert len(fake.runs) == 2
+
+        def run_of(name: str) -> Any:
+            return next(run for run in fake.runs if run.tags["trialkit.eval"] == name)
+
+        capitals_run, animals_run = run_of("capitals"), run_of("animals")
+
+        assert capitals_run.tags["trialkit.run_id"] == run_ids["capitals"]
+        assert animals_run.tags["trialkit.run_id"] == run_ids["animals"]
+        assert latest_metrics(animals_run)["cases.pass"] == 2
+        assert latest_metrics(capitals_run)["cases.pass"] == 3
+        assert not [key for key in latest_metrics(animals_run) if "europe" in key]
+        assert not [key for key in latest_metrics(capitals_run) if "pets" in key]
+        assert latest_metrics(animals_run)["tag.pets.cases.pass_rate"] == 1
+
+        # Each assessment names the run of its own eval, both ways.
+        for item in fake.assessments:
+            metadata = metadata_of(item)
+            owner = (
+                animals_run if metadata["trialkit.run_id"] == run_ids["animals"] else capitals_run
+            )
+            assert metadata["mlflow.assessment.sourceRunId"] == owner.id
+        of_animals = [item for item in fake.assessments if item.trace_id.startswith("tr-animals")]
+        assert len(of_animals) == 2
+        assert [metadata_of(item)["trialkit.run_id"] for item in of_animals] == [
+            run_ids["animals"],
+            run_ids["animals"],
+        ]
+
+    @asynctest
+    async def test_keeps_each_run_apart_when_they_run_one_after_another(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        reporter = reporter_for(fake)
+
+        first, _ = await run_with(reporter, capitals())
+        second, _ = await run_with(reporter, animals())
+
+        self.expect_separate(
+            fake,
+            {
+                "capitals": event_of(first, "RunStarted")["runId"],
+                "animals": event_of(second, "RunStarted")["runId"],
+            },
+        )
+
+    @asynctest
+    async def test_keeps_each_run_apart_when_they_run_at_the_same_time(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        reporter = reporter_for(fake)
+
+        (first, first_result), (second, second_result) = await asyncio.gather(
+            run_with(reporter, capitals(), concurrency=3),
+            run_with(reporter, animals(), concurrency=2),
+        )
+
+        self.expect_separate(
+            fake,
+            {
+                "capitals": event_of(first, "RunStarted")["runId"],
+                "animals": event_of(second, "RunStarted")["runId"],
+            },
+        )
+        assert first_result.reporter_errors == ()
+        assert second_result.reporter_errors == ()
+
+    @asynctest
+    async def test_forgets_a_run_when_it_completes_so_that_a_late_event_does_nothing(self) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        reporter = reporter_for(fake)
+        events, _ = await run_with(reporter)
+        calls = len(fake.calls)
+
+        for event in events:
+            if event["type"] != "RunStarted":
+                await reporter.on_event(event)
+
+        assert len(fake.calls) == calls

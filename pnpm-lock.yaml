@@ -197,6 +197,38 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2))
 
+  examples/minimal:
+    dependencies:
+      openai:
+        specifier: ^7.47.0
+        version: 7.47.0(undici@7.30.1)(zod@4.6.7)
+    dependenciesMeta:
+      '@trialkit/core':
+        injected: true
+      '@trialkit/scorers':
+        injected: true
+      '@trialkit/vitest':
+        injected: true
+    devDependencies:
+      '@trialkit/core':
+        specifier: workspace:*
+        version: file:packages/core
+      '@trialkit/scorers':
+        specifier: workspace:*
+        version: file:packages/scorers(@trialkit/core@file:packages/core)
+      '@trialkit/vitest':
+        specifier: workspace:*
+        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)))
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      vite:
+        specifier: ^8.0.0
+        version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2))
+
   examples/support-triage:
     dependencies:
       openai:

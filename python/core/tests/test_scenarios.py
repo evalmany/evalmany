@@ -1,0 +1,166 @@
+"""Runs the scenarios in `spec/fixtures/scenarios`, which the TypeScript tests run as well.
+
+Each scenario has a dataset whose cases carry a `script` of trial steps, a policy, options, set
+checks and the expected result. See `spec/README.md` for the format.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import SPEC, MemoryReporter, equals
+from trialkit.core import (
+    AtLeast,
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    RunResult,
+    TrialContext,
+    TrialPolicy,
+    rate,
+    run_eval,
+    tag,
+)
+
+SCENARIOS = sorted((SPEC / "fixtures" / "scenarios").glob("*.json"))
+
+
+class ScriptedError(Exception):
+    """What an `error` step raises. Its name is part of the case reason."""
+
+
+def _policy(spec: dict[str, Any] | None) -> TrialPolicy | None:
+    if spec is None:
+        return None
+    verdict = spec.get("verdict", "all")
+    return TrialPolicy(
+        attempts=spec.get("attempts", 1),
+        verdict=AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
+        early_stop=spec.get("earlyStop", True),
+        error_retries=spec.get("errorRetries", 0),
+    )
+
+
+async def run_scenario(
+    name: str, scenario: dict[str, Any]
+) -> tuple[dict[str, Any], list[str], RunResult]:
+    """Runs a scenario. Returns what it observed, the trials without a step, and the result."""
+    scripts = {case["id"]: case["script"] for case in scenario["dataset"]["cases"]}
+    cases = [
+        EvalCase(
+            id=case["id"],
+            input=case["input"],
+            expected=case.get("expected"),
+            tags=tuple(case.get("tags", ())),
+            metadata=case.get("metadata", {}),
+            skip=case.get("skip"),
+            xfail=case.get("xfail"),
+        )
+        for case in scenario["dataset"]["cases"]
+    ]
+    overruns: list[str] = []
+
+    async def subject(_: str, ctx: TrialContext) -> str:
+        steps = scripts[ctx.case_id]
+        if ctx.attempt > len(steps):
+            overruns.append(f"{ctx.case_id} trial {ctx.attempt}")
+            raise RuntimeError(f"the script of {ctx.case_id} has no step {ctx.attempt}")
+        step = steps[ctx.attempt - 1]
+        step = {"step": step} if isinstance(step, str) else step
+        usage = step.get("usage")
+        if usage:
+            ctx.add_usage(usage.get("inputTokens", 0), usage.get("outputTokens", 0))
+        if step["step"] == "skip":
+            ctx.skip(step.get("reason", "scripted skip"))
+        if step["step"] == "error":
+            raise ScriptedError(f"scripted error in {ctx.case_id} trial {ctx.attempt}")
+        return "right" if step["step"] == "pass" else "wrong"
+
+    definition = EvalDefinition(
+        name=name,
+        dataset=Dataset(id=scenario["dataset"]["id"], cases=cases),
+        subject=subject,
+        scorers=[equals],
+        policy=_policy(scenario.get("policy")),
+        checks=[
+            rate(
+                check["name"],
+                where=tag(check["where"]["tag"]) if "where" in check else None,
+                over=check.get("over", "cases"),
+            ).at_least(check["atLeast"])
+            for check in scenario.get("checks", [])
+        ],
+    )
+
+    options = scenario.get("options", {})
+    filter_tag = options.get("filterTag")
+    reporter = MemoryReporter()
+    result = await run_eval(
+        definition,
+        reporters=[reporter],
+        token_budget=options.get("tokenBudget"),
+        partial_checks=options.get("partialChecks", "skip"),
+        filter=tag(filter_tag) if filter_tag is not None else None,
+    )
+
+    started = reporter.events[0]
+    assert started["type"] == "RunStarted"
+    observed: dict[str, Any] = {
+        "policy": started["policy"],
+        "datasetHash": result.dataset_hash,
+        "cases": [
+            {
+                "caseId": c.case_id,
+                "outcome": c.outcome,
+                **({"reason": c.reason} if c.reason is not None else {}),
+                "passes": c.passes,
+                "failures": c.failures,
+                "errors": c.errors,
+                "trials": len(c.trials),
+            }
+            for c in result.cases
+        ],
+        "checks": [
+            {
+                "name": c.name,
+                "outcome": c.outcome,
+                **({"value": c.value} if c.value is not None else {}),
+                **({"reason": c.reason} if c.reason is not None else {}),
+            }
+            for c in result.checks
+        ],
+        "summary": {
+            "cases": dict(result.summary.cases),
+            "checks": dict(result.summary.checks),
+            "ok": result.summary.ok,
+            **({"stoppedBy": result.summary.stopped_by} if result.summary.stopped_by else {}),
+            "usage": {
+                "inputTokens": result.summary.usage.input_tokens,
+                "outputTokens": result.summary.usage.output_tokens,
+            },
+        },
+        "events": reporter.types(),
+    }
+    assert result.reporter_errors == ()
+    return observed, overruns, result
+
+
+def test_the_scenario_files_are_there() -> None:
+    # An empty folder must not pass.
+    assert len(SCENARIOS) >= 12
+
+
+@pytest.mark.parametrize("path", SCENARIOS, ids=lambda path: path.stem)
+def test_scenario(path: Path) -> None:
+    scenario = json.loads(path.read_text("utf-8"))
+    observed, overruns, _ = asyncio.run(run_scenario(path.stem, scenario))
+    assert overruns == []
+    expected = scenario["expected"]
+    # The file groups the event types in lines, for example one line for each case.
+    expected["events"] = [word for line in expected["events"] for word in line.split(" ")]
+    assert observed == expected

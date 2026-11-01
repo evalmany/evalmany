@@ -1,0 +1,89 @@
+{
+  "description": "Early stop: a case ends once its verdict is decided, so later steps of its script do not run. Same dataset and policy as fixed-trials, except for earlyStop.",
+  "dataset": {
+    "id": "early-stop",
+    "cases": [
+      {
+        "id": "all-pass",
+        "input": "all-pass",
+        "expected": "right",
+        "script": ["pass", "pass", "pass"]
+      },
+      {
+        "id": "fails-once",
+        "input": "fails-once",
+        "expected": "right",
+        "script": ["pass", "fail", "pass"]
+      },
+      {
+        "id": "fail-then-error",
+        "input": "fail-then-error",
+        "expected": "right",
+        "script": ["fail", "error", "pass"]
+      },
+      {
+        "id": "pass-then-error",
+        "input": "pass-then-error",
+        "expected": "right",
+        "script": ["pass", "error", "pass"]
+      }
+    ]
+  },
+  "policy": { "attempts": 3, "verdict": "all", "earlyStop": true },
+  "expected": {
+    "policy": { "attempts": 3, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:db0120c3fed85f09f4ad6466ee1fc1c227e5f894f93fbf1c64aab2c0ff296b14",
+    "cases": [
+      {
+        "caseId": "all-pass",
+        "outcome": "pass",
+        "passes": 3,
+        "failures": 0,
+        "errors": 0,
+        "trials": 3
+      },
+      {
+        "caseId": "fails-once",
+        "outcome": "fail",
+        "reason": "1 of 2 trials passed, needs 3; equals: expected right, got wrong",
+        "passes": 1,
+        "failures": 1,
+        "errors": 0,
+        "trials": 2
+      },
+      {
+        "caseId": "fail-then-error",
+        "outcome": "fail",
+        "reason": "0 of 1 trials passed, needs 3; equals: expected right, got wrong",
+        "passes": 0,
+        "failures": 1,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "pass-then-error",
+        "outcome": "error",
+        "reason": "ScriptedError: scripted error in pass-then-error trial 2",
+        "passes": 1,
+        "failures": 0,
+        "errors": 1,
+        "trials": 2
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 1, "fail": 2, "error": 1, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

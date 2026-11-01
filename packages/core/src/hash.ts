@@ -1,16 +1,64 @@
+import { canonicalText, NotJson } from './json.js';
 import type { Dataset } from './types.js';
-import { canonicalJson, sha256Hex } from './util.js';
+import { canonicalJson, errorMessage, isPlainObject, sha256Hex } from './util.js';
 
-/** `sha256:<hex>` of the canonical JSON of the cases. The dataset id is not part of the hash. */
-export async function datasetHash(dataset: Dataset<unknown, unknown>): Promise<string> {
-  const content = dataset.cases.map(({ id, input, expected, tags, metadata, skip, xfail }) => ({
+/**
+ * What the hash covers for each case: `id`, `input`, `expected`, `tags`, `metadata`, `skip` and
+ * `xfail`. A field with no value is left out, so an absent field and an empty one hash alike: an
+ * `expected` that is `null`, and `tags` or `metadata` that are `[]` or `{}`. The Python
+ * implementation leaves out the same fields, so a dataset has one hash in both languages.
+ * `canonicalJson` leaves out a member that is `undefined`.
+ */
+export function hashedCases(dataset: Dataset<unknown, unknown>) {
+  return dataset.cases.map(({ id, input, expected, tags, metadata, skip, xfail }) => ({
     id,
     input,
-    expected,
-    tags,
-    metadata,
+    expected: expected ?? undefined,
+    tags: isEmpty(tags) ? undefined : tags,
+    metadata: isEmpty(metadata) ? undefined : metadata,
     skip,
     xfail,
   }));
-  return `sha256:${await sha256Hex(canonicalJson(content))}`;
+}
+
+/**
+ * The canonical JSON of `hashedCases`. Throws a `TypeError` that names the first value that is not
+ * JSON, for example `dataset.cases[2].input must be a JSON value: a string has a lone surrogate`.
+ * That is the first hashed field of the first case that has such a value, in the order above.
+ */
+export function canonicalCases(dataset: Dataset<unknown, unknown>): string {
+  try {
+    return canonicalJson(hashedCases(dataset));
+  } catch (error) {
+    throw notJson(dataset) ?? error;
+  }
+}
+
+/** `sha256:<hex>` of the canonical JSON of the cases. The dataset id is not part of the hash. */
+export async function datasetHash(dataset: Dataset<unknown, unknown>): Promise<string> {
+  return `sha256:${await sha256Hex(canonicalCases(dataset))}`;
+}
+
+/** The error for the first field that is not JSON, or `undefined` when each field is. */
+function notJson(dataset: Dataset<unknown, unknown>): TypeError | undefined {
+  for (const [index, hashed] of hashedCases(dataset).entries()) {
+    for (const [field, value] of Object.entries(hashed)) {
+      try {
+        // The field is a member of its case, and the case is an item of the list, as in the text
+        // of the hash. `canonicalJson` leaves out a member that is `undefined`, and the two levels
+        // count for the limit of the depth.
+        canonicalText([{ [field]: value }]);
+      } catch (error) {
+        const reason = error instanceof NotJson ? error.reason : errorMessage(error);
+        return new TypeError(`dataset.cases[${index}].${field} must be a JSON value: ${reason}`);
+      }
+    }
+  }
+  return undefined;
+}
+
+/** True for `[]` and `{}`. */
+function isEmpty(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length === 0;
+  return isPlainObject(value) && Object.keys(value).length === 0;
 }

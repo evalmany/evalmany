@@ -1,0 +1,2 @@
+# These files hold bytes that a text filter would change: a byte order mark, lone carriage returns, bytes that are not UTF-8.
+* -text

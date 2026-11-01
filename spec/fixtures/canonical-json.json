@@ -1,5 +1,5 @@
 {
-  "description": "Canonical JSON of strings and objects. Keys sort by UTF-16 code units (so U+1F600 sorts before U+FF61); strings escape as JSON.stringify does (U+007F stays raw). Each implementation formats value as canonical. Each string in invalid (a lone surrogate) must be rejected with a type error.",
+  "description": "Canonical JSON of strings and objects. Keys sort by UTF-16 code units (so U+1F600 sorts before U+FF61); strings escape as JSON.stringify does (U+007F stays raw). Each implementation formats value as canonical. Each row in invalid has a value that must be rejected with a type error, and the reason of the error: the message is the name of the function (canonicalJson or canonical_json), a colon, a space and the reason. limit: a value may have this many levels of arrays and objects, and one level more is rejected with the reason. A value in this file is JSON, except for the tags that spec/README.md names (, ).",
   "cases": [
     {
       "value": {
@@ -25,5 +25,104 @@
       "canonical": "{\"a\":null,\"e\":[],\"o\":{}}"
     }
   ],
-  "invalid": ["\ud800"]
+  "invalid": [
+    {
+      "why": "a lone surrogate",
+      "value": "\ud800",
+      "reason": "a string has a lone surrogate"
+    },
+    {
+      "why": "a lone surrogate that ends a string",
+      "value": "a\udbff",
+      "reason": "a string has a lone surrogate"
+    },
+    {
+      "why": "a lone surrogate in a key",
+      "value": {
+        "\ud800": 1
+      },
+      "reason": "a string has a lone surrogate"
+    },
+    {
+      "why": "a lone surrogate inside arrays and objects",
+      "value": [
+        "a",
+        [
+          {
+            "k": "\udc00"
+          }
+        ]
+      ],
+      "reason": "a string has a lone surrogate"
+    },
+    {
+      "why": "not a number",
+      "value": {
+        "$number": "NaN"
+      },
+      "reason": "NaN is not valid JSON"
+    },
+    {
+      "why": "infinity",
+      "value": {
+        "$number": "Infinity"
+      },
+      "reason": "Infinity is not valid JSON"
+    },
+    {
+      "why": "minus infinity",
+      "value": {
+        "$number": "-Infinity"
+      },
+      "reason": "-Infinity is not valid JSON"
+    },
+    {
+      "why": "a number that is not finite inside a value",
+      "value": {
+        "a": [
+          1,
+          {
+            "b": {
+              "$number": "NaN"
+            }
+          }
+        ]
+      },
+      "reason": "NaN is not valid JSON"
+    },
+    {
+      "why": "an array with one level too many",
+      "value": {
+        "$nested": {
+          "levels": 501,
+          "of": "arrays"
+        }
+      },
+      "reason": "nested deeper than 500 levels"
+    },
+    {
+      "why": "an object with one level too many",
+      "value": {
+        "$nested": {
+          "levels": 501,
+          "of": "objects"
+        }
+      },
+      "reason": "nested deeper than 500 levels"
+    },
+    {
+      "why": "a value far too deep",
+      "value": {
+        "$nested": {
+          "levels": 20000,
+          "of": "arrays"
+        }
+      },
+      "reason": "nested deeper than 500 levels"
+    }
+  ],
+  "limit": {
+    "levels": 500,
+    "reason": "nested deeper than 500 levels"
+  }
 }

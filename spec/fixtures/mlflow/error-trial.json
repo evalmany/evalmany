@@ -1,0 +1,549 @@
+{
+  "description": "Trials that end in error. A trial in error has no score, so it sends one assessment, trialkit_error, with no value and with the error: its name, its message and the first 1000 characters of its stack. An error that has no stack has no stack_trace. A trial in error without a trace id sends no assessment. A retry that passes sends its scores as usual. The run is FINISHED, and trialkit.ok is false.",
+  "options": { "experimentId": "7" },
+  "experiments": [{ "id": "7", "name": "evals" }],
+  "events": [
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:05.123Z",
+      "type": "RunStarted",
+      "evalName": "flaky-support",
+      "dataset": {
+        "id": "flaky-v1",
+        "hash": "sha256:4a7217de972e90070144b2ae33daf036e899739d9d2553ea358b11a783082145",
+        "size": 4
+      },
+      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 1 },
+      "labels": { "model": "openai:gpt-5-mini" }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:05.373Z",
+      "type": "CaseStarted",
+      "caseId": "ok",
+      "tags": ["stable"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:05.623Z",
+      "type": "TrialStarted",
+      "caseId": "ok",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:05.873Z",
+      "type": "TrialCompleted",
+      "caseId": "ok",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "traceId": "tr-ok-1"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:06.123Z",
+      "type": "CaseCompleted",
+      "caseId": "ok",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:06.373Z",
+      "type": "CaseStarted",
+      "caseId": "crash",
+      "tags": ["flaky"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:06.623Z",
+      "type": "TrialStarted",
+      "caseId": "crash",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:06.873Z",
+      "type": "TrialCompleted",
+      "caseId": "crash",
+      "attempt": 1,
+      "outcome": "error",
+      "scores": [],
+      "durationMs": 12.5,
+      "error": {
+        "name": "Error",
+        "message": "upstream unavailable",
+        "stack": "Error: upstream unavailable\n    at call0 (evals/support.eval.ts:10:15)\n    at call1 (evals/support.eval.ts:11:15)\n    at call2 (evals/support.eval.ts:12:15)\n    at call3 (evals/support.eval.ts:13:15)\n    at call4 (evals/support.eval.ts:14:15)\n    at call5 (evals/support.eval.ts:15:15)\n    at call6 (evals/support.eval.ts:16:15)\n    at call7 (evals/support.eval.ts:17:15)\n    at call8 (evals/support.eval.ts:18:15)\n    at call9 (evals/support.eval.ts:19:15)\n    at call10 (evals/support.eval.ts:20:15)\n    at call11 (evals/support.eval.ts:21:15)\n    at call12 (evals/support.eval.ts:22:15)\n    at call13 (evals/support.eval.ts:23:15)\n    at call14 (evals/support.eval.ts:24:15)\n    at call15 (evals/support.eval.ts:25:15)\n    at call16 (evals/support.eval.ts:26:15)\n    at call17 (evals/support.eval.ts:27:15)\n    at call18 (evals/support.eval.ts:28:15)\n    at call19 (evals/support.eval.ts:29:15)\n    at call20 (evals/support.eval.ts:30:15)\n    at call21 (evals/support.eval.ts:31:15)\n    at call22 (evals/support.eval.ts:32:15)\n    at call23 (evals/support.eval.ts:33:15)\n    at call24 (evals/support.eval.ts:34:15)\n    at call25 (evals/support.eval.ts:35:15)\n    at call26 (evals/support.eval.ts:36:15)\n    at call27 (evals/support.eval.ts:37:15)\n    at call28 (evals/support.eval.ts:38:15)\n    at call29 (evals/support.eval.ts:39:15)\n    at call30 (evals/support.eval.ts:40:15)\n    at call31 (evals/support.eval.ts:41:15)\n    at call32 (evals/support.eval.ts:42:15)\n    at call33 (evals/support.eval.ts:43:15)\n    at call34 (evals/support.eval.ts:44:15)\n    at call35 (evals/support.eval.ts:45:15)\n    at call36 (evals/support.eval.ts:46:15)\n    at call37 (evals/support.eval.ts:47:15)\n    at call38 (evals/support.eval.ts:48:15)\n    at call39 (evals/support.eval.ts:49:15)"
+      },
+      "traceId": "tr-crash-1"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:07.123Z",
+      "type": "TrialStarted",
+      "caseId": "crash",
+      "attempt": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:07.373Z",
+      "type": "TrialCompleted",
+      "caseId": "crash",
+      "attempt": 2,
+      "outcome": "error",
+      "scores": [],
+      "durationMs": 12.5,
+      "error": {
+        "name": "Error",
+        "message": "upstream unavailable",
+        "stack": "Error: upstream unavailable\n    at call0 (evals/support.eval.ts:10:15)\n    at call1 (evals/support.eval.ts:11:15)\n    at call2 (evals/support.eval.ts:12:15)\n    at call3 (evals/support.eval.ts:13:15)\n    at call4 (evals/support.eval.ts:14:15)\n    at call5 (evals/support.eval.ts:15:15)\n    at call6 (evals/support.eval.ts:16:15)\n    at call7 (evals/support.eval.ts:17:15)\n    at call8 (evals/support.eval.ts:18:15)\n    at call9 (evals/support.eval.ts:19:15)\n    at call10 (evals/support.eval.ts:20:15)\n    at call11 (evals/support.eval.ts:21:15)\n    at call12 (evals/support.eval.ts:22:15)\n    at call13 (evals/support.eval.ts:23:15)\n    at call14 (evals/support.eval.ts:24:15)\n    at call15 (evals/support.eval.ts:25:15)\n    at call16 (evals/support.eval.ts:26:15)\n    at call17 (evals/support.eval.ts:27:15)\n    at call18 (evals/support.eval.ts:28:15)\n    at call19 (evals/support.eval.ts:29:15)\n    at call20 (evals/support.eval.ts:30:15)\n    at call21 (evals/support.eval.ts:31:15)\n    at call22 (evals/support.eval.ts:32:15)\n    at call23 (evals/support.eval.ts:33:15)\n    at call24 (evals/support.eval.ts:34:15)\n    at call25 (evals/support.eval.ts:35:15)\n    at call26 (evals/support.eval.ts:36:15)\n    at call27 (evals/support.eval.ts:37:15)\n    at call28 (evals/support.eval.ts:38:15)\n    at call29 (evals/support.eval.ts:39:15)\n    at call30 (evals/support.eval.ts:40:15)\n    at call31 (evals/support.eval.ts:41:15)\n    at call32 (evals/support.eval.ts:42:15)\n    at call33 (evals/support.eval.ts:43:15)\n    at call34 (evals/support.eval.ts:44:15)\n    at call35 (evals/support.eval.ts:45:15)\n    at call36 (evals/support.eval.ts:46:15)\n    at call37 (evals/support.eval.ts:47:15)\n    at call38 (evals/support.eval.ts:48:15)\n    at call39 (evals/support.eval.ts:49:15)"
+      },
+      "traceId": "tr-crash-2"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:07.623Z",
+      "type": "CaseCompleted",
+      "caseId": "crash",
+      "outcome": "error",
+      "reason": "Error: upstream unavailable",
+      "passes": 0,
+      "failures": 0,
+      "errors": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:07.873Z",
+      "type": "CaseStarted",
+      "caseId": "recover",
+      "tags": ["flaky"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:08.123Z",
+      "type": "TrialStarted",
+      "caseId": "recover",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:08.373Z",
+      "type": "TrialCompleted",
+      "caseId": "recover",
+      "attempt": 1,
+      "outcome": "error",
+      "scores": [],
+      "durationMs": 12.5,
+      "error": { "name": "TimeoutError", "message": "trial timed out after 5000 ms" },
+      "traceId": "tr-recover-1"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:08.623Z",
+      "type": "TrialStarted",
+      "caseId": "recover",
+      "attempt": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:08.873Z",
+      "type": "TrialCompleted",
+      "caseId": "recover",
+      "attempt": 2,
+      "outcome": "pass",
+      "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
+      "durationMs": 12.5,
+      "traceId": "tr-recover-2"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:09.123Z",
+      "type": "CaseCompleted",
+      "caseId": "recover",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:09.373Z",
+      "type": "CaseStarted",
+      "caseId": "untraced",
+      "tags": ["flaky"]
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:09.623Z",
+      "type": "TrialStarted",
+      "caseId": "untraced",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:09.873Z",
+      "type": "TrialCompleted",
+      "caseId": "untraced",
+      "attempt": 1,
+      "outcome": "error",
+      "scores": [],
+      "durationMs": 12.5,
+      "error": {
+        "name": "Error",
+        "message": "upstream unavailable",
+        "stack": "Error: upstream unavailable\n    at call0 (evals/support.eval.ts:10:15)\n    at call1 (evals/support.eval.ts:11:15)\n    at call2 (evals/support.eval.ts:12:15)\n    at call3 (evals/support.eval.ts:13:15)\n    at call4 (evals/support.eval.ts:14:15)\n    at call5 (evals/support.eval.ts:15:15)\n    at call6 (evals/support.eval.ts:16:15)\n    at call7 (evals/support.eval.ts:17:15)\n    at call8 (evals/support.eval.ts:18:15)\n    at call9 (evals/support.eval.ts:19:15)\n    at call10 (evals/support.eval.ts:20:15)\n    at call11 (evals/support.eval.ts:21:15)\n    at call12 (evals/support.eval.ts:22:15)\n    at call13 (evals/support.eval.ts:23:15)\n    at call14 (evals/support.eval.ts:24:15)\n    at call15 (evals/support.eval.ts:25:15)\n    at call16 (evals/support.eval.ts:26:15)\n    at call17 (evals/support.eval.ts:27:15)\n    at call18 (evals/support.eval.ts:28:15)\n    at call19 (evals/support.eval.ts:29:15)\n    at call20 (evals/support.eval.ts:30:15)\n    at call21 (evals/support.eval.ts:31:15)\n    at call22 (evals/support.eval.ts:32:15)\n    at call23 (evals/support.eval.ts:33:15)\n    at call24 (evals/support.eval.ts:34:15)\n    at call25 (evals/support.eval.ts:35:15)\n    at call26 (evals/support.eval.ts:36:15)\n    at call27 (evals/support.eval.ts:37:15)\n    at call28 (evals/support.eval.ts:38:15)\n    at call29 (evals/support.eval.ts:39:15)\n    at call30 (evals/support.eval.ts:40:15)\n    at call31 (evals/support.eval.ts:41:15)\n    at call32 (evals/support.eval.ts:42:15)\n    at call33 (evals/support.eval.ts:43:15)\n    at call34 (evals/support.eval.ts:44:15)\n    at call35 (evals/support.eval.ts:45:15)\n    at call36 (evals/support.eval.ts:46:15)\n    at call37 (evals/support.eval.ts:47:15)\n    at call38 (evals/support.eval.ts:48:15)\n    at call39 (evals/support.eval.ts:49:15)"
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:10.123Z",
+      "type": "TrialStarted",
+      "caseId": "untraced",
+      "attempt": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:10.373Z",
+      "type": "TrialCompleted",
+      "caseId": "untraced",
+      "attempt": 2,
+      "outcome": "error",
+      "scores": [],
+      "durationMs": 12.5,
+      "error": {
+        "name": "Error",
+        "message": "upstream unavailable",
+        "stack": "Error: upstream unavailable\n    at call0 (evals/support.eval.ts:10:15)\n    at call1 (evals/support.eval.ts:11:15)\n    at call2 (evals/support.eval.ts:12:15)\n    at call3 (evals/support.eval.ts:13:15)\n    at call4 (evals/support.eval.ts:14:15)\n    at call5 (evals/support.eval.ts:15:15)\n    at call6 (evals/support.eval.ts:16:15)\n    at call7 (evals/support.eval.ts:17:15)\n    at call8 (evals/support.eval.ts:18:15)\n    at call9 (evals/support.eval.ts:19:15)\n    at call10 (evals/support.eval.ts:20:15)\n    at call11 (evals/support.eval.ts:21:15)\n    at call12 (evals/support.eval.ts:22:15)\n    at call13 (evals/support.eval.ts:23:15)\n    at call14 (evals/support.eval.ts:24:15)\n    at call15 (evals/support.eval.ts:25:15)\n    at call16 (evals/support.eval.ts:26:15)\n    at call17 (evals/support.eval.ts:27:15)\n    at call18 (evals/support.eval.ts:28:15)\n    at call19 (evals/support.eval.ts:29:15)\n    at call20 (evals/support.eval.ts:30:15)\n    at call21 (evals/support.eval.ts:31:15)\n    at call22 (evals/support.eval.ts:32:15)\n    at call23 (evals/support.eval.ts:33:15)\n    at call24 (evals/support.eval.ts:34:15)\n    at call25 (evals/support.eval.ts:35:15)\n    at call26 (evals/support.eval.ts:36:15)\n    at call27 (evals/support.eval.ts:37:15)\n    at call28 (evals/support.eval.ts:38:15)\n    at call29 (evals/support.eval.ts:39:15)\n    at call30 (evals/support.eval.ts:40:15)\n    at call31 (evals/support.eval.ts:41:15)\n    at call32 (evals/support.eval.ts:42:15)\n    at call33 (evals/support.eval.ts:43:15)\n    at call34 (evals/support.eval.ts:44:15)\n    at call35 (evals/support.eval.ts:45:15)\n    at call36 (evals/support.eval.ts:46:15)\n    at call37 (evals/support.eval.ts:47:15)\n    at call38 (evals/support.eval.ts:48:15)\n    at call39 (evals/support.eval.ts:49:15)"
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:10.623Z",
+      "type": "CaseCompleted",
+      "caseId": "untraced",
+      "outcome": "error",
+      "reason": "Error: upstream unavailable",
+      "passes": 0,
+      "failures": 0,
+      "errors": 2
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:10.873Z",
+      "type": "CheckCompleted",
+      "name": "flaky cases",
+      "outcome": "error",
+      "reason": "2 of 3 cases errored"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+      "time": "2026-01-15T09:30:11.123Z",
+      "type": "RunCompleted",
+      "summary": {
+        "cases": { "pass": 2, "fail": 0, "error": 2, "skip": 0, "xfail": 0, "xpass": 0 },
+        "checks": { "pass": 0, "fail": 0, "error": 1, "skip": 0 },
+        "ok": false,
+        "durationMs": 1234.5,
+        "usage": { "inputTokens": 0, "outputTokens": 0 }
+      }
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/create",
+      "body": {
+        "experiment_id": "7",
+        "run_name": "flaky-support 2026-01-15T09:30:05.123Z",
+        "start_time": 1768469405123,
+        "tags": [
+          { "key": "trialkit.eval", "value": "flaky-support" },
+          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03" },
+          {
+            "key": "trialkit.dataset.hash",
+            "value": "sha256:4a7217de972e90070144b2ae33daf036e899739d9d2553ea358b11a783082145"
+          },
+          { "key": "trialkit.label.model", "value": "openai:gpt-5-mini" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "params": [
+          { "key": "dataset.id", "value": "flaky-v1" },
+          { "key": "policy.attempts", "value": "1" },
+          { "key": "policy.verdict", "value": "all" },
+          { "key": "policy.earlyStop", "value": "true" },
+          { "key": "policy.errorRetries", "value": "1" },
+          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.version", "value": "0.0.0" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "metrics": [
+          { "key": "cases.pass", "value": 2, "timestamp": 1768469411123, "step": 0 },
+          { "key": "cases.fail", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "cases.error", "value": 2, "timestamp": 1768469411123, "step": 0 },
+          { "key": "cases.skip", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "cases.xfail", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "cases.xpass", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "checks.pass", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "checks.fail", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "checks.error", "value": 1, "timestamp": 1768469411123, "step": 0 },
+          { "key": "checks.skip", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "tokens.input", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "tokens.output", "value": 0, "timestamp": 1768469411123, "step": 0 },
+          { "key": "cases.pass_rate", "value": 1, "timestamp": 1768469411123, "step": 0 },
+          {
+            "key": "cases.pass_rate.low",
+            "value": 0.34238022750665303,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          { "key": "cases.pass_rate.high", "value": 1, "timestamp": 1768469411123, "step": 0 },
+          { "key": "trials.pass_rate", "value": 1, "timestamp": 1768469411123, "step": 0 },
+          {
+            "key": "trials.pass_rate.low",
+            "value": 0.34238022750665303,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          { "key": "trials.pass_rate.high", "value": 1, "timestamp": 1768469411123, "step": 0 },
+          { "key": "tag.flaky.cases.pass_rate", "value": 1, "timestamp": 1768469411123, "step": 0 },
+          {
+            "key": "tag.flaky.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.flaky.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.flaky.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.flaky.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.flaky.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.stable.cases.pass_rate",
+            "value": 1,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.stable.cases.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.stable.cases.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.stable.trials.pass_rate",
+            "value": 1,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.stable.trials.pass_rate.low",
+            "value": 0.20654931437723745,
+            "timestamp": 1768469411123,
+            "step": 0
+          },
+          {
+            "key": "tag.stable.trials.pass_rate.high",
+            "value": 1,
+            "timestamp": 1768469411123,
+            "step": 0
+          }
+        ],
+        "tags": [{ "key": "trialkit.ok", "value": "false" }]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/update",
+      "body": { "run_id": "{{mlflowRunId}}", "status": "FINISHED", "end_time": 1768469411123 }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-ok-1/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "exact",
+          "trace_id": "tr-ok-1",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "CODE", "source_id": "exact@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "trialkit.case_id": "ok",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-crash-1/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "trialkit_error",
+          "trace_id": "tr-crash-1",
+          "create_time": "2026-01-15T09:30:06.873Z",
+          "last_update_time": "2026-01-15T09:30:06.873Z",
+          "source": { "source_type": "CODE", "source_id": "@trialkit/core@0.0.0" },
+          "feedback": {
+            "value": null,
+            "error": {
+              "error_code": "Error",
+              "error_message": "upstream unavailable",
+              "stack_trace": "Error: upstream unavailable\n    at call0 (evals/support.eval.ts:10:15)\n    at call1 (evals/support.eval.ts:11:15)\n    at call2 (evals/support.eval.ts:12:15)\n    at call3 (evals/support.eval.ts:13:15)\n    at call4 (evals/support.eval.ts:14:15)\n    at call5 (evals/support.eval.ts:15:15)\n    at call6 (evals/support.eval.ts:16:15)\n    at call7 (evals/support.eval.ts:17:15)\n    at call8 (evals/support.eval.ts:18:15)\n    at call9 (evals/support.eval.ts:19:15)\n    at call10 (evals/support.eval.ts:20:15)\n    at call11 (evals/support.eval.ts:21:15)\n    at call12 (evals/support.eval.ts:22:15)\n    at call13 (evals/support.eval.ts:23:15)\n    at call14 (evals/support.eval.ts:24:15)\n    at call15 (evals/support.eval.ts:25:15)\n    at call16 (evals/support.eval.ts:26:15)\n    at call17 (evals/support.eval.ts:27:15)\n    at call18 (evals/support.eval.ts:28:15)\n    at call19 (evals/support.eval.ts:29:15)\n    at call20 (evals/support.eval.ts:30:15)\n    at call21 (evals/support.eval.ts:31:15)\n    at call22 "
+            }
+          },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "trialkit.case_id": "crash",
+            "trialkit.attempt": "1"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-crash-2/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "trialkit_error",
+          "trace_id": "tr-crash-2",
+          "create_time": "2026-01-15T09:30:07.373Z",
+          "last_update_time": "2026-01-15T09:30:07.373Z",
+          "source": { "source_type": "CODE", "source_id": "@trialkit/core@0.0.0" },
+          "feedback": {
+            "value": null,
+            "error": {
+              "error_code": "Error",
+              "error_message": "upstream unavailable",
+              "stack_trace": "Error: upstream unavailable\n    at call0 (evals/support.eval.ts:10:15)\n    at call1 (evals/support.eval.ts:11:15)\n    at call2 (evals/support.eval.ts:12:15)\n    at call3 (evals/support.eval.ts:13:15)\n    at call4 (evals/support.eval.ts:14:15)\n    at call5 (evals/support.eval.ts:15:15)\n    at call6 (evals/support.eval.ts:16:15)\n    at call7 (evals/support.eval.ts:17:15)\n    at call8 (evals/support.eval.ts:18:15)\n    at call9 (evals/support.eval.ts:19:15)\n    at call10 (evals/support.eval.ts:20:15)\n    at call11 (evals/support.eval.ts:21:15)\n    at call12 (evals/support.eval.ts:22:15)\n    at call13 (evals/support.eval.ts:23:15)\n    at call14 (evals/support.eval.ts:24:15)\n    at call15 (evals/support.eval.ts:25:15)\n    at call16 (evals/support.eval.ts:26:15)\n    at call17 (evals/support.eval.ts:27:15)\n    at call18 (evals/support.eval.ts:28:15)\n    at call19 (evals/support.eval.ts:29:15)\n    at call20 (evals/support.eval.ts:30:15)\n    at call21 (evals/support.eval.ts:31:15)\n    at call22 "
+            }
+          },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "trialkit.case_id": "crash",
+            "trialkit.attempt": "2"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-recover-1/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "trialkit_error",
+          "trace_id": "tr-recover-1",
+          "create_time": "2026-01-15T09:30:08.373Z",
+          "last_update_time": "2026-01-15T09:30:08.373Z",
+          "source": { "source_type": "CODE", "source_id": "@trialkit/core@0.0.0" },
+          "feedback": {
+            "value": null,
+            "error": {
+              "error_code": "TimeoutError",
+              "error_message": "trial timed out after 5000 ms"
+            }
+          },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "trialkit.case_id": "recover",
+            "trialkit.attempt": "1"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-recover-2/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "exact",
+          "trace_id": "tr-recover-2",
+          "create_time": "2026-01-15T09:30:08.873Z",
+          "last_update_time": "2026-01-15T09:30:08.873Z",
+          "source": { "source_type": "CODE", "source_id": "exact@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "trialkit.case_id": "recover",
+            "trialkit.attempt": "2",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    }
+  ]
+}

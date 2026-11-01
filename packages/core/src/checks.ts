@@ -2,6 +2,7 @@ import { toErrorInfo } from './errors.js';
 import { parseScore } from './score.js';
 import { passRates, wilson } from './stats.js';
 import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
+import { describeValue } from './util.js';
 
 /** Selects the cases that have the tag. */
 export function tag(name: string): CasePredicate {
@@ -15,14 +16,26 @@ export interface RateOptions {
   over?: 'cases' | 'trials';
 }
 
-/** A pass-rate check: `rate({ name, where: tag('x') }).atLeast(0.95)`. */
+/**
+ * A pass-rate check: `rate({ name, where: tag('x') }).atLeast(0.95)`. Throws a `RangeError` when
+ * `over` is not `'cases'` or `'trials'`, and `atLeast` throws one when the threshold is not a
+ * number from 0 to 1.
+ */
 export function rate({ name, where, over = 'cases' }: RateOptions): {
   atLeast(threshold: number): SetCheck;
 } {
+  if (over !== 'cases' && over !== 'trials') {
+    throw new RangeError(
+      `rate ${describeValue(name)}: over must be 'cases' or 'trials', got ${describeValue(over)}`,
+    );
+  }
   return {
     atLeast(threshold) {
-      if (!(threshold >= 0 && threshold <= 1)) {
-        throw new RangeError(`rate "${name}": threshold must be from 0 to 1, got ${threshold}`);
+      // `typeof` first: a string such as '1' passes the comparisons, because JavaScript converts it.
+      if (!(typeof threshold === 'number' && threshold >= 0 && threshold <= 1)) {
+        throw new RangeError(
+          `rate ${describeValue(name)}: threshold must be from 0 to 1, got ${describeValue(threshold)}`,
+        );
       }
       return {
         name,

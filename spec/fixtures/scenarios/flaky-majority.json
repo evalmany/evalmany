@@ -1,0 +1,78 @@
+{
+  "description": "Three attempts with a majority verdict and early stop. A case ends as soon as the remaining attempts cannot change the verdict.",
+  "dataset": {
+    "id": "flaky-majority",
+    "cases": [
+      {
+        "id": "steady",
+        "input": "steady",
+        "expected": "right",
+        "script": ["pass", "pass", "pass"]
+      },
+      { "id": "flaky", "input": "flaky", "expected": "right", "script": ["fail", "pass", "pass"] },
+      {
+        "id": "failing",
+        "input": "failing",
+        "expected": "right",
+        "script": ["fail", "fail", "pass"]
+      },
+      { "id": "mixed", "input": "mixed", "expected": "right", "script": ["pass", "fail", "fail"] }
+    ]
+  },
+  "policy": { "attempts": 3, "verdict": "majority" },
+  "expected": {
+    "policy": { "attempts": 3, "verdict": "majority", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:56a3616c1d42c5f20beb3f668618853ccc07e87caa8235b7d46bfa484203baf7",
+    "cases": [
+      {
+        "caseId": "steady",
+        "outcome": "pass",
+        "passes": 2,
+        "failures": 0,
+        "errors": 0,
+        "trials": 2
+      },
+      {
+        "caseId": "flaky",
+        "outcome": "pass",
+        "passes": 2,
+        "failures": 1,
+        "errors": 0,
+        "trials": 3
+      },
+      {
+        "caseId": "failing",
+        "outcome": "fail",
+        "reason": "0 of 2 trials passed, needs 2; equals: expected right, got wrong",
+        "passes": 0,
+        "failures": 2,
+        "errors": 0,
+        "trials": 2
+      },
+      {
+        "caseId": "mixed",
+        "outcome": "fail",
+        "reason": "1 of 3 trials passed, needs 2; equals: expected right, got wrong",
+        "passes": 1,
+        "failures": 2,
+        "errors": 0,
+        "trials": 3
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 2, "fail": 2, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

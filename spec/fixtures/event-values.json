@@ -1,0 +1,238 @@
+{
+  "description": "What a value in an event may be: the value of ctx.attach, and the data of a score. attach: a call of ctx.attach(name, value) in a subject, and the TypeError that it throws, as the whole message in error, or no error when the call is fine. The call that throws ends the trial in error: the reason of the case is TypeError, a colon, a space and the message. name is reply when the row has none. data: the data of the score that a scorer returns (the scorer is named rich) and the data of the score that a set check returns (the check is named rich). A row with a problem is not valid: the trial or the check ends in error, with the message scorer \"rich\" returned, or check \"rich\" returned, and then the problem. A row without a problem is fine. A value in this file is JSON, except for the tags that spec/README.md names ($number, $nested). The rows about the depth of the data are in the tests of each implementation, because the text of a value that is nested deep is not the same in both languages.",
+  "attach": [
+    {
+      "why": "a string",
+      "value": "text"
+    },
+    {
+      "why": "an empty name is a name",
+      "name": "",
+      "value": 1
+    },
+    {
+      "why": "every kind of JSON value",
+      "value": {
+        "text": "café 日本 😀",
+        "numbers": [0, -1, 2.5, 1e300],
+        "flags": {
+          "yes": true,
+          "no": false,
+          "nothing": null
+        },
+        "empty": [[], {}]
+      }
+    },
+    {
+      "why": "a lone surrogate is written as an escape, so it is fine",
+      "value": "reply \ud83d"
+    },
+    {
+      "why": "a lone surrogate in a key is fine too",
+      "value": {
+        "\ud83d": 1
+      }
+    },
+    {
+      "why": "the deepest array that the event holds: the event is the first level",
+      "value": {
+        "$nested": {
+          "levels": 499,
+          "of": "arrays"
+        }
+      }
+    },
+    {
+      "why": "the deepest object that the event holds",
+      "value": {
+        "$nested": {
+          "levels": 499,
+          "of": "objects"
+        }
+      }
+    },
+    {
+      "why": "not a number",
+      "value": {
+        "$number": "NaN"
+      },
+      "error": "ctx.attach: the value of \"reply\" must be JSON: NaN is not valid JSON"
+    },
+    {
+      "why": "infinity",
+      "value": {
+        "$number": "Infinity"
+      },
+      "error": "ctx.attach: the value of \"reply\" must be JSON: Infinity is not valid JSON"
+    },
+    {
+      "why": "minus infinity",
+      "value": {
+        "$number": "-Infinity"
+      },
+      "error": "ctx.attach: the value of \"reply\" must be JSON: -Infinity is not valid JSON"
+    },
+    {
+      "why": "a number that is not finite inside a value",
+      "value": {
+        "a": [
+          1,
+          {
+            "b": {
+              "$number": "Infinity"
+            }
+          }
+        ]
+      },
+      "error": "ctx.attach: the value of \"reply\" must be JSON: Infinity is not valid JSON"
+    },
+    {
+      "why": "an array with one level too many: the event is the first level",
+      "value": {
+        "$nested": {
+          "levels": 500,
+          "of": "arrays"
+        }
+      },
+      "error": "ctx.attach: the value of \"reply\" must be JSON: nested deeper than 500 levels"
+    },
+    {
+      "why": "an object with one level too many",
+      "value": {
+        "$nested": {
+          "levels": 500,
+          "of": "objects"
+        }
+      },
+      "error": "ctx.attach: the value of \"reply\" must be JSON: nested deeper than 500 levels"
+    },
+    {
+      "why": "a value far too deep",
+      "value": {
+        "$nested": {
+          "levels": 100000,
+          "of": "arrays"
+        }
+      },
+      "error": "ctx.attach: the value of \"reply\" must be JSON: nested deeper than 500 levels"
+    },
+    {
+      "why": "the message shows the name as JSON text",
+      "name": "say \"hi\"\n",
+      "value": {
+        "$number": "NaN"
+      },
+      "error": "ctx.attach: the value of \"say \\\"hi\\\"\\n\" must be JSON: NaN is not valid JSON"
+    },
+    {
+      "why": "a name that is a number",
+      "name": 5,
+      "value": 1,
+      "error": "ctx.attach: name must be a string, got 5"
+    },
+    {
+      "why": "a name that is null",
+      "name": null,
+      "value": 1,
+      "error": "ctx.attach: name must be a string, got null"
+    },
+    {
+      "why": "a name that is an array",
+      "name": ["reply"],
+      "value": 1,
+      "error": "ctx.attach: name must be a string, got [\"reply\"]"
+    },
+    {
+      "why": "a name that is not a number that JSON can write",
+      "name": {
+        "$number": "NaN"
+      },
+      "value": 1,
+      "error": "ctx.attach: name must be a string, got NaN"
+    },
+    {
+      "why": "the name is checked before the value",
+      "name": 5,
+      "value": {
+        "$number": "NaN"
+      },
+      "error": "ctx.attach: name must be a string, got 5"
+    }
+  ],
+  "data": [
+    {
+      "why": "data that is JSON",
+      "data": {
+        "judge": {
+          "model": "m",
+          "template": "rubric@1"
+        },
+        "n": [1, 2.5, null, true]
+      }
+    },
+    {
+      "why": "a string",
+      "data": "x"
+    },
+    {
+      "why": "a number",
+      "data": 1.5
+    },
+    {
+      "why": "an empty array",
+      "data": []
+    },
+    {
+      "why": "a lone surrogate is written as an escape, so it is fine",
+      "data": "cut \ud83d"
+    },
+    {
+      "why": "a lone surrogate in a key is fine too",
+      "data": {
+        "\ud83d": 1
+      }
+    },
+    {
+      "why": "not a number",
+      "data": {
+        "$number": "NaN"
+      },
+      "problem": "data NaN; it must be JSON: NaN is not valid JSON"
+    },
+    {
+      "why": "infinity",
+      "data": {
+        "$number": "Infinity"
+      },
+      "problem": "data Infinity; it must be JSON: Infinity is not valid JSON"
+    },
+    {
+      "why": "minus infinity",
+      "data": {
+        "$number": "-Infinity"
+      },
+      "problem": "data -Infinity; it must be JSON: -Infinity is not valid JSON"
+    },
+    {
+      "why": "a number that is not finite in an array",
+      "data": [
+        1,
+        {
+          "$number": "NaN"
+        }
+      ],
+      "problem": "data [1,NaN]; it must be JSON: NaN is not valid JSON"
+    },
+    {
+      "why": "a number that is not finite in an object",
+      "data": {
+        "a": {
+          "b": {
+            "$number": "Infinity"
+          }
+        }
+      },
+      "problem": "data {\"a\":{\"b\":Infinity}}; it must be JSON: Infinity is not valid JSON"
+    }
+  ]
+}

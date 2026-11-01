@@ -1,0 +1,483 @@
+"""Tests of the worker threads: a plain (not `async`) subject, scorer and set check run in one.
+
+A call that blocks must not stop the time limit of its trial, the other cases, `Ctrl+C` or the
+events of the run. The threads wait for events that the tests set, with a safety limit of `WAIT`
+seconds so that a run that is wrong fails and does not hang. A test that waits for a real timer says
+so.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import subprocess
+import sys
+import textwrap
+import threading
+import time
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import (
+    MemoryReporter,
+    asynctest,
+    scripted_eval,
+    single_case_eval,
+)
+from trialkit.core import (
+    CaseResult,
+    Event,
+    ScoreValue,
+    TokenUsage,
+    TrialContext,
+    rate,
+    run_eval,
+)
+from trialkit.core.events import EventBus
+
+RIGHT = "right"
+WAIT = 10
+
+
+@contextmanager
+def frequent_thread_switches() -> Iterator[None]:
+    """Makes Python switch between threads very often, so that a missing lock shows itself."""
+    before = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        yield
+    finally:
+        sys.setswitchinterval(before)
+
+
+class TestAPlainSubject:
+    @asynctest
+    async def test_ends_a_trial_that_blocks_in_error_at_its_time_limit(self) -> None:
+        release = threading.Event()
+
+        def blocks(_: str, ctx: TrialContext) -> str:
+            release.wait(WAIT)  # A call to an SDK that never answers.
+            return RIGHT
+
+        started = time.perf_counter()
+        try:
+            # A real 200 ms limit: the test is about a timer that fires while a call blocks.
+            result = await run_eval(single_case_eval(blocks), trial_timeout_ms=200)
+        finally:
+            release.set()
+        elapsed = time.perf_counter() - started
+
+        assert (result.cases[0].outcome, result.cases[0].reason) == (
+            "error",
+            "TimeoutError: trial timed out after 200 ms",
+        )
+        assert elapsed < WAIT / 2
+
+    @asynctest
+    async def test_runs_the_plain_subjects_of_cases_at_the_same_time(self) -> None:
+        # All four subjects must be inside the barrier together. A subject that blocks the loop
+        # would keep the others from starting, and the barrier would break.
+        barrier = threading.Barrier(4, timeout=WAIT)
+
+        def meets(_: str, ctx: TrialContext) -> str:
+            barrier.wait()
+            return RIGHT
+
+        definition, _ = scripted_eval({name: ["pass"] for name in "abcd"}, subject=meets)
+
+        result = await run_eval(definition, concurrency=4)
+
+        assert [case.outcome for case in result.cases] == ["pass"] * 4
+
+    @asynctest
+    async def test_a_cancelled_run_ends_although_a_subject_blocks(self) -> None:
+        entered, release = threading.Event(), threading.Event()
+        reporter = MemoryReporter()
+
+        def blocks(_: str, ctx: TrialContext) -> str:
+            entered.set()
+            release.wait(WAIT)
+            return RIGHT
+
+        running = asyncio.ensure_future(run_eval(single_case_eval(blocks), reporters=[reporter]))
+        await asyncio.to_thread(entered.wait, WAIT)
+
+        try:
+            running.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await running
+        finally:
+            release.set()
+
+        completed = reporter.events[-1]
+        assert completed["type"] == "RunCompleted"
+        assert completed["summary"]["stoppedBy"] == "signal"
+
+    @asynctest
+    async def test_runs_a_plain_function_in_a_daemon_thread_and_a_coroutine_function_on_the_loop(
+        self,
+    ) -> None:
+        seen: dict[str, tuple[int, bool]] = {}
+
+        def plain(_: str, ctx: TrialContext) -> str:
+            seen["plain"] = (threading.get_ident(), threading.current_thread().daemon)
+            return RIGHT
+
+        async def coroutine(_: str, ctx: TrialContext) -> str:
+            seen["coroutine"] = (threading.get_ident(), threading.current_thread().daemon)
+            return RIGHT
+
+        await run_eval(single_case_eval(plain))
+        await run_eval(single_case_eval(coroutine))
+
+        loop_thread = threading.get_ident()
+        assert seen["coroutine"][0] == loop_thread
+        assert seen["plain"][0] != loop_thread
+        assert seen["plain"][1] is True
+
+    @asynctest
+    async def test_drops_what_a_plain_subject_records_after_its_trial_timed_out(self) -> None:
+        reporter = MemoryReporter()
+        timed_out, recorded = threading.Event(), threading.Event()
+
+        def late(_: str, ctx: TrialContext) -> str:
+            timed_out.wait(WAIT)
+            ctx.attach("late", "response")
+            ctx.add_usage(input_tokens=5)
+            ctx.metric("late", 1)
+            ctx.trace_id = "late-trace"
+            recorded.set()
+            return RIGHT
+
+        # A real 50 ms limit: the trial must time out while the subject waits.
+        result = await run_eval(single_case_eval(late), trial_timeout_ms=50, reporters=[reporter])
+        timed_out.set()
+        assert await asyncio.to_thread(recorded.wait, WAIT)
+
+        assert reporter.events[-1]["type"] == "RunCompleted"
+        assert "Attachment" not in reporter.types()
+        trial = result.cases[0].trials[0]
+        assert trial.outcome == "error"
+        assert (trial.attachments, trial.usage, trial.metrics, trial.trace_id) == (
+            (),
+            None,
+            None,
+            None,
+        )
+
+
+class TestAPlainScorerAndSetCheck:
+    @asynctest
+    async def test_ends_a_trial_in_error_at_its_time_limit_when_a_scorer_blocks(self) -> None:
+        release = threading.Event()
+
+        class Blocks:
+            name = "blocks"
+            version = "1"
+
+            def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+                release.wait(WAIT)
+                return ScoreValue(1.0, True)
+
+        async def subject(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        started = time.perf_counter()
+        try:
+            # A real 200 ms limit, as above.
+            result = await run_eval(
+                single_case_eval(subject, scorers=[Blocks()]), trial_timeout_ms=200
+            )
+        finally:
+            release.set()
+
+        assert result.cases[0].reason == "TimeoutError: trial timed out after 200 ms"
+        assert time.perf_counter() - started < WAIT / 2
+
+    @asynctest
+    async def test_runs_the_plain_scorers_of_a_trial_at_the_same_time(self) -> None:
+        barrier = threading.Barrier(2, timeout=WAIT)
+
+        class Meets:
+            version = "1"
+
+            def __init__(self, name: str) -> None:
+                self.name = name
+
+            def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+                barrier.wait()
+                return ScoreValue(1.0, True)
+
+        async def subject(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        result = await run_eval(single_case_eval(subject, scorers=[Meets("one"), Meets("two")]))
+
+        assert result.cases[0].outcome == "pass"
+
+    @asynctest
+    async def test_runs_the_evaluate_of_a_set_check_in_a_worker_thread(self) -> None:
+        loop = asyncio.get_running_loop()
+        gate = threading.Event()
+
+        class Waits:
+            name = "waits"
+
+            def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+                # The loop sets the gate when it gets its turn. It gets it only when `evaluate` does
+                # not run on the loop thread.
+                loop.call_soon_threadsafe(gate.set)
+                return ScoreValue(1, gate.wait(WAIT), "the loop went on while evaluate waited")
+
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[Waits()])
+
+        result = await run_eval(definition)
+
+        assert result.checks[0].outcome == "pass"
+
+    @asynctest
+    async def test_runs_the_where_of_a_check_in_a_worker_thread_too(self) -> None:
+        loop_thread = threading.get_ident()
+        seen: list[int] = []
+
+        def where(case: Any) -> bool:
+            seen.append(threading.get_ident())
+            return True
+
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[rate("x", where=where).at_least(1)])
+
+        result = await run_eval(definition)
+
+        assert result.checks[0].outcome == "pass"
+        assert seen
+        assert loop_thread not in seen
+
+
+class TestTheContextFromThreads:
+    @asynctest
+    async def test_lets_a_plain_subject_attach_when_a_reporter_is_attached(self) -> None:
+        reporter = MemoryReporter()
+
+        def attaches(_: str, ctx: TrialContext) -> str:
+            ctx.attach("request", {"prompt": "p"})
+            ctx.attach("reply", "ok")
+            return RIGHT
+
+        result = await run_eval(single_case_eval(attaches), reporters=[reporter])
+
+        assert result.reporter_errors == ()
+        assert result.cases[0].outcome == "pass"
+        assert reporter.types() == [
+            "RunStarted",
+            "CaseStarted",
+            "TrialStarted",
+            "Attachment",
+            "Attachment",
+            "TrialCompleted",
+            "CaseCompleted",
+            "RunCompleted",
+        ]
+
+    @asynctest
+    async def test_lets_a_coroutine_subject_call_ctx_from_asyncio_to_thread(self) -> None:
+        # The usual way to call a blocking function from `async` code. It failed with `RuntimeError:
+        # There is no current event loop` as soon as a reporter was attached.
+        reporter = MemoryReporter()
+
+        async def subject(_: str, ctx: TrialContext) -> str:
+            await asyncio.to_thread(ctx.attach, "from-thread", [1, 2])
+            await asyncio.to_thread(ctx.add_usage, 3, 4)
+            return RIGHT
+
+        result = await run_eval(single_case_eval(subject), reporters=[reporter])
+
+        assert result.reporter_errors == ()
+        assert result.cases[0].trials[0].usage == TokenUsage(3, 4)
+        attachments = [e for e in reporter.events if e["type"] == "Attachment"]
+        assert [(a["name"], a["value"]) for a in attachments] == [("from-thread", [1, 2])]
+
+    @asynctest
+    async def test_keeps_the_order_of_the_events_that_threads_and_the_loop_emit(self) -> None:
+        reporter = MemoryReporter()
+
+        def attaches(_: str, ctx: TrialContext) -> str:
+            for number in range(30):
+                ctx.attach(f"a{number}", number)
+            return RIGHT
+
+        await run_eval(single_case_eval(attaches), reporters=[reporter])
+
+        types = reporter.types()
+        first = types.index("Attachment")
+        assert types[first : first + 30] == ["Attachment"] * 30
+        assert types[first - 1] == "TrialStarted"
+        assert types[first + 30] == "TrialCompleted"
+        names = [e["name"] for e in reporter.events if e["type"] == "Attachment"]
+        assert names == [f"a{number}" for number in range(30)]
+
+    @asynctest
+    async def test_adds_up_what_several_threads_of_one_trial_record(self) -> None:
+        def subject(_: str, ctx: TrialContext) -> str:
+            def record() -> None:
+                for _ in range(500):
+                    ctx.add_usage(input_tokens=1, output_tokens=2)
+                    ctx.metric("last", 1)
+                ctx.attach("done", True)
+
+            threads = [threading.Thread(target=record) for _ in range(8)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            return RIGHT
+
+        with frequent_thread_switches():
+            result = await run_eval(single_case_eval(subject))
+
+        trial = result.cases[0].trials[0]
+        assert trial.usage == TokenUsage(4000, 8000)
+        assert len(trial.attachments) == 8
+        assert trial.metrics == {"last": 1}
+
+
+class _Collecting:
+    """A reporter that keeps the type of each event, and the thread that got it."""
+
+    def __init__(self) -> None:
+        self.seen: list[tuple[str, int]] = []
+
+    def on_event(self, event: Event) -> None:
+        self.seen.append((event["type"], threading.get_ident()))
+
+
+class TestTheEventBusFromThreads:
+    @asynctest
+    async def test_delivers_an_event_from_another_thread_on_the_loop_in_the_order_of_emit(
+        self,
+    ) -> None:
+        reporter = _Collecting()
+        bus = EventBus("run", [reporter])
+
+        bus.emit({"type": "CaseStarted", "caseId": "a", "tags": []})
+        await asyncio.to_thread(bus.emit, {"type": "TrialStarted", "caseId": "a", "attempt": 1})
+        bus.emit({"type": "CaseCompleted", "caseId": "a", "outcome": "pass"})
+        await bus.close()
+
+        assert reporter.seen == [
+            ("CaseStarted", threading.get_ident()),
+            ("TrialStarted", threading.get_ident()),
+            ("CaseCompleted", threading.get_ident()),
+        ]
+
+    @asynctest
+    async def test_drops_every_event_after_run_completed_also_from_a_thread(self) -> None:
+        reporter = _Collecting()
+        bus = EventBus("run", [reporter])
+
+        bus.emit({"type": "CaseStarted", "caseId": "a", "tags": []})
+        bus.emit({"type": "RunCompleted", "summary": {}})
+        await asyncio.to_thread(bus.emit, {"type": "CaseStarted", "caseId": "b", "tags": []})
+        bus.emit({"type": "CaseStarted", "caseId": "c", "tags": []})
+        await bus.close()
+
+        assert [kind for kind, _ in reporter.seen] == ["CaseStarted", "RunCompleted"]
+
+    @asynctest
+    async def test_delivers_an_event_that_a_thread_emitted_before_close(self) -> None:
+        reporter = _Collecting()
+        bus = EventBus("run", [reporter])
+        emitted = threading.Event()
+
+        def emit_and_wait() -> None:
+            bus.emit({"type": "CaseStarted", "caseId": "a", "tags": []})
+            emitted.set()
+
+        thread = threading.Thread(target=emit_and_wait)
+        thread.start()
+        await asyncio.to_thread(emitted.wait, WAIT)
+        await bus.close()
+        thread.join()
+
+        assert [kind for kind, _ in reporter.seen] == ["CaseStarted"]
+
+    def test_does_not_raise_in_a_thread_for_an_event_after_the_loop_closed(self) -> None:
+        async def make() -> EventBus:
+            return EventBus("run", [])
+
+        bus = asyncio.run(make())
+        failures: list[BaseException] = []
+
+        def emit() -> None:
+            try:
+                bus.emit({"type": "CaseStarted", "caseId": "late", "tags": []})
+            except BaseException as error:
+                failures.append(error)
+
+        thread = threading.Thread(target=emit)
+        thread.start()
+        thread.join(WAIT)
+
+        assert failures == []
+        # The loop thread has no running loop either: the same call, the same outcome.
+        bus.emit({"type": "CaseStarted", "caseId": "late", "tags": []})
+
+
+class TestAThreadThatNeverEnds:
+    def test_does_not_keep_the_process_alive(self) -> None:
+        code = textwrap.dedent(
+            """
+            import asyncio
+            import threading
+
+            from trialkit.core import (
+                Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer,
+            )
+
+
+            @scorer(name="always", version="1")
+            def always(case, output, ctx):
+                return ScoreValue(1.0, True)
+
+
+            def hangs(text, ctx):
+                threading.Event().wait()  # For ever, as a call that never gets its answer.
+
+
+            definition = EvalDefinition(
+                name="hang",
+                dataset=Dataset(id="hang", cases=[EvalCase(id="only", input="x")]),
+                subject=hangs,
+                scorers=[always],
+            )
+            result = asyncio.run(run_eval(definition, trial_timeout_ms=100))
+            print(result.cases[0].outcome)
+            """
+        )
+
+        # A real 100 ms limit, in a process of its own: the process must end while a thread blocks.
+        completed = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=False
+        )
+
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.strip() == "error"
+
+
+class TestAPlainFunctionThatReturnsACoroutine:
+    @asynctest
+    async def test_awaits_the_coroutine_on_the_loop(self) -> None:
+        seen: dict[str, int] = {}
+
+        async def answer() -> str:
+            seen["thread"] = threading.get_ident()
+            return RIGHT
+
+        def plain(_: str, ctx: TrialContext) -> Any:
+            return answer()
+
+        result = await run_eval(single_case_eval(plain))
+
+        assert result.cases[0].outcome == "pass"
+        assert seen["thread"] == threading.get_ident()

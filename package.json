@@ -7,7 +7,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages && pnpm smoke && pnpm test:contract && pnpm check:docs",
+    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages && pnpm smoke && pnpm test:contract && pnpm check:docs && pnpm check:changed",
     "lint": "biome check && uv run ruff check && uv run ruff format --check",
     "format": "biome check --write && uv run ruff check --fix && uv run ruff format",
     "typecheck": "pnpm -r typecheck && uv run mypy",
@@ -16,7 +16,8 @@
     "test:contract": "node scripts/contract.mjs",
     "verify:packages": "node scripts/verify-packages.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "check:docs": "node scripts/check-docs.mjs"
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:changed": "node scripts/changed-check.mjs"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",

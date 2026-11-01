@@ -1,0 +1,398 @@
+{
+  "description": "Events that have only the fields that the schema requires, as another writer may write them. The summary has no usage, so there are no token metrics. A trial in error has no error object, so its assessment has the error code Error and the message \"the trial ended in error\". A trial whose trace id is an empty string has no assessment. A score with an empty reason has an empty rationale. Only a judge field that is text becomes a param, and a score whose data.judge is an object is from a judge, also when it has no field. A score whose data.judge is a list or text is from a scorer.",
+  "options": { "experimentId": "7" },
+  "experiments": [{ "id": "7", "name": "evals" }],
+  "events": [
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:05.123Z",
+      "type": "RunStarted",
+      "evalName": "sparse",
+      "dataset": {
+        "id": "sparse-v1",
+        "hash": "sha256:8eae5bcdf02e85227cb338cc4d0cc26a02cad9c1191487b2a1b447b11a44ea78",
+        "size": 3
+      },
+      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+      "labels": {}
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:05.373Z",
+      "type": "CaseStarted",
+      "caseId": "a",
+      "tags": []
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:05.623Z",
+      "type": "TrialStarted",
+      "caseId": "a",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:05.873Z",
+      "type": "TrialCompleted",
+      "caseId": "a",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [
+        {
+          "name": "partial",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": { "model": 5, "template": "rubric@1", "promptHash": null }
+          }
+        },
+        {
+          "name": "empty",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": {
+            "judge": {}
+          }
+        },
+        {
+          "name": "listed",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": { "judge": [] }
+        },
+        {
+          "name": "texted",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": { "judge": "gpt" }
+        },
+        { "name": "blank", "version": "1", "value": 1, "pass": true, "reason": "" }
+      ],
+      "durationMs": 12.5,
+      "traceId": "tr-a"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:06.123Z",
+      "type": "CaseCompleted",
+      "caseId": "a",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:06.373Z",
+      "type": "CaseStarted",
+      "caseId": "b",
+      "tags": []
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:06.623Z",
+      "type": "TrialStarted",
+      "caseId": "b",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:06.873Z",
+      "type": "TrialCompleted",
+      "caseId": "b",
+      "attempt": 1,
+      "outcome": "error",
+      "scores": [],
+      "durationMs": 12.5,
+      "traceId": "tr-b"
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:07.123Z",
+      "type": "CaseCompleted",
+      "caseId": "b",
+      "outcome": "error",
+      "reason": "Error: upstream unavailable",
+      "passes": 0,
+      "failures": 0,
+      "errors": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:07.373Z",
+      "type": "CaseStarted",
+      "caseId": "c",
+      "tags": []
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:07.623Z",
+      "type": "TrialStarted",
+      "caseId": "c",
+      "attempt": 1
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:07.873Z",
+      "type": "TrialCompleted",
+      "caseId": "c",
+      "attempt": 1,
+      "outcome": "pass",
+      "scores": [
+        { "name": "partial", "version": "1", "value": 1, "pass": true },
+        { "name": "empty", "version": "1", "value": 1, "pass": true },
+        { "name": "listed", "version": "1", "value": 1, "pass": true },
+        { "name": "texted", "version": "1", "value": 1, "pass": true },
+        { "name": "blank", "version": "1", "value": 1, "pass": true }
+      ],
+      "durationMs": 12.5,
+      "traceId": ""
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:08.123Z",
+      "type": "CaseCompleted",
+      "caseId": "c",
+      "outcome": "pass",
+      "passes": 1,
+      "failures": 0,
+      "errors": 0
+    },
+    {
+      "schemaVersion": 1,
+      "runId": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+      "time": "2026-01-15T09:30:08.373Z",
+      "type": "RunCompleted",
+      "summary": {
+        "cases": { "pass": 2, "fail": 0, "error": 1, "skip": 0, "xfail": 0, "xpass": 0 },
+        "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+        "ok": false,
+        "durationMs": 1234.5
+      }
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/create",
+      "body": {
+        "experiment_id": "7",
+        "run_name": "sparse 2026-01-15T09:30:05.123Z",
+        "start_time": 1768469405123,
+        "tags": [
+          { "key": "trialkit.eval", "value": "sparse" },
+          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09" },
+          {
+            "key": "trialkit.dataset.hash",
+            "value": "sha256:8eae5bcdf02e85227cb338cc4d0cc26a02cad9c1191487b2a1b447b11a44ea78"
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "params": [
+          { "key": "dataset.id", "value": "sparse-v1" },
+          { "key": "policy.attempts", "value": "1" },
+          { "key": "policy.verdict", "value": "all" },
+          { "key": "policy.earlyStop", "value": "true" },
+          { "key": "policy.errorRetries", "value": "0" },
+          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.version", "value": "0.0.0" }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/log-batch",
+      "body": {
+        "run_id": "{{mlflowRunId}}",
+        "metrics": [
+          { "key": "cases.pass", "value": 2, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.fail", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.error", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.skip", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.xfail", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.xpass", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "checks.pass", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "checks.fail", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "checks.error", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "checks.skip", "value": 0, "timestamp": 1768469408373, "step": 0 },
+          { "key": "cases.pass_rate", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          {
+            "key": "cases.pass_rate.low",
+            "value": 0.34238022750665303,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          { "key": "cases.pass_rate.high", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          { "key": "trials.pass_rate", "value": 1, "timestamp": 1768469408373, "step": 0 },
+          {
+            "key": "trials.pass_rate.low",
+            "value": 0.34238022750665303,
+            "timestamp": 1768469408373,
+            "step": 0
+          },
+          { "key": "trials.pass_rate.high", "value": 1, "timestamp": 1768469408373, "step": 0 }
+        ],
+        "params": [{ "key": "judge.partial.template", "value": "rubric@1" }],
+        "tags": [{ "key": "trialkit.ok", "value": "false" }]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/2.0/mlflow/runs/update",
+      "body": { "run_id": "{{mlflowRunId}}", "status": "FINISHED", "end_time": 1768469408373 }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-a/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "partial",
+          "trace_id": "tr-a",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "partial@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "trialkit.case_id": "a",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-a/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "empty",
+          "trace_id": "tr-a",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "LLM_JUDGE", "source_id": "empty@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "trialkit.case_id": "a",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-a/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "listed",
+          "trace_id": "tr-a",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "CODE", "source_id": "listed@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "trialkit.case_id": "a",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-a/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "texted",
+          "trace_id": "tr-a",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "CODE", "source_id": "texted@1" },
+          "feedback": { "value": 1 },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "trialkit.case_id": "a",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-a/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "blank",
+          "trace_id": "tr-a",
+          "create_time": "2026-01-15T09:30:05.873Z",
+          "last_update_time": "2026-01-15T09:30:05.873Z",
+          "source": { "source_type": "CODE", "source_id": "blank@1" },
+          "feedback": { "value": 1 },
+          "rationale": "",
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "trialkit.case_id": "a",
+            "trialkit.attempt": "1",
+            "trialkit.pass": "true"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/3.0/mlflow/traces/tr-b/assessments",
+      "body": {
+        "assessment": {
+          "assessment_name": "trialkit_error",
+          "trace_id": "tr-b",
+          "create_time": "2026-01-15T09:30:06.873Z",
+          "last_update_time": "2026-01-15T09:30:06.873Z",
+          "source": { "source_type": "CODE", "source_id": "@trialkit/core@0.0.0" },
+          "feedback": {
+            "value": null,
+            "error": { "error_code": "Error", "error_message": "the trial ended in error" }
+          },
+          "metadata": {
+            "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
+            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "trialkit.case_id": "b",
+            "trialkit.attempt": "1"
+          }
+        }
+      }
+    }
+  ]
+}

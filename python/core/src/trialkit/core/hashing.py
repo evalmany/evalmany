@@ -1,77 +1,66 @@
-import hashlib
-import json
-import math
-from collections.abc import Mapping, Sequence
-from decimal import Decimal
-from typing import Any
+from __future__ import annotations
 
-_CASE_FIELDS = ("id", "input", "expected", "tags", "metadata", "skip", "xfail")
+from typing import TYPE_CHECKING, Any
 
+from trialkit.core.util import canonical_json, sha256_hex
 
-def canonical_json(value: Any) -> str:
-    """JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in
-    RFC 8785 (JCS). It gives the same bytes as `canonicalJson` in @trialkit/core/util.
+if TYPE_CHECKING:
+    from trialkit.core.definitions import Dataset, EvalCase
 
-    Accepts JSON values only: dicts with string keys, lists and tuples, strings, finite numbers,
-    booleans and None. Anything else, a lone surrogate included, raises a TypeError."""
-    if value is None or isinstance(value, bool):
-        return json.dumps(value)
-    if isinstance(value, str):
-        return _string(value)
-    if isinstance(value, int | float):
-        return _es_number(value)
-    if isinstance(value, Mapping):
-        if not all(isinstance(key, str) for key in value):
-            raise TypeError("canonical_json: object keys must be strings")
-        keys = sorted(value, key=_utf16)
-        return "{" + ",".join(f"{_string(key)}:{canonical_json(value[key])}" for key in keys) + "}"
-    if isinstance(value, list | tuple):
-        return "[" + ",".join(canonical_json(item) for item in value) + "]"
-    raise TypeError(f"canonical_json: a {type(value).__name__} is not a JSON value")
+# The fields of a case that the hash covers, in the order of the dataclass.
+_FIELDS = ("id", "input", "expected", "tags", "metadata", "skip", "xfail")
 
 
-def dataset_hash(cases: Sequence[Mapping[str, Any]]) -> str:
-    """`sha256:<hex>` of the canonical JSON of the cases. The dataset id is not part of the hash."""
-    content = [{field: case[field] for field in _CASE_FIELDS if field in case} for case in cases]
-    return "sha256:" + hashlib.sha256(canonical_json(content).encode("utf-8")).hexdigest()
+def dataset_hash(dataset: Dataset[Any, Any]) -> str:
+    """`sha256:<hex>` of the canonical JSON of the cases of the dataset.
 
-
-def _utf16(text: str) -> bytes:
+    The content of each case is `hashed_cases`. The dataset id is not part of the hash. A value
+    that is not JSON raises a `TypeError` that names the place: `dataset.cases[2].input must be a
+    JSON value: a Ticket is not a JSON value`.
+    """
+    __tracebackhide__ = True
     try:
-        return text.encode("utf-16-be")
-    except UnicodeEncodeError:
-        raise TypeError("canonical_json: a string has a lone surrogate") from None
+        text = canonical_json(hashed_cases(dataset))
+    except TypeError as error:
+        raise TypeError(_where(dataset, error)) from None
+    return "sha256:" + sha256_hex(text)
 
 
-def _string(text: str) -> str:
-    _utf16(text)
-    return json.dumps(text, ensure_ascii=False)
+def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]:
+    """The content of each case that the dataset hash covers.
+
+    A case has `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail`. A field that has
+    no value is left out, so an absent field and an empty one hash alike: `expected`, `skip` or
+    `xfail` that is `None`, and `tags` or `metadata` that is empty. TypeScript leaves out the same
+    fields (`expected: null`, `[]` and `{}` there), so a dataset has one hash in both languages.
+    Any other value stays, an `input` that is `None` included.
+    """
+    return [_case_content(case) for case in dataset.cases]
 
 
-def _es_number(number: int | float) -> str:
-    """ECMAScript Number::toString: the shortest round-trip digits, in plain or exponent form."""
-    try:
-        double = float(number)
-    except OverflowError:
-        raise TypeError(f"canonical_json: {number} is too large for a JSON number") from None
-    if not math.isfinite(double):
-        raise TypeError(f"canonical_json: {number} is not valid JSON")
-    if double == 0:
-        return "0"
-    # repr gives the shortest round-trip digits; Decimal(str) parses them exactly, whatever the
-    # decimal context is.
-    _, digit_tuple, exponent = Decimal(repr(abs(double))).as_tuple()
-    assert isinstance(exponent, int)
-    all_digits = "".join(map(str, digit_tuple))
-    digits = all_digits.rstrip("0")
-    exponent += len(all_digits) - len(digits)
-    sign = "-" if double < 0 else ""
-    k, n = len(digits), len(digits) + exponent  # n: position of the decimal point
-    if k <= n <= 21:
-        return sign + digits + "0" * (n - k)
-    if 0 < n <= 21:
-        return sign + digits[:n] + "." + digits[n:]
-    if -6 < n <= 0:
-        return sign + "0." + "0" * -n + digits
-    mantissa = digits if k == 1 else digits[0] + "." + digits[1:]
-    return f"{sign}{mantissa}e{'+' if n > 0 else '-'}{abs(n - 1)}"
+def _case_content(case: EvalCase[Any, Any]) -> dict[str, Any]:
+    content: dict[str, Any] = {"id": case.id, "input": case.input}
+    for field in ("expected", "skip", "xfail"):
+        if getattr(case, field) is not None:
+            content[field] = getattr(case, field)
+    for field in ("tags", "metadata"):
+        if getattr(case, field):
+            content[field] = getattr(case, field)
+    return content
+
+
+def _where(dataset: Dataset[Any, Any], error: TypeError) -> str:
+    """The text of the error, with the case and the field whose value is not JSON."""
+    for index, case in enumerate(dataset.cases):
+        content = _case_content(case)
+        for field in _FIELDS:
+            if field not in content:
+                continue
+            try:
+                # The field is a member of its case, and the case is an item of the list, as in the
+                # text of the hash, so that the two levels count for the limit of the depth.
+                canonical_json([{field: content[field]}])
+            except TypeError as problem:
+                reason = str(problem).removeprefix("canonical_json: ")
+                return f"dataset.cases[{index}].{field} must be a JSON value: {reason}"
+    return str(error)

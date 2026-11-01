@@ -1,6 +1,14 @@
 // The eval definition: importing it runs nothing. Both the Vitest suite and the script use it.
 import { createHash } from 'node:crypto';
-import { type Dataset, defineEval, type ModelClient, rate, tag } from '@trialkit/core';
+import {
+  type Dataset,
+  defineEval,
+  type ModelClient,
+  rate,
+  type SetCheck,
+  type TrialPolicy,
+  tag,
+} from '@trialkit/core';
 import { rubricJudge } from '@trialkit/judge';
 import { exact, numeric } from '@trialkit/scorers';
 import type { ModelTarget } from '../src/model.ts';
@@ -64,6 +72,28 @@ export const promptLabel = `${TRIAGE_PROMPT.id}@${TRIAGE_PROMPT.version}+${creat
   .digest('hex')
   .slice(0, 6)}`;
 
+/**
+ * The scorers of the component eval and of the black-box eval: the same checks of the same dataset.
+ * Without a `judge` there is no model call except the subject's: category and priority only.
+ */
+export function triageScorers(judge?: ModelClient) {
+  return judge ? [category, priority, summaryJudge(judge)] : [category, priority];
+}
+
+/** A fixed number of trials, so pass rates compare across runs and models. */
+export const policy: TrialPolicy = {
+  attempts: 3,
+  verdict: 'majority',
+  earlyStop: false,
+  errorRetries: 1,
+};
+
+/** Every case that is tagged `regression` must pass, and at least 75% of all trials must pass. */
+export const checks: readonly SetCheck[] = [
+  rate({ name: 'no regressions', where: tag('regression') }).atLeast(1),
+  rate({ name: 'overall', over: 'trials' }).atLeast(0.75),
+];
+
 /** Without a `judge`, the eval has no model call except the subject's: it still scores category and priority. */
 export function triageEval(target: ModelTarget, judge?: ModelClient) {
   return defineEval({
@@ -76,13 +106,9 @@ export function triageEval(target: ModelTarget, judge?: ModelClient) {
       ctx.attach('triage', triage);
       return triage;
     },
-    scorers: judge ? [category, priority, summaryJudge(judge)] : [category, priority],
-    // A fixed number of trials, so pass rates compare across runs and models.
-    policy: { attempts: 3, verdict: 'majority', earlyStop: false, errorRetries: 1 },
-    checks: [
-      rate({ name: 'no regressions', where: tag('regression') }).atLeast(1),
-      rate({ name: 'overall', over: 'trials' }).atLeast(0.75),
-    ],
+    scorers: triageScorers(judge),
+    policy,
+    checks,
   });
 }
 
@@ -96,6 +122,13 @@ export function runLabels(
     model: target.id,
     prompt: promptLabel,
     ...(judge && { judge: judge.id }),
+    ...ciLabels(env),
+  };
+}
+
+/** The commit and the branch of the code that ran, and whether CI ran it. */
+export function ciLabels(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  return {
     ...(env.GITHUB_SHA && { commit: env.GITHUB_SHA.slice(0, 7) }),
     ...(env.GITHUB_REF_NAME && { branch: env.GITHUB_REF_NAME }),
     env: env.CI ? 'ci' : 'local',

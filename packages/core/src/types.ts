@@ -31,9 +31,18 @@ export interface TrialContext {
   readonly attempt: number;
   /** Aborts when the run aborts, the trial times out, or the trial ends. */
   readonly signal: AbortSignal;
-  /** Set it to link the trial to a trace in your tracing backend. */
+  /**
+   * Set it to a string to link the trial to a trace in your tracing backend. Any other value, `null`
+   * included, makes the assignment throw a `TypeError`: an event with it would not match the schema.
+   */
   traceId?: string;
-  /** Records a named value on the trial, for example the raw response. */
+  /**
+   * Records a named value on the trial, for example the raw response. The value must be JSON: an
+   * object made by `{}`, an array, a string, a finite number, a boolean, `null` or `undefined`
+   * (recorded as `null`), or an object with `toJSON`, such as a `Date`. A `Map`, a class instance, a
+   * `bigint`, a `NaN` and a value with more than 500 levels of arrays and objects make the call throw
+   * a `TypeError`, so that the line of the subject is in the stack. `name` must be a string.
+   */
   attach(name: string, value: unknown): void;
   /** Adds model token usage to the trial. Counts must be finite and >= 0; they are rounded. */
   addUsage(usage: TokenUsage): void;
@@ -48,14 +57,15 @@ export type Subject<I, O> = (input: I, ctx: TrialContext) => O | Promise<O>;
 
 /**
  * What a scorer or a set check returns. Core checks it: `value` must be a number, `pass` a boolean,
- * and `reason`, when it is there, a string. A result that is not valid ends the trial, or the set
- * check, in `error`.
+ * `reason`, when it is there, a string, and `data`, when it is there, JSON (see `attach`). A result
+ * that is not valid ends the trial, or the set check, in `error`.
  */
 export interface ScoreValue {
   /** The value of a scorer is from 0 to 1. The value of a set check is any finite number. */
   value: number;
   pass: boolean;
   reason?: string;
+  /** Free-form data that the event records. It must be JSON, as the value of `attach` must. */
   data?: unknown;
 }
 
@@ -83,9 +93,12 @@ export type Verdict = 'all' | 'majority' | { atLeast: number };
 export interface TrialPolicy {
   /** The most trials that count toward the verdict. An integer >= 1. Default: 1. */
   attempts: number;
-  /** How many of the attempts must pass. Default: `'all'`. */
+  /**
+   * How many of the attempts must pass. `{ atLeast: n }` needs an integer `n` from 1 to `attempts`.
+   * Default: `'all'`.
+   */
   verdict: Verdict;
-  /** Stop when the remaining attempts cannot change the verdict. Default: true. */
+  /** Stop when the remaining attempts cannot change the verdict. A boolean. Default: true. */
   earlyStop?: boolean;
   /** Extra trials for trials that end in `error`. They do not count as attempts. Default: 0. */
   errorRetries?: number;
@@ -152,6 +165,11 @@ export interface TrialResult {
   attachments: Attachment[];
 }
 
+/**
+ * The result of one case. A case that ends in `skip` after some trials ran (the token budget stopped
+ * it before its verdict, or the subject called `ctx.skip` in a later trial) keeps the `trials`,
+ * `passes`, `failures` and `errors` of the trials that ran.
+ */
 export interface CaseResult {
   caseId: string;
   tags: readonly string[];
@@ -174,13 +192,17 @@ export interface CheckResult {
 export interface RunSummary {
   cases: Record<CaseOutcome, number>;
   checks: Record<CheckOutcome, number>;
-  /** False when a case or a check ended in `fail` or `error`, or the token budget or the run signal stopped the run. */
+  /** False when a case or a check ended in `fail` or `error`, or the run stopped early (`stoppedBy`). */
   ok: boolean;
   durationMs: number;
-  /** Tokens of all trials of the run. */
+  /** Tokens of all trials of the run, also the tokens that a subject added before it called `ctx.skip`. */
   usage: Required<TokenUsage>;
-  /** Set when the run stopped early: the token budget was reached, or the run signal aborted. */
-  stoppedBy?: 'tokenBudget' | 'signal';
+  /**
+   * Set when the run stopped early. `'tokenBudget'`: the token budget kept a case or a trial from
+   * starting. `'signal'`: the run signal kept a case or a trial from starting. `'error'`: a callback
+   * threw (`filter`), so a case did not run. The first cause wins.
+   */
+  stoppedBy?: 'tokenBudget' | 'signal' | 'error';
 }
 
 export interface RunResult {

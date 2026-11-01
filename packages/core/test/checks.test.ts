@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type CasePredicate,
   type EvalDefinition,
+  type RateOptions,
   rate,
   runEval,
   type ScoreValue,
@@ -126,6 +127,27 @@ describe('set checks', () => {
 
   it('rejects a threshold outside 0..1', () => {
     expect(() => rate({ name: 'x' }).atLeast(95)).toThrow(RangeError);
+  });
+
+  it.each([
+    ['trial', '"trial"'],
+    ['', '""'],
+    [null, 'null'],
+    [1, '1'],
+    [{}, '{}'],
+  ])('rejects over %j when rate() is called, with a RangeError', (over, text) => {
+    // TypeScript forbids these values, so cast: JavaScript code can pass anything.
+    const options = { name: 'x', over } as unknown as RateOptions;
+    expect(() => rate(options)).toThrow(RangeError);
+    expect(() => rate(options)).toThrow(`rate "x": over must be 'cases' or 'trials', got ${text}`);
+  });
+
+  it('takes the default for an over that is undefined', async () => {
+    const options = { name: 'x', over: undefined } as unknown as RateOptions;
+    const definition = scriptedEval({ a: ['pass'] }, { checks: [rate(options).atLeast(1)] });
+    const { checks } = await runEval(definition);
+    expect(checks[0]).toMatchObject({ outcome: 'pass', data: { passes: 1, n: 1 } });
+    expect(checks[0]?.reason).toContain('1/1 cases passed');
   });
 
   it('uses the result of `where` as a boolean', async () => {

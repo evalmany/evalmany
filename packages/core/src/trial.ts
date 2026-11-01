@@ -1,5 +1,6 @@
 import { isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
+import { ATTACHMENT_LEVELS, eventProblem } from './json.js';
 import { parseScore } from './score.js';
 import type {
   Attachment,
@@ -11,6 +12,7 @@ import type {
   TrialContext,
   TrialResult,
 } from './types.js';
+import { describeValue } from './util.js';
 
 export interface TrialInput<I, O, E> {
   definition: EvalDefinition<I, O, E>;
@@ -22,10 +24,17 @@ export interface TrialInput<I, O, E> {
   bus: EventBus;
 }
 
-/** Runs the subject once and scores its output. Returns `{ skip }` when the case called `ctx.skip`. */
+/** What `runTrial` returns when the subject or a scorer called `ctx.skip`. */
+export interface TrialSkipped {
+  skip: string;
+  /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
+  usage: Required<TokenUsage>;
+}
+
+/** Runs the subject once and scores its output. Returns `TrialSkipped` when a call of `ctx.skip` ended the trial. */
 export async function runTrial<I, O, E>(
   input: TrialInput<I, O, E>,
-): Promise<TrialResult | { skip: string }> {
+): Promise<TrialResult | TrialSkipped> {
   const { definition, evalCase, attempt, signal, timeoutMs, bus } = input;
   const controller = new AbortController();
   const onAbort = () => controller.abort(signal.reason);
@@ -50,15 +59,34 @@ export async function runTrial<I, O, E>(
     signal: controller.signal,
     attach(name, value) {
       if (ended) return;
+      if (typeof name !== 'string') {
+        throw new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`);
+      }
       const recorded = value === undefined ? null : value;
+      // Check the value where the subject calls `attach`, so that its line is in the stack. A
+      // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
+      // would end before `RunCompleted`.
+      const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
+      if (problem !== undefined) {
+        throw new TypeError(
+          `ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`,
+        );
+      }
       attachments.push({ name, value: recorded });
       bus.emit({ type: 'Attachment', caseId: evalCase.id, attempt, name, value: recorded });
     },
     addUsage({ inputTokens = 0, outputTokens = 0 }) {
       if (ended) return;
-      if (!(Number.isFinite(inputTokens + outputTokens) && inputTokens >= 0 && outputTokens >= 0)) {
+      // `typeof` first: `'5' + 0` is text, and `+` throws for an object without a prototype or a Symbol.
+      const valid =
+        typeof inputTokens === 'number' &&
+        typeof outputTokens === 'number' &&
+        inputTokens >= 0 &&
+        outputTokens >= 0 &&
+        Number.isFinite(inputTokens + outputTokens);
+      if (!valid) {
         throw new RangeError(
-          `addUsage: token counts must be finite and >= 0, got ${inputTokens}, ${outputTokens}`,
+          `addUsage: token counts must be finite and >= 0, got ${describeValue(inputTokens)}, ${describeValue(outputTokens)}`,
         );
       }
       usage.inputTokens += Math.round(inputTokens);
@@ -66,14 +94,32 @@ export async function runTrial<I, O, E>(
     },
     metric(name, value) {
       if (ended) return;
-      if (!Number.isFinite(value))
-        throw new RangeError(`metric "${name}": ${value} is not a finite number`);
+      if (!Number.isFinite(value)) {
+        throw new RangeError(
+          `metric ${describeValue(name)}: ${describeValue(value)} is not a finite number`,
+        );
+      }
       metrics[name] = value;
     },
     skip(reason) {
       throw skipSignal(reason);
     },
   };
+  // `traceId` looks like a plain property to the subject. A value that is not a string would make
+  // the TrialCompleted event invalid, so the setter refuses it, as `addUsage` and `metric` refuse
+  // their input. After the trial ended, a late assignment does nothing.
+  let traceId: string | undefined;
+  Object.defineProperty(ctx, 'traceId', {
+    enumerable: true,
+    get: () => traceId,
+    set(value: unknown) {
+      if (ended) return;
+      if (value !== undefined && typeof value !== 'string') {
+        throw new TypeError(`ctx.traceId must be a string, got ${describeValue(value)}`);
+      }
+      traceId = value;
+    },
+  });
 
   const started = performance.now();
   const result: TrialResult = { attempt, outcome: 'error', scores: [], durationMs: 0, attachments };
@@ -88,7 +134,7 @@ export async function runTrial<I, O, E>(
     );
     result.outcome = result.scores.every((score) => score.pass) ? 'pass' : 'fail';
   } catch (error) {
-    if (isSkipSignal(error)) return { skip: error.message };
+    if (isSkipSignal(error)) return { skip: error.message, usage: { ...usage } };
     result.error = timedOut
       ? { name: 'TimeoutError', message: `trial timed out after ${timeoutMs} ms` }
       : toErrorInfo(error);

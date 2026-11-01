@@ -1,0 +1,9 @@
+﻿{"schemaVersion":1,"runId":"00000000-0000-4000-8000-000000000002","time":"2026-01-01T00:00:00.000Z","type":"RunStarted","evalName":"odd","dataset":{"id":"odd","hash":"sha256:0000000000000000000000000000000000000000000000000000000000000000","size":1},"library":{"name":"fixture","version":"0"},"policy":{"attempts":1,"verdict":"all","earlyStop":true,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"00000000-0000-4000-8000-000000000002","time":"2026-01-01T00:00:00.000Z","type":"CaseStarted","caseId":"a","tags":[]}
+
+{"schemaVersion":1,"runId":"00000000-0000-4000-8000-000000000002","time":"2026-01-01T00:00:00.000Z","type":"TrialStarted","caseId":"a","attempt":1}
+{"schemaVersion":1,"runId":"00000000-0000-4000-8000-000000000002","time":"2026-01-01T00:00:00.000Z","type":"TrialCompleted","caseId":"a","attempt":1,"outcome":"pass","scores":[{"name":"equals","version":"1","value":1,"pass":true}],"durationMs":1}
+   
+	
+{"schemaVersion":1,"runId":"00000000-0000-4000-8000-000000000002","time":"2026-01-01T00:00:00.000Z","type":"CaseCompleted","caseId":"a","outcome":"pass","passes":1,"failures":0,"errors":0}
+{"schemaVersion":1,"runId":"00000000-0000-4000-8000-000000000002","time":"2026-01-01T00:00:00.000Z","type":"RunCompleted","summary":{"cases":{"pass":1,"fail":0,"error":0,"skip":0,"xfail":0,"xpass":0},"checks":{"pass":0,"fail":0,"error":0,"skip":0},"ok":true,"durationMs":1,"usage":{"inputTokens":0,"outputTokens":0}}}
