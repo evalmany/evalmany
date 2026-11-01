@@ -831,7 +831,9 @@ class TestWhatFailsAndWhatErrors:
         frames = [frame for frame, _ in traceback.walk_tb(error.__traceback__)]
         assert "body" in [frame.f_code.co_name for frame in frames]
         # The frames of core are hidden from a runner that reads `__tracebackhide__`.
-        core = [f for f in frames if "trialkit" in f.f_code.co_filename.replace("\\", "/")]
+        core = [
+            f for f in frames if "/src/trialkit/core/" in f.f_code.co_filename.replace("\\", "/")
+        ]
         assert core
         assert all(frame.f_locals.get("__tracebackhide__") is True for frame in core)
         # The message has the counts, the verdict and the message of the assertion.
