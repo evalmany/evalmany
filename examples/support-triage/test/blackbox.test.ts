@@ -69,7 +69,7 @@ describe('blackboxEval', () => {
     const trials = result.cases.find((c) => c.caseId === 'double-charge')?.trials ?? [];
     expect(trials).toHaveLength(3);
     for (const trial of trials) {
-      expect(trial.attachments.map(({ name }) => name)).toEqual(['request', 'response']);
+      expect(trial.attachments.map(({ name }) => name)).toEqual(['request', 'response', 'run']);
       expect(trial.traceId).toBeTruthy();
       expect(trial.attachments[0]?.value).toMatchObject({
         method: 'POST',
