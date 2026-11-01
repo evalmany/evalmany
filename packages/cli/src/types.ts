@@ -1,4 +1,10 @@
-import type { CaseOutcome, RateDifference, RunSummary, TrialPolicy } from '@trialkit/core';
+import type {
+  CaseOutcome,
+  CheckOutcome,
+  RateDifference,
+  RunSummary,
+  TrialPolicy,
+} from '@trialkit/core';
 
 /** The trial policy of a run, as `RunStarted` records it: every field is set. */
 export type RunPolicy = Required<TrialPolicy>;
@@ -26,6 +32,13 @@ export interface CaseRecord {
   passes: number;
   failures: number;
   errors: number;
+  reason?: string;
+}
+
+/** One set check of a run, from its `CheckCompleted` event. */
+export interface CheckRecord {
+  name: string;
+  outcome: CheckOutcome;
   reason?: string;
 }
 
@@ -65,6 +78,8 @@ export interface HistoryRun {
   file: string;
   /** The completed cases, in event order. */
   cases: CaseRecord[];
+  /** The completed set checks, in event order. */
+  checks: CheckRecord[];
   /** The number of completed cases per outcome. */
   outcomes: Record<CaseOutcome, number>;
   /** `pass / (pass + fail)` over the cases. Null when no case passed or failed. */
@@ -222,6 +237,25 @@ export interface CompareOptions {
    * value `-`. An empty list makes one series per eval. Default: `['model']`.
    */
   by?: readonly string[];
+  /**
+   * Which cases fail the gate when they change from `pass` to `fail` or `error`: the cases that have
+   * one of these tags in the base run or in the head run, `'all'` for every case, or `'none'` for no
+   * case. A list needs at least one tag, and a tag is a non-empty string. Any other case that
+   * changed in this way is `flipped`: the comparison lists it, and it does not make the eval
+   * regress. Default: `['regression']`.
+   */
+  gateFlips?: 'all' | 'none' | readonly string[];
+  /**
+   * True: an eval regressed when the 95% interval of the change of its overall trial pass rate is
+   * below 0. False: an eval does not regress for this reason. Default: true.
+   */
+  gateRate?: boolean;
+}
+
+/** The rule that decided which evals regressed: `gateFlips` and `gateRate` of `compareRuns`, with their defaults. */
+export interface GateRule {
+  flips: 'all' | 'none' | string[];
+  rate: boolean;
 }
 
 /** The run that one side contributes for a series. */
@@ -276,22 +310,37 @@ export interface TagRates extends PassRates {
   tag: string;
 }
 
-export type FlipKind = 'regression' | 'improvement' | 'change';
+/**
+ * `regression`: a case that `gateFlips` covers changed from pass to fail or error. `flipped`: any
+ * other case changed from pass to fail or error. `improvement`: fail or error to pass. `change`: any
+ * other change.
+ */
+export type FlipKind = 'regression' | 'flipped' | 'improvement' | 'change';
 
 /** A case in both runs whose outcome differs. */
 export interface CaseFlip {
   caseId: string;
-  /** `regression`: pass to fail or error. `improvement`: fail or error to pass. `change`: any other change. */
   kind: FlipKind;
   base: CaseRecord;
   head: CaseRecord;
 }
 
+/** A set check in both runs whose outcome differs. */
+export interface CheckFlip {
+  name: string;
+  /** `regression`: pass to fail or error. `improvement`: fail or error to pass. `change`: any other change. */
+  kind: Exclude<FlipKind, 'flipped'>;
+  base: CheckRecord;
+  head: CheckRecord;
+}
+
 /** Why an eval counts as a regression. At least one of the reasons applies. */
 export interface Regression {
-  /** The number of cases that changed from pass to fail or error. */
-  cases: number;
-  /** True when the 95% interval of the change of the overall trial pass rate is below 0. */
+  /** The ids of the cases that changed from pass to fail or error and that `gateFlips` covers (the `regression` flips), sorted. */
+  cases: string[];
+  /** The names of the set checks that changed from pass to fail or error, sorted. */
+  checks: string[];
+  /** True when `gateRate` is on and the 95% interval of the change of the overall trial pass rate is below 0. */
   trialPassRate: boolean;
   /** True when the head run stopped early (`head.stoppedBy`): the cases that did not run cannot show a regression. */
   stoppedEarly: boolean;
@@ -325,8 +374,10 @@ export interface EvalComparison {
   rates: PassRates;
   /** The same pass rates per tag, sorted by tag. */
   tags: TagRates[];
-  /** The cases in both runs whose outcome differs: regressions first, then improvements, then other changes. Each group is sorted by case id. */
+  /** The cases in both runs whose outcome differs: regressions first, then flipped cases, then improvements, then other changes. Each group is sorted by case id. */
   flips: CaseFlip[];
+  /** The set checks in both runs whose outcome differs: regressions first, then improvements, then other changes. Each group is sorted by name. */
+  checkFlips: CheckFlip[];
   /** Null when the eval did not regress. */
   regression: Regression | null;
 }
@@ -349,6 +400,8 @@ export interface NotCompared {
 export interface Comparison {
   /** The labels whose values paired the runs. */
   by: string[];
+  /** The rule that decided which evals regressed. */
+  gate: GateRule;
   /** The series that have a completed run on both sides and a case in both runs, sorted by eval name, then by key. */
   evals: EvalComparison[];
   /** The other series, sorted in the same way. */

@@ -11,7 +11,7 @@ import {
   type TrialScore,
 } from './decode.js';
 import { estimates } from './rates.js';
-import type { CaseRecord, History, HistoryRun, ScorerRecord } from './types.js';
+import type { CaseRecord, CheckRecord, History, HistoryRun, ScorerRecord } from './types.js';
 import { compareNames, sum } from './util.js';
 
 /** Per file, the invalid lines that get their own warning; one more warning counts the rest. */
@@ -21,6 +21,7 @@ interface RunBuilder {
   /** The tags from `CaseStarted`, per case id. */
   tags: Map<string, string[]>;
   cases: CaseRecord[];
+  checks: CheckRecord[];
   /** The `RunCompleted` event, when the run has one. */
   completion: CompletedEvent | undefined;
   trials: number;
@@ -80,6 +81,7 @@ function readRun({ events }: ReadRun, file: string): HistoryRun {
   const builder: RunBuilder = {
     tags: new Map(),
     cases: [],
+    checks: [],
     completion: undefined,
     trials: 0,
     durationMs: 0,
@@ -99,6 +101,7 @@ function addEvent(run: RunBuilder, event: DecodedEvent): void {
   if (event.type === 'CaseCompleted') {
     run.cases.push({ ...event.record, tags: run.tags.get(event.record.caseId) ?? [] });
   }
+  if (event.type === 'CheckCompleted') run.checks.push(event.record);
   if (event.type === 'TrialCompleted') addTrial(run, event);
   if (event.type === 'RunCompleted') run.completion = event;
 }
@@ -152,6 +155,7 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     ...(completion?.stoppedBy !== undefined && { stoppedBy: completion.stoppedBy }),
     file,
     cases,
+    checks: builder.checks,
     outcomes,
     casePassRate: rates.cases,
     trialPassRate: rates.trials,

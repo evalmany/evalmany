@@ -252,7 +252,7 @@ This step of a CI job fails on a regression, and it still posts the comparison t
     PR_NUMBER: ${{ github.event.pull_request.number }}
 ```
 
-An eval regressed when a case went from `pass` to `fail` or `error`, when the 95% interval of the change of its trial pass rate is below 0, or when the head run stopped early (the token budget or the run signal kept cases from running). The command writes its output before it exits with code 1. It also exits with code 1 when nothing was compared (no eval has a completed run on both sides, or the runs have no case in common), so a renamed eval or a changed model does not pass unseen.
+An eval regressed when its trial pass rate fell and the whole 95% interval of the change is below 0, when a case tagged `regression` or a set check went from `pass` to `fail` or `error`, or when the head run stopped early. Other case flips are listed as `flipped, within noise` and do not fail the gate: one flaky case flips often. `--gate-flips all` gates every case flip; `--no-gate-rate` turns the rate rule off. The command writes its output before it exits with code 1. It also exits with code 1 when nothing was compared (no eval has a completed run on both sides, or the runs have no case in common), so a renamed eval or a changed model does not pass unseen.
 
 ### Other reporters
 

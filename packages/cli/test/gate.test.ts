@@ -1,0 +1,447 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type CaseRecord,
+  type CheckRecord,
+  type CompareOptions,
+  compareRuns,
+  type EvalComparison,
+  type History,
+  type HistoryRun,
+  readHistory,
+  renderComparison,
+} from '../src/index.js';
+import { writeGate } from './compare-history.js';
+import { COMPLETED_SUMMARY } from './history.js';
+
+let dir: string;
+let base: History;
+let head: History;
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'trialkit-gate-'));
+  const gate = await writeGate(join(dir, 'gate'));
+  base = await readHistory([gate.base]);
+  head = await readHistory([gate.head]);
+});
+afterAll(() => rm(dir, { recursive: true, force: true }));
+
+function runOf(history: History, evalName: string): HistoryRun {
+  const found = history.runs.find((run) => run.evalName === evalName);
+  if (!found) throw new Error(`no run of ${evalName}`);
+  return found;
+}
+
+/** The comparison of one eval of the scenario, with the given options. */
+function compared(evalName: string, options?: CompareOptions): EvalComparison {
+  const found = compareRuns(base.runs, head.runs, options).evals.find((e) => e.name === evalName);
+  if (!found) throw new Error(`eval ${evalName} was not compared`);
+  return found;
+}
+
+/** The run, with the edits applied to its cases by case id. */
+function editCases(run: HistoryRun, edits: Record<string, Partial<CaseRecord>>): HistoryRun {
+  return { ...run, cases: run.cases.map((record) => ({ ...record, ...edits[record.caseId] })) };
+}
+
+const check = (name: string, outcome: CheckRecord['outcome']): CheckRecord => ({ name, outcome });
+
+/** What `kind` says of each flip: `[case id, kind]`. */
+const kinds = (flips: readonly { caseId: string; kind: string }[]) =>
+  flips.map(({ caseId, kind }) => [caseId, kind]);
+
+/** A seeded generator (mulberry32): the same numbers in each run, so that the simulation is exact. */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('the regression rule', () => {
+  it('does not fail a case that flipped within the noise: the default rule', () => {
+    // `flaky`: f07 passes one trial in three in head. The trial pass rate goes from 60/60 to 58/60.
+    const flaky = compared('flaky');
+    expect(kinds(flaky.flips)).toEqual([['f07', 'flipped']]);
+    expect(flaky.flips[0]).toMatchObject({
+      base: { outcome: 'pass', passes: 3, failures: 0 },
+      head: { outcome: 'fail', passes: 1, failures: 2 },
+    });
+    const change = flaky.rates.trials.change;
+    expect(change?.difference).toBeLessThan(0);
+    expect(change?.high).toBeGreaterThan(0);
+    expect(flaky.regression).toBeNull();
+  });
+
+  it('fails the same case with `gateFlips: "all"`, which is the strict rule', () => {
+    const strict = compared('flaky', { gateFlips: 'all' });
+    expect(kinds(strict.flips)).toEqual([['f07', 'regression']]);
+    expect(strict.regression).toEqual({
+      cases: ['f07'],
+      checks: [],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+    const result = compareRuns(base.runs, head.runs, { gateFlips: 'all' });
+    expect(result.gate).toEqual({ flips: 'all', rate: true });
+    expect(result.regressed).toBe(true);
+  });
+
+  it('fails an unchanged prompt much less often than the strict rule does', () => {
+    // 20 cases pass each trial with probability 0.9, and a case passes with 2 of 3 trials. Two runs
+    // of the same prompt differ only by chance. The strict rule fails when any case flips: in about
+    // 42% of the comparisons. The default rule fails when the rate falls for sure: in about 2.5%.
+    const random = seeded(7);
+    const template = runOf(base, 'flaky');
+    const simulate = (): HistoryRun => ({
+      ...template,
+      cases: template.cases.map((record) => {
+        const passes = [0, 1, 2].filter(() => random() < 0.9).length;
+        const outcome = passes >= 2 ? ('pass' as const) : ('fail' as const);
+        return { ...record, outcome, passes, failures: 3 - passes };
+      }),
+    });
+    const comparisons = 400;
+    let strict = 0;
+    let lenient = 0;
+    for (let index = 0; index < comparisons; index++) {
+      const [before, after] = [simulate(), simulate()];
+      if (compareRuns([before], [after], { gateFlips: 'all' }).regressed) strict++;
+      if (compareRuns([before], [after]).regressed) lenient++;
+    }
+    expect(strict / comparisons).toBeGreaterThan(0.3);
+    expect(lenient / comparisons).toBeLessThan(0.08);
+  });
+
+  it('fails a fall of the trial pass rate whose 95% interval is below 0', () => {
+    // `drop`: four of 10 cases fail every trial in head, and no case has a tag.
+    const drop = compared('drop');
+    expect(drop.rates.trials.change?.high).toBeLessThan(0);
+    expect(drop.regression).toEqual({
+      cases: [],
+      checks: [],
+      trialPassRate: true,
+      stoppedEarly: false,
+    });
+    // The four cases only flipped.
+    expect(drop.flips.map(({ kind }) => kind)).toEqual(Array(4).fill('flipped'));
+  });
+
+  it('does not fail that fall with `gateRate: false`, and the cases still flip', () => {
+    const off = compared('drop', { gateRate: false });
+    expect(off.regression).toBeNull();
+    expect(off.rates.trials.change?.high).toBeLessThan(0);
+    expect(off.flips.map(({ kind }) => kind)).toEqual(Array(4).fill('flipped'));
+    const both = compared('drop', { gateRate: false, gateFlips: 'all' });
+    expect(both.regression).toEqual({
+      cases: ['d01', 'd02', 'd03', 'd04'],
+      checks: [],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+  });
+
+  it('fails a case that has the tag `regression` when it changed from pass to fail', () => {
+    // `tagged`: t07 has the tag. Nothing else changed, and the rate is within the noise.
+    const tagged = compared('tagged');
+    expect(tagged.rates.trials.change?.high).toBeGreaterThan(0);
+    expect(kinds(tagged.flips)).toEqual([['t07', 'regression']]);
+    expect(tagged.regression).toEqual({
+      cases: ['t07'],
+      checks: [],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+  });
+
+  it('covers the cases of the tags that `gateFlips` lists, `all` or none', () => {
+    for (const gateFlips of ['none', ['critical']] as const) {
+      const uncovered = compared('tagged', { gateFlips });
+      expect(kinds(uncovered.flips)).toEqual([['t07', 'flipped']]);
+      expect(uncovered.regression).toBeNull();
+    }
+    const several = compared('tagged', { gateFlips: ['critical', 'regression'] });
+    expect(several.regression?.cases).toEqual(['t07']);
+    expect(compared('tagged', { gateFlips: 'all' }).regression?.cases).toEqual(['t07']);
+  });
+
+  it('covers a case that has the tag in the base run, or in the head run', () => {
+    const baseRun = runOf(base, 'tagged');
+    const headRun = runOf(head, 'tagged');
+    const untag = (run: HistoryRun) => editCases(run, { t07: { tags: [] } });
+    const regressed = (from: HistoryRun, to: HistoryRun) =>
+      compareRuns([from], [to]).evals[0]?.regression;
+    // Someone removed the tag in the head run: the case still counts.
+    expect(regressed(baseRun, untag(headRun))?.cases).toEqual(['t07']);
+    // Someone added the tag in the head run.
+    expect(regressed(untag(baseRun), headRun)?.cases).toEqual(['t07']);
+    expect(regressed(untag(baseRun), untag(headRun))).toBeNull();
+  });
+
+  it('fails a set check that changed from pass to fail, and the case flip stays within the noise', () => {
+    // `checked`: c02 has the tag `billing` and fails in head, so `no billing failures` fails.
+    const checked = compared('checked');
+    expect(
+      checked.checkFlips.map(({ name, kind, base: from, head: to }) => [
+        name,
+        kind,
+        from.outcome,
+        to.outcome,
+      ]),
+    ).toEqual([['no billing failures', 'regression', 'pass', 'fail']]);
+    expect(checked.checkFlips[0]?.head.reason).toContain('3/4 cases passed');
+    // The set check `overall` passes in both runs, so it is no flip.
+    expect(kinds(checked.flips)).toEqual([['c02', 'flipped']]);
+    expect(checked.rates.trials.change?.high).toBeGreaterThan(0);
+    expect(checked.regression).toEqual({
+      cases: [],
+      checks: ['no billing failures'],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+  });
+
+  it('fails that set check with every option off: no option turns it off', () => {
+    const lenient = compared('checked', { gateFlips: 'none', gateRate: false });
+    expect(lenient.regression?.checks).toEqual(['no billing failures']);
+  });
+
+  it('lists the set checks that changed outcome, regressions first, and fails for a worse check', () => {
+    const baseRun = {
+      ...runOf(base, 'flaky'),
+      checks: [
+        check('a', 'pass'),
+        check('b', 'pass'),
+        check('c', 'fail'),
+        check('d', 'pass'),
+        check('e', 'fail'),
+        check('same', 'pass'),
+        check('only in base', 'pass'),
+      ],
+    };
+    const headRun = {
+      ...runOf(head, 'flaky'),
+      checks: [
+        check('e', 'error'),
+        check('d', 'skip'),
+        check('c', 'pass'),
+        check('b', 'fail'),
+        check('a', 'error'),
+        check('same', 'pass'),
+        check('only in head', 'fail'),
+      ],
+    };
+    const [result] = compareRuns([baseRun], [headRun]).evals;
+    expect(
+      result?.checkFlips.map(({ name, kind, base: from, head: to }) => [
+        name,
+        kind,
+        from.outcome,
+        to.outcome,
+      ]),
+    ).toEqual([
+      ['a', 'regression', 'pass', 'error'],
+      ['b', 'regression', 'pass', 'fail'],
+      ['c', 'improvement', 'fail', 'pass'],
+      ['d', 'change', 'pass', 'skip'],
+      ['e', 'change', 'fail', 'error'],
+    ]);
+    // A check that only one run has is no flip. The case f07 only flipped.
+    expect(result?.regression).toEqual({
+      cases: [],
+      checks: ['a', 'b'],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+
+    // Nothing but an improvement and other changes is not a regression.
+    const better = compareRuns(
+      [{ ...baseRun, checks: [check('c', 'fail'), check('d', 'pass')] }],
+      [{ ...headRun, checks: [check('c', 'pass'), check('d', 'skip')] }],
+    );
+    expect(better.evals[0]?.checkFlips.map(({ kind }) => kind)).toEqual(['improvement', 'change']);
+    expect(better.regressed).toBe(false);
+  });
+
+  it('puts the covered flips first, then the flips, the improvements and other changes', () => {
+    const baseRun = editCases(runOf(base, 'flaky'), {
+      f02: { outcome: 'fail' },
+      f03: { outcome: 'xfail' },
+      f05: { tags: ['regression'] },
+      f10: { tags: ['regression'] },
+    });
+    const headRun = editCases(runOf(head, 'flaky'), {
+      f01: { outcome: 'error' },
+      f02: { outcome: 'pass' },
+      f03: { outcome: 'pass' },
+      f05: { outcome: 'fail', tags: ['regression'] },
+      f10: { outcome: 'error', tags: ['regression'] },
+    });
+    const [result] = compareRuns([baseRun], [headRun]).evals;
+    expect(kinds(result?.flips ?? [])).toEqual([
+      ['f05', 'regression'],
+      ['f10', 'regression'],
+      ['f01', 'flipped'],
+      ['f07', 'flipped'],
+      ['f02', 'improvement'],
+      ['f03', 'change'],
+    ]);
+    expect(result?.regression?.cases).toEqual(['f05', 'f10']);
+  });
+
+  it('still fails a head run that stopped early, whatever the options', () => {
+    const stopped = { ...runOf(head, 'flaky'), stoppedBy: 'signal' };
+    const result = compareRuns([runOf(base, 'flaky')], [stopped], {
+      gateFlips: 'none',
+      gateRate: false,
+    });
+    expect(result.evals[0]?.regression).toEqual({
+      cases: [],
+      checks: [],
+      trialPassRate: false,
+      stoppedEarly: true,
+    });
+  });
+
+  it('writes the reasons in text and Markdown, and says "within noise" only when the rate did not fall', () => {
+    const text = renderComparison(compareRuns(base.runs, head.runs), 'markdown');
+    // The default rule: `flaky` passes, and its flipped case is within the noise.
+    expect(text).toContain('### flaky · m\n\nNo regression.\n');
+    expect(text).toContain('| f07 | pass (3/3) | fail (1/3) | flipped, within noise |');
+    expect(text).toContain(
+      'Regression: 1 case tagged regression changed from pass to fail or error (t07).',
+    );
+    // `drop`: the rate fell for sure, so its flipped cases are not called noise.
+    expect(text).toContain('Regression: the trial pass rate changed by -40.0 pp (95% CI ');
+    expect(text).toContain('| d01 | pass (3/3) | fail (0/3) | flipped |');
+    // `checked`: the set check regressed.
+    expect(text).toContain(
+      'Regression: 1 set check changed from pass to fail or error (no billing failures).',
+    );
+    expect(text).toContain('1 set check changed outcome, regressions first:');
+    expect(text).toContain('| Set check | Base | Head | Kind |\n| :-- | :-- | :-- | :-- |');
+    expect(text).toContain('| no billing failures | pass | fail | regression |');
+    expect(text).toContain('| c02 | pass (3/3) | fail (0/3) | flipped, within noise |');
+    expect(text).toContain('4 evals compared; 3 with a regression.');
+    // An eval without a set check that changed has no table for them.
+    expect(text.match(/set check changed outcome/g)).toHaveLength(1);
+  });
+
+  it('names the tags of the rule in the reasons, and none for `all`', () => {
+    const named = (gateFlips: NonNullable<CompareOptions['gateFlips']>) =>
+      renderComparison(compareRuns(base.runs, head.runs, { gateFlips }));
+    expect(named(['regression', 'critical'])).toContain(
+      'Regression: 1 case tagged regression or critical changed from pass to fail or error (t07).',
+    );
+    const strict = named('all');
+    expect(strict).toContain('Regression: 1 case changed from pass to fail or error (f07).');
+    expect(strict).toContain('Regression: 1 case changed from pass to fail or error (t07).');
+    expect(named('none')).not.toContain('1 case tagged');
+  });
+});
+
+describe('the options of the rule', () => {
+  it('resolves the defaults and says which rule the comparison used', () => {
+    expect(compareRuns([], []).gate).toEqual({ flips: ['regression'], rate: true });
+    const options = { by: undefined, gateFlips: undefined, gateRate: undefined } as never;
+    // An option that is `undefined` leaves the default, as an option that is missing does.
+    expect(compareRuns([], [], options)).toMatchObject({
+      by: ['model'],
+      gate: { flips: ['regression'], rate: true },
+    });
+    expect(compareRuns([], [], { gateFlips: 'none', gateRate: false }).gate).toEqual({
+      flips: 'none',
+      rate: false,
+    });
+  });
+
+  it('counts a tag that is listed twice once, and keeps no reference to the list', () => {
+    const tags = ['a', 'b', 'a'];
+    const { gate } = compareRuns([], [], { gateFlips: tags });
+    expect(gate.flips).toEqual(['a', 'b']);
+    expect(gate.flips).not.toBe(tags);
+    expect(tags).toEqual(['a', 'b', 'a']);
+  });
+
+  it.each([
+    [{ gateFlips: [] }, '[]'],
+    [{ gateFlips: [''] }, '[""]'],
+    [{ gateFlips: ['a', 1] }, '["a",1]'],
+    [{ gateFlips: 'regression' }, '"regression"'],
+    [{ gateFlips: 'ALL' }, '"ALL"'],
+    [{ gateFlips: '' }, '""'],
+    [{ gateFlips: null }, 'null'],
+    [{ gateFlips: 5 }, '5'],
+    [{ gateFlips: {} }, '{}'],
+  ])('rejects %j for gateFlips', (options, shown) => {
+    expect(() => compareRuns([], [], options as never)).toThrow(
+      new RangeError(
+        `compareRuns: gateFlips must be 'all', 'none' or a non-empty list of tags (non-empty strings), got ${shown}`,
+      ),
+    );
+  });
+
+  it.each([
+    [{ gateRate: 'off' }, '"off"'],
+    [{ gateRate: 0 }, '0'],
+    [{ gateRate: null }, 'null'],
+    [{ gateRate: [] }, '[]'],
+  ])('rejects %j for gateRate', (options, shown) => {
+    expect(() => compareRuns([], [], options as never)).toThrow(
+      new TypeError(`compareRuns: gateRate must be a boolean, got ${shown}`),
+    );
+  });
+});
+
+describe('set checks in a history', () => {
+  it('reads each CheckCompleted event of a run, in order', () => {
+    const [first, second] = runOf(base, 'checked').checks;
+    expect(first).toMatchObject({ name: 'no billing failures', outcome: 'pass' });
+    expect(first?.reason).toContain('4/4 cases passed');
+    expect(second).toMatchObject({ name: 'overall', outcome: 'pass' });
+    expect(runOf(head, 'checked').checks.map(({ name, outcome }) => [name, outcome])).toEqual([
+      ['no billing failures', 'fail'],
+      ['overall', 'pass'],
+    ]);
+    expect(runOf(base, 'flaky').checks).toEqual([]);
+  });
+
+  it('skips a CheckCompleted event that has an invalid name, outcome or reason, with a warning', async () => {
+    const file = join(dir, 'invalid-checks.jsonl');
+    const event = { schemaVersion: 1, runId: 'r1', time: '2026-10-01T00:00:00.000Z' };
+    const lines = [
+      {
+        ...event,
+        type: 'RunStarted',
+        evalName: 'e',
+        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 0 },
+        library: { name: '@trialkit/core', version: '0.0.0' },
+        policy: { attempts: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        labels: {},
+      },
+      { ...event, type: 'CheckCompleted', name: 'fine', outcome: 'pass', reason: 'ok' },
+      { ...event, type: 'CheckCompleted', name: 'no reason', outcome: 'skip' },
+      { ...event, type: 'CheckCompleted', name: 'outcome', outcome: 'maybe' },
+      { ...event, type: 'CheckCompleted', name: 7, outcome: 'pass' },
+      { ...event, type: 'CheckCompleted', name: 'reason', outcome: 'pass', reason: 5 },
+      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
+    ];
+    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
+    const { runs, warnings } = await readHistory([file]);
+    expect(warnings).toEqual([
+      `${file}: line 4: CheckCompleted: invalid outcome; skipped`,
+      `${file}: line 5: CheckCompleted: invalid name; skipped`,
+      `${file}: line 6: CheckCompleted: invalid reason; skipped`,
+    ]);
+    expect(runs[0]?.checks).toEqual([
+      { name: 'fine', outcome: 'pass', reason: 'ok' },
+      { name: 'no reason', outcome: 'skip' },
+    ]);
+    expect(runs[0]?.completed).toBe(true);
+  });
+});

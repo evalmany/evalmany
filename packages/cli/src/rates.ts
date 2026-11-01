@@ -1,5 +1,5 @@
 import { passRates, type Rate, wilson } from '@trialkit/core';
-import type { CaseRecord, RateEstimate } from './types.js';
+import type { CaseRecord, PassRates, RateEstimate } from './types.js';
 
 /**
  * The case pass rate and the trial pass rate of the cases, as `passRates` of `@trialkit/core`
@@ -16,4 +16,13 @@ export function estimates(cases: readonly CaseRecord[]): {
 
 function estimate({ passes, n }: Rate): RateEstimate | null {
   return n === 0 ? null : { passes, n, rate: passes / n, ...wilson(passes, n) };
+}
+
+/**
+ * True when the whole 95% interval of the change of the overall trial pass rate is below 0, so the
+ * rate fell. False when the interval includes 0, and when a side has no counted trial. The gate
+ * and the output both use this test, so that they agree.
+ */
+export function trialRateFell({ trials }: PassRates): boolean {
+  return trials.change !== null && trials.change.high < 0;
 }

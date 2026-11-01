@@ -655,7 +655,7 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 ```
 
 - `trialkit report` shows, per series, the trial pass rate of each run over time with 95% intervals, the consistency of each case, the score histograms, and the cases that flipped since the last run. It marks a run whose dataset or trial policy differs from the run before it, because those rates do not compare.
-- `trialkit compare <base> <head>` pairs the runs by eval name and `model` label. It shows the cases that changed outcome and the change of the pass rates with 95% intervals. It warns when the dataset, the policy, a scorer version, or the template, prompt hash or model of a judge differs.
+- `trialkit compare <base> <head>` pairs the runs by eval name and `model` label. It shows the cases that changed outcome and the change of the pass rates with 95% intervals. It warns when the dataset, the policy, a scorer version, or the template, prompt hash or model of a judge differs. With `--fail-on-regression` it exits 1 when the trial pass rate fell beyond its 95% interval, a case tagged `regression` or a set check went from pass to fail or error, or the head run stopped early. Tag the cases that must never break `regression`; other flips are reported as noise.
 - Read trends per case. One red run is a data point. A repeated red is a finding.
 - [`.github/workflows/evals.yml`](../.github/workflows/evals.yml) keeps the history on an `eval-history` branch, and builds the report from the whole branch. It runs only by hand.
 - Details of both commands: [`packages/cli/README.md`](../packages/cli/README.md).
