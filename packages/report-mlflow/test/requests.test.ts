@@ -23,7 +23,7 @@ function tiny(name = 'tiny'): EvalDefinition<string, string, string> {
   return defineEval({
     name,
     dataset: { id: `${name}-v1`, cases: [{ id: 'a', input: 'x', expected: 'x', tags: ['t'] }] },
-    subject: async (input: string, ctx) => {
+    task: async (input: string, ctx) => {
       ctx.traceId = `tr-${name}`;
       return input;
     },
@@ -500,7 +500,7 @@ describe('a reporter that several runs share', () => {
           { id: 'lion', input: 'lion', expected: 'lion', tags: ['wild'] },
         ],
       },
-      subject: async (input: string, ctx) => {
+      task: async (input: string, ctx) => {
         ctx.traceId = `tr-animals-${ctx.caseId}`;
         return input;
       },

@@ -65,7 +65,7 @@ async def run_scenario(
     ]
     overruns: list[str] = []
 
-    async def subject(_: str, ctx: TrialContext) -> str:
+    async def task(_: str, ctx: TrialContext) -> str:
         steps = scripts[ctx.case_id]
         if ctx.attempt > len(steps):
             overruns.append(f"{ctx.case_id} trial {ctx.attempt}")
@@ -83,8 +83,8 @@ async def run_scenario(
 
     definition = EvalDefinition(
         name=name,
-        dataset=Dataset(id=scenario["dataset"]["id"], cases=cases),
-        subject=subject,
+        dataset=Dataset(id=scenario["dataset"].get("id"), cases=cases),
+        task=task,
         scorers=[equals],
         policy=_policy(scenario.get("policy")),
         checks=[
@@ -111,6 +111,7 @@ async def run_scenario(
     started = reporter.events[0]
     assert started["type"] == "RunStarted"
     observed: dict[str, Any] = {
+        "datasetId": started["dataset"]["id"],
         "policy": started["policy"],
         "datasetHash": result.dataset_hash,
         "cases": [
@@ -147,6 +148,8 @@ async def run_scenario(
         "events": reporter.types(),
     }
     assert result.reporter_errors == ()
+    # The result and the event record one id.
+    assert result.dataset_id == observed["datasetId"]
     return observed, overruns, result
 
 
@@ -163,4 +166,6 @@ def test_scenario(path: Path) -> None:
     expected = scenario["expected"]
     # The file groups the event types in lines, for example one line for each case.
     expected["events"] = [word for line in expected["events"] for word in line.split(" ")]
+    # A scenario whose `expected` has no `datasetId` expects the `id` of its dataset.
+    expected = {"datasetId": scenario["dataset"].get("id"), **expected}
     assert observed == expected

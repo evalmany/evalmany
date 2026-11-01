@@ -1,6 +1,8 @@
 # Guide: unit tests, component evals and black-box evals
 
-This guide shows how to test an LLM feature with trialkit. It follows one example app, [`examples/support-triage`](../examples/support-triage), which has a unit test, a component eval and a judge with a calibration. Every snippet here type-checks against the packages in this repository. Imports end in `.ts` because the example runs TypeScript directly in Node.js; use your project's style. To start with the smallest eval, read [`examples/minimal`](../examples/minimal): one model call, three cases and one scorer.
+This guide shows how to test an LLM feature with trialkit. It follows one example app, [`examples/support-triage`](../examples/support-triage), which has a unit test, a component eval and a judge with a calibration. Every snippet here type-checks against the packages in this repository. Imports end in `.ts` because the example runs TypeScript directly in Node.js; use your project's style. To start with the smallest eval, read [`examples/minimal`](../examples/minimal): one model call, three exact checks and a rubric judge, replayed from a recording.
+
+An eval has two forms, and both write the same record. In the test form, `describeEval`, each case is a test whose body runs as the trials of the case. This guide shows it first. The definition form, `defineEval` with `evalSuite`, is data that a script can also run. `examples/support-triage` uses the definition form, because its scripts and its calibration share the definition.
 
 For the reasons behind the design, see [design.md](design.md). For migration from another tool, see [migrating.md](migrating.md).
 
@@ -91,7 +93,64 @@ A component eval runs one step of the app on real models and scores the output. 
 - Run the eval in the app's own test runner, so it imports code in the same way as the unit tests.
 - Give each case its provenance (`held-out`, or `prompt-example` for an example that the prompt quotes), and report the held-out rate on its own. It is the honest one.
 
-A definition is plain data and functions. Importing it runs nothing.
+### The test form
+
+Each `it` is one case, and its body runs as the trials of the case. `run(input)` calls the task, an `expect` checks a fact, and `score` runs a scorer or a judge. This file is the component eval of the example in the test form. The dataset, the policy, the set checks and the judge come from [`evals/triage.eval.ts`](../examples/support-triage/evals/triage.eval.ts):
+
+```ts
+// evals/guide-triage.eval.test.ts: the component eval in the test form
+import { jsonlFile } from '@trialkit/core/node';
+import { numeric } from '@trialkit/scorers';
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+import { type Triage, triageTicket } from '../src/triage.ts';
+import { evalSetup } from './setup.ts';
+import { checks, policy, summaryJudge, tickets } from './triage.eval.ts';
+
+const { target, judge } = evalSetup('openrouter:z-ai/glm-5.3-flash');
+const priority = numeric({
+  name: 'priority',
+  tolerance: 1,
+  scale: 3,
+  output: (triage: Triage) => triage.priority,
+});
+const summary = summaryJudge(judge);
+
+describeEval(
+  'support-triage',
+  {
+    // The production function, with the signal of the trial and its token counts.
+    task: async (ticket: string, ctx) => {
+      const { triage, usage } = await triageTicket(ticket, { ...target, signal: ctx.signal });
+      ctx.addUsage(usage);
+      return triage;
+    },
+    ...policy, // attempts: 3, verdict: 'majority', earlyStop: false, errorRetries: 1
+    checks, // every case tagged `regression` passes, and 75% of all trials pass
+    reporters: [jsonlFile({ dir: 'eval-results' })],
+  },
+  (it) => {
+    // One case for each ticket. The id names the test, and the tags and the metadata are its marks.
+    it.for(tickets.cases)('$id', async ({ input, expected }, { run, score }) => {
+      const triage = await run(input);
+      expect(triage.category).toBe(expected?.category);
+      await score(priority, triage, expected?.priority);
+      await score(summary, triage);
+    });
+  },
+);
+```
+
+- `task` is the production function. `run(input)` calls it with the trial context and returns its output. Pass `ctx.signal` to the model call, so a timeout or a cancel stops it. Give the token counts to `ctx.addUsage`, so `tokenBudget` and the reports count them.
+- `it.for(rows)` declares one case for each row. `$id` puts the id of the row in the test name, so `vitest run -t double-charge` runs one case, and the `tags`, `metadata`, `skip` and `xfail` fields of a row are the marks of its case. `it(name, marks, body)` declares one case by hand.
+- A failed `expect` fails the trial. `score` records a score, and a score that does not pass fails the trial too: `numeric` gives partial credit for a priority that is one step off, and the judge reads the summary. The policy and the set checks are options of `describeEval`.
+- A task throws only for infrastructure problems (a timeout, an HTTP 5xx, a reply that the strict parser refuses). What the task throws ends the trial in `error` when it leaves the body, and pass rates leave `error` trials out. A body can catch it, for example to check that the app refuses an input.
+- You write no generic arguments. `task` decides the types of `run` and `score`.
+- The test form keeps the expected values in the body, not in the record. The dataset hash covers the ids and the marks of the cases, and each case records the hash of the input of its first `run` call. `trialkit compare` leaves out a case whose input changed.
+
+### The definition form: when a script shares the eval
+
+A definition is plain data and functions, and importing it runs nothing. Use it when a script and a test run one eval: the example runs its definition in Vitest, in `scripts/run-evals.ts` (a model comparison with `concurrency`), and its judge in a calibration.
 
 ```ts
 // evals/guide-triage.eval.ts: a shortened version of evals/triage.eval.ts
@@ -126,7 +185,7 @@ export function triageEval(target: ModelTarget) {
   return defineEval({
     name: 'support-triage',
     dataset: { id: 'support-tickets-v1', cases },
-    subject: async (ticket, ctx) => {
+    task: async (ticket, ctx) => {
       const { triage, usage } = await triageTicket(ticket, { ...target, signal: ctx.signal });
       ctx.addUsage(usage);
       return triage;
@@ -154,11 +213,12 @@ export function triageEval(target: ModelTarget) {
 }
 ```
 
-- `subject` receives the case input and a trial context. Pass `ctx.signal` to the model call, so a timeout or a cancel stops it. Give the token counts to `ctx.addUsage`, so `tokenBudget` and the reports count them.
+- `task` receives the case input and a trial context. Pass `ctx.signal` to the model call, so a timeout or a cancel stops it. Give the token counts to `ctx.addUsage`, so `tokenBudget` and the reports count them.
 - You write no generic arguments. TypeScript takes the types from the typed `cases` and from the parameter types of the pickers.
-- A subject throws only for infrastructure problems (a timeout, an HTTP 5xx, a missing recording). A wrong answer is a return value, and a scorer fails it. A thrown error ends the trial in `error`, and pass rates leave `error` trials out.
+- `dataset.id` names the dataset in the results. Leave it out, and the eval name is the id. Set it when the dataset has a version of its own, as `support-tickets-v1` does. It is not part of the dataset hash.
+- A task throws only for infrastructure problems (a timeout, an HTTP 5xx, a missing recording). A wrong answer is a return value, and a scorer fails it. A thrown error ends the trial in `error`, and pass rates leave `error` trials out.
 
-Run the definition in the test runner. One test is one case, named by its id. A last test, `set checks`, runs the set checks.
+Run the definition in the test runner with `evalSuite`. One test is one case, named by its id. A last test, `set checks`, runs the set checks.
 
 ```ts
 // evals/triage.eval.test.ts
@@ -183,7 +243,7 @@ Run one case with the runner's name filter: `vitest run -t double-charge`. A set
 
 A black-box eval calls the product through its public interface, as a user's client does. It needs the address of the product and nothing else. It does not import the code of the product. It measures the whole chain: the interface, the steps behind it and the model.
 
-The example serves its triage step as an HTTP service ([`src/server.ts`](../examples/support-triage/src/server.ts): `POST /triage` and `GET /health`). The black-box eval ([`evals/triage.blackbox.ts`](../examples/support-triage/evals/triage.blackbox.ts), run by [`evals/triage.blackbox.test.ts`](../examples/support-triage/evals/triage.blackbox.test.ts)) has the dataset, the scorers, the trial policy and the set checks of the component eval. Only the subject differs. The subject sends an HTTP request.
+The example serves its triage step as an HTTP service ([`src/server.ts`](../examples/support-triage/src/server.ts): `POST /triage` and `GET /health`). The black-box eval ([`evals/triage.blackbox.ts`](../examples/support-triage/evals/triage.blackbox.ts), run by [`evals/triage.blackbox.test.ts`](../examples/support-triage/evals/triage.blackbox.test.ts)) has the dataset, the scorers, the trial policy and the set checks of the component eval. Only the task differs. The task sends an HTTP request. The eval uses the definition form, because it reuses those parts of the component eval.
 
 ```ts
 // evals/guide-blackbox.eval.ts: a shortened version of evals/triage.blackbox.ts
@@ -217,7 +277,7 @@ export function blackboxEval(service: Service, judge?: ModelClient) {
   return defineEval({
     name: 'support-triage-blackbox',
     dataset: tickets,
-    subject: async (ticket, ctx) => {
+    task: async (ticket, ctx) => {
       // With no service there is nothing to measure: skip the case, with the reason.
       const problem = await service.ready();
       if (problem) ctx.skip(problem);
@@ -319,7 +379,7 @@ if (url) {
 
 - **Select the environment by configuration.** The example reads `TRIAGE_URL`. When it is set, the eval calls that service, and the judge makes live calls. When it is not set, the test file starts the service in its own process on a free port, with the model behind it. Under the `replay` project, that model replays the same recordings as the component eval, so the black-box eval runs in `pnpm test` with no model call.
 - **Do not change state that other users share.** If a case must, restore the state in a teardown that also runs when the run is cancelled. The example starts its own service and closes it in `afterAll`.
-- **Fail the run when the setup fails.** The subject checks the service once, before the first case. The check has a time limit of 10 s (a ref'd timer, so a plain Node.js process stays alive until it fires): a service that does not answer is not ready. When the check fails, `ctx.skip(reason)` skips every case, and a page of skipped tests looks like a pass. `partialChecks: 'fail'` makes a set check that covers skipped cases fail, so the run fails. The default reporter of Vitest does not print the reason of a skip. So the example adds one more test, `setup: <origin> is ready`, that throws the same reason.
+- **Fail the run when the setup fails.** The task checks the service once, before the first case. The check has a time limit of 10 s (a ref'd timer, so a plain Node.js process stays alive until it fires): a service that does not answer is not ready. When the check fails, `ctx.skip(reason)` skips every case, and a page of skipped tests looks like a pass. `partialChecks: 'fail'` makes a set check that covers skipped cases fail, so the run fails. The default reporter of Vitest does not print the reason of a skip. So the example adds one more test, `setup: <origin> is ready`, that throws the same reason.
 - **Check facts with deterministic scorers.** The category and the priority are facts, so `exact` and `numeric` score them. The judge reads the summary only.
 - **Attach the request and the response, and link a trace.** `ctx.attach` puts them in the record of the trial. `ctx.traceId` holds the id that links the trial to a trace or a log line. The example uses the `x-request-id` header, and the service logs a failed request with that id. With a tracing backend, put the trace id here.
 - **A bad response is an error of the service.** A 502, a body that is not JSON, and a body that is not a triage end the trial in `error`. They are not failed scores. A wrong category is a failed score.
@@ -364,6 +424,7 @@ export function maxWords(limit: number): Scorer<string, Triage> {
 - Give `numeric` a `scale` for partial credit. One step off then passes with a lower value, and the score histogram of `trialkit report` shows it.
 - A scorer that cannot score its input throws, and the trial ends in `error`. A missing `expected` is a problem of the dataset, not a wrong answer.
 - A judge on structured output adds noise and cost. Do not use one for a class, a field or a number.
+- In the test form, `await score(scorer, output, expected?)` runs a scorer in a trial. For a check that one test alone needs, an `expect` in the body is enough.
 
 ## Judges for free text, with a calibration
 
@@ -391,7 +452,7 @@ export function summaryJudge(model: ModelClient) {
 }
 ```
 
-Add the judge to `scorers`, next to the deterministic ones. Then follow these rules.
+In the test form, run the judge with `await score(judge, output)`. In the definition form, add it to `scorers`, next to the deterministic ones. Then follow these rules.
 
 - **The judge sees only what you name.** It sees the case input and the picked output. It sees the `expected` value of the case only when that value is a string, or when you pick a string from it with the `expected` option. Here `expected` is an object, so the judge gets no reference answer.
 - **A judge reply that cannot be read is an error.** The judge reads a strict JSON object. Anything else ends the trial in `error`, never in `pass` or `fail`. Use `errorRetries` in the policy to retry it.
@@ -449,6 +510,7 @@ export const measure: TrialPolicy = {
 - With `earlyStop: true` (the default), a case stops when the remaining attempts cannot change its verdict. This saves model calls.
 - `errorRetries` gives extra trials for trials that ended in `error`. They do not count as attempts. Transport retries (a 429, a 5xx) belong in the model client: set `maxRetries` on the SDK client.
 - To compare two versions, use `earlyStop: false` and the same `attempts` for both. Otherwise the trial counts differ by case, and the rates do not compare.
+- In the test form, the four fields are options of `describeEval`: `describeEval('support-triage', { task, ...measure }, (it) => { … })`.
 
 ### What a majority verdict tells you
 
@@ -464,7 +526,7 @@ A majority verdict per case is a smoke signal. It is not a measurement. A case w
 
 To compare two versions, run a fixed number of trials and compare the trial pass rates with their intervals. `trialkit compare` does this.
 
-One trial per case is not a gate for a nondeterministic subject. The verdict of one trial is one sample, so the same code can pass today and fail tomorrow.
+One trial per case is not a gate for a nondeterministic task. The verdict of one trial is one sample, so the same code can pass today and fail tomorrow.
 
 ## Set checks and thresholds
 
@@ -490,6 +552,7 @@ export const checks = [
 - A check that covers cases which did not run is `skip`, never a pass. A check that finds no case to cover is `error`. An `error` case makes a check that covers it `error`.
 - Start a new component eval as an optional CI check. Make it required when its rates are stable over several runs.
 - Keep the rates of a baseline in the history (see [History and reports](#history-and-reports)). Then the threshold comes from data.
+- In the test form, give the checks to the `checks` option of `describeEval`.
 
 ## CI layout
 
@@ -598,35 +661,43 @@ jobs:
 
 A whole eval can run in required CI with no model call. Record the HTTP replies of a real run once. Replay them on every change.
 
-[`evals/cassette.ts`](../examples/support-triage/evals/cassette.ts) has two `fetch` wrappers. Both go to the `fetch` option of the app's client, so the request builder, the SDK and the parser run in every mode. Only the network is replaced.
+[`@trialkit/replay`](../packages/replay/README.md) has two `fetch` wrappers. Both go to the `fetch` option of the app's client, so the request builder, the SDK and the parser run in every mode. Only the network is replaced.
 
 ```ts
 // evals/guide-replay.ts
 import { fileURLToPath } from 'node:url';
+import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
+import { loadCassette, saveCassette } from '@trialkit/replay/node';
 import { modelFromEnv } from '../src/model.ts';
-import { recordingFetch, replayFetch } from './cassette.ts';
 
-const cassette = fileURLToPath(new URL('./cassettes/guide.json', import.meta.url));
+const path = fileURLToPath(new URL('./cassettes/guide.json', import.meta.url));
 
-/** TRIALKIT_CASSETTES=record: real requests, and every 2xx reply is written to the cassette. */
-export const recording = modelFromEnv('openrouter:z-ai/glm-5.3-flash', process.env, {
-  fetch: recordingFetch(cassette),
-});
+/** Record: real requests, and each 2xx JSON reply goes into the cassette, which is saved at once. */
+export function recordingModel() {
+  const cassette: Cassette = [];
+  return modelFromEnv('openrouter:z-ai/glm-5.3-flash', process.env, {
+    fetch: recordingFetch(fetch, cassette, { save: () => saveCassette(path, cassette) }),
+  });
+}
 
-/** TRIALKIT_CASSETTES=replay: no network and no key. A request that was not recorded gets a 404. */
-export const replaying = modelFromEnv(
-  'openrouter:z-ai/glm-5.3-flash',
-  { OPENROUTER_API_KEY: 'replay' },
-  { fetch: replayFetch(cassette) },
-);
+/** Replay: no network and no key. A request that was not recorded gets a 404. */
+export function replayingModel() {
+  return modelFromEnv(
+    'openrouter:z-ai/glm-5.3-flash',
+    { OPENROUTER_API_KEY: 'replay' },
+    { fetch: replayFetch(loadCassette(path), { hint: 'Run `pnpm record` to record again.' }) },
+  );
+}
 ```
 
-- A cassette finds a reply by the SHA-256 of the request body. A replay answers only the exact request that was recorded.
-- A changed prompt, model, rubric or case is a different request. It gets a 404 that names the cassette and says to record again, so the trial ends in `error`. It never passes by accident.
+- A cassette is a JSON array. Each entry holds one request (the method, the URL and the JSON body) and the responses that the server gave to it, in the order of the calls. A replay answers only the exact request that was recorded. No header counts, unless the `matchHeaders` option names it.
+- A changed prompt, model, rubric or case is a different request. It gets a 404 that names the request and ends with your `hint`, so the trial ends in `error`. It never passes by accident.
+- The recorder keeps only 2xx JSON responses without an `error` member, so the SDK retries as in a live run, and an error never replays. It writes no file itself: give it `save`, or save the cassette when the run ends.
 - A person records again after such a change. This costs money, so no CI job does it.
 - A replay checks the wiring and the scoring, not the model. A recording is one sample. When a recording fails a case, that is a result: fix the prompt or the dataset, then record again. Do not edit a cassette, and do not mark the case `xfail` to hide it.
-- Judge calls go through the same mechanism. The calls of a model under test and the judge calls that grade it share one cassette.
+- Judge calls go through the same mechanism. Give the judge the same client, or the same wrapper: then the calls of a model under test and the judge calls that grade it share one cassette.
 - If you use a framework that makes the HTTP calls for you, record and replay at the same layer: the `fetch` that the SDK client takes. Do not add a test-only code path to the app.
+- [`examples/minimal/openrouter.ts`](../examples/minimal/openrouter.ts) is a complete setup with three modes: replay (the default), live calls, and a new recording. `examples/support-triage` still has an older copy of the recorder (`evals/cassette.ts`), which keys a request by the SHA-256 of its body, so its cassettes do not load in `@trialkit/replay`.
 
 ## History and reports
 
@@ -655,20 +726,54 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 ```
 
 - `trialkit report` shows, per series, the trial pass rate of each run over time with 95% intervals, the consistency of each case, the score histograms, and the cases that flipped since the last run. It marks a run whose dataset or trial policy differs from the run before it, because those rates do not compare.
-- `trialkit compare <base> <head>` pairs the runs by eval name and `model` label. It shows the cases that changed outcome and the change of the pass rates with 95% intervals. It warns when the dataset, the policy, a scorer version, or the template, prompt hash or model of a judge differs.
+- `trialkit compare <base> <head>` pairs the runs by eval name and `model` label. It shows the cases that changed outcome and the change of the pass rates with 95% intervals, and it leaves out a case whose input changed. It warns when the dataset, the policy, a scorer version, or the template, prompt hash or model of a judge differs. With `--fail-on-regression` it exits 1 when the trial pass rate fell beyond its 95% interval, a case tagged `regression` or a set check went from pass to fail or error, or the head run stopped early. Tag the cases that must never break `regression`: the flip of another case is listed as `flipped`, and it does not fail the gate by itself.
 - Read trends per case. One red run is a data point. A repeated red is a finding.
 - [`.github/workflows/evals.yml`](../.github/workflows/evals.yml) keeps the history on an `eval-history` branch, and builds the report from the whole branch. It runs only by hand.
 - Details of both commands: [`packages/cli/README.md`](../packages/cli/README.md).
 
 ## Python
 
-The same model works in Python with [`trialkit-core`](../python/core/README.md) and [`trialkit-pytest`](../python/pytest/README.md). `eval_suite(definition)` gives pytest one test for each case and a last test, `set checks`. A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both. Python has no built-in scorers, judges or model adapters yet: write your scorers as functions with the `@scorer` decorator. The README of the pytest adapter has the full example, and every option with its default.
+The same model works in Python with [`trialkit-core`](../python/core/README.md) and [`trialkit-pytest`](../python/pytest/README.md). `describe_eval(...)` marks a module or a class. Each test function in it is one case, and its body runs as the trials of the case: the fixture `run` calls the task, and the fixture `score` runs a scorer. `@pytest.mark.parametrize` is the table form, and an `EvalCase` parameter gives its marks to its case:
+
+```python
+# test_triage.py
+import pytest
+from trialkit.core import EvalCase, jsonl_file
+from trialkit.pytest import describe_eval
+
+from app.triage import triage_ticket  # your app's own function: (ticket) -> a dict
+
+TICKETS = [
+    EvalCase(
+        id="double-charge", input="I was charged twice.", expected="billing", tags=["regression"]
+    ),
+    EvalCase(id="outage", input="Nothing loads since this morning.", expected="bug"),
+]
+
+pytestmark = describe_eval(
+    "support-triage",
+    task=triage_ticket,
+    attempts=3,
+    verdict="majority",
+    reporters=[jsonl_file(dir="eval-results")],
+)
+
+
+@pytest.mark.parametrize("ticket", TICKETS, ids=lambda ticket: ticket.id)
+def test_ticket(run, ticket):
+    assert run(ticket.input)["category"] == ticket.expected
+```
+
+- `pytest -v` shows the trial counts of each case that passed: `test_triage.py::test_ticket[double-charge] PASSED (2/2 trials passed)`.
+- `eval_suite(definition)` is the definition form, for an `EvalDefinition` that a script shares.
+- A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both.
+- Python has no built-in scorers, judges or model adapters yet: write your scorers as functions with the `@scorer` decorator. The README of the pytest adapter has the full reference, and every option with its default.
 
 ## Anti-patterns
 
 | Anti-pattern                                                               | Do this instead                                                                                                            |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| One trial per case as a gate for a nondeterministic subject                | A trial policy with several attempts, and a set check with a threshold from a baseline                                     |
+| One trial per case as a gate for a nondeterministic task                   | A trial policy with several attempts, and a set check with a threshold from a baseline                                     |
 | An infrastructure error (a judge 5xx, a timeout) counted as a failure      | Let it throw: the trial ends in `error`, and pass rates leave it out                                                       |
 | A judge response cache during a measurement                                | No cache: each attempt calls the model, so trials also measure the variance                                                |
 | Assertions on the exact model text                                         | A scorer for the part that matters (a class, a number, a required phrase), or a judge                                      |

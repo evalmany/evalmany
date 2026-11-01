@@ -26,9 +26,14 @@
 //   tests   [{ name, state, errors, note, annotations, options }], one for each test that ran
 //             name          `<suite> > <test>`
 //             state         'passed', 'failed' or 'skipped'
-//             errors        [{ name, message, trialkit }]: what the test threw
+//             errors        [{ name, message, stack, causes, trialkit }]: what the test threw. causes
+//                           has the `<name>: <message>` of each cause, the nearest first. trialkit
+//                           is the string-keyed brand, which only an enumerable or a non-enumerable
+//                           property of the error can show, and no error of an adapter has it
 //             note          the reason of a skip
-//             annotations   ['warning: <text>']
+//             annotations   ['trials: <counts>', 'warning: <text>']: the trial counts of a case, and
+//                           the warnings, each as the runner shows them (an annotation, a
+//                           diagnostic, or a line on the console)
 //             options       the options of the test, as `testOptions`
 //   errors  { <suite or test file>: ['<name>: <message>'] }: the errors outside the tests
 //   output  ['<line>']: the lines that the tests printed (the abort run reads them; a runner with
@@ -46,6 +51,7 @@ import {
   capabilities,
   events,
   nameFilters,
+  refusalTables,
   suiteErrors,
   tests,
 } from '../fixtures/contract/expected.mjs';
@@ -111,7 +117,11 @@ function runsOf(harness) {
       `${harness.name} has the abort capability, but its harness has no abort command`,
     );
   }
-  const all = { tests: expectedTests(can), suiteErrors, events };
+  const all = {
+    tests: expectedTests(can),
+    suiteErrors,
+    events: { ...events, ...refusalTables(can.refusals).events },
+  };
   return [
     { name: 'all', invocations: [[]], ...all },
     ...nameFilters.map((filter) => nameFilterRun(harness, can, filter)),
@@ -122,10 +132,14 @@ function runsOf(harness) {
   ];
 }
 
-/** The shared table, adjusted for a runner that lacks a capability. */
+/**
+ * The shared table and the tests of the runner features that this runner has (`refusals`),
+ * adjusted for a runner that lacks a capability.
+ */
 function expectedTests(can) {
+  const own = { ...tests, ...refusalTables(can.refusals).tests };
   return Object.fromEntries(
-    Object.entries(tests).map(([name, test]) => [name, forRunner(can, test)]),
+    Object.entries(own).map(([name, test]) => [name, forRunner(can, test)]),
   );
 }
 
@@ -152,7 +166,10 @@ function nameFilterRun(harness, can, filter) {
       can.filteredTests === 'omitted'
         ? listed
         : Object.fromEntries(
-            Object.keys(tests).map((name) => [name, listed[name] ?? { state: 'skipped' }]),
+            Object.keys(expectedTests(can)).map((name) => [
+              name,
+              listed[name] ?? { state: 'skipped' },
+            ]),
           ),
     suiteErrors: filter.suiteErrors,
     events: filter.events,
@@ -219,26 +236,26 @@ function runSuite(dir, harness, args, command = harness.command) {
 }
 
 /**
- * The abort run: the runner aborts the test of a case whose subject waits (the `abort` suite in
+ * The abort run: the runner aborts the test of a case whose task waits (the `abort` suite in
  * definitions.ts), and the adapter must stop the case with it. The runners differ in what they
  * make of the aborted test and of its case, so the run checks what they share:
  *
- * - the signal of the subject aborted with the test, not at the trial timeout (20 s), which would
- *   also abort it. The subject prints one line to say which;
+ * - the signal of the task aborted with the test, not at the trial timeout (20 s), which would
+ *   also abort it. The task prints one line to say which;
  * - the run still ended, with a record that matches the event schema.
  */
 function checkAbort(dir, harness) {
   const result = runSuite(dir, harness, [], harness.abort.command);
   if (result.failure) return { problems: [result.failure], sizes: [] };
   const problems = [...result.eventProblems];
-  // The line that the subject prints, in definitions.ts.
+  // The line that the task prints, in definitions.ts.
   const aborted = result.printed.filter((line) => line.startsWith('aborted: '));
   if (aborted.length !== 1) {
     problems.push(
-      `the subject printed ${aborted.length} lines about its abort, expected 1: ${json(result.printed)}`,
+      `the task printed ${aborted.length} lines about its abort, expected 1: ${json(result.printed)}`,
     );
   } else if (aborted[0].includes('trial timed out')) {
-    problems.push('the signal of the subject aborted at the trial timeout, not with the test');
+    problems.push('the signal of the task aborted at the trial timeout, not with the test');
   }
   const runs = result.events.abort ?? [];
   if (Object.keys(result.events).length !== 1 || runs.length !== 1 || !runs[0].completed) {
@@ -278,7 +295,7 @@ function compareTests(records, expected, testOptions) {
     if (seen.has(name)) problems.push(`test "${name}" ran more than once`);
     seen.add(name);
     if (!(name in expected)) problems.push(`unexpected test "${name}"`);
-    else if (!isDeepStrictEqual(actual, expected[name])) {
+    else if (!matches(actual, expected[name])) {
       problems.push(`"${name}": expected ${json(expected[name])}, got ${json(actual)}`);
     }
     if (testOptions && !isDeepStrictEqual(options, testOptions)) {
@@ -292,21 +309,59 @@ function compareTests(records, expected, testOptions) {
 }
 
 /**
- * The adapter puts the stack and the causes of a trial error after a blank line in the message.
- * Stack frames depend on the runtime and the file system: keep the other lines as `details`, and
- * whether a frame points at the subject's file (definitions.ts).
+ * Equal, except that a regular expression in `expected` matches the string at its place. A message
+ * that a runner's `expect` writes (for example, the diff of `toBe`) is not the same in every runner.
  */
-function errorRecord({ name, message, trialkit }) {
-  const [head, ...rest] = message.split('\n\n');
-  const record = { name, message: head, ...(trialkit !== undefined && { trialkit }) };
-  if (rest.length === 0) return record;
-  const lines = rest.join('\n\n').split('\n');
-  const isFrame = (line) => /^\s+at /.test(line);
+function matches(actual, expected) {
+  if (expected instanceof RegExp) return typeof actual === 'string' && expected.test(actual);
+  if (Array.isArray(expected)) {
+    return (
+      Array.isArray(actual) &&
+      actual.length === expected.length &&
+      expected.every((item, index) => matches(actual[index], item))
+    );
+  }
+  if (typeof expected === 'object' && expected !== null) {
+    const keys = Object.keys(expected);
+    return (
+      typeof actual === 'object' &&
+      actual !== null &&
+      Object.keys(actual).length === keys.length &&
+      keys.every((key) => Object.hasOwn(actual, key) && matches(actual[key], expected[key]))
+    );
+  }
+  return isDeepStrictEqual(actual, expected);
+}
+
+/**
+ * What a test threw, as the table has it: the name, the message (the whole message, also the lines
+ * after the first), the causes, and `at`: the file of the first stack frame that is not in
+ * `node_modules` or in Node.js. `at` is where the runner points a person at, so a failure must
+ * point at the code of the eval, not at trialkit. It is absent when the stack has no such frame (the
+ * error did not come from the task, for example a timeout). `trialkit` is the brand: an adapter's
+ * error has none that a runner can read, so no record has it.
+ */
+function errorRecord({ name, message, stack, causes = [], trialkit }) {
+  const at = firstUserFile(stack);
   return {
-    ...record,
-    details: lines.filter((line) => !isFrame(line)).join('\n'),
-    subjectFrame: lines.some((line) => isFrame(line) && line.includes('definitions.ts')),
+    name,
+    message,
+    ...(causes.length > 0 && { causes }),
+    ...(at !== undefined && { at }),
+    ...(trialkit !== undefined && { trialkit }),
   };
+}
+
+/** The name of the file of the first stack frame that is not in `node_modules` or in Node.js. */
+function firstUserFile(stack = '') {
+  for (const line of stack.split('\n')) {
+    if (!/^\s+at /.test(line)) continue;
+    // `at name (path:line:column)` or `at path:line:column`. A Windows path can have spaces.
+    const path = /\(?([^()]*?):\d+:\d+\)?\s*$/.exec(line.replace(/^\s+at\s+/, ''))?.[1];
+    if (path === undefined || path.includes('node_modules') || path.startsWith('node:')) continue;
+    return path.replace(/\?.*$/, '').split(/[\\/]/).at(-1);
+  }
+  return undefined;
 }
 
 /** The expected table leaves out the keys that a test does not have. */
@@ -422,6 +477,7 @@ function files(dir) {
   );
 }
 
+/** The JSON of a value, with a regular expression as its text. */
 function json(value) {
-  return JSON.stringify(value);
+  return JSON.stringify(value, (_key, item) => (item instanceof RegExp ? String(item) : item));
 }

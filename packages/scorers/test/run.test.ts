@@ -13,7 +13,7 @@ const answers: Record<string, Answer> = {
   '3+3': { sum: 5, primes: [2, 3] },
 };
 
-/** A small arithmetic dataset. The subject answers from a fixed table. */
+/** A small arithmetic dataset. The task answers from a fixed table. */
 const definition = () =>
   defineEval({
     name: 'scorers-smoke',
@@ -25,7 +25,7 @@ const definition = () =>
         { id: 'wrong', input: { question: '3+3' }, expected: { sum: 6, primes: [2, 3, 5] } },
       ],
     },
-    subject: async ({ question }) => answers[question] ?? { sum: 0, primes: [] },
+    task: async ({ question }) => answers[question] ?? { sum: 0, primes: [] },
     scorers: [
       numeric({
         tolerance: 0.5,

@@ -118,7 +118,7 @@ def test_a_plugin_that_reruns_failed_tests_does_not_run_a_case_again(
         definition = EvalDefinition(
             name="flaky",
             dataset=Dataset(id="flaky", cases=[case("flaky-case")]),
-            subject=flaky,
+            task=flaky,
             scorers=[exact],
         )
         test_flaky = eval_suite(definition, reporters=[RECORD])

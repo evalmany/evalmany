@@ -42,34 +42,34 @@ async def echo(text: str, ctx: TrialContext) -> str:
 
 
 def skipping(*skipped: str) -> Any:
-    """A subject that skips the cases with these ids with `ctx.skip`, and answers its input."""
+    """A task that skips the cases with these ids with `ctx.skip`, and answers its input."""
 
-    async def subject(text: str, ctx: TrialContext) -> str:
+    async def task(text: str, ctx: TrialContext) -> str:
         if text in skipped:
             ctx.skip(f"no {text}")
         return text
 
-    return subject
+    return task
 
 
 def definition_of(
-    cases: list[EvalCase[str, str]], *, subject: Any = echo, checks: bool = False
+    cases: list[EvalCase[str, str]], *, task: Any = echo, checks: bool = False
 ) -> EvalDefinition[str, str, str]:
     return EvalDefinition(
         name="demo",
         dataset=Dataset(id="demo", cases=cases),
-        subject=subject,
+        task=task,
         scorers=[exact],
         checks=[rate("all pass").at_least(1)] if checks else [],
     )
 
 
 def declared(
-    *ids: str, reporters: list[Any] | None = None, checks: bool = False, subject: Any = echo
+    *ids: str, reporters: list[Any] | None = None, checks: bool = False, task: Any = echo
 ) -> Declaration:
     """The declaration of a suite of cases that pass, one for each id."""
     cases = [EvalCase(id=i, input=i, expected=i) for i in ids]
-    return declare(definition_of(cases, subject=subject, checks=checks), reporters=reporters or [])
+    return declare(definition_of(cases, task=task, checks=checks), reporters=reporters or [])
 
 
 class Failing:
@@ -88,7 +88,7 @@ class TestSuiteRun:
             loops.append(asyncio.get_running_loop())
             return text
 
-        run = SuiteRun(declared("one", "two", subject=recording))
+        run = SuiteRun(declared("one", "two", task=recording))
         try:
             assert run.run_test("one") == TestReport("pass")
             assert run.run_test("two") == TestReport("pass")
@@ -106,8 +106,8 @@ class TestSuiteRun:
             loops.append(asyncio.get_running_loop())
             return text
 
-        first = SuiteRun(declared("a", subject=recording))
-        second = SuiteRun(declared("b", subject=recording))
+        first = SuiteRun(declared("a", task=recording))
+        second = SuiteRun(declared("b", task=recording))
         try:
             first.run_test("a")
             second.run_test("b")
@@ -124,7 +124,7 @@ class TestSuiteRun:
             calls.append(text)
             return text
 
-        declaration = declared("a", subject=counting)
+        declaration = declared("a", task=counting)
         first, second = SuiteRun(declaration), SuiteRun(declaration)
         try:
             first.run_test("a")
@@ -138,9 +138,9 @@ class TestSuiteRun:
         assert calls == ["a", "a"]
 
     def test_raises_what_a_test_raises_outside_of_the_loop_with_no_frame_of_asyncio(self) -> None:
-        run = SuiteRun(declared("bad", subject=lambda text, ctx: "wrong"))
+        run = SuiteRun(declared("bad", task=lambda text, ctx: "wrong"))
         try:
-            with pytest.raises(AssertionError, match=r"0 of 1 trials passed") as raised:
+            with pytest.raises(AssertionError, match=r"0/1 trials passed") as raised:
                 run.run_test("bad")
         finally:
             run.close()
@@ -158,11 +158,11 @@ class TestSuiteRun:
         assert own
         assert all(frame.f_locals.get("__tracebackhide__") for frame in own)
 
-    def test_raises_an_error_of_the_subject_trial_as_an_infrastructure_error(self) -> None:
+    def test_raises_an_error_of_the_task_trial_as_an_infrastructure_error(self) -> None:
         async def broken(text: str, ctx: TrialContext) -> str:
             raise ValueError("bad input")
 
-        run = SuiteRun(declared("errors", subject=broken))
+        run = SuiteRun(declared("errors", task=broken))
         try:
             with pytest.raises(InfrastructureError, match=r"ValueError: bad input"):
                 run.run_test("errors")
@@ -170,7 +170,7 @@ class TestSuiteRun:
             run.close()
 
     def test_gives_the_first_error_again_to_a_second_call_of_a_test(self) -> None:
-        run = SuiteRun(declared("bad", subject=lambda text, ctx: "wrong"))
+        run = SuiteRun(declared("bad", task=lambda text, ctx: "wrong"))
         try:
             with pytest.raises(AssertionError) as first:
                 run.run_test("bad")
@@ -223,7 +223,7 @@ class TestPartialChecks:
     def test_a_case_that_skipped_while_it_ran_makes_the_check_partial_and_fails_the_suite(
         self,
     ) -> None:
-        declaration = declared("a", "away", "c", subject=skipping("away"), checks=True)
+        declaration = declared("a", "away", "c", task=skipping("away"), checks=True)
 
         lines = self.closed_after(SuiteRun(declaration), "a", "away", "c")
 
@@ -243,7 +243,7 @@ class TestPartialChecks:
         assert 'skipped while they ran: "b" (filtered out).' in lines[0]
 
     def test_cases_that_pytest_dropped_on_purpose_are_no_cause(self) -> None:
-        declaration = declared("a", "away", "c", subject=skipping("away"), checks=True)
+        declaration = declared("a", "away", "c", task=skipping("away"), checks=True)
 
         # `-k "a or c or checks"`: pytest dropped `away`. It did not run, and nothing is wrong.
         run = SuiteRun(declaration, selected={"a", "c", "set checks"})
@@ -251,7 +251,7 @@ class TestPartialChecks:
         assert self.closed_after(run, "a", "c", "set checks") == []
 
     def test_a_case_that_skipped_is_a_cause_also_when_the_user_selected_it(self) -> None:
-        declaration = declared("a", "away", subject=skipping("away"), checks=True)
+        declaration = declared("a", "away", task=skipping("away"), checks=True)
 
         run = SuiteRun(declaration, selected={"a", "away", "set checks"})
 
@@ -278,7 +278,7 @@ class TestPartialChecks:
                     EvalCase(id="away", input="away", expected="away"),
                 ],
             ),
-            subject=skipping("away"),
+            task=skipping("away"),
             scorers=[exact],
             checks=[rate("counted", where=lambda case: "counted" in case.tags).at_least(1)],
         )
@@ -286,7 +286,7 @@ class TestPartialChecks:
         assert self.closed_after(SuiteRun(declare(definition)), "a", "away") == []
 
     def test_a_suite_without_set_checks_has_no_partial_check(self) -> None:
-        declaration = declared("a", "away", subject=skipping("away"))
+        declaration = declared("a", "away", task=skipping("away"))
 
         assert self.closed_after(SuiteRun(declaration), "a", "away") == []
 
@@ -310,7 +310,7 @@ class TestPartialChecks:
 
     def test_a_message_names_five_cases_and_counts_the_others(self) -> None:
         ids = [f"case-{number}" for number in range(8)]
-        declaration = declared(*ids, subject=skipping(*ids[1:]), checks=True)
+        declaration = declared(*ids, task=skipping(*ids[1:]), checks=True)
 
         lines = self.closed_after(SuiteRun(declaration), *ids)
 

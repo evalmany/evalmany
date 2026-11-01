@@ -18,6 +18,7 @@ import pytest
 from python.core.tests.support import (
     assert_valid_event,
     asynctest,
+    events_of_the_task,
     scripted_eval,
     single_case_eval,
 )
@@ -104,11 +105,11 @@ class TestJsonlFile:
 
     @asynctest
     async def test_writes_non_ascii_text_as_utf8(self, tmp_path: Path) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("text", "café 日本")
             return RIGHT
 
-        await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        await run_eval(single_case_eval(task), reporters=[jsonl_file(dir=tmp_path)])
         raw = next(tmp_path.iterdir()).read_bytes()
         assert "café 日本".encode() in raw
 
@@ -162,7 +163,9 @@ class TestJsonlFile:
         definition, _ = scripted_eval({"a": ["pass"]})
         result = await run_eval(definition, reporters=[jsonl_file(path=str(path))])
         assert result.reporter_errors == ()
-        assert len(read_events(path)) == 6
+        # RunStarted, CaseStarted, TrialStarted, the `run` attachment, TrialCompleted, CaseCompleted
+        # and RunCompleted.
+        assert len(read_events(path)) == 7
 
     @asynctest
     async def test_a_path_cannot_serve_two_runs(self, tmp_path: Path) -> None:
@@ -172,7 +175,7 @@ class TestJsonlFile:
         second = await run_eval(definition, reporters=[reporter])
         assert first.reporter_errors == ()
         assert "already exists" in second.reporter_errors[0].message
-        assert len(read_events(tmp_path / "one.jsonl")) == 6
+        assert len(read_events(tmp_path / "one.jsonl")) == 7
 
     @asynctest
     async def test_a_write_that_fails_ends_the_reporter_for_that_run_only(
@@ -224,15 +227,17 @@ class TestJsonlFile:
         assert (tmp_path / "x" / "one.jsonl").exists()
 
     @asynctest
-    async def test_a_file_has_every_attachment_the_subject_recorded(self, tmp_path: Path) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+    async def test_a_file_has_every_attachment_the_task_recorded(self, tmp_path: Path) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("request", {"prompt": "p", "n": [1, 2.5, None, True]})
             ctx.attach("nothing", None)
             return RIGHT
 
-        await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        await run_eval(single_case_eval(task), reporters=[jsonl_file(dir=tmp_path)])
         attachments = [
-            e for e in read_events(next(tmp_path.iterdir())) if e["type"] == "Attachment"
+            e
+            for e in events_of_the_task(read_events(next(tmp_path.iterdir())))
+            if e["type"] == "Attachment"
         ]
         assert [(a["name"], a["value"]) for a in attachments] == [
             ("request", {"prompt": "p", "n": [1, 2.5, None, True]}),

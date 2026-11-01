@@ -93,7 +93,7 @@ def jsonl_file(
     `RunResult.reporter_errors`. The writer cannot fail on the content of an event. A lone
     surrogate in a text (half of an emoji that a streaming client cut) becomes the escape
     `\\ud83d`, as `JSON.stringify` writes it. `ctx.attach` and the `data` of a score refuse a value
-    that JSON cannot write (a dataclass, a `datetime`, a `NaN`) where the subject or the scorer
+    that JSON cannot write (a dataclass, a `datetime`, a `NaN`) where the task or the scorer
     makes it, so one bad value cannot cut a file short while `summary.ok` stays true.
     """
     if (dir is None) == (path is None):

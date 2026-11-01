@@ -10,7 +10,7 @@ Command line for trialkit. It has two commands.
 
 Formats: one self-contained HTML file, Markdown (for `$GITHUB_STEP_SUMMARY` or a pull request comment), or JSON.
 
-`trialkit compare` compares two sets of results, for example the results of your main branch and of a pull request. It pairs the runs of an eval by their `model` label. For each pair, it shows the cases that changed outcome, the change of the pass rates (overall and per tag) with 95% intervals, and what differs between the two runs: the dataset, the trial policy, the scorers, the judges and the labels. Formats: text, Markdown (for a pull request comment), or JSON. It can fail a CI job when an eval regressed.
+`trialkit compare` compares two sets of results, for example the results of your main branch and of a pull request. It pairs the runs of an eval by their `model` label. For each pair, it shows the cases and the set checks that changed outcome, the change of the pass rates (overall and per tag) with 95% intervals, and what differs between the two runs: the dataset, the trial policy, the scorers, the judges and the labels. It compares a case only when both runs ran the same input: a case whose input hash changed is listed as `input changed`, not as a flip. Formats: text, Markdown (for a pull request comment), or JSON. It can fail a CI job when an eval regressed. The rule does not fail for one case that flips by chance (see [The regression rule](#the-regression-rule)).
 
 ## Install
 
@@ -24,7 +24,37 @@ Node.js 22.12 or later. ESM only. The package has no dependencies; `@trialkit/co
 
 ## Record each run
 
-Write one file per run with `jsonlFile({ dir })`, and add labels that tell what the run used:
+Write one file per run with `jsonlFile({ dir })`, and add labels that tell what the run used. In the test form, give both to `describeEval` (here from `@trialkit/vitest`; `@trialkit/jest` and `@trialkit/node-test` have the same function):
+
+```ts
+import { jsonlFile } from '@trialkit/core/node';
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+import { classify } from '../src/classify';
+
+describeEval(
+  'classify',
+  {
+    task: classify,
+    attempts: 3,
+    verdict: 'majority',
+    reporters: [jsonlFile({ dir: 'eval-results' })],
+    labels: {
+      model: 'openrouter:deepseek/deepseek-v4.1-flash',
+      prompt: 'triage@4+879b9a', // the declared version plus a hash of the prompt text
+      commit: process.env.GITHUB_SHA ?? 'local',
+      env: process.env.CI ? 'ci' : 'local',
+    },
+  },
+  (it) => {
+    it('double-charge', async ({ run }) => {
+      expect(await run('I was charged twice.')).toBe('billing');
+    });
+  },
+);
+```
+
+The definition form takes the same `reporters` and `labels`, in `runEval(definition, options)` and in `evalSuite(definition, options)`:
 
 ```ts
 import { runEval } from '@trialkit/core';
@@ -52,7 +82,7 @@ Labels are free-form strings. The report uses these names:
 | `branch` | Git branch                                                                      | Use `--by branch` to compare branches                               |
 | `env`    | `ci`, `local` or another name                                                   | Use `--by env`, or keep one history per environment                 |
 
-Give the cases of your dataset `tags`: `trialkit compare` shows the pass rates per tag. It also lists every label that differs between two runs, and it pairs the runs of an eval by the `model` label (see [Compare](#compare)).
+Give the cases of your dataset `tags`: `trialkit compare` shows the pass rates per tag. Tag the cases that must never fail with `regression`: the gate of `trialkit compare` fails when such a case changes from pass to fail (see [The regression rule](#the-regression-rule)). The command also lists every label that differs between two runs, and it pairs the runs of an eval by the `model` label (see [Compare](#compare)).
 
 ## Report
 
@@ -87,7 +117,7 @@ Exit codes: 0 when the report is written, 1 when no run matches or an error occu
 - **Incomplete run**: a run without `RunCompleted` (the process stopped, or the file is cut off). The report lists it, but it is not in the trend, the histograms or the flips.
 - **Dataset or policy change**: the dataset hash, or the trial policy (`attempts`, `verdict`, `earlyStop`, `errorRetries`, compared as canonical JSON), differs from the previous completed run of the series. The rates do not compare, so the HTML trend marks the run with a hollow diamond and a dashed line and breaks the series line there. The tables and the Markdown flag it, for example `policy changed: attempts 3 → 5`.
 - **Label change**: a `--mark` label differs from the previous completed run of the series. The trend shows a dotted line with the new value. Use it to see how one model does as the prompt changes.
-- **Case consistency**: per case, the trial pass rate over all completed runs in the window, in 6 bins: 0%, (0, 25%], (25%, 50%], (50%, 75%], (75%, 100%), 100%. At 0% and 100% the subject gives the same result each time.
+- **Case consistency**: per case, the trial pass rate over all completed runs in the window, in 6 bins: 0%, (0, 25%], (25%, 50%], (50%, 75%], (75%, 100%), 100%. At 0% and 100% the task gives the same result each time.
 - **Score distribution**: per scorer (`name@version`), the values of all trials of the completed runs in the window, in 10 bins: [0, 0.1), …, [0.9, 1].
 - **Flips**: the cases in the latest completed run and in the completed run before it whose outcome is different.
 
@@ -109,34 +139,38 @@ The command pairs the runs by eval name and by the values of the `--by` labels (
 - a verdict: `Regression:` with the reasons, or `No regression.`;
 - the run of each side, and the labels that differ;
 - a warning for each difference that can make the two runs not comparable;
-- the cases that only one run has, and the cases that the pass rates leave out;
+- the cases that only one run has, the cases whose input changed, and the cases that the pass rates leave out;
 - the cases that changed outcome, regressions first;
+- the set checks that changed outcome;
 - the trial pass rate and the case pass rate of both runs, with their change and its 95% interval, over all cases and per tag.
 
 The heading of a series shows the eval and the values of the `--by` labels, for example `classify · openai:gpt-5.2`. Choose the labels that must be the same in base and head. A label that you change on purpose in the pull request, such as `prompt`, does not belong in `--by`: with `--by model,prompt`, a new prompt makes a new series, and nothing is compared. To compare two models of one eval, use `--by=`. Then the latest completed run of each side is one pair, whatever its labels, so each side needs the runs of one model only.
 
-A series that cannot be compared is listed under **Not compared**: a side has no run of it, a side has no completed run of it, or the two runs have no case in common (for example, after you rename the cases). It does not make the command fail. But when nothing was compared (for example, after you rename an eval or change its model), the command exits with code 1, so that the change does not pass unseen.
+A series that cannot be compared is listed under **Not compared**: a side has no run of it, a side has no completed run of it, or no case can be compared: the two runs have no case in common (for example, after you rename the cases), or every case that they share has another input. It does not make the command fail. But when nothing was compared (for example, after you rename an eval or change its model), the command exits with code 1, so that the change does not pass unseen.
 
-| Option                 | Meaning                                                                                                                                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--by <labels>`        | The labels whose values pair the runs, comma-separated. Default: `model`. A run without the label has the value `-`. `--by=` pairs the latest completed run of each eval, whatever its labels. |
-| `--eval <name>`        | Compare only this eval.                                                                                                                                                                        |
-| `--format <f>`         | `text` (default), `markdown` or `json`.                                                                                                                                                        |
-| `--out <file>`         | The output file, or `-` for stdout. Default: stdout.                                                                                                                                           |
-| `--fail-on-regression` | Exit with code 1 when an eval regressed (see below). Default: off, so the exit code is 0.                                                                                                      |
-| `-h`, `--help`         | Show the usage text and exit with code 0.                                                                                                                                                      |
+| Option                 | Meaning                                                                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--by <labels>`        | The labels whose values pair the runs, comma-separated. Default: `model`. A run without the label has the value `-`. `--by=` pairs the latest completed run of each eval, whatever its labels.     |
+| `--eval <name>`        | Compare only this eval.                                                                                                                                                                            |
+| `--format <f>`         | `text` (default), `markdown` or `json`.                                                                                                                                                            |
+| `--out <file>`         | The output file, or `-` for stdout. Default: stdout.                                                                                                                                               |
+| `--fail-on-regression` | Exit with code 1 when an eval regressed (see [The regression rule](#the-regression-rule)). The output says why. Default: off, so the exit code is 0.                                               |
+| `--gate-flips <tags>`  | The tags of the cases that fail the gate when they change from `pass` to `fail` or `error`. Comma-separated, and the option can repeat. `all`: every case. `none`: no case. Default: `regression`. |
+| `--no-gate-rate`       | A fall of the trial pass rate does not make an eval regress. Default: it does, when the 95% interval of its change is below 0.                                                                     |
+| `-h`, `--help`         | Show the usage text and exit with code 0.                                                                                                                                                          |
 
-Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, no eval regressed. 1 for a regression (only with `--fail-on-regression`), when nothing was compared, when a side has no completed run (or no run of the `--eval`), or when an error occurs. 2 for invalid arguments. The command writes its output before it exits with code 1 for a regression or for nothing compared, so a later CI step can still post it. For a side with no completed run, it writes no output.
+Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, no eval regressed. 1 for a regression (only with `--fail-on-regression`), when nothing was compared, when a side has no completed run (or no run of the `--eval`), or when an error occurs. 2 for invalid arguments. The command writes its output before it exits with code 1 for a regression or for nothing compared, so a later CI step can still post it. For a regression, it also writes the reasons to stderr, one line for each eval that regressed. For a side with no completed run, it writes no output.
 
 ### What the output means
 
 - **Which runs**: per series and side, the latest completed run. A run without `RunCompleted` is not used; it counts in `of 3 runs`. A run that stopped early (`stoppedBy` in its `RunCompleted`: `tokenBudget`, `signal` or `error`; a reason from a newer writer is read too) is used, and the output says `stopped early (tokenBudget)`.
-- **Cases**: the flips cover the cases that both runs have. The pass rates cover the cases that passed or failed in both runs, so both sides of a rate count the same cases. The output lists the others: the cases that only one run has (`Cases in the head run only: g.`), and the cases that did not pass or fail in both runs (`error`, `skip`, `xfail` or `xpass` in at least one run). A new case, or a case that errored, does not change the rates.
-- **Flips**: the cases whose outcome differs. A `regression` is `pass` to `fail` or `error`. An `improvement` is `fail` or `error` to `pass`. Any other change (for example `pass` to `skip`) is a `change`.
+- **Cases**: the flips cover the cases that both runs have and that ran the same input. The pass rates cover the cases that passed or failed in both runs, so both sides of a rate count the same cases. The output lists the others: the cases that only one run has (`Cases in the head run only: g.`), the cases whose input changed (`Cases whose input changed, so they are not compared: b.`), and the cases that did not pass or fail in both runs (`error`, `skip`, `xfail` or `xpass` in at least one run). A new case, or a case that errored, does not change the rates.
+- **Input changed**: each case records the hash of its input, `inputHash` in the `CaseCompleted` event: the input of the case in the definition form, and the input of the first `run` call in the test form. When both runs have a hash for a case and the hashes differ, the runs did not test one thing, so the case has no flip, no rate and no gate: the command only lists it. A case that fails in the head run with another input cannot be a regression. When one run has no hash for a case (a run that an earlier version wrote, a case that did not start, a test body that never called `run`), the case is compared as before. A series whose shared cases all have another input is not compared. What the hash does not see: the expected values and the checks in a test body, and an input that reaches the app without `run`.
+- **Flips**: the cases whose outcome differs, and the set checks whose outcome differs. A `regression` is `pass` to `fail` or `error` of a case that the gate covers, or of a set check. A `flipped` case is `pass` to `fail` or `error` of any other case. The table says `flipped, within noise` for it when the 95% interval of the change of the trial pass rate includes 0. An `improvement` is `fail` or `error` to `pass`. Any other change (for example `pass` to `skip`) is a `change`.
 - **Pass rates**: the case pass rate and the trial pass rate, as in the report, over the cases that passed or failed in both runs. The change is head minus base, in percentage points (pp), with its 95% interval. When the interval includes 0, the data do not show a change.
 - **The interval** comes from `rateDifference` in `@trialkit/core`: Newcombe's method for two independent samples. Your data are not independent in two ways. The two runs have the same cases, and a case that is hard in one run is hard in the other. A method for independent samples ignores this pairing, so its interval is wider than it needs to be (conservative). The trials of one case are not independent either, because they have the same input. The method counts each trial as a new sample, so its interval is narrower than it should be (optimistic). Which effect is stronger depends on your data. Use the interval as a guide, not as a test.
 - **Tags**: a case counts for each of its tags, which the `CaseStarted` event holds. A case that was skipped before it started has no `CaseStarted` event, so it has no tags.
-- **Regression**: an eval regressed when a case changed from `pass` to `fail` or `error`, when the 95% interval of the change of its overall trial pass rate is below 0, or when the head run stopped early. The cases that did not run cannot show a regression, so a head run that stopped early counts as one. A base run that stopped early does not. `--fail-on-regression` checks this. A tag, an improvement or a series that only one side has is never a regression.
+- **Regression**: see [The regression rule](#the-regression-rule). `--fail-on-regression` checks it.
 - **Differences**: see the table. The first four kinds get a warning (`⚠ The runs may not compare`): the outcomes and the rates of the two runs may not compare. The command still computes them, and `--fail-on-regression` still checks them. Labels such as `commit` differ in most comparisons, so they are listed without a warning.
 
 | Kind    | What it compares                                                                                | Output                                                                                   |
@@ -147,9 +181,33 @@ Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, n
 | Judge   | `data.judge.template`, `data.judge.model` and `data.judge.promptHash` of the scores of a scorer | `judge tone prompt hash: sha256:15163b3a5520… → sha256:30498effa1fe…`                    |
 | Label   | Every label of either run. A missing label shows as `-`.                                        | `Labels that differ: commit 879b9a0 → 1c2d3e4; prompt triage@4+879b9a → triage@5+1c2d3e` |
 
+### The regression rule
+
+`--fail-on-regression` is the gate: the command exits with code 1 when an eval regressed. An eval regressed when at least one of these reasons applies. The verdict line of the output names each reason that applies, and so do the stderr lines of the gate. In JSON, `regression` has one finding for each reason.
+
+1. **A tagged case changed.** A case that has a gated tag changed from `pass` to `fail` or `error`. The gated tag is `regression` by default. A case counts when its record in the base run or in the head run has the tag.
+2. **A set check changed.** A set check changed from `pass` to `fail` or `error`. A set check that only one run has is not compared.
+3. **The trial pass rate fell.** The 95% interval of the change of the trial pass rate (`rateDifference(head, base)`) is below 0. The rate covers the cases that passed or failed in both runs. An interval that includes 0 is not a regression.
+4. **The head run stopped early.** The `RunCompleted` event of the head run has `stoppedBy`. The cases that did not run cannot show a regression, so a run that did not run everything does not pass. A base run that stopped early does not count.
+
+Any other case that changed from `pass` to `fail` or `error` is **flipped**. The output lists it, and the gate passes. The pass rate of a tag, an improvement and a series that only one side has never make an eval regress.
+
+Why: a per-case majority of a few trials is a smoke signal, not a measurement, so one flipped case does not fail the gate unless you tagged the case or a set check covers it.
+
+Two options change the rule: `--gate-flips` changes reason 1, and `--no-gate-rate` turns reason 3 off. Reasons 2 and 4 have no option, because a set check that failed and a run that did not run everything must not pass.
+
+```sh
+trialkit compare eval-history eval-results --fail-on-regression                  # the default rule
+trialkit compare eval-history eval-results --fail-on-regression --gate-flips all # the strict rule: every case that got worse fails the gate
+trialkit compare eval-history eval-results --fail-on-regression --gate-flips regression,critical
+trialkit compare eval-history eval-results --fail-on-regression --gate-flips none --no-gate-rate # only set checks and a stopped run fail the gate
+```
+
+`--gate-flips` takes tags, comma-separated, and the option can repeat. `all` and `none` are words of the option, not tags, and they stand alone. The command warns when no case has a tag that you list, so that a misspelled tag does not leave the gate open without a sign. `--no-gate-rate` turns reason 3 off, for example when you accept a lower rate on purpose and your set checks hold the floor. The options also decide which evals the output calls a regression, with or without `--fail-on-regression`.
+
 ### Example
 
-The Markdown output for a prompt change. It renders as headings, lists and tables in a pull request comment or in `$GITHUB_STEP_SUMMARY`. Here, two cases of the `refund` tag changed from pass to fail, the change of the trial pass rate is within the noise, and the judge rubric changed too:
+The Markdown output for a prompt change. It renders as headings, lists and tables in a pull request comment or in `$GITHUB_STEP_SUMMARY`. Here, the case `refund-3` has the tag `regression` and changed from pass to fail, so the set check `no regressions` failed too. The case `general-2` flipped as well, but the change of the trial pass rate is within the noise, so it does not fail the gate. The judge rubric changed too:
 
 ```md
 ## trialkit compare
@@ -158,7 +216,7 @@ The Markdown output for a prompt change. It renders as headings, lists and table
 
 ### classify · openai:gpt-5.2
 
-Regression: 2 cases changed from pass to fail or error.
+Regression: 1 case tagged regression changed from pass to fail or error (refund-3); 1 set check changed from pass to fail or error (no regressions).
 
 - Base: run f14a308b-e487-48d1-b2bb-82f2c583bee8, started 2026-10-30 14:05 UTC, the latest completed of 2 runs
 - Head: run e86dd6f0-cac7-44c2-b472-35b6b1620f93, started 2026-10-31 10:30 UTC
@@ -170,29 +228,37 @@ Regression: 2 cases changed from pass to fail or error.
 
 3 cases changed outcome (outcome, passed / counted trials), regressions first:
 
-| Case      | Base       | Head       | Kind        |
-| :-------- | :--------- | :--------- | :---------- |
-| refund-3  | pass (3/3) | fail (1/3) | regression  |
-| refund-4  | pass (2/3) | fail (1/3) | regression  |
-| billing-2 | fail (1/3) | pass (3/3) | improvement |
+| Case      | Base       | Head       | Kind                  |
+| :-------- | :--------- | :--------- | :-------------------- |
+| refund-3  | pass (3/3) | fail (1/3) | regression            |
+| general-2 | pass (3/3) | fail (1/3) | flipped, within noise |
+| billing-2 | fail (1/3) | pass (3/3) | improvement           |
+
+1 set check changed outcome, regressions first:
+
+| Set check      | Base | Head | Kind       |
+| :------------- | :--- | :--- | :--------- |
+| no regressions | pass | fail | regression |
 
 Trial pass rate (passed / counted trials), over the 12 cases that passed or failed in both runs:
 
-| Scope       |          Base |           Head |           Change (95% CI) |
-| :---------- | ------------: | -------------: | ------------------------: |
-| All cases   | 88.9% (32/36) |  86.1% (31/36) |  -2.8 pp (-19.0 to +13.4) |
-| Tag billing | 83.3% (10/12) | 100.0% (12/12) | +16.7 pp (-10.4 to +44.8) |
-| Tag general | 91.7% (11/12) | 100.0% (12/12) |  +8.3 pp (-16.9 to +35.4) |
-| Tag refund  | 91.7% (11/12) |   58.3% (7/12) |  -33.3 pp (-60.6 to +1.8) |
+| Scope          |           Base |           Head |           Change (95% CI) |
+| :------------- | -------------: | -------------: | ------------------------: |
+| All cases      |  94.4% (34/36) |  88.9% (32/36) |   -5.6 pp (-20.3 to +8.7) |
+| Tag billing    |  83.3% (10/12) | 100.0% (12/12) | +16.7 pp (-10.4 to +44.8) |
+| Tag general    | 100.0% (12/12) |  83.3% (10/12) | -16.7 pp (-44.8 to +10.4) |
+| Tag refund     | 100.0% (12/12) |  83.3% (10/12) | -16.7 pp (-44.8 to +10.4) |
+| Tag regression |   100.0% (3/3) |    33.3% (1/3) |  -66.7 pp (-93.9 to +5.9) |
 
 Case pass rate (passed / counted cases):
 
-| Scope       |          Base |          Head |           Change (95% CI) |
-| :---------- | ------------: | ------------: | ------------------------: |
-| All cases   | 91.7% (11/12) | 83.3% (10/12) |  -8.3 pp (-37.3 to +21.3) |
-| Tag billing |   75.0% (3/4) |  100.0% (4/4) | +25.0 pp (-28.1 to +69.9) |
-| Tag general |  100.0% (4/4) |  100.0% (4/4) |   0.0 pp (-49.0 to +49.0) |
-| Tag refund  |  100.0% (4/4) |   50.0% (2/4) | -50.0 pp (-85.0 to +10.2) |
+| Scope          |          Base |          Head |             Change (95% CI) |
+| :------------- | ------------: | ------------: | --------------------------: |
+| All cases      | 91.7% (11/12) | 83.3% (10/12) |    -8.3 pp (-37.3 to +21.3) |
+| Tag billing    |   75.0% (3/4) |  100.0% (4/4) |   +25.0 pp (-28.1 to +69.9) |
+| Tag general    |  100.0% (4/4) |   75.0% (3/4) |   -25.0 pp (-69.9 to +28.1) |
+| Tag refund     |  100.0% (4/4) |   75.0% (3/4) |   -25.0 pp (-69.9 to +28.1) |
+| Tag regression |  100.0% (1/1) |    0.0% (0/1) | -100.0 pp (-100.0 to +12.2) |
 
 ### extract · openai:gpt-5.2
 
@@ -277,25 +343,31 @@ await writeFile('report.html', renderReport(summary, 'html'));
 await writeFile('summary.md', renderReport(summary, 'markdown'));
 
 const head = await readHistory(['eval-results']);
-const comparison = compareRuns(runs, head.runs);
+const comparison = compareRuns(runs, head.runs, { gateFlips: ['regression', 'critical'] });
 await writeFile('comparison.md', renderComparison(comparison, 'markdown'));
 if (comparison.regressed || comparison.evals.length === 0) process.exitCode = 1; // as the command does
 ```
 
 `summarizeHistory(runs, options)` and `compareRuns(base, head, options)` take these options:
 
-| Option     | Function           | Meaning                                                                           | Default                                           |
-| ---------- | ------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `by`       | `summarizeHistory` | The labels whose values make a series.                                            | `['model', 'prompt']`                             |
-| `mark`     | `summarizeHistory` | The labels whose changes inside a series are marked.                              | `['prompt']` when `by` has no `prompt`, else none |
-| `evalName` | `summarizeHistory` | Keep only the runs of this eval.                                                  | all evals                                         |
-| `since`    | `summarizeHistory` | A `Date`. Keep only the runs that started at or after it.                         | no limit                                          |
-| `last`     | `summarizeHistory` | Per series, keep only the latest n runs (an integer >= 1). Applied after `since`. | no limit                                          |
-| `by`       | `compareRuns`      | The labels whose values pair the runs. A run without the label has the value `-`. | `['model']`                                       |
+| Option      | Function           | Meaning                                                                                                                  | Default                                           |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `by`        | `summarizeHistory` | The labels whose values make a series.                                                                                   | `['model', 'prompt']`                             |
+| `mark`      | `summarizeHistory` | The labels whose changes inside a series are marked.                                                                     | `['prompt']` when `by` has no `prompt`, else none |
+| `evalName`  | `summarizeHistory` | Keep only the runs of this eval.                                                                                         | all evals                                         |
+| `since`     | `summarizeHistory` | A `Date`. Keep only the runs that started at or after it.                                                                | no limit                                          |
+| `last`      | `summarizeHistory` | Per series, keep only the latest n runs (an integer >= 1). Applied after `since`.                                        | no limit                                          |
+| `by`        | `compareRuns`      | The labels whose values pair the runs. A run without the label has the value `-`.                                        | `['model']`                                       |
+| `gateFlips` | `compareRuns`      | `'all'`, `'none'` or a non-empty list of tags: the cases that fail the gate when they change from pass to fail or error. | `['regression']`                                  |
+| `gateRate`  | `compareRuns`      | `false`: a fall of the trial pass rate does not make an eval regress.                                                    | `true`                                            |
 
 Both results are plain JSON: `trialkit report --format json` and `trialkit compare --format json` write them. To compare one eval, filter the runs of `compareRuns`: `runs.filter((run) => run.evalName === 'classify')`.
 
-The result of `compareRuns` has `by`, `evals`, `notCompared` and `regressed`. `evals` holds one comparison per series, with `name`, `key` (the values of the `by` labels), `base` and `head` (the run that it used), `differences`, `cases`, `rates`, `tags`, `flips` and `regression`. A series that cannot be compared is in `notCompared`, with the state of each side (`completed`, `incomplete` or `none`) and, for two runs without a case in common, the ids of the cases that only one run has. `evals` is empty when nothing was compared; the command exits with code 1 then.
+`compareRuns` throws a `RangeError` for a `gateFlips` that is not valid, and a `TypeError` for a `gateRate` that is not a boolean. The message names the option.
+
+The result of `compareRuns` has `by`, `gate`, `evals`, `notCompared` and `regressed`. `gate` is the rule that it used: `{ flips, rate }`, the options `gateFlips` and `gateRate` with their defaults filled in. `evals` holds one comparison per series, with `name`, `key` (the values of the `by` labels), `base` and `head` (the run that it used), `differences`, `cases`, `rates`, `tags`, `flips`, `checkFlips` and `regression`. Each entry of `flips` has a `kind`: `regression`, `flipped`, `improvement` or `change`. `checkFlips` lists the set checks whose outcome differs, with the same kinds except `flipped`. `regression` is null, or it has one finding for each reason: `cases` (the ids of the cases that fail the gate), `checks` (the names of the set checks that changed from pass to fail or error), `trialPassRate` and `stoppedEarly` (each true or false). A series that cannot be compared is in `notCompared`, with the state of each side (`completed`, `incomplete` or `none`) and, for two runs without a case in common, the ids of the cases that only one run has. `evals` is empty when nothing was compared; the command exits with code 1 then.
+
+`cases` of a comparison has `compared` (the cases in both runs that were compared), `uncounted`, `inputChanged` (the ids of the cases in both runs whose `inputHash` differs, sorted: they have no flip, no rate and no tag), `onlyBase` and `onlyHead`. A case of a `HistoryRun` has the optional `inputHash`. A series in `notCompared` that has two completed runs but no case to compare has `cases` with `inputChanged`, `onlyBase` and `onlyHead`.
 
 `renderReport(summary, format)` writes `'html'` (default) or `'markdown'`. `renderComparison(comparison, format)` writes `'text'` (default) or `'markdown'`. Any other format throws a `RangeError`. For JSON, use `JSON.stringify`.
 

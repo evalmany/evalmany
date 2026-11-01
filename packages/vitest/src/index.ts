@@ -1,6 +1,15 @@
 import type { EvalDefinition } from '@trialkit/core';
-import { createSuite, type SuiteOptions, type TestReport } from '@trialkit/core/adapter';
-import { afterAll, describe, test } from 'vitest';
+import {
+  createSuite,
+  createTestSuite,
+  type EvalIt,
+  type EvalOptions,
+  type RefusedFeature,
+  type Suite,
+  type SuiteOptions,
+  type TestReport,
+} from '@trialkit/core/adapter';
+import { afterAll, describe, expect, test } from 'vitest';
 
 /** The parts of the Vitest test context that the adapter uses. Vitest 4 and 5 have all of them. */
 interface TestContext {
@@ -8,6 +17,11 @@ interface TestContext {
   signal: AbortSignal;
   skip(note: string): never;
   annotate(message: string, type: string): Promise<unknown>;
+  /**
+   * The running test: `expect.soft` records its failures in `result.errors` and sets `result.state`
+   * to `fail`, and Vitest lets a test annotate only while the state is `run`.
+   */
+  task: { result?: { state?: string; errors?: unknown[] } };
 }
 
 /**
@@ -32,26 +46,71 @@ const SUITE_OPTIONS = {
 };
 
 /**
- * Declares a Vitest suite for the eval: one test per case, named by the case id, and a last test,
- * `set checks`, when the eval has set checks. Call it at the top level of a test file.
+ * Declares a Vitest suite for an eval in the test form: each test that `it` declares is one case,
+ * named by the test name, and its body runs as the trials of the case. A last test, `set checks`,
+ * follows when the eval has set checks. Call it at the top level of a test file. It calls `declare`
+ * once, when it is called, and throws for a wrong option or test, and for an eval with no test.
+ */
+export function describeEval<I, O>(
+  name: string,
+  options: EvalOptions<I, O>,
+  declare: (it: EvalIt<I, O>) => void,
+): void {
+  declareSuite(createTestSuite(name, options, declare, describeEval));
+}
+
+/**
+ * Declares a Vitest suite for an eval definition: one test per case, named by the case id, and a
+ * last test, `set checks`, when the eval has set checks. Call it at the top level of a test file.
  */
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options?: SuiteOptions,
 ): void {
-  const suite = createSuite(definition, options);
+  declareSuite(createSuite(definition, options, evalSuite));
+}
+
+function declareSuite(suite: Suite): void {
   // Each suite gets its own copy: Vitest keeps a reference to the options object.
   describe(suite.name, { ...SUITE_OPTIONS }, () => {
-    for (const { name, run } of suite.tests) {
+    for (const { name, mode, run } of suite.tests) {
+      const declareTest = mode === 'only' ? test.only : mode === 'skip' ? test.skip : test;
       // Vitest aborts the signal when it cancels the run: the case then stops its work.
-      test(name, async (ctx) => settle(await run(ctx.signal), ctx));
+      declareTest(name, async (ctx) => {
+        const report = await run(ctx.signal, { afterTrial: () => refused(ctx) });
+        await settle(report, ctx);
+      });
     }
     afterAll(() => suite.close(), NO_TIMEOUT);
   });
 }
 
-/** Maps the report to the test. `ctx.skip` throws, so nothing follows it. */
+/** Maps the report to the test: the trial counts as an annotation, then the outcome. */
 async function settle(report: TestReport, ctx: TestContext): Promise<void> {
+  if (report.case !== undefined) await ctx.annotate(report.case.trials, 'trials');
+  if (report.status === 'fail') throw report.error;
+  // `ctx.skip` throws, so nothing follows it.
   if (report.status === 'skip') return ctx.skip(report.message);
   if (report.warning !== undefined) await ctx.annotate(report.warning, 'warning');
+}
+
+/**
+ * The runner feature that the last trial used and that does not combine with trials: a failure of
+ * `expect.soft`, which Vitest records on the test instead of throwing, or an expected number of
+ * assertions, which Vitest would count over all the trials. The case ends in `error` with the reason
+ * of the refusal, so the soft failures leave the test (Vitest would fail it for them whatever the
+ * verdict, and it refuses an annotation after that), and the count is reset, so that the case
+ * reports the reason once.
+ */
+function refused(ctx: TestContext): RefusedFeature | undefined {
+  const { result } = ctx.task;
+  if (result?.errors?.length) {
+    result.errors = [];
+    result.state = 'run';
+    return 'expect.soft';
+  }
+  const { expectedAssertionsNumber, isExpectingAssertions } = expect.getState();
+  if (expectedAssertionsNumber === null && !isExpectingAssertions) return undefined;
+  expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
+  return 'expect.assertions';
 }

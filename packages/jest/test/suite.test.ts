@@ -7,41 +7,55 @@ import {
   type TrialContext,
 } from '@trialkit/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { evalSuite } from '../src/index.js';
+import { describeEval, evalSuite } from '../src/index.js';
 
 // A fake @jest/globals. It records what the adapter declares, and the tests below run the
 // callbacks. What the tests report is in the core tests (packages/core/test/adapter.test.ts), and
 // the contract suite (fixtures/contract) runs the real Jest. These tests cover the glue.
 interface Declared {
   suites: string[];
-  tests: { name: string; fn: () => Promise<void>; timeout: number | undefined }[];
+  tests: { name: string; fn: () => Promise<void>; timeout: number | undefined; mode?: string }[];
   hooks: { fn: () => Promise<void>; timeout: number | undefined }[];
+  state: { expectedAssertionsNumber: number | null; isExpectingAssertions: boolean };
 }
-const declared = vi.hoisted<Declared>(() => ({ suites: [], tests: [], hooks: [] }));
-
-vi.mock('@jest/globals', () => ({
-  describe: (name: string, body: () => void) => {
-    declared.suites.push(name);
-    body();
-  },
-  test: (name: string, fn: () => Promise<void>, timeout?: number) => {
-    declared.tests.push({ name, fn, timeout });
-  },
-  afterAll: (fn: () => Promise<void>, timeout?: number) => {
-    declared.hooks.push({ fn, timeout });
-  },
+const declared = vi.hoisted<Declared>(() => ({
+  suites: [],
+  tests: [],
+  hooks: [],
+  state: { expectedAssertionsNumber: null, isExpectingAssertions: false },
 }));
 
+vi.mock('@jest/globals', () => {
+  const declare = (mode?: string) => (name: string, fn: () => Promise<void>, timeout?: number) => {
+    declared.tests.push({ name, fn, timeout, ...(mode && { mode }) });
+  };
+  return {
+    describe: (name: string, body: () => void) => {
+      declared.suites.push(name);
+      body();
+    },
+    test: Object.assign(declare(), { only: declare('only'), skip: declare('skip') }),
+    afterAll: (fn: () => Promise<void>, timeout?: number) => {
+      declared.hooks.push({ fn, timeout });
+    },
+    expect: {
+      getState: () => declared.state,
+      setState: (state: Partial<Declared['state']>) => Object.assign(declared.state, state),
+    },
+  };
+});
+
 const lines = { info: [] as string[], warn: [] as string[] };
-const subjectCalls: Step[] = [];
+const taskCalls: Step[] = [];
 
 beforeEach(() => {
   declared.suites.length = 0;
   declared.tests.length = 0;
   declared.hooks.length = 0;
+  declared.state = { expectedAssertionsNumber: null, isExpectingAssertions: false };
   lines.info.length = 0;
   lines.warn.length = 0;
-  subjectCalls.length = 0;
+  taskCalls.length = 0;
   vi.spyOn(console, 'info').mockImplementation((line: string) => void lines.info.push(line));
   vi.spyOn(console, 'warn').mockImplementation((line: string) => void lines.warn.push(line));
 });
@@ -72,8 +86,8 @@ const exact: Scorer<Step, string> = {
   }),
 };
 
-async function subject(input: Step, ctx: TrialContext): Promise<string> {
-  subjectCalls.push(input);
+async function task(input: Step, ctx: TrialContext): Promise<string> {
+  taskCalls.push(input);
   if (input === 'throw') throw new Error('boom');
   if (input === 'skip') ctx.skip('no account');
   ctx.addUsage({ inputTokens: 10 });
@@ -93,7 +107,7 @@ const outcomes = defineEval({
       { id: 'no-account', input: 'skip' as Step },
     ],
   },
-  subject,
+  task,
   scorers: [exact],
   checks: [rate({ name: 'all pass' }).atLeast(1)],
 });
@@ -133,7 +147,7 @@ describe('declaration', () => {
       defineEval({
         name: 'inferred',
         dataset: { id: 'inferred', cases: [{ id: 'a', input: 'abc', expected: 3 }] },
-        subject: async (input) => input.length,
+        task: async (input) => input.length,
         scorers: [
           {
             name: 'length',
@@ -155,7 +169,7 @@ describe('what a test does', () => {
   it('passes a passing case without a note, and fails a failing case and an error case', async () => {
     evalSuite(outcomes);
     expect(await execute('passes')).toBeUndefined();
-    expect(lines).toEqual({ info: [], warn: [] });
+    expect(lines).toEqual({ info: ['outcomes > passes: pass, 1/1 trials passed'], warn: [] });
     expect((await execute('fails')) as Error).toBeInstanceOf(Error);
     expect(isInfrastructureError(await execute('errors'))).toBe(true);
   });
@@ -166,7 +180,9 @@ describe('what a test does', () => {
     expect(await execute('known-bug')).toBeUndefined();
     expect(await execute('set checks')).toBeUndefined();
     expect(lines.info).toEqual([
+      'outcomes > no-account: skip, 0/0 trials passed',
       'outcomes > no-account: skipped (no account)',
+      'outcomes > known-bug: xfail, 0/1 trials passed',
       'outcomes > known-bug: skipped (xfail: bug 7)',
       expect.stringMatching(
         /^outcomes > set checks: skipped \(- all pass: skip — partial: \d of 6/,
@@ -179,16 +195,19 @@ describe('what a test does', () => {
     evalSuite(outcomes);
     expect(await execute('fixed-bug')).toBeUndefined();
     expect(lines.warn).toEqual([expect.stringMatching(/^outcomes > fixed-bug: .*bug 8/)]);
-    expect(lines.info).toEqual([]);
+    expect(lines.info).toEqual(['outcomes > fixed-bug: xpass, 1/1 trials passed']);
   });
 
-  it('runs a case once: a retry of its test reports the first result, also after set checks', async () => {
+  it('runs a case once: a retry of its test reports the first result, and its lines once', async () => {
     evalSuite(outcomes);
     const first = await execute('fails');
     await execute('set checks');
     const retried = await execute('fails');
-    expect(subjectCalls).toEqual(['wrong']);
+    expect(taskCalls).toEqual(['wrong']);
     expect((retried as Error).message).toBe((first as Error).message);
+    expect(lines.info.filter((line) => line.startsWith('outcomes > fails: '))).toEqual([
+      'outcomes > fails: fail, 0/1 trials passed',
+    ]);
   });
 });
 
@@ -220,7 +239,47 @@ describe('closing hook', () => {
     expect(await execute('passes')).toBeUndefined();
     // The budget is used up: this case skips, so its test passes with a note.
     expect(await execute('fails')).toBeUndefined();
-    expect(lines.info).toEqual(['outcomes > fails: skipped (token budget of 10 reached)']);
+    expect(lines.info).toEqual([
+      'outcomes > passes: pass, 1/1 trials passed',
+      'outcomes > fails: skip, 0/0 trials passed',
+      'outcomes > fails: skipped (token budget of 10 reached)',
+    ]);
     await expect(declared.hooks[0]?.fn()).rejects.toThrow('run stopped early by tokenBudget');
+  });
+});
+
+describe('describeEval', () => {
+  const upper = async (text: string) => text.toUpperCase();
+
+  it('declares one test for each it, with the runner modes, and runs the body as the trials', async () => {
+    describeEval('classify', { task: upper, attempts: 2 }, (it) => {
+      it('upper', async ({ run }) => {
+        if ((await run('a')) !== 'A') throw new Error('not upper case');
+      });
+      // biome-ignore lint/suspicious/noFocusedTests: the `it` of describeEval, not the runner's
+      it.only('focused', () => {});
+      it.skip('later', () => {});
+    });
+    expect(declared.tests.map(({ name, mode }) => [name, mode])).toEqual([
+      ['upper', undefined],
+      ['focused', 'only'],
+      ['later', 'skip'],
+    ]);
+    expect(await execute('upper')).toBeUndefined();
+    expect(lines.info).toEqual(['classify > upper: pass, 2/2 trials passed']);
+  });
+
+  it('ends the case in error when a trial set an expected number of assertions, and resets it', async () => {
+    describeEval('counted', { task: upper }, (it) => {
+      it('a', () => {
+        declared.state.expectedAssertionsNumber = 1;
+      });
+    });
+    const error = await execute('a');
+    expect(isInfrastructureError(error)).toBe(true);
+    expect((error as Error).message).toContain(
+      'TypeError: expect.assertions and expect.hasAssertions do not work in an eval test',
+    );
+    expect(declared.state.expectedAssertionsNumber).toBeNull();
   });
 });

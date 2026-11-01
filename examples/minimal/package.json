@@ -2,28 +2,42 @@
   "name": "example-minimal",
   "version": "0.0.0",
   "private": true,
-  "description": "Example app: one model call that classifies a support ticket, and one Vitest eval of it on a fake model.",
+  "description": "Example app: one model call that classifies and summarizes a support ticket, and one Vitest eval of it in the test form: exact checks and a rubric judge, recorded once and replayed.",
   "type": "module",
   "scripts": {
     "test": "vitest run",
+    "record": "vitest run --mode record",
+    "report": "trialkit report eval-results",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "openai": "^7.47.0"
   },
   "devDependencies": {
+    "@trialkit/cli": "workspace:*",
     "@trialkit/core": "workspace:*",
-    "@trialkit/scorers": "workspace:*",
+    "@trialkit/judge": "workspace:*",
+    "@trialkit/model-openai": "workspace:*",
+    "@trialkit/replay": "workspace:*",
     "@trialkit/vitest": "workspace:*",
     "@types/node": "^22.19.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
+    "@trialkit/cli": {
+      "injected": true
+    },
     "@trialkit/core": {
       "injected": true
     },
-    "@trialkit/scorers": {
+    "@trialkit/judge": {
+      "injected": true
+    },
+    "@trialkit/model-openai": {
+      "injected": true
+    },
+    "@trialkit/replay": {
       "injected": true
     },
     "@trialkit/vitest": {

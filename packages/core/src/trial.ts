@@ -1,6 +1,6 @@
 import { isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
-import { ATTACHMENT_LEVELS, eventProblem } from './json.js';
+import { ATTACHMENT_LEVELS, eventProblem, RUN_LEVELS } from './json.js';
 import { parseScore } from './score.js';
 import type {
   Attachment,
@@ -8,14 +8,17 @@ import type {
   EvalDefinition,
   Score,
   Scorer,
+  Task,
   TokenUsage,
   TrialContext,
   TrialResult,
 } from './types.js';
 import { describeValue } from './util.js';
 
-export interface TrialInput<I, O, E> {
-  definition: EvalDefinition<I, O, E>;
+/** The attachment that records each call of the task: `{ input, output }`. `ctx.attach` refuses the name. */
+export const RUN_ATTACHMENT = 'run';
+
+export interface TrialInput<I, E> {
   evalCase: EvalCase<I, E>;
   attempt: number;
   /** Aborts the trial from outside: the run signal, combined with the signal of the case if it has one. */
@@ -24,18 +27,52 @@ export interface TrialInput<I, O, E> {
   bus: EventBus;
 }
 
-/** What `runTrial` returns when the subject or a scorer called `ctx.skip`. */
+/** What a trial gives when the task, a scorer or the test body called `ctx.skip`. */
 export interface TrialSkipped {
   skip: string;
   /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
   usage: Required<TokenUsage>;
 }
 
-/** Runs the subject once and scores its output. Returns `TrialSkipped` when a call of `ctx.skip` ended the trial. */
-export async function runTrial<I, O, E>(
-  input: TrialInput<I, O, E>,
-): Promise<TrialResult | TrialSkipped> {
-  const { definition, evalCase, attempt, signal, timeoutMs, bus } = input;
+/**
+ * A trial that ended its case in `error`: no other trial of the case starts, and the case has the
+ * outcome `error`, whatever the counted trials decided. The test form gives it when the runner
+ * refuses what the trial did (for example `expect.soft`).
+ */
+export interface TrialStopped {
+  stopped: TrialResult;
+}
+
+export type TrialEnd = TrialResult | TrialSkipped | TrialStopped;
+
+/** What the work of a trial decides: the outcome and the scores, or an error that ends the case. */
+export type TrialVerdict = { outcome: 'pass' | 'fail'; scores: Score[] } | { stop: Error };
+
+/** What the work of a trial gets from the trial. */
+export interface TrialFrame {
+  readonly ctx: TrialContext;
+  /** True after the trial ended, for example at its time limit. Work after that changes nothing. */
+  readonly ended: boolean;
+  /**
+   * Calls the task with the input and the trial context. When the call settles while the trial
+   * runs, it records the attachment `run`: `{ input, output }` when the task returned (the output
+   * as it is when it is JSON, else its `describeValue` text), `{ input }` when it threw. A task that
+   * called `ctx.skip` records nothing, and so does a call that was still running when the trial ended.
+   */
+  call<I, O>(task: Task<I, O>, input: I): Promise<O>;
+}
+
+/**
+ * Runs one trial: makes the trial context, bounds the work with the time limit and the signal, and
+ * records the result. `work` decides the outcome: `scoreTask` for the definition form, the test body
+ * for the test form. A value that `work` throws ends the trial in `error`, and a skip signal ends it
+ * in `TrialSkipped`.
+ */
+export async function runTrial<I, E>(
+  input: TrialInput<I, E>,
+  work: (frame: TrialFrame) => Promise<TrialVerdict>,
+): Promise<TrialEnd> {
+  const { evalCase, attempt, signal, timeoutMs, bus } = input;
   const controller = new AbortController();
   const onAbort = () => controller.abort(signal.reason);
   if (signal.aborted) onAbort();
@@ -48,11 +85,15 @@ export async function runTrial<I, O, E>(
     controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
   }, timeoutMs);
 
-  // A subject that ignores the signal can still call ctx after the trial ended; those calls do nothing.
+  // A task that ignores the signal can still call ctx after the trial ended; those calls do nothing.
   let ended = false;
   const attachments: Attachment[] = [];
   const usage: Required<TokenUsage> = { inputTokens: 0, outputTokens: 0 };
   const metrics: Record<string, number> = {};
+  const attach = (name: string, value: unknown) => {
+    attachments.push({ name, value });
+    bus.emit({ type: 'Attachment', caseId: evalCase.id, attempt, name, value });
+  };
   const ctx: TrialContext = {
     caseId: evalCase.id,
     attempt,
@@ -62,8 +103,13 @@ export async function runTrial<I, O, E>(
       if (typeof name !== 'string') {
         throw new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`);
       }
+      if (name === RUN_ATTACHMENT) {
+        throw new TypeError(
+          `ctx.attach: the name "${RUN_ATTACHMENT}" is reserved for the input and output of each task call`,
+        );
+      }
       const recorded = value === undefined ? null : value;
-      // Check the value where the subject calls `attach`, so that its line is in the stack. A
+      // Check the value where the task calls `attach`, so that its line is in the stack. A
       // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
       // would end before `RunCompleted`.
       const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
@@ -72,8 +118,7 @@ export async function runTrial<I, O, E>(
           `ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`,
         );
       }
-      attachments.push({ name, value: recorded });
-      bus.emit({ type: 'Attachment', caseId: evalCase.id, attempt, name, value: recorded });
+      attach(name, recorded);
     },
     addUsage({ inputTokens = 0, outputTokens = 0 }) {
       if (ended) return;
@@ -105,7 +150,7 @@ export async function runTrial<I, O, E>(
       throw skipSignal(reason);
     },
   };
-  // `traceId` looks like a plain property to the subject. A value that is not a string would make
+  // `traceId` looks like a plain property to the task. A value that is not a string would make
   // the TrialCompleted event invalid, so the setter refuses it, as `addUsage` and `metric` refuse
   // their input. After the trial ended, a late assignment does nothing.
   let traceId: string | undefined;
@@ -121,18 +166,48 @@ export async function runTrial<I, O, E>(
     },
   });
 
+  // The work of the trial sees the trial as over as soon as its signal aborts (a timeout, the run
+  // signal), not only when `runTrial` ends it: code that runs between the two must not start a task.
+  const over = () => ended || controller.signal.aborted;
+  const frame: TrialFrame = {
+    ctx,
+    get ended() {
+      return over();
+    },
+    call<CallInput, Output>(task: Task<CallInput, Output>, taskInput: CallInput): Promise<Output> {
+      let call: Promise<Output>;
+      try {
+        call = Promise.resolve(task(taskInput, ctx));
+      } catch (error) {
+        call = Promise.reject(error);
+      }
+      // The handlers run when the task settles, before the work that awaits the call goes on, so
+      // the attachment comes after the task's own attachments and before `TrialCompleted`.
+      return call.then(
+        (output) => {
+          if (!over()) attach(RUN_ATTACHMENT, { input: taskInput, output: runOutput(output) });
+          return output;
+        },
+        (error: unknown) => {
+          if (!(over() || isSkipSignal(error))) attach(RUN_ATTACHMENT, { input: taskInput });
+          throw error;
+        },
+      );
+    },
+  };
+
   const started = performance.now();
   const result: TrialResult = { attempt, outcome: 'error', scores: [], durationMs: 0, attachments };
+  let stopped = false;
   try {
-    const output = await untilAborted(definition.subject(evalCase.input, ctx), controller.signal);
-    const args = { evalCase, output, ctx };
-    result.scores = await untilAborted(
-      Promise.all(
-        definition.scorers.map(async (scorer) => checkedScore(scorer, await scorer.score(args))),
-      ),
-      controller.signal,
-    );
-    result.outcome = result.scores.every((score) => score.pass) ? 'pass' : 'fail';
+    const verdict = await untilAborted(work(frame), controller.signal);
+    if ('stop' in verdict) {
+      result.error = toErrorInfo(verdict.stop);
+      stopped = true;
+    } else {
+      result.outcome = verdict.outcome;
+      result.scores = verdict.scores;
+    }
   } catch (error) {
     if (isSkipSignal(error)) return { skip: error.message, usage: { ...usage } };
     result.error = timedOut
@@ -151,7 +226,21 @@ export async function runTrial<I, O, E>(
   if (usage.inputTokens > 0 || usage.outputTokens > 0) result.usage = usage;
   if (Object.keys(metrics).length > 0) result.metrics = metrics;
   if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
-  return result;
+  return stopped ? { stopped: result } : result;
+}
+
+/** The work of a trial in the definition form: the task, then its scorers, which run at the same time. */
+export async function scoreTask<I, O, E>(
+  definition: EvalDefinition<I, O, E>,
+  evalCase: EvalCase<I, E>,
+  frame: TrialFrame,
+): Promise<TrialVerdict> {
+  const output = await frame.call(definition.task, evalCase.input);
+  const args = { evalCase, output, ctx: frame.ctx };
+  const scores = await Promise.all(
+    definition.scorers.map(async (scorer) => checkedScore(scorer, await scorer.score(args))),
+  );
+  return { outcome: scores.every((score) => score.pass) ? 'pass' : 'fail', scores };
 }
 
 /** Rejects with the abort reason as soon as the signal aborts, even if the work ignores it. */
@@ -167,9 +256,18 @@ export function untilAborted<T>(work: T | PromiseLike<T>, signal: AbortSignal): 
 }
 
 /** Validates a scorer's result and records it under the scorer's own name and version. */
-function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown): Score {
+export function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown): Score {
   const parsed = parseScore(result, 'unit');
   if ('problem' in parsed)
     throw new TypeError(`scorer "${scorer.name}" returned ${parsed.problem}`);
   return { name: scorer.name, version: scorer.version, ...parsed.score };
+}
+
+/**
+ * The output in the attachment `run`: as it is when an event can hold it, else its text. A task that
+ * returns nothing records `null`, as `ctx.attach` records `undefined`.
+ */
+function runOutput(output: unknown): unknown {
+  if (output === undefined) return null;
+  return eventProblem(output, RUN_LEVELS) === undefined ? output : describeValue(output);
 }

@@ -1,0 +1,1079 @@
+"""The test form in `trialkit.core.adapter`: the options, the cases, and the body as trials.
+
+The shared fixtures (`test_spec_test_form.py`) pin the outcomes that both languages must agree on.
+These tests check what is Python's own: the declaration, the threads, the end of a trial, and the
+traceback of a failed test. A test here plays the runner, as the tests of `create_suite` do.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import inspect
+import threading
+import traceback
+import warnings
+from collections.abc import Mapping
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import (
+    MemoryReporter,
+    assert_frames_of_core_are_hidden,
+    asynctest,
+)
+from trialkit.core import (
+    AtLeast,
+    CaseResult,
+    EvalCase,
+    InfrastructureError,
+    ScoreValue,
+    TrialContext,
+    TrialPolicy,
+    rate,
+    scorer,
+)
+from trialkit.core.adapter import (
+    Body,
+    CaseMarks,
+    EvalSettings,
+    EvalSuite,
+    EvalTest,
+    EvalTestContext,
+    TestReport,
+    create_eval_suite,
+    create_suite,
+    eval_settings,
+)
+
+LOOP_LIMIT_S = 5
+
+
+class Missing(Exception):
+    """An error that only the tests of this module raise."""
+
+
+def echo(text: str) -> str:
+    return text
+
+
+@scorer(name="exact", version="1")
+def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+    passed = output == case.expected
+    return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
+
+
+def settings(**options: Any) -> EvalSettings:
+    return eval_settings("classify", task=options.pop("task", echo), **options)
+
+
+def suite_of(*ids: str, reporters: list[Any] | None = None, **options: Any) -> EvalSuite:
+    return create_eval_suite(
+        settings(**options), [(case_id, CaseMarks()) for case_id in ids], reporters=reporters or []
+    )
+
+
+async def run_all(
+    suite: EvalSuite, body: Body | Mapping[str, Body]
+) -> dict[str, TestReport | Exception]:
+    """Runs the body as every case of the suite, in order, and then its set checks.
+
+    A mapping gives the body of each case by its name.
+    """
+    reports: dict[str, TestReport | Exception] = {}
+    for test in suite.cases:
+        try:
+            reports[test.name] = await test.run(
+                body[test.name] if isinstance(body, Mapping) else body
+            )
+        except Exception as error:
+            reports[test.name] = error
+    if suite.checks is not None:
+        try:
+            reports[suite.checks.name] = await suite.checks.run()
+        except Exception as error:
+            reports[suite.checks.name] = error
+    return reports
+
+
+async def passes(test: EvalTestContext) -> None:
+    await test.run("x")
+
+
+def case_of(reporter: MemoryReporter, case_id: str) -> dict[str, Any]:
+    (event,) = [
+        e for e in reporter.events if e["type"] == "CaseCompleted" and e["caseId"] == case_id
+    ]
+    return event
+
+
+# --- the options of the eval ------------------------------------------------------------------
+
+
+class TestEvalSettings:
+    def test_takes_the_options_of_the_definition_form_and_of_create_suite_with_their_defaults(
+        self,
+    ) -> None:
+        def options(function: Any) -> dict[str, tuple[Any, Any]]:
+            return {
+                name: (parameter.default, parameter.annotation)
+                for name, parameter in inspect.signature(function).parameters.items()
+                if parameter.kind is inspect.Parameter.KEYWORD_ONLY
+            }
+
+        mine, suite = options(eval_settings), options(create_suite)
+
+        # The options of a suite are the same, but `name`: the eval name is the first argument.
+        assert {name: mine[name] for name in suite if name != "name"} == {
+            name: suite[name] for name in suite if name != "name"
+        }
+        # And the rest are the task, the four fields of the policy, the checks and the errors
+        # that mean a failure.
+        assert set(mine) - set(suite) == {
+            "task",
+            "attempts",
+            "verdict",
+            "early_stop",
+            "error_retries",
+            "checks",
+            "assertion_errors",
+        }
+        policy = TrialPolicy()
+        assert (mine["attempts"][0], mine["verdict"][0]) == (policy.attempts, policy.verdict)
+        assert (mine["early_stop"][0], mine["error_retries"][0]) == (
+            policy.early_stop,
+            policy.error_retries,
+        )
+
+    def test_resolves_the_policy_and_keeps_the_task_and_the_checks(self) -> None:
+        check = rate("all pass").at_least(1)
+
+        resolved = settings(attempts=3.0, verdict="majority", checks=[check])
+
+        assert resolved.policy == TrialPolicy(attempts=3, verdict="majority")
+        assert resolved.checks == (check,)
+        assert resolved.name == "classify"
+        assert resolved.task is echo
+        assert resolved.task_takes_context is False
+
+    def test_takes_none_as_the_default_of_each_option(self) -> None:
+        resolved = settings(
+            attempts=None,
+            verdict=None,
+            early_stop=None,
+            error_retries=None,
+            checks=None,
+            reporters=None,
+            trial_timeout_ms=None,
+            labels=None,
+            filter=None,
+            partial_checks=None,
+            token_budget=None,
+        )
+
+        assert resolved.policy == TrialPolicy()
+        assert resolved.checks == ()
+        assert resolved.options.trial_timeout_ms == 120_000
+        assert resolved.options.partial_checks == "skip"
+
+    def test_reads_whether_the_task_takes_the_context(self) -> None:
+        assert settings(task=lambda text, ctx: text).task_takes_context is True
+        assert settings(task=lambda text: text).task_takes_context is False
+
+    def test_always_counts_an_assertion_error_as_a_failure(self) -> None:
+        assert settings().assertion_errors == (AssertionError,)
+        assert settings(assertion_errors=(KeyError,)).assertion_errors == (AssertionError, KeyError)
+
+    @pytest.mark.parametrize(
+        ("options", "error", "message"),
+        [
+            ({"task": 5}, TypeError, "task must be a function, got 5"),
+            ({"task": lambda: 1}, TypeError, "task must take (input) or (input, ctx)"),
+            ({"attempts": 0}, ValueError, "policy.attempts must be an integer >= 1, got 0"),
+            ({"attempts": 1.5}, ValueError, "policy.attempts must be an integer >= 1, got 1.5"),
+            ({"error_retries": -1}, ValueError, "policy.error_retries must be an integer >= 0"),
+            ({"verdict": "most"}, ValueError, "policy.verdict must be 'all', 'majority' or"),
+            (
+                {"verdict": AtLeast(4), "attempts": 3},
+                ValueError,
+                "policy.verdict needs 4 passes, but there are 3 attempts",
+            ),
+            ({"early_stop": "no"}, TypeError, 'policy.early_stop must be a boolean, got "no"'),
+            (
+                {"checks": "check"},
+                TypeError,
+                'checks must be a list or tuple of set checks, got "check"',
+            ),
+            (
+                {"checks": [rate("a"), rate("b")]},
+                TypeError,
+                'checks[0].evaluate must be a function, got undefined; rate("a") has no threshold',
+            ),
+            (
+                {"checks": [rate("a").at_least(1), rate("a").at_least(1)]},
+                TypeError,
+                'two checks are named "a"; give each a name',
+            ),
+            (
+                {"trial_timeout_ms": 0},
+                ValueError,
+                "trial_timeout_ms must be an integer from 1 to 2147483647, got 0",
+            ),
+            ({"token_budget": 0}, ValueError, "token_budget must be a positive integer, got 0"),
+            ({"partial_checks": "maybe"}, ValueError, "partial_checks must be 'skip' or 'fail'"),
+            ({"labels": {"model": 1}}, TypeError, "labels.model must be a string, got 1"),
+            ({"reporters": [object()]}, TypeError, "reporters[0].on_event must be a function"),
+            ({"filter": 5}, TypeError, "filter must be a function, got 5"),
+        ],
+        ids=str,
+    )
+    def test_checks_each_option_when_the_eval_is_declared(
+        self, options: dict[str, Any], error: type[Exception], message: str
+    ) -> None:
+        with pytest.raises(error) as raised:
+            settings(**options)
+
+        assert str(raised.value).startswith(message)
+        assert_frames_of_core_are_hidden(raised.value)
+
+    @pytest.mark.parametrize("name", ["", 5, None, ["a"]])
+    def test_rejects_a_name_that_is_not_a_non_empty_string(self, name: Any) -> None:
+        with pytest.raises(TypeError) as raised:
+            eval_settings(name, task=echo)
+
+        assert str(raised.value).startswith("name must be a non-empty string, got ")
+
+    @asynctest
+    async def test_makes_a_new_suite_with_a_run_of_its_own_each_time(self) -> None:
+        calls: list[str] = []
+
+        def counting(text: str) -> str:
+            calls.append(text)
+            return text
+
+        declared = settings(task=counting)
+        first = create_eval_suite(declared, [("a", CaseMarks())])
+        second = create_eval_suite(declared, [("a", CaseMarks())])
+
+        await run_all(first, passes)
+        await run_all(second, passes)
+
+        assert calls == ["x", "x"]
+        assert await first.close() == await second.close() == []
+
+
+def wrong(**marks: Any) -> CaseMarks:
+    """The marks of a case, with values of the wrong kind: the arguments have no type."""
+    return CaseMarks(**marks)
+
+
+# Cases that `create_eval_suite` refuses, and the message of the `TypeError`. The values are
+# wrong on purpose, so the rows have no type.
+BAD_CASES: list[tuple[list[Any], str]] = [
+    ([], 'dataset "classify" has no cases'),
+    ([("a", CaseMarks()), ("a", CaseMarks())], 'dataset "classify" has two cases with id "a"'),
+    ([("", CaseMarks())], 'dataset.cases[0].id must be a non-empty string, got ""'),
+    ([(5, CaseMarks())], "dataset.cases[0].id must be a non-empty string, got 5"),
+    (
+        [("a", wrong(tags="x"))],
+        'dataset.cases[0].tags must be a list or tuple of strings, got "x"',
+    ),
+    (
+        [("a", wrong(tags=["x", 1]))],
+        'dataset.cases[0].tags must be a list or tuple of strings, got ["x",1]',
+    ),
+    (
+        [("a", wrong(metadata=["x"]))],
+        'dataset.cases[0].metadata must be a dict with string keys, got ["x"]',
+    ),
+    (
+        [("a", wrong(metadata={"k": Missing()}))],
+        "dataset.cases[0].metadata must be a JSON value: a Missing is not a JSON value",
+    ),
+    ([("a", wrong(skip=5))], "dataset.cases[0].skip must be a string, got 5"),
+    ([("a", wrong(xfail=5))], "dataset.cases[0].xfail must be a string, got 5"),
+    ([("a", {"tags": []})], "cases[0] must have a CaseMarks, got {'tags': []}"),
+]
+
+
+# --- the cases of the eval --------------------------------------------------------------------
+
+
+class TestCreateEvalSuite:
+    def test_has_one_test_for_each_case_in_order_and_set_checks_after_them(self) -> None:
+        suite = create_eval_suite(
+            settings(checks=[rate("all pass").at_least(1)]),
+            [("b", CaseMarks()), ("a", CaseMarks()), ("test_ticket[x-1]", CaseMarks())],
+        )
+
+        assert [test.name for test in suite.cases] == ["b", "a", "test_ticket[x-1]"]
+        assert suite.checks is not None
+        assert suite.checks.name == "set checks"
+        assert suite.name == "classify"
+
+    def test_has_no_set_checks_test_when_the_eval_has_no_set_checks(self) -> None:
+        assert suite_of("a").checks is None
+
+    def test_does_nothing_else_the_run_starts_when_the_first_test_runs(self) -> None:
+        reporter = MemoryReporter()
+
+        suite_of("a", reporters=[reporter])
+
+        assert reporter.events == []
+
+    @pytest.mark.parametrize(("cases", "message"), BAD_CASES, ids=str)
+    def test_checks_the_cases_when_the_suite_is_made(self, cases: list[Any], message: str) -> None:
+        with pytest.raises(TypeError) as raised:
+            create_eval_suite(settings(), cases)
+
+        assert str(raised.value) == message
+        assert_frames_of_core_are_hidden(raised.value)
+
+    def test_rejects_a_case_that_has_the_id_of_the_set_checks_test_only_with_set_checks(
+        self,
+    ) -> None:
+        with pytest.raises(TypeError, match='has a case with id "set checks"'):
+            create_eval_suite(
+                settings(checks=[rate("all pass").at_least(1)]), [("set checks", CaseMarks())]
+            )
+
+        assert [
+            t.name for t in create_eval_suite(settings(), [("set checks", CaseMarks())]).cases
+        ] == ["set checks"]
+
+    @asynctest
+    async def test_gives_the_reporters_of_the_suite_the_events_after_the_reporters_of_the_eval(
+        self,
+    ) -> None:
+        seen: list[str] = []
+
+        class Named:
+            def __init__(self, name: str) -> None:
+                self.name = name
+
+            def on_event(self, event: Any) -> None:
+                if event["type"] == "RunStarted":
+                    seen.append(self.name)
+
+        suite = create_eval_suite(
+            settings(reporters=[Named("eval")]), [("a", CaseMarks())], reporters=[Named("suite")]
+        )
+
+        await run_all(suite, passes)
+        await suite.close()
+
+        assert seen == ["eval", "suite"]
+
+
+# --- the trials of a body ---------------------------------------------------------------------
+
+
+class TestTheBodyIsTheTrials:
+    @asynctest
+    async def test_calls_the_body_once_for_each_trial_with_the_policy_of_the_eval(self) -> None:
+        calls: list[int] = []
+
+        async def body(test: EvalTestContext) -> None:
+            calls.append(1)
+            await test.run("x")
+            assert len(calls) != 2, "the second trial fails"
+
+        suite = suite_of("a", attempts=3, verdict="majority", early_stop=False)
+
+        report = await run_all(suite, body)
+
+        # Three trials: pass, fail, pass. The majority passes.
+        assert report["a"] == TestReport("pass")
+        assert len(calls) == 3
+
+    @asynctest
+    async def test_runs_the_test_once_a_second_call_gets_the_first_result(self) -> None:
+        calls: list[str] = []
+
+        async def first(test: EvalTestContext) -> None:
+            calls.append("first")
+            await test.run("x")
+            raise AssertionError("no")
+
+        async def second(test: EvalTestContext) -> None:
+            calls.append("second")
+
+        suite = suite_of("a")
+        results: list[BaseException] = []
+        for body in (first, second):
+            try:
+                await suite.cases[0].run(body)
+            except AssertionError as error:
+                results.append(error)
+
+        # A runner that retries a failed test gets the failure again, and nothing runs again.
+        assert calls == ["first"]
+        assert results[0] is results[1]
+        await suite.close()
+
+    @asynctest
+    async def test_does_not_run_a_case_after_set_checks(self) -> None:
+        calls: list[str] = []
+
+        def task(text: str) -> str:
+            calls.append(text)
+            return text
+
+        suite = suite_of("a", task=task, checks=[rate("all pass").at_least(1)])
+        assert suite.checks is not None
+        await suite.checks.run()
+
+        with pytest.raises(RuntimeError) as raised:
+            await suite.cases[0].run(passes)
+
+        assert str(raised.value) == (
+            'classify > a ran after "set checks", which ends the run. '
+            "The tests of an eval must run in order: do not randomize or reorder them."
+        )
+        assert calls == []
+        await suite.close()
+
+    @asynctest
+    async def test_skips_a_case_with_a_skip_mark_and_does_not_call_its_body(self) -> None:
+        calls: list[int] = []
+
+        async def body(test: EvalTestContext) -> None:
+            calls.append(1)
+
+        reporter = MemoryReporter()
+        suite = create_eval_suite(
+            settings(), [("later", CaseMarks(skip="not ready"))], reporters=[reporter]
+        )
+
+        report = await suite.cases[0].run(body)
+        await suite.close()
+
+        assert report == TestReport("skip", "not ready")
+        assert calls == []
+        assert "inputHash" not in case_of(reporter, "later")
+
+    @asynctest
+    async def test_gives_a_case_that_never_calls_run_no_input_hash(self) -> None:
+        reporter = MemoryReporter()
+        suite = suite_of("a", reporters=[reporter])
+
+        async def body(test: EvalTestContext) -> None:
+            assert 1 + 1 == 2
+
+        await run_all(suite, body)
+        await suite.close()
+
+        event = case_of(reporter, "a")
+        assert event["outcome"] == "pass"
+        assert "inputHash" not in event
+
+    @asynctest
+    async def test_ignores_what_the_body_returns(self) -> None:
+        async def body(test: EvalTestContext) -> str:
+            return "ignored"
+
+        assert (await run_all(suite_of("a"), body))["a"] == TestReport("pass")
+
+    @asynctest
+    async def test_close_says_that_no_case_ran_to_a_verdict_when_every_case_skipped(self) -> None:
+        reporter = MemoryReporter()
+        suite = suite_of("a", reporters=[reporter])
+
+        async def body(test: EvalTestContext) -> None:
+            test.skip("no account")
+
+        report = await run_all(suite, body)
+
+        assert report["a"] == TestReport("skip", "no account")
+        assert await suite.close() == ["no case ran to a verdict"]
+
+    @asynctest
+    async def test_decides_the_set_checks_from_the_outcomes_of_the_cases(self) -> None:
+        async def good(test: EvalTestContext) -> None:
+            await test.run("x")
+
+        async def bad(test: EvalTestContext) -> None:
+            raise AssertionError("wrong")
+
+        suite = suite_of("good", "bad", checks=[rate("all pass").at_least(1)])
+
+        results = await run_all(suite, {"good": good, "bad": bad})
+
+        assert results["good"] == TestReport("pass")
+        assert isinstance(results["bad"], AssertionError)
+        checks = results["set checks"]
+        assert isinstance(checks, AssertionError)
+        assert str(checks).startswith("1 of 1 set checks failed\n✗ all pass: fail")
+        assert await suite.close() == []
+
+
+# --- run and score ----------------------------------------------------------------------------
+
+
+class TestRunAndScore:
+    @asynctest
+    async def test_runs_a_coroutine_body_on_the_loop_and_a_plain_body_in_a_worker_thread(
+        self,
+    ) -> None:
+        loop_thread = threading.get_ident()
+        threads: dict[str, int] = {}
+
+        async def coroutine_body(test: EvalTestContext) -> None:
+            threads["coroutine"] = threading.get_ident()
+            await test.run("x")
+
+        def plain_body(test: EvalTestContext) -> None:
+            threads["plain"] = threading.get_ident()
+            assert test.run_from_thread("x") == "x"
+
+        await run_all(suite_of("a"), coroutine_body)
+        await run_all(suite_of("a"), plain_body)
+
+        assert threads["coroutine"] == loop_thread
+        assert threads["plain"] != loop_thread
+
+    @asynctest
+    async def test_calls_a_plain_task_in_a_worker_thread_and_a_coroutine_task_on_the_loop(
+        self,
+    ) -> None:
+        loop_thread = threading.get_ident()
+        threads: dict[str, int] = {}
+
+        def plain(text: str) -> str:
+            threads["plain"] = threading.get_ident()
+            return text
+
+        async def coroutine(text: str) -> str:
+            threads["coroutine"] = threading.get_ident()
+            return text
+
+        for task in (plain, coroutine):
+            await run_all(suite_of("a", task=task), passes)
+
+        assert threads["plain"] != loop_thread
+        assert threads["coroutine"] == loop_thread
+
+    @asynctest
+    async def test_gives_the_task_the_trial_context_when_it_takes_one(self) -> None:
+        seen: list[tuple[str, int]] = []
+        reporter = MemoryReporter()
+
+        def task(text: str, ctx: TrialContext) -> str:
+            seen.append((ctx.case_id, ctx.attempt))
+            ctx.attach("request", {"text": text})
+            ctx.add_usage(input_tokens=4, output_tokens=1)
+            ctx.metric("latencyMs", 12)
+            return text
+
+        suite = suite_of("a", "b", task=task, attempts=2, early_stop=False, reporters=[reporter])
+
+        await run_all(suite, passes)
+        await suite.close()
+
+        assert seen == [("a", 1), ("a", 2), ("b", 1), ("b", 2)]
+        summary = reporter.events[-1]["summary"]
+        assert summary["usage"] == {"inputTokens": 16, "outputTokens": 4}
+        # The task's own attachment comes first, then the `run` attachment of the call.
+        names = [e["name"] for e in reporter.events if e["type"] == "Attachment"]
+        assert names == ["request", "run"] * 4
+
+    @asynctest
+    async def test_refuses_the_attachment_name_run_with_the_text_of_the_fixture(self) -> None:
+        reporter = MemoryReporter()
+
+        def task(text: str, ctx: TrialContext) -> str:
+            ctx.attach("run", 1)
+            return text
+
+        suite = suite_of("a", task=task, reporters=[reporter])
+
+        report = await run_all(suite, passes)
+        await suite.close()
+
+        error = report["a"]
+        assert isinstance(error, InfrastructureError)
+        assert str(error).endswith(
+            'TypeError: ctx.attach: the name "run" is reserved for the input and output of each '
+            "task call"
+        )
+
+    @asynctest
+    async def test_keeps_the_last_input_for_the_scorer_and_none_before_the_first_run(self) -> None:
+        seen: list[Any] = []
+
+        class Looking:
+            name = "looking"
+            version = "1"
+
+            def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+                seen.append(
+                    (case.id, case.input, case.expected, list(case.tags), dict(case.metadata))
+                )
+                return ScoreValue(1.0, True)
+
+        suite = create_eval_suite(
+            settings(),
+            [("a", CaseMarks(tags=["t"], metadata={"k": 1}))],
+        )
+
+        async def body(test: EvalTestContext) -> None:
+            await test.score(Looking(), "out")
+            await test.run("first")
+            await test.run("second")
+            looking_again = type("Again", (Looking,), {"name": "again"})()
+            await test.score(looking_again, "out", "expected")
+
+        await run_all(suite, body)
+
+        assert seen == [
+            ("a", None, None, ["t"], {"k": 1}),
+            ("a", "second", "expected", ["t"], {"k": 1}),
+        ]
+        await suite.close()
+
+    @asynctest
+    async def test_runs_a_plain_scorer_in_a_worker_thread_and_a_coroutine_scorer_on_the_loop(
+        self,
+    ) -> None:
+        loop_thread = threading.get_ident()
+        threads: dict[str, int] = {}
+
+        @scorer(name="plain", version="1")
+        def plain(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            threads["plain"] = threading.get_ident()
+            return ScoreValue(1.0, True)
+
+        @scorer(name="coroutine", version="1")
+        async def coroutine(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            threads["coroutine"] = threading.get_ident()
+            return ScoreValue(1.0, True)
+
+        async def body(test: EvalTestContext) -> None:
+            score = await test.score(plain, "x")
+            assert (score.name, score.version, score.passed) == ("plain", "1", True)
+            await test.score(coroutine, "x")
+
+        await run_all(suite_of("a"), body)
+
+        assert threads["plain"] != loop_thread
+        assert threads["coroutine"] == loop_thread
+
+    @asynctest
+    async def test_records_the_scores_in_the_order_of_the_calls_whatever_the_order_of_the_ends(
+        self,
+    ) -> None:
+        reporter = MemoryReporter()
+        slow_may_end = asyncio.Event()
+
+        def scorer_named(name: str, wait: bool) -> Any:
+            @scorer(name=name, version="1")
+            async def scoring(
+                case: EvalCase[str, str], output: str, ctx: TrialContext
+            ) -> ScoreValue:
+                if wait:
+                    await asyncio.wait_for(slow_may_end.wait(), LOOP_LIMIT_S)
+                else:
+                    slow_may_end.set()
+                return ScoreValue(1.0, True)
+
+            return scoring
+
+        async def body(test: EvalTestContext) -> None:
+            first = test.score(scorer_named("slow", True), "x")
+            second = test.score(scorer_named("fast", False), "x")
+            await asyncio.gather(first, second)
+
+        suite = suite_of("a", reporters=[reporter])
+        await run_all(suite, body)
+        await suite.close()
+
+        (trial,) = [e for e in reporter.events if e["type"] == "TrialCompleted"]
+        # The fast scorer ended first, and the slow one is first, as it was called first.
+        assert [score["name"] for score in trial["scores"]] == ["slow", "fast", "assert"]
+
+    @asynctest
+    async def test_a_score_that_did_not_pass_raises_an_assertion_error_that_the_body_may_catch(
+        self,
+    ) -> None:
+        raised: list[BaseException] = []
+
+        async def body(test: EvalTestContext) -> None:
+            try:
+                await test.score(exact, "x", "y")
+            except AssertionError as error:
+                raised.append(error)
+
+        report = await run_all(suite_of("a"), body)
+
+        assert [str(error) for error in raised] == ["exact: expected y, got x"]
+        # The body passed, and the score stays recorded as a score that did not pass.
+        assert report["a"] == TestReport("pass")
+
+    @pytest.mark.parametrize(
+        ("bad", "message"),
+        [
+            (object(), "score: scorer.name must be a non-empty string, got undefined"),
+            (
+                type("NoVersion", (), {"name": "n"})(),
+                "score: scorer.version must be a non-empty string, got undefined",
+            ),
+            (
+                type("NoScore", (), {"name": "n", "version": "1"})(),
+                "score: scorer.score must be a function, got undefined",
+            ),
+        ],
+        ids=["no name", "no version", "no score function"],
+    )
+    @asynctest
+    async def test_ends_the_trial_in_error_for_a_scorer_that_is_not_valid_also_when_caught(
+        self, bad: Any, message: str
+    ) -> None:
+        async def body(test: EvalTestContext) -> None:
+            with contextlib.suppress(TypeError):
+                test.score(bad, "x")
+
+        report = await run_all(suite_of("a"), body)
+
+        error = report["a"]
+        assert isinstance(error, InfrastructureError)
+        assert str(error).endswith(f"TypeError: {message}")
+
+    @asynctest
+    async def test_blocks_a_plain_body_for_run_and_score_and_refuses_them_on_the_loop(self) -> None:
+        answers: list[Any] = []
+
+        def body(test: EvalTestContext) -> None:
+            output = test.run_from_thread("x")
+            score = test.score_from_thread(exact, output, "x")
+            answers.extend([output, score.passed])
+
+        await run_all(suite_of("a"), body)
+        assert answers == ["x", True]
+
+        refused: list[BaseException] = []
+
+        async def on_the_loop(test: EvalTestContext) -> None:
+            try:
+                test.run_from_thread("x")
+            except RuntimeError as error:
+                refused.append(error)
+
+        with warnings.catch_warnings():
+            # The coroutine that the refused call made must be closed, not left unawaited.
+            warnings.simplefilter("error")
+            await run_all(suite_of("a"), on_the_loop)
+        assert len(refused) == 1
+        assert "block the thread" in str(refused[0])
+
+
+# --- assertion errors and the error of the task -----------------------------------------------
+
+
+class TestWhatFailsAndWhatErrors:
+    @asynctest
+    async def test_fails_for_a_subclass_of_assertion_error_and_for_a_class_that_the_adapter_adds(
+        self,
+    ) -> None:
+        class Mismatch(AssertionError):
+            pass
+
+        class Failed(BaseException):
+            """What `pytest.fail` raises: it is not an `Exception`."""
+
+        async def mismatch(test: EvalTestContext) -> None:
+            raise Mismatch("a mismatch")
+
+        async def failed(test: EvalTestContext) -> None:
+            raise Failed("failed")
+
+        async def key(test: EvalTestContext) -> None:
+            raise KeyError("a key")
+
+        failing = settings(assertion_errors=(Failed,))
+        for body, expected in ((mismatch, AssertionError), (failed, AssertionError)):
+            suite = create_eval_suite(failing, [("a", CaseMarks())])
+            outcome = (await run_all(suite, body))["a"]
+            assert type(outcome) is expected
+            await suite.close()
+        # Without the class, `KeyError` is an error of the body, and `Failed` ends the trial too.
+        suite = create_eval_suite(settings(), [("a", CaseMarks())])
+        assert isinstance((await run_all(suite, key))["a"], InfrastructureError)
+
+    @asynctest
+    async def test_an_assertion_error_that_is_not_the_one_of_the_task_is_a_failure(self) -> None:
+        def task(text: str) -> str:
+            raise AssertionError("invariant")
+
+        async def body(test: EvalTestContext) -> None:
+            try:
+                await test.run("x")
+            except AssertionError as error:
+                # Another error object, with the same text: the body made it, so it is a failure.
+                raise AssertionError(str(error)) from None
+
+        report = await run_all(suite_of("a", task=task), body)
+
+        assert isinstance(report["a"], AssertionError)
+        assert not isinstance(report["a"], InfrastructureError)
+
+    @asynctest
+    async def test_a_failed_test_has_the_traceback_of_the_assertion_of_the_body(self) -> None:
+        async def body(test: EvalTestContext) -> None:
+            await test.run("x")
+            raise AssertionError("the line that fails")
+
+        suite = suite_of("a")
+        report = await run_all(suite, body)
+
+        error = report["a"]
+        assert isinstance(error, AssertionError)
+        frames = [frame for frame, _ in traceback.walk_tb(error.__traceback__)]
+        assert "body" in [frame.f_code.co_name for frame in frames]
+        # The frames of core are hidden from a runner that reads `__tracebackhide__`.
+        core = [
+            f for f in frames if "/src/trialkit/core/" in f.f_code.co_filename.replace("\\", "/")
+        ]
+        assert core
+        assert all(frame.f_locals.get("__tracebackhide__") is True for frame in core)
+        # The message has the counts, the verdict and the message of the assertion.
+        assert str(error) == "0/1 trials passed, needs 1; the line that fails"
+        await suite.close()
+
+    @asynctest
+    async def test_an_errored_test_has_the_traceback_of_the_task_as_its_cause(self) -> None:
+        def task(text: str) -> str:
+            raise ConnectionError("refused")
+
+        async def body(test: EvalTestContext) -> None:
+            await test.run("x")
+
+        report = await run_all(suite_of("a", task=task), body)
+
+        error = report["a"]
+        assert isinstance(error, InfrastructureError)
+        assert str(error) == "0/0 trials passed, 1 error, needs 1; ConnectionError: refused"
+        cause = error.__cause__
+        assert isinstance(cause, ConnectionError)
+        frames = [frame for frame, _ in traceback.walk_tb(cause.__traceback__)]
+        assert "task" in [frame.f_code.co_name for frame in frames]
+        # The frames of core and of `concurrent.futures` are not the frames of the task.
+        shown = [
+            frame.f_code.co_name
+            for frame in frames
+            if frame.f_locals.get("__tracebackhide__") is not True
+        ]
+        # `body` is the frame of the user that called `run`, and `task` is the one that raised.
+        assert shown == ["body", "task"]
+
+    @asynctest
+    async def test_keeps_the_exception_of_a_failed_trial_and_of_an_errored_one(self) -> None:
+        async def failing(test: EvalTestContext) -> None:
+            raise AssertionError("fails")
+
+        async def erroring(test: EvalTestContext) -> None:
+            raise Missing("errors")
+
+        results: list[CaseResult] = []
+        for body in (failing, erroring, passes):
+            suite = suite_of("a")
+            with contextlib.suppress(Exception):
+                await suite.cases[0].run(body)
+            assert suite._run is not None
+            results.extend((await suite._run.finish()).cases)
+
+        failed, errored, passed = results
+        assert isinstance(failed.trials[0].exception, AssertionError)
+        assert isinstance(errored.trials[0].exception, Missing)
+        assert passed.trials[0].exception is None
+
+
+# --- the end of a trial -----------------------------------------------------------------------
+
+
+class TestTheEndOfATrial:
+    @asynctest
+    async def test_refuses_run_and_score_after_the_trial_ended_and_calls_nothing(self) -> None:
+        calls: list[str] = []
+        timed_out = threading.Event()
+        stale: list[BaseException] = []
+        finished = threading.Event()
+
+        def task(text: str) -> str:
+            calls.append(text)
+            return text
+
+        def body(test: EvalTestContext) -> None:
+            assert test.run_from_thread("before") == "before"
+            # This thread waits for the trial to end. It goes on in the background after that.
+            timed_out.wait(LOOP_LIMIT_S)
+            try:
+                test.run_from_thread("after")
+            except RuntimeError as error:
+                stale.append(error)
+            try:
+                test.score_from_thread(exact, "x", "x")
+            except RuntimeError as error:
+                stale.append(error)
+            finished.set()
+
+        def hangs_in_the_body(test: EvalTestContext) -> None:
+            body(test)
+
+        reporter = MemoryReporter()
+        suite = suite_of("a", task=task, trial_timeout_ms=50, reporters=[reporter])
+
+        # A real 50 ms timer: the trial must end while its thread waits.
+        report = await run_all(suite, hangs_in_the_body)
+        timed_out.set()
+        assert await asyncio.to_thread(finished.wait, LOOP_LIMIT_S)
+        await suite.close()
+
+        error = report["a"]
+        assert isinstance(error, InfrastructureError)
+        assert "TimeoutError: trial timed out after 50 ms" in str(error)
+        assert calls == ["before"]
+        assert [str(e) for e in stale] == ["run: the trial has ended", "score: the trial has ended"]
+        # Only the call that settled in its trial recorded an attachment.
+        runs = [e["value"] for e in reporter.events if e["type"] == "Attachment"]
+        assert runs == [{"input": "before", "output": "before"}]
+
+    @asynctest
+    async def test_cancels_the_call_of_the_task_that_still_runs_when_the_trial_ends(self) -> None:
+        cancelled = asyncio.Event()
+        started = asyncio.Event()
+
+        async def task(text: str) -> str:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return text
+
+        async def body(test: EvalTestContext) -> None:
+            await test.run("x")
+
+        suite = suite_of("a", task=task, trial_timeout_ms=50)
+
+        # A real 50 ms timer: the task never ends by itself.
+        report = await run_all(suite, body)
+
+        assert isinstance(report["a"], InfrastructureError)
+        assert started.is_set()
+        await asyncio.wait_for(cancelled.wait(), LOOP_LIMIT_S)
+        await suite.close()
+
+    @asynctest
+    async def test_cancels_the_call_that_a_plain_body_waits_for_when_the_trial_ends(self) -> None:
+        cancelled = asyncio.Event()
+        started = threading.Event()
+        released = threading.Event()
+        loop = asyncio.get_running_loop()
+
+        async def task(text: str) -> str:
+            loop.call_soon_threadsafe(lambda: None)
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return text
+
+        def body(test: EvalTestContext) -> None:
+            try:
+                test.run_from_thread("x")
+            finally:
+                released.set()
+
+        suite = suite_of("a", task=task, trial_timeout_ms=50)
+
+        # A real 50 ms timer: the task never ends by itself.
+        await run_all(suite, body)
+
+        assert await asyncio.to_thread(released.wait, LOOP_LIMIT_S)
+        await asyncio.wait_for(cancelled.wait(), LOOP_LIMIT_S)
+        await suite.close()
+
+    @asynctest
+    async def test_a_body_that_outlives_its_trial_never_reaches_the_next_trial(self) -> None:
+        # Trial 1 times out while its thread waits. Trial 2 starts. The thread of trial 1 then
+        # calls `run`: it must reach its own trial, which ended, and not the trial that runs now.
+        first_thread_may_go = threading.Event()
+        second_started = threading.Event()
+        calls: list[str] = []
+        late: list[BaseException] = []
+        done = threading.Event()
+        trials: list[int] = []
+
+        def task(text: str) -> str:
+            calls.append(text)
+            return text
+
+        def body(test: EvalTestContext) -> None:
+            trials.append(1)
+            if len(trials) == 1:
+                second_started.wait(LOOP_LIMIT_S)
+                first_thread_may_go.wait(LOOP_LIMIT_S)
+                try:
+                    test.run_from_thread("from trial 1")
+                except RuntimeError as error:
+                    late.append(error)
+                done.set()
+            else:
+                second_started.set()
+                test.run_from_thread("from trial 2")
+                first_thread_may_go.set()
+                assert done.wait(LOOP_LIMIT_S)
+
+        reporter = MemoryReporter()
+        suite = suite_of(
+            "a",
+            task=task,
+            attempts=1,
+            error_retries=1,
+            trial_timeout_ms=100,
+            reporters=[reporter],
+        )
+
+        # A real 100 ms timer: trial 1 must time out while its thread waits for trial 2.
+        await run_all(suite, body)
+        await suite.close()
+
+        assert calls == ["from trial 2"]
+        assert [str(e) for e in late] == ["run: the trial has ended"]
+
+    @asynctest
+    async def test_a_score_that_has_not_settled_when_the_trial_ends_is_cancelled(self) -> None:
+        cancelled = asyncio.Event()
+
+        @scorer(name="slow", version="1")
+        async def slow(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+            return ScoreValue(1.0, True)
+
+        async def body(test: EvalTestContext) -> None:
+            test.score(slow, "x")
+            await asyncio.sleep(0)  # The scorer starts, and the body returns without awaiting it.
+
+        report = await run_all(suite_of("a"), body)
+
+        error = report["a"]
+        assert isinstance(error, InfrastructureError)
+        assert str(error).endswith("TypeError: score() was not awaited")
+        await asyncio.wait_for(cancelled.wait(), LOOP_LIMIT_S)
+
+
+def test_the_context_has_the_documented_calls() -> None:
+    names = {name for name in dir(EvalTestContext) if not name.startswith("_")}
+
+    assert names == {"run", "score", "run_from_thread", "score_from_thread", "skip"}
+    assert inspect.iscoroutinefunction(EvalTestContext.run)
+    assert not inspect.iscoroutinefunction(EvalTestContext.score)
+    assert isinstance(EvalTest, type)

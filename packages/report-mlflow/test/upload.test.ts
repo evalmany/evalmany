@@ -42,7 +42,7 @@ function animals(): EvalDefinition<string, string, string> {
         { id: 'lion', input: 'lion', expected: 'lion', tags: ['wild'] },
       ],
     },
-    subject: async (input, ctx) => {
+    task: async (input, ctx) => {
       ctx.traceId = `tr-animals-${ctx.caseId}`;
       return input;
     },

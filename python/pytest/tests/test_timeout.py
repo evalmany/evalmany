@@ -114,7 +114,7 @@ def test_a_limit_of_the_plugin_that_the_eval_outlasts_does_not_end_the_process(
         pytester,
         """
         async def slow(text, ctx):
-            # A real timer, because the plugin is the subject of this test: the subject takes longer
+            # A real timer, because the plugin is what this test checks: the task takes longer
             # than the limit of `--timeout`, whatever the speed of the machine.
             await asyncio.sleep(0.6)
             return text
@@ -122,7 +122,7 @@ def test_a_limit_of_the_plugin_that_the_eval_outlasts_does_not_end_the_process(
         definition = EvalDefinition(
             name="slow",
             dataset=Dataset(id="slow", cases=[case("a")]),
-            subject=slow,
+            task=slow,
             scorers=[exact],
             checks=[rate("all pass").at_least(1)],
         )

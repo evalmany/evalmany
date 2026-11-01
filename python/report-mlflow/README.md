@@ -244,13 +244,13 @@ A trial without a trace id counts in the metrics. It gets no assessment.
 
 ## Traces
 
-The reporter never makes a trace. Your app makes the traces with MLflow tracing. The subject puts the trace id on the trial context:
+The reporter never makes a trace. Your app makes the traces with MLflow tracing. The task puts the trace id on the trial context:
 
 ```python
 from trialkit.core import EvalCase, ScoreValue, TrialContext, scorer
 
 
-def subject(question: str, ctx: TrialContext) -> str:
+def task(question: str, ctx: TrialContext) -> str:
     # answer_with_trace is your code: it returns the answer and the MLflow trace id.
     answer, trace_id = answer_with_trace(question)
     ctx.trace_id = trace_id
@@ -266,7 +266,7 @@ def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValu
     return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 ```
 
-The reporter sends the assessments after the run is finished, so that your tracing has had the whole run to send its traces. The trace must exist on the server when the reporter sends its assessment. Tracing exporters often work in the background. Flush the exporter before the subject returns, or upload the JSON Lines file after the run.
+The reporter sends the assessments after the run is finished, so that your tracing has had the whole run to send its traces. The trace must exist on the server when the reporter sends its assessment. Tracing exporters often work in the background. Flush the exporter before the task returns, or upload the JSON Lines file after the run.
 
 When the server answers an assessment with an error, for example `404` for a trace that it does not know, the reporter sends the other assessments anyway. At the end it raises one `InfrastructureError`: `mlflow: 11 of 13 assessments were not sent. The first error: ...`. Its `__cause__` is an `ExceptionGroup` with each failure. When there is no answer at all (the server is not reachable, or the request timed out), the reporter stops after the first such failure, because every other request would wait as long. The error then counts the assessments that it did not try as not sent. In both cases the MLflow run stays `FINISHED`, and its metrics are complete.
 

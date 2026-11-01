@@ -4,6 +4,13 @@ import { describeValue } from './util.js';
 // Brands are plain enumerable properties, not symbols or classes: they survive a second copy of
 // this package (ESM and CommonJS builds), JSON, and the error serialization of test-runner workers.
 const BRAND = 'trialkit';
+/**
+ * The brand of the test error of an `error` case, the one exception: a runner prints the own
+ * properties of an error, also the ones that are not enumerable (Vitest copies them into its
+ * `Serialized Error` block). A symbol from the global registry survives a second copy of the
+ * package, and no runner prints it. Nothing on the other side of a runner worker reads it.
+ */
+const QUIET_BRAND = Symbol.for(BRAND);
 const MAX_CAUSE_DEPTH = 3;
 
 /** An error that is about infrastructure (a timeout, a 5xx), not about quality. */
@@ -19,7 +26,24 @@ export function infrastructureError(message: string, options?: { cause?: unknown
 }
 
 export function isInfrastructureError(value: unknown): boolean {
-  return hasBrand(value, 'infrastructure');
+  return read(value, BRAND) === 'infrastructure' || read(value, QUIET_BRAND) === 'infrastructure';
+}
+
+/**
+ * An infrastructure error that no runner prints a brand for: the brand is a property that is not
+ * enumerable, under a symbol. `isInfrastructureError` knows it. The adapters throw it for a case
+ * that ended in `error`, so that the output says each thing once.
+ */
+export function quietInfrastructureError(message: string, cause?: unknown): Error {
+  const error = new Error(message, cause === undefined ? undefined : { cause });
+  Object.defineProperty(error, 'name', hidden('InfrastructureError'));
+  Object.defineProperty(error, QUIET_BRAND, hidden('infrastructure'));
+  return error;
+}
+
+/** A property that is not enumerable, as the own properties of a native error are. */
+export function hidden(value: unknown): PropertyDescriptor {
+  return { value, enumerable: false, writable: true, configurable: true };
 }
 
 /** Thrown by `ctx.skip()`; ends the case with the outcome `skip`. */
@@ -28,7 +52,7 @@ export function skipSignal(reason: string): Error {
 }
 
 export function isSkipSignal(value: unknown): value is Error {
-  return hasBrand(value, 'skip');
+  return read(value, BRAND) === 'skip';
 }
 
 /**
@@ -50,9 +74,14 @@ export function toErrorInfo(value: unknown, depth = 0): ErrorInfo {
   };
 }
 
-function read(value: object, key: string): unknown {
+/**
+ * A property of a value, or `undefined`: for a value that is not an object, and when a getter or a
+ * Proxy trap throws. It never throws.
+ */
+export function read(value: unknown, key: PropertyKey): unknown {
+  if (typeof value !== 'object' || value === null) return undefined;
   try {
-    return (value as Record<string, unknown>)[key];
+    return (value as Record<PropertyKey, unknown>)[key];
   } catch {
     return undefined;
   }
@@ -66,8 +95,4 @@ function safeString(value: unknown): string {
   } catch {
     return describeValue(value);
   }
-}
-
-function hasBrand(value: unknown, kind: string): boolean {
-  return typeof value === 'object' && value !== null && read(value, BRAND) === kind;
 }

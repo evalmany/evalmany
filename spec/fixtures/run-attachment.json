@@ -1,0 +1,68 @@
+{
+  "description": "The attachment named run that each call of the task records, in both forms: value is { input, output } when the task returned, and { input } when it threw. The output is as it is when an event can hold it as JSON, else its describeValue text (describe-value.json). A lone surrogate is fine, because the writer of an event writes it as an escape. A task that calls ctx.skip records no run attachment. Each case has why, input, output (the value that the task returns; the tags of spec/README.md, such as $number, are allowed), throws (true when the task throws an error named ScriptedError instead of returning) and value (the value of the attachment). A test runs a case with this input in the definition form, and a test-form case whose body awaits run(input) and lets an error leave; each trial records exactly one attachment named run, with this value.",
+  "cases": [
+    {
+      "why": "a string output",
+      "input": "I was charged twice.",
+      "output": "billing",
+      "value": { "input": "I was charged twice.", "output": "billing" }
+    },
+    {
+      "why": "an object input and an object output",
+      "input": { "text": "hi", "lang": "en" },
+      "output": { "label": "bug", "score": 0.9, "tags": ["a", "b"] },
+      "value": {
+        "input": { "text": "hi", "lang": "en" },
+        "output": { "label": "bug", "score": 0.9, "tags": ["a", "b"] }
+      }
+    },
+    {
+      "why": "a null output is an output",
+      "input": "x",
+      "output": null,
+      "value": { "input": "x", "output": null }
+    },
+    {
+      "why": "a false output and a null input",
+      "input": null,
+      "output": false,
+      "value": { "input": null, "output": false }
+    },
+    {
+      "why": "an empty array output",
+      "input": [],
+      "output": [],
+      "value": { "input": [], "output": [] }
+    },
+    {
+      "why": "a lone surrogate is fine in an event",
+      "input": "x",
+      "output": "reply \ud83d",
+      "value": { "input": "x", "output": "reply \ud83d" }
+    },
+    {
+      "why": "a number that JSON cannot write becomes its text",
+      "input": "x",
+      "output": { "$number": "NaN" },
+      "value": { "input": "x", "output": "NaN" }
+    },
+    {
+      "why": "infinity becomes its text",
+      "input": "x",
+      "output": { "$number": "-Infinity" },
+      "value": { "input": "x", "output": "-Infinity" }
+    },
+    {
+      "why": "an object that holds such a number becomes its text",
+      "input": "x",
+      "output": { "value": { "$number": "NaN" } },
+      "value": { "input": "x", "output": "{\"value\":NaN}" }
+    },
+    {
+      "why": "a task that throws records the input only",
+      "input": { "text": "hi" },
+      "throws": true,
+      "value": { "input": { "text": "hi" } }
+    }
+  ]
+}

@@ -16,9 +16,12 @@ function thrownBy(fn: () => unknown): unknown {
   return undefined;
 }
 
-const fixture = readSpec<{ dataset: Dataset<unknown>; canonical: string; hash: string }>(
-  'fixtures/dataset-hash.json',
-);
+const fixture = readSpec<{
+  dataset: Dataset<unknown>;
+  canonical: string;
+  hash: string;
+  testForm: { dataset: Dataset<unknown>; canonical: string; hash: string };
+}>('fixtures/dataset-hash.json');
 const numbers = readSpec<{ cases: { value: number; canonical: string }[] }>(
   'fixtures/numbers.json',
 );
@@ -30,6 +33,12 @@ describe('dataset hash', () => {
       fixture.hash,
     );
     expect(await datasetHash(fixture.dataset)).toBe(fixture.hash);
+  });
+
+  it('hashes the cases of the test form, which have no input, like the shared fixture', async () => {
+    const { testForm } = fixture;
+    expect(canonicalJson(hashedCases(testForm.dataset))).toBe(testForm.canonical);
+    expect(await datasetHash(testForm.dataset)).toBe(testForm.hash);
   });
 
   it('hashes a field that has no value like an absent field', async () => {

@@ -9,7 +9,7 @@ const list = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 const problems = [];
 const expect = (ok, problem) => ok || problems.push(problem);
 
-const readme = read('README.md');
+const contributing = read('CONTRIBUTING.md');
 const design = read('docs/design.md');
 const specReadme = read('spec/README.md');
 const agents = read('AGENTS.md');
@@ -57,16 +57,16 @@ for (const [, type] of events.matchAll(/type: '(\w+)';/g)) {
   );
 }
 
-// Each top-level directory: in the README layout table and in AGENTS.md.
+// Each top-level directory: in the layout table of CONTRIBUTING.md and in AGENTS.md.
 for (const dir of ['packages', 'python', 'spec', 'fixtures', 'examples', 'scripts', 'docs']) {
-  expect(readme.includes(`| \`${dir}/\``), `README.md: layout table has no ${dir}/`);
+  expect(contributing.includes(`| \`${dir}/\``), `CONTRIBUTING.md: layout table has no ${dir}/`);
   expect(agents.includes(`${dir}/`), `AGENTS.md: does not mention ${dir}/`);
 }
 
-// Each step of `pnpm check`: in the README's check table.
+// Each step of `pnpm check`: in the check table of CONTRIBUTING.md.
 const { scripts } = JSON.parse(read('package.json'));
 for (const [, step] of scripts.check.matchAll(/pnpm ([\w:-]+)/g)) {
-  expect(readme.includes(`| ${step} `), `README.md: check table has no ${step} step`);
+  expect(contributing.includes(`| ${step} `), `CONTRIBUTING.md: check table has no ${step} step`);
 }
 
 for (const problem of problems) console.log(`✗ ${problem}`);

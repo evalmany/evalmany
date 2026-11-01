@@ -1,5 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { defineEval, type EvalDefinition, runEval, type Scorer } from '../src/index.js';
+import { createTestSuite } from '../src/adapter.js';
+import {
+  defineEval,
+  type EvalDefinition,
+  runEval,
+  type Score,
+  type Scorer,
+  type TrialContext,
+} from '../src/index.js';
 
 // These tests are checked by tsc (`pnpm --filter @trialkit/core typecheck`): a type error fails them.
 
@@ -22,29 +30,40 @@ describe('defineEval without generic arguments', () => {
     const definition = defineEval({
       name: 'capitals',
       dataset,
-      subject: async (country) => country.toUpperCase(),
+      task: async (country) => country.toUpperCase(),
       scorers: [exact()],
     });
     expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, string, string>>();
     expect((await runEval(definition)).summary.ok).toBe(true);
   });
 
-  it('takes the output type from a subject that returns without a promise', async () => {
+  it('takes the output type from a task that returns without a promise', async () => {
     const definition = defineEval({
       name: 'capitals',
       dataset,
-      subject: (country) => country.toUpperCase(),
+      task: (country) => country.toUpperCase(),
       scorers: [exact()],
     });
     expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, string, string>>();
     expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('takes the types from a dataset that has no id', async () => {
+    const definition = defineEval({
+      name: 'capitals',
+      dataset: { cases: dataset.cases },
+      task: async (country) => country.toUpperCase(),
+      scorers: [exact()],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, string, string>>();
+    expect((await runEval(definition)).datasetId).toBe('capitals');
   });
 
   it('types the arguments of an inline scorer', async () => {
     const definition = defineEval({
       name: 'capitals',
       dataset,
-      subject: async (country) => country.toUpperCase(),
+      task: async (country) => country.toUpperCase(),
       scorers: [
         {
           name: 'same length',
@@ -65,8 +84,8 @@ describe('defineEval without generic arguments', () => {
     defineEval({
       name: 'capitals',
       dataset,
-      subject: async (country) => country.toUpperCase(),
-      // @ts-expect-error The scorer scores numbers, but the subject returns a string.
+      task: async (country) => country.toUpperCase(),
+      // @ts-expect-error The scorer scores numbers, but the task returns a string.
       scorers: [numeric],
     });
   });
@@ -75,7 +94,7 @@ describe('defineEval without generic arguments', () => {
     defineEval({
       name: 'capitals',
       dataset,
-      subject: async (country) => country.toUpperCase(),
+      task: async (country) => country.toUpperCase(),
       scorers: [
         {
           name: 'double',
@@ -87,3 +106,36 @@ describe('defineEval without generic arguments', () => {
     });
   });
 });
+
+/** The app's entry, as the test form takes it: `(input, { signal }) => output`. */
+async function capital(country: string, { signal }: TrialContext): Promise<string> {
+  signal.throwIfAborted();
+  return country.toUpperCase();
+}
+
+describe('createTestSuite (describeEval) without generic arguments', () => {
+  it('takes the types of run and score from the task', async () => {
+    const suite = createTestSuite('capitals', { task: capital, attempts: 2 }, (it) => {
+      it('france', async ({ run, score }) => {
+        const output = await run('France');
+        expectTypeOf(output).toEqualTypeOf<string>();
+        // A scorer from a factory takes the types of the task, and `expected` its own.
+        const recorded = await score(exact(), output, 'FRANCE');
+        expectTypeOf(recorded).toEqualTypeOf<Score>();
+        // @ts-expect-error The task takes a string.
+        void (() => run(5));
+        // @ts-expect-error The scorer scores numbers, but the task returns a string.
+        void (() => score(numeric, output));
+      });
+      it.for([{ id: 'spain', input: 'Spain', expected: 'SPAIN' }])('$id', async (row, { run }) => {
+        expectTypeOf(row.expected).toEqualTypeOf<string>();
+        expect(await run(row.input)).toBe(row.expected);
+      });
+    });
+    for (const test of suite.tests) {
+      expect(await test.run()).toMatchObject({ status: 'pass' });
+    }
+  });
+});
+
+const numeric: Scorer<number, number, number> = exact();

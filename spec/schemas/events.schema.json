@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trialkit.dev/schemas/events/1.json",
   "title": "trialkit event (one line of a JSON Lines record)",
-  "description": "schemaVersion 1. Adding an optional field is not a breaking change; readers must ignore fields they do not know. Order within a run: RunStarted is first and RunCompleted is last. A case that runs has CaseStarted, then for each trial TrialStarted, any Attachment events and TrialCompleted, then CaseCompleted. CheckCompleted events follow the last CaseCompleted. A trial whose subject calls ctx.skip has no TrialCompleted: CaseCompleted with outcome skip follows its TrialStarted. A case that is skipped before it runs (a skip mark, a filter, an aborted run or case, the token budget) has only CaseCompleted. A case whose filter throws has no event at all: the run ends with stoppedBy error. Events of different cases interleave when cases run concurrently. The values that the subject records with ctx.metric are in TrialCompleted.metrics.",
+  "description": "schemaVersion 1. Adding an optional field is not a breaking change; readers must ignore fields they do not know. Order within a run: RunStarted is first and RunCompleted is last. A case that runs has CaseStarted, then for each trial TrialStarted, any Attachment events and TrialCompleted, then CaseCompleted. CheckCompleted events follow the last CaseCompleted. A trial whose task calls ctx.skip has no TrialCompleted: CaseCompleted with outcome skip follows its TrialStarted. A case that is skipped before it runs (a skip mark, a filter, an aborted run or case, the token budget) has only CaseCompleted. A case whose filter throws has no event at all: the run ends with stoppedBy error. Events of different cases interleave when cases run concurrently. The values that the task records with ctx.metric are in TrialCompleted.metrics.",
   "type": "object",
   "required": ["type", "schemaVersion", "runId", "time"],
   "properties": {
@@ -63,7 +63,10 @@
           "type": "object",
           "required": ["id", "hash", "size"],
           "properties": {
-            "id": { "type": "string" },
+            "id": {
+              "type": "string",
+              "description": "The dataset id. A definition that gives no dataset id records the eval name."
+            },
             "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
             "size": { "$ref": "#/$defs/count" }
           }
@@ -125,7 +128,7 @@
         "durationMs": { "type": "number", "minimum": 0 },
         "usage": { "$ref": "#/$defs/usage" },
         "metrics": {
-          "description": "Numbers the subject recorded with ctx.metric, for example firstChunkMs.",
+          "description": "Numbers the task recorded with ctx.metric, for example firstChunkMs.",
           "type": "object",
           "additionalProperties": { "type": "number" }
         },
@@ -135,6 +138,7 @@
     },
     "Attachment": {
       "type": "object",
+      "description": "A named value on a trial. The name run holds { input, output } of one call of the task: output is absent when the task threw, and is the describeValue text of an output that is not JSON. A trial whose task called ctx.skip, or that ended before the call settled, has no run attachment.",
       "required": ["type", "caseId", "attempt", "name", "value"],
       "properties": {
         "type": { "const": "Attachment" },
@@ -154,7 +158,12 @@
         "reason": { "type": "string" },
         "passes": { "$ref": "#/$defs/count" },
         "failures": { "$ref": "#/$defs/count" },
-        "errors": { "$ref": "#/$defs/count" }
+        "errors": { "$ref": "#/$defs/count" },
+        "inputHash": {
+          "description": "sha256 of the canonical JSON of the input of a case that started: the case input in the definition form, the input of the first run call in the test form. Absent for a case that was skipped before it ran, and for a case whose trials gave no input.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
       }
     },
     "CheckCompleted": {
@@ -191,7 +200,7 @@
             "ok": { "type": "boolean" },
             "durationMs": { "type": "number", "minimum": 0 },
             "usage": {
-              "description": "Tokens of all trials of the run. It also has the tokens that a subject added before it called ctx.skip: the trial has no TrialCompleted, so no trial event records them.",
+              "description": "Tokens of all trials of the run. It also has the tokens that a task added before it called ctx.skip: the trial has no TrialCompleted, so no trial event records them.",
               "$ref": "#/$defs/usage"
             },
             "stoppedBy": {

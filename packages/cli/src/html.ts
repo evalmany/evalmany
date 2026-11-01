@@ -94,7 +94,7 @@ ${trendChart(items, `Trial pass rate over time, eval ${evalSummary.name}`)}
 ${latestTable(items, mark)}
 ${runList(items, mark)}
 <h3>Case consistency</h3>
-<p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the subject gives the same result each time; the bins between hold the cases where it is not consistent.</p>
+<p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the task gives the same result each time; the bins between hold the cases where it is not consistent.</p>
 ${consistencyPanels(items)}
 <h3>Score distributions</h3>
 <p class="muted">Per scorer, the score values of all trials of the completed runs in the window, in 10 bins from 0 to 1.</p>

@@ -1,8 +1,9 @@
 import { evaluateCheck } from './checks.js';
 import { EventBus, type Reporter } from './events.js';
 import { datasetHash } from './hash.js';
+import { canonicalText } from './json.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
-import { runTrial } from './trial.js';
+import { runTrial, scoreTask, type TrialEnd, type TrialInput } from './trial.js';
 import type {
   CaseOutcome,
   CasePredicate,
@@ -13,10 +14,11 @@ import type {
   EvalDefinition,
   RunResult,
   RunSummary,
+  SetCheck,
   TokenUsage,
   TrialResult,
 } from './types.js';
-import { describeValue } from './util.js';
+import { describeValue, sha256Hex } from './util.js';
 import { validate, validateSignal } from './validate.js';
 import { VERSION } from './version.js';
 
@@ -74,13 +76,48 @@ export interface Run<I, E> {
   finish(): Promise<RunResult>;
 }
 
+/**
+ * What the form of an eval decides in a run: how one trial runs, and the input of a case. The
+ * definition form calls the task and the scorers, and the input is the input of the case. The test
+ * form calls the body of the test, and the input is the one of the first `run` call of the case.
+ */
+export interface RunForm<I, E> {
+  trial(input: TrialInput<I, E>): Promise<TrialEnd>;
+  /** The canonical JSON of the input of a case that started, or `undefined` when it has none. */
+  inputText(evalCase: EvalCase<I, E>): string | undefined;
+}
+
+/** What a run needs to know about a validated eval. */
+export interface RunSpec<I, E> {
+  name: string;
+  datasetId: string;
+  cases: readonly EvalCase<I, E>[];
+  checks: readonly SetCheck[];
+  policy: ResolvedPolicy;
+}
+
 export async function startRun<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions = {},
 ): Promise<Run<I, E>> {
-  const policy = validate(definition, options);
+  const { policy, datasetId } = validate(definition, options);
+  const { name, dataset, checks } = definition;
+  return openRun({ name, datasetId, cases: dataset.cases, checks: checks ?? [], policy }, options, {
+    trial: (input) => runTrial(input, (frame) => scoreTask(definition, input.evalCase, frame)),
+    // `startRun` checked that each input is JSON when it hashed the dataset.
+    inputText: ({ input }) => (input === undefined ? undefined : canonicalText(input)),
+  });
+}
+
+/** Starts a run of a validated eval. `startRun` and the test form of the runner adapters use it. */
+export async function openRun<I, E>(
+  spec: RunSpec<I, E>,
+  options: StartRunOptions,
+  form: RunForm<I, E>,
+): Promise<Run<I, E>> {
+  const { policy, datasetId } = spec;
   const runId = crypto.randomUUID();
-  const hash = await datasetHash(definition.dataset);
+  const hash = await datasetHash({ cases: spec.cases });
   const bus = new EventBus(runId, options.reporters ?? []);
   const runSignal = options.signal ?? new AbortController().signal;
   const timeoutMs = options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS;
@@ -100,8 +137,8 @@ export async function startRun<I, O, E>(
 
   bus.emit({
     type: 'RunStarted',
-    evalName: definition.name,
-    dataset: { id: definition.dataset.id, hash, size: definition.dataset.cases.length },
+    evalName: spec.name,
+    dataset: { id: datasetId, hash, size: spec.cases.length },
     library: { name: '@trialkit/core', version: VERSION },
     policy,
     labels: options.labels ?? {},
@@ -124,6 +161,15 @@ export async function startRun<I, O, E>(
     return budgetReason();
   }
 
+  /** `sha256:` and the hash of the input of a case that started, when the form knows its input. */
+  async function inputHashOf(
+    evalCase: EvalCase<I, E>,
+    started: boolean,
+  ): Promise<string | undefined> {
+    const text = started ? form.inputText(evalCase) : undefined;
+    return text === undefined ? undefined : `sha256:${await sha256Hex(text)}`;
+  }
+
   async function runCase(
     evalCase: EvalCase<I, E>,
     { signal: caseSignal }: { signal?: AbortSignal } = {},
@@ -137,10 +183,12 @@ export async function startRun<I, O, E>(
     startedIds.add(evalCase.id);
     try {
       const skipReason = skipReasonFor(evalCase, caseSignal);
-      const result =
+      const ran =
         skipReason === undefined
           ? await runTrials(evalCase, caseSignal)
           : { ...emptyResult(evalCase), outcome: 'skip' as const, reason: skipReason };
+      const inputHash = await inputHashOf(evalCase, skipReason === undefined);
+      const result: CaseResult = { ...ran, ...(inputHash !== undefined && { inputHash }) };
       // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
       if (finished !== undefined) return result;
       results.set(evalCase.id, result);
@@ -153,6 +201,7 @@ export async function startRun<I, O, E>(
         passes,
         failures,
         errors,
+        ...(inputHash !== undefined && { inputHash }),
       });
       return result;
     } catch (error) {
@@ -179,11 +228,17 @@ export async function startRun<I, O, E>(
     ) {
       const attempt = result.trials.length + 1;
       bus.emit({ type: 'TrialStarted', caseId: evalCase.id, attempt });
-      const trial = await runTrial({ definition, evalCase, attempt, signal, timeoutMs, bus });
+      const trial = await form.trial({ evalCase, attempt, signal, timeoutMs, bus });
       if ('skip' in trial) {
         // The trial has no result, but its model calls cost tokens, so they count toward the budget.
         addUsage(trial.usage);
         return { ...result, outcome: 'skip', reason: trial.skip };
+      }
+      if ('stopped' in trial) {
+        // The runner refused what the trial did: the case ends in `error`, whatever the counted
+        // trials decided, because the runner fails the test anyway.
+        recordTrial(evalCase, result, trial.stopped);
+        return { ...result, outcome: 'error', reason: errorReason(trial.stopped) };
       }
       recordTrial(evalCase, result, trial);
     }
@@ -232,9 +287,9 @@ export async function startRun<I, O, E>(
 
   function finish(): Promise<RunResult> {
     finished ??= (async () => {
-      const cases = definition.dataset.cases.flatMap((c) => results.get(c.id) ?? []);
-      const checks = (definition.checks ?? []).map((check) =>
-        evaluateCheck(check, definition.dataset.cases, results, options.partialChecks ?? 'skip'),
+      const cases = spec.cases.flatMap((c) => results.get(c.id) ?? []);
+      const checks = spec.checks.map((check) =>
+        evaluateCheck(check, spec.cases, results, options.partialChecks ?? 'skip'),
       );
       for (const check of checks) bus.emit({ type: 'CheckCompleted', ...check });
       const summary = summarize(cases, checks, performance.now() - started, {
@@ -245,8 +300,8 @@ export async function startRun<I, O, E>(
       const reporterErrors = await bus.close();
       return {
         runId,
-        evalName: definition.name,
-        datasetId: definition.dataset.id,
+        evalName: spec.name,
+        datasetId,
         datasetHash: hash,
         cases,
         checks,
@@ -332,6 +387,12 @@ function shouldContinue(result: CaseResult, policy: ResolvedPolicy): boolean {
   return !(policy.earlyStop && decide(result.passes, counted, policy));
 }
 
+/** The reason of a case that ended in `error`: the error of its last trial that has one. */
+function errorReason(trial: TrialResult | undefined): string {
+  const error = trial?.error;
+  return error ? `${error.name}: ${error.message}` : 'no trial ran';
+}
+
 /**
  * The case outcome. When errors ended the trials before the verdict was decided, the outcome is
  * `error`: an error trial never turns into a fail.
@@ -344,8 +405,7 @@ function caseVerdict(
   const counted = passes + failures;
   const verdict = decide(passes, counted, policy);
   if (verdict === undefined) {
-    const error = trials.findLast((t) => t.error)?.error;
-    return { outcome: 'error', reason: error ? `${error.name}: ${error.message}` : 'no trial ran' };
+    return { outcome: 'error', reason: errorReason(trials.findLast((t) => t.error)) };
   }
   if (evalCase.xfail !== undefined) {
     return verdict === 'fail'

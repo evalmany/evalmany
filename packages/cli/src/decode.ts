@@ -1,7 +1,7 @@
-import type { CaseOutcome, RunStarted, Verdict } from '@trialkit/core';
+import type { CaseOutcome, CheckOutcome, RunStarted, Verdict } from '@trialkit/core';
 import type { ReadEvent } from '@trialkit/core/node';
 import { isPlainObject } from '@trialkit/core/util';
-import type { CaseRecord, JudgeField, RunPolicy, StoppedBy } from './types.js';
+import type { CaseRecord, CheckRecord, JudgeField, RunPolicy, StoppedBy } from './types.js';
 
 const CASE_OUTCOMES: readonly unknown[] = [
   'pass',
@@ -11,6 +11,13 @@ const CASE_OUTCOMES: readonly unknown[] = [
   'xfail',
   'xpass',
 ] satisfies CaseOutcome[];
+
+const CHECK_OUTCOMES: readonly unknown[] = [
+  'pass',
+  'fail',
+  'error',
+  'skip',
+] satisfies CheckOutcome[];
 
 export interface StartedEvent {
   type: 'RunStarted';
@@ -58,6 +65,7 @@ export type DecodedEvent =
   | TrialEvent
   | { type: 'CaseStarted'; runId: string; caseId: string; tags: string[] }
   | { type: 'CaseCompleted'; runId: string; record: Omit<CaseRecord, 'tags'> }
+  | { type: 'CheckCompleted'; runId: string; record: CheckRecord }
   | CompletedEvent;
 
 /** A line that is JSON, but not a valid event. */
@@ -80,6 +88,7 @@ export function decodeEvent(event: ReadEvent): DecodedEvent | undefined {
     if (type === 'TrialCompleted') return { type, runId, ...trialCompleted(json) };
     if (type === 'CaseStarted') return { type, runId, ...caseStarted(json) };
     if (type === 'CaseCompleted') return { type, runId, record: caseRecord(json) };
+    if (type === 'CheckCompleted') return { type, runId, record: checkRecord(json) };
     if (type === 'RunCompleted') return { type, runId, ...runCompleted(json) };
     return undefined;
   } catch (error) {
@@ -169,14 +178,29 @@ function caseStarted(event: Json): { caseId: string; tags: string[] } {
 }
 
 function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
-  const { reason } = event;
+  const { reason, inputHash } = event;
   if (reason !== undefined && typeof reason !== 'string') throw new InvalidEvent('invalid reason');
+  // A hash in another form from a later writer still compares by equality, so any non-empty text goes.
+  if (inputHash !== undefined && (typeof inputHash !== 'string' || inputHash === '')) {
+    throw new InvalidEvent('invalid inputHash');
+  }
   return {
     caseId: field(event, 'caseId', isString),
     outcome: field(event, 'outcome', isCaseOutcome),
     passes: field(event, 'passes', isCount),
     failures: field(event, 'failures', isCount),
     errors: field(event, 'errors', isCount),
+    ...(reason !== undefined && { reason }),
+    ...(inputHash !== undefined && { inputHash }),
+  };
+}
+
+function checkRecord(event: Json): CheckRecord {
+  const { reason } = event;
+  if (reason !== undefined && typeof reason !== 'string') throw new InvalidEvent('invalid reason');
+  return {
+    name: field(event, 'name', isString),
+    outcome: field(event, 'outcome', isCheckOutcome),
     ...(reason !== undefined && { reason }),
   };
 }
@@ -221,6 +245,7 @@ const isArray = (value: unknown): value is unknown[] => Array.isArray(value);
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isString);
 const isCaseOutcome = (value: unknown): value is CaseOutcome => CASE_OUTCOMES.includes(value);
+const isCheckOutcome = (value: unknown): value is CheckOutcome => CHECK_OUTCOMES.includes(value);
 // Any non-empty string: a newer writer may add a reason, and the report only shows it.
 const isStoppedBy = (value: unknown): value is StoppedBy =>
   typeof value === 'string' && value !== '';

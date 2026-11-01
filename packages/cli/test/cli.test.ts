@@ -15,6 +15,8 @@ import {
   type Sides,
   withClock,
   writeBudgeted,
+  writeEdited,
+  writeGate,
   writeMatrix,
   writeRenamed,
   writeScenario,
@@ -25,7 +27,9 @@ let dir: string;
 let scenario: Scenario;
 let matrix: Sides & { ids: MatrixIds };
 let renamed: Sides;
+let edited: Sides;
 let budgeted: Sides & { ids: BudgetedIds };
+let gate: Sides;
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'trialkit-cli-'));
@@ -33,7 +37,9 @@ beforeAll(async () => {
   scenario = await writeScenario(join(dir, 'compare'));
   matrix = await writeMatrix(join(dir, 'matrix'));
   renamed = await writeRenamed(join(dir, 'renamed'));
+  edited = await writeEdited(join(dir, 'edited'));
   budgeted = await writeBudgeted(join(dir, 'budgeted'));
+  gate = await writeGate(join(dir, 'gate'));
 });
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
@@ -247,18 +253,23 @@ describe('trialkit compare', () => {
   });
 
   it('exits 1 for a regression only with --fail-on-regression, after it wrote the output', async () => {
-    // classify: two cases changed from pass to fail or error. extract: only the rate fell.
-    const series = { classify: 'classify · openai:gpt-5.2', extract: 'extract · m' };
-    for (const [evalName, text] of Object.entries(series)) {
+    // classify: case b has the tag `regression` and changed from pass to fail. extract: no case
+    // changed, but the trial pass rate fell for sure.
+    const reasons = {
+      classify:
+        '- classify · openai:gpt-5.2: 1 case tagged regression changed from pass to fail or error (b)\n',
+      extract: '- extract · m: the trial pass rate changed by -66.7 pp (95% CI -80.8 to -45.5)\n',
+    };
+    for (const [evalName, line] of Object.entries(reasons)) {
       const plain = await compare('--eval', evalName);
       expect(plain.code).toBe(0);
       const gated = await compare('--eval', evalName, '--fail-on-regression');
       expect(gated.code).toBe(1);
       expect(gated.stdout).toBe(plain.stdout);
-      expect(gated.stderr).toContain(`trialkit: regression in ${text}\n`);
+      expect(gated.stderr).toContain(`trialkit: regression in 1 eval:\n${line}`);
     }
     expect((await compare('--fail-on-regression')).stderr).toContain(
-      'trialkit: regression in classify · openai:gpt-5.2, extract · m\n',
+      `trialkit: regression in 2 evals:\n${reasons.classify}${reasons.extract}`,
     );
     const stable = await compare('--eval', 'stable', '--fail-on-regression');
     expect(stable.code).toBe(0);
@@ -467,13 +478,65 @@ describe('trialkit compare', () => {
     }
   });
 
+  it('lists a case whose input changed, and the gate does not count it', async () => {
+    // Case b has the tag `regression` and fails in head, but its input changed.
+    const run = (...flags: string[]) =>
+      cli('compare', edited.base, edited.head, '--eval', 'edited', ...flags);
+    const gated = await run('--fail-on-regression');
+    expect(gated).toMatchObject({ code: 0, stderr: '' });
+    expect(gated.stdout).toContain('Cases whose input changed, so they are not compared: b.');
+    expect(gated.stdout).toContain('No regression.');
+    const { evals } = JSON.parse((await run('--format=json')).stdout);
+    expect(evals[0].cases).toEqual({
+      compared: 2,
+      uncounted: [],
+      inputChanged: ['b'],
+      onlyBase: [],
+      onlyHead: [],
+    });
+  });
+
+  it('exits 1 when every case that both runs have has another input, and says so', async () => {
+    const line =
+      '- reworded · m: no case is in both runs with the same input (input changed: x, y)';
+    for (const flags of [[], ['--fail-on-regression']]) {
+      const { code, stdout, stderr } = await cli(
+        'compare',
+        edited.base,
+        edited.head,
+        '--eval',
+        'reworded',
+        ...flags,
+      );
+      expect(code).toBe(1);
+      expect(stdout).toContain('Nothing was compared');
+      expect(stdout).toContain(line);
+      expect(stderr).toBe(
+        `trialkit: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case in both:\n${line}\n`,
+      );
+    }
+  });
+
   it('exits 1 for a head run that stopped early, only with --fail-on-regression', async () => {
     const plain = await cli('compare', budgeted.base, budgeted.head);
     expect(plain.code).toBe(0);
     expect(plain.stdout).toContain('Regression: the head run stopped early (tokenBudget).');
     const gated = await cli('compare', budgeted.base, budgeted.head, '--fail-on-regression');
     expect(gated).toMatchObject({ code: 1, stdout: plain.stdout });
-    expect(gated.stderr).toContain('trialkit: regression in budgeted · m\n');
+    expect(gated.stderr).toContain(
+      'trialkit: regression in 1 eval:\n- budgeted · m: the head run stopped early (tokenBudget)\n',
+    );
+    // No option turns this reason off: a run that did not run everything is not a pass.
+    const lenient = await cli(
+      'compare',
+      budgeted.base,
+      budgeted.head,
+      '--fail-on-regression',
+      '--gate-flips',
+      'none',
+      '--no-gate-rate',
+    );
+    expect(lenient.code).toBe(1);
     // A base run that stopped early is not a regression.
     const swapped = await cli('compare', budgeted.head, budgeted.base, '--fail-on-regression');
     expect(swapped.code).toBe(0);
@@ -488,8 +551,223 @@ describe('trialkit compare', () => {
       });
     const regression = run('--eval', 'classify', '--fail-on-regression');
     expect(regression.status).toBe(1);
-    expect(regression.stdout).toContain('Regression: 2 cases changed from pass to fail or error.');
+    expect(regression.stdout).toContain('Regression: ');
     expect(run('--eval', 'stable', '--fail-on-regression').status).toBe(0);
     expect(run('--format', 'html').status).toBe(2);
+  });
+});
+
+describe('trialkit compare: the regression rule', () => {
+  /** Compares one eval of the `writeGate` scenario. */
+  const compare = (evalName: string, ...flags: string[]) =>
+    cli('compare', gate.base, gate.head, '--eval', evalName, ...flags);
+
+  it('passes a case that flipped within the noise, and fails it with --gate-flips all', async () => {
+    // `flaky`: one case of 20 fails in head. The trial pass rate goes from 60/60 to 58/60.
+    const lenient = await compare('flaky', '--fail-on-regression');
+    expect(lenient).toMatchObject({ code: 0, stderr: '' });
+    expect(lenient.stdout).toContain('No regression.');
+    expect(lenient.stdout).toMatch(
+      /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise$/m,
+    );
+
+    const strict = await compare('flaky', '--fail-on-regression', '--gate-flips', 'all');
+    expect(strict.code).toBe(1);
+    expect(strict.stdout).toContain('Regression: 1 case changed from pass to fail or error (f07).');
+    expect(strict.stdout).toMatch(/^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression$/m);
+    expect(strict.stderr).toBe(
+      'trialkit: regression in 1 eval:\n- flaky · m: 1 case changed from pass to fail or error (f07)\n',
+    );
+  });
+
+  it('fails a case that has a tag of --gate-flips, also when the option repeats', async () => {
+    // `tagged`: the case that fails in head has the tag `regression`. Nothing else changed.
+    const plain = await compare('tagged');
+    expect(plain.code).toBe(0);
+    const strict = await compare('tagged', '--fail-on-regression');
+    expect(strict).toMatchObject({ code: 1, stdout: plain.stdout });
+    expect(strict.stdout).toContain(
+      'Regression: 1 case tagged regression changed from pass to fail or error (t07).',
+    );
+    expect(strict.stderr).toBe(
+      'trialkit: regression in 1 eval:\n- tagged · m: 1 case tagged regression changed from pass to fail or error (t07)\n',
+    );
+
+    const none = await compare('tagged', '--fail-on-regression', '--gate-flips', 'none');
+    expect(none.code).toBe(0);
+    expect(none.stdout).toMatch(/^t07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+flipped, within noise$/m);
+
+    // A tag that no case has gates nothing, so the command warns, once for each such tag.
+    const other = await compare('tagged', '--fail-on-regression', '--gate-flips', 'critical');
+    expect(other.code).toBe(0);
+    expect(other.stderr).toBe(
+      'trialkit: warning: --gate-flips "critical": no case in the base or head results has this tag\n',
+    );
+
+    // The option can repeat, and each value is a comma-separated list, as with `--by`.
+    const repeated = await compare(
+      'tagged',
+      '--fail-on-regression',
+      '--gate-flips',
+      'critical',
+      '--gate-flips',
+      'regression',
+      '--gate-flips',
+      'critical',
+    );
+    expect(repeated.code).toBe(1);
+    expect(repeated.stdout).toContain(
+      'Regression: 1 case tagged critical or regression changed from pass to fail or error (t07).',
+    );
+    expect(repeated.stderr.match(/warning/g)).toHaveLength(1);
+    const listed = await compare(
+      'tagged',
+      '--fail-on-regression',
+      '--gate-flips',
+      'critical,regression',
+    );
+    expect(listed).toMatchObject({ code: 1, stdout: repeated.stdout, stderr: repeated.stderr });
+  });
+
+  it('fails a fall of the trial pass rate, unless --no-gate-rate turns the rule off', async () => {
+    // `drop`: four of 10 cases fail in head, and none has a tag. The rate goes from 30/30 to 18/30.
+    const strict = await compare('drop', '--fail-on-regression');
+    expect(strict.code).toBe(1);
+    expect(strict.stdout).toMatch(
+      /^Regression: the trial pass rate changed by -40\.0 pp \(95% CI /m,
+    );
+    // The rate fell for sure, so the table does not call the flips noise.
+    expect(strict.stdout).toMatch(/^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped$/m);
+    expect(strict.stderr).toMatch(
+      /^trialkit: regression in 1 eval:\n- drop · m: the trial pass rate changed by -40\.0 pp/,
+    );
+
+    const off = await compare('drop', '--fail-on-regression', '--no-gate-rate');
+    expect(off.code).toBe(0);
+    expect(off.stdout).toContain('No regression.');
+    expect(off.stdout).toMatch(/^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped$/m);
+    // The rate table still shows the fall.
+    expect(off.stdout).toMatch(/^All cases\s+100\.0% \(30\/30\)\s+60\.0% \(18\/30\)\s+-40\.0 pp /m);
+
+    const both = await compare(
+      'drop',
+      '--fail-on-regression',
+      '--no-gate-rate',
+      '--gate-flips',
+      'all',
+    );
+    expect(both.code).toBe(1);
+    expect(both.stderr).toContain(
+      '- drop · m: 4 cases changed from pass to fail or error (d01, d02, d03, d04)\n',
+    );
+  });
+
+  it('fails a set check that changed from pass to fail, which no option turns off', async () => {
+    // `checked`: one billing case fails in head, so the check `no billing failures` fails. The case
+    // has no tag `regression`, and the rate is within the noise: only the check regressed.
+    const strict = await compare('checked', '--fail-on-regression');
+    expect(strict.code).toBe(1);
+    expect(strict.stdout).toContain(
+      'Regression: 1 set check changed from pass to fail or error (no billing failures).',
+    );
+    expect(strict.stdout).toMatch(/^no billing failures\s+pass\s+fail\s+regression$/m);
+    expect(strict.stdout).toMatch(/^c02\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, within noise$/m);
+    expect(strict.stdout).not.toMatch(/^overall\s/m);
+    expect(strict.stderr).toBe(
+      'trialkit: regression in 1 eval:\n- checked · m: 1 set check changed from pass to fail or error (no billing failures)\n',
+    );
+
+    const lenient = await compare(
+      'checked',
+      '--fail-on-regression',
+      '--gate-flips',
+      'none',
+      '--no-gate-rate',
+    );
+    expect(lenient.code).toBe(1);
+  });
+
+  it('says in JSON which rule it used and which reasons apply', async () => {
+    const rule = (...flags: string[]) => compare('checked', '--format=json', ...flags);
+    const defaults = JSON.parse((await rule()).stdout);
+    expect(defaults.gate).toEqual({ flips: ['regression'], rate: true });
+    expect(defaults.regressed).toBe(true);
+    expect(defaults.evals[0].regression).toEqual({
+      cases: [],
+      checks: ['no billing failures'],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+    expect(defaults.evals[0].checkFlips).toMatchObject([
+      {
+        name: 'no billing failures',
+        kind: 'regression',
+        base: { outcome: 'pass' },
+        head: { outcome: 'fail' },
+      },
+    ]);
+    expect(defaults.evals[0].flips.map((flip: { kind: string }) => flip.kind)).toEqual(['flipped']);
+
+    const custom = JSON.parse(
+      (await rule('--gate-flips', 'billing', '--gate-flips', 'refund', '--no-gate-rate')).stdout,
+    );
+    expect(custom.gate).toEqual({ flips: ['billing', 'refund'], rate: false });
+    // c02 has the tag `billing`, so it is a regression now, next to the set check.
+    expect(custom.evals[0].regression).toMatchObject({
+      cases: ['c02'],
+      checks: ['no billing failures'],
+    });
+    expect(JSON.parse((await rule('--gate-flips', 'all')).stdout).gate.flips).toBe('all');
+    expect(JSON.parse((await rule('--gate-flips=none')).stdout).gate.flips).toBe('none');
+  });
+
+  it('changes the verdict with the options, also without --fail-on-regression', async () => {
+    const { code, stdout } = await compare('flaky', '--gate-flips', 'all');
+    expect(code).toBe(0);
+    expect(stdout).toContain('Regression: 1 case changed from pass to fail or error (f07).');
+  });
+
+  it.each([
+    [['--gate-flips', ''], '--gate-flips needs a tag, "all" or "none", got ""'],
+    [['--gate-flips=  '], '--gate-flips needs a tag, "all" or "none", got "  "'],
+    [
+      ['--gate-flips', 'a', '--gate-flips', ''],
+      '--gate-flips needs a tag, "all" or "none", got ""',
+    ],
+    [['--gate-flips', ' , '], '--gate-flips needs a tag, "all" or "none", got " , "'],
+    [
+      ['--gate-flips', 'all,billing'],
+      '--gate-flips "all" cannot be combined with other values, got "all", "billing"',
+    ],
+    [
+      ['--gate-flips', 'all', '--gate-flips', 'billing'],
+      '--gate-flips "all" cannot be combined with other values, got "all", "billing"',
+    ],
+    [
+      ['--gate-flips', 'billing', '--gate-flips', 'none'],
+      '--gate-flips "none" cannot be combined with other values, got "billing", "none"',
+    ],
+    [['--gate-flips'], "Option '--gate-flips <value>' argument missing"],
+    [['--no-gate-rate=false'], "Option '--no-gate-rate' does not take an argument"],
+  ])('exits 2 for %j', async (flags, message) => {
+    const { code, stderr } = await compare('flaky', ...flags);
+    expect(code).toBe(2);
+    expect(stderr).toContain(message);
+    expect(stderr).toContain('trialkit --help');
+  });
+
+  it('takes a keyword that is listed twice, and trims a tag', async () => {
+    expect((await compare('flaky', '--gate-flips', 'all', '--gate-flips', 'all')).code).toBe(0);
+    const { code, stdout } = await compare('tagged', '--gate-flips', ' regression , critical ');
+    expect(code).toBe(0);
+    expect(stdout).toContain('Regression: 1 case tagged regression or critical changed');
+  });
+
+  it('rejects the options of compare for report', async () => {
+    for (const flags of [['--gate-flips', 'all'], ['--no-gate-rate']]) {
+      const { code, stderr } = await cli('report', join(dir, 'history'), ...flags);
+      expect(code).toBe(2);
+      expect(stderr).toContain(`${flags[0]} is an option of compare, not of report`);
+    }
   });
 });

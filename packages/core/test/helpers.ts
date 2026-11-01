@@ -89,7 +89,7 @@ export const equals: Scorer<unknown, unknown, unknown> = {
 export type Step = 'pass' | 'fail' | 'error';
 
 /**
- * An eval whose subject follows a script per case: each trial takes the next step.
+ * An eval whose task follows a script per case: each trial takes the next step.
  * `calls` counts the trials per case.
  */
 export function scriptedEval(
@@ -107,7 +107,7 @@ export function scriptedEval(
     dataset: { id: 'scripted', cases },
     scorers: [equals],
     calls,
-    async subject(input) {
+    async task(input) {
       const attempt = (calls.get(input) ?? 0) + 1;
       calls.set(input, attempt);
       const step = scripts[input]?.[attempt - 1] ?? 'error';

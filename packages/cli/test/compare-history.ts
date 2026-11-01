@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import type { Scorer } from '@trialkit/core';
+import { rate, type Scorer, tag } from '@trialkit/core';
 import { vi } from 'vitest';
-import { exact, record, recordCutOff } from './history.js';
+import { exact, type Recording, record, recordCutOff } from './history.js';
 
 /** The two directories of a scenario. */
 export interface Sides {
@@ -66,7 +66,7 @@ const PASS = ['pass', 'pass', 'pass'] as const;
 const FAIL = ['fail', 'fail', 'fail'] as const;
 const TAGS = {
   a: ['billing'],
-  b: ['billing'],
+  b: ['billing', 'regression'],
   c: ['billing', 'refund'],
   d: ['refund'],
   e: ['general'],
@@ -92,9 +92,9 @@ const AT_LEAST_ONE = { attempts: 3, verdict: { atLeast: 1 }, earlyStop: false };
  *
  * `classify` has cases a to f, with tags. Base: a, b, c, e pass; d and f fail (trials: c 2 of 3,
  * f 1 of 3). Head: another dataset (case g is new), another judge (template, model and rubric),
- * other labels, except `model`, so that the runs pair. b fails (1 of 3) and c errors, so two cases
- * regressed; d passes now. The base directory has an older run, and the head directory has a later
- * run that did not complete.
+ * other labels, except `model`, so that the runs pair. b fails (1 of 3) and c errors; b has the tag
+ * `regression`, so it regressed, and c only flipped; d passes now. The base directory has an older
+ * run, and the head directory has a later run that did not complete.
  *
  * `extract` has 10 cases and the verdict "one pass in three". Every case passes in both runs, but
  * the trial pass rate falls from 30 of 30 to 10 of 30, so no case flips and the rate regressed.
@@ -287,6 +287,42 @@ export async function writeRenamed(dir: string): Promise<Sides> {
   return { base, head };
 }
 
+/**
+ * Writes two evals whose cases got another input in head. `edited`: the cases a, b and c pass in
+ * base. In head, b has another input and fails. b has the tag `regression`, so it would regress
+ * if the comparison counted it. `reworded`: both cases, x and y, have another input in head, and
+ * they fail.
+ */
+export async function writeEdited(dir: string): Promise<Sides> {
+  const base = join(dir, 'base');
+  const head = join(dir, 'head');
+  await withClock(async () => {
+    const at = (time: string, evalName: string) => ({ time, labels: { model: 'm' }, evalName });
+    const tags = { a: ['billing'], b: ['billing', 'regression'], c: ['general'] };
+    await record(base, {
+      ...at('2026-10-02T10:00:00.000Z', 'edited'),
+      script: { a: PASS, b: PASS, c: PASS },
+      tags,
+    });
+    await record(head, {
+      ...at('2026-10-03T10:00:00.000Z', 'edited'),
+      script: { a: PASS, b: FAIL, c: PASS },
+      tags,
+      inputs: { b: 'b, reworded' },
+    });
+    await record(base, {
+      ...at('2026-10-02T10:00:00.000Z', 'reworded'),
+      script: { x: PASS, y: PASS },
+    });
+    await record(head, {
+      ...at('2026-10-03T10:00:00.000Z', 'reworded'),
+      script: { x: FAIL, y: FAIL },
+      inputs: { x: 'x, reworded', y: 'y, reworded' },
+    });
+  });
+  return { base, head };
+}
+
 /** The ids of the runs that `writeBudgeted` records. */
 export interface BudgetedIds {
   base: string;
@@ -321,6 +357,78 @@ export async function writeBudgeted(dir: string): Promise<Sides & { ids: Budgete
       }),
     },
   }));
+}
+
+/** `prefix01` to `prefixNN`. */
+function numbered(prefix: string, count: number): string[] {
+  return Array.from(
+    { length: count },
+    (_, index) => `${prefix}${String(index + 1).padStart(2, '0')}`,
+  );
+}
+
+/**
+ * Writes four evals for the regression rule. Each has a base run and a head run, with the verdict
+ * "majority of three trials" and no early stop. In each eval, the base run passes every trial.
+ *
+ * `flaky`: 20 cases. In head, `f07` passes one trial in three, so it fails. It is the only change.
+ * The trial pass rate goes from 60 of 60 to 58 of 60, and the 95% interval of its change includes 0.
+ *
+ * `tagged`: the same, but the case that flips (`t07`) has the tag `regression`.
+ *
+ * `drop`: 10 cases. In head, four of them fail every trial. No case has a tag. The trial pass rate
+ * goes from 30 of 30 to 18 of 30, and the 95% interval of its change is below 0.
+ *
+ * `checked`: 10 cases; `c01` to `c04` have the tag `billing`. In head, `c02` fails every trial. The
+ * set check `no billing failures` (every billing case passes) passes in base and fails in head. The
+ * set check `overall` (half of the trials pass) passes in both runs. No case has the tag
+ * `regression`, and the trial pass rate goes from 30 of 30 to 27 of 30, with an interval that
+ * includes 0.
+ */
+export async function writeGate(dir: string): Promise<Sides> {
+  const base = join(dir, 'base');
+  const head = join(dir, 'head');
+  await withClock(async () => {
+    const pair = async (
+      evalName: string,
+      ids: readonly string[],
+      changes: Record<string, readonly ('pass' | 'fail')[]>,
+      extra: Partial<Recording> = {},
+    ) => {
+      const passing = (others: typeof changes) =>
+        Object.fromEntries(ids.map((id) => [id, others[id] ?? PASS]));
+      const at = (time: string, script: Recording['script']) => ({
+        time,
+        labels: { model: 'm' },
+        script,
+        evalName,
+        ...extra,
+      });
+      await record(base, at('2026-10-02T10:00:00.000Z', passing({})));
+      await record(head, at('2026-10-03T10:00:00.000Z', passing(changes)));
+    };
+    await pair('flaky', numbered('f', 20), { f07: ['pass', 'fail', 'fail'] });
+    await pair(
+      'tagged',
+      numbered('t', 20),
+      { t07: ['pass', 'fail', 'fail'] },
+      { tags: { t07: ['regression'] } },
+    );
+    await pair('drop', numbered('d', 10), { d01: FAIL, d02: FAIL, d03: FAIL, d04: FAIL });
+    await pair(
+      'checked',
+      numbered('c', 10),
+      { c02: FAIL },
+      {
+        tags: { c01: ['billing'], c02: ['billing'], c03: ['billing'], c04: ['billing'] },
+        checks: [
+          rate({ name: 'no billing failures', where: tag('billing') }).atLeast(1),
+          rate({ name: 'overall', over: 'trials' }).atLeast(0.5),
+        ],
+      },
+    );
+  });
+  return { base, head };
 }
 
 /** Runs `fn` with a fake clock, which `record` sets to the start time of each run. */

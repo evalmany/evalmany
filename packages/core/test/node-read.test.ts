@@ -22,7 +22,7 @@ async function tempDir(): Promise<string> {
 }
 afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
 
-/** Runs a small eval with `jsonlFile`: the file holds the 6 events of one run, one per line. */
+/** Runs a small eval with `jsonlFile`: the file holds the 7 events of one run, one per line, with the attachment of the task call. */
 async function record(dir: string, name = 'scripted'): Promise<{ runId: string; file: string }> {
   const result = await runEval(
     { ...scriptedEval({ a: ['pass'] }), name },
@@ -87,7 +87,7 @@ describe('readRuns', () => {
     const result = await runEval(
       {
         ...scriptedEval({ a: ['pass'] }),
-        subject: async (_input, ctx) => {
+        task: async (_input, ctx) => {
           ctx.attach('raw', { reply: 'x'.repeat(1000) });
           return 'right';
         },
@@ -150,7 +150,8 @@ describe('readRuns', () => {
     const dir = await tempDir();
     const { file, runId } = await record(dir);
     const stopped = join(dir, 'stopped.txt');
-    await writeFile(stopped, `${(await lines(file)).slice(0, 4).join('\n')}\n`);
+    // Up to TrialCompleted: RunStarted, CaseStarted, TrialStarted, the attachment and TrialCompleted.
+    await writeFile(stopped, `${(await lines(file)).slice(0, 5).join('\n')}\n`);
     await rm(file);
 
     const [found] = await readAll([stopped]);
@@ -232,8 +233,9 @@ describe('readRuns problems', () => {
 
     const [found] = await readAll([file]);
 
+    // The second copy is lines 8 to 14. Its attachment (line 11) is no problem: the reader skips it.
     expect(found?.problems).toEqual(
-      [7, 8, 9, 10, 11, 12].map((line) => ({
+      [8, 9, 10, 12, 13, 14].map((line) => ({
         line,
         reason: `an event after RunCompleted of run ${runId}`,
       })),
@@ -458,7 +460,7 @@ describe('readRuns arguments', () => {
   });
 });
 
-/** Runs an eval that emits each kind of event that the reader keeps, 7 in all, and returns its file. */
+/** Runs an eval that emits each kind of event that the reader keeps, 7 in all, and returns its file. It also has the attachment of the task call. */
 async function recordAllKinds(dir: string): Promise<{ runId: string; file: string }> {
   const result = await runEval(
     scriptedEval({ a: ['pass'] }, { checks: [rate({ name: 'all' }).atLeast(1)] }),
@@ -476,6 +478,7 @@ describe('readRuns required fields', () => {
       'RunStarted',
       'CaseStarted',
       'TrialStarted',
+      'Attachment',
       'TrialCompleted',
       'CaseCompleted',
       'CheckCompleted',
@@ -483,6 +486,8 @@ describe('readRuns required fields', () => {
     ]);
 
     for (const [index, event] of events.entries()) {
+      // The reader skips an attachment, so it has no required fields to check.
+      if (event.type === 'Attachment') continue;
       const type = event.type as ReadEvent['type'];
       for (const field of REQUIRED_FIELDS[type]) {
         const { [field]: _removed, ...broken } = event;

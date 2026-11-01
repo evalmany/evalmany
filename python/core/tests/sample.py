@@ -46,7 +46,7 @@ def sample_definition() -> EvalDefinition[str, str, str]:
     ]
     trials: dict[str, int] = {}
 
-    async def subject(country: str, ctx: TrialContext) -> str:
+    async def task(country: str, ctx: TrialContext) -> str:
         trials[ctx.case_id] = trials.get(ctx.case_id, 0) + 1
         if ctx.case_id == "capital-france":
             ctx.attach("request", {"country": country})
@@ -71,7 +71,7 @@ def sample_definition() -> EvalDefinition[str, str, str]:
     return EvalDefinition(
         name="python-sample",
         dataset=Dataset(id="sample", cases=cases),
-        subject=subject,
+        task=task,
         scorers=[equals],
         policy=TrialPolicy(attempts=2, verdict=AtLeast(1), error_retries=1),
         checks=[rate("geo cases", where=tag("geo")).at_least(0.5)],

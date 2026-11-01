@@ -60,6 +60,8 @@ export interface CaseCompleted extends EventBase {
   passes: number;
   failures: number;
   errors: number;
+  /** The hash of the input of a case that started, as `CaseResult.inputHash`. */
+  inputHash?: string;
 }
 
 export interface CheckCompleted extends EventBase, CheckResult {

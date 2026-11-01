@@ -1,16 +1,18 @@
 """The runs of the eval suites of one pytest session.
 
 A pytest test is a normal function, and the tests of a suite from `trialkit.core.adapter` are
-coroutines. `Declaration` is what `eval_suite` records when pytest imports a test module: the names
-of the tests, and the way to make the suite. It holds no run state. `SuiteRun` makes the suite for
-one session and runs its tests on an event loop of its own. `Registry` keeps the runs of one
-session. This module is part of the plugin, so pytest must not rewrite its assertions:
-PYTEST_DONT_REWRITE
+coroutines. `Declaration` is what `eval_suite` records when pytest imports a test module, and what
+the plugin builds for a module or class that `describe_eval` marks: the names of the tests, and
+the way to make the suite. It holds no run state. `SuiteRun` makes the suite for one session and
+runs its tests on an event loop of its own. `Registry` keeps the runs of one session. This module
+is part of the plugin, so pytest must not rewrite its assertions: PYTEST_DONT_REWRITE
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
+import warnings
 from collections.abc import Callable, Collection, Coroutine, Iterable
 from dataclasses import dataclass
 from typing import Any, TypeVar
@@ -18,7 +20,15 @@ from typing import Any, TypeVar
 import pytest
 
 from trialkit.core import Event, Reporter
-from trialkit.core.adapter import Suite, TestReport
+from trialkit.core.adapter import (
+    Body,
+    EvalSuite,
+    EvalTest,
+    Suite,
+    SuiteTest,
+    TestReport,
+    trial_counts,
+)
 from trialkit.core.util import error_message
 
 T = TypeVar("T")
@@ -40,7 +50,8 @@ class Declaration:
     runs each test once and keeps the result for ever, and one process can run several pytest
     sessions on one imported module (`pytest.main()` in a script, a notebook). So each session
     makes its own suite with `make_suite`. Declarations are compared by identity: two declarations
-    of one eval are two suites.
+    of one eval are two suites. The plugin builds one for each module or class that `describe_eval`
+    marks, when pytest has collected its tests, and `make_suite` then makes an `EvalSuite`.
     """
 
     # The suite name, for messages.
@@ -49,14 +60,37 @@ class Declaration:
     tests: tuple[str, ...]
     # The ids of the cases that a set check counts, in dataset order: the cases without a `skip`.
     cases: tuple[str, ...]
-    # The file and line of the call of `eval_suite`. pytest reports it as the location of each test.
+    # The file and line of the call of `eval_suite` or `describe_eval`. pytest reports it as the
+    # location of each test of an eval suite, and of the `set checks` test of an eval.
     location: tuple[str, int]
     # Makes the suite of one session. Its argument is a reporter, which gets the events last.
-    make_suite: Callable[[Reporter], Suite]
+    make_suite: Callable[[Reporter], Suite | EvalSuite]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Binding:
+    """What the plugin knows about a test of the test form: its eval, its name and its kind.
+
+    `is_async` is true for a test that is a coroutine function: its `run` and `score` give
+    awaitables. The fixtures `run` and `score` read it, and find the trial that runs through a
+    context variable (see `pytest_trialkit.form`).
+    """
+
+    declaration: Declaration
+    # The case id, or `set checks`.
+    name: str
+    is_async: bool
+
+
+# The place of the `Binding` in the stash of a test item of the test form.
+BINDING = pytest.StashKey[Binding]()
 
 
 def declaration_of(item: pytest.Item) -> Declaration | None:
     """The declaration that the test item belongs to, or `None` for a test of anything else."""
+    binding = item.stash.get(BINDING, None)
+    if binding is not None:
+        return binding.declaration
     if not isinstance(item, pytest.Function):
         return None
     declaration = getattr(item.function, DECLARATION_ATTRIBUTE, None)
@@ -65,6 +99,9 @@ def declaration_of(item: pytest.Item) -> Declaration | None:
 
 def name_of(item: pytest.Item) -> str | None:
     """The name of the test of the item (a case id, or `set checks`), or `None` for any other."""
+    binding = item.stash.get(BINDING, None)
+    if binding is not None:
+        return binding.name
     callspec = getattr(item, "callspec", None)
     name = None if callspec is None else callspec.params.get(TEST_PARAMETER)
     return name if isinstance(name, str) else None
@@ -90,17 +127,33 @@ async def _attempt(coroutine: Coroutine[Any, Any, T]) -> T | _Raised:
         return _Raised(error)
 
 
+@dataclass(frozen=True, slots=True)
+class _Ended:
+    """How a case ended: its outcome, its reason and its trial counts."""
+
+    outcome: str
+    reason: str | None
+    passes: int
+    failures: int
+    errors: int
+
+
 class _Outcomes:
     """A reporter that keeps what the closing step must know: how each case and set check ended."""
 
     def __init__(self) -> None:
-        # A case id, and its outcome and reason.
-        self.cases: dict[str, tuple[str, str | None]] = {}
+        self.cases: dict[str, _Ended] = {}
         self.checks: list[str] = []
 
     def on_event(self, event: Event) -> None:
         if event["type"] == "CaseCompleted":
-            self.cases[event["caseId"]] = (event["outcome"], event.get("reason"))
+            self.cases[event["caseId"]] = _Ended(
+                event["outcome"],
+                event.get("reason"),
+                event["passes"],
+                event["failures"],
+                event["errors"],
+            )
         elif event["type"] == "CheckCompleted":
             self.checks.append(event["outcome"])
 
@@ -136,18 +189,37 @@ class SuiteRun:
         self._worker = worker
         self._outcomes = _Outcomes()
         self._suite = declaration.make_suite(self._outcomes)
-        self._tests = {test.name: test for test in self._suite.tests}
+        tests: tuple[EvalTest | SuiteTest, ...]
+        if isinstance(self._suite, EvalSuite):
+            checks = () if self._suite.checks is None else (self._suite.checks,)
+            tests = (*self._suite.cases, *checks)
+        else:
+            tests = self._suite.tests
+        self._tests = {test.name: test for test in tests}
         self._runner: asyncio.Runner | None = None
 
-    def run_test(self, name: str) -> TestReport:
+    def run_test(self, name: str, body: Body | None = None) -> TestReport:
         """Runs the test with this name, and returns what it does.
 
-        It raises what the test raises: an `AssertionError` for a failed case or set check, an
+        A test of the test form (a case of `describe_eval`) runs `body` as its trials. It raises
+        what the test raises: an `AssertionError` for a failed case or set check, an
         `InfrastructureError` for a case that ended in `error`, and a `RuntimeError` for a case that
         runs after `set checks`.
         """
         __tracebackhide__ = True
-        return self._call(self._tests[name].run())
+        test = self._tests[name]
+        if isinstance(test, EvalTest):
+            if body is None:
+                raise TypeError(f'the test "{name}" of an eval runs a body, and got none')
+            return self._call(test.run(body))
+        return self._call(test.run())
+
+    def trials_of(self, name: str) -> str | None:
+        """The trial counts of the case, as `2/3 trials passed`, once it ended and ran a trial."""
+        ended = self._outcomes.cases.get(name)
+        if ended is None or ended.passes + ended.failures + ended.errors == 0:
+            return None
+        return trial_counts(ended.passes, ended.failures, ended.errors)
 
     def close(self) -> list[str]:
         """Ends the run, closes the reporters and the event loop, and returns what fails the suite.
@@ -185,14 +257,14 @@ class SuiteRun:
         skipped: list[str] = []
         missing: list[str] = []
         for case_id in counted:
-            outcome = self._outcomes.cases.get(case_id)
-            if outcome is None:
+            ended = self._outcomes.cases.get(case_id)
+            if ended is None:
                 # Outside of xdist the case did not run for a reason that is not a result: `-x`,
                 # Ctrl+C, or a mark. The session says so by itself, or the user chose it.
                 if self._worker:
                     missing.append(f'"{case_id}"')
-            elif outcome[0] == "skip":
-                reason = f" ({outcome[1]})" if outcome[1] else ""
+            elif ended.outcome == "skip":
+                reason = f" ({ended.reason})" if ended.reason else ""
                 skipped.append(f'"{case_id}"{reason}')
         lines: list[str] = []
         if skipped:
@@ -278,3 +350,30 @@ def run_of(config: pytest.Config, declaration: Declaration) -> SuiteRun:
             "PYTEST_DISABLE_PLUGIN_AUTOLOAD is set, load it with -p pytest_trialkit."
         )
     return registry.run_of(declaration)
+
+
+def _hide_unless_skipped(excinfo: pytest.ExceptionInfo[BaseException]) -> bool:
+    """Hides a frame of the adapter from the traceback of a failure, so that pytest shows only the
+    message. A skip keeps it: `-rs` shows the location of the last frame that is not hidden, and
+    without this frame that is a frame inside pytest.
+    """
+    return not isinstance(excinfo.value, pytest.skip.Exception)
+
+
+def settle(report: TestReport, location: tuple[str, int]) -> None:
+    """Maps the report of a test to pytest. `pytest.skip` raises, so nothing follows it.
+
+    A warning gets the location that the caller gives: `stacklevel` would name a line of the
+    adapter, which is not a line of the test or of its declaration.
+    """
+    __tracebackhide__ = _hide_unless_skipped
+    if report.status == "skip":
+        pytest.skip(report.message)
+    if report.warning is not None:
+        warnings.warn_explicit(report.warning, pytest.PytestWarning, *location)
+
+
+def item_location(item: pytest.Item) -> tuple[str, int]:
+    """The file and the line, counted from 1, where the test of the item is defined."""
+    path, line, _ = item.reportinfo()
+    return os.fspath(path), (line or 0) + 1

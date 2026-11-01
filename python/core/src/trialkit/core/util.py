@@ -224,6 +224,9 @@ async def call_in_thread(function: Callable[[], _T]) -> _T:
     The function has no running event loop. When it returns an awaitable, the result is the
     awaitable, and the caller awaits it.
     """
+    # A runner such as pytest drops these frames from the traceback of an error that the function
+    # raised, so that the traceback starts at the code of the user.
+    __tracebackhide__ = True
     loop = asyncio.get_running_loop()
     future: asyncio.Future[_T] = loop.create_future()
     context = contextvars.copy_context()
@@ -247,6 +250,7 @@ async def call_in_thread(function: Callable[[], _T]) -> _T:
         future.set_exception(error)
 
     def work() -> None:
+        __tracebackhide__ = True
         try:
             result = context.run(function)
         except BaseException as error:

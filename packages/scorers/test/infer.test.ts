@@ -63,22 +63,22 @@ const aNumber: StandardSchemaV1 = {
 const capitals: Record<string, string> = { France: 'Paris' };
 
 describe('scorer factories in defineEval, without generic arguments', () => {
-  it('take the types from the subject and the dataset when they have no pickers', async () => {
+  it('take the types from the task and the dataset when they have no pickers', async () => {
     const definition = defineEval({
       name: 'capitals',
       dataset: { id: 'capitals', cases: [{ id: 'france', input: 'France', expected: 'Paris' }] },
-      subject: async (country) => capitals[country] ?? '',
+      task: async (country) => capitals[country] ?? '',
       scorers: [exact(), includes(), regex({ pattern: /^Par/ }), editDistance()],
     });
     expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, string, string>>();
     expect((await runEval(definition)).summary.ok).toBe(true);
   });
 
-  it('take a number or a set from the subject without pickers', async () => {
+  it('take a number or a set from the task without pickers', async () => {
     const lengths = defineEval({
       name: 'lengths',
       dataset: { id: 'lengths', cases: [{ id: 'abc', input: 'abc', expected: 3 }] },
-      subject: async (text) => text.length,
+      task: async (text) => text.length,
       scorers: [numeric(), schema({ schema: aNumber })],
     });
     expectTypeOf(lengths).toEqualTypeOf<EvalDefinition<string, number, number>>();
@@ -87,7 +87,7 @@ describe('scorer factories in defineEval, without generic arguments', () => {
     const words = defineEval({
       name: 'words',
       dataset: { id: 'words', cases: [{ id: 'two', input: 'a b', expected: ['b', 'a'] }] },
-      subject: async (text) => text.split(' '),
+      task: async (text) => text.split(' '),
       scorers: [setMatch()],
     });
     expectTypeOf(words).toEqualTypeOf<EvalDefinition<string, string[], string[]>>();
@@ -98,7 +98,7 @@ describe('scorer factories in defineEval, without generic arguments', () => {
     const definition = defineEval({
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
+      task: async (ticket) => triage(ticket),
       scorers: [
         exact({
           name: 'category',
@@ -141,7 +141,7 @@ describe('scorer factories in defineEval, without generic arguments', () => {
     const definition = defineEval({
       name: 'triage',
       dataset: { id: 'tickets', cases: [{ id: 'double-charge', input: 'I was charged twice' }] },
-      subject: async (ticket) => triage(ticket),
+      task: async (ticket) => triage(ticket),
       scorers: [
         exact({ output: (output: Triage) => output.category, expected: 'billing' }),
         numeric({ output: (output: Triage) => output.priority, expected: 2 }),
@@ -156,7 +156,7 @@ describe('scorer factories in defineEval, without generic arguments', () => {
     const definition: EvalDefinition<string, Triage, Expected> = {
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
+      task: async (ticket) => triage(ticket),
       scorers: [
         exact({ output: (output) => output.category, expected: (expected) => expected.category }),
         includes({ output: (output) => output.summary, expected: (expected) => expected.keywords }),
@@ -169,8 +169,8 @@ describe('scorer factories in defineEval, without generic arguments', () => {
     defineEval({
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
-      // @ts-expect-error The picker takes a number, but the subject returns a Triage.
+      task: async (ticket) => triage(ticket),
+      // @ts-expect-error The picker takes a number, but the task returns a Triage.
       scorers: [exact({ output: (output: number) => output })],
     });
   });
@@ -179,7 +179,7 @@ describe('scorer factories in defineEval, without generic arguments', () => {
     defineEval({
       name: 'triage',
       dataset: tickets,
-      subject: async (ticket) => triage(ticket),
+      task: async (ticket) => triage(ticket),
       // @ts-expect-error The picker takes { other: number }, but the cases have an Expected.
       scorers: [exact({ expected: (expected: { other: number }) => expected.other })],
     });

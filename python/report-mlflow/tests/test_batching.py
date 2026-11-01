@@ -140,7 +140,7 @@ class TestARunWithMoreToLogThanOneCallTakes:
         judged = EvalDefinition(
             name="judged",
             dataset=Dataset(id="j", cases=[EvalCase("a", "x", "x")]),
-            subject=lambda text, ctx: text,
+            task=lambda text, ctx: text,
             scorers=[judge(i) for i in range(40)],
         )
 

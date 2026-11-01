@@ -10,11 +10,14 @@ import {
   signedPoints,
   timeText,
 } from './format.js';
+import { trialRateFell } from './rates.js';
 import type {
   CaseFlip,
+  CheckFlip,
   Comparison,
   Difference,
   EvalComparison,
+  GateRule,
   NotCompared,
   PassRates,
   RateEstimate,
@@ -43,11 +46,11 @@ export function renderComparison(
   return format === 'markdown' ? writeMarkdown(blocks) : writeText(blocks);
 }
 
-function comparisonBlocks({ by, evals, notCompared }: Comparison): Block[] {
+function comparisonBlocks({ by, gate, evals, notCompared }: Comparison): Block[] {
   return [
     { type: 'heading', level: 1, text: 'trialkit compare' },
     { type: 'paragraph', text: summaryText(evals, by) },
-    ...evals.flatMap(evalBlocks),
+    ...evals.flatMap((comparison) => evalBlocks(comparison, gate)),
     ...notComparedBlocks(notCompared),
   ];
 }
@@ -66,28 +69,49 @@ function summaryText(evals: readonly EvalComparison[], by: readonly string[]): s
   return `${plural(evals.length, 'eval')} compared; ${verdict}. ${pairing} A change is head minus base, in percentage points (pp), with its 95% interval.`;
 }
 
-function evalBlocks(comparison: EvalComparison): Block[] {
-  const { name, key, base, head, differences, cases, flips } = comparison;
+function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
+  const { name, key, base, head, differences, cases, flips, checkFlips } = comparison;
   const labels = differences.filter(({ kind }) => kind === 'label');
   const warnings = differences.filter(({ kind }) => kind !== 'label');
   return [
     { type: 'heading', level: 2, text: evalText(name, key) },
-    { type: 'paragraph', text: verdictText(comparison) },
+    { type: 'paragraph', text: verdictText(comparison, gate) },
     { type: 'list', items: [runText('Base', base), runText('Head', head), ...labelsText(labels)] },
     ...warningBlocks(warnings),
     ...casesBlocks(cases),
-    ...flipBlocks(flips),
+    ...flipBlocks(flips, trialRateFell(comparison.rates)),
+    ...checkFlipBlocks(checkFlips),
     ...rateBlocks(comparison),
   ];
 }
 
-/** `Regression: 2 cases changed from pass to fail or error; …` or `No regression.` */
-function verdictText({ regression, rates, head }: EvalComparison): string {
-  if (!regression) return 'No regression.';
+/** `Regression: 1 case tagged regression changed from pass to fail or error (b); …` or `No regression.` */
+function verdictText(comparison: EvalComparison, gate: GateRule): string {
+  if (!comparison.regression) return 'No regression.';
+  return `Regression: ${regressionText(comparison, gate)}.`;
+}
+
+/**
+ * The reasons that an eval regressed, in one text: `1 case tagged regression changed from pass to
+ * fail or error (b); the trial pass rate changed by -66.7 pp (95% CI -80.8 to -45.5)`. Empty for
+ * an eval that did not regress.
+ */
+export function regressionText(
+  { regression, rates, head }: EvalComparison,
+  { flips }: GateRule,
+): string {
+  if (!regression) return '';
   const { change } = rates.trials;
+  const { cases, checks } = regression;
+  const worse = 'changed from pass to fail or error';
+  // A rule that covers some tags names them. `all` covers every case, so it needs no words.
+  const tagged = typeof flips === 'string' ? '' : `tagged ${flips.join(' or ')} `;
   const reasons = [
-    ...(regression.cases > 0
-      ? [`${plural(regression.cases, 'case')} changed from pass to fail or error`]
+    ...(cases.length > 0
+      ? [`${plural(cases.length, 'case')} ${tagged}${worse} (${idsText(cases)})`]
+      : []),
+    ...(checks.length > 0
+      ? [`${plural(checks.length, 'set check')} ${worse} (${idsText(checks)})`]
       : []),
     ...(regression.trialPassRate && change
       ? [
@@ -98,7 +122,7 @@ function verdictText({ regression, rates, head }: EvalComparison): string {
       ? [`the head run stopped early${head.stoppedBy ? ` (${head.stoppedBy})` : ''}`]
       : []),
   ];
-  return `Regression: ${reasons.join('; ')}.`;
+  return reasons.join('; ');
 }
 
 /** `Base: run 3f2a…, started 2026-10-30 10:00 UTC, the latest completed of 3 runs, stopped early (tokenBudget)` */
@@ -133,11 +157,19 @@ function warningBlocks(warnings: readonly Difference[]): Block[] {
   ];
 }
 
-/** The cases that only one run has, and the cases that the rates leave out. */
-function casesBlocks({ onlyBase, onlyHead, uncounted }: EvalComparison['cases']): Block[] {
+/** The cases that only one run has, the cases whose input changed, and the cases that the rates leave out. */
+function casesBlocks({
+  onlyBase,
+  onlyHead,
+  inputChanged,
+  uncounted,
+}: EvalComparison['cases']): Block[] {
   const sentences = [
     ...(onlyBase.length > 0 ? [`Cases in the base run only: ${idsText(onlyBase)}.`] : []),
     ...(onlyHead.length > 0 ? [`Cases in the head run only: ${idsText(onlyHead)}.`] : []),
+    ...(inputChanged.length > 0
+      ? [`Cases whose input changed, so they are not compared: ${idsText(inputChanged)}.`]
+      : []),
     ...(uncounted.length > 0
       ? [
           `Cases that did not pass or fail in both runs, so the rates leave them out: ${idsText(uncounted)}.`,
@@ -152,11 +184,20 @@ function idsText(ids: readonly string[]): string {
   return more > 0 ? `${ids.slice(0, MAX_LISTED_IDS).join(', ')}, … ${more} more` : ids.join(', ');
 }
 
-function flipBlocks(flips: readonly CaseFlip[]): Block[] {
+/**
+ * The cases that changed outcome. A `flipped` case does not fail the gate. Its row says `within
+ * noise` when the trial pass rate did not fall for sure (`fell`).
+ */
+function flipBlocks(flips: readonly CaseFlip[], fell: boolean): Block[] {
   if (flips.length === 0) return [{ type: 'paragraph', text: 'No case changed outcome.' }];
   const rows = flips
     .slice(0, MAX_FLIP_ROWS)
-    .map(({ caseId, base, head, kind }) => [caseId, caseText(base), caseText(head), kind]);
+    .map(({ caseId, base, head, kind }) => [
+      caseId,
+      caseText(base),
+      caseText(head),
+      kind === 'flipped' && !fell ? 'flipped, within noise' : kind,
+    ]);
   const more = flips.length - rows.length;
   return [
     {
@@ -168,6 +209,23 @@ function flipBlocks(flips: readonly CaseFlip[]): Block[] {
       header: ['Case', 'Base', 'Head', 'Kind'],
       align: ['left', 'left', 'left', 'left'],
       rows: more > 0 ? [...rows, [`… ${more} more`, '', '', '']] : rows,
+    },
+  ];
+}
+
+/** The set checks that changed outcome, or nothing. */
+function checkFlipBlocks(flips: readonly CheckFlip[]): Block[] {
+  if (flips.length === 0) return [];
+  return [
+    {
+      type: 'paragraph',
+      text: `${plural(flips.length, 'set check')} changed outcome, regressions first:`,
+    },
+    {
+      type: 'table',
+      header: ['Set check', 'Base', 'Head', 'Kind'],
+      align: ['left', 'left', 'left', 'left'],
+      rows: flips.map(({ name, base, head, kind }) => [name, base.outcome, head.outcome, kind]),
     },
   ];
 }
@@ -227,7 +285,8 @@ function notComparedBlocks(notCompared: readonly NotCompared[]): Block[] {
 
 /**
  * `triage: no run in base`, `broken: no run in head completed`, `stable: no case is in both runs
- * (only in base: a; only in head: b)`. An eval with `by` labels gets its values: `triage · gpt-5.2`.
+ * (only in base: a; only in head: b)`, `edited: no case is in both runs with the same input (input
+ * changed: a, b)`. An eval with `by` labels gets its values: `triage · gpt-5.2`.
  */
 export function notComparedText({ name, key, base, head, cases }: NotCompared): string {
   const sides = [
@@ -241,10 +300,16 @@ export function notComparedText({ name, key, base, head, cases }: NotCompared): 
   return `${evalText(name, key)}: ${[...problems, ...(cases ? [noCaseText(cases)] : [])].join('; ')}`;
 }
 
-function noCaseText({ onlyBase, onlyHead }: NonNullable<NotCompared['cases']>): string {
+function noCaseText({
+  inputChanged,
+  onlyBase,
+  onlyHead,
+}: NonNullable<NotCompared['cases']>): string {
   const ids = [
+    ...(inputChanged.length > 0 ? [`input changed: ${idsText(inputChanged)}`] : []),
     ...(onlyBase.length > 0 ? [`only in base: ${idsText(onlyBase)}`] : []),
     ...(onlyHead.length > 0 ? [`only in head: ${idsText(onlyHead)}`] : []),
   ];
-  return `no case is in both runs${ids.length > 0 ? ` (${ids.join('; ')})` : ''}`;
+  const same = inputChanged.length > 0 ? ' with the same input' : '';
+  return `no case is in both runs${same}${ids.length > 0 ? ` (${ids.join('; ')})` : ''}`;
 }

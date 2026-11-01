@@ -60,8 +60,10 @@ class CheckedDefinition:
     policy: TrialPolicy
     # The hash of the dataset: `sha256:<hex>`.
     digest: str
-    # `True` when the subject takes `(input, ctx)`, `False` when it takes `(input)`.
-    subject_takes_context: bool
+    # The id that the run records for the dataset: its `id`, or else the name of the eval.
+    dataset_id: str
+    # `True` when the task takes `(input, ctx)`, `False` when it takes `(input)`.
+    task_takes_context: bool
 
 
 def resolve_options(
@@ -108,7 +110,7 @@ def resolve_concurrency(concurrency: object) -> int | float:
 def check_definition(definition: object) -> CheckedDefinition:
     """Checks the whole definition, hashes its dataset, and gives back what the run needs.
 
-    Raises a `TypeError` for a part of the wrong kind (a name that is not text, a subject that is
+    Raises a `TypeError` for a part of the wrong kind (a name that is not text, a task that is
     not callable, `scorers` that are not a list, a case that is not an `EvalCase`, an input that is
     not JSON, a duplicate id or name), and a `ValueError` for a policy value that is out of range.
     Each message names the part, for example `dataset.cases[2].input must be a JSON value: ...`.
@@ -117,12 +119,65 @@ def check_definition(definition: object) -> CheckedDefinition:
     if not isinstance(definition, EvalDefinition):
         raise TypeError(f"definition must be an EvalDefinition, got {describe_value(definition)}")
     require_text("name", definition.name)
-    takes_context = _takes_context(definition.subject)
+    takes_context = _takes_context(definition.task)
     _check_scorers(definition.name, definition.scorers)
     _check_checks(definition.checks)
-    _check_dataset(definition.dataset)
+    dataset_id = _check_dataset(definition.name, definition.dataset)
     policy = resolve_policy(definition.policy)
-    return CheckedDefinition(definition, policy, dataset_hash(definition.dataset), takes_context)
+    return CheckedDefinition(
+        definition, policy, dataset_hash(definition.dataset), dataset_id, takes_context
+    )
+
+
+def check_eval(
+    name: object, task: object, policy: object, checks: object
+) -> tuple[TrialPolicy, bool]:
+    """Checks the parts of an eval of the test form that it declares before it has cases.
+
+    They are the name, the task, the set checks and the trial policy, with the checks of
+    `check_definition`. Returns the policy with every default filled in, and whether the task
+    takes `(input, ctx)`.
+    """
+    __tracebackhide__ = True
+    require_text("name", name)
+    takes_context = _takes_context(task)
+    _check_checks(checks)
+    return resolve_policy(policy), takes_context
+
+
+def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:
+    """Checks the marks of the cases of the test form: `tags`, `metadata`, `skip` and `xfail`.
+
+    The id of a case is checked with the dataset (`check_definition`).
+    """
+    __tracebackhide__ = True
+    for index, case in enumerate(cases):
+        check_case_marks(case.tags, case.metadata, case.skip, case.xfail, f"dataset.cases[{index}]")
+
+
+def check_case_marks(
+    tags: object, metadata: object, skip: object, xfail: object, path: str
+) -> None:
+    """Checks the four marks of one case. `path` names the case in the message.
+
+    `tags` is a list or tuple of strings, `metadata` is a dict whose keys are strings and whose
+    values are JSON (the hash of the dataset checks the values), and `skip` and `xfail` are
+    reasons, so strings. A mark that is `None` is not given.
+    """
+    __tracebackhide__ = True
+    if tags is not None and not (
+        isinstance(tags, list | tuple) and all(isinstance(tag, str) for tag in tags)
+    ):
+        raise TypeError(
+            f"{path}.tags must be a list or tuple of strings, got {describe_value(tags)}"
+        )
+    if metadata is not None and not is_plain_object(metadata):
+        raise TypeError(
+            f"{path}.metadata must be a dict with string keys, got {describe_value(metadata)}"
+        )
+    for mark, reason in (("skip", skip), ("xfail", xfail)):
+        if reason is not None and not isinstance(reason, str):
+            raise TypeError(f"{path}.{mark} must be a string, got {describe_value(reason)}")
 
 
 def require_text(path: str, value: object) -> None:
@@ -211,24 +266,24 @@ def _token_budget(value: object) -> int | None:
     return budget
 
 
-def _takes_context(subject: object) -> bool:
-    """True when the subject takes `(input, ctx)`, and False when it takes only `(input)`.
+def _takes_context(task: object) -> bool:
+    """True when the task takes `(input, ctx)`, and False when it takes only `(input)`.
 
     A function that can take two arguments gets two. A function that can take only one gets one.
-    A callable with no signature (some built-in functions) gets two, as every subject did before.
+    A callable with no signature (some built-in functions) gets two, as every task did before.
     """
     __tracebackhide__ = True
-    if not callable(subject):
-        raise TypeError(f"subject must be a function, got {describe_value(subject)}")
+    if not callable(task):
+        raise TypeError(f"task must be a function, got {describe_value(task)}")
     try:
-        signature = inspect.signature(subject)
+        signature = inspect.signature(task)
     except (TypeError, ValueError):
         return True
     if _accepts(signature, 2):
         return True
     if _accepts(signature, 1):
         return False
-    raise TypeError(f"subject must take (input) or (input, ctx), but its signature is {signature}")
+    raise TypeError(f"task must take (input) or (input, ctx), but its signature is {signature}")
 
 
 def _accepts(signature: inspect.Signature, count: int) -> bool:
@@ -288,18 +343,23 @@ def _check_checks(checks: object) -> None:
     _require_unique_names("check", [check.name for check in checks])
 
 
-def _check_dataset(dataset: object) -> None:
+def _check_dataset(eval_name: str, dataset: object) -> str:
+    """Raises a `TypeError` for a dataset that is not valid, and returns the id of the dataset.
+
+    The id is `dataset.id`, or else the name of the eval, when `id` is `None`.
+    """
     __tracebackhide__ = True
     if not isinstance(dataset, Dataset):
         raise TypeError(f"dataset must be a Dataset, got {describe_value(dataset)}")
-    require_text("dataset.id", dataset.id)
+    dataset_id = eval_name if dataset.id is None else dataset.id
+    require_text("dataset.id", dataset_id)
     cases = dataset.cases
     if not _is_list(cases):
         raise TypeError(
             f"dataset.cases must be a list or tuple of EvalCase, got {describe_value(cases)}"
         )
     if len(cases) == 0:
-        raise TypeError(f'dataset "{dataset.id}" has no cases')
+        raise TypeError(f'dataset "{dataset_id}" has no cases')
     ids: set[str] = set()
     for index, case in enumerate(cases):
         if not isinstance(case, EvalCase):
@@ -314,8 +374,9 @@ def _check_dataset(dataset: object) -> None:
                 f"got {describe_value(tags)}"
             )
         if case.id in ids:
-            raise TypeError(f'dataset "{dataset.id}" has two cases with id "{case.id}"')
+            raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case.id}"')
         ids.add(case.id)
+    return dataset_id
 
 
 def _require_unique_names(noun: Literal["scorer", "check"], names: Sequence[str]) -> None:

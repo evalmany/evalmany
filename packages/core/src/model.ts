@@ -1,7 +1,7 @@
 import type { TokenUsage } from './types.js';
 
 /**
- * The port to a model provider. Only judges and model-based scorers use it; the subject calls the
+ * The port to a model provider. Only judges and model-based scorers use it; the task calls the
  * app's own client. Adapters: `@trialkit/model-openai` (also Databricks Unity Gateway, OpenRouter,
  * vLLM and other OpenAI-compatible servers), `@trialkit/model-ai-sdk`, or `fromFunction`.
  */

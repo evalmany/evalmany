@@ -95,7 +95,7 @@ export async function calibrate<I, O, E>(
       name: 'calibration',
       dataset: { id: 'calibration', cases: labeled.map(({ evalCase }) => evalCase) },
       // The ids are unique (`runEval` checks), so each case finds its own output.
-      subject: (_input, { caseId }) => outputs.get(caseId) as O,
+      task: (_input, { caseId }) => outputs.get(caseId) as O,
       scorers: [judge],
     },
     { concurrency, ...options },

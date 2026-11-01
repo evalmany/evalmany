@@ -1,19 +1,158 @@
-"""pytest adapter for trialkit: one test for each case of an eval, and one for its set checks."""
+"""pytest adapter for trialkit.
+
+The test form: `describe_eval` marks a module or a class, each test function in it is one case, and
+its body runs as the trials of the case. The tests call the task through the fixture `run` and
+score its output with the fixture `score`. The definition form: `eval_suite` makes one test for each
+case of an `EvalDefinition`, and a last test for its set checks.
+"""
 
 from __future__ import annotations
 
 import functools
 import sys
-import warnings
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import pytest
-from pytest_trialkit.runs import DECLARATION_ATTRIBUTE, TEST_PARAMETER, Declaration, run_of
-from trialkit.core import CasePredicate, EvalDefinition, PartialChecks, Reporter
-from trialkit.core.adapter import DEFAULT_TRIAL_TIMEOUT_MS, Suite, TestReport, create_suite
+from pytest_trialkit.form import case_mark, eval_mark
+from pytest_trialkit.runs import (
+    DECLARATION_ATTRIBUTE,
+    TEST_PARAMETER,
+    Declaration,
+    run_of,
+    settle,
+)
+from trialkit.core import (
+    CasePredicate,
+    EvalDefinition,
+    PartialChecks,
+    Reporter,
+    SetCheck,
+    Task,
+    Verdict,
+)
+from trialkit.core.adapter import (
+    DEFAULT_TRIAL_TIMEOUT_MS,
+    CaseMarks,
+    Suite,
+    create_suite,
+    eval_settings,
+)
+from trialkit.core.definitions import Metadata
+from trialkit.core.validate import check_case_marks
 
-__all__ = ["eval_suite"]
+__all__ = ["describe_eval", "eval_case", "eval_suite"]
+
+
+def describe_eval(
+    name: str,
+    *,
+    task: Task[Any, Any],
+    attempts: int | None = 1,
+    verdict: Verdict | None = "all",
+    early_stop: bool | None = True,
+    error_retries: int | None = 0,
+    checks: Sequence[SetCheck] | None = (),
+    reporters: Sequence[Reporter] | None = (),
+    trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
+    labels: Mapping[str, str] | None = None,
+    filter: CasePredicate | None = None,
+    partial_checks: PartialChecks | None = "skip",
+    token_budget: int | None = None,
+) -> pytest.MarkDecorator:
+    """Returns the mark of an eval in the test form: one module or one class, one eval, one run.
+
+    Put it in `pytestmark` of a test module, or on a test class as a decorator. Each test function
+    of the module or class is one case, in the order of collection, and the body of the test runs as
+    the trials of its case. The test calls the task with the fixture `run`:
+
+    ```python
+    pytestmark = describe_eval("classify", task=classify, attempts=3, verdict="majority")
+
+
+    def test_double_charge(run):
+        assert run("I was charged twice.") == "billing"
+    ```
+
+    `name` is the eval name, and it is also the id of the dataset. Each option may be `None`: that
+    is its default.
+
+    - `task`: the function that `run(input)` calls: `(input)` or `(input, ctx)`, a plain function
+      or a coroutine function. It is the entry of your app, so it needs no wrapper.
+    - `attempts`, `verdict`, `early_stop` and `error_retries`: the trial policy of
+      `TrialPolicy`. Default: one attempt, verdict `"all"`, early stop, no retry of an error.
+    - `checks`: set checks over the cases, for example `rate("pass rate").at_least(0.9)`. Each name
+      is unique. They give the eval a last test, `set checks`.
+    - `reporters`, `trial_timeout_ms`, `labels`, `filter`, `partial_checks` and `token_budget`: the
+      options of `eval_suite` and `start_run`, with the same meaning and defaults.
+
+    It checks its options when you call it, so that a wrong option fails the test module when
+    pytest imports it, with the line of your code in the traceback. It raises a `TypeError` or a
+    `ValueError` as `eval_suite` does. It builds no run state: the plugin makes a run in each pytest
+    session. The plugin checks the tests when pytest collects them: the mark on a function, a
+    `pytest.mark.xfail` and a wrong mark of a case fail the collection of the module.
+    """
+    __tracebackhide__ = True
+    # The file and line of this call: the location that pytest reports for the `set checks` test.
+    caller = sys._getframe(1)
+    settings = eval_settings(
+        name,
+        task=task,
+        attempts=attempts,
+        verdict=verdict,
+        early_stop=early_stop,
+        error_retries=error_retries,
+        checks=checks,
+        reporters=reporters,
+        trial_timeout_ms=trial_timeout_ms,
+        labels=labels,
+        filter=filter,
+        partial_checks=partial_checks,
+        token_budget=token_budget,
+        # `pytest.fail()` is a failed test: an assertion, not an infrastructure problem.
+        assertion_errors=(pytest.fail.Exception,),
+    )
+    return eval_mark(settings, (caller.f_code.co_filename, caller.f_lineno))
+
+
+def eval_case(
+    *,
+    tags: Sequence[str] | None = None,
+    metadata: Metadata | None = None,
+    skip: str | None = None,
+    xfail: str | None = None,
+) -> pytest.MarkDecorator:
+    """Returns the mark that gives the tags, metadata, `skip` and `xfail` to the case of a test.
+
+    ```python
+    @eval_case(tags=["regression"])
+    async def test_crash(run):
+        assert await run("I see an error on upload.") == "bug"
+    ```
+
+    The test must be in a module or class that `describe_eval` marks. The marks are those of
+    `EvalCase`, and each may be `None`: that is not given.
+
+    - `tags`: a list or tuple of strings. A set check selects cases by tag.
+    - `metadata`: a dict of JSON values.
+    - `skip`: a reason. The case does not run: its outcome is `skip`, and no set check covers it.
+    - `xfail`: a reason. The case is known to fail. A fail becomes `xfail`, and the test skips with
+      `xfail: <reason>`. A pass becomes `xpass`: the test passes with a warning that tells you to
+      remove the mark. Use it, and not `pytest.mark.xfail`: pytest would invert the result after
+      the verdict, which a test with trials cannot do.
+
+    A parameter of the test that is an `EvalCase` gives its marks to its case too. A test gets its
+    marks from one of the two, and not from both. The mark checks its arguments when you call it.
+    """
+    __tracebackhide__ = True
+    check_case_marks(tags, metadata, skip, xfail, "eval_case")
+    marks = CaseMarks(
+        tags=() if tags is None else tags,
+        metadata={} if metadata is None else metadata,
+        skip=skip,
+        xfail=xfail,
+    )
+    return case_mark(marks)
 
 
 def eval_suite(
@@ -87,7 +226,7 @@ def eval_suite(
     def run_test(trialkit_test: str, pytestconfig: pytest.Config) -> None:
         # The name of the first parameter is `TEST_PARAMETER`.
         __tracebackhide__ = True
-        _settle(run_of(pytestconfig, declaration).run_test(trialkit_test), declaration.location)
+        settle(run_of(pytestconfig, declaration).run_test(trialkit_test), declaration.location)
 
     run_test.__doc__ = f"A test of the eval suite {declaration.name}: one case, or the set checks."
     # pytest takes the location of a test from the code of its function. Without this, the location
@@ -97,24 +236,3 @@ def eval_suite(
     setattr(run_test, DECLARATION_ATTRIBUTE, declaration)
     ids = [pytest.param(test, id=test) for test in declaration.tests]
     return pytest.mark.parametrize(TEST_PARAMETER, ids)(run_test)
-
-
-def _hide_unless_skipped(excinfo: pytest.ExceptionInfo[BaseException]) -> bool:
-    """Hides a frame of the adapter from the traceback of a failure, so that pytest shows only the
-    message. A skip keeps it: `-rs` shows the location of the last frame that is not hidden, and
-    without this frame that is a frame inside pytest.
-    """
-    return not isinstance(excinfo.value, pytest.skip.Exception)
-
-
-def _settle(report: TestReport, location: tuple[str, int]) -> None:
-    """Maps the report of a test to pytest. `pytest.skip` raises, so nothing follows it.
-
-    A warning gets the location of the declaration too: `stacklevel` would name a line of
-    `run_test`, which is some lines after the declaration.
-    """
-    __tracebackhide__ = _hide_unless_skipped
-    if report.status == "skip":
-        pytest.skip(report.message)
-    if report.warning is not None:
-        warnings.warn_explicit(report.warning, pytest.PytestWarning, *location)

@@ -1,6 +1,15 @@
-import { afterAll, describe, test } from '@jest/globals';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import type { EvalDefinition } from '@trialkit/core';
-import { createSuite, type SuiteOptions, type TestReport } from '@trialkit/core/adapter';
+import {
+  createSuite,
+  createTestSuite,
+  type EvalIt,
+  type EvalOptions,
+  type RefusedFeature,
+  type Suite,
+  type SuiteOptions,
+  type TestReport,
+} from '@trialkit/core/adapter';
 
 /**
  * Jest's default `testTimeout` is 5 s, and `0` means that default. A case runs up to
@@ -11,32 +20,82 @@ import { createSuite, type SuiteOptions, type TestReport } from '@trialkit/core/
 const NO_TIMEOUT = 2 ** 31 - 1;
 
 /**
- * Declares a Jest suite for the eval: one test per case, named by the case id, and a last test,
- * `set checks`, when the eval has set checks. Call it at the top level of a test file. The tests
- * run in order: `set checks` ends the run, so do not randomize the order.
+ * Declares a Jest suite for an eval in the test form: each test that `it` declares is one case,
+ * named by the test name, and its body runs as the trials of the case. A last test, `set checks`,
+ * follows when the eval has set checks. Call it at the top level of a test file. It calls `declare`
+ * once, when it is called, and throws for a wrong option or test, and for an eval with no test. The
+ * tests run in order: `set checks` ends the run, so do not randomize the order.
+ */
+export function describeEval<I, O>(
+  name: string,
+  options: EvalOptions<I, O>,
+  declare: (it: EvalIt<I, O>) => void,
+): void {
+  declareSuite(createTestSuite(name, options, declare, describeEval));
+}
+
+/**
+ * Declares a Jest suite for an eval definition: one test per case, named by the case id, and a last
+ * test, `set checks`, when the eval has set checks. Call it at the top level of a test file. The
+ * tests run in order: `set checks` ends the run, so do not randomize the order.
  */
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options?: SuiteOptions,
 ): void {
-  const suite = createSuite(definition, options);
+  declareSuite(createSuite(definition, options, evalSuite));
+}
+
+function declareSuite(suite: Suite): void {
   describe(suite.name, () => {
-    for (const { name, run } of suite.tests) {
+    for (const { name, mode, run } of suite.tests) {
+      const declareTest = mode === 'only' ? test.only : mode === 'skip' ? test.skip : test;
+      const testName = `${suite.name} > ${name}`;
       // A Jest test has no abort signal, so the case runs without one.
-      test(name, async () => settle(await run(), `${suite.name} > ${name}`), NO_TIMEOUT);
+      declareTest(
+        name,
+        async () => settle(await run(undefined, { afterTrial: refused }), testName),
+        NO_TIMEOUT,
+      );
     }
     afterAll(() => suite.close(), NO_TIMEOUT);
   });
 }
 
 /**
- * Maps the report to the test. Jest cannot skip a test that is running, and a test has no
- * annotations. A test that would skip (`skip`, `xfail`, all set checks skipped) therefore passes,
- * and one line on the console says what happened. Jest shows the line with the test file.
+ * The reports whose lines are on the console. Jest runs the function of a test again when it
+ * retries the test (`jest.retryTimes`), and `run` gives the same report each time: the test throws
+ * again, and its lines are not said twice.
+ */
+const said = new WeakSet<TestReport>();
+
+/**
+ * Maps the report to the test. Jest has no annotations, and it cannot skip a test that is running.
+ * The trial counts are one line on the console, `<test>: <outcome>, <counts>`. A test that would
+ * skip (`skip`, `xfail`, all set checks skipped) passes, and one more line says what happened. Jest
+ * shows the lines with the test file.
  */
 function settle(report: TestReport, testName: string): void {
+  const first = !said.has(report);
+  said.add(report);
+  if (first && report.case !== undefined) {
+    say('info', testName, `${report.case.outcome}, ${report.case.trials}`);
+  }
+  if (report.status === 'fail') throw report.error;
+  if (!first) return;
   if (report.status === 'skip') say('info', testName, `skipped (${report.message})`);
   else if (report.warning !== undefined) say('warn', testName, report.warning);
+}
+
+/**
+ * An expected number of assertions, which Jest would count over all the trials of the test. The
+ * count is reset, so that the case reports the reason once.
+ */
+function refused(): RefusedFeature | undefined {
+  const { expectedAssertionsNumber, isExpectingAssertions } = expect.getState();
+  if (expectedAssertionsNumber == null && !isExpectingAssertions) return undefined;
+  expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
+  return 'expect.assertions';
 }
 
 function say(level: 'info' | 'warn', testName: string, text: string): void {

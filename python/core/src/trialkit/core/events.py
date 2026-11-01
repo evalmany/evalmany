@@ -140,6 +140,9 @@ class CaseCompleted(_EventBase):
     passes: int
     failures: int
     errors: int
+    # `sha256:` and the SHA-256 of the canonical JSON of the input, when the case ran and its input
+    # is known.
+    inputHash: NotRequired[str]
 
 
 class CheckCompleted(_EventBase):
@@ -264,10 +267,10 @@ class EventBus:
     reporter that raises is recorded once and gets no more events. It is still closed, and a second
     error from its `close()` is not recorded. The error of a reporter never changes an outcome.
 
-    `emit` is safe to call from any thread: a plain subject runs in a worker thread, and its
-    `ctx.attach` calls it there. The reporters always run on the event loop that made the bus, and
-    they get the events in the order of the `emit` calls. `RunCompleted` is the last event: the bus
-    drops every event that comes after it, from any thread.
+    `emit` is safe to call from any thread: a task that is a plain function runs in a worker
+    thread, and its `ctx.attach` calls it there. The reporters always run on the event loop that
+    made the bus, and they get the events in the order of the `emit` calls. `RunCompleted` is the
+    last event: the bus drops every event that comes after it, from any thread.
     """
 
     def __init__(self, run_id: str, reporters: Sequence[Reporter]) -> None:

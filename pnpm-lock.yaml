@@ -203,19 +203,34 @@ importers:
         specifier: ^7.47.0
         version: 7.47.0(undici@7.30.1)(zod@4.6.7)
     dependenciesMeta:
+      '@trialkit/cli':
+        injected: true
       '@trialkit/core':
         injected: true
-      '@trialkit/scorers':
+      '@trialkit/judge':
+        injected: true
+      '@trialkit/model-openai':
+        injected: true
+      '@trialkit/replay':
         injected: true
       '@trialkit/vitest':
         injected: true
     devDependencies:
+      '@trialkit/cli':
+        specifier: workspace:*
+        version: file:packages/cli(@trialkit/core@file:packages/core)
       '@trialkit/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/scorers':
+      '@trialkit/judge':
         specifier: workspace:*
-        version: file:packages/scorers(@trialkit/core@file:packages/core)
+        version: file:packages/judge(@trialkit/core@file:packages/core)
+      '@trialkit/model-openai':
+        specifier: workspace:*
+        version: file:packages/model-openai(@trialkit/core@file:packages/core)(openai@7.47.0(undici@7.30.1)(zod@4.6.7))
+      '@trialkit/replay':
+        specifier: workspace:*
+        version: file:packages/replay(@trialkit/core@file:packages/core)
       '@trialkit/vitest':
         specifier: workspace:*
         version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)))
@@ -438,6 +453,12 @@ importers:
         version: openai@6.49.0(zod@4.6.7)
 
   packages/node-test:
+    devDependencies:
+      '@trialkit/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/replay:
     devDependencies:
       '@trialkit/core':
         specifier: workspace:*
@@ -1705,6 +1726,12 @@ packages:
 
   '@trialkit/node-test@file:packages/node-test':
     resolution: {directory: packages/node-test, type: directory}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@trialkit/core': workspace:^
+
+  '@trialkit/replay@file:packages/replay':
+    resolution: {directory: packages/replay, type: directory}
     engines: {node: '>=22.12'}
     peerDependencies:
       '@trialkit/core': workspace:^
@@ -4927,6 +4954,10 @@ snapshots:
       openai: 7.47.0(undici@7.30.1)(zod@4.6.7)
 
   '@trialkit/node-test@file:packages/node-test(@trialkit/core@file:packages/core)':
+    dependencies:
+      '@trialkit/core': file:packages/core
+
+  '@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)':
     dependencies:
       '@trialkit/core': file:packages/core
 

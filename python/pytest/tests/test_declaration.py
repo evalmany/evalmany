@@ -28,7 +28,7 @@ from trialkit.core import (
     scorer,
     start_run,
 )
-from trialkit.core.adapter import create_suite
+from trialkit.core.adapter import Suite, create_suite
 from trialkit.pytest import eval_suite
 
 
@@ -45,13 +45,13 @@ async def echo(text: str, ctx: TrialContext) -> str:
 def define(
     *case_ids: Any, name: str = "demo", checks: bool = False
 ) -> EvalDefinition[str, str, str]:
-    """An eval whose cases have these ids, and whose subject answers its input."""
+    """An eval whose cases have these ids, and whose task answers its input."""
     return EvalDefinition(
         name=name,
         dataset=Dataset(
             id="demo", cases=[EvalCase(id=id, input="x", expected="x") for id in case_ids]
         ),
-        subject=echo,
+        task=echo,
         scorers=[exact],
         checks=[rate("all pass").at_least(1)] if checks else [],
     )
@@ -268,6 +268,7 @@ def test_a_declaration_records_names_and_a_factory_and_each_call_of_it_makes_a_n
     assert declaration.cases == ("a", "b")
     first, second = declaration.make_suite(Recorder()), declaration.make_suite(Recorder())
     assert first is not second
+    assert isinstance(first, Suite)
     assert [test.name for test in first.tests] == ["a", "b", "set checks"]
 
 

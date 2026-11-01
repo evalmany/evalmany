@@ -4,7 +4,7 @@
 // from a hook) by suite, and the lines that the tests printed. It uses only reporter APIs that
 // Vitest 4 and 5 both have. The report has the format that scripts/contract.mjs describes.
 //
-// In the abort run, the subject prints a line that asks for the cancel of the run (a test cannot
+// In the abort run, the task prints a line that asks for the cancel of the run (a test cannot
 // cancel a Vitest run), and the reporter cancels it, as Ctrl+C does.
 import { writeFileSync } from 'node:fs';
 
@@ -48,9 +48,24 @@ function record(test) {
   return {
     name: test.fullName,
     state,
-    errors: errors.map(({ name, message, trialkit }) => ({ name, message, trialkit })),
+    errors: errors.map(({ name, message, stack, cause, trialkit }) => ({
+      name,
+      message,
+      stack,
+      causes: causesOf(cause),
+      trialkit,
+    })),
     note,
     annotations: test.annotations().map(({ type, message }) => `${type}: ${message}`),
     options: { concurrent: Boolean(concurrent), shuffle: Boolean(shuffle), retry, repeats },
   };
+}
+
+/** The causes of an error, as `<name>: <message>`, the nearest first. */
+function causesOf(cause) {
+  const causes = [];
+  for (let next = cause; next && causes.length < 5; next = next.cause) {
+    causes.push(`${next.name}: ${next.message}`);
+  }
+  return causes;
 }

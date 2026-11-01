@@ -86,7 +86,7 @@ describe('a run with more to log than one call takes', () => {
         id: 'wide-v1',
         cases: many(200, (i) => ({ id: `c${i}`, input: 'x', expected: 'x', tags: [`t${i}`] })),
       },
-      subject: async (input: string) => input,
+      task: async (input: string) => input,
       scorers: [exact],
     });
 
@@ -114,7 +114,7 @@ describe('a run with more to log than one call takes', () => {
     const judged = defineEval({
       name: 'judged',
       dataset: { id: 'j', cases: [{ id: 'a', input: 'x', expected: 'x' }] },
-      subject: async (input: string) => input,
+      task: async (input: string) => input,
       scorers: many(40, (i) => ({ ...politeness, name: `judge-${i}` })),
     });
 

@@ -58,14 +58,14 @@ async function errorOf(call: () => unknown): Promise<unknown> {
   return undefined;
 }
 
-/** The error that a subject got from a call of its context. */
-async function seenBySubject(use: (ctx: TrialContext) => void): Promise<unknown> {
+/** The error that a task got from a call of its context. */
+async function seenByTask(use: (ctx: TrialContext) => void): Promise<unknown> {
   let seen: unknown;
   await runEval(
     scriptedEval(
       { a: ['pass'] },
       {
-        subject: async (_input, ctx) => {
+        task: async (_input, ctx) => {
           try {
             use(ctx);
           } catch (error) {
@@ -193,10 +193,10 @@ const definitionSites: Site[] = [
     valid: ['a string'],
   },
   {
-    where: 'the subject',
-    pass: (value) => changed({ subject: value }),
+    where: 'the task',
+    pass: (value) => changed({ task: value }),
     error: TypeError,
-    message: (shown) => `subject must be a function, got ${shown}`,
+    message: (shown) => `task must be a function, got ${shown}`,
   },
   {
     where: 'the scorers',
@@ -373,7 +373,7 @@ describe('the context of a trial', () => {
   it.each(VALUES)(
     'names the input tokens of addUsage when they are %s',
     async (_, value, shown) => {
-      const seen = await seenBySubject((ctx) => ctx.addUsage({ inputTokens: value as number }));
+      const seen = await seenByTask((ctx) => ctx.addUsage({ inputTokens: value as number }));
       expect(seen).toBeInstanceOf(RangeError);
       expect((seen as Error).message).toBe(
         `addUsage: token counts must be finite and >= 0, got ${shown}, 0`,
@@ -384,7 +384,7 @@ describe('the context of a trial', () => {
   it.each(VALUES)(
     'names the output tokens of addUsage when they are %s',
     async (_, value, shown) => {
-      const seen = await seenBySubject((ctx) => ctx.addUsage({ outputTokens: value as number }));
+      const seen = await seenByTask((ctx) => ctx.addUsage({ outputTokens: value as number }));
       expect(seen).toBeInstanceOf(RangeError);
       expect((seen as Error).message).toBe(
         `addUsage: token counts must be finite and >= 0, got 0, ${shown}`,
@@ -393,19 +393,19 @@ describe('the context of a trial', () => {
   );
 
   it.each(VALUES)('names the value of a metric when it is %s', async (_, value, shown) => {
-    const seen = await seenBySubject((ctx) => ctx.metric('latency', value as number));
+    const seen = await seenByTask((ctx) => ctx.metric('latency', value as number));
     expect(seen).toBeInstanceOf(RangeError);
     expect((seen as Error).message).toBe(`metric "latency": ${shown} is not a finite number`);
   });
 
   it.each(VALUES)('names a metric when its name is %s', async (_, value, shown) => {
-    const seen = await seenBySubject((ctx) => ctx.metric(value as string, Number.NaN));
+    const seen = await seenByTask((ctx) => ctx.metric(value as string, Number.NaN));
     expect(seen).toBeInstanceOf(RangeError);
     expect((seen as Error).message).toBe(`metric ${shown}: NaN is not a finite number`);
   });
 
   it.each(refused(['a string']))('names the trace id when it is %s', async (_, value, shown) => {
-    const seen = await seenBySubject((ctx) => {
+    const seen = await seenByTask((ctx) => {
       ctx.traceId = value as string;
     });
     expect(seen).toBeInstanceOf(TypeError);
@@ -415,14 +415,14 @@ describe('the context of a trial', () => {
   it.each(refused(['a string']))(
     'names the name of attach when it is %s',
     async (_, value, shown) => {
-      const seen = await seenBySubject((ctx) => ctx.attach(value as string, 1));
+      const seen = await seenByTask((ctx) => ctx.attach(value as string, 1));
       expect(seen).toBeInstanceOf(TypeError);
       expect((seen as Error).message).toBe(`ctx.attach: name must be a string, got ${shown}`);
     },
   );
 
   it('shows the name of attach as describeValue does, when the value is not JSON', async () => {
-    const seen = await seenBySubject((ctx) => ctx.attach('say "hi"\n', Number.NaN));
+    const seen = await seenByTask((ctx) => ctx.attach('say "hi"\n', Number.NaN));
     expect(seen).toBeInstanceOf(TypeError);
     expect((seen as Error).message).toBe(
       'ctx.attach: the value of "say \\"hi\\"\\n" must be JSON: NaN is not valid JSON',
@@ -430,7 +430,7 @@ describe('the context of a trial', () => {
   });
 
   it('still takes token counts that are numbers', async () => {
-    const seen = await seenBySubject((ctx) => ctx.addUsage({ inputTokens: 1.5, outputTokens: 0 }));
+    const seen = await seenByTask((ctx) => ctx.addUsage({ inputTokens: 1.5, outputTokens: 0 }));
     expect(seen).toBeUndefined();
   });
 });

@@ -1,7 +1,13 @@
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type EvalCase, runEval, type Scorer, type TrialPolicy } from '@trialkit/core';
+import {
+  type EvalCase,
+  runEval,
+  type Scorer,
+  type SetCheck,
+  type TrialPolicy,
+} from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { vi } from 'vitest';
 
@@ -14,11 +20,15 @@ export interface Recording {
   script: Record<string, readonly Step[]>;
   /** Per case id, the tags of the case. */
   tags?: Record<string, readonly string[]>;
+  /** Per case id, the input of the case. Default: the case id. */
+  inputs?: Record<string, string>;
   /** Default: `exact` and `closeness`. */
   scorers?: Scorer<string, string, string>[];
   evalName?: string;
   /** Default: 3 attempts, majority, no early stop. */
   policy?: TrialPolicy;
+  /** Set checks of the eval. Default: none. */
+  checks?: readonly SetCheck[];
   /** Stops the run when its trials used this many tokens. Each trial of `record` uses 15. */
   tokenBudget?: number;
 }
@@ -61,11 +71,17 @@ const closeness: Scorer<string, string, string> = {
 
 /** Runs the scripted eval at the given time and writes its JSON Lines file to the directory. */
 export async function record(dir: string, recording: Recording): Promise<string> {
-  const { time, labels, script, tags, scorers, evalName, policy, tokenBudget } = recording;
+  const { time, labels, script, tags, inputs, scorers, evalName, policy, checks, tokenBudget } =
+    recording;
   vi.setSystemTime(new Date(time));
   const cases: EvalCase<string, string>[] = Object.keys(script).map((id) => {
     const caseTags = tags?.[id];
-    return { id, input: id, expected: 'right', ...(caseTags && { tags: caseTags }) };
+    return {
+      id,
+      input: inputs?.[id] ?? id,
+      expected: 'right',
+      ...(caseTags && { tags: caseTags }),
+    };
   });
   const result = await runEval(
     {
@@ -73,10 +89,11 @@ export async function record(dir: string, recording: Recording): Promise<string>
       dataset: { id: 'tickets', cases },
       scorers: scorers ?? [exact, closeness],
       policy: policy ?? { attempts: 3, verdict: 'majority', earlyStop: false },
-      async subject(input, ctx) {
+      ...(checks && { checks }),
+      async task(_input, ctx) {
         ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
-        const step = script[input]?.[ctx.attempt - 1] ?? 'error';
-        if (step === 'error') throw new Error(`scripted error in ${input}`);
+        const step = script[ctx.caseId]?.[ctx.attempt - 1] ?? 'error';
+        if (step === 'error') throw new Error(`scripted error in ${ctx.caseId}`);
         return step === 'pass' ? 'right' : 'wrong';
       },
     },

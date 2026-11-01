@@ -1,7 +1,7 @@
 {
-  "description": "A subject that calls ctx.skip ends its case in skip with that reason. The trial has no TrialCompleted event. A check that covers the case is partial.",
+  "description": "A task that calls ctx.skip ends its case in skip with that reason. The trial has no TrialCompleted event. A check that covers the case is partial.",
   "dataset": {
-    "id": "subject-skip",
+    "id": "task-skip",
     "cases": [
       {
         "id": "ready",
@@ -77,9 +77,9 @@
     },
     "events": [
       "RunStarted",
-      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
       "CaseStarted TrialStarted CaseCompleted",
-      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
       "CheckCompleted CheckCompleted",
       "RunCompleted"
     ]

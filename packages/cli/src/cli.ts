@@ -4,12 +4,12 @@ import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { errorMessage } from '@trialkit/core/util';
 import { compareRuns } from './compare.js';
-import { notComparedText, renderComparison } from './compare-render.js';
-import { evalText } from './format.js';
+import { notComparedText, regressionText, renderComparison } from './compare-render.js';
+import { evalText, plural } from './format.js';
 import { readHistory } from './history.js';
 import { renderReport } from './report-render.js';
 import { summarizeHistory } from './summary.js';
-import type { CompareOptions, HistoryRun, SummaryOptions } from './types.js';
+import type { CompareOptions, Comparison, HistoryRun, SummaryOptions } from './types.js';
 import { compareNames } from './util.js';
 
 /** Where `main` writes. */
@@ -78,17 +78,27 @@ trialkit compare <base> <head> [options]
   eval that have the same values of the --by labels. For each series that both sides have, it
   takes the latest completed run of each side and shows the cases that changed outcome, the change
   of the pass rates (overall and per tag) with 95% intervals, and what differs between the runs
-  (dataset, trial policy, scorers, judges, labels). It also lists what it could not compare: a
-  series that only one side has, and two runs that have no case in common.
+  (dataset, trial policy, scorers, judges, labels). It compares a case only when both runs ran the
+  same input: a case whose input hash differs is listed as input changed. It also lists what it
+  could not compare: a series that only one side has, and two runs that have no case to compare.
 
   --by <labels>          The labels whose values pair the runs, comma-separated. Default: model.
                          An empty value (--by=) pairs the latest completed run of each eval.
   --eval <name>          Compare only this eval.
   --format <format>      text (default), markdown or json.
   --out <file>           The output file, or - for stdout. Default: stdout.
-  --fail-on-regression   Exit with code 1 when a case changed from pass to fail or error, when
-                         the 95% interval of the change of the trial pass rate is below 0, or
-                         when the head run stopped early.
+  --fail-on-regression   Exit with code 1 when an eval regressed. The output says why. An eval
+                         regressed when
+                         - a case that --gate-flips covers changed from pass to fail or error,
+                         - a set check changed from pass to fail or error,
+                         - the 95% interval of the change of the trial pass rate is below 0, or
+                         - the head run stopped early.
+                         Another case that changed from pass to fail or error is shown as
+                         flipped, and does not fail the gate.
+  --gate-flips <tags>    The cases with one of these tags regress when they change from pass to
+                         fail or error. Comma-separated; repeat the option for more tags.
+                         all: every case. none: no case. Default: regression.
+  --no-gate-rate         A fall of the trial pass rate does not make an eval regress.
 
   Exit codes: 0 the comparison is written, and with --fail-on-regression nothing regressed;
   1 a regression with --fail-on-regression, a side has no completed run, nothing was compared (no
@@ -141,6 +151,8 @@ interface Values {
   format?: string | undefined;
   out?: string | undefined;
   'fail-on-regression'?: boolean | undefined;
+  'gate-flips'?: string[] | undefined;
+  'no-gate-rate'?: boolean | undefined;
   help?: boolean | undefined;
 }
 
@@ -158,6 +170,8 @@ function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' {
       format: { type: 'string' },
       out: { type: 'string' },
       'fail-on-regression': { type: 'boolean' },
+      'gate-flips': { type: 'string', multiple: true },
+      'no-gate-rate': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -170,7 +184,7 @@ function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' {
 }
 
 function parseReport(values: Values, paths: string[]): ReportArgs {
-  rejectOptions('report', 'compare', values, ['fail-on-regression']);
+  rejectOptions('report', 'compare', values, ['fail-on-regression', 'gate-flips', 'no-gate-rate']);
   if (paths.length === 0) throw new UsageError('report needs at least one path');
   const format = values.format ?? 'html';
   if (!REPORT_FORMATS.includes(format)) {
@@ -205,7 +219,7 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
     command: 'compare',
     base,
     head,
-    options: byOption(values),
+    options: { ...byOption(values), ...gateOptions(values) },
     evalName: values.eval,
     format: format as CompareFormat,
     out: values.out ?? '-',
@@ -227,6 +241,42 @@ function rejectOptions(
 /** The labels of `--by`, comma-separated. A label that is listed twice counts once. */
 function byOption({ by }: Values): { by?: string[] } {
   return by === undefined ? {} : { by: [...new Set(splitList(by))] };
+}
+
+/** The options of the regression rule: `--gate-flips`, which can repeat, and `--no-gate-rate`. */
+function gateOptions(values: Values): Pick<CompareOptions, 'gateFlips' | 'gateRate'> {
+  const flips = values['gate-flips'];
+  return {
+    ...(flips !== undefined && { gateFlips: gateFlipsOption(flips) }),
+    ...(values['no-gate-rate'] === true && { gateRate: false }),
+  };
+}
+
+/**
+ * The tags of `--gate-flips`, or `all` or `none`, which stand alone. Each option holds a list of
+ * tags, comma-separated as in `--by`, and the option can repeat. A tag that is listed twice counts
+ * once.
+ */
+function gateFlipsOption(given: readonly string[]): 'all' | 'none' | string[] {
+  const tags = [...new Set(given.flatMap(listedTags))];
+  const keyword = tags.find((tag) => tag === 'all' || tag === 'none');
+  if (keyword === undefined) return tags;
+  if (tags.length > 1) {
+    const shown = tags.map((tag) => `"${tag}"`).join(', ');
+    throw new UsageError(
+      `--gate-flips "${keyword}" cannot be combined with other values, got ${shown}`,
+    );
+  }
+  return keyword === 'all' ? 'all' : 'none';
+}
+
+/** The tags of one `--gate-flips`, comma-separated. The value needs at least one. */
+function listedTags(value: string): string[] {
+  const tags = splitList(value);
+  if (tags.length === 0) {
+    throw new UsageError(`--gate-flips needs a tag, "all" or "none", got "${value}"`);
+  }
+  return tags;
 }
 
 function splitList(text: string): string[] {
@@ -306,6 +356,7 @@ async function compare(args: CompareArgs, io: Io): Promise<number> {
     return 1;
   }
   const comparison = compareRuns(baseRuns, headRuns, options);
+  warnAboutGateTags(options, [...baseRuns, ...headRuns], io);
   const text = format === 'json' ? toJson(comparison) : renderComparison(comparison, format);
   await writeOutput(out, text, io);
   if (comparison.evals.length === 0) {
@@ -316,13 +367,38 @@ async function compare(args: CompareArgs, io: Io): Promise<number> {
     return 1;
   }
   if (failOnRegression && comparison.regressed) {
-    const names = comparison.evals
-      .filter(({ regression }) => regression)
-      .map(({ name, key }) => evalText(name, key));
-    io.stderr(`trialkit: regression in ${names.join(', ')}\n`);
+    io.stderr(regressionMessage(comparison));
     return 1;
   }
   return 0;
+}
+
+/** `trialkit: regression in 2 evals:`, and a line for each of them with its reasons. */
+function regressionMessage({ evals, gate }: Comparison): string {
+  const regressed = evals.filter(({ regression }) => regression);
+  const lines = regressed.map(
+    (comparison) =>
+      `- ${evalText(comparison.name, comparison.key)}: ${regressionText(comparison, gate)}\n`,
+  );
+  return `trialkit: regression in ${plural(regressed.length, 'eval')}:\n${lines.join('')}`;
+}
+
+/**
+ * A tag of `--gate-flips` that no case has would leave the gate open without a sign, for example
+ * after a typo. The default tag gets no warning: a dataset need not use it.
+ */
+function warnAboutGateTags(
+  { gateFlips }: CompareOptions,
+  runs: readonly HistoryRun[],
+  io: Io,
+): void {
+  if (typeof gateFlips !== 'object') return;
+  const known = new Set(runs.flatMap((run) => run.cases.flatMap((record) => record.tags)));
+  for (const tag of gateFlips.filter((candidate) => !known.has(candidate))) {
+    io.stderr(
+      `trialkit: warning: --gate-flips "${tag}": no case in the base or head results has this tag\n`,
+    );
+  }
 }
 
 /** Why a side has nothing to compare: no run, no run of the eval, or no completed run. */

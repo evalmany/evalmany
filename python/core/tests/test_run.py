@@ -25,6 +25,7 @@ from trialkit.core import (
     Attachment,
     Dataset,
     EvalCase,
+    EvalDefinition,
     Event,
     InfrastructureError,
     ScoreValue,
@@ -35,12 +36,15 @@ from trialkit.core import (
     run_eval,
     start_run,
 )
+from trialkit.core.hashing import input_hash
+from trialkit.core.util import canonical_json, sha256_hex
 
 RIGHT = "right"
+ONE_CASE = [EvalCase(id="a", input="in", expected=RIGHT)]
 
 
 async def never(_: str, ctx: TrialContext) -> str:
-    """A subject that waits for ever, as a call to a model that does not answer."""
+    """A task that waits for ever, as a call to a model that does not answer."""
     await asyncio.Event().wait()
     return RIGHT
 
@@ -92,7 +96,7 @@ class TestOutcomes:
         assert result.summary.ok is True
 
     @asynctest
-    async def test_skips_marked_and_filtered_cases_without_calling_the_subject(self) -> None:
+    async def test_skips_marked_and_filtered_cases_without_calling_the_task(self) -> None:
         definition, calls = scripted_eval({"a": ["pass"], "b": ["pass"], "c": ["pass"]})
         cases = [
             replace(c, skip="setup missing") if c.id == "a" else c for c in definition.dataset.cases
@@ -109,30 +113,30 @@ class TestOutcomes:
         assert list(calls) == ["c"]
 
     @asynctest
-    async def test_skips_the_case_when_the_subject_calls_ctx_skip(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+    async def test_skips_the_case_when_the_task_calls_ctx_skip(self) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.skip("login failed")
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert (result.cases[0].outcome, result.cases[0].reason) == ("skip", "login failed")
 
     @asynctest
-    async def test_a_subject_that_catches_exception_does_not_swallow_ctx_skip(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+    async def test_a_task_that_catches_exception_does_not_swallow_ctx_skip(self) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
             try:
                 ctx.skip("setup failed")
             except Exception:
                 return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert result.cases[0].outcome == "skip"
 
     @asynctest
-    async def test_accepts_a_subject_that_returns_its_output_without_awaiting(self) -> None:
-        def subject(_: str, ctx: TrialContext) -> str:
+    async def test_accepts_a_task_that_returns_its_output_without_awaiting(self) -> None:
+        def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert result.cases[0].outcome == "pass"
 
     @asynctest
@@ -147,15 +151,15 @@ class TestOutcomes:
                 await asyncio.sleep(0)
                 return ScoreValue(1.0, True)
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject, scorers=[Slow()]))
+        result = await run_eval(single_case_eval(task, scorers=[Slow()]))
         assert result.cases[0].outcome == "pass"
 
     @asynctest
     async def test_records_attachments_usage_metrics_and_the_trace_id_on_the_trial(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.attach("request", {"prompt": "p"})
             ctx.add_usage(input_tokens=10, output_tokens=2)
             ctx.add_usage(input_tokens=5)
@@ -164,22 +168,26 @@ class TestOutcomes:
             ctx.trace_id = "trace-1"
             return RIGHT
 
-        trial = (await run_eval(single_case_eval(subject))).cases[0].trials[0]
-        assert trial.attachments == (Attachment("request", {"prompt": "p"}),)
+        trial = (await run_eval(single_case_eval(task))).cases[0].trials[0]
+        # The task call records its own attachment after the ones of the task.
+        assert trial.attachments == (
+            Attachment("request", {"prompt": "p"}),
+            Attachment("run", {"input": "in", "output": RIGHT}),
+        )
         assert trial.usage == TokenUsage(15, 2)
         assert trial.metrics == {"latencyMs": 13}
         assert trial.trace_id == "trace-1"
 
     @asynctest
-    async def test_gives_the_trial_number_and_the_case_id_to_the_subject(self) -> None:
+    async def test_gives_the_trial_number_and_the_case_id_to_the_task(self) -> None:
         seen: list[tuple[str, int]] = []
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             seen.append((ctx.case_id, ctx.attempt))
             return "wrong"
 
         policy = TrialPolicy(attempts=2, early_stop=False)
-        await run_eval(single_case_eval(subject, policy=policy))
+        await run_eval(single_case_eval(task, policy=policy))
         assert seen == [("only", 1), ("only", 2)]
 
     @pytest.mark.parametrize(
@@ -196,12 +204,12 @@ class TestOutcomes:
     async def test_rounds_token_counts_as_typescript_does(
         self, counts: tuple[float, float], expected: tuple[int, int]
     ) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.add_usage(input_tokens=counts[0], output_tokens=counts[1])
             ctx.add_usage(input_tokens=1)
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         usage = result.summary.usage
         assert (usage.input_tokens, usage.output_tokens) == (expected[0] + 1, expected[1])
 
@@ -209,24 +217,24 @@ class TestOutcomes:
         ("input_tokens", "output_tokens"), [(-1, 0), (0, -0.5), (math.nan, 0), (0, math.inf)]
     )
     @asynctest
-    async def test_negative_or_non_finite_token_usage_is_a_subject_bug(
+    async def test_negative_or_non_finite_token_usage_is_a_task_bug(
         self, input_tokens: float, output_tokens: float
     ) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.add_usage(input_tokens=input_tokens, output_tokens=output_tokens)
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert result.cases[0].outcome == "error"
         assert "add_usage: token counts must be finite and >= 0" in (result.cases[0].reason or "")
 
     @asynctest
-    async def test_a_metric_that_is_not_finite_is_a_subject_bug(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+    async def test_a_metric_that_is_not_finite_is_a_task_bug(self) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.metric("latency", math.nan)
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert 'metric "latency": NaN is not a finite number' in (result.cases[0].reason or "")
 
 
@@ -240,11 +248,11 @@ class TestInvalidScores:
             def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> Any:
                 return result
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
         run = await run_eval(
-            single_case_eval(subject, scorers=[Scoring()]), reporters=[MemoryReporter()]
+            single_case_eval(task, scorers=[Scoring()]), reporters=[MemoryReporter()]
         )
         assert run.reporter_errors == ()
         return run.cases[0].outcome, run.cases[0].reason
@@ -283,10 +291,10 @@ class TestInvalidScores:
             def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
                 return ScoreValue(1, True, "why", {"k": 1})
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject, scorers=[Wordy()]))
+        result = await run_eval(single_case_eval(task, scorers=[Wordy()]))
         (score,) = result.cases[0].trials[0].scores
         assert (score.name, score.version, score.value, score.passed) == ("real", "2", 1, True)
         assert (score.reason, score.data) == ("why", {"k": 1})
@@ -294,7 +302,7 @@ class TestInvalidScores:
 
 class TestTimeouts:
     @asynctest
-    async def test_ends_a_slow_trial_in_error_even_if_the_subject_ignores_the_cancellation(
+    async def test_ends_a_slow_trial_in_error_even_if_the_task_ignores_the_cancellation(
         self,
     ) -> None:
         # A real 20 ms wait: the trial limit is a timer, and this test is about it firing.
@@ -316,10 +324,10 @@ class TestTimeouts:
         )
 
     @asynctest
-    async def test_cancels_the_task_of_the_subject_when_the_trial_times_out(self) -> None:
+    async def test_cancels_the_asyncio_task_of_the_trial_when_the_trial_times_out(self) -> None:
         cancelled = asyncio.Event()
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             try:
                 await asyncio.Event().wait()
             finally:
@@ -327,7 +335,7 @@ class TestTimeouts:
             return RIGHT
 
         # A real 20 ms wait, as above.
-        await run_eval(single_case_eval(subject), trial_timeout_ms=20)
+        await run_eval(single_case_eval(task), trial_timeout_ms=20)
         await asyncio.wait_for(cancelled.wait(), timeout=5)
 
     @asynctest
@@ -346,23 +354,23 @@ class TestTimeouts:
 
         monkeypatch.setattr(asyncio, "wait", spy)
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
-        await run_eval(single_case_eval(subject))
+        await run_eval(single_case_eval(task))
         assert 120.0 in limits
         limits.clear()
-        await run_eval(single_case_eval(subject), trial_timeout_ms=3_000)
+        await run_eval(single_case_eval(task), trial_timeout_ms=3_000)
         assert 3.0 in limits
 
     @asynctest
-    async def test_drops_what_a_timed_out_subject_records_after_its_trial_ended(self) -> None:
+    async def test_drops_what_a_timed_out_task_records_after_its_trial_ended(self) -> None:
         reporter = MemoryReporter()
         late = asyncio.Event()
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             with contextlib.suppress(asyncio.CancelledError):
-                await asyncio.Event().wait()  # A subject that ignores the cancellation goes on.
+                await asyncio.Event().wait()  # A task that ignores the cancellation goes on.
             ctx.attach("late", "response")
             ctx.add_usage(input_tokens=5)
             ctx.metric("late", 1)
@@ -370,10 +378,8 @@ class TestTimeouts:
             late.set()
             return RIGHT
 
-        # A real 10 ms wait: the trial must time out before the subject records anything.
-        result = await run_eval(
-            single_case_eval(subject), trial_timeout_ms=10, reporters=[reporter]
-        )
+        # A real 10 ms wait: the trial must time out before the task records anything.
+        result = await run_eval(single_case_eval(task), trial_timeout_ms=10, reporters=[reporter])
         await late.wait()
         assert reporter.events[-1]["type"] == "RunCompleted"
         assert "Attachment" not in reporter.types()
@@ -384,7 +390,7 @@ class TestTimeouts:
 
 class TestCancellation:
     @asynctest
-    async def test_cancelling_the_run_cancels_the_subject_and_still_finishes_the_run(self) -> None:
+    async def test_cancelling_the_run_cancels_the_task_and_still_finishes_the_run(self) -> None:
         entered = asyncio.Event()
         cancelled = asyncio.Event()
         closed: list[str] = []
@@ -394,7 +400,7 @@ class TestCancellation:
             def close(self) -> None:
                 closed.append("closed")
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             entered.set()
             try:
                 await asyncio.Event().wait()
@@ -404,7 +410,7 @@ class TestCancellation:
             return RIGHT
 
         running = asyncio.ensure_future(
-            run_eval(single_case_eval(subject), reporters=[reporter, Closing()])
+            run_eval(single_case_eval(task), reporters=[reporter, Closing()])
         )
         await entered.wait()
         running.cancel()
@@ -418,12 +424,12 @@ class TestCancellation:
         assert closed == ["closed"]
 
     @asynctest
-    async def test_cancelling_one_case_cancels_its_subject_and_stops_the_run(self) -> None:
+    async def test_cancelling_one_case_cancels_its_task_and_stops_the_run(self) -> None:
         entered = asyncio.Event()
         cancelled = asyncio.Event()
         reporter = MemoryReporter()
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             entered.set()
             try:
                 await asyncio.Event().wait()
@@ -432,7 +438,7 @@ class TestCancellation:
                 raise
             return RIGHT
 
-        definition = single_case_eval(subject)
+        definition = single_case_eval(task)
         run = await start_run(definition, reporters=[reporter])
         running = asyncio.ensure_future(run.run_case(definition.dataset.cases[0]))
         await entered.wait()
@@ -458,7 +464,7 @@ class TestCancellation:
     ) -> None:
         entered = asyncio.Event()
 
-        async def subject(case_id: str, ctx: TrialContext) -> str:
+        async def task(case_id: str, ctx: TrialContext) -> str:
             if case_id == "hangs":
                 entered.set()
                 await asyncio.Event().wait()
@@ -466,7 +472,7 @@ class TestCancellation:
 
         definition, _ = scripted_eval(
             {"fine": ["pass"], "hangs": ["pass"]},
-            subject=subject,
+            task=task,
             checks=[rate("all pass").at_least(1)],
         )
         fine, hangs = definition.dataset.cases
@@ -490,12 +496,12 @@ class TestCancellation:
     async def test_the_first_cause_stays_when_a_cancelled_case_follows_a_filter_error(self) -> None:
         entered = asyncio.Event()
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             entered.set()
             await asyncio.Event().wait()
             return RIGHT
 
-        definition, _ = scripted_eval({"bad": ["pass"], "hangs": ["pass"]}, subject=subject)
+        definition, _ = scripted_eval({"bad": ["pass"], "hangs": ["pass"]}, task=task)
         bad, hangs = definition.dataset.cases
         run = await start_run(definition, filter=filter_that_raises_for("bad"))
         with pytest.raises(RuntimeError, match="bad filter"):
@@ -511,13 +517,13 @@ class TestCancellation:
         assert result.summary.stopped_by == "error"
 
     @asynctest
-    async def test_a_subject_that_cancels_itself_ends_its_trial_in_error_and_is_no_signal(
+    async def test_a_task_that_cancels_itself_ends_its_trial_in_error_and_is_no_signal(
         self,
     ) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             raise asyncio.CancelledError
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert result.cases[0].outcome == "error"
         assert (result.cases[0].reason or "").startswith("CancelledError: ")
         # The cancellation came from inside the trial, not from outside: no one stopped the run.
@@ -530,7 +536,7 @@ class TestConcurrency:
         running = peak = 0
         gate = asyncio.Event()
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             nonlocal running, peak
             running += 1
             peak = max(peak, running)
@@ -540,7 +546,7 @@ class TestConcurrency:
             running -= 1
             return RIGHT
 
-        definition, _ = scripted_eval({name: ["pass"] for name in "abcde"}, subject=subject)
+        definition, _ = scripted_eval({name: ["pass"] for name in "abcde"}, task=task)
         await run_eval(definition, concurrency=2)
         assert peak == 2
 
@@ -549,7 +555,7 @@ class TestConcurrency:
         running = peak = 0
         gate = asyncio.Event()
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             nonlocal running, peak
             running += 1
             peak = max(peak, running)
@@ -558,7 +564,7 @@ class TestConcurrency:
             await gate.wait()
             return RIGHT
 
-        definition, _ = scripted_eval({name: ["pass"] for name in "abcde"}, subject=subject)
+        definition, _ = scripted_eval({name: ["pass"] for name in "abcde"}, task=task)
         await run_eval(definition, concurrency=math.inf)
         assert peak == 5
 
@@ -567,7 +573,7 @@ class TestConcurrency:
         last_ended = asyncio.Event()
         ended: list[str] = []
 
-        async def subject(case_id: str, ctx: TrialContext) -> str:
+        async def task(case_id: str, ctx: TrialContext) -> str:
             # The first case ends last: it waits until the last case ended.
             if case_id == "a":
                 await last_ended.wait()
@@ -576,7 +582,7 @@ class TestConcurrency:
                 last_ended.set()
             return RIGHT
 
-        definition, _ = scripted_eval({name: ["pass"] for name in "abc"}, subject=subject)
+        definition, _ = scripted_eval({name: ["pass"] for name in "abc"}, task=task)
         result = await run_eval(definition, concurrency=3)
         assert ended[-1] == "a"
         assert [c.case_id for c in result.cases] == ["a", "b", "c"]
@@ -655,11 +661,11 @@ class TestValidation:
     async def test_rejects_a_definition_that_is_not_valid_before_the_run_starts(
         self, overrides: dict[str, Any], message: str
     ) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
         reporter = MemoryReporter()
-        definition = single_case_eval(subject, **overrides)
+        definition = single_case_eval(task, **overrides)
         with pytest.raises(TypeError, match=re.escape(message)):
             await run_eval(definition, reporters=[reporter])
         assert reporter.events == []
@@ -828,6 +834,77 @@ class TestValidation:
         assert (await run.finish()).summary.cases["pass"] == 1
 
 
+class TestDatasetId:
+    """The id of a dataset is optional. Its default is the name of the eval."""
+
+    @staticmethod
+    def definition(dataset: Dataset[str, str]) -> EvalDefinition[str, str, str]:
+        """An eval named `tickets` with this dataset. Its task answers `right`."""
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        return single_case_eval(task, name="tickets", dataset=dataset)
+
+    @staticmethod
+    async def recorded(definition: EvalDefinition[str, str, str]) -> tuple[str, str]:
+        """The dataset id of the `RunStarted` event, and the one of the result."""
+        reporter = MemoryReporter()  # It checks each event against the schema.
+        result = await run_eval(definition, reporters=[reporter])
+        assert result.reporter_errors == ()
+        started = reporter.events[0]
+        assert started["type"] == "RunStarted"
+        return started["dataset"]["id"], result.dataset_id
+
+    @pytest.mark.parametrize(
+        ("dataset_id", "expected"), [(None, "tickets"), ("tickets-v1", "tickets-v1")]
+    )
+    @asynctest
+    async def test_is_the_eval_name_for_none_and_else_the_id_of_the_dataset(
+        self, dataset_id: str | None, expected: str
+    ) -> None:
+        definition = self.definition(Dataset(id=dataset_id, cases=ONE_CASE))
+        assert await self.recorded(definition) == (expected, expected)
+
+    @asynctest
+    async def test_is_the_eval_name_when_the_dataset_has_no_id(self) -> None:
+        definition = self.definition(Dataset(cases=ONE_CASE))
+        assert await self.recorded(definition) == ("tickets", "tickets")
+
+    @asynctest
+    async def test_is_the_same_for_start_run(self) -> None:
+        run = await start_run(self.definition(Dataset(cases=ONE_CASE)))
+        await run.run_case(ONE_CASE[0])
+        assert (await run.finish()).dataset_id == "tickets"
+
+    @asynctest
+    async def test_names_the_dataset_by_the_eval_name_in_the_errors_about_its_cases(self) -> None:
+        with pytest.raises(TypeError, match=re.escape('dataset "tickets" has no cases')):
+            await run_eval(self.definition(Dataset(cases=[])))
+        twice = self.definition(Dataset(cases=[*ONE_CASE, *ONE_CASE]))
+        message = 'dataset "tickets" has two cases with id "a"'
+        with pytest.raises(TypeError, match=re.escape(message)):
+            await run_eval(twice)
+
+    @pytest.mark.parametrize(("dataset_id", "text"), [("", '""'), (5, "5")])
+    @asynctest
+    async def test_does_not_take_the_eval_name_for_an_id_that_is_not_text(
+        self, dataset_id: Any, text: str
+    ) -> None:
+        definition = self.definition(Dataset(id=dataset_id, cases=ONE_CASE))
+        message = f"dataset.id must be a non-empty string, got {text}"
+        with pytest.raises(TypeError, match=re.escape(message)):
+            await run_eval(definition)
+
+    def test_takes_its_arguments_by_keyword(self) -> None:
+        # `Dataset(id, cases)` was positional before the id became optional: it must not give a
+        # dataset whose id is the list of cases. A type checker refuses the call too, so call it
+        # through `Any`.
+        positional: Any = Dataset
+        with pytest.raises(TypeError, match="positional argument"):
+            positional("tickets-v1", ONE_CASE)
+
+
 class TestStartRun:
     @asynctest
     async def test_runs_each_case_once_and_finishes_once(self) -> None:
@@ -848,14 +925,14 @@ class TestStartRun:
         release = asyncio.Event()
         calls = 0
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             nonlocal calls
             calls += 1
             entered.set()
             await release.wait()
             return RIGHT
 
-        definition = single_case_eval(subject, policy=TrialPolicy(attempts=5, early_stop=False))
+        definition = single_case_eval(task, policy=TrialPolicy(attempts=5, early_stop=False))
         run = await start_run(definition)
         running = asyncio.ensure_future(run.run_case(definition.dataset.cases[0]))
         await entered.wait()
@@ -869,13 +946,13 @@ class TestStartRun:
         entered = asyncio.Event()
         release = asyncio.Event()
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             entered.set()
             await release.wait()
             return RIGHT
 
         reporter = MemoryReporter()
-        definition = single_case_eval(subject)
+        definition = single_case_eval(task)
         run = await start_run(definition, reporters=[reporter])
         running = asyncio.ensure_future(run.run_case(definition.dataset.cases[0]))
         await entered.wait()
@@ -900,14 +977,14 @@ class TestStartRun:
         release = asyncio.Event()
         calls = 0
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             nonlocal calls
             calls += 1
             entered.set()
             await release.wait()
             return RIGHT
 
-        definition = single_case_eval(subject)
+        definition = single_case_eval(task)
         case = definition.dataset.cases[0]
         run = await start_run(definition)
         first = asyncio.ensure_future(run.run_case(case))
@@ -927,11 +1004,11 @@ class TestStartRun:
 class TestSkipAfterUsage:
     @asynctest
     async def test_counts_the_tokens_in_the_summary_although_the_trial_has_no_result(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.add_usage(input_tokens=7, output_tokens=3)
             ctx.skip("login failed")
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         case = result.cases[0]
         assert (case.outcome, case.reason, case.trials) == ("skip", "login failed", ())
         assert result.summary.usage == TokenUsage(7, 3)
@@ -945,21 +1022,21 @@ class TestSkipAfterUsage:
             def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
                 ctx.skip("no reference answer")
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.add_usage(input_tokens=4)
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject, scorers=[Skipping()]))
+        result = await run_eval(single_case_eval(task, scorers=[Skipping()]))
         assert (result.cases[0].outcome, result.cases[0].reason) == ("skip", "no reference answer")
         assert result.summary.usage == TokenUsage(4, 0)
 
     @asynctest
     async def test_counts_the_tokens_toward_the_budget_so_the_next_case_is_skipped(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.add_usage(input_tokens=10)
             ctx.skip("setup failed")
 
-        definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"]}, subject=subject)
+        definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"]}, task=task)
         result = await run_eval(definition, token_budget=10)
         assert [(c.outcome, c.reason) for c in result.cases] == [
             ("skip", "setup failed"),
@@ -969,11 +1046,11 @@ class TestSkipAfterUsage:
         assert result.summary.stopped_by == "tokenBudget"
 
     @asynctest
-    async def test_adds_no_tokens_when_the_subject_skips_without_any(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+    async def test_adds_no_tokens_when_the_task_skips_without_any(self) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.skip("login failed")
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert result.summary.usage == TokenUsage(0, 0)
 
 
@@ -983,27 +1060,27 @@ class TestTraceId:
         [(42, "42"), (True, "true"), (b"abc", "b'abc'"), ({"id": "x"}, '{"id":"x"}')],
     )
     @asynctest
-    async def test_ends_the_trial_in_error_when_the_subject_sets_a_value_that_is_not_a_string(
+    async def test_ends_the_trial_in_error_when_the_task_sets_a_value_that_is_not_a_string(
         self, value: Any, text: str
     ) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.trace_id = value
             return RIGHT
 
         reporter = MemoryReporter()  # It checks each event against the schema.
-        result = await run_eval(single_case_eval(subject), reporters=[reporter])
+        result = await run_eval(single_case_eval(task), reporters=[reporter])
         assert result.cases[0].outcome == "error"
         assert result.cases[0].reason == f"TypeError: ctx.trace_id must be a string, got {text}"
         assert result.cases[0].trials[0].trace_id is None
         assert result.reporter_errors == ()
 
     @asynctest
-    async def test_lets_the_subject_handle_the_error_the_refused_value_keeps_the_earlier_one(
+    async def test_lets_the_task_handle_the_error_the_refused_value_keeps_the_earlier_one(
         self,
     ) -> None:
         seen: list[object] = []
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             ctx.trace_id = "first"
             try:
                 ctx.trace_id = 5  # type: ignore[assignment]
@@ -1012,7 +1089,7 @@ class TestTraceId:
             seen.append(ctx.trace_id)
             return RIGHT
 
-        trial = (await run_eval(single_case_eval(subject))).cases[0].trials[0]
+        trial = (await run_eval(single_case_eval(task))).cases[0].trials[0]
         assert isinstance(seen[0], TypeError)
         assert seen[1] == "first"
         assert (trial.outcome, trial.trace_id) == ("pass", "first")
@@ -1036,9 +1113,9 @@ class TestTraceId:
         late = asyncio.Event()
         errors: list[BaseException] = []
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             with contextlib.suppress(asyncio.CancelledError):
-                await asyncio.Event().wait()  # A subject that ignores the cancellation goes on.
+                await asyncio.Event().wait()  # A task that ignores the cancellation goes on.
             try:
                 ctx.trace_id = 5  # type: ignore[assignment]
             except TypeError as error:
@@ -1046,8 +1123,8 @@ class TestTraceId:
             late.set()
             return RIGHT
 
-        # A real 10 ms wait: the trial must time out before the subject sets the value.
-        result = await run_eval(single_case_eval(subject), trial_timeout_ms=10)
+        # A real 10 ms wait: the trial must time out before the task sets the value.
+        result = await run_eval(single_case_eval(task), trial_timeout_ms=10)
         await asyncio.wait_for(late.wait(), timeout=5)
         assert errors == []
         assert result.cases[0].trials[0].trace_id is None
@@ -1079,10 +1156,10 @@ class TestScorersOfOneTrial:
             def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
                 raise RuntimeError("case has no expected value")
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject, scorers=[Stuck(), Throws()]))
+        result = await run_eval(single_case_eval(task, scorers=[Stuck(), Throws()]))
         assert (result.cases[0].outcome, result.cases[0].reason) == (
             "error",
             "RuntimeError: case has no expected value",
@@ -1098,19 +1175,19 @@ class TestScorersOfOneTrial:
             def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
                 ctx.skip("no reference answer")
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
-        result = await run_eval(single_case_eval(subject, scorers=[Skipping(), equals]))
+        result = await run_eval(single_case_eval(task, scorers=[Skipping(), equals]))
         assert (result.cases[0].outcome, result.cases[0].reason) == ("skip", "no reference answer")
 
     @asynctest
     async def test_a_case_passes_only_when_every_scorer_passes(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
         result = await run_eval(
-            single_case_eval(subject, scorers=[equals, named_scorer("also")]),
+            single_case_eval(task, scorers=[equals, named_scorer("also")]),
             reporters=[MemoryReporter()],
         )
         assert result.cases[0].outcome == "pass"
@@ -1128,8 +1205,10 @@ class TestEvents:
             "RunStarted",
             "CaseStarted",
             "TrialStarted",
+            "Attachment",
             "TrialCompleted",
             "TrialStarted",
+            "Attachment",
             "TrialCompleted",
             "CaseCompleted",
             "RunCompleted",
@@ -1158,9 +1237,9 @@ class TestEvents:
             *(replace(c, xfail="bug") if c.id == "known" else c for c in definition.dataset.cases),
             EvalCase(id="later", input="later", skip="not ready"),
         ]
-        inner = cast("Callable[[str, TrialContext], Awaitable[str]]", definition.subject)
+        inner = cast("Callable[[str, TrialContext], Awaitable[str]]", definition.task)
 
-        async def subject(case_id: str, ctx: TrialContext) -> str:
+        async def task(case_id: str, ctx: TrialContext) -> str:
             ctx.attach("nothing", None)
             ctx.add_usage(input_tokens=3.4, output_tokens=1)
             ctx.metric("latencyMs", 1.5)
@@ -1168,7 +1247,7 @@ class TestEvents:
             return await inner(case_id, ctx)
 
         await run_eval(
-            replace(definition, dataset=Dataset(id="all-kinds", cases=cases), subject=subject),
+            replace(definition, dataset=Dataset(id="all-kinds", cases=cases), task=task),
             reporters=[reporter],
         )
         assert sorted(set(reporter.types())) == sorted(
@@ -1183,16 +1262,18 @@ class TestEvents:
                 "TrialStarted",
             ]
         )
-        attachment = next(e for e in reporter.events if e["type"] == "Attachment")
+        attachment = next(
+            e for e in reporter.events if e["type"] == "Attachment" and e["name"] == "nothing"
+        )
         assert attachment["value"] is None
 
     @asynctest
     async def test_a_trial_that_errors_has_the_error_and_no_scores_in_its_event(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             raise ValueError("bad input") from KeyError("key")
 
         reporter = MemoryReporter()
-        await run_eval(single_case_eval(subject), reporters=[reporter])
+        await run_eval(single_case_eval(task), reporters=[reporter])
         trial = next(e for e in reporter.events if e["type"] == "TrialCompleted")
         assert trial["outcome"] == "error"
         assert trial["scores"] == []
@@ -1200,6 +1281,115 @@ class TestEvents:
         assert trial["error"]["message"] == "bad input"
         assert trial["error"]["cause"]["name"] == "KeyError"
         assert "ValueError: bad input" in trial["error"]["stack"]
+
+
+class TestInputHash:
+    """`CaseCompleted.inputHash`: the hash of the input of a case that ran."""
+
+    @staticmethod
+    async def run_one(
+        case: EvalCase[str, str], **options: Any
+    ) -> tuple[dict[str, Any], str | None]:
+        reporter = MemoryReporter()
+
+        async def task(text: str, ctx: TrialContext) -> str:
+            if text == "throw":
+                raise ValueError("bad input")
+            if text == "skip":
+                ctx.skip("no account")
+            return RIGHT
+
+        definition = EvalDefinition(
+            name="hashed",
+            dataset=Dataset(cases=[case]),
+            task=task,
+            scorers=[equals],
+        )
+        result = await run_eval(definition, reporters=[reporter], **options)
+        (event,) = [e for e in reporter.events if e["type"] == "CaseCompleted"]
+        return event, result.cases[0].input_hash
+
+    @asynctest
+    async def test_is_the_hash_of_the_canonical_json_of_the_input_of_a_case_that_ran(self) -> None:
+        event, recorded = await self.run_one(EvalCase(id="a", input="in", expected=RIGHT))
+
+        assert event["inputHash"] == recorded == input_hash("in")
+        assert recorded == "sha256:" + sha256_hex(canonical_json("in"))
+
+    @pytest.mark.parametrize("text", ["throw", "skip"])
+    @asynctest
+    async def test_is_there_also_when_the_case_ended_in_error_or_skipped_while_it_ran(
+        self, text: str
+    ) -> None:
+        event, recorded = await self.run_one(EvalCase(id="a", input=text))
+
+        assert event["outcome"] in ("error", "skip")
+        assert event["inputHash"] == recorded == input_hash(text)
+
+    @pytest.mark.parametrize(
+        "options",
+        [{"filter": lambda case: False}, {"token_budget": 1}],
+        ids=["a filter", "the token budget"],
+    )
+    @asynctest
+    async def test_is_missing_for_a_case_that_was_skipped_before_it_ran(
+        self, options: dict[str, Any]
+    ) -> None:
+        async def spend(text: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=5)
+            return RIGHT
+
+        reporter = MemoryReporter()
+        definition = EvalDefinition(
+            name="hashed",
+            dataset=Dataset(
+                cases=[
+                    EvalCase(id="first", input="in", expected=RIGHT),
+                    EvalCase(id="second", input="in", expected=RIGHT),
+                ]
+            ),
+            task=spend,
+            scorers=[equals],
+        )
+
+        result = await run_eval(definition, reporters=[reporter], **options)
+
+        skipped = [case for case in result.cases if case.outcome == "skip"]
+        assert skipped
+        for case in skipped:
+            assert case.input_hash is None
+        events = [e for e in reporter.events if e["type"] == "CaseCompleted"]
+        assert all("inputHash" not in e for e in events if e["outcome"] == "skip")
+
+    @asynctest
+    async def test_is_missing_for_a_case_that_the_dataset_marks_skip(self) -> None:
+        event, recorded = await self.run_one(EvalCase(id="a", input="in", skip="not ready"))
+
+        assert event["outcome"] == "skip"
+        assert "inputHash" not in event
+        assert recorded is None
+
+    @asynctest
+    async def test_is_the_same_for_all_the_trials_of_a_case_and_for_equal_inputs(self) -> None:
+        reporter = MemoryReporter()
+        policy = TrialPolicy(attempts=3, early_stop=False)
+        definition = EvalDefinition(
+            name="hashed",
+            dataset=Dataset(
+                cases=[
+                    EvalCase(id="a", input={"x": 1, "y": [1, 2]}, expected=RIGHT),
+                    EvalCase(id="b", input={"y": [1, 2], "x": 1}, expected=RIGHT),
+                ]
+            ),
+            task=lambda _, ctx: RIGHT,
+            scorers=[equals],
+            policy=policy,
+        )
+
+        await run_eval(definition, reporters=[reporter])
+
+        hashes = [e["inputHash"] for e in reporter.events if e["type"] == "CaseCompleted"]
+        assert hashes[0] == hashes[1]
 
 
 class TestReporters:
@@ -1381,13 +1571,11 @@ class TestRobustness:
     async def test_names_the_first_cause_when_the_budget_stopped_the_run_before_a_filter_error(
         self,
     ) -> None:
-        async def subject(case_id: str, ctx: TrialContext) -> str:
+        async def task(case_id: str, ctx: TrialContext) -> str:
             ctx.add_usage(input_tokens=10)
             return RIGHT
 
-        definition, _ = scripted_eval(
-            {"a": ["pass"], "b": ["pass"], "c": ["pass"]}, subject=subject
-        )
+        definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"], "c": ["pass"]}, task=task)
         run = await start_run(definition, token_budget=10, filter=filter_that_raises_for("c"))
         a, b, c = definition.dataset.cases
         await run.run_case(a)
@@ -1410,10 +1598,10 @@ class TestRobustness:
 
     @asynctest
     async def test_records_an_error_with_its_cause_and_a_traceback(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             raise TypeError("fetch failed") from OSError("ECONNREFUSED")
 
-        error = (await run_eval(single_case_eval(subject))).cases[0].trials[0].error
+        error = (await run_eval(single_case_eval(task))).cases[0].trials[0].error
         assert error is not None
         assert (error.name, error.message) == ("TypeError", "fetch failed")
         assert error.cause is not None
@@ -1429,32 +1617,32 @@ class TestRobustness:
             def __str__(self) -> str:
                 raise RuntimeError("str is hostile")
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             raise Hostile
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert result.cases[0].outcome == "error"
         assert (result.cases[0].reason or "").startswith("Hostile: ")
 
     @asynctest
     async def test_records_an_infrastructure_error_like_any_other_error(self) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             raise InfrastructureError("judge returned 503")
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert result.cases[0].outcome == "error"
         assert result.cases[0].reason == "InfrastructureError: judge returned 503"
 
     @asynctest
-    async def test_a_subject_that_raises_a_base_exception_other_than_a_stop_ends_in_error(
+    async def test_a_task_that_raises_a_base_exception_other_than_a_stop_ends_in_error(
         self,
     ) -> None:
         class Outcome(BaseException):
             """Like the exceptions of pytest, which are not `Exception`."""
 
-        async def subject(_: str, ctx: TrialContext) -> str:
+        async def task(_: str, ctx: TrialContext) -> str:
             raise Outcome("failed outside")
 
-        result = await run_eval(single_case_eval(subject))
+        result = await run_eval(single_case_eval(task))
         assert result.cases[0].outcome == "error"
         assert result.cases[0].reason == "Outcome: failed outside"

@@ -195,7 +195,7 @@ def test_an_invalid_definition_fails_the_test_module_and_shows_no_frame_of_the_l
         definition = EvalDefinition(
             name="invalid",
             dataset=Dataset(id="invalid", cases=[case("a")]),
-            subject=subject,
+            task=task,
             scorers=[],
             checks=[rate("all pass").at_least(1)],
         )
@@ -281,7 +281,7 @@ def test_each_suite_has_its_own_event_loop_that_the_session_closes(
             return EvalDefinition(
                 name=name,
                 dataset=Dataset(id=name, cases=[case("one"), case("two")]),
-                subject=record,
+                task=record,
                 scorers=[exact],
             )
 
@@ -354,7 +354,7 @@ def test_ctrl_c_stops_the_session_and_the_run_still_ends(pytester: pytest.Pytest
 def test_a_second_session_in_one_process_runs_the_eval_again(pytester: pytest.Pytester) -> None:
     # `pytest.main()` twice in a script, a daemon or a notebook. The test module stays imported, so
     # `eval_suite` does not run again. The declaration must hold no run that the first session
-    # finished: it would give the second session the results of the first, and call no subject.
+    # finished: it would give the second session the results of the first, and call no task.
     write_module(
         pytester,
         """
@@ -369,7 +369,7 @@ def test_a_second_session_in_one_process_runs_the_eval_again(pytester: pytest.Py
                 id="counting",
                 cases=[case("a", input="a", expected="a"), case("b", input="b", expected="b")],
             ),
-            subject=counting,
+            task=counting,
             scorers=[exact],
             checks=[rate("all pass").at_least(1)],
         )
@@ -391,7 +391,7 @@ def test_a_second_session_in_one_process_runs_the_eval_again(pytester: pytest.Py
     result = pytester.run(sys.executable, str(driver), timeout=120)
 
     assert result.ret == pytest.ExitCode.OK
-    # Each session ran both cases, so the subject got four calls.
+    # Each session ran both cases, so the task got four calls.
     assert (pytester.path / "calls.txt").read_text("utf-8").splitlines() == ["a", "b", "a", "b"]
     first, second = read_runs(pytester)
     assert first.started["runId"] != second.started["runId"]

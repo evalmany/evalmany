@@ -76,7 +76,7 @@ def test_a_failed_case_fails_its_test_with_the_reason_and_each_failing_score(
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(
         [
-            "E*AssertionError: 0 of 2 trials passed, needs 2; exact: expected 'ok', got 'wrong'",
+            "E*AssertionError: 0/2 trials passed, needs 2; exact: expected 'ok', got 'wrong'",
             "*trial 1: exact: expected 'ok', got 'wrong'",
             "*trial 2: exact: expected 'ok', got 'wrong'",
         ]
@@ -87,7 +87,7 @@ def test_a_failed_case_fails_its_test_with_the_reason_and_each_failing_score(
         result.stdout.no_fnmatch_line(frame_of)
 
 
-def test_an_error_case_fails_its_test_with_an_infrastructure_error_and_the_subject_traceback(
+def test_an_error_case_fails_its_test_with_one_line_and_the_task_traceback_as_its_cause(
     pytester: pytest.Pytester,
 ) -> None:
     result = run_module(
@@ -102,7 +102,7 @@ def test_an_error_case_fails_its_test_with_an_infrastructure_error_and_the_subje
         definition = EvalDefinition(
             name="broken",
             dataset=Dataset(id="broken", cases=[case("errors")]),
-            subject=broken,
+            task=broken,
             scorers=[exact],
         )
         test_broken = eval_suite(definition)
@@ -110,23 +110,28 @@ def test_an_error_case_fails_its_test_with_an_infrastructure_error_and_the_subje
     )
 
     result.assert_outcomes(failed=1)
+    # The traceback of the task is the cause, and pytest prints it with the lines of the task. The
+    # error of the test is one line, and no frame of the library is in either.
     result.stdout.fnmatch_lines(
         [
-            "E*InfrastructureError: RuntimeError: model call failed",
-            "*Traceback (most recent call last):*",
             '*raise ConnectionError("refused")*',
-            "*ConnectionError: refused*",
+            "E*ConnectionError: refused*",
             "*The above exception was the direct cause of the following exception:*",
             '*raise RuntimeError("model call failed") from error*',
-            "*RuntimeError: model call failed*",
+            "E*RuntimeError: model call failed*",
+            "*The above exception was the direct cause of the following exception:*",
+            "E*InfrastructureError: 0/0 trials passed, 1 error, needs 1; "
+            "RuntimeError: model call failed",
         ]
     )
+    for frame_of in ("*adapter.py*", "*runs.py*", "*trial.py*", "*util.py*", "*base_events.py*"):
+        result.stdout.no_fnmatch_line(frame_of)
 
 
 def test_a_trial_that_takes_too_long_fails_its_test_with_an_infrastructure_error(
     pytester: pytest.Pytester,
 ) -> None:
-    # The timeout is the subject of this test, so it is a real timer: 50 ms is the shortest wait
+    # The timeout is what this test checks, so it is a real timer: 50 ms is the shortest wait
     # that the option allows us to be sure of on a slow machine.
     result = run_module(
         pytester,
@@ -137,7 +142,10 @@ def test_a_trial_that_takes_too_long_fails_its_test_with_an_infrastructure_error
 
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(
-        ["E*InfrastructureError: TimeoutError: trial timed out after 50 ms"]
+        [
+            "E*InfrastructureError: 0/0 trials passed, 1 error, needs 1; "
+            "TimeoutError: trial timed out after 50 ms"
+        ]
     )
 
 

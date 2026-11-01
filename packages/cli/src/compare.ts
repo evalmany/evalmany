@@ -2,23 +2,25 @@ import { rateDifference } from '@trialkit/core';
 import { labelChanges, policyChanges } from './changes.js';
 import { JUDGE_FIELDS } from './decode.js';
 import { policyValueText } from './format.js';
+import { caseFlipKind, changeKind, regressionOf, resolveGate } from './gate.js';
 import { estimates } from './rates.js';
 import type {
   CaseFlip,
   CaseRecord,
+  CheckFlip,
   CompareOptions,
   Comparison,
   Difference,
   DifferenceKind,
   EvalComparison,
   FlipKind,
+  GateRule,
   HistoryRun,
   JudgeField,
   NotCompared,
   PassRates,
   RateChange,
   RateEstimate,
-  Regression,
   RunRef,
   ScorerRecord,
   SideState,
@@ -46,15 +48,24 @@ interface Pair {
   head: CaseRecord;
 }
 
-/** The cases of two runs: the ones that both have, and the ids of the ones that only one has. */
+/**
+ * The cases of two runs: the ones that both have and that can be compared, the ids of the ones whose
+ * input changed, and the ids of the ones that only one run has.
+ */
 interface CasePairs {
   pairs: Pair[];
+  inputChanged: string[];
   onlyBase: string[];
   onlyHead: string[];
 }
 
 const DEFAULT_BY = ['model'];
-const FLIP_ORDER: Record<FlipKind, number> = { regression: 0, improvement: 1, change: 2 };
+const FLIP_ORDER: Record<FlipKind, number> = {
+  regression: 0,
+  flipped: 1,
+  improvement: 2,
+  change: 3,
+};
 const JUDGE_NAMES: Record<JudgeField, string> = {
   template: 'template',
   model: 'model',
@@ -65,25 +76,42 @@ const JUDGE_NAMES: Record<JudgeField, string> = {
  * Compares two sets of runs, for example the runs of the base branch and the runs of a pull
  * request. It pairs the runs by the eval and the values of the `by` labels (default: `model`). For
  * each pair of series, it takes the latest completed run of each side and compares the outcome of
- * each case, the pass rates (overall and per tag, over the cases that passed or failed in both
- * runs), and what differs between the runs: the dataset, the trial policy, the scorers, the judges
- * and the labels. A series that cannot be compared is listed in `notCompared`: a side has no
- * completed run of it, or the two runs have no case in common.
+ * each case and each set check, the pass rates (overall and per tag, over the cases that passed or
+ * failed in both runs), and what differs between the runs: the dataset, the trial policy, the
+ * scorers, the judges and the labels.
+ *
+ * It compares a case only when both runs ran the same input: a case whose `inputHash` differs
+ * between the two runs is listed in `cases.inputChanged`, with no flip and no rate. A run or a case
+ * without an input hash compares as before.
+ *
+ * An eval regressed when a case that `gateFlips` covers (default: the cases tagged `regression`)
+ * or a set check changed from pass to fail or error, when `gateRate` is on (default) and the 95%
+ * interval of the change of the trial pass rate is below 0, or when the head run stopped early. The
+ * `regression` of each eval says which of these reasons apply. Any other case that changed from
+ * pass to fail or error is `flipped`: it does not make the eval regress. Throws when `gateFlips`
+ * or `gateRate` is not valid.
+ *
+ * A series that cannot be compared is listed in `notCompared`: a side has no completed run of it,
+ * or no case can be compared (the two runs have no case in common, or every case in common has
+ * another input).
  */
 export function compareRuns(
   base: readonly HistoryRun[],
   head: readonly HistoryRun[],
-  { by = DEFAULT_BY }: CompareOptions = {},
+  options: CompareOptions = {},
 ): Comparison {
+  const { by = DEFAULT_BY } = options;
+  const gate = resolveGate(options);
   const evals: EvalComparison[] = [];
   const notCompared: NotCompared[] = [];
   for (const pairing of pairRuns(base, head, by)) {
-    const result = compareSeries(pairing);
+    const result = compareSeries(pairing, gate);
     if ('regression' in result) evals.push(result);
     else notCompared.push(result);
   }
   return {
     by: [...by],
+    gate,
     evals,
     notCompared,
     regressed: evals.some(({ regression }) => regression !== null),
@@ -115,7 +143,10 @@ function pairRuns(
 }
 
 /** The comparison of one series, or why it cannot be compared. */
-function compareSeries({ name, key, base, head }: Pairing): EvalComparison | NotCompared {
+function compareSeries(
+  { name, key, base, head }: Pairing,
+  gate: GateRule,
+): EvalComparison | NotCompared {
   const baseLatest = latestCompleted(base);
   const headLatest = latestCompleted(head);
   if (!(baseLatest && headLatest)) {
@@ -123,10 +154,16 @@ function compareSeries({ name, key, base, head }: Pairing): EvalComparison | Not
   }
   const cases = pairCases(baseLatest.run, headLatest.run);
   if (cases.pairs.length === 0) {
-    const { onlyBase, onlyHead } = cases;
-    return { name, key, base: 'completed', head: 'completed', cases: { onlyBase, onlyHead } };
+    const { inputChanged, onlyBase, onlyHead } = cases;
+    return {
+      name,
+      key,
+      base: 'completed',
+      head: 'completed',
+      cases: { inputChanged, onlyBase, onlyHead },
+    };
   }
-  return compareEval(name, key, baseLatest, headLatest, cases);
+  return compareEval(name, key, baseLatest, headLatest, cases, gate);
 }
 
 function latestCompleted(runs: readonly HistoryRun[]): Latest | undefined {
@@ -145,15 +182,34 @@ function sideState(runs: readonly HistoryRun[], latest: Latest | undefined): Sid
 function pairCases(base: HistoryRun, head: HistoryRun): CasePairs {
   const baseCases = new Map(base.cases.map((record) => [record.caseId, record]));
   const headCases = new Map(head.cases.map((record) => [record.caseId, record]));
-  const pairs = [...baseCases].flatMap(([caseId, record]): Pair[] => {
+  const pairs: Pair[] = [];
+  const inputChanged: string[] = [];
+  for (const [caseId, record] of baseCases) {
     const other = headCases.get(caseId);
-    return other ? [{ base: record, head: other }] : [];
-  });
+    if (!other) continue;
+    if (inputDiffers(record, other)) inputChanged.push(caseId);
+    else pairs.push({ base: record, head: other });
+  }
   return {
     pairs,
+    inputChanged: inputChanged.sort(compareNames),
     onlyBase: idsMissingFrom(baseCases, headCases),
     onlyHead: idsMissingFrom(headCases, baseCases),
   };
+}
+
+/**
+ * True when both runs recorded the hash of the input of the case and the hashes differ. A run that
+ * did not record it (an earlier writer, a case that did not start, a test body that never called
+ * `run`) gives no proof of a change, so the case compares as before: a body that failed before its
+ * `run` call must still show as a regression.
+ */
+function inputDiffers(base: CaseRecord, head: CaseRecord): boolean {
+  return (
+    base.inputHash !== undefined &&
+    head.inputHash !== undefined &&
+    base.inputHash !== head.inputHash
+  );
 }
 
 function compareEval(
@@ -161,7 +217,8 @@ function compareEval(
   key: string[],
   base: Latest,
   head: Latest,
-  { pairs, onlyBase, onlyHead }: CasePairs,
+  { pairs, inputChanged, onlyBase, onlyHead }: CasePairs,
+  gate: GateRule,
 ): EvalComparison {
   // A case has a verdict when it passed or failed. The rates cover the cases that have one in both
   // runs, so that both sides count the same cases.
@@ -178,7 +235,8 @@ function compareEval(
     counted.map((pair) => pair.base),
     counted.map((pair) => pair.head),
   );
-  const flips = caseFlips(pairs);
+  const flips = caseFlips(pairs, gate);
+  const checkFlips = setCheckFlips(base.run, head.run);
   return {
     name,
     key,
@@ -188,13 +246,15 @@ function compareEval(
     cases: {
       compared: pairs.length,
       uncounted: uncounted.sort(compareNames),
+      inputChanged,
       onlyBase,
       onlyHead,
     },
     rates,
     tags: tagRates(counted),
     flips,
-    regression: regressionOf(flips, rates, head.run),
+    checkFlips,
+    regression: regressionOf(flips, checkFlips, rates, head.run, gate),
   };
 }
 
@@ -237,33 +297,29 @@ function tagRates(pairs: readonly Pair[]): TagRates[] {
   }));
 }
 
-function caseFlips(pairs: readonly Pair[]): CaseFlip[] {
+function caseFlips(pairs: readonly Pair[], gate: GateRule): CaseFlip[] {
   return pairs
     .filter(({ base, head }) => base.outcome !== head.outcome)
-    .map(({ base, head }) => ({ caseId: base.caseId, kind: flipKind(base, head), base, head }))
+    .map(({ base, head }) => ({
+      caseId: base.caseId,
+      kind: caseFlipKind(base, head, gate),
+      base,
+      head,
+    }))
     .sort((a, b) => FLIP_ORDER[a.kind] - FLIP_ORDER[b.kind] || compareNames(a.caseId, b.caseId));
 }
 
-function flipKind(base: CaseRecord, head: CaseRecord): FlipKind {
-  const failed = (record: CaseRecord) => record.outcome === 'fail' || record.outcome === 'error';
-  if (base.outcome === 'pass' && failed(head)) return 'regression';
-  if (head.outcome === 'pass' && failed(base)) return 'improvement';
-  return 'change';
-}
-
-/**
- * A regression: a case changed from pass to fail or error, the trial pass rate fell for sure, or the
- * head run stopped early (the cases that did not run cannot show a regression).
- */
-function regressionOf(
-  flips: readonly CaseFlip[],
-  { trials }: PassRates,
-  { stoppedBy }: HistoryRun,
-): Regression | null {
-  const cases = flips.filter(({ kind }) => kind === 'regression').length;
-  const trialPassRate = trials.change !== null && trials.change.high < 0;
-  const stoppedEarly = stoppedBy !== undefined;
-  return cases > 0 || trialPassRate || stoppedEarly ? { cases, trialPassRate, stoppedEarly } : null;
+/** The set checks that both runs have and whose outcome differs. */
+function setCheckFlips(base: HistoryRun, head: HistoryRun): CheckFlip[] {
+  const baseChecks = new Map(base.checks.map((record) => [record.name, record]));
+  const headChecks = new Map(head.checks.map((record) => [record.name, record]));
+  return [...headChecks]
+    .flatMap(([name, after]): CheckFlip[] => {
+      const before = baseChecks.get(name);
+      if (!before || before.outcome === after.outcome) return [];
+      return [{ name, kind: changeKind(before.outcome, after.outcome), base: before, head: after }];
+    })
+    .sort((a, b) => FLIP_ORDER[a.kind] - FLIP_ORDER[b.kind] || compareNames(a.name, b.name));
 }
 
 function differences(base: HistoryRun, head: HistoryRun): Difference[] {

@@ -9,10 +9,14 @@
     "paths": {
       "@trialkit/core": ["../../packages/core/src/index.ts"],
       "@trialkit/core/adapter": ["../../packages/core/src/adapter.ts"],
+      "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
       "@trialkit/core/util": ["../../packages/core/src/util.ts"],
-      "@trialkit/scorers": ["../../packages/scorers/src/index.ts"],
+      "@trialkit/judge": ["../../packages/judge/src/index.ts"],
+      "@trialkit/model-openai": ["../../packages/model-openai/src/index.ts"],
+      "@trialkit/replay": ["../../packages/replay/src/index.ts"],
+      "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"],
       "@trialkit/vitest": ["../../packages/vitest/src/index.ts"]
     }
   },
-  "include": ["src", "fake-openai.ts", "classify.eval.test.ts"]
+  "include": ["src", "openrouter.ts", "classify.eval.test.ts", "vitest.config.ts"]
 }

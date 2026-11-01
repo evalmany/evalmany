@@ -1,5 +1,5 @@
 {
-  "description": "What a value in an event may be: the value of ctx.attach, and the data of a score. attach: a call of ctx.attach(name, value) in a subject, and the TypeError that it throws, as the whole message in error, or no error when the call is fine. The call that throws ends the trial in error: the reason of the case is TypeError, a colon, a space and the message. name is reply when the row has none. data: the data of the score that a scorer returns (the scorer is named rich) and the data of the score that a set check returns (the check is named rich). A row with a problem is not valid: the trial or the check ends in error, with the message scorer \"rich\" returned, or check \"rich\" returned, and then the problem. A row without a problem is fine. A value in this file is JSON, except for the tags that spec/README.md names ($number, $nested). The rows about the depth of the data are in the tests of each implementation, because the text of a value that is nested deep is not the same in both languages.",
+  "description": "What a value in an event may be: the value of ctx.attach, and the data of a score. attach: a call of ctx.attach(name, value) in a task, and the TypeError that it throws, as the whole message in error, or no error when the call is fine. The call that throws ends the trial in error: the reason of the case is TypeError, a colon, a space and the message. name is reply when the row has none. The call of the task records an attachment named run too (run-attachment.json): the attach rows are about the other attachments. data: the data of the score that a scorer returns (the scorer is named rich) and the data of the score that a set check returns (the check is named rich). A row with a problem is not valid: the trial or the check ends in error, with the message scorer \"rich\" returned, or check \"rich\" returned, and then the problem. A row without a problem is fine. A value in this file is JSON, except for the tags that spec/README.md names ($number, $nested). The rows about the depth of the data are in the tests of each implementation, because the text of a value that is nested deep is not the same in both languages.",
   "attach": [
     {
       "why": "a string",
@@ -157,6 +157,20 @@
         "$number": "NaN"
       },
       "error": "ctx.attach: name must be a string, got 5"
+    },
+    {
+      "why": "the name run is reserved for the input and output of each task call",
+      "name": "run",
+      "value": 1,
+      "error": "ctx.attach: the name \"run\" is reserved for the input and output of each task call"
+    },
+    {
+      "why": "the reserved name is checked before the value",
+      "name": "run",
+      "value": {
+        "$number": "NaN"
+      },
+      "error": "ctx.attach: the name \"run\" is reserved for the input and output of each task call"
     }
   ],
   "data": [

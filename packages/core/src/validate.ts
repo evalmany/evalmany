@@ -4,42 +4,85 @@
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
 import { type ResolvedPolicy, resolvePolicy } from './policy.js';
 import type { StartRunOptions } from './run.js';
-import type { EvalDefinition } from './types.js';
+import type { EvalDefinition, TrialPolicy } from './types.js';
 import { describeValue, isPlainObject } from './util.js';
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
+/** What `validate` finds out about a definition that it accepts. */
+export interface Validated {
+  /** The policy with every default filled in. */
+  policy: ResolvedPolicy;
+  /** The id that the run records for the dataset: its `id`, else the name of the eval. */
+  datasetId: string;
+}
+
 /**
  * Throws for an option or a definition that `startRun` cannot run, and returns the policy with its
- * defaults. A `RangeError` is for a number or a word that is out of range, a `TypeError` for any
- * other value that is not valid. `createSuite` calls it too, so that a test file fails when the
- * suite is declared, not in each test. The first error that it finds wins: the options come first,
- * then the definition (its name, subject, scorers, set checks, dataset and policy). It does not
- * check that the values of the dataset are JSON: `canonicalCases` does that.
+ * defaults and the dataset id. A `RangeError` is for a number or a word that is out of range, a
+ * `TypeError` for any other value that is not valid. `createSuite` calls it too, so that a test
+ * file fails when the suite is declared, not in each test. The first error that it finds wins: the
+ * options come first, then the definition (its name, task, scorers, set checks, dataset and
+ * policy). It does not check that the values of the dataset are JSON: `canonicalCases` does that.
  */
 export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions,
-): ResolvedPolicy {
+): Validated {
   validateOptions(options);
   if (!isObject(definition)) {
     throw new TypeError(`definition must be an EvalDefinition, got ${describeValue(definition)}`);
   }
   requireText('name', definition.name);
-  requireFunction('subject', definition.subject);
+  requireFunction('task', definition.task);
   validateScorers(definition.name, definition.scorers);
   validateChecks(definition.checks);
-  validateDataset(definition.dataset);
+  const datasetId = validateDataset(definition.name, definition.dataset);
   const { policy } = definition;
   // `undefined` and `null` take the defaults, as each field of the policy does.
   if (policy !== undefined && policy !== null && !isObject(policy)) {
     throw new TypeError(`policy must be a TrialPolicy, got ${describeValue(policy)}`);
   }
-  return resolvePolicy(policy);
+  return { policy: resolvePolicy(policy), datasetId };
+}
+
+/** What `validateTestOptions` finds out about the options of `describeEval`. */
+export interface ValidatedTestOptions {
+  policy: ResolvedPolicy;
+  /** The options that the run takes, and only those. */
+  run: Omit<StartRunOptions, 'signal'>;
+}
+
+/**
+ * Throws for the eval name or the options of `describeEval` that `startRun` or `createSuite` would
+ * refuse, with the same messages. The four fields of the policy are top-level options, so a message
+ * names them without `policy.`: `attempts must be an integer >= 1, got 0`.
+ */
+export function validateTestOptions(name: unknown, options: unknown): ValidatedTestOptions {
+  if (!isObject(options)) {
+    throw new TypeError(`options must be an object, got ${describeValue(options)}`);
+  }
+  const { task, attempts, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
+  const { reporters, trialTimeoutMs, labels, filter, partialChecks, tokenBudget } = options;
+  if (suiteName !== undefined) requireText('name', suiteName);
+  const run = {
+    reporters,
+    trialTimeoutMs,
+    labels,
+    filter,
+    partialChecks,
+    tokenBudget,
+  } as Omit<StartRunOptions, 'signal'>;
+  validateOptions(run);
+  requireText('name', name);
+  requireFunction('task', task);
+  validateChecks(checks);
+  const policy = resolvePolicy({ attempts, verdict, earlyStop, errorRetries } as TrialPolicy, '');
+  return { policy, run };
 }
 
 /** Throws unless the value is a non-empty string. `path` names the option, for example `scorers[0].name`. */
-export function requireText(path: string, value: unknown): void {
+export function requireText(path: string, value: unknown): asserts value is string {
   if (typeof value !== 'string' || value === '') {
     throw new TypeError(`${path} must be a non-empty string, got ${describeValue(value)}`);
   }
@@ -148,14 +191,17 @@ function validateChecks(checks: unknown): void {
 }
 
 /**
- * Throws for a dataset that is not an object with an id and an array of cases, that has no case, or
- * that has a case that is not valid or whose id another case has.
+ * Throws for a dataset that is not an object with an array of cases, that has an id that is not a
+ * non-empty string, that has no case, or that has a case that is not valid or whose id another case
+ * has. Returns the dataset id: `id`, or the name of the eval when the dataset has none (`undefined`
+ * or `null`).
  */
-function validateDataset(dataset: unknown): void {
+function validateDataset(evalName: string, dataset: unknown): string {
   if (!isObject(dataset)) {
     throw new TypeError(`dataset must be a Dataset, got ${describeValue(dataset)}`);
   }
-  const { id, cases } = dataset;
+  const { cases } = dataset;
+  const id = dataset.id ?? evalName;
   requireText('dataset.id', id);
   if (!Array.isArray(cases)) {
     throw new TypeError(`dataset.cases must be an array of EvalCase, got ${describeValue(cases)}`);
@@ -169,6 +215,7 @@ function validateDataset(dataset: unknown): void {
     }
     ids.add(evalCase.id);
   }
+  return id;
 }
 
 function validateCase(index: number, evalCase: unknown): void {

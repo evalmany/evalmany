@@ -1,11 +1,11 @@
 // The black-box eval of the triage service. It has the dataset, the scorers, the trial policy and the
-// set checks of the component eval. The subject differs: it calls the service over HTTP
+// set checks of the component eval. The task differs: it calls the service over HTTP
 // (`POST /triage`), as the client of a user does. It needs only the URL of the service. It does not
 // import the service. Importing this file runs nothing.
 //
 // What the design guide asks of a black-box eval:
 //   - The environment is configuration: `connect(url)`, and the Vitest file reads `TRIAGE_URL`.
-//   - A setup step that fails skips every case with the reason, and the run fails. The subject calls
+//   - A setup step that fails skips every case with the reason, and the run fails. The task calls
 //     `ctx.skip`, and the suite sets `partialChecks: 'fail'`, so a set check that covers skipped
 //     cases fails. Without that, a service that is down would show as a page of skipped tests.
 //   - Each trial records the request, the response and the request id as its trace link.
@@ -51,7 +51,7 @@ export function blackboxEval(service: Service, judge?: ModelClient) {
   return defineEval({
     name: 'support-triage-blackbox',
     dataset: tickets,
-    subject: async (ticket, ctx) => {
+    task: async (ticket, ctx) => {
       // With no service there is nothing to measure: skip the case, with the reason.
       const problem = await service.ready();
       if (problem) ctx.skip(problem);
