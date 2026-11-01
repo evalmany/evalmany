@@ -715,52 +715,26 @@ Order within a run: `RunStarted` is first and `RunCompleted` is last. A case tha
 
 ## 12. Guidance: unit tests, component evals and black-box evals
 
-|                        | Unit test                                        | Component eval                                                     | Black-box eval                                                       |
-| ---------------------- | ------------------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| Calls                  | The code around a model call                     | One step: its real request builder, model call and output reader   | The product's public interface (HTTP, UI, queue)                     |
-| Model                  | Mocked                                           | Real                                                               | Real                                                                 |
-| Other IO (DB, network) | Mocked                                           | Mocked or absent                                                   | Real, in a test environment                                          |
-| Question               | Does the code handle each model reply correctly? | Does this prompt and model give the right output for these inputs? | Do users get correct results, end to end?                            |
-| Scorers                | Assertions                                       | Deterministic first; a judge for free text only                    | Fact checks first (numbers, dates, citations); a judge for free text |
-| Trials                 | 1                                                | The policy; a fixed number to compare versions                     | The policy; a fixed number to compare versions                       |
-| Runs                   | Every PR                                         | PRs that change its import graph; on demand                        | On a schedule and on demand, against an environment                  |
-| A failure means        | A bug                                            | The step regressed, or the case is wrong                           | Something in the chain regressed; find the step                      |
-| Cost                   | None                                             | Low: one step's model calls                                        | High: the full pipeline, many model calls, minutes to hours          |
+The practical guide, with code, is [guide.md](guide.md). Migration notes from promptfoo and from a hand-written judge are in [migrating.md](migrating.md). This section keeps the rules that shape the design.
 
-**Choose the level**
+**Three levels.** Each level answers one question, and each has its own cost and model use.
 
-- Parsing, retries, fallbacks, caching and error handling: a unit test with a mocked model.
-- A prompt or model change in one step: that step's component eval.
-- A change across steps (retrieval and answer, a new tool), or a question about what users see: a black-box eval.
-- A black-box failure: find the failing step in the trace, add a case to that step's component eval, then fix it. The component case keeps the fix covered in PR CI.
+- **Unit test:** does the code around a model call handle each reply correctly? The model is mocked. It runs on every PR.
+- **Component eval:** does this prompt and model give the right output for these inputs? It calls one step of the production code, with a real model, in the app's own test runner.
+- **Black-box eval:** do users get correct results, end to end? It calls the public interface of the product in a test environment.
 
-**Component evals**
+**Rules that stay design-level**
 
-- Call the functions that production calls. Do not copy the prompt into the eval.
-- Do not add an HTTP route only so that a test can reach a step. Import the step.
-- Run the evals in the app's own test runner, so they import code the same way as the unit tests.
-- Label the provenance of each case: held-out, or quoted in the prompt as an example. Report the held-out rate on its own: it is the honest one.
-- Score classes, fields and numbers with exact scorers. A judge on structured output adds noise and cost.
-
-**Black-box evals**
-
-- Select the target environment by configuration.
-- Do not change state that other users share. If a case must, restore it in a teardown that also runs when the run is cancelled.
-- When a setup step (ingest, upload, login) fails, skip its cases with the reason and fail the run. Do not report a page of quality failures.
-- Check facts with deterministic scorers where the answer has them (a total, a date, a cited page). Use the judge for the rest.
-- Attach the request, the response and a trace link to each trial.
-- Read trends per case. One red run is a data point; a repeated red is a finding.
-
-**Anti-patterns**
-
-- One trial per case as a gate for a nondeterministic subject.
-- An infrastructure error (a judge 5xx, a timeout) counted as a quality failure.
-- A judge response cache during a measurement.
-- Assertions on the exact model text.
-- A threshold taken from one small run.
-- Set checks or reporting in `afterAll` hooks.
-- Test-only routes, or debug fields in production responses, to reach a step.
-- A comparison of runs whose judge prompt, judge model or dataset changed.
+- The runner selects what to run (section 10). Evals import the production code, so the runner's change selection finds them. A test-only route, or a debug field in a production response, to reach a step is wrong: import the step.
+- A subject throws only for infrastructure problems. A wrong answer is a return value that a scorer fails. An infrastructure error is `error`, never a quality failure (section 7).
+- Deterministic scorers first. A judge is for free text only, and a judge with no calibration result is advisory (section 8). The judge has no response cache, so repeated trials also measure its variance.
+- One trial per case is not a gate for a nondeterministic subject. A majority verdict per case is a smoke signal, not a measurement. To compare two versions, run a fixed number of trials and compare the rates with intervals (section 7).
+- Set a threshold from the low bound of a baseline, not from the rate of one run (section 7).
+- Label the provenance of each case (held-out, or quoted in the prompt as an example) and report the held-out rate on its own.
+- Compare only runs that have the same dataset, trial policy, scorer versions and judge (template, prompt hash and model). `trialkit compare` warns when they differ (section 11).
+- Set checks and reporting are not hooks (sections 7 and 10).
+- When a setup step of a black-box eval fails (ingest, upload, login), skip its cases with the reason and fail the run. Do not report a page of quality failures.
+- Black-box evals do not change state that other users share. A case that must change it restores it in a teardown that also runs when the run is cancelled.
 
 **CI**
 

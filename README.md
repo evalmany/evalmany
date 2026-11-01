@@ -4,7 +4,7 @@ Neutral eval building blocks for LLM features: grading functions, a repeat-and-r
 
 Status: pre-release. Nothing is published yet: every package is `0.0.0`, and the install commands in the package READMEs work after the first release.
 
-Design and plan: [docs/design.md](docs/design.md).
+Design and plan: [docs/design.md](docs/design.md). How to test an LLM feature with trialkit (unit tests, component evals, black-box evals, judges, trial policies and CI): [docs/guide.md](docs/guide.md). Moving from promptfoo or from a hand-written judge: [docs/migrating.md](docs/migrating.md).
 
 ## Example
 
@@ -135,7 +135,7 @@ export const answersEval = defineEval({
 
 ### A complete example with real models
 
-[`examples/support-triage`](examples/support-triage) is a small app step (ticket triage) with unit tests, a Vitest component eval run once per model (deterministic scorers and a rubric judge for the summary), a calibration of that judge on human-labeled summaries, a no-framework script for model comparisons, and wiring for OpenAI, OpenRouter, Databricks Unity Gateway and any OpenAI-compatible server. Its `history-sample/` holds 18 real runs: 3 models × 3 prompt versions × 2 runs each.
+[`examples/support-triage`](examples/support-triage) is a small app step (ticket triage) behind a small HTTP service, with unit tests, a Vitest component eval run once per model (deterministic scorers and a rubric judge for the summary), a black-box eval that calls the service over HTTP, a calibration of that judge on human-labeled summaries, a no-framework script for model comparisons, and wiring for OpenAI, OpenRouter, Databricks Unity Gateway and any OpenAI-compatible server. Its `history-sample/` holds 18 real runs: 3 models × 3 prompt versions × 2 runs each.
 
 ### Results over time
 
@@ -199,7 +199,7 @@ await runEval(classifyEval, {
 
 ### No paid calls in CI
 
-CI calls no model and no other paid API. Library tests use fake subjects, fake reporters and fake model backends: the model adapters run the real `openai` and `ai` SDKs on a fake `fetch` or the SDK's mock models, and the MLflow reporter runs against an in-memory fake of the MLflow REST API. The example's eval runs in CI on recorded model replies: a fake `fetch` replays the recorded HTTP exchanges to the app's real SDK client (`examples/support-triage/evals/cassette.ts`). Real model runs are on demand.
+CI calls no model and no other paid API. Library tests use fake subjects, fake reporters and fake model backends: the model adapters run the real `openai` and `ai` SDKs on a fake `fetch` or the SDK's mock models, and the MLflow reporter runs against an in-memory fake of the MLflow REST API. The example's evals run in CI on recorded model replies: a fake `fetch` replays the recorded HTTP exchanges to the app's real SDK client (`examples/support-triage/evals/cassette.ts`). That includes its black-box eval, which calls the example's HTTP service in the test process. Real model runs are on demand.
 
 ## Packages
 
@@ -230,8 +230,8 @@ More packages are planned (Python packages, a model adapter for Anthropic, and l
 | `spec/`     | Language-neutral contracts: the event JSON Schema, judge templates and fixtures that both implementations test against |
 | `fixtures/` | Private workspaces that run the runner-adapter contract suite against each supported runner version                    |
 | `examples/` | Example apps that use trialkit as an app would, with real model wiring                                                 |
-| `scripts/`  | Build, package verification, smoke, contract and docs scripts                                                          |
-| `docs/`     | Design and plan                                                                                                        |
+| `scripts/`  | Build, package verification, smoke, contract, docs and changed-test scripts                                            |
+| `docs/`     | Design, plan, the guide and the migration notes                                                                        |
 | `.github/`  | CI: `check.yml` (`pnpm check` on Linux and Windows) and `evals.yml` (real models; by hand only)                        |
 
 ## Development
@@ -240,7 +240,7 @@ Prerequisites: Node.js >= 22.12 with Corepack (`corepack enable pnpm`) and [uv](
 
 ```sh
 pnpm install && uv sync
-pnpm check     # everything CI runs: lint, typecheck, build, test, package verification, smoke, contract suite, docs check
+pnpm check     # everything CI runs: lint, typecheck, build, test, package verification, smoke, contract suite, docs check, changed-test check
 pnpm format    # Biome and ruff fixes and formatting; run it after you edit a doc
 ```
 
@@ -251,10 +251,11 @@ pnpm format    # Biome and ruff fixes and formatting; run it after you edit a do
 | lint            | `pnpm lint`            | Biome (TypeScript, JSON, Markdown, YAML) and ruff (Python), formatting included                                                                                                                                                                                |
 | typecheck       | `pnpm typecheck`       | `tsc` per package and for the example app, and `mypy --strict`                                                                                                                                                                                                 |
 | build           | `pnpm build`           | ESM output per package (`dist/esm`), plus CommonJS (`dist/cjs`) for each package that has a `tsconfig.cjs.json` (`scripts/build-package.mjs`)                                                                                                                  |
-| test            | `pnpm test`            | Vitest for `packages/*/test`, the example app's tests (unit tests, and the eval on recorded replies), and pytest, including the shared `spec/` fixtures                                                                                                        |
+| test            | `pnpm test`            | Vitest for `packages/*/test`, the example app's tests (unit tests, and the component eval and the black-box eval on recorded replies), and pytest, including the shared `spec/` fixtures                                                                       |
 | verify:packages | `pnpm verify:packages` | The dependency policy (design section 5), publint and attw                                                                                                                                                                                                     |
 | smoke           | `pnpm smoke`           | Loads the built `@trialkit/core`, `@trialkit/core/node`, `@trialkit/core/util` and `@trialkit/core/adapter` through `import` and `require` in Node.js, Bun and Deno, reads a JSON Lines file back with `readRuns`, and runs the tests of a `createSuite` suite |
 | test:contract   | `pnpm test:contract`   | The runner contract suite on Vitest 4.0, 5.0 and the latest 5, Jest 29 and 30, and `node:test`: all tests, name filters, shards and the extra runs of each runner (`node scripts/contract.mjs jest` runs one runner)                                           |
 | check:docs      | `pnpm check:docs`      | The docs name every package, spec file, event, top-level directory and check step (`scripts/check-docs.mjs`; `AGENTS.md` lists what else to update)                                                                                                            |
+| check:changed   | `pnpm check:changed`   | `vitest run --changed` selects the expected test files in the example app for a prompt, a dataset, a unit test and a service change (`scripts/changed-check.mjs`; it works in a temporary Git repository, so your working tree stays as it is)                 |
 
 The monorepo uses pnpm workspaces and a uv workspace, with no task orchestrator: the root scripts run each step across all packages.

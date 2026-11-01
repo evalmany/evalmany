@@ -4,10 +4,14 @@ members = ["python/*"]
 
 [tool.uv.sources]
 trialkit-core = { workspace = true }
+trialkit-pytest = { workspace = true }
+trialkit-report-mlflow = { workspace = true }
 
 [dependency-groups]
 dev = [
   "trialkit-core",
+  "trialkit-pytest",
+  "trialkit-report-mlflow",
   "pytest>=8",
   "ruff>=0.9",
   "mypy>=2.4",
@@ -32,4 +36,4 @@ python_version = "3.11"
 strict = true
 files = ["python/*/src", "python/*/tests"]
 explicit_package_bases = true
-mypy_path = ["python/core/src"]
+mypy_path = ["python/core/src", "python/pytest/src", "python/report-mlflow/src"]

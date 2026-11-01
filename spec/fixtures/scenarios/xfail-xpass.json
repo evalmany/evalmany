@@ -1,0 +1,90 @@
+{
+  "description": "A case marked xfail that fails is xfail, and one that passes is xpass. Neither makes the run fail, and both stay out of a pass rate. A check whose covered cases are all xfail or xpass is skipped.",
+  "dataset": {
+    "id": "xfail-xpass",
+    "cases": [
+      {
+        "id": "stable",
+        "input": "stable",
+        "expected": "right",
+        "tags": ["stable"],
+        "script": ["pass"]
+      },
+      {
+        "id": "known",
+        "input": "known",
+        "expected": "right",
+        "tags": ["stable"],
+        "xfail": "bug 42",
+        "script": ["fail"]
+      },
+      {
+        "id": "fixed",
+        "input": "fixed",
+        "expected": "right",
+        "tags": ["fixed-bugs"],
+        "xfail": "bug 43",
+        "script": ["pass"]
+      }
+    ]
+  },
+  "checks": [
+    { "name": "stable cases", "where": { "tag": "stable" }, "atLeast": 1 },
+    { "name": "fixed bugs", "where": { "tag": "fixed-bugs" }, "atLeast": 1 }
+  ],
+  "expected": {
+    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:21921e2ba99404a329b1d444b75a2f73329bc6811553dd85364394685a3f297c",
+    "cases": [
+      {
+        "caseId": "stable",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "known",
+        "outcome": "xfail",
+        "reason": "bug 42",
+        "passes": 0,
+        "failures": 1,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "fixed",
+        "outcome": "xpass",
+        "reason": "marked xfail (bug 43) but passed; remove the mark",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      }
+    ],
+    "checks": [
+      {
+        "name": "stable cases",
+        "outcome": "pass",
+        "value": 1,
+        "reason": "1/1 cases passed (100.0%, 95% CI 20.7%–100.0%); needs ≥ 100.0%"
+      },
+      { "name": "fixed bugs", "outcome": "skip", "reason": "every covered case is xfail or xpass" }
+    ],
+    "summary": {
+      "cases": { "pass": 1, "fail": 0, "error": 0, "skip": 0, "xfail": 1, "xpass": 1 },
+      "checks": { "pass": 1, "fail": 0, "error": 0, "skip": 1 },
+      "ok": true,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CheckCompleted CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

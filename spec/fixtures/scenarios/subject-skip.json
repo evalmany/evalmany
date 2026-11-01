@@ -1,0 +1,87 @@
+{
+  "description": "A subject that calls ctx.skip ends its case in skip with that reason. The trial has no TrialCompleted event. A check that covers the case is partial.",
+  "dataset": {
+    "id": "subject-skip",
+    "cases": [
+      {
+        "id": "ready",
+        "input": "ready",
+        "expected": "right",
+        "tags": ["setup"],
+        "script": ["pass"]
+      },
+      {
+        "id": "needs-login",
+        "input": "needs-login",
+        "expected": "right",
+        "tags": ["setup"],
+        "script": [{ "step": "skip", "reason": "login failed" }]
+      },
+      {
+        "id": "independent",
+        "input": "independent",
+        "expected": "right",
+        "tags": ["other"],
+        "script": ["pass"]
+      }
+    ]
+  },
+  "checks": [
+    { "name": "setup cases", "where": { "tag": "setup" }, "atLeast": 1 },
+    { "name": "other cases", "where": { "tag": "other" }, "atLeast": 1 }
+  ],
+  "expected": {
+    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:0e43b4cd70b3fd5ef24cf775fd9c9135f5268ead708d5a1f59f40063cbdf210f",
+    "cases": [
+      {
+        "caseId": "ready",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "needs-login",
+        "outcome": "skip",
+        "reason": "login failed",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      },
+      {
+        "caseId": "independent",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      }
+    ],
+    "checks": [
+      { "name": "setup cases", "outcome": "skip", "reason": "partial: 1 of 2 cases ran" },
+      {
+        "name": "other cases",
+        "outcome": "pass",
+        "value": 1,
+        "reason": "1/1 cases passed (100.0%, 95% CI 20.7%–100.0%); needs ≥ 100.0%"
+      }
+    ],
+    "summary": {
+      "cases": { "pass": 2, "fail": 0, "error": 0, "skip": 1, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 1, "fail": 0, "error": 0, "skip": 1 },
+      "ok": true,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CheckCompleted CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

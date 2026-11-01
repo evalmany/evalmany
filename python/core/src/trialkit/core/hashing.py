@@ -1,9 +1,14 @@
+from __future__ import annotations
+
 import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from trialkit.core.definitions import Dataset, EvalCase
 
 _CASE_FIELDS = ("id", "input", "expected", "tags", "metadata", "skip", "xfail")
 
@@ -30,10 +35,37 @@ def canonical_json(value: Any) -> str:
     raise TypeError(f"canonical_json: a {type(value).__name__} is not a JSON value")
 
 
-def dataset_hash(cases: Sequence[Mapping[str, Any]]) -> str:
-    """`sha256:<hex>` of the canonical JSON of the cases. The dataset id is not part of the hash."""
+def dataset_hash(dataset: Dataset[Any, Any]) -> str:
+    """`sha256:<hex>` of the canonical JSON of the cases of the dataset.
+
+    Each case contributes its `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail`. A
+    field that has no value (`expected`, `skip` or `xfail` that is `None`, `tags` or `metadata` that
+    is empty) is left out, as an absent field is in TypeScript, so a dataset gives the same hash in
+    both languages. The dataset id is not part of the hash. A value that is not JSON raises a
+    `TypeError`.
+    """
+    return hash_cases([_case_content(case) for case in dataset.cases])
+
+
+def hash_cases(cases: Sequence[Mapping[str, Any]]) -> str:
+    """`sha256:<hex>` of the canonical JSON of cases that are mappings, as in the shared fixture.
+
+    Each case contributes the fields `id`, `input`, `expected`, `tags`, `metadata`, `skip` and
+    `xfail` that it has. A `None` value is kept, as JSON `null`.
+    """
     content = [{field: case[field] for field in _CASE_FIELDS if field in case} for case in cases]
     return "sha256:" + hashlib.sha256(canonical_json(content).encode("utf-8")).hexdigest()
+
+
+def _case_content(case: EvalCase[Any, Any]) -> dict[str, Any]:
+    content: dict[str, Any] = {"id": case.id, "input": case.input}
+    for field in ("expected", "skip", "xfail"):
+        if getattr(case, field) is not None:
+            content[field] = getattr(case, field)
+    for field in ("tags", "metadata"):
+        if getattr(case, field):
+            content[field] = getattr(case, field)
+    return content
 
 
 def _utf16(text: str) -> bytes:

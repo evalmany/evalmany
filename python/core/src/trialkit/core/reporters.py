@@ -1,0 +1,196 @@
+"""Reporters: a JSON Lines file for each run, and a summary on the console."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import sys
+import unicodedata
+from collections.abc import Callable
+from typing import IO
+
+from trialkit.core.events import (
+    CaseCompleted,
+    CheckCompleted,
+    Event,
+    Reporter,
+    RunCompleted,
+    RunStarted,
+)
+
+_MAX_SLUG = 100
+
+
+class _JsonlFile:
+    def __init__(self, directory: str | None, path: str | None) -> None:
+        self._directory = directory
+        self._path = path
+        # The open file of each run that has not ended yet, by run id.
+        self._files: dict[str, IO[str]] = {}
+
+    def on_event(self, event: Event) -> None:
+        run_id = event["runId"]
+        if event["type"] == "RunStarted":
+            self._files[run_id] = self._open(event)
+        file = self._files.get(run_id)
+        if file is None:
+            return
+        try:
+            line = json.dumps(event, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            file.write(line + "\n")
+            file.flush()
+        except Exception:
+            del self._files[run_id]
+            with contextlib.suppress(OSError):
+                file.close()
+            raise
+        if event["type"] == "RunCompleted":
+            del self._files[run_id]
+            file.close()
+
+    def _open(self, event: RunStarted) -> IO[str]:
+        if self._directory is not None:
+            name = f"{_slug(event['evalName'])}.{event['runId']}.jsonl"
+            path = os.path.join(self._directory, name)
+        else:
+            assert self._path is not None
+            path = self._path
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        try:
+            # Exclusive creation: two writers would mix their lines. `newline` keeps the line
+            # ends the same on Windows.
+            return open(path, "x", encoding="utf-8", newline="\n")
+        except FileExistsError:
+            raise FileExistsError(
+                f"jsonl_file: {path} already exists; delete it, or use dir for one file per run"
+            ) from None
+
+
+def jsonl_file(
+    *, dir: str | os.PathLike[str] | None = None, path: str | os.PathLike[str] | None = None
+) -> Reporter:
+    """Writes each event as one line of JSON to a file: the JSON Lines record of a run.
+
+    It keeps its state for each run and writes one file for each run, also when several runs share
+    the reporter. Give exactly one of the two options, as a non-empty string or path. A wrong
+    option raises a `TypeError` when you create the reporter. An option that is `None` counts as
+    not given.
+
+    - `dir`: creates the directory and writes `<dir>/<slug>.<run id>.jsonl`. The slug is the eval
+      name, with each run of characters other than letters and digits (of any script), `_`, `.`
+      and `-` replaced by `-`, cut to 100 characters. The run id is unique, so two evals, two
+      workers or two runs never write one file.
+    - `path`: writes exactly this file and creates its parent directories. The file is opened for
+      exclusive creation. When it exists, the reporter fails with a message that tells you to
+      delete the file or to use `dir`, and the error is in `RunResult.reporter_errors`.
+
+    The file closes at the `RunCompleted` event of the run, or when a write fails. An event that
+    JSON cannot write (an attachment with a `NaN`, a cycle, a `bytes` value) makes the reporter fail
+    for that run.
+    """
+    if (dir is None) == (path is None):
+        raise TypeError("jsonl_file needs exactly one of dir or path")
+    name, value = ("dir", dir) if dir is not None else ("path", path)
+    text = os.fspath(value) if isinstance(value, str | os.PathLike) else None
+    if not isinstance(text, str) or text == "":
+        raise TypeError(f"jsonl_file: {name} must be a non-empty string")
+    return _JsonlFile(text if name == "dir" else None, text if name == "path" else None)
+
+
+def _slug(name: str) -> str:
+    """Keeps letters and digits of any script, so that names that are not English stay readable.
+
+    Cut to 100 characters: the run id already makes the file name unique, and long names hit the
+    limits of paths.
+    """
+    kept: list[str] = []
+    separated = False
+    for char in name:
+        if char in "_.-" or unicodedata.category(char)[0] in ("L", "N"):
+            if separated:
+                kept.append("-")
+                separated = False
+            kept.append(char)
+        else:
+            separated = True
+    if separated:
+        kept.append("-")
+    return "".join(kept)[:_MAX_SLUG]
+
+
+_MARKS = {"pass": "✓", "fail": "✗", "error": "!", "skip": "-", "xfail": "·", "xpass": "?"}
+
+
+class _Console:
+    def __init__(self, write: Callable[[str], None] | None, verbose: bool) -> None:
+        self._write = write if write is not None else _print
+        self._verbose = verbose
+        # The title and the lines of each run that has not ended yet, by run id.
+        self._runs: dict[str, tuple[str, list[str]]] = {}
+
+    def on_event(self, event: Event) -> None:
+        run_id = event["runId"]
+        if event["type"] == "RunStarted":
+            self._runs[run_id] = (_title(event), [])
+        run = self._runs.get(run_id)
+        if run is None:
+            return
+        title, lines = run
+        if event["type"] == "CaseCompleted" and (self._verbose or event["outcome"] != "pass"):
+            lines.append(_line(event))
+        if event["type"] == "CheckCompleted":
+            lines.append(_line(event))
+        if event["type"] == "RunCompleted":
+            del self._runs[run_id]
+            self._write("\n".join([_header(title, event), *lines]))
+
+
+def console_reporter(
+    *, write: Callable[[str], None] | None = None, verbose: bool = False
+) -> Reporter:
+    """Prints one summary when a run completes: totals, the cases that did not pass, and the checks.
+
+    - `write`: receives the text. Default: `print`. A terminal that cannot show a mark prints `?`.
+    - `verbose`: also list the cases that passed. Default: `False`.
+
+    The summary is a header line, then one line for each case that did not pass (every case when
+    `verbose` is set), then one line for each check. The header has the title, the count of each
+    case outcome, and the run id. The title is the eval name, followed by the labels in brackets
+    when there are any. Each line starts with a mark: `✓` pass, `✗` fail, `!` error, `-` skip,
+    `·` xfail, `?` xpass. The reporter keeps its state for each run, so one reporter can serve
+    several runs.
+    """
+    return _Console(write, verbose)
+
+
+def _print(text: str) -> None:
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        # A console or a pipe whose encoding has no `✓`: print what it can show.
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(text.encode(encoding, "replace").decode(encoding))
+
+
+def _title(event: RunStarted) -> str:
+    """`support-triage [model=..., prompt=...]`: the labels tell runs of one eval apart."""
+    pairs = [f"{key}={value}" for key, value in event["labels"].items()]
+    return f"{event['evalName']} [{', '.join(pairs)}]" if pairs else event["evalName"]
+
+
+def _header(title: str, event: RunCompleted) -> str:
+    counts = [
+        f"{count} {outcome}" for outcome, count in event["summary"]["cases"].items() if count > 0
+    ]
+    return f"{title}: {', '.join(counts) or 'no cases'} (run {event['runId']})"
+
+
+def _line(event: CaseCompleted | CheckCompleted) -> str:
+    label = event["caseId"] if event["type"] == "CaseCompleted" else f'check "{event["name"]}"'
+    reason = event.get("reason")
+    return (
+        f"  {_MARKS[event['outcome']]} {label}  {event['outcome']}{f'  {reason}' if reason else ''}"
+    )

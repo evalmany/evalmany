@@ -1,7 +1,7 @@
 [project]
 name = "trialkit-core"
 version = "0.0.0"
-description = "Canonical JSON, the dataset hash, the Wilson interval and the rate difference for trialkit, shared with @trialkit/core through spec/."
+description = "The Python core of trialkit: the runner, trial policies and outcomes, set checks, events and reporters, with the dataset hash and the pass-rate statistics, at parity with @trialkit/core through spec/."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []

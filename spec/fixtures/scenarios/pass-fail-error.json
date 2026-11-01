@@ -1,0 +1,67 @@
+{
+  "description": "One case passes, one fails and two end in error. The xfail mark does not turn an error into xfail.",
+  "dataset": {
+    "id": "pass-fail-error",
+    "cases": [
+      { "id": "good", "input": "good", "expected": "right", "script": ["pass"] },
+      { "id": "bad", "input": "bad", "expected": "right", "script": ["fail"] },
+      { "id": "broken", "input": "broken", "expected": "right", "script": ["error"] },
+      {
+        "id": "known-broken",
+        "input": "known-broken",
+        "expected": "right",
+        "xfail": "bug 12",
+        "script": ["error"]
+      }
+    ]
+  },
+  "expected": {
+    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:b9ae2ed95268486f6715bae39a65ea8874d517eef02bc22a0e177c7d9126ca17",
+    "cases": [
+      { "caseId": "good", "outcome": "pass", "passes": 1, "failures": 0, "errors": 0, "trials": 1 },
+      {
+        "caseId": "bad",
+        "outcome": "fail",
+        "reason": "0 of 1 trials passed, needs 1; equals: expected right, got wrong",
+        "passes": 0,
+        "failures": 1,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "broken",
+        "outcome": "error",
+        "reason": "ScriptedError: scripted error in broken trial 1",
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "trials": 1
+      },
+      {
+        "caseId": "known-broken",
+        "outcome": "error",
+        "reason": "ScriptedError: scripted error in known-broken trial 1",
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "trials": 1
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 1, "fail": 1, "error": 2, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

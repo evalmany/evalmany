@@ -1,0 +1,88 @@
+{
+  "description": "partialChecks skip: a set check over cases that did not all run is skipped, never passed or failed over a subset. Same dataset as partial-checks-fail.",
+  "dataset": {
+    "id": "partial-checks",
+    "cases": [
+      {
+        "id": "invoice",
+        "input": "invoice",
+        "expected": "right",
+        "tags": ["billing"],
+        "script": ["pass"]
+      },
+      {
+        "id": "refund",
+        "input": "refund",
+        "expected": "right",
+        "tags": ["billing"],
+        "script": ["pass"]
+      },
+      {
+        "id": "login",
+        "input": "login",
+        "expected": "right",
+        "tags": ["auth"],
+        "script": []
+      }
+    ]
+  },
+  "options": { "partialChecks": "skip", "filterTag": "billing" },
+  "checks": [
+    { "name": "billing cases", "where": { "tag": "billing" }, "atLeast": 1 },
+    { "name": "all cases", "atLeast": 1 }
+  ],
+  "expected": {
+    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:5acb5ac39d2ea8a5a5e300218b452f53ade12533e92c32bb12e24ab3cfe3ef2d",
+    "cases": [
+      {
+        "caseId": "invoice",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "refund",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "login",
+        "outcome": "skip",
+        "reason": "filtered out",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      }
+    ],
+    "checks": [
+      {
+        "name": "billing cases",
+        "outcome": "pass",
+        "value": 1,
+        "reason": "2/2 cases passed (100.0%, 95% CI 34.2%–100.0%); needs ≥ 100.0%"
+      },
+      { "name": "all cases", "outcome": "skip", "reason": "partial: 2 of 3 cases ran" }
+    ],
+    "summary": {
+      "cases": { "pass": 2, "fail": 0, "error": 0, "skip": 1, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 1, "fail": 0, "error": 0, "skip": 1 },
+      "ok": true,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseCompleted",
+      "CheckCompleted CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

@@ -4,7 +4,19 @@ from typing import Any, TypedDict
 
 import pytest
 
-from trialkit.core import Interval, Rate, rate_difference, wilson
+from python.core.tests.support import asynctest, scripted_eval
+from trialkit.core import (
+    CaseResult,
+    Interval,
+    PassRates,
+    Rate,
+    TrialPolicy,
+    pass_rates,
+    rate,
+    rate_difference,
+    run_eval,
+    wilson,
+)
 
 
 def read_spec(path: str) -> Any:
@@ -67,3 +79,60 @@ def test_rate_difference_matches_newcombe(case: DifferenceCase) -> None:
 def test_rate_difference_rejects_an_empty_rate() -> None:
     with pytest.raises(ValueError, match="n > 0"):
         rate_difference(Rate(0, 0), Rate(1, 2))
+
+
+def case_result(outcome: Any, passes: int, failures: int) -> CaseResult:
+    return CaseResult(
+        case_id="x",
+        tags=(),
+        outcome=outcome,
+        trials=(),
+        passes=passes,
+        failures=failures,
+        errors=0,
+    )
+
+
+def test_pass_rates_counts_passing_cases_and_passing_trials_of_the_cases_with_a_verdict() -> None:
+    rates = pass_rates(
+        [case_result("pass", 2, 0), case_result("fail", 1, 2), case_result("pass", 3, 1)]
+    )
+    assert rates == PassRates(cases=Rate(2, 3), trials=Rate(6, 9))
+
+
+def test_pass_rates_leaves_out_the_cases_that_have_no_verdict_and_their_trials() -> None:
+    rates = pass_rates(
+        [
+            case_result("pass", 1, 0),
+            case_result("error", 1, 0),
+            case_result("skip", 0, 0),
+            case_result("xfail", 0, 3),
+            case_result("xpass", 2, 0),
+        ]
+    )
+    assert rates == PassRates(cases=Rate(1, 1), trials=Rate(1, 1))
+
+
+def test_pass_rates_gives_n_zero_when_no_case_has_a_verdict() -> None:
+    none = PassRates(cases=Rate(0, 0), trials=Rate(0, 0))
+    assert pass_rates([]) == none
+    assert pass_rates([case_result("skip", 0, 0), case_result("error", 0, 0)]) == none
+
+
+@asynctest
+async def test_pass_rates_gives_the_counts_that_a_rate_check_uses() -> None:
+    definition, _ = scripted_eval(
+        {
+            "a": ["pass", "pass", "fail"],
+            "b": ["fail", "fail", "pass"],
+            "c": ["pass", "pass", "pass"],
+        },
+        policy=TrialPolicy(attempts=3, verdict="majority", early_stop=False),
+        checks=[rate("cases").at_least(0), rate("trials", over="trials").at_least(0)],
+    )
+    result = await run_eval(definition)
+    rates = pass_rates(result.cases)
+    assert rates == PassRates(cases=Rate(2, 3), trials=Rate(6, 9))
+    by_cases, by_trials = (check.data for check in result.checks)
+    assert (by_cases["passes"], by_cases["n"]) == (rates.cases.passes, rates.cases.n)
+    assert (by_trials["passes"], by_trials["n"]) == (rates.trials.passes, rates.trials.n)

@@ -1,0 +1,354 @@
+"""Helpers that the tests of trialkit.core share.
+
+Another test module imports this one by its dotted path (`python.core.tests.support`): pytest
+runs in `importlib` mode (see the root `pyproject.toml`), which puts no folder on `sys.path`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import json
+import math
+import re
+from collections.abc import Callable, Coroutine, Mapping, Sequence
+from dataclasses import replace
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Literal, ParamSpec, cast
+
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    ScoreValue,
+    Subject,
+    TrialContext,
+    scorer,
+)
+
+SPEC = Path(__file__).resolve().parents[3] / "spec"
+
+
+def read_spec(path: str) -> Any:
+    """Reads a JSON file from the `spec` folder of the repository."""
+    return json.loads((SPEC / path).read_text("utf-8"))
+
+
+class SchemaError(AssertionError):
+    """An instance that does not match the schema."""
+
+
+class Schema:
+    """A validator for the part of JSON Schema that `spec/schemas/events.schema.json` uses.
+
+    The repository allows no new dependency, so this is not a general validator. It raises
+    `NotImplementedError` for a keyword that it does not know, so a later change of the schema
+    cannot weaken the tests unseen.
+    """
+
+    # Keywords that describe the schema and do not constrain an instance.
+    _ANNOTATIONS = frozenset({"$schema", "$id", "$defs", "title", "description"})
+
+    def __init__(self, schema: Mapping[str, Any]) -> None:
+        self._root = schema
+        self._keywords: dict[str, Callable[[Any, Any, Mapping[str, Any], str], list[str]]] = {
+            "$ref": self._ref,
+            "type": self._type,
+            "const": self._const,
+            "enum": self._enum,
+            "required": self._required,
+            "properties": self._properties,
+            "additionalProperties": self._additional_properties,
+            "propertyNames": self._property_names,
+            "items": self._items,
+            "oneOf": self._one_of,
+            "minimum": self._minimum,
+            "maximum": self._maximum,
+            "minLength": self._min_length,
+            "pattern": self._pattern,
+            "format": self._format,
+        }
+
+    def validate(self, instance: object) -> None:
+        """Raises a `SchemaError` that names the first problems of the instance."""
+        problems = self.problems(instance)
+        if problems:
+            raise SchemaError(f"{json.dumps(instance, default=repr)}: {'; '.join(problems[:5])}")
+
+    def problems(self, instance: object) -> list[str]:
+        """What is wrong with the instance, as a list of texts. It is empty for a valid instance."""
+        return self._check(instance, self._root, "$")
+
+    def _check(self, instance: Any, schema: Mapping[str, Any], path: str) -> list[str]:
+        problems: list[str] = []
+        for keyword, rule in schema.items():
+            if keyword in self._ANNOTATIONS:
+                continue
+            check = self._keywords.get(keyword)
+            if check is None:
+                raise NotImplementedError(f"the test validator does not support {keyword!r}")
+            problems.extend(check(instance, rule, schema, path))
+        return problems
+
+    def _resolve(self, reference: str) -> Mapping[str, Any]:
+        if not reference.startswith("#/"):
+            raise NotImplementedError(f"the test validator takes only a local $ref: {reference!r}")
+        node: Any = self._root
+        for part in reference[2:].split("/"):
+            node = node[part]
+        return cast("Mapping[str, Any]", node)
+
+    def _ref(self, instance: Any, rule: str, _: Mapping[str, Any], path: str) -> list[str]:
+        return self._check(instance, self._resolve(rule), path)
+
+    def _type(self, instance: Any, rule: str, _: Mapping[str, Any], path: str) -> list[str]:
+        ok = {
+            "object": isinstance(instance, dict),
+            "array": isinstance(instance, list | tuple),
+            "string": isinstance(instance, str),
+            "boolean": isinstance(instance, bool),
+            "integer": _is_integer(instance),
+            "number": _is_number(instance),
+        }[rule]
+        return [] if ok else [f"{path} must be {rule}, got {instance!r}"]
+
+    def _const(self, instance: Any, rule: Any, _: Mapping[str, Any], path: str) -> list[str]:
+        return [] if _same(instance, rule) else [f"{path} must be {rule!r}, got {instance!r}"]
+
+    def _enum(self, instance: Any, rule: list[Any], _: Mapping[str, Any], path: str) -> list[str]:
+        if any(_same(instance, option) for option in rule):
+            return []
+        return [f"{path} must be one of {rule!r}, got {instance!r}"]
+
+    def _required(
+        self, instance: Any, rule: list[str], _: Mapping[str, Any], path: str
+    ) -> list[str]:
+        if not isinstance(instance, dict):
+            return []
+        return [f"{path} needs {key!r}" for key in rule if key not in instance]
+
+    def _properties(
+        self, instance: Any, rule: Mapping[str, Any], _: Mapping[str, Any], path: str
+    ) -> list[str]:
+        if not isinstance(instance, dict):
+            return []
+        return [
+            problem
+            for key, subschema in rule.items()
+            if key in instance
+            for problem in self._check(instance[key], subschema, f"{path}.{key}")
+        ]
+
+    def _additional_properties(
+        self, instance: Any, rule: bool | Mapping[str, Any], schema: Mapping[str, Any], path: str
+    ) -> list[str]:
+        if not isinstance(instance, dict):
+            return []
+        declared = schema.get("properties", {})
+        problems: list[str] = []
+        for key, value in instance.items():
+            if key in declared:
+                continue
+            if rule is False:
+                problems.append(f"{path} must not have {key!r}")
+            elif isinstance(rule, Mapping):
+                problems.extend(self._check(value, rule, f"{path}.{key}"))
+        return problems
+
+    def _property_names(
+        self, instance: Any, rule: Mapping[str, Any], _: Mapping[str, Any], path: str
+    ) -> list[str]:
+        if not isinstance(instance, dict):
+            return []
+        return [
+            problem for key in instance for problem in self._check(key, rule, f"{path}.<{key}>")
+        ]
+
+    def _items(
+        self, instance: Any, rule: Mapping[str, Any], _: Mapping[str, Any], path: str
+    ) -> list[str]:
+        if not isinstance(instance, list | tuple):
+            return []
+        return [
+            problem
+            for index, item in enumerate(instance)
+            for problem in self._check(item, rule, f"{path}[{index}]")
+        ]
+
+    def _one_of(
+        self, instance: Any, rule: list[Mapping[str, Any]], _: Mapping[str, Any], path: str
+    ) -> list[str]:
+        results = [self._check(instance, subschema, path) for subschema in rule]
+        matching = sum(1 for problems in results if not problems)
+        if matching == 1:
+            return []
+        if matching > 1:
+            return [f"{path} matches {matching} of {len(rule)} alternatives, and must match one"]
+        # No alternative matches. When the `type` of an event selects one, name its problems.
+        kind = instance.get("type") if isinstance(instance, dict) else None
+        if isinstance(kind, str):
+            for subschema, problems in zip(rule, results, strict=True):
+                selected = self._resolve(subschema["$ref"]) if "$ref" in subschema else subschema
+                if selected.get("properties", {}).get("type", {}).get("const") == kind:
+                    return problems
+        details = "; ".join(problem for problems in results for problem in problems[:1])
+        return [f"{path} matches none of the {len(rule)} alternatives: {details}"]
+
+    def _minimum(self, instance: Any, rule: float, _: Mapping[str, Any], path: str) -> list[str]:
+        if not _is_number(instance) or instance >= rule:
+            return []
+        return [f"{path} must be >= {rule}, got {instance!r}"]
+
+    def _maximum(self, instance: Any, rule: float, _: Mapping[str, Any], path: str) -> list[str]:
+        if not _is_number(instance) or instance <= rule:
+            return []
+        return [f"{path} must be <= {rule}, got {instance!r}"]
+
+    def _min_length(self, instance: Any, rule: int, _: Mapping[str, Any], path: str) -> list[str]:
+        if not isinstance(instance, str) or len(instance) >= rule:
+            return []
+        return [f"{path} must have at least {rule} characters"]
+
+    def _pattern(self, instance: Any, rule: str, _: Mapping[str, Any], path: str) -> list[str]:
+        if not isinstance(instance, str) or re.search(rule, instance):
+            return []
+        return [f"{path} must match {rule!r}, got {instance!r}"]
+
+    def _format(self, instance: Any, rule: str, _: Mapping[str, Any], path: str) -> list[str]:
+        if rule != "date-time":
+            raise NotImplementedError(f"the test validator takes only date-time, got {rule!r}")
+        if not isinstance(instance, str) or _is_date_time(instance):
+            return []
+        return [f"{path} must be a date-time, got {instance!r}"]
+
+
+EVENT_SCHEMA = Schema(read_spec("schemas/events.schema.json"))
+
+
+def event_problems(event: object) -> list[str]:
+    """What is wrong with an event, as a list of texts. It is empty for an event that is valid."""
+    return EVENT_SCHEMA.problems(event)
+
+
+def assert_valid_event(event: object) -> None:
+    """Raises a `SchemaError` when the event does not match `spec/schemas/events.schema.json`."""
+    EVENT_SCHEMA.validate(event)
+
+
+def _is_integer(value: object) -> bool:
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, int) or (isinstance(value, float) and value.is_integer())
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _same(a: object, b: object) -> bool:
+    """Equal as JSON values: `True` is not `1`."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    return a == b
+
+
+_DATE_TIME = re.compile(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})")
+
+
+def _is_date_time(text: str) -> bool:
+    if not _DATE_TIME.fullmatch(text):
+        return False
+    try:
+        datetime.fromisoformat(text.upper().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+class MemoryReporter:
+    """Keeps the events as JSON would write them, and checks each one against the schema."""
+
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+
+    def on_event(self, event: object) -> None:
+        copy = json.loads(json.dumps(event))
+        assert_valid_event(copy)
+        self.events.append(copy)
+
+    def types(self) -> list[str]:
+        return [event["type"] for event in self.events]
+
+
+@scorer(name="equals", version="1")
+def equals(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+    """Passes when the output equals the expected value."""
+    passed = output == case.expected
+    return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
+
+
+Step = Literal["pass", "fail", "error"]
+
+
+def scripted_eval(
+    scripts: Mapping[str, Sequence[Step]], **overrides: Any
+) -> tuple[EvalDefinition[str, str, str], dict[str, int]]:
+    """An eval whose subject follows a script for each case: trial n takes step n.
+
+    Returns the definition and the number of trials that ran for each case. A trial past the end of
+    its script ends in `error`. `overrides` replaces fields of the definition.
+    """
+    calls: dict[str, int] = {}
+    cases = [EvalCase(id=case_id, input=case_id, expected="right") for case_id in scripts]
+
+    async def subject(case_id: str, ctx: TrialContext) -> str:
+        attempt = calls.get(case_id, 0) + 1
+        calls[case_id] = attempt
+        steps = scripts[case_id]
+        step = steps[attempt - 1] if attempt <= len(steps) else "error"
+        if step == "error":
+            raise RuntimeError(f"scripted error in {case_id} trial {attempt}")
+        return "right" if step == "pass" else "wrong"
+
+    definition = EvalDefinition(
+        name="scripted",
+        dataset=Dataset(id="scripted", cases=cases),
+        subject=subject,
+        scorers=[equals],
+    )
+    return replace(definition, **overrides), calls
+
+
+def single_case_eval(subject: Subject[str, str], **overrides: Any) -> EvalDefinition[str, str, str]:
+    """An eval with one case, `only`, whose expected value is `right`."""
+    definition = EvalDefinition(
+        name="single",
+        dataset=Dataset(id="single", cases=[EvalCase(id="only", input="in", expected="right")]),
+        subject=subject,
+        scorers=[equals],
+    )
+    return replace(definition, **overrides)
+
+
+def named_scorer(name: str, version: str = "1") -> Any:
+    """A scorer that always passes, with this name and version."""
+
+    @scorer(name=name, version=version)
+    def always(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        return ScoreValue(1.0, True)
+
+    return always
+
+
+P = ParamSpec("P")
+
+
+def asynctest(test: Callable[P, Coroutine[Any, Any, None]]) -> Callable[P, None]:
+    """Runs an async test function in its own event loop (there is no pytest plugin for it)."""
+
+    @functools.wraps(test)
+    def run(*args: P.args, **kwargs: P.kwargs) -> None:
+        asyncio.run(test(*args, **kwargs))
+
+    return run

@@ -9,6 +9,8 @@ resolution-markers = [
 [manifest]
 members = [
     "trialkit-core",
+    "trialkit-pytest",
+    "trialkit-report-mlflow",
 ]
 
 [manifest.dependency-groups]
@@ -17,6 +19,8 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.9" },
     { name = "trialkit-core", editable = "python/core" },
+    { name = "trialkit-pytest", editable = "python/pytest" },
+    { name = "trialkit-report-mlflow", editable = "python/report-mlflow" },
 ]
 
 [[package]]
@@ -367,6 +371,32 @@ wheels = [
 name = "trialkit-core"
 version = "0.0.0"
 source = { editable = "python/core" }
+
+[[package]]
+name = "trialkit-pytest"
+version = "0.0.0"
+source = { editable = "python/pytest" }
+dependencies = [
+    { name = "pytest" },
+    { name = "trialkit-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "trialkit-core", editable = "python/core" },
+]
+
+[[package]]
+name = "trialkit-report-mlflow"
+version = "0.0.0"
+source = { editable = "python/report-mlflow" }
+dependencies = [
+    { name = "trialkit-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "trialkit-core", editable = "python/core" }]
 
 [[package]]
 name = "typing-extensions"

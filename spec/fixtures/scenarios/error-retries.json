@@ -1,0 +1,92 @@
+{
+  "description": "Two error retries per case. Retries are not attempts, and the tokens of an error trial count in the usage of the run.",
+  "dataset": {
+    "id": "error-retries",
+    "cases": [
+      {
+        "id": "recovers",
+        "input": "recovers",
+        "expected": "right",
+        "script": [
+          { "step": "error", "usage": { "inputTokens": 5 } },
+          { "step": "error", "usage": { "inputTokens": 5 } },
+          { "step": "pass", "usage": { "inputTokens": 5, "outputTokens": 2 } }
+        ]
+      },
+      {
+        "id": "gives-up",
+        "input": "gives-up",
+        "expected": "right",
+        "script": ["error", "error", "error", "pass"]
+      },
+      {
+        "id": "no-retry-needed",
+        "input": "no-retry-needed",
+        "expected": "right",
+        "script": ["pass"]
+      },
+      {
+        "id": "retry-then-fail",
+        "input": "retry-then-fail",
+        "expected": "right",
+        "script": ["error", "fail"]
+      }
+    ]
+  },
+  "policy": { "attempts": 1, "verdict": "all", "errorRetries": 2 },
+  "expected": {
+    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 2 },
+    "datasetHash": "sha256:66632072a1eec70073b387899d0a6dd7d2d9c5cb884e7bfe3ecbd041892732fa",
+    "cases": [
+      {
+        "caseId": "recovers",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 2,
+        "trials": 3
+      },
+      {
+        "caseId": "gives-up",
+        "outcome": "error",
+        "reason": "ScriptedError: scripted error in gives-up trial 3",
+        "passes": 0,
+        "failures": 0,
+        "errors": 3,
+        "trials": 3
+      },
+      {
+        "caseId": "no-retry-needed",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "retry-then-fail",
+        "outcome": "fail",
+        "reason": "0 of 1 trials passed, needs 1; equals: expected right, got wrong",
+        "passes": 0,
+        "failures": 1,
+        "errors": 1,
+        "trials": 2
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 2, "fail": 1, "error": 1, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 15, "outputTokens": 2 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

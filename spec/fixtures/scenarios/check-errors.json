@@ -1,0 +1,102 @@
+{
+  "description": "A set check ends in error, not in fail, when its quality is unknown: a covered case errored, or no case is covered. Cases with a skip mark are never covered.",
+  "dataset": {
+    "id": "check-errors",
+    "cases": [
+      {
+        "id": "fine",
+        "input": "fine",
+        "expected": "right",
+        "tags": ["stable"],
+        "script": ["pass"]
+      },
+      {
+        "id": "errored",
+        "input": "errored",
+        "expected": "right",
+        "tags": ["unstable"],
+        "script": ["error"]
+      },
+      {
+        "id": "also-fine",
+        "input": "also-fine",
+        "expected": "right",
+        "tags": ["unstable"],
+        "script": ["pass"]
+      },
+      {
+        "id": "pending",
+        "input": "pending",
+        "expected": "right",
+        "tags": ["later"],
+        "skip": "not ready",
+        "script": []
+      }
+    ]
+  },
+  "checks": [
+    { "name": "stable cases", "where": { "tag": "stable" }, "atLeast": 1 },
+    { "name": "unstable cases", "where": { "tag": "unstable" }, "atLeast": 0.5 },
+    { "name": "no such tag", "where": { "tag": "missing" }, "atLeast": 1 },
+    { "name": "marked cases only", "where": { "tag": "later" }, "atLeast": 1 }
+  ],
+  "expected": {
+    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:b1e6d9158add5c53fae512c78aac33edc36bb47b5b644fc3628793ab320d6862",
+    "cases": [
+      { "caseId": "fine", "outcome": "pass", "passes": 1, "failures": 0, "errors": 0, "trials": 1 },
+      {
+        "caseId": "errored",
+        "outcome": "error",
+        "reason": "ScriptedError: scripted error in errored trial 1",
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "trials": 1
+      },
+      {
+        "caseId": "also-fine",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "pending",
+        "outcome": "skip",
+        "reason": "not ready",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      }
+    ],
+    "checks": [
+      {
+        "name": "stable cases",
+        "outcome": "pass",
+        "value": 1,
+        "reason": "1/1 cases passed (100.0%, 95% CI 20.7%–100.0%); needs ≥ 100.0%"
+      },
+      { "name": "unstable cases", "outcome": "error", "reason": "1 of 2 cases errored" },
+      { "name": "no such tag", "outcome": "error", "reason": "no cases match" },
+      { "name": "marked cases only", "outcome": "error", "reason": "no cases match" }
+    ],
+    "summary": {
+      "cases": { "pass": 2, "fail": 0, "error": 1, "skip": 1, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 1, "fail": 0, "error": 3, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseCompleted",
+      "CheckCompleted CheckCompleted CheckCompleted CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

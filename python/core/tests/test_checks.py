@@ -1,0 +1,331 @@
+"""Tests of the set checks. They mirror `packages/core/test/checks.test.ts`."""
+
+from __future__ import annotations
+
+import decimal
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import MemoryReporter, Step, asynctest, scripted_eval
+from trialkit.core import (
+    CaseResult,
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    ScoreValue,
+    TrialPolicy,
+    rate,
+    run_eval,
+    start_run,
+    tag,
+)
+
+
+def tagged_eval(
+    scripts: Mapping[str, Sequence[Step]], tags: Mapping[str, Sequence[str]], **overrides: Any
+) -> EvalDefinition[str, str, str]:
+    definition, _ = scripted_eval(scripts, **overrides)
+    cases = [replace(c, tags=tuple(tags.get(c.id, ()))) for c in definition.dataset.cases]
+    return replace(definition, dataset=Dataset(id="tagged", cases=cases))
+
+
+def case_result(outcome: Any, passes: int = 0, failures: int = 0) -> CaseResult:
+    return CaseResult(
+        case_id="x",
+        tags=(),
+        outcome=outcome,
+        trials=(),
+        passes=passes,
+        failures=failures,
+        errors=0,
+    )
+
+
+class TestSetChecks:
+    @asynctest
+    async def test_passes_or_fails_on_the_rate_of_the_covered_cases(self) -> None:
+        definition = tagged_eval(
+            {"a": ["pass"], "b": ["pass"], "c": ["fail"]},
+            {"a": ["regression"], "b": ["regression"], "c": ["other"]},
+            checks=[
+                rate("regressions", where=tag("regression")).at_least(1),
+                rate("all").at_least(0.9),
+            ],
+        )
+        checks = (await run_eval(definition)).checks
+        assert [(c.name, c.outcome) for c in checks] == [("regressions", "pass"), ("all", "fail")]
+        assert (
+            checks[1].reason == "2/3 cases passed (66.7%, 95% CI 20.8%\u201393.9%); needs ≥ 90.0%"
+        )
+        assert checks[1].value == pytest.approx(2 / 3)
+        assert checks[1].data is not None
+        assert checks[1].data["passes"] == 2
+        assert checks[1].data["n"] == 3
+        assert checks[1].data["threshold"] == 0.9
+
+    @asynctest
+    async def test_skips_a_check_when_covered_cases_did_not_run_or_fails_it_with_partial_checks(
+        self,
+    ) -> None:
+        definition = tagged_eval(
+            {"a": ["pass"], "b": ["pass"]}, {}, checks=[rate("all").at_least(1)]
+        )
+
+        def only_a(case: EvalCase[Any, Any]) -> bool:
+            return case.id == "a"
+
+        skipped = await run_eval(definition, filter=only_a)
+        assert (skipped.checks[0].outcome, skipped.checks[0].reason) == (
+            "skip",
+            "partial: 1 of 2 cases ran",
+        )
+        failed = await run_eval(definition, filter=only_a, partial_checks="fail")
+        assert (failed.checks[0].outcome, failed.checks[0].reason) == (
+            "fail",
+            "partial: 1 of 2 cases ran",
+        )
+
+    @asynctest
+    async def test_skips_a_check_when_a_runner_ran_only_some_cases(self) -> None:
+        definition = tagged_eval(
+            {"a": ["pass"], "b": ["pass"]}, {}, checks=[rate("all").at_least(1)]
+        )
+        run = await start_run(definition)
+        await run.run_case(definition.dataset.cases[0])
+        assert (await run.finish()).checks[0].outcome == "skip"
+
+    @asynctest
+    async def test_ends_in_error_when_a_covered_case_errored_or_no_case_matches(self) -> None:
+        definition = tagged_eval(
+            {"a": ["pass"], "b": ["error"]},
+            {},
+            checks=[rate("all").at_least(0.5), rate("none", where=tag("missing")).at_least(1)],
+        )
+        checks = (await run_eval(definition)).checks
+        assert [(c.outcome, c.reason) for c in checks] == [
+            ("error", "1 of 2 cases errored"),
+            ("error", "no cases match"),
+        ]
+
+    @asynctest
+    async def test_skips_a_check_whose_covered_cases_are_all_xfail_or_xpass(self) -> None:
+        definition, _ = scripted_eval(
+            {"known": ["fail"], "fixed": ["pass"]}, checks=[rate("all").at_least(1)]
+        )
+        cases = [replace(c, xfail="bug 7") for c in definition.dataset.cases]
+        result = await run_eval(replace(definition, dataset=Dataset(id="x", cases=cases)))
+        assert (result.checks[0].outcome, result.checks[0].reason) == (
+            "skip",
+            "every covered case is xfail or xpass",
+        )
+
+    @asynctest
+    async def test_leaves_xfail_and_xpass_cases_out_of_the_rate(self) -> None:
+        definition, _ = scripted_eval(
+            {"a": ["pass"], "b": ["fail"]}, checks=[rate("all").at_least(1)]
+        )
+        cases = [replace(c, xfail="known") if c.id == "b" else c for c in definition.dataset.cases]
+        result = await run_eval(replace(definition, dataset=Dataset(id="x", cases=cases)))
+        assert (result.checks[0].outcome, result.checks[0].value) == ("pass", 1)
+
+    @asynctest
+    async def test_a_case_with_a_skip_mark_never_makes_a_check_partial(self) -> None:
+        definition, _ = scripted_eval(
+            {"a": ["pass"], "b": ["pass"]}, checks=[rate("all").at_least(1)]
+        )
+        cases = [replace(c, skip="later") if c.id == "b" else c for c in definition.dataset.cases]
+        result = await run_eval(replace(definition, dataset=Dataset(id="x", cases=cases)))
+        assert result.checks[0].outcome == "pass"
+
+    @asynctest
+    async def test_a_check_that_covers_only_cases_with_a_skip_mark_is_an_error(self) -> None:
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[rate("all").at_least(1)])
+        cases = [replace(c, skip="later") for c in definition.dataset.cases]
+        result = await run_eval(replace(definition, dataset=Dataset(id="x", cases=cases)))
+        assert (result.checks[0].outcome, result.checks[0].reason) == ("error", "no cases match")
+
+    @asynctest
+    async def test_can_rate_trials_instead_of_cases(self) -> None:
+        policy = TrialPolicy(attempts=3, verdict="majority", early_stop=False)
+        definition, _ = scripted_eval(
+            {"a": ["pass", "fail", "pass"]},
+            policy=policy,
+            checks=[rate("trials", over="trials").at_least(0.6)],
+        )
+        check = (await run_eval(definition)).checks[0]
+        assert check.outcome == "pass"
+        assert check.data is not None
+        assert (check.data["passes"], check.data["n"]) == (2, 3)
+
+    def test_rejects_a_threshold_outside_0_to_1(self) -> None:
+        with pytest.raises(ValueError, match='rate "x": threshold must be from 0 to 1, got 95'):
+            rate("x").at_least(95)
+
+    @pytest.mark.parametrize("threshold", [-0.1, 1.5, math.nan, math.inf, True, "0.5"])
+    def test_rejects_a_threshold_that_is_not_a_number_from_0_to_1(self, threshold: Any) -> None:
+        with pytest.raises(ValueError, match="threshold must be from 0 to 1"):
+            rate("x").at_least(threshold)
+
+    @asynctest
+    async def test_uses_the_result_of_where_as_a_boolean(self) -> None:
+        def where(case: EvalCase[Any, Any]) -> Any:
+            return True if "x" in case.tags else None
+
+        definition = tagged_eval(
+            {"a": ["pass"], "b": ["fail"]},
+            {"a": ["x"], "b": []},
+            checks=[rate("x", where=where).at_least(1)],
+        )
+        check = (await run_eval(definition)).checks[0]
+        assert check.outcome == "pass"
+        assert check.data is not None
+        assert (check.data["passes"], check.data["n"]) == (1, 1)
+
+    @asynctest
+    async def test_gives_the_check_the_covered_cases_that_have_a_verdict_only(self) -> None:
+        received: list[list[str]] = []
+
+        class Recording:
+            name = "recording"
+
+            def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+                received.append([r.case_id for r in results])
+                return ScoreValue(1, True)
+
+        definition, _ = scripted_eval(
+            {"pass": ["pass"], "fail": ["fail"], "known": ["fail"], "fixed": ["pass"]},
+            checks=[Recording()],
+        )
+        cases = [
+            replace(c, xfail="bug") if c.id in ("known", "fixed") else c
+            for c in definition.dataset.cases
+        ]
+        await run_eval(replace(definition, dataset=Dataset(id="x", cases=cases)))
+        assert received == [["pass", "fail"]]
+
+
+class TestTheResultOfASetCheck:
+    @staticmethod
+    async def run_with(result: object) -> Any:
+        class Custom:
+            name = "custom"
+
+            def evaluate(self, results: Sequence[CaseResult]) -> Any:
+                return result
+
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[Custom()])
+        reporter = MemoryReporter()
+        return await run_eval(definition, reporters=[reporter])
+
+    @pytest.mark.parametrize(
+        ("result", "problem"),
+        [
+            (ScoreValue(math.nan, True), "value NaN; it must be a finite number"),
+            (ScoreValue(math.inf, True), "value Infinity; it must be a finite number"),
+            (ScoreValue("1", True), 'value "1"; it must be a finite number'),  # type: ignore[arg-type]
+            (ScoreValue(1, "yes"), 'passed "yes"; it must be a boolean'),  # type: ignore[arg-type]
+            (ScoreValue(1, True, 5), "reason 5; it must be a string"),  # type: ignore[arg-type]
+            (None, "null; it must be a ScoreValue"),
+            (3, "3; it must be a ScoreValue"),
+        ],
+    )
+    @asynctest
+    async def test_ends_in_error_and_the_reason_names_the_check(
+        self, result: object, problem: str
+    ) -> None:
+        run = await self.run_with(result)
+        assert [(c.name, c.outcome, c.reason) for c in run.checks] == [
+            ("custom", "error", f'check "custom" returned {problem}')
+        ]
+        assert run.reporter_errors == ()
+        assert run.summary.ok is False
+
+    @asynctest
+    async def test_accepts_a_value_outside_0_to_1_because_the_schema_asks_for_a_number(
+        self,
+    ) -> None:
+        run = await self.run_with(ScoreValue(450, True, "p95 in ms"))
+        assert (run.checks[0].outcome, run.checks[0].value, run.checks[0].reason) == (
+            "pass",
+            450,
+            "p95 in ms",
+        )
+
+    @asynctest
+    async def test_records_the_check_under_its_own_name_with_value_reason_and_data_only(
+        self,
+    ) -> None:
+        run = await self.run_with(ScoreValue(1, False, data={"n": 2}))
+        check = run.checks[0]
+        assert (check.name, check.outcome, check.value, check.reason, check.data) == (
+            "custom",
+            "fail",
+            1,
+            None,
+            {"n": 2},
+        )
+
+    @asynctest
+    async def test_ends_in_error_when_evaluate_raises(self) -> None:
+        class Raising:
+            name = "custom"
+
+            def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+                raise RuntimeError("no data")
+
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
+        check = (await run_eval(definition)).checks[0]
+        assert (check.outcome, check.reason) == ("error", "the check threw: no data")
+
+    @asynctest
+    async def test_a_custom_check_may_have_a_where(self) -> None:
+        seen: list[list[str]] = []
+
+        class Covering:
+            name = "covering"
+
+            def where(self, case: EvalCase[Any, Any]) -> bool:
+                return "x" in case.tags
+
+            def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+                seen.append([r.case_id for r in results])
+                return ScoreValue(1, True)
+
+        definition = tagged_eval({"a": ["pass"], "b": ["pass"]}, {"a": ["x"]}, checks=[Covering()])
+        await run_eval(definition)
+        assert seen == [["a"]]
+
+
+class TestRateReason:
+    @pytest.mark.parametrize(
+        ("passes", "n", "shown"),
+        [
+            # Each of these is exactly 6.25, 31.25, 56.25 and 81.25 percent. ECMAScript `toFixed`
+            # rounds half up, to 6.3; the format of Python rounds half to even, to 6.2.
+            (1, 16, "6.3%"),
+            (5, 16, "31.3%"),
+            (9, 16, "56.3%"),
+            (13, 16, "81.3%"),
+            (3, 16, "18.8%"),
+            (0, 7, "0.0%"),
+            (7, 7, "100.0%"),
+            (1, 3, "33.3%"),
+        ],
+    )
+    def test_rounds_percentages_as_typescript_does(self, passes: int, n: int, shown: str) -> None:
+        check = rate("x", over="trials").at_least(0)
+        reason = check.evaluate([case_result("pass", passes, n - passes)]).reason
+        assert reason is not None
+        assert reason.startswith(f"{passes}/{n} trials passed ({shown}, ")
+
+    def test_formats_percentages_the_same_in_any_decimal_context(self) -> None:
+        check = rate("x", over="trials").at_least(0.0625)
+        expected = check.evaluate([case_result("pass", 1, 15)]).reason
+        with decimal.localcontext(decimal.Context(prec=2, rounding=decimal.ROUND_DOWN)):
+            assert check.evaluate([case_result("pass", 1, 15)]).reason == expected
+        assert expected is not None
+        assert expected.endswith("needs ≥ 6.3%")

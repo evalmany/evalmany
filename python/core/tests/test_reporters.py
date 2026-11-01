@@ -1,0 +1,348 @@
+"""Tests of the reporters. They mirror `reporters.test.ts` and `node-files.test.ts`."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import math
+import os
+import re
+import sys
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from python.core.tests.support import (
+    assert_valid_event,
+    asynctest,
+    scripted_eval,
+    single_case_eval,
+)
+from trialkit.core import (
+    Dataset,
+    TrialContext,
+    console_reporter,
+    jsonl_file,
+    rate,
+    run_eval,
+    start_run,
+)
+
+RIGHT = "right"
+
+
+def read_events(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+
+
+class TestJsonlFile:
+    @asynctest
+    async def test_writes_one_schema_valid_event_per_line(self, tmp_path: Path) -> None:
+        definition, _ = scripted_eval({"a": ["pass"], "b": ["fail"]})
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+        (file,) = tmp_path.iterdir()
+        assert file.name == f"scripted.{result.run_id}.jsonl"
+        raw = file.read_bytes()
+        assert raw.endswith(b"\n")
+        assert b"\r" not in raw, "lines end with \\n on every system"
+        events = read_events(file)
+        for event in events:
+            assert_valid_event(event)
+        assert [events[0]["type"], events[-1]["type"]] == ["RunStarted", "RunCompleted"]
+        assert {event["runId"] for event in events} == {result.run_id}
+
+    @asynctest
+    async def test_writes_compact_json_with_the_keys_of_the_schema(self, tmp_path: Path) -> None:
+        definition, _ = scripted_eval({"a": ["pass"]})
+        await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+        first = next(tmp_path.iterdir()).read_text("utf-8").splitlines()[0]
+        assert first.startswith('{"schemaVersion":1,"runId":"')
+        assert '"type":"RunStarted"' in first
+        assert ", " not in first.split('"labels"')[0]
+
+    @asynctest
+    async def test_writes_name_run_id_and_jsonl_keeping_non_ascii_names(
+        self, tmp_path: Path
+    ) -> None:
+        definition, _ = scripted_eval({"a": ["pass"]}, name="оценка café/v2")
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path / "nested")])
+        names = [file.name for file in (tmp_path / "nested").iterdir()]
+        assert names == [f"оценка-café-v2.{result.run_id}.jsonl"]
+        assert read_events(tmp_path / "nested" / names[0])[-1]["type"] == "RunCompleted"
+
+    @pytest.mark.parametrize(
+        ("name", "slug"),
+        [
+            ("plain", "plain"),
+            ("a b  c", "a-b-c"),
+            ("a/b\\c:d", "a-b-c-d"),
+            ("keep_this.and-this", "keep_this.and-this"),
+            ("  edges  ", "-edges-"),
+            ("日本語 テスト", "日本語-テスト"),
+            ("v2²", "v2²"),
+            ("a?*<>|b", "a-b"),
+        ],
+    )
+    @asynctest
+    async def test_the_file_name_keeps_letters_and_digits_of_any_script(
+        self, tmp_path: Path, name: str, slug: str
+    ) -> None:
+        definition, _ = scripted_eval({"a": ["pass"]}, name=name)
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+        assert [file.name for file in tmp_path.iterdir()] == [f"{slug}.{result.run_id}.jsonl"]
+
+    @asynctest
+    async def test_cuts_a_long_eval_name_to_100_characters_in_the_file_name(
+        self, tmp_path: Path
+    ) -> None:
+        definition, _ = scripted_eval({"a": ["pass"]}, name="é" * 300)
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+        assert [file.name for file in tmp_path.iterdir()] == [f"{'é' * 100}.{result.run_id}.jsonl"]
+
+    @asynctest
+    async def test_writes_non_ascii_text_as_utf8(self, tmp_path: Path) -> None:
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.attach("text", "café 日本")
+            return RIGHT
+
+        await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        raw = next(tmp_path.iterdir()).read_bytes()
+        assert "café 日本".encode() in raw
+
+    @asynctest
+    async def test_keeps_two_concurrent_runs_that_share_one_reporter_in_separate_files(
+        self, tmp_path: Path
+    ) -> None:
+        reporter = jsonl_file(dir=tmp_path)
+        one, _ = scripted_eval({"a": ["pass"]}, name="one")
+        two, _ = scripted_eval({"b": ["fail"]}, name="two")
+        first, second = await asyncio.gather(
+            run_eval(one, reporters=[reporter]), run_eval(two, reporters=[reporter])
+        )
+        for result in (first, second):
+            events = read_events(tmp_path / f"{result.eval_name}.{result.run_id}.jsonl")
+            assert {event["runId"] for event in events} == {result.run_id}
+            assert [events[0]["type"], events[-1]["type"]] == ["RunStarted", "RunCompleted"]
+        assert first.reporter_errors == second.reporter_errors == ()
+
+    @asynctest
+    async def test_the_same_reporter_serves_a_second_run_in_a_second_file(
+        self, tmp_path: Path
+    ) -> None:
+        reporter = jsonl_file(dir=tmp_path)
+        definition, _ = scripted_eval({"a": ["pass"]})
+        await run_eval(definition, reporters=[reporter])
+        await run_eval(definition, reporters=[reporter])
+        assert len(list(tmp_path.iterdir())) == 2
+
+    @asynctest
+    async def test_refuses_an_existing_path_without_changing_the_outcomes(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "run.jsonl"
+        path.write_text("old\n", "utf-8")
+        definition, _ = scripted_eval({"a": ["pass"]})
+        result = await run_eval(definition, reporters=[jsonl_file(path=path)])
+        assert result.cases[0].outcome == "pass"
+        (error,) = result.reporter_errors
+        assert error.message == (
+            f"jsonl_file: {path} already exists; delete it, or use dir for one file per run"
+        )
+        assert error.name == "FileExistsError"
+        assert path.read_text("utf-8") == "old\n"
+
+    @asynctest
+    async def test_writes_exactly_the_path_and_creates_its_parent_folders(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "nested" / "deeper" / "one.jsonl"
+        definition, _ = scripted_eval({"a": ["pass"]})
+        result = await run_eval(definition, reporters=[jsonl_file(path=str(path))])
+        assert result.reporter_errors == ()
+        assert len(read_events(path)) == 6
+
+    @asynctest
+    async def test_a_path_cannot_serve_two_runs(self, tmp_path: Path) -> None:
+        reporter = jsonl_file(path=tmp_path / "one.jsonl")
+        definition, _ = scripted_eval({"a": ["pass"]})
+        first = await run_eval(definition, reporters=[reporter])
+        second = await run_eval(definition, reporters=[reporter])
+        assert first.reporter_errors == ()
+        assert "already exists" in second.reporter_errors[0].message
+        assert len(read_events(tmp_path / "one.jsonl")) == 6
+
+    @asynctest
+    async def test_an_event_that_json_cannot_write_fails_the_reporter_for_that_run_only(
+        self, tmp_path: Path
+    ) -> None:
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.attach("bad", math.nan)
+            return RIGHT
+
+        reporter = jsonl_file(dir=tmp_path)
+        bad = await run_eval(single_case_eval(subject, name="bad"), reporters=[reporter])
+        good, _ = scripted_eval({"a": ["pass"]}, name="good")
+        fine = await run_eval(good, reporters=[reporter])
+        assert bad.cases[0].outcome == "pass"
+        assert len(bad.reporter_errors) == 1
+        assert fine.reporter_errors == ()
+        bad_file = tmp_path / f"bad.{bad.run_id}.jsonl"
+        # The reporter wrote the events before the bad one, and gave the file back: it can go.
+        assert [event["type"] for event in read_events(bad_file)] == [
+            "RunStarted",
+            "CaseStarted",
+            "TrialStarted",
+        ]
+        os.remove(bad_file)
+        assert read_events(tmp_path / f"good.{fine.run_id}.jsonl")[-1]["type"] == "RunCompleted"
+
+    @pytest.mark.parametrize(
+        ("options", "message"),
+        [
+            ({}, "jsonl_file needs exactly one of dir or path"),
+            ({"dir": "a", "path": "b"}, "jsonl_file needs exactly one of dir or path"),
+            ({"dir": None, "path": None}, "jsonl_file needs exactly one of dir or path"),
+            ({"dir": ""}, "jsonl_file: dir must be a non-empty string"),
+            ({"path": 3}, "jsonl_file: path must be a non-empty string"),
+            ({"dir": None, "path": ""}, "jsonl_file: path must be a non-empty string"),
+            ({"dir": b"bytes"}, "jsonl_file: dir must be a non-empty string"),
+        ],
+    )
+    def test_rejects_wrong_options_when_it_is_created_not_when_a_run_starts(
+        self, options: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(TypeError, match=re.escape(message)):
+            jsonl_file(**options)
+
+    @asynctest
+    async def test_treats_a_none_option_as_not_given(self, tmp_path: Path) -> None:
+        definition, _ = scripted_eval({"a": ["pass"]})
+        first = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path, path=None)])
+        second = await run_eval(
+            definition, reporters=[jsonl_file(dir=None, path=tmp_path / "x" / "one.jsonl")]
+        )
+        assert first.reporter_errors == second.reporter_errors == ()
+        assert (tmp_path / "x" / "one.jsonl").exists()
+
+    @asynctest
+    async def test_a_file_has_every_attachment_the_subject_recorded(self, tmp_path: Path) -> None:
+        async def subject(_: str, ctx: TrialContext) -> str:
+            ctx.attach("request", {"prompt": "p", "n": [1, 2.5, None, True]})
+            ctx.attach("nothing", None)
+            return RIGHT
+
+        await run_eval(single_case_eval(subject), reporters=[jsonl_file(dir=tmp_path)])
+        attachments = [
+            e for e in read_events(next(tmp_path.iterdir())) if e["type"] == "Attachment"
+        ]
+        assert [(a["name"], a["value"]) for a in attachments] == [
+            ("request", {"prompt": "p", "n": [1, 2.5, None, True]}),
+            ("nothing", None),
+        ]
+
+
+class TestConsoleReporter:
+    @asynctest
+    async def test_prints_totals_the_cases_that_did_not_pass_and_the_checks(self) -> None:
+        output: list[str] = []
+        definition, _ = scripted_eval(
+            {"good": ["pass"], "bad": ["fail"]}, checks=[rate("all").at_least(1)]
+        )
+        result = await run_eval(definition, reporters=[console_reporter(write=output.append)])
+        assert output == [
+            "\n".join(
+                [
+                    f"scripted: 1 pass, 1 fail (run {result.run_id})",
+                    "  ✗ bad  fail  0 of 1 trials passed, needs 1; "
+                    "equals: expected right, got wrong",
+                    '  ✗ check "all"  fail  1/2 cases passed (50.0%, 95% CI 9.5%\u201390.5%); '
+                    "needs ≥ 100.0%",
+                ]
+            )
+        ]
+
+    @asynctest
+    async def test_lists_the_cases_that_passed_in_verbose_mode(self) -> None:
+        output: list[str] = []
+        definition, _ = scripted_eval({"good": ["pass"], "known": ["fail"], "later": ["pass"]})
+        cases = [
+            replace(c, xfail="bug")
+            if c.id == "known"
+            else replace(c, skip="soon")
+            if c.id == "later"
+            else c
+            for c in definition.dataset.cases
+        ]
+        await run_eval(
+            replace(definition, dataset=Dataset(id="x", cases=cases)),
+            reporters=[console_reporter(write=output.append, verbose=True)],
+        )
+        lines = output[0].splitlines()
+        assert lines[1:] == ["  ✓ good  pass", "  · known  xfail  bug", "  - later  skip  soon"]
+
+    @asynctest
+    async def test_keeps_the_summaries_of_two_runs_that_share_one_reporter_apart(self) -> None:
+        output: list[str] = []
+        reporter = console_reporter(write=output.append)
+        one, _ = scripted_eval({"a": ["fail"]}, name="one")
+        two, _ = scripted_eval({"b": ["pass"]}, name="two")
+        await run_eval(one, reporters=[reporter])
+        await run_eval(two, reporters=[reporter])
+        assert re.fullmatch(r"two: 1 pass \(run [^)]+\)", output[1])
+
+    @asynctest
+    async def test_keeps_the_summaries_of_runs_that_run_at_the_same_time_apart(self) -> None:
+        output: list[str] = []
+        reporter = console_reporter(write=output.append)
+        one, _ = scripted_eval({"a": ["fail"]}, name="one")
+        two, _ = scripted_eval({"b": ["pass"]}, name="two")
+        await asyncio.gather(
+            run_eval(one, reporters=[reporter]), run_eval(two, reporters=[reporter])
+        )
+        by_title = {text.split(":")[0]: text for text in output}
+        assert "a  fail" in by_title["one"]
+        assert "b  " not in by_title["one"]
+        assert by_title["two"].count("\n") == 0
+
+    @asynctest
+    async def test_names_each_run_by_its_labels(self) -> None:
+        output: list[str] = []
+        definition, _ = scripted_eval({"a": ["pass"]})
+        await run_eval(
+            definition,
+            reporters=[console_reporter(write=output.append)],
+            labels={"model": "openai:m", "prompt": "p@2"},
+        )
+        assert re.match(r"^scripted \[model=openai:m, prompt=p@2\]: 1 pass ", output[0])
+
+    @asynctest
+    async def test_says_when_no_case_was_recorded(self) -> None:
+        output: list[str] = []
+        definition, _ = scripted_eval({"a": ["pass"]})
+        run = await start_run(definition, reporters=[console_reporter(write=output.append)])
+        await run.finish()
+        assert output[0].startswith("scripted: no cases (run ")
+
+    @asynctest
+    async def test_prints_to_standard_output_by_default(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        definition, _ = scripted_eval({"a": ["pass"]})
+        await run_eval(definition, reporters=[console_reporter()])
+        assert capsys.readouterr().out.startswith("scripted: 1 pass (run ")
+
+    @asynctest
+    async def test_prints_a_question_mark_for_a_mark_that_the_console_cannot_show(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        raw = io.BytesIO()
+        monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="ascii", newline="\n"))
+        definition, _ = scripted_eval({"bad": ["fail"]})
+        result = await run_eval(definition, reporters=[console_reporter()])
+        sys.stdout.flush()
+        lines = raw.getvalue().decode("ascii").splitlines()
+        assert result.reporter_errors == ()
+        assert lines[1].startswith("  ? bad  fail  0 of 1 trials passed")
