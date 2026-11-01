@@ -68,8 +68,8 @@
     },
     "events": [
       "RunStarted",
-      "CaseStarted TrialStarted TrialCompleted TrialStarted TrialCompleted CaseCompleted",
-      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
       "CaseCompleted",
       "CaseCompleted",
       "CheckCompleted",

@@ -1,0 +1,97 @@
+{
+  "description": "The input hash of a case (CaseCompleted.inputHash): sha256: and the SHA-256 of the canonical JSON (RFC 8785 style, as in canonical-json.json) of the input. Unlike the dataset hash, no value is left out: an empty object, an empty array, an empty string, false and null are inputs. The definition form hashes the input of the case; the test form hashes the input of the first run call of the case. Each case has why, input, canonical (the canonical JSON of the input) and inputHash. Every implementation gives canonical and inputHash for input.",
+  "cases": [
+    {
+      "why": "a string, as a ticket text",
+      "input": "I was charged twice.",
+      "canonical": "\"I was charged twice.\"",
+      "inputHash": "sha256:8b03d9a4c56764f1a32c3895cf238af5cb369a23d1b1225c31578d1479b9bf28"
+    },
+    {
+      "why": "an empty string",
+      "input": "",
+      "canonical": "\"\"",
+      "inputHash": "sha256:12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+    },
+    {
+      "why": "an integer",
+      "input": 1,
+      "canonical": "1",
+      "inputHash": "sha256:6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+    },
+    {
+      "why": "a number with a fraction",
+      "input": 2.5,
+      "canonical": "2.5",
+      "inputHash": "sha256:b8736b999909049671d0ea075a42b308a5fbe2df1854899123fe09eb0ee9de61"
+    },
+    {
+      "why": "a large number in ECMAScript form",
+      "input": 1e21,
+      "canonical": "1e+21",
+      "inputHash": "sha256:241c4643fa70b1dcde1205b71be4e3bebb17e9f880c8e1a33d0ead6c27271d3c"
+    },
+    {
+      "why": "false",
+      "input": false,
+      "canonical": "false",
+      "inputHash": "sha256:fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+    },
+    {
+      "why": "null is a value",
+      "input": null,
+      "canonical": "null",
+      "inputHash": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "why": "text in several scripts",
+      "input": "café 日本 😀",
+      "canonical": "\"café 日本 😀\"",
+      "inputHash": "sha256:3428af75be32f281f0ab04a603bbe5e8c6298f25df5f0a3394d8c76902d6b7bb"
+    },
+    {
+      "why": "object keys sort by UTF-16 code units",
+      "input": {
+        "z": 1,
+        "a": [true, null],
+        "é": "x",
+        "B": 2
+      },
+      "canonical": "{\"B\":2,\"a\":[true,null],\"z\":1,\"é\":\"x\"}",
+      "inputHash": "sha256:eb05e8504c8b0d9b041ec7da38561897663fd2d462ea6b5c3146523c687fbb04"
+    },
+    {
+      "why": "an empty object is a value",
+      "input": {},
+      "canonical": "{}",
+      "inputHash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "why": "an empty array is a value",
+      "input": [],
+      "canonical": "[]",
+      "inputHash": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "why": "an array keeps its order",
+      "input": ["b", "a", 1],
+      "canonical": "[\"b\",\"a\",1]",
+      "inputHash": "sha256:7c4d446dc6d31f9423bcd5eee74b71dd1a73adf12f0fc78ea43c9a46e36e7244"
+    },
+    {
+      "why": "a conversation of several turns",
+      "input": [
+        {
+          "role": "user",
+          "content": "Hi"
+        },
+        {
+          "role": "assistant",
+          "content": "Hello"
+        }
+      ],
+      "canonical": "[{\"content\":\"Hi\",\"role\":\"user\"},{\"content\":\"Hello\",\"role\":\"assistant\"}]",
+      "inputHash": "sha256:d6a46ee39fedca62251a74cee3ccd42790484c0ea0389aae3398f3f983514bb3"
+    }
+  ]
+}

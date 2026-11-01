@@ -7,7 +7,7 @@ import {
   type TrialContext,
 } from '@trialkit/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { evalSuite } from '../src/index.js';
+import { describeEval, evalSuite } from '../src/index.js';
 
 // A fake node:test. It records what the adapter declares, and the tests below run the callbacks
 // with a fake test context. What the tests report is in the core tests
@@ -160,7 +160,11 @@ describe('declaration', () => {
 describe('what a test does', () => {
   it('passes a passing case without a note, and fails a failing case and an error case', async () => {
     evalSuite(outcomes);
-    expect(await execute('passes')).toEqual({ error: undefined, skipped: [], diagnostics: [] });
+    expect(await execute('passes')).toEqual({
+      error: undefined,
+      skipped: [],
+      diagnostics: ['1/1 trials passed'],
+    });
     expect((await execute('fails')).error).toBeInstanceOf(Error);
     expect(isInfrastructureError((await execute('errors')).error)).toBe(true);
   });
@@ -178,7 +182,7 @@ describe('what a test does', () => {
     evalSuite(outcomes);
     const { skipped, diagnostics } = await execute('fixed-bug');
     expect(skipped).toEqual([]);
-    expect(diagnostics).toEqual([expect.stringMatching(/^warning: .*bug 8/)]);
+    expect(diagnostics).toEqual(['1/1 trials passed', expect.stringMatching(/^warning: .*bug 8/)]);
   });
 
   it('passes the signal of the test to the case: aborting the test stops the task, and the case errors', async () => {
@@ -205,7 +209,7 @@ describe('what a test does', () => {
     const { error } = await execution;
     expect(taskSignal?.aborted).toBe(true);
     expect(isInfrastructureError(error)).toBe(true);
-    expect((error as Error).message).toMatch(/^AbortError/);
+    expect((error as Error).message).toMatch(/^0\/0 trials passed, 1 error, needs 1; AbortError/);
   });
 });
 
@@ -239,8 +243,34 @@ describe('closing hook', () => {
     expect(await execute('fails')).toEqual({
       error: undefined,
       skipped: ['token budget of 10 reached'],
-      diagnostics: [],
+      diagnostics: ['0/0 trials passed'],
     });
     await expect(declared.hooks[0]?.fn()).rejects.toThrow('run stopped early by tokenBudget');
+  });
+});
+
+describe('describeEval', () => {
+  it('declares one test for each it, with only and skip as test options, and shows the trial counts', async () => {
+    describeEval(
+      'classify',
+      { task: async (text: string) => text.toUpperCase(), attempts: 2 },
+      (it) => {
+        it('upper', async ({ run }) => {
+          if ((await run('a')) !== 'A') throw new Error('not upper case');
+        });
+        it.only('focused', () => {});
+        it.skip('later', () => {});
+      },
+    );
+    expect(declared.tests.map(({ name, options }) => [name, options])).toEqual([
+      ['upper', { timeout: NO_TIMEOUT }],
+      ['focused', { timeout: NO_TIMEOUT, only: true }],
+      ['later', { timeout: NO_TIMEOUT, skip: true }],
+    ]);
+    expect(await execute('upper')).toEqual({
+      error: undefined,
+      skipped: [],
+      diagnostics: ['2/2 trials passed'],
+    });
   });
 });

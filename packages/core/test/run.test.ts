@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,7 +13,9 @@ import {
   type SetCheck,
   type StartRunOptions,
   startRun,
+  type TrialContext,
 } from '../src/index.js';
+import { canonicalJson } from '../src/util.js';
 import { equals, memoryReporter, scriptedEval } from './helpers.js';
 
 const single = (
@@ -185,7 +188,11 @@ describe('runEval outcomes', () => {
       }),
     );
     expect(result.cases[0]?.trials[0]).toMatchObject({
-      attachments: [{ name: 'request', value: { prompt: 'p' } }],
+      // The task's own attachment, then the one of the task call, when the task returned.
+      attachments: [
+        { name: 'request', value: { prompt: 'p' } },
+        { name: 'run', value: { input: 'in', output: 'right' } },
+      ],
       usage: { inputTokens: 15, outputTokens: 2 },
       traceId: 'trace-1',
     });
@@ -384,9 +391,14 @@ describe('ctx.attach', () => {
     // The line of the task is in the stack of the error.
     expect((thrown as TypeError).stack).toContain('run.test');
     expect(result.cases[0]?.outcome).toBe('error');
-    expect(result.cases[0]?.trials[0]?.attachments).toEqual([]);
+    // The task threw, so its call records the input alone.
+    expect(result.cases[0]?.trials[0]?.attachments).toEqual([
+      { name: 'run', value: { input: 'in' } },
+    ]);
     // No event has the value, so a reporter has nothing that it cannot write.
-    expect(events.some((event) => event.type === 'Attachment')).toBe(false);
+    expect(events.flatMap((event) => (event.type === 'Attachment' ? [event.name] : []))).toEqual([
+      'run',
+    ]);
     expect(events.at(-1)?.type).toBe('RunCompleted');
   });
 
@@ -406,6 +418,7 @@ describe('ctx.attach', () => {
     expect(result.cases[0]?.outcome).toBe('pass');
     expect(result.cases[0]?.trials[0]?.attachments).toEqual([
       { name: 'reply', value: { text: 'hi' } },
+      { name: 'run', value: { input: 'in', output: 'right' } },
     ]);
   });
 
@@ -424,7 +437,12 @@ describe('ctx.attach', () => {
     const values = reporter.events.flatMap((event) =>
       event.type === 'Attachment' ? [event.value] : [],
     );
-    expect(values).toEqual(['1970-01-01T00:00:00.000Z', 'reply \ud83d', null]);
+    expect(values).toEqual([
+      '1970-01-01T00:00:00.000Z',
+      'reply \ud83d',
+      null,
+      { input: 'in', output: 'right' },
+    ]);
   });
 
   it('refuses a name that is not a string, and a value only after the name', async () => {
@@ -988,14 +1006,85 @@ describe('events', () => {
       'RunStarted',
       'CaseStarted',
       'TrialStarted',
+      'Attachment',
       'TrialCompleted',
       'TrialStarted',
+      'Attachment',
       'TrialCompleted',
       'CaseCompleted',
       'RunCompleted',
     ]);
     const runIds = new Set(reporter.events.map((e) => e.runId));
     expect(runIds.size).toBe(1);
+  });
+
+  it('records the hash of the input of a case that started, and none for a case skipped before it started', async () => {
+    const reporter = memoryReporter();
+    const result = await runEval(
+      {
+        name: 'hashes',
+        dataset: {
+          cases: [
+            { id: 'ran', input: { text: 'hi', lang: 'en' } },
+            { id: 'skipped by the task', input: 'skip' },
+            { id: 'marked', input: 'x', skip: 'not ready' },
+            { id: 'filtered', input: 'y' },
+          ],
+        },
+        task: async (input: unknown, ctx: TrialContext) =>
+          input === 'skip' ? ctx.skip('no account') : 'right',
+        scorers: [equals],
+      },
+      { reporters: [reporter], filter: ({ id }) => id !== 'filtered' },
+    );
+    const hashOf = (input: unknown) =>
+      `sha256:${createHash('sha256').update(canonicalJson(input)).digest('hex')}`;
+    const recorded = reporter.events.flatMap((event) =>
+      event.type === 'CaseCompleted' ? [[event.caseId, event.inputHash]] : [],
+    );
+    expect(Object.fromEntries(recorded)).toEqual({
+      ran: hashOf({ lang: 'en', text: 'hi' }),
+      'skipped by the task': hashOf('skip'),
+      marked: undefined,
+      filtered: undefined,
+    });
+    expect(result.cases.map(({ inputHash }) => inputHash)).toEqual(
+      recorded.map(([, hash]) => hash),
+    );
+  });
+
+  it('records the output of a task call as null when the task returned nothing, and as its text when it is not JSON', async () => {
+    const outputs: unknown[] = [new Map([['a', 1]]), undefined, Number.NaN];
+    const seen: unknown[] = [];
+    const reporter = memoryReporter();
+    await runEval(
+      {
+        name: 'outputs',
+        dataset: { cases: outputs.map((_, index) => ({ id: `c${index}`, input: index })) },
+        task: (input: number) => outputs[input],
+        scorers: [
+          {
+            name: 'sees',
+            version: '1',
+            score: ({ output }) => {
+              seen.push(output);
+              return { value: 1, pass: true };
+            },
+          },
+        ],
+      },
+      { reporters: [reporter] },
+    );
+    const values = reporter.events.flatMap((event) =>
+      event.type === 'Attachment' ? [event.value] : [],
+    );
+    expect(values).toEqual([
+      { input: 0, output: '{}' },
+      { input: 1, output: null },
+      { input: 2, output: 'NaN' },
+    ]);
+    // The scorers get the output as it is.
+    expect(seen).toEqual(outputs);
   });
 
   it('disables a reporter after its first error, keeps outcomes, and still closes it', async () => {

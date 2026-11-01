@@ -48,9 +48,13 @@ interface Pair {
   head: CaseRecord;
 }
 
-/** The cases of two runs: the ones that both have, and the ids of the ones that only one has. */
+/**
+ * The cases of two runs: the ones that both have and that can be compared, the ids of the ones whose
+ * input changed, and the ids of the ones that only one run has.
+ */
 interface CasePairs {
   pairs: Pair[];
+  inputChanged: string[];
   onlyBase: string[];
   onlyHead: string[];
 }
@@ -76,6 +80,10 @@ const JUDGE_NAMES: Record<JudgeField, string> = {
  * failed in both runs), and what differs between the runs: the dataset, the trial policy, the
  * scorers, the judges and the labels.
  *
+ * It compares a case only when both runs ran the same input: a case whose `inputHash` differs
+ * between the two runs is listed in `cases.inputChanged`, with no flip and no rate. A run or a case
+ * without an input hash compares as before.
+ *
  * An eval regressed when a case that `gateFlips` covers (default: the cases tagged `regression`)
  * or a set check changed from pass to fail or error, when `gateRate` is on (default) and the 95%
  * interval of the change of the trial pass rate is below 0, or when the head run stopped early. The
@@ -84,7 +92,8 @@ const JUDGE_NAMES: Record<JudgeField, string> = {
  * or `gateRate` is not valid.
  *
  * A series that cannot be compared is listed in `notCompared`: a side has no completed run of it,
- * or the two runs have no case in common.
+ * or no case can be compared (the two runs have no case in common, or every case in common has
+ * another input).
  */
 export function compareRuns(
   base: readonly HistoryRun[],
@@ -145,8 +154,14 @@ function compareSeries(
   }
   const cases = pairCases(baseLatest.run, headLatest.run);
   if (cases.pairs.length === 0) {
-    const { onlyBase, onlyHead } = cases;
-    return { name, key, base: 'completed', head: 'completed', cases: { onlyBase, onlyHead } };
+    const { inputChanged, onlyBase, onlyHead } = cases;
+    return {
+      name,
+      key,
+      base: 'completed',
+      head: 'completed',
+      cases: { inputChanged, onlyBase, onlyHead },
+    };
   }
   return compareEval(name, key, baseLatest, headLatest, cases, gate);
 }
@@ -167,15 +182,34 @@ function sideState(runs: readonly HistoryRun[], latest: Latest | undefined): Sid
 function pairCases(base: HistoryRun, head: HistoryRun): CasePairs {
   const baseCases = new Map(base.cases.map((record) => [record.caseId, record]));
   const headCases = new Map(head.cases.map((record) => [record.caseId, record]));
-  const pairs = [...baseCases].flatMap(([caseId, record]): Pair[] => {
+  const pairs: Pair[] = [];
+  const inputChanged: string[] = [];
+  for (const [caseId, record] of baseCases) {
     const other = headCases.get(caseId);
-    return other ? [{ base: record, head: other }] : [];
-  });
+    if (!other) continue;
+    if (inputDiffers(record, other)) inputChanged.push(caseId);
+    else pairs.push({ base: record, head: other });
+  }
   return {
     pairs,
+    inputChanged: inputChanged.sort(compareNames),
     onlyBase: idsMissingFrom(baseCases, headCases),
     onlyHead: idsMissingFrom(headCases, baseCases),
   };
+}
+
+/**
+ * True when both runs recorded the hash of the input of the case and the hashes differ. A run that
+ * did not record it (an earlier writer, a case that did not start, a test body that never called
+ * `run`) gives no proof of a change, so the case compares as before: a body that failed before its
+ * `run` call must still show as a regression.
+ */
+function inputDiffers(base: CaseRecord, head: CaseRecord): boolean {
+  return (
+    base.inputHash !== undefined &&
+    head.inputHash !== undefined &&
+    base.inputHash !== head.inputHash
+  );
 }
 
 function compareEval(
@@ -183,7 +217,7 @@ function compareEval(
   key: string[],
   base: Latest,
   head: Latest,
-  { pairs, onlyBase, onlyHead }: CasePairs,
+  { pairs, inputChanged, onlyBase, onlyHead }: CasePairs,
   gate: GateRule,
 ): EvalComparison {
   // A case has a verdict when it passed or failed. The rates cover the cases that have one in both
@@ -212,6 +246,7 @@ function compareEval(
     cases: {
       compared: pairs.length,
       uncounted: uncounted.sort(compareNames),
+      inputChanged,
       onlyBase,
       onlyHead,
     },

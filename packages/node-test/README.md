@@ -1,6 +1,11 @@
 # @trialkit/node-test
 
-The `node:test` adapter for trialkit. `evalSuite(definition, options)` declares one `node:test` suite for an eval: one test per case, named by the case id, and a last test, `set checks`, when the eval has set checks. A person reads the result in the test runner output. Reporters from `@trialkit/core` write the record of the run.
+The `node:test` adapter for trialkit. It runs an eval as ordinary `node:test` tests, in two forms:
+
+- `describeEval(name, options, (it) => { ... })` is the test form. Each `it` is one case, and the body of the test runs as the trials of the case. Use it first.
+- `evalSuite(definition, options)` is the definition form: it declares the suite of an eval that a script also runs (`runEval`, `calibrate`).
+
+Both forms declare one `node:test` suite, with one test for each case, named by the case id, and a last test, `set checks`, when the eval has set checks. A person reads the result in the test runner output. Reporters from `@trialkit/core` write the record of the run.
 
 Pre-release: nothing is published yet.
 
@@ -14,7 +19,116 @@ Peer: `@trialkit/core`. The package has no other peer and no runtime dependencie
 
 ## Example
 
-Define the eval in one file, with `defineEval` from `@trialkit/core`. Declare the suite in a test file that `node --test` finds:
+```ts
+// classify.eval.test.ts
+import assert from 'node:assert/strict';
+import { jsonlFile } from '@trialkit/core/node';
+import { describeEval } from '@trialkit/node-test';
+import { exact } from '@trialkit/scorers';
+import { classify } from '../src/classify'; // the app's code: (text, { signal }) => Promise<string>
+import { tickets } from './tickets'; // [{ id, input, expected, tags? }, ...]
+
+describeEval(
+  'classify',
+  {
+    task: classify,
+    attempts: 3,
+    verdict: 'majority',
+    reporters: [jsonlFile({ dir: 'eval-results' })],
+  },
+  (it) => {
+    it('double-charge', async ({ run }) => {
+      assert.equal(await run('I was charged twice.'), 'billing');
+    });
+
+    it('crash', { tags: ['regression'] }, async ({ run }) => {
+      assert.equal(await run('I see an error on upload.'), 'bug');
+    });
+
+    it.for(tickets)('$id', async ({ input, expected }, { run, score }) => {
+      await score(exact(), await run(input), expected);
+    });
+  },
+);
+```
+
+Run it with `node --test`. Call `describeEval` at the top level of the test file. In a CommonJS test file, use `const { describeEval } = require('@trialkit/node-test');`. `node:test` has no table form, so `it.for` is the one of Vitest's `test.for`: `(row, ctx)`.
+
+For TypeScript, use Node.js type stripping (on by default from Node.js 22.18; `--experimental-strip-types` in Node.js 22.12) and import with the `.ts` extension, or compile first.
+
+## Options of `describeEval`
+
+`describeEval(name, options, declare)`. The `name` is the eval name, which is also the dataset id. `options` has these fields (`EvalOptions` from `@trialkit/core/adapter` is the type). Only `task` is required.
+
+| Option           | Meaning                                                                                                                                             | Default               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `task`           | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It may be async. `ctx` is the trial context (`signal`, ...).  | Required.             |
+| `attempts`       | The most trials of a case that count toward the verdict. An integer of at least 1.                                                                  | `1`                   |
+| `verdict`        | How many attempts must pass: `'all'`, `'majority'` or `{ atLeast: n }`.                                                                             | `'all'`               |
+| `earlyStop`      | Stop when the remaining attempts cannot change the verdict.                                                                                         | `true`                |
+| `errorRetries`   | Extra trials for trials that end in `error`. They do not count as attempts. An integer of at least 0.                                               | `0`                   |
+| `checks`         | Set checks over the cases, with unique names, for example `rate({ name: 'all pass' }).atLeast(0.9)`. They run in the `set checks` test.             | None.                 |
+| `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                             | The eval name.        |
+| `reporters`      | `Reporter[]`. They receive the events of the run.                                                                                                   | None.                 |
+| `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                       | `120000` (2 minutes). |
+| `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                      | None.                 |
+| `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                | `'skip'`              |
+| `tokenBudget`    | Stops the run when its trials have used this many tokens. A positive integer. When it keeps a case from starting, the closing hook fails the suite. | No budget.            |
+| `filter`         | `(evalCase) => boolean`. A case that does not match skips with the reason `filtered out`.                                                           | All cases.            |
+
+`describeEval` checks the name and the options when you call it, and a wrong one fails the test file with one error. The message names the option and the value. An eval with no test throws too.
+
+## The tests
+
+- `it(name, body)` declares one case. The name is the case id: a non-empty string, unique in the eval, and not `set checks` when the eval has set checks.
+- `it(name, marks, body)` gives marks to the case: `tags` (an array of strings), `metadata`, `skip` (a reason: the case does not run) and `xfail` (a reason: a fail becomes `xfail`, and a pass becomes `xpass`, with a warning that says to remove the mark). Any other key of `marks` throws, for example `timeout`: limit each trial with `trialTimeoutMs`.
+- `it.for(rows)(name, body)` declares one case for each row. In the name, `$key` stands for the field `key` of the row (`$a.b` for a nested field). The `tags`, `metadata`, `skip` and `xfail` fields of a row are the marks of its case. The body gets `(row, ctx)`.
+- `it.only` and `it.skip` are the `only` and `skip` options of `node:test` (`--test-only` runs the `only` tests). The cases that do not run are left out, as by a name filter, so a set check that covers one is partial.
+
+The body gets the trial context (`caseId`, `attempt`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`) and two more members. Each trial calls the body again with a new context:
+
+- `run(input)` calls the task with the input and the trial context, and returns its output as it is. The input must be JSON. It records the attachment `run`. The input of the first `run` call of a trial is the input of the case: a later trial that calls `run` with another input ends in `error`.
+- `score(scorer, output, expected?)` runs a scorer or a judge in this trial and records its score. When the score does not pass, `score` throws an error, `<scorer name>: <reason>`, and the trial fails. Await it: a score that has not settled when the body returns ends the trial in `error`.
+
+The outcome of a trial: a body that returns passes. A body that throws an assertion error fails: an error of `node:assert` (its `code` is `ERR_ASSERTION`) or of another library whose error has the name `AssertionError`. Any other thrown value, a timeout and an abort are an `error`. What the task throws is an `error` too, also an assertion error. Each trial that passes or fails also records the score `assert@1`. Each case records `inputHash`, the hash of its input, and `trialkit compare` leaves out a case whose input changed.
+
+## Results in the `node:test` output
+
+- **Trial counts.** Every case test has a diagnostic, for example `2/3 trials passed` (`t.diagnostic`). The spec reporter prints it under the test, and TAP writes it as a comment.
+- **A failed case.** The message starts with the counts and the verdict, `0/2 trials passed, needs 2; <message of the last failing trial>`, and one line for each other trial that did not pass. The error is the assertion error of the body, so the output shows its `actual` and `expected` values and its stack.
+- **An error case.** The message is one line, `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`. Its stack is that of the throw in the task, and the error of the task is its `cause`.
+- **Skip and warning.** A case that did not run skips its test with `t.skip(note)`. A warning (an `xpass` case, or `set checks` with some checks skipped) is a diagnostic, `t.diagnostic('warning: <text>')`. It has no type: the text says `warning`.
+
+A failure of `set checks`, and of a case of the definition form, has no frame in your code. The error gets the stack of the `describeEval` or `evalSuite` call.
+
+## Runner features that do not combine with trials
+
+A test of an eval runs once for all the trials of its case. These features therefore work differently:
+
+| Feature                         | What trialkit does                                                                                                                                                           |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Snapshots (`t.assert.snapshot`) | Not supported: each trial would add a snapshot, and model output is not stable. Assert on the parts of the output that must hold. The adapter does not detect them.          |
+| `beforeEach`, `afterEach`       | They run once for each test, so the trials of a case share their state (a mock with a call count). Make per-trial state in the body. `run`, `score` and the context are new. |
+| `--test-timeout`                | Turned off for the tests of an eval and for the closing hook. `trialTimeoutMs` bounds each trial.                                                                            |
+| Concurrent tests                | The suite runs with `concurrency: false`: concurrent cases would break the order that `set checks` needs.                                                                    |
+
+`node:test` has no `expect.soft`, no `expect.assertions`, and no retries.
+
+## In node:test
+
+- **Test names.** `node --test --test-name-pattern=<case id>` runs one case. The pattern is a regular expression. node:test matches it against the test name, the names of its suites, and the suite name and test name joined with a space (`outcomes flaky`). A pattern that matches the suite name runs the whole eval. A test that the pattern drops is not in the output at all: node:test does not report it as skipped.
+- **Order and repeats.** The suite runs with `concurrency: false`. The tests therefore run in order, also in a suite that sets `concurrency`. node:test has no retries.
+- **Timeouts.** There is no `node:test` timeout for the eval's tests. `--test-timeout` sets a timeout for every test and hook that has none, and a case runs up to `attempts + errorRetries` trials, and a reporter can upload when it closes. The adapter therefore sets the timeout of each test and of the closing hook to 2147483647 ms, the longest that `node:test` accepts. Limit each trial with `trialTimeoutMs`: core ends a trial that takes longer, after 120 seconds by default. Node.js 22.12 also applies `--test-timeout` to the whole test file. The adapter cannot change that: with an eval file, set a large value or none.
+- **Cancel.** `node:test` gives each test an abort signal, `t.signal`. The adapter passes it to the case. `node:test` aborts it when it cancels the test, for example when the signal of a parent suite aborts. The running trial then ends in `error`, and the `ctx.signal` of the task and of the body aborts. A model call that got this signal stops. The run still ends: the closing hook finishes it.
+- **The closing hook.** It is an `after` hook. When it fails, `node:test` fails the suite. It fails when a reporter threw, when the run stopped early, and when cases ran but none ran to a verdict (for example, every case skipped). The tests keep their outcomes.
+- **Declaration.** `describeEval` calls its callback when you call it, not inside the `describe` of `node:test`. A hook that you declare in the callback applies to the whole test file. Declare hooks outside it.
+- **Random order is not supported.** `node --test --test-randomize` shuffles the tests of a suite. (Node.js 22.12 has no such option; newer versions have it.) `node:test` has no option to keep the order of one suite. The `set checks` test ends the run, so it must run after the cases. Run eval files without `--test-randomize`.
+- **Sharding.** `node --test --test-shard=<index>/<count>` runs a part of the test files. node:test shards by file, so one file with several evals runs in one shard. Together the shards report what one run reports.
+- **Processes.** `node:test` runs each test file in its own process. Use `jsonlFile({ dir })`, so that each eval and each run writes its own results file.
+
+## The definition form
+
+`evalSuite(definition, options)` declares the suite of an eval that you define with `defineEval` from `@trialkit/core`. Use it when a script and a test run one definition, for example `runEval` with `concurrency` over a model matrix, or `calibrate`:
 
 ```js
 // capital-cities.eval.test.mjs
@@ -28,27 +142,8 @@ evalSuite(capitalCities, {
 });
 ```
 
-Run it with `node --test`. Each case is one test. Call `evalSuite` at the top level of the test file. In a CommonJS test file, use `const { evalSuite } = require('@trialkit/node-test');`.
-
-For TypeScript, use Node.js type stripping (on by default from Node.js 22.18; `--experimental-strip-types` in Node.js 22.12) and import with the `.ts` extension, or compile first.
-
-## Options and results
-
-Every trialkit adapter takes the same options and reports the same results. The [Runner adapters](../core/README.md#runner-adapters) section of the `@trialkit/core` README describes them: the options and their defaults, what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook that fails the suite when a reporter threw or the run stopped early. The type of the options is `SuiteOptions` from `@trialkit/core/adapter`. This README describes what differs in `node:test`.
-
-## In node:test
-
-- **Test names.** `node --test --test-name-pattern=<case id>` runs one case. The pattern is a regular expression. node:test matches it against the test name, the names of its suites, and the suite name and test name joined with a space (`outcomes flaky`). A pattern that matches the suite name runs the whole eval. A test that the pattern drops is not in the output at all: node:test does not report it as skipped.
-- **Skip and warning.** A case that did not run skips its test with `t.skip(note)`. The test function goes on after it, so the adapter returns right away. A warning (an `xpass` case, or `set checks` with some checks skipped) is a diagnostic, `t.diagnostic('warning: <text>')`. It has no type: the text says `warning`.
-- **Order and repeats.** The suite runs with `concurrency: false`. The tests therefore run in order, also in a suite that sets `concurrency`. node:test has no retries.
-- **Timeouts.** There is no `node:test` timeout for the eval's tests. `--test-timeout` sets a timeout for every test and hook that has none, and a case runs up to `attempts + errorRetries` trials, and a reporter can upload when it closes. The adapter therefore sets the timeout of each test and of the closing hook to 2147483647 ms, the longest that `node:test` accepts. Limit each trial with `trialTimeoutMs`: core ends a trial that takes longer, after 120 seconds by default. Node.js 22.12 also applies `--test-timeout` to the whole test file. The adapter cannot change that: with an eval file, set a large value or none.
-- **Cancel.** `node:test` gives each test an abort signal, `t.signal`. The adapter passes it to the case. `node:test` aborts it when it cancels the test, for example when the signal of a parent suite aborts. The running trial then ends in `error`, and the `ctx.signal` of the task aborts. A model call that got this signal stops, and the case does not keep running in the background. The run still ends: the closing hook finishes it. Because the adapter turns the `node:test` timeout off, a cancel by a parent is the only thing that aborts the signal.
-- **The closing hook.** It is an `after` hook. When it fails, `node:test` fails the suite. It fails when a reporter threw, when the run stopped early, and when cases ran but none ran to a verdict (for example, every case skipped). The tests keep their outcomes.
-- **Declaration.** `evalSuite` checks the definition and the options when you call it, with the messages of `startRun`. A wrong eval fails the test file with one error, not every test with the same error.
-- **Random order is not supported.** `node --test --test-randomize` shuffles the tests of a suite. (Node.js 22.12 has no such option; newer versions have it.) `node:test` has no option to keep the order of one suite. The `set checks` test ends the run, so it must run after the cases. Run eval files without `--test-randomize`.
-- **Sharding.** `node --test --test-shard=<index>/<count>` runs a part of the test files. node:test shards by file, so one file with several evals runs in one shard. Together the shards report what one run reports.
-- **Processes.** `node:test` runs each test file in its own process. Use `jsonlFile({ dir })`, so that each eval and each run writes its own results file.
+Its options are `SuiteOptions`: the last seven rows of the table above (`name` to `filter`). The policy and the checks are in the definition. The [Runner adapters](../core/README.md#runner-adapters) section of the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
 
 ## Node.js versions
 
-The contract suite (`fixtures/contract`, run by `scripts/contract.mjs`) runs the same evals with `node:test` on the Node.js that runs it, and compares the outcomes with `fixtures/contract/expected.mjs`. CI runs it on Node.js 22.12 and on the current Node.js. It checks one run of all tests, a name pattern for one case, a name pattern for `set checks`, an abort run, and two shards. In the abort run, the task aborts the suite that wraps the eval, and the case must stop with its test: the `ctx.signal` of the task aborts because of the cancel, not because of the trial timeout.
+The contract suite (`fixtures/contract`, run by `scripts/contract.mjs`) runs the same evals, in both forms, with `node:test` on the Node.js that runs it, and compares the outcomes with `fixtures/contract/expected.mjs`. CI runs it on Node.js 22.12 and on the current Node.js. It checks one run of all tests, a name pattern for one case, a name pattern for `set checks`, an abort run, and two shards. In the abort run, the task aborts the suite that wraps the eval, and the case must stop with its test: the `ctx.signal` of the task aborts because of the cancel, not because of the trial timeout.

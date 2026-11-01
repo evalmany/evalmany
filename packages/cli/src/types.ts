@@ -33,6 +33,12 @@ export interface CaseRecord {
   failures: number;
   errors: number;
   reason?: string;
+  /**
+   * `inputHash` of `CaseCompleted`: `sha256:` and the hash of the input of the case. Absent for a
+   * case that did not start, for a test body that never called `run`, and in a run that an earlier
+   * writer made.
+   */
+  inputHash?: string;
 }
 
 /** One set check of a run, from its `CheckCompleted` event. */
@@ -357,7 +363,10 @@ export interface EvalComparison {
   /** What differs between the two runs: the dataset, the trial policy, the scorers, the judges and the labels. */
   differences: Difference[];
   cases: {
-    /** The number of cases in both runs. The flips cover all of them. */
+    /**
+     * The number of cases in both runs that were compared: the ones whose input is the same in
+     * both runs, or is not recorded in one of them. The flips cover all of them.
+     */
     compared: number;
     /**
      * The ids of the cases in both runs that did not pass or fail in both (`error`, `skip`, `xfail`
@@ -365,6 +374,12 @@ export interface EvalComparison {
      * sides count the same cases.
      */
     uncounted: string[];
+    /**
+     * The ids of the cases in both runs whose input hash differs, sorted. The comparison leaves
+     * them out: they have no flip, no rate and no tag, because the two runs did not run the same
+     * input.
+     */
+    inputChanged: string[];
     /** The ids of the cases that only the base run has, sorted. */
     onlyBase: string[];
     /** The ids of the cases that only the head run has, sorted. */
@@ -384,7 +399,7 @@ export interface EvalComparison {
 
 /**
  * A series that cannot be compared, because a side has no completed run of it, or because the two
- * runs have no case in common.
+ * runs have no case that both can be compared on.
  */
 export interface NotCompared {
   /** The name of the eval. */
@@ -393,8 +408,11 @@ export interface NotCompared {
   key: string[];
   base: SideState;
   head: SideState;
-  /** Set when both sides have a completed run but no case is in both: the ids of the cases that only one run has, sorted. */
-  cases?: { onlyBase: string[]; onlyHead: string[] };
+  /**
+   * Set when both sides have a completed run but no case can be compared: the ids of the cases
+   * whose input changed, and of the cases that only one run has, each sorted.
+   */
+  cases?: { inputChanged: string[]; onlyBase: string[]; onlyHead: string[] };
 }
 
 export interface Comparison {
@@ -402,7 +420,7 @@ export interface Comparison {
   by: string[];
   /** The rule that decided which evals regressed. */
   gate: GateRule;
-  /** The series that have a completed run on both sides and a case in both runs, sorted by eval name, then by key. */
+  /** The series that have a completed run on both sides and a case to compare, sorted by eval name, then by key. */
   evals: EvalComparison[];
   /** The other series, sorted in the same way. */
   notCompared: NotCompared[];

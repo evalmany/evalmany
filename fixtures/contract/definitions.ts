@@ -2,6 +2,7 @@
 // runner: each adapter declares them with its own `evalSuite`, and scripts/contract.mjs compares
 // the results with expected.mjs.
 
+import { AssertionError, strictEqual } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 import {
@@ -16,6 +17,7 @@ import {
   type TrialContext,
   tag,
 } from '@trialkit/core';
+import type { EvalIt, EvalOptions, EvalTestBody } from '@trialkit/core/adapter';
 import { jsonlFile } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 
@@ -23,9 +25,19 @@ import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util'
  * The step of each trial in turn. The last step repeats. `slow` gives the right answer after
  * SLOW_MS, and `hang` never answers. SLOW_MS is real time: it must outlast the runner timeouts of
  * the contract configs (100 ms), which run on real timers. `spend` uses the token budget of the
- * `token budget` suite, and gives the right answer.
+ * `token budget` suite, and gives the right answer. `assertion` throws an assertion error, as an
+ * invariant check in the app does.
  */
-type Script = readonly ('right' | 'wrong' | 'throw' | 'skip' | 'slow' | 'hang' | 'spend')[];
+type Script = readonly (
+  | 'right'
+  | 'wrong'
+  | 'throw'
+  | 'assertion'
+  | 'skip'
+  | 'slow'
+  | 'hang'
+  | 'spend'
+)[];
 const SLOW_MS = 300;
 const TOKEN_BUDGET = 10;
 
@@ -59,6 +71,8 @@ async function task(script: Script, ctx: TrialContext): Promise<string> {
     const cause = new Error('connection refused');
     throw new Error(`task failed in trial ${ctx.attempt}`, { cause });
   }
+  if (step === 'assertion')
+    throw Object.assign(new Error('invariant broken'), { name: 'AssertionError' });
   if (step === 'skip') ctx.skip('no test account');
   if (step === 'hang') return new Promise<string>(() => {});
   if (step === 'spend') {
@@ -306,6 +320,175 @@ function abortable(running: () => void): EvalDefinition<Script, string> {
   });
 }
 
+/** The `describeEval` of an adapter. */
+export type DescribeEval = <I, O>(
+  name: string,
+  options: EvalOptions<I, O>,
+  declare: (it: EvalIt<I, O>) => void,
+) => void;
+
+/** What `expect(actual)` gives, as far as the evals of the test form use it. */
+export interface Matchers {
+  /** Throws the assertion error of the runner when `actual` is not `expected`. */
+  toBe(expected: unknown): void;
+}
+
+/**
+ * The `expect` of a runner, as far as the evals of the test form use it. Vitest and Jest pass their
+ * own `expect`, and node:test, which has none, passes `assertExpect`.
+ */
+export type Expect = (actual: unknown) => Matchers;
+
+/**
+ * A custom matcher, which the runner's types do not know. Vitest and Jest register it with
+ * `expect.extend(matchers)`, and `assertExpect` has it too. Its message is the same in every
+ * runner: `expected right, got <actual>`.
+ */
+interface RightMatcher {
+  toBeRight(): void;
+}
+
+/** The custom matcher `toBeRight`, for `expect.extend` in Vitest and Jest. */
+export const matchers = {
+  toBeRight(received: unknown) {
+    return { pass: received === 'right', message: () => `expected right, got ${String(received)}` };
+  },
+};
+
+/** `expect` for node:test: `node:assert`. It is here, so that the failure points at an eval. */
+export const assertExpect = (actual: unknown): Matchers & RightMatcher => ({
+  toBe: (expected) => strictEqual(actual, expected),
+  toBeRight: () => {
+    if (actual !== 'right') {
+      throw new AssertionError({ message: `expected right, got ${String(actual)}` });
+    }
+  },
+});
+
+/** The body of a test: it runs the script, and the output must be right. */
+function rightAnswer(expect: Expect, script: Script): EvalTestBody<Script, string> {
+  return async ({ run }) => {
+    expect(await run(script)).toBe('right');
+  };
+}
+
+/**
+ * The cases of `outcomes` in the test form: pass, fail, a flaky case that passes by majority, an
+ * error, a known failure and a fixed one (the `xfail` mark), a `skip` mark, and a task that skips
+ * itself. The results are those of `outcomes`, except that a failure is the assertion error of
+ * the body, not a failed score. One more case fails with a custom matcher: Vitest throws an `Error`
+ * for it, which is no assertion error by name, so the structure of the error decides.
+ */
+function formOutcomes(describeEval: DescribeEval, expect: Expect): void {
+  describeEval(
+    'form outcomes',
+    {
+      task,
+      attempts: 3,
+      verdict: 'majority',
+      checks: [check('core cases pass', 'core'), check('stable cases pass', 'stable')],
+      reporters,
+    },
+    (it) => {
+      it('passes', { tags: ['core', 'stable'] }, rightAnswer(expect, ['right']));
+      it('fails', { tags: ['core'] }, rightAnswer(expect, ['wrong']));
+      it('flaky', { tags: ['core', 'stable'] }, rightAnswer(expect, ['wrong', 'right']));
+      it('errors', rightAnswer(expect, ['throw']));
+      it('known-bug', { xfail: 'bug 7' }, rightAnswer(expect, ['wrong']));
+      it('fixed-bug', { xfail: 'bug 8' }, rightAnswer(expect, ['right']));
+      it('not-ready', { skip: 'needs a live model' }, rightAnswer(expect, ['right']));
+      it('no-account', rightAnswer(expect, ['skip']));
+      it('custom matcher', async ({ run }) => {
+        (expect(await run(['wrong'])) as unknown as RightMatcher).toBeRight();
+      });
+    },
+  );
+}
+
+/** One test for each row of a table, and `score` in place of an assertion. */
+function formRows(describeEval: DescribeEval): void {
+  const rows = [
+    { name: 'right', script: ['right'], tags: ['rows'] },
+    { name: 'wrong', script: ['wrong'], metadata: { topic: 'billing' } },
+  ] satisfies {
+    name: string;
+    script: Script;
+    tags?: string[];
+    metadata?: Record<string, string>;
+  }[];
+  describeEval('form rows', { task, checks: [check('all cases pass')], reporters }, (it) => {
+    it.for(rows)('row $name', async (row, { run, score }) => {
+      await score(exact, await run(row.script));
+    });
+  });
+}
+
+/** Set checks over tests that skip, and the labels of the run, as in `partial checks`. */
+function formChecks(describeEval: DescribeEval, expect: Expect): void {
+  describeEval(
+    'form checks',
+    {
+      task,
+      checks: [check('all cases pass'), check('ran cases pass', 'ran')],
+      labels: { source: 'contract' },
+      reporters,
+    },
+    (it) => {
+      it('ran', { tags: ['ran'] }, rightAnswer(expect, ['right']));
+      it('no-account', rightAnswer(expect, ['skip']));
+      it('not-ready', { skip: 'not ready' }, rightAnswer(expect, ['right']));
+    },
+  );
+}
+
+/** What only the test form has: each test ends in `error`. */
+function formErrors(describeEval: DescribeEval, expect: Expect): void {
+  describeEval('form errors', { task, attempts: 3, verdict: 'majority', reporters }, (it) => {
+    // An assertion error that the task throws, for example an invariant check in the app, is an
+    // `error`, not a failure of the test.
+    it('invariant', rightAnswer(expect, ['assertion']));
+    // A case has one input: the second trial calls `run` with another one.
+    it('another input', async ({ run, attempt }) => {
+      expect(await run(attempt === 1 ? ['right'] : ['right', 'right'])).toBe('right');
+    });
+    // The body returns before the score settles.
+    it('unawaited score', async ({ run, score }) => {
+      void score(exact, await run(['right']));
+    });
+  });
+}
+
+/**
+ * The `expect` of Vitest and Jest, with the features that do not combine with trials: `soft` (only
+ * Vitest) and `assertions`. A runner that lacks a feature has no such property.
+ */
+export type RunnerExpect = Expect & {
+  soft?: Expect;
+  assertions?: (count: number) => void;
+};
+
+/**
+ * A runner feature that does not combine with trials: the adapter refuses it, and the case ends in
+ * `error` with a message that says why. One test for each feature that the runner has.
+ */
+function formRefusals(describeEval: DescribeEval, expect: RunnerExpect): void {
+  describeEval('form refusals', { task, reporters }, (it) => {
+    // A soft failure does not end the trial, and Vitest fails the test whatever the verdict.
+    if (expect.soft) {
+      it('soft assertion', async ({ run }) => {
+        expect.soft?.(await run(['wrong'])).toBe('right');
+      });
+    }
+    // The runner counts the assertions of all the trials of the test.
+    if (expect.assertions) {
+      it('expected assertions', async ({ run }) => {
+        expect.assertions?.(1);
+        expect(await run(['right'])).toBe('right');
+      });
+    }
+  });
+}
+
 /**
  * The `evalSuite` of an adapter, with the options that the contract suite passes: the options of
  * `startRun` except `signal`.
@@ -342,6 +525,26 @@ export const suites = {
     // closes. This file has no other suite that fails when it closes, because Jest reports one
     // error for each test file.
     evalSuite(allSkipped, { reporters });
+  },
+
+  /**
+   * The test form: `describeEval` declares the same outcomes as `outcomes` and `partial checks`,
+   * and the errors that only the test form has. `expect` is the runner's (see `Expect`).
+   */
+  form(describeEval: DescribeEval, expect: Expect): void {
+    formOutcomes(describeEval, expect);
+    formRows(describeEval);
+    formChecks(describeEval, expect);
+    formErrors(describeEval, expect);
+  },
+
+  /**
+   * The test form, for a runner that has `expect.soft` or `expect.assertions`: the adapter ends the
+   * case in `error`. The runner's file calls it after `form`. A runner that has neither does not
+   * call it, because an eval with no test throws.
+   */
+  refusals(describeEval: DescribeEval, expect: RunnerExpect): void {
+    formRefusals(describeEval, expect);
   },
 
   errors(evalSuite: EvalSuite): void {

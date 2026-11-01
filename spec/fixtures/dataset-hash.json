@@ -51,5 +51,23 @@
     ]
   },
   "canonical": "[{\"expected\":\"b\",\"id\":\"a\",\"input\":{\"x\":1,\"y\":[true,null,2.5],\"z\":1e+21},\"tags\":[\"t\"]},{\"id\":\"b\",\"input\":\"é\",\"metadata\":{\"k\":3}},{\"id\":\"c\",\"input\":null,\"skip\":\"not ready\",\"xfail\":\"bug\"},{\"id\":\"d\",\"input\":\"plain\"},{\"expected\":false,\"id\":\"e\",\"input\":0},{\"expected\":[],\"id\":\"f\",\"input\":[],\"metadata\":{\"n\":false},\"tags\":[\"\"]}]",
-  "hash": "sha256:cf88549b8ec1faf2bafa4a64ffe23ab793eb59144a718a502b83c1e32961a66c"
+  "hash": "sha256:cf88549b8ec1faf2bafa4a64ffe23ab793eb59144a718a502b83c1e32961a66c",
+  "testForm": {
+    "description": "The dataset of an eval of the test form: each declared test is a case with its id and its marks, and no input or expected, because a test gets its input through run. The same rules leave out the empty marks.",
+    "dataset": {
+      "cases": [
+        { "id": "double-charge" },
+        { "id": "crash", "tags": ["regression"] },
+        {
+          "id": "refund-1",
+          "tags": [],
+          "metadata": { "lang": "en" },
+          "skip": "needs a live model"
+        },
+        { "id": "known", "xfail": "bug 7", "metadata": {} }
+      ]
+    },
+    "canonical": "[{\"id\":\"double-charge\"},{\"id\":\"crash\",\"tags\":[\"regression\"]},{\"id\":\"refund-1\",\"metadata\":{\"lang\":\"en\"},\"skip\":\"needs a live model\"},{\"id\":\"known\",\"xfail\":\"bug 7\"}]",
+    "hash": "sha256:45c0337d4a4d00e8caac9e8cf9b187db0e1047cfacea0808c23bee64fec34079"
+  }
 }

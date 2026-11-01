@@ -138,6 +138,7 @@
     },
     "Attachment": {
       "type": "object",
+      "description": "A named value on a trial. The name run holds { input, output } of one call of the task: output is absent when the task threw, and is the describeValue text of an output that is not JSON. A trial whose task called ctx.skip, or that ended before the call settled, has no run attachment.",
       "required": ["type", "caseId", "attempt", "name", "value"],
       "properties": {
         "type": { "const": "Attachment" },
@@ -157,7 +158,12 @@
         "reason": { "type": "string" },
         "passes": { "$ref": "#/$defs/count" },
         "failures": { "$ref": "#/$defs/count" },
-        "errors": { "$ref": "#/$defs/count" }
+        "errors": { "$ref": "#/$defs/count" },
+        "inputHash": {
+          "description": "sha256 of the canonical JSON of the input of a case that started: the case input in the definition form, the input of the first run call in the test form. Absent for a case that was skipped before it ran, and for a case whose trials gave no input.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
       }
     },
     "CheckCompleted": {

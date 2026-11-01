@@ -1,8 +1,8 @@
 // A node:test reporter for scripts/contract.mjs. For each test it writes the state, the errors, the
-// skip note and the diagnostics (the adapter writes its warnings with `t.diagnostic`). It also
-// writes the errors outside the tests (a failed hook fails its suite), and the lines that the tests
-// printed. The report has the format that scripts/contract.mjs describes. node:test leaves out the
-// tests that a name pattern drops.
+// skip note and the diagnostics (the adapter writes the trial counts and its warnings with
+// `t.diagnostic`). It also writes the errors outside the tests (a failed hook fails its suite), and
+// the lines that the tests printed. The report has the format that scripts/contract.mjs describes.
+// node:test leaves out the tests that a name pattern drops.
 import { writeFileSync } from 'node:fs';
 
 export default async function* reporter(source) {
@@ -35,7 +35,7 @@ class Collector {
       if (data.nesting === 0) this.#suiteResult(data);
       else this.#testResult(type, data);
     } else if (type === 'test:diagnostic' && data.nesting > 0) {
-      this.#last.get(`${data.file}:${data.nesting}`)?.annotations.push(data.message);
+      this.#last.get(`${data.file}:${data.nesting}`)?.annotations.push(annotation(data.message));
     }
   }
 
@@ -61,9 +61,29 @@ class Collector {
   }
 }
 
+/** The trial counts, which the adapter writes as a bare diagnostic, are the `trials` annotation. */
+function annotation(message) {
+  return /^\d+\/\d+ trials passed/.test(message) ? `trials: ${message}` : message;
+}
+
 /** node:test wraps the error that a test or hook threw, and keeps it as the cause. */
 function original(failure) {
   const error = failure.cause ?? failure;
   if (typeof error !== 'object') return { name: 'Error', message: String(error) };
-  return { name: error.name, message: error.message, trialkit: error.trialkit };
+  return {
+    name: error.name,
+    message: error.message,
+    stack: error.stack,
+    causes: causesOf(error.cause),
+    trialkit: error.trialkit,
+  };
+}
+
+/** The causes of an error, as `<name>: <message>`, the nearest first. */
+function causesOf(cause) {
+  const causes = [];
+  for (let next = cause; next && causes.length < 5; next = next.cause) {
+    causes.push(`${next.name}: ${next.message}`);
+  }
+  return causes;
 }

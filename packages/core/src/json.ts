@@ -22,6 +22,12 @@ export const ATTACHMENT_LEVELS = 1;
 export const SCORER_DATA_LEVELS = 3;
 /** The `CheckCompleted` event holds the `data` of a set check. */
 export const CHECK_DATA_LEVELS = 1;
+/**
+ * The `Attachment` event named `run` holds `{ input, output }` of one task call: the event and the
+ * object take two levels. The canonical JSON of a dataset takes two levels around an input too (the
+ * list and the case), so an input that a dataset may hold fits in the attachment.
+ */
+export const RUN_LEVELS = 2;
 
 /** What the writer throws for a value that is not JSON. `reason` has no function name before it. */
 export class NotJson extends TypeError {
@@ -54,6 +60,14 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
  */
 export function canonicalText(value: unknown): string {
   return write(value, 0, true);
+}
+
+/**
+ * The canonical JSON of a value that `inside` levels of a text hold, so that the limit of the depth
+ * counts them. The text is the same as the text of `canonicalText`. Throws `NotJson`.
+ */
+export function canonicalAt(value: unknown, inside: number): string {
+  return write(value, inside, true);
 }
 
 /**

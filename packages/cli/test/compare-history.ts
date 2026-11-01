@@ -287,6 +287,42 @@ export async function writeRenamed(dir: string): Promise<Sides> {
   return { base, head };
 }
 
+/**
+ * Writes two evals whose cases got another input in head. `edited`: the cases a, b and c pass in
+ * base. In head, b has another input and fails. b has the tag `regression`, so it would regress
+ * if the comparison counted it. `reworded`: both cases, x and y, have another input in head, and
+ * they fail.
+ */
+export async function writeEdited(dir: string): Promise<Sides> {
+  const base = join(dir, 'base');
+  const head = join(dir, 'head');
+  await withClock(async () => {
+    const at = (time: string, evalName: string) => ({ time, labels: { model: 'm' }, evalName });
+    const tags = { a: ['billing'], b: ['billing', 'regression'], c: ['general'] };
+    await record(base, {
+      ...at('2026-10-02T10:00:00.000Z', 'edited'),
+      script: { a: PASS, b: PASS, c: PASS },
+      tags,
+    });
+    await record(head, {
+      ...at('2026-10-03T10:00:00.000Z', 'edited'),
+      script: { a: PASS, b: FAIL, c: PASS },
+      tags,
+      inputs: { b: 'b, reworded' },
+    });
+    await record(base, {
+      ...at('2026-10-02T10:00:00.000Z', 'reworded'),
+      script: { x: PASS, y: PASS },
+    });
+    await record(head, {
+      ...at('2026-10-03T10:00:00.000Z', 'reworded'),
+      script: { x: FAIL, y: FAIL },
+      inputs: { x: 'x, reworded', y: 'y, reworded' },
+    });
+  });
+  return { base, head };
+}
+
 /** The ids of the runs that `writeBudgeted` records. */
 export interface BudgetedIds {
   base: string;

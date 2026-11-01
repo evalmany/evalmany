@@ -116,10 +116,12 @@ async function writesJsonLines({ runEval, rate, jsonlFile, readRuns }, label) {
     if (read.length !== 1 || problems.length > 0 || runs.length !== 1) {
       throw new Error(`${label}: readRuns found ${JSON.stringify(read)}`);
     }
+    // readRuns leaves out the Attachment events, such as the one of each task call.
+    const kept = types.filter((type) => type !== 'Attachment');
     if (
       runs[0].runId !== result.runId ||
       !runs[0].complete ||
-      runs[0].events.length !== types.length
+      runs[0].events.length !== kept.length
     ) {
       throw new Error(`${label}: readRuns read the run wrong: ${JSON.stringify(runs[0])}`);
     }

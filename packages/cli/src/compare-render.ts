@@ -157,11 +157,19 @@ function warningBlocks(warnings: readonly Difference[]): Block[] {
   ];
 }
 
-/** The cases that only one run has, and the cases that the rates leave out. */
-function casesBlocks({ onlyBase, onlyHead, uncounted }: EvalComparison['cases']): Block[] {
+/** The cases that only one run has, the cases whose input changed, and the cases that the rates leave out. */
+function casesBlocks({
+  onlyBase,
+  onlyHead,
+  inputChanged,
+  uncounted,
+}: EvalComparison['cases']): Block[] {
   const sentences = [
     ...(onlyBase.length > 0 ? [`Cases in the base run only: ${idsText(onlyBase)}.`] : []),
     ...(onlyHead.length > 0 ? [`Cases in the head run only: ${idsText(onlyHead)}.`] : []),
+    ...(inputChanged.length > 0
+      ? [`Cases whose input changed, so they are not compared: ${idsText(inputChanged)}.`]
+      : []),
     ...(uncounted.length > 0
       ? [
           `Cases that did not pass or fail in both runs, so the rates leave them out: ${idsText(uncounted)}.`,
@@ -277,7 +285,8 @@ function notComparedBlocks(notCompared: readonly NotCompared[]): Block[] {
 
 /**
  * `triage: no run in base`, `broken: no run in head completed`, `stable: no case is in both runs
- * (only in base: a; only in head: b)`. An eval with `by` labels gets its values: `triage · gpt-5.2`.
+ * (only in base: a; only in head: b)`, `edited: no case is in both runs with the same input (input
+ * changed: a, b)`. An eval with `by` labels gets its values: `triage · gpt-5.2`.
  */
 export function notComparedText({ name, key, base, head, cases }: NotCompared): string {
   const sides = [
@@ -291,10 +300,16 @@ export function notComparedText({ name, key, base, head, cases }: NotCompared): 
   return `${evalText(name, key)}: ${[...problems, ...(cases ? [noCaseText(cases)] : [])].join('; ')}`;
 }
 
-function noCaseText({ onlyBase, onlyHead }: NonNullable<NotCompared['cases']>): string {
+function noCaseText({
+  inputChanged,
+  onlyBase,
+  onlyHead,
+}: NonNullable<NotCompared['cases']>): string {
   const ids = [
+    ...(inputChanged.length > 0 ? [`input changed: ${idsText(inputChanged)}`] : []),
     ...(onlyBase.length > 0 ? [`only in base: ${idsText(onlyBase)}`] : []),
     ...(onlyHead.length > 0 ? [`only in head: ${idsText(onlyHead)}`] : []),
   ];
-  return `no case is in both runs${ids.length > 0 ? ` (${ids.join('; ')})` : ''}`;
+  const same = inputChanged.length > 0 ? ' with the same input' : '';
+  return `no case is in both runs${same}${ids.length > 0 ? ` (${ids.join('; ')})` : ''}`;
 }

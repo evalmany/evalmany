@@ -1,6 +1,14 @@
 import { after, describe, type TestContext, test } from 'node:test';
 import type { EvalDefinition } from '@trialkit/core';
-import { createSuite, type SuiteOptions, type TestReport } from '@trialkit/core/adapter';
+import {
+  createSuite,
+  createTestSuite,
+  type EvalIt,
+  type EvalOptions,
+  type Suite,
+  type SuiteOptions,
+  type TestReport,
+} from '@trialkit/core/adapter';
 
 /** The parts of the node:test context that the adapter uses. */
 type TestNotes = Pick<TestContext, 'skip' | 'diagnostic'>;
@@ -14,30 +22,51 @@ type TestNotes = Pick<TestContext, 'skip' | 'diagnostic'>;
 const NO_TIMEOUT = 2 ** 31 - 1;
 
 /**
- * Declares a node:test suite for the eval: one test per case, named by the case id, and a last
- * test, `set checks`, when the eval has set checks. Call it at the top level of a test file. The
- * tests run in order: `set checks` ends the run, so do not randomize the order.
+ * Declares a node:test suite for an eval in the test form: each test that `it` declares is one
+ * case, named by the test name, and its body runs as the trials of the case. A last test, `set
+ * checks`, follows when the eval has set checks. Call it at the top level of a test file. It calls
+ * `declare` once, when it is called, and throws for a wrong option or test, and for an eval with
+ * no test. The tests run in order: `set checks` ends the run, so do not randomize the order.
+ */
+export function describeEval<I, O>(
+  name: string,
+  options: EvalOptions<I, O>,
+  declare: (it: EvalIt<I, O>) => void,
+): void {
+  declareSuite(createTestSuite(name, options, declare, describeEval));
+}
+
+/**
+ * Declares a node:test suite for an eval definition: one test per case, named by the case id, and
+ * a last test, `set checks`, when the eval has set checks. Call it at the top level of a test file.
+ * The tests run in order: `set checks` ends the run, so do not randomize the order.
  */
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options?: SuiteOptions,
 ): void {
-  const suite = createSuite(definition, options);
+  declareSuite(createSuite(definition, options, evalSuite));
+}
+
+function declareSuite(suite: Suite): void {
   // `concurrency: false` keeps the tests in order, also inside a suite that sets `concurrency`.
   describe(suite.name, { concurrency: false }, () => {
-    for (const { name, run } of suite.tests) {
+    for (const { name, mode, run } of suite.tests) {
+      const options = { timeout: NO_TIMEOUT, ...(mode !== undefined && { [mode]: true }) };
       // node:test aborts the signal when it cancels the test: the case then stops its work.
-      test(name, { timeout: NO_TIMEOUT }, async (t) => settle(await run(t.signal), t));
+      test(name, options, async (t) => settle(await run(t.signal), t));
     }
     after(() => suite.close(), { timeout: NO_TIMEOUT });
   });
 }
 
 /**
- * Maps the report to the test. `t.skip` does not stop the test function, so nothing may follow it:
- * the report makes at most one call.
+ * Maps the report to the test: the trial counts as a diagnostic, then the outcome. `t.skip` does
+ * not stop the test function, so nothing may follow it: the report makes at most one more call.
  */
 function settle(report: TestReport, t: TestNotes): void {
+  if (report.case !== undefined) t.diagnostic(report.case.trials);
+  if (report.status === 'fail') throw report.error;
   if (report.status === 'skip') t.skip(report.message);
   else if (report.warning !== undefined) t.diagnostic(`warning: ${report.warning}`);
 }

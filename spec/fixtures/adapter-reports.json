@@ -1,5 +1,5 @@
 {
-  "description": "What a runner adapter does with the results of a run: the report of the test of a case (cases), the report of the test of the set checks (checks), and the lines that close() raises for the suite (close). A result is JSON in the shape of the events. A report is { status: pass, warning? } or { status: skip, message }. An error is the failure of the test: failure is an Error in TypeScript and an AssertionError in Python, infrastructure is an InfrastructureError.",
+  "description": "What a runner adapter does with the results of a run: the report of the test of a case (cases), the report of the test of the set checks (checks), and the lines that close() raises for the suite (close). A result is JSON in the shape of the events. needs is the number of passes that the policy needs, and trials is the trial counts that the test of the case shows (trial-counts.json). A report is { status: pass, warning? } or { status: skip, message }. An error is the failure of the test: failure is an Error in TypeScript and an AssertionError in Python, infrastructure is an InfrastructureError. The message of a failed case starts with the trial counts and the verdict (', needs <k>'), then '; ' and the failing score of the last failing trial, then one line for each failing score and each error of each trial. The message of an errored case is one line: the trial counts, the verdict, '; ' and the reason of the case; the stack and the causes of the error are not in the message.",
   "cases": [
     {
       "title": "a case that passed",
@@ -12,6 +12,8 @@
         "failures": 0,
         "errors": 0
       },
+      "needs": 1,
+      "trials": "1/1 trials passed",
       "report": {
         "status": "pass"
       }
@@ -28,6 +30,8 @@
         "errors": 0,
         "reason": "marked xfail (bug 8) but passed; remove the mark"
       },
+      "needs": 1,
+      "trials": "1/1 trials passed",
       "report": {
         "status": "pass",
         "warning": "marked xfail (bug 8) but passed; remove the mark"
@@ -45,6 +49,8 @@
         "errors": 0,
         "reason": "bug 7"
       },
+      "needs": 1,
+      "trials": "0/1 trials passed",
       "report": {
         "status": "skip",
         "message": "xfail: bug 7"
@@ -62,6 +68,8 @@
         "errors": 0,
         "reason": "not ready"
       },
+      "needs": 1,
+      "trials": "0/0 trials passed",
       "report": {
         "status": "skip",
         "message": "not ready"
@@ -78,6 +86,8 @@
         "failures": 0,
         "errors": 0
       },
+      "needs": 1,
+      "trials": "0/0 trials passed",
       "report": {
         "status": "skip",
         "message": "skip"
@@ -110,9 +120,11 @@
         "errors": 0,
         "reason": "0 of 1 trials passed, needs 1; exact: got wrong"
       },
+      "needs": 1,
+      "trials": "0/1 trials passed",
       "error": {
         "kind": "failure",
-        "message": "0 of 1 trials passed, needs 1; exact: got wrong\n  trial 1: exact: got wrong"
+        "message": "0/1 trials passed, needs 1; exact: got wrong\n  trial 1: exact: got wrong"
       }
     },
     {
@@ -141,9 +153,11 @@
         "errors": 0,
         "reason": "R"
       },
+      "needs": 1,
+      "trials": "0/1 trials passed",
       "error": {
         "kind": "failure",
-        "message": "R\n  trial 1: length: value 0.25"
+        "message": "0/1 trials passed, needs 1; length: value 0.25\n  trial 1: length: value 0.25"
       }
     },
     {
@@ -180,9 +194,11 @@
         "errors": 0,
         "reason": "R"
       },
+      "needs": 1,
+      "trials": "0/1 trials passed",
       "error": {
         "kind": "failure",
-        "message": "R\n  trial 1: b: bad"
+        "message": "0/1 trials passed, needs 1; b: bad\n  trial 1: b: bad"
       }
     },
     {
@@ -228,9 +244,11 @@
         "errors": 1,
         "reason": "R"
       },
+      "needs": 1,
+      "trials": "0/1 trials passed, 1 error",
       "error": {
         "kind": "failure",
-        "message": "R\n  trial 1: Error: connection refused\n  trial 2: length: value 0.25\n  trial 2: exact: got x"
+        "message": "0/1 trials passed, 1 error, needs 1; length: value 0.25\n  trial 1: Error: connection refused\n  trial 2: length: value 0.25\n  trial 2: exact: got x"
       }
     },
     {
@@ -256,9 +274,11 @@
         "errors": 1,
         "reason": "Error: task failed"
       },
+      "needs": 1,
+      "trials": "0/0 trials passed, 1 error",
       "error": {
         "kind": "infrastructure",
-        "message": "Error: task failed"
+        "message": "0/0 trials passed, 1 error, needs 1; Error: task failed"
       }
     },
     {
@@ -273,13 +293,15 @@
         "errors": 0,
         "reason": "no trial ran"
       },
+      "needs": 1,
+      "trials": "0/0 trials passed",
       "error": {
         "kind": "infrastructure",
-        "message": "no trial ran"
+        "message": "0/0 trials passed, needs 1; no trial ran"
       }
     },
     {
-      "title": "the stack of the error follows after a blank line",
+      "title": "the message of an error is one line: the stack of the error is not in it",
       "result": {
         "caseId": "a",
         "tags": [],
@@ -302,13 +324,15 @@
         "errors": 1,
         "reason": "Error: boom"
       },
+      "needs": 1,
+      "trials": "0/0 trials passed, 1 error",
       "error": {
         "kind": "infrastructure",
-        "message": "Error: boom\n\nError: boom\n    at task (file.ts:1:1)"
+        "message": "0/0 trials passed, 1 error, needs 1; Error: boom"
       }
     },
     {
-      "title": "an error with no stack follows with each cause that it names",
+      "title": "the message of an error is one line: the causes of the error are not in it",
       "result": {
         "caseId": "a",
         "tags": [],
@@ -338,13 +362,15 @@
         "errors": 1,
         "reason": "Error: judge returned 503"
       },
+      "needs": 1,
+      "trials": "0/0 trials passed, 1 error",
       "error": {
         "kind": "infrastructure",
-        "message": "Error: judge returned 503\n\nCaused by: OSError: connection reset\nCaused by: TimeoutError: timed out"
+        "message": "0/0 trials passed, 1 error, needs 1; Error: judge returned 503"
       }
     },
     {
-      "title": "the error of the last trial that has one",
+      "title": "the counts name each trial that ended in error",
       "result": {
         "caseId": "a",
         "tags": [],
@@ -378,9 +404,11 @@
         "errors": 2,
         "reason": "R"
       },
+      "needs": 1,
+      "trials": "0/0 trials passed, 2 errors",
       "error": {
         "kind": "infrastructure",
-        "message": "R\n\nS2"
+        "message": "0/0 trials passed, 2 errors, needs 1; R"
       }
     }
   ],

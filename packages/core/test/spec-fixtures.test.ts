@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createSuite, type SuiteOptions } from '../src/adapter.js';
+import {
+  createSuite,
+  createTestSuite,
+  type EvalIt,
+  type EvalTestContext,
+  type SuiteOptions,
+  type TestReport,
+} from '../src/adapter.js';
 import {
   type CaseResult,
   type CheckResult,
@@ -12,24 +19,15 @@ import {
   type SetCheck,
   type StartRunOptions,
   startRun,
+  type TrialkitEvent,
 } from '../src/index.js';
-import { caseReport, checksReport, problems } from '../src/report.js';
-import { describeValue } from '../src/util.js';
-import { readSpec, revive } from './helpers.js';
+import { caseReport, checksReport, problems, trialCounts } from '../src/report.js';
+import { canonicalJson, describeValue, isPlainObject } from '../src/util.js';
+import { memoryReporter, readSpec, revive } from './helpers.js';
 
 // The fixtures in spec/fixtures that these tests read are shared with the Python tests
 // (python/core/tests), so that the two languages give the same texts and the same results. Their
 // format is in spec/README.md. `read-runs/` is read by node-read.test.ts.
-
-/** What the function throws, or undefined. */
-function thrownBy(fn: () => unknown): unknown {
-  try {
-    fn();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
 
 describe('describe-value.json', () => {
   const { cases } = readSpec<{ cases: { why: string; value: unknown; text: string }[] }>(
@@ -145,13 +143,15 @@ describe('validation.json', () => {
 });
 
 describe('adapter-reports.json', () => {
-  interface Refusal {
-    kind: 'failure' | 'infrastructure';
-    message: string;
-  }
-
   const fixture = readSpec<{
-    cases: { title: string; result: unknown; report?: unknown; error?: Refusal }[];
+    cases: {
+      title: string;
+      result: unknown;
+      needs: number;
+      trials: string;
+      report?: unknown;
+      error?: Refusal;
+    }[];
     checks: { title: string; checks: unknown[]; report?: unknown; error?: Refusal }[];
     close: {
       title: string;
@@ -161,29 +161,19 @@ describe('adapter-reports.json', () => {
     }[];
   }>('fixtures/adapter-reports.json');
 
-  /** The test fails with an error of this kind, or the report is what the test gives. */
-  function expectReport(
-    run: () => unknown,
-    { report, error }: { report?: unknown; error?: Refusal },
-  ): void {
-    if (error === undefined) {
-      expect(run()).toEqual(report);
-      return;
-    }
-    const thrown = thrownBy(run);
-    expect(thrown).toBeInstanceOf(Error);
-    expect(isInfrastructureError(thrown)).toBe(error.kind === 'infrastructure');
-    expect((thrown as Error).message).toBe(error.message);
-  }
-
   it.each(fixture.cases.map((row) => [row.title, row] as const))('a case test: %s', (_, row) => {
-    expectReport(() => caseReport(row.result as CaseResult), row);
+    const report = caseReport(row.result as CaseResult, { needs: row.needs, declared: '' });
+    expect(report.case?.trials).toBe(row.trials);
+    expect(report.case?.outcome).toBe((row.result as CaseResult).outcome);
+    expectReport(report, row);
   });
 
   it.each(fixture.checks.map((row) => [row.title, row] as const))(
     'the test of the set checks: %s',
     (_, row) => {
-      expectReport(() => checksReport(row.checks as CheckResult[]), row);
+      const report = checksReport(row.checks as CheckResult[], '');
+      expect(report.case).toBeUndefined();
+      expectReport(report, row);
     },
   );
 
@@ -199,6 +189,24 @@ describe('adapter-reports.json', () => {
     },
   );
 });
+
+interface Refusal {
+  kind: 'failure' | 'infrastructure';
+  message: string;
+}
+
+/** The test fails with an error of this kind, or the report is what the test gives. */
+function expectReport(report: TestReport, expected: { report?: unknown; error?: Refusal }): void {
+  if (expected.error === undefined) {
+    const { case: _shown, ...action } = report;
+    expect(action).toEqual(expected.report);
+    return;
+  }
+  if (report.status !== 'fail') throw new Error(`the test did not fail: ${JSON.stringify(report)}`);
+  expect(report.error).toBeInstanceOf(Error);
+  expect(isInfrastructureError(report.error)).toBe(expected.error.kind === 'infrastructure');
+  expect(report.error.message).toBe(expected.error.message);
+}
 
 describe('event-values.json', () => {
   interface AttachRow {
@@ -253,17 +261,19 @@ describe('event-values.json', () => {
       }),
     );
     const [only] = result.cases;
+    // The call of the task records the attachment `run` too: the rows are about the others.
+    const attached = only?.trials[0]?.attachments.filter(({ name }) => name !== 'run');
     if (row.error === undefined) {
       expect(thrown).toBeUndefined();
       expect(only?.outcome).toBe('pass');
-      expect(only?.trials[0]?.attachments).toHaveLength(1);
+      expect(attached).toHaveLength(1);
       return;
     }
     expect(thrown).toBeInstanceOf(TypeError);
     expect((thrown as TypeError).message).toBe(row.error);
     expect(only?.outcome).toBe('error');
     expect(only?.reason).toBe(`TypeError: ${row.error}`);
-    expect(only?.trials[0]?.attachments).toEqual([]);
+    expect(attached).toEqual([]);
   });
 
   it.each(fixture.data.map((row) => [row.why, row] as const))(
@@ -310,3 +320,229 @@ describe('event-values.json', () => {
     },
   );
 });
+
+describe('trial-counts.json', () => {
+  const { cases } = readSpec<{
+    cases: { passes: number; failures: number; errors: number; needs?: number; text: string }[];
+  }>('fixtures/trial-counts.json');
+
+  it.each(cases.map((row) => [row.text, row] as const))('gives %s', (_, row) => {
+    expect(trialCounts(row.passes, row.failures, row.errors, row.needs)).toBe(row.text);
+  });
+});
+
+/** An error of the scripts of the fixtures: the name is the same in both languages. */
+function scripted(message: string): Error {
+  return Object.assign(new Error(message), { name: 'ScriptedError' });
+}
+
+/** An assertion error with this message, as a runner's assertion library throws one. */
+function assertion(message: string): Error {
+  return Object.assign(new Error(message), { name: 'AssertionError' });
+}
+
+/** The events of one run of the test of a case of the test form, and what the test did. */
+async function runTestForm(
+  task: (input: unknown) => unknown,
+  options: { attempts?: number; verdict?: 'all' | 'majority'; errorRetries?: number },
+  declare: (it: EvalIt<unknown, unknown>) => void,
+): Promise<{ events: TrialkitEvent[]; report: TestReport }> {
+  const reporter = memoryReporter();
+  const suite = createTestSuite('fixture', { task, ...options, reporters: [reporter] }, declare);
+  const report = await (suite.tests[0] as (typeof suite.tests)[number]).run();
+  // A case that skipped fails close(): no case ran to a verdict. The test reads the events only.
+  await suite.close().catch(() => undefined);
+  return { events: reporter.events, report };
+}
+
+describe('input-hash.json', () => {
+  const { cases } = readSpec<{
+    cases: { why: string; input: unknown; canonical: string; inputHash: string }[];
+  }>('fixtures/input-hash.json');
+
+  const inputHashOf = (events: TrialkitEvent[]) =>
+    events.flatMap((event) => (event.type === 'CaseCompleted' ? [event.inputHash] : []));
+
+  it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {
+    expect(canonicalJson(row.input)).toBe(row.canonical);
+    const reporter = memoryReporter();
+    await runEval(
+      { ...oneCaseOf(row.input), task: () => 'right', scorers: [passingScorer] },
+      { reporters: [reporter] },
+    );
+    expect(inputHashOf(reporter.events)).toEqual([row.inputHash]);
+    const { events } = await runTestForm(
+      () => 'right',
+      {},
+      (it) => it('a', async ({ run }) => void (await run(row.input))),
+    );
+    expect(inputHashOf(events)).toEqual([row.inputHash]);
+  });
+});
+
+describe('run-attachment.json', () => {
+  const { cases } = readSpec<{
+    cases: { why: string; input: unknown; output?: unknown; throws?: true; value: unknown }[];
+  }>('fixtures/run-attachment.json');
+
+  const runAttachments = (events: TrialkitEvent[]) =>
+    events.flatMap((event) =>
+      event.type === 'Attachment' && event.name === 'run' ? [event.value] : [],
+    );
+
+  it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {
+    const task = () => {
+      if (row.throws) throw scripted('task failed');
+      return revive(row.output);
+    };
+    const reporter = memoryReporter();
+    await runEval(
+      { ...oneCaseOf(row.input), task, scorers: [passingScorer] },
+      { reporters: [reporter] },
+    );
+    expect(runAttachments(reporter.events)).toEqual([row.value]);
+    const { events } = await runTestForm(task, {}, (it) =>
+      it('a', async ({ run }) => void (await run(row.input))),
+    );
+    expect(runAttachments(events)).toEqual([row.value]);
+  });
+});
+
+describe('trial-outcomes.json', () => {
+  interface ScoreStep {
+    name: string;
+    value?: number;
+    pass?: boolean;
+    reason?: string;
+    throw?: string;
+    assertion?: string;
+  }
+  interface Step {
+    run?: unknown;
+    assert?: string;
+    throw?: string;
+    skip?: string;
+    score?: ScoreStep;
+    catch?: boolean;
+    await?: boolean;
+  }
+  interface Row {
+    why: string;
+    policy?: { attempts?: number; verdict?: 'all' | 'majority'; errorRetries?: number };
+    marks?: { xfail?: string };
+    trials: Step[][];
+    expected: {
+      trials: { outcome: string; scores: unknown[]; error?: string }[];
+      case: { outcome: string; reason?: string; passes: number; failures: number; errors: number };
+      inputHash?: string;
+      counts: string;
+      report?: unknown;
+      error?: Refusal;
+    };
+  }
+
+  const { cases } = readSpec<{ cases: Row[] }>('fixtures/trial-outcomes.json');
+
+  /** The task of the fixture: it returns its input, or throws what the input asks for. */
+  function task(input: unknown): unknown {
+    if (isPlainObject(input) && typeof input.throw === 'string') throw scripted(input.throw);
+    if (isPlainObject(input) && typeof input.assertion === 'string') {
+      throw assertion(input.assertion);
+    }
+    return input;
+  }
+
+  function scorerOf(step: ScoreStep, settlesLate: boolean): Scorer<unknown, unknown> {
+    return {
+      name: step.name,
+      version: '1',
+      async score({ ctx }) {
+        if (settlesLate) {
+          const { promise, resolve } = Promise.withResolvers<void>();
+          ctx.signal.addEventListener('abort', () => resolve(), { once: true });
+          await promise;
+        }
+        if (step.throw !== undefined) throw scripted(step.throw);
+        if (step.assertion !== undefined) throw assertion(step.assertion);
+        return {
+          value: step.value as number,
+          pass: step.pass as boolean,
+          ...(step.reason !== undefined && { reason: step.reason }),
+        };
+      },
+    };
+  }
+
+  /** Runs one step of a body, and returns the output that the next steps score. */
+  async function runStep(
+    ctx: EvalTestContext<unknown, unknown>,
+    step: Step,
+    output: unknown,
+  ): Promise<unknown> {
+    if (step.assert !== undefined) throw assertion(step.assert);
+    if (step.throw !== undefined) throw scripted(step.throw);
+    if (step.skip !== undefined) ctx.skip(step.skip);
+    const isRun = 'run' in step;
+    const call: Promise<unknown> = isRun
+      ? ctx.run(revive(step.run))
+      : ctx.score(scorerOf(step.score as ScoreStep, step.await === false), output);
+    if (step.await === false) {
+      call.catch(() => undefined);
+      return output;
+    }
+    const value = await (step.catch ? call.catch(() => output) : call);
+    return isRun ? value : output;
+  }
+
+  /** The body of the case: it runs the steps of its trial. */
+  function bodyOf(row: Row) {
+    return async (ctx: EvalTestContext<unknown, unknown>) => {
+      let output: unknown;
+      const steps = row.trials[Math.min(ctx.attempt, row.trials.length) - 1] ?? [];
+      for (const step of steps) output = await runStep(ctx, step, output);
+    };
+  }
+
+  it('has rows', () => {
+    expect(cases.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {
+    const { events, report } = await runTestForm(task, row.policy ?? {}, (it) => {
+      if (row.marks) it('case', row.marks, bodyOf(row));
+      else it('case', bodyOf(row));
+    });
+    const trials = events.flatMap((event) =>
+      event.type === 'TrialCompleted'
+        ? [
+            {
+              outcome: event.outcome,
+              scores: event.scores,
+              ...(event.error && { error: `${event.error.name}: ${event.error.message}` }),
+            },
+          ]
+        : [],
+    );
+    expect(trials).toEqual(row.expected.trials);
+    const completed = events.find((event) => event.type === 'CaseCompleted');
+    if (completed?.type !== 'CaseCompleted') throw new Error('the case has no CaseCompleted event');
+    const { outcome, reason, passes, failures, errors, inputHash } = completed;
+    expect({ outcome, ...(reason !== undefined && { reason }), passes, failures, errors }).toEqual(
+      row.expected.case,
+    );
+    expect(inputHash).toBe(row.expected.inputHash);
+    expect(report.case?.trials).toBe(row.expected.counts);
+    expectReport(report, row.expected);
+  });
+});
+
+/** One case with this input, in a definition that a test completes. */
+function oneCaseOf(input: unknown) {
+  return { name: 'values', dataset: { cases: [{ id: 'a', input }] } };
+}
+
+const passingScorer: Scorer<unknown, unknown> = {
+  name: 'ok',
+  version: '1',
+  score: () => ({ value: 1, pass: true }),
+};

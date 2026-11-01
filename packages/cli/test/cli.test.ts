@@ -15,6 +15,7 @@ import {
   type Sides,
   withClock,
   writeBudgeted,
+  writeEdited,
   writeGate,
   writeMatrix,
   writeRenamed,
@@ -26,6 +27,7 @@ let dir: string;
 let scenario: Scenario;
 let matrix: Sides & { ids: MatrixIds };
 let renamed: Sides;
+let edited: Sides;
 let budgeted: Sides & { ids: BudgetedIds };
 let gate: Sides;
 
@@ -35,6 +37,7 @@ beforeAll(async () => {
   scenario = await writeScenario(join(dir, 'compare'));
   matrix = await writeMatrix(join(dir, 'matrix'));
   renamed = await writeRenamed(join(dir, 'renamed'));
+  edited = await writeEdited(join(dir, 'edited'));
   budgeted = await writeBudgeted(join(dir, 'budgeted'));
   gate = await writeGate(join(dir, 'gate'));
 });
@@ -471,6 +474,45 @@ describe('trialkit compare', () => {
       expect(stdout).not.toContain('No regression');
       expect(stderr).toBe(
         `trialkit: nothing was compared: no eval has a completed run in both ${renamed.base} and ${renamed.head} with a case in both:\n${line}\n`,
+      );
+    }
+  });
+
+  it('lists a case whose input changed, and the gate does not count it', async () => {
+    // Case b has the tag `regression` and fails in head, but its input changed.
+    const run = (...flags: string[]) =>
+      cli('compare', edited.base, edited.head, '--eval', 'edited', ...flags);
+    const gated = await run('--fail-on-regression');
+    expect(gated).toMatchObject({ code: 0, stderr: '' });
+    expect(gated.stdout).toContain('Cases whose input changed, so they are not compared: b.');
+    expect(gated.stdout).toContain('No regression.');
+    const { evals } = JSON.parse((await run('--format=json')).stdout);
+    expect(evals[0].cases).toEqual({
+      compared: 2,
+      uncounted: [],
+      inputChanged: ['b'],
+      onlyBase: [],
+      onlyHead: [],
+    });
+  });
+
+  it('exits 1 when every case that both runs have has another input, and says so', async () => {
+    const line =
+      '- reworded · m: no case is in both runs with the same input (input changed: x, y)';
+    for (const flags of [[], ['--fail-on-regression']]) {
+      const { code, stdout, stderr } = await cli(
+        'compare',
+        edited.base,
+        edited.head,
+        '--eval',
+        'reworded',
+        ...flags,
+      );
+      expect(code).toBe(1);
+      expect(stdout).toContain('Nothing was compared');
+      expect(stdout).toContain(line);
+      expect(stderr).toBe(
+        `trialkit: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case in both:\n${line}\n`,
       );
     }
   });

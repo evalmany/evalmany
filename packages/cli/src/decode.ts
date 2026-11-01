@@ -178,8 +178,12 @@ function caseStarted(event: Json): { caseId: string; tags: string[] } {
 }
 
 function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
-  const { reason } = event;
+  const { reason, inputHash } = event;
   if (reason !== undefined && typeof reason !== 'string') throw new InvalidEvent('invalid reason');
+  // A hash in another form from a later writer still compares by equality, so any non-empty text goes.
+  if (inputHash !== undefined && (typeof inputHash !== 'string' || inputHash === '')) {
+    throw new InvalidEvent('invalid inputHash');
+  }
   return {
     caseId: field(event, 'caseId', isString),
     outcome: field(event, 'outcome', isCaseOutcome),
@@ -187,6 +191,7 @@ function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
     failures: field(event, 'failures', isCount),
     errors: field(event, 'errors', isCount),
     ...(reason !== undefined && { reason }),
+    ...(inputHash !== undefined && { inputHash }),
   };
 }
 

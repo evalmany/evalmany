@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as adapter from '../src/adapter.js';
 import { createSuite, type Suite, type SuiteOptions, type TestReport } from '../src/adapter.js';
 import {
-  type CaseResult,
   defineEval,
   isInfrastructureError,
   type Reporter,
   rate,
-  runEval,
   type Scorer,
   type StartRunOptions,
   startRun,
@@ -91,16 +89,15 @@ const checked = defineEval({
   ],
 });
 
-/** The case results of a real run, by case id. */
-async function resultsOf(): Promise<Record<string, CaseResult>> {
-  const { cases } = await runEval(outcomes);
-  return Object.fromEntries(cases.map((result) => [result.caseId, result]));
-}
-
-/** What a test gave: its report, or the error that fails it. */
+/**
+ * What a test gave: what the runner does with a test that did not fail (`report`), the error that
+ * fails it (`error`: the error of a report with the status `fail`, or what `run` rejected with),
+ * and the outcome and the trial counts that the runner shows for a case test (`shown`).
+ */
 interface Executed {
-  report: TestReport | undefined;
+  report: Exclude<TestReport, { status: 'fail' }> | undefined;
   error: unknown;
+  shown?: TestReport['case'];
 }
 
 /** Runs the test with this name. */
@@ -108,7 +105,11 @@ async function execute(suite: Suite, name: string, signal?: AbortSignal): Promis
   const test = suite.tests.find((candidate) => candidate.name === name);
   if (test === undefined) throw new Error(`no test "${name}"`);
   return test.run(signal).then(
-    (report) => ({ report, error: undefined }),
+    ({ case: shown, ...report }): Executed => {
+      const seen = shown === undefined ? {} : { shown };
+      if (report.status === 'fail') return { report: undefined, error: report.error, ...seen };
+      return { report, error: undefined, ...seen };
+    },
     (error: unknown) => ({ report: undefined, error }),
   );
 }
@@ -145,8 +146,8 @@ function messageOf(error: unknown): string {
 }
 
 describe('@trialkit/core/adapter', () => {
-  it('exports createSuite and nothing else at run time', () => {
-    expect(Object.keys(adapter)).toEqual(['createSuite']);
+  it('exports createSuite and createTestSuite and nothing else at run time', () => {
+    expect(Object.keys(adapter).sort()).toEqual(['createSuite', 'createTestSuite']);
   });
 });
 
@@ -388,19 +389,39 @@ describe('createSuite: declaration', () => {
 });
 
 describe('createSuite: what a case test does', () => {
-  it('passes a case that passed', async () => {
+  it('passes a case that passed, and shows its outcome and trial counts', async () => {
     expect(await execute(createSuite(outcomes), 'passes')).toEqual({
       report: { status: 'pass' },
       error: undefined,
+      shown: { outcome: 'pass', trials: '1/1 trials passed' },
     });
   });
 
-  it('fails a case that failed: its reason, then each failing score of each trial', async () => {
-    const result = (await resultsOf()).fails as CaseResult;
-    const { error } = await execute(createSuite(outcomes), 'fails');
+  it('fails a case that failed: the counts and the verdict, then each failing score of each trial', async () => {
+    const { error, shown } = await execute(createSuite(outcomes), 'fails');
     expect(error).toBeInstanceOf(Error);
     expect(isInfrastructureError(error)).toBe(false);
-    expect(messageOf(error)).toBe(`${result.reason}\n  trial 1: exact: got wrong`);
+    expect(messageOf(error)).toBe(
+      '0/1 trials passed, needs 1; exact: got wrong\n  trial 1: exact: got wrong',
+    );
+    expect(shown).toEqual({ outcome: 'fail', trials: '0/1 trials passed' });
+  });
+
+  it('points a failed case and failed set checks at the call that declared the suite', async () => {
+    // A failing score has no frame in the user's code, so the error gets the frames of this call.
+    function evalSuite() {
+      return createSuite(checked, {}, evalSuite);
+    }
+    const suite = evalSuite();
+    const { error } = await execute(suite, 'bad');
+    const { error: checksError } = await executeAll(suite);
+    for (const failed of [error, checksError]) {
+      const { stack = '' } = failed as Error;
+      const header = `Error: ${messageOf(failed)}\n`;
+      expect(stack.startsWith(header)).toBe(true);
+      expect(stack.slice(header.length).split('\n')[0]).toMatch(/^\s+at .*adapter\.test\.ts/);
+      expect(stack).not.toContain('evalSuite (');
+    }
   });
 
   it('describes a score that has no reason, and the error of a trial, in a failed case', async () => {
@@ -416,23 +437,29 @@ describe('createSuite: what a case test does', () => {
       scorers: [{ name: 'length', version: '1', score: () => ({ value: 0.25, pass: false }) }],
     });
     const { error } = await execute(createSuite(flaky), 'case');
-    const lines = messageOf(error).split('\n');
-    expect(lines.slice(1)).toEqual([
+    expect(messageOf(error).split('\n')).toEqual([
+      '0/1 trials passed, 1 error, needs 2; length: value 0.25',
       '  trial 1: Error: connection refused',
       '  trial 2: length: value 0.25',
     ]);
   });
 
-  it('errors a case that errored: its reason, then the stack and each cause of the task', async () => {
-    const result = (await resultsOf()).errors as CaseResult;
-    const { error } = await execute(createSuite(outcomes), 'errors');
+  it('errors a case that errored: one line, then the frames of the task, and its cause as the cause', async () => {
+    const { error, shown } = await execute(createSuite(outcomes), 'errors');
     expect(isInfrastructureError(error)).toBe(true);
-    expect(messageOf(error)).toBe(
-      [result.reason, '', thrown.stack, `Caused by: ${cause.stack}`].join('\n'),
-    );
+    const message = '0/0 trials passed, 1 error, needs 1; Error: task failed';
+    expect(messageOf(error)).toBe(message);
+    // The first line of the task's stack is not there again: its frames follow the message.
+    const frames = (thrown.stack ?? '').split('\n').slice(1).join('\n');
+    expect((error as Error).stack).toBe(`InfrastructureError: ${message}\n${frames}`);
+    expect((error as Error).cause).toMatchObject({
+      message: 'connection refused',
+      stack: cause.stack,
+    });
+    expect(shown).toEqual({ outcome: 'error', trials: '0/0 trials passed, 1 error' });
   });
 
-  it('gives only the reason of an error that has no stack and no cause', async () => {
+  it('gives an error with no stack the frames of the call that declared the suite', async () => {
     const definition = defineEval({
       name: 'string error',
       dataset: { id: 'string error', cases: [{ id: 'case', input: 'x' }] },
@@ -443,10 +470,20 @@ describe('createSuite: what a case test does', () => {
       scorers: [right],
     });
     const { error } = await execute(createSuite(definition), 'case');
-    const { cases } = await runEval(definition);
     expect(isInfrastructureError(error)).toBe(true);
-    expect(messageOf(error)).toBe(cases[0]?.reason);
-    expect(messageOf(error)).toContain('out of credit');
+    expect(messageOf(error)).toBe('0/0 trials passed, 1 error, needs 1; Error: out of credit');
+    expect((error as Error).stack?.split('\n')[1]).toMatch(/^\s+at .*adapter\.test\.ts/);
+    expect((error as Error).cause).toBeUndefined();
+  });
+
+  it('gives the error of an errored case no property that a runner prints', async () => {
+    // Runners print the own properties of an error (Vitest's `Serialized Error` block): the brand
+    // is a symbol that is not enumerable.
+    const { error } = await execute(createSuite(outcomes), 'errors');
+    expect(Object.keys(error as Error)).toEqual([]);
+    expect(Object.getOwnPropertyNames(error as Error).sort()).toEqual(
+      ['cause', 'message', 'name', 'stack'].sort(),
+    );
   });
 
   it('skips a case that did not run, with the reason', async () => {
@@ -596,8 +633,8 @@ describe('createSuite: the abort signal of a test', () => {
     const { error } = await execution;
     expect(taskSignal?.aborted).toBe(true);
     expect(isInfrastructureError(error)).toBe(true);
-    // The name comes from the platform's AbortError, so match a prefix.
-    expect(messageOf(error)).toMatch(/^AbortError/);
+    // The name comes from the platform's AbortError, so match a prefix of the reason.
+    expect(messageOf(error)).toMatch(/^0\/0 trials passed, 1 error, needs 1; AbortError/);
   });
 
   it('skips the case, without running the task, when the signal is aborted before it starts', async () => {

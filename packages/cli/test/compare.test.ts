@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type CaseOutcome, rateDifference, runEval, type Scorer, wilson } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { notComparedText } from '../src/compare-render.js';
 import {
+  type CaseRecord,
   type CompareOptions,
   type Comparison,
   compareRuns,
@@ -25,6 +28,7 @@ import {
   type Sides,
   withClock,
   writeBudgeted,
+  writeEdited,
   writeMatrix,
   writeRenamed,
   writeScenario,
@@ -146,6 +150,69 @@ describe('readHistory', () => {
           model: ['fake:judge-a'],
           promptHash: [promptHash(BASE_JUDGE.rubric)],
         },
+      },
+    ]);
+  });
+
+  it('reads the hash of the input of each case; a case that did not start has none', () => {
+    // The hash of the canonical JSON of the input, which `record` sets to the id of the case.
+    const hashOf = (input: string) =>
+      `sha256:${createHash('sha256').update(JSON.stringify(input), 'utf8').digest('hex')}`;
+    expect(runOf(base, scenario.ids.classifyBase).cases.map((c) => c.inputHash)).toEqual(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map(hashOf),
+    );
+    // The token budget stopped the head run of `budgeted` after its first case: the five cases
+    // that it skipped never started.
+    const stopped = runOf(budgetedHead, budgeted.ids.head);
+    expect(stopped.cases.map(({ outcome, inputHash }) => [outcome, inputHash])).toEqual([
+      ['pass', hashOf('a')],
+      ...Array.from({ length: 5 }, () => ['skip', undefined]),
+    ]);
+  });
+
+  it('skips a CaseCompleted event with an invalid inputHash, with a warning', async () => {
+    const file = join(dir, 'invalid-input-hash.jsonl');
+    const event = { schemaVersion: 1, runId: 'r3', time: '2026-10-01T00:00:00.000Z' };
+    const completed = (caseId: string, inputHash: unknown) => ({
+      ...event,
+      type: 'CaseCompleted',
+      caseId,
+      outcome: 'pass',
+      passes: 1,
+      failures: 0,
+      errors: 0,
+      inputHash,
+    });
+    const lines = [
+      {
+        ...event,
+        type: 'RunStarted',
+        evalName: 'e',
+        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 3 },
+        library: { name: '@trialkit/core', version: '0.0.0' },
+        policy: { attempts: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        labels: {},
+      },
+      completed('number', 5),
+      completed('empty', ''),
+      completed('good', 'sha256:abc'),
+      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
+    ];
+    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
+    const { runs, warnings } = await readHistory([file]);
+    expect(warnings).toEqual([
+      `${file}: line 2: CaseCompleted: invalid inputHash; skipped`,
+      `${file}: line 3: CaseCompleted: invalid inputHash; skipped`,
+    ]);
+    expect(runs[0]?.cases).toEqual([
+      {
+        caseId: 'good',
+        outcome: 'pass',
+        passes: 1,
+        failures: 0,
+        errors: 0,
+        tags: [],
+        inputHash: 'sha256:abc',
       },
     ]);
   });
@@ -406,7 +473,13 @@ describe('compareRuns', () => {
   it('computes the pass rates over the cases that passed or failed in both runs', () => {
     const { rates, cases } = evalOf('classify');
     // Case g is only in head. Case c errored in head, so it has no verdict there: no rate counts it.
-    expect(cases).toEqual({ compared: 6, uncounted: ['c'], onlyBase: [], onlyHead: ['g'] });
+    expect(cases).toEqual({
+      compared: 6,
+      uncounted: ['c'],
+      inputChanged: [],
+      onlyBase: [],
+      onlyHead: ['g'],
+    });
     expect(rates.trials).toEqual({
       base: rate(10, 15),
       head: rate(10, 15),
@@ -439,6 +512,7 @@ describe('compareRuns', () => {
     expect(stable.cases).toEqual({
       compared: 4,
       uncounted: ['s3', 's4'],
+      inputChanged: [],
       onlyBase: [],
       onlyHead: [],
     });
@@ -809,7 +883,7 @@ describe('a series without a case in both runs', () => {
           key: ['m'],
           base: 'completed',
           head: 'completed',
-          cases: { onlyBase: ['a', 'b', 'c'], onlyHead: ['a1', 'b1', 'c1'] },
+          cases: { inputChanged: [], onlyBase: ['a', 'b', 'c'], onlyHead: ['a1', 'b1', 'c1'] },
         },
       ],
       regressed: false,
@@ -837,12 +911,149 @@ describe('a series without a case in both runs', () => {
         key: ['openai:gpt-5.2'],
         base: 'completed',
         head: 'completed',
-        cases: { onlyBase: ['a', 'b', 'c', 'd', 'e', 'f'], onlyHead: [] },
+        cases: { inputChanged: [], onlyBase: ['a', 'b', 'c', 'd', 'e', 'f'], onlyHead: [] },
       },
     ]);
     const one = compareRuns([baseRun], [{ ...headRun, cases: headRun.cases.slice(0, 1) }]);
     expect(one.evals.map((e) => e.cases.compared)).toEqual([1]);
     expect(one.notCompared).toEqual([]);
+  });
+});
+
+describe('a case whose input changed', () => {
+  let editedBase: History;
+  let editedHead: History;
+
+  beforeAll(async () => {
+    const edited = await writeEdited(join(dir, 'edited'));
+    editedBase = await readHistory([edited.base]);
+    editedHead = await readHistory([edited.head]);
+  });
+
+  /** The run of the eval that `writeEdited` recorded. */
+  function runOfEval(history: History, evalName: string): HistoryRun {
+    const found = history.runs.find((candidate) => candidate.evalName === evalName);
+    if (!found) throw new Error(`no run of ${evalName}`);
+    return found;
+  }
+
+  /** The run without the input hash of the listed cases, or of every case. */
+  function withoutInputHash(run: HistoryRun, caseIds?: readonly string[]): HistoryRun {
+    const cases = run.cases.map((record) => {
+      if (caseIds && !caseIds.includes(record.caseId)) return record;
+      const { inputHash: _hash, ...rest } = record;
+      return rest;
+    });
+    return { ...run, cases };
+  }
+
+  const compareEdited = (options?: CompareOptions) =>
+    compareRuns([runOfEval(editedBase, 'edited')], [runOfEval(editedHead, 'edited')], options);
+
+  it('is not compared: it has no flip, no rate and no tag, and it cannot regress', () => {
+    const result = compareEdited();
+    const { cases, flips, regression, rates, tags } = evalOf('edited', result);
+    expect(cases).toEqual({
+      compared: 2,
+      uncounted: [],
+      inputChanged: ['b'],
+      onlyBase: [],
+      onlyHead: [],
+    });
+    // Case b has the tag `regression`, and it fails in head. Compared, it would fail the gate.
+    expect(flips).toEqual([]);
+    expect(regression).toBeNull();
+    expect(result.regressed).toBe(false);
+    expect(compareEdited({ gateFlips: 'all' }).regressed).toBe(false);
+    expect(rates.trials).toEqual({
+      base: rate(6, 6),
+      head: rate(6, 6),
+      change: change([6, 6], [6, 6]),
+    });
+    expect(rates.cases).toEqual({
+      base: rate(2, 2),
+      head: rate(2, 2),
+      change: change([2, 2], [2, 2]),
+    });
+    // Case b is the only case with the tag `regression`.
+    expect(tags.map(({ tag }) => tag)).toEqual(['billing', 'general']);
+  });
+
+  it('is listed as input changed, and not as a flip', () => {
+    const result = compareEdited();
+    for (const format of ['text', 'markdown'] as const) {
+      const text = renderComparison(result, format);
+      expect(text).toContain('Cases whose input changed, so they are not compared: b.');
+      expect(text).toContain('No regression.');
+      expect(text).toContain('No case changed outcome.');
+    }
+    expect(JSON.parse(JSON.stringify(result)).evals[0].cases.inputChanged).toEqual(['b']);
+  });
+
+  it('is compared again when a run did not record its input hash', () => {
+    const baseRun = runOfEval(editedBase, 'edited');
+    const headRun = runOfEval(editedHead, 'edited');
+    const expectCompared = (result: Comparison) => {
+      const { cases, regression } = evalOf('edited', result);
+      expect(cases).toEqual({
+        compared: 3,
+        uncounted: [],
+        inputChanged: [],
+        onlyBase: [],
+        onlyHead: [],
+      });
+      // Case b is compared now: it has the tag `regression`, and it changed from pass to fail.
+      expect(regression?.cases).toEqual(['b']);
+    };
+    // A run of an earlier writer has no input hash at all.
+    expectCompared(compareRuns([withoutInputHash(baseRun)], [headRun]));
+    expectCompared(compareRuns([baseRun], [withoutInputHash(headRun)]));
+    // One run lacks the hash of one case, for example a test body that never called `run`.
+    expectCompared(compareRuns([baseRun], [withoutInputHash(headRun, ['b'])]));
+    expectCompared(compareRuns([withoutInputHash(baseRun, ['b'])], [headRun]));
+  });
+
+  it('does not hide a case that did not start: it has no hash and compares as before', () => {
+    // The token budget stopped the head run of `budgeted` after its first case. The other five
+    // cases were skipped before they started, so they have no hash. They are a change of outcome.
+    const result = evalOf('budgeted', compareRuns(budgetedBase.runs, budgetedHead.runs));
+    expect(result.cases).toMatchObject({ compared: 6, inputChanged: [] });
+    expect(result.flips.map(({ kind }) => kind)).toEqual(Array(5).fill('change'));
+  });
+
+  it('makes a series not comparable when no case has the same input in both runs', () => {
+    const baseRun = runOfEval(editedBase, 'reworded');
+    const headRun = runOfEval(editedHead, 'reworded');
+    const result = compareRuns([baseRun], [headRun]);
+    expect(result.evals).toEqual([]);
+    expect(result.notCompared).toEqual([
+      {
+        name: 'reworded',
+        key: ['m'],
+        base: 'completed',
+        head: 'completed',
+        cases: { inputChanged: ['x', 'y'], onlyBase: [], onlyHead: [] },
+      },
+    ]);
+    for (const format of ['text', 'markdown'] as const) {
+      const text = renderComparison(result, format);
+      expect(text).toContain('Nothing was compared');
+      expect(text).toContain(
+        'reworded · m: no case is in both runs with the same input (input changed: x, y)',
+      );
+      expect(text).not.toContain('No regression');
+    }
+
+    // A case that only one run has is listed next to the cases whose input changed.
+    const template = baseRun.cases[0] as CaseRecord;
+    const mixed = compareRuns(
+      [{ ...baseRun, cases: [...baseRun.cases, { ...template, caseId: 'old' }] }],
+      [{ ...headRun, cases: [...headRun.cases, { ...template, caseId: 'new' }] }],
+    );
+    const [series] = mixed.notCompared;
+    expect(series && notComparedText(series)).toBe(
+      'reworded · m: no case is in both runs with the same input (input changed: x, y; only in base: old; only in head: new)',
+    );
   });
 });
 
@@ -856,6 +1067,7 @@ describe('a head run that stopped early', () => {
     expect(result?.cases).toEqual({
       compared: 6,
       uncounted: ['b', 'c', 'd', 'e', 'f'],
+      inputChanged: [],
       onlyBase: [],
       onlyHead: [],
     });

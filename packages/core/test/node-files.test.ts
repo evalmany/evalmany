@@ -93,6 +93,7 @@ describe('file reporter options', () => {
       reporters: [jsonlFile(options)],
     });
     expect(result.reporterErrors).toEqual([]);
-    expect((await readFile(path, 'utf8')).trim().split('\n')).toHaveLength(6);
+    // The 7 events of one run: the attachment of the task call is one of them.
+    expect((await readFile(path, 'utf8')).trim().split('\n')).toHaveLength(7);
   });
 });

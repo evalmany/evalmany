@@ -4,7 +4,7 @@
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
 import { type ResolvedPolicy, resolvePolicy } from './policy.js';
 import type { StartRunOptions } from './run.js';
-import type { EvalDefinition } from './types.js';
+import type { EvalDefinition, TrialPolicy } from './types.js';
 import { describeValue, isPlainObject } from './util.js';
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -44,6 +44,41 @@ export function validate<I, O, E>(
     throw new TypeError(`policy must be a TrialPolicy, got ${describeValue(policy)}`);
   }
   return { policy: resolvePolicy(policy), datasetId };
+}
+
+/** What `validateTestOptions` finds out about the options of `describeEval`. */
+export interface ValidatedTestOptions {
+  policy: ResolvedPolicy;
+  /** The options that the run takes, and only those. */
+  run: Omit<StartRunOptions, 'signal'>;
+}
+
+/**
+ * Throws for the eval name or the options of `describeEval` that `startRun` or `createSuite` would
+ * refuse, with the same messages. The four fields of the policy are top-level options, so a message
+ * names them without `policy.`: `attempts must be an integer >= 1, got 0`.
+ */
+export function validateTestOptions(name: unknown, options: unknown): ValidatedTestOptions {
+  if (!isObject(options)) {
+    throw new TypeError(`options must be an object, got ${describeValue(options)}`);
+  }
+  const { task, attempts, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
+  const { reporters, trialTimeoutMs, labels, filter, partialChecks, tokenBudget } = options;
+  if (suiteName !== undefined) requireText('name', suiteName);
+  const run = {
+    reporters,
+    trialTimeoutMs,
+    labels,
+    filter,
+    partialChecks,
+    tokenBudget,
+  } as Omit<StartRunOptions, 'signal'>;
+  validateOptions(run);
+  requireText('name', name);
+  requireFunction('task', task);
+  validateChecks(checks);
+  const policy = resolvePolicy({ attempts, verdict, earlyStop, errorRetries } as TrialPolicy, '');
+  return { policy, run };
 }
 
 /** Throws unless the value is a non-empty string. `path` names the option, for example `scorers[0].name`. */

@@ -182,6 +182,12 @@ export interface CaseResult {
   passes: number;
   failures: number;
   errors: number;
+  /**
+   * `sha256:` and the SHA-256 of the canonical JSON of the input of the case: the input of the
+   * definition form, or the input of the first `run` call in the test form. Set for a case that
+   * started and has an input. `trialkit compare` compares a case only when both runs have the same.
+   */
+  inputHash?: string;
 }
 
 export interface CheckResult {

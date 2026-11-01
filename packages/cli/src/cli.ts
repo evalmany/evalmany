@@ -78,8 +78,9 @@ trialkit compare <base> <head> [options]
   eval that have the same values of the --by labels. For each series that both sides have, it
   takes the latest completed run of each side and shows the cases that changed outcome, the change
   of the pass rates (overall and per tag) with 95% intervals, and what differs between the runs
-  (dataset, trial policy, scorers, judges, labels). It also lists what it could not compare: a
-  series that only one side has, and two runs that have no case in common.
+  (dataset, trial policy, scorers, judges, labels). It compares a case only when both runs ran the
+  same input: a case whose input hash differs is listed as input changed. It also lists what it
+  could not compare: a series that only one side has, and two runs that have no case to compare.
 
   --by <labels>          The labels whose values pair the runs, comma-separated. Default: model.
                          An empty value (--by=) pairs the latest completed run of each eval.

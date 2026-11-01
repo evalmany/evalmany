@@ -1,6 +1,11 @@
 # @trialkit/jest
 
-The Jest adapter for trialkit. `evalSuite(definition, options)` declares one Jest suite for an eval: one test per case, named by the case id, and a last test, `set checks`, when the eval has set checks. A person reads the result in the Jest output. Reporters from `@trialkit/core` write the record of the run.
+The Jest adapter for trialkit. It runs an eval as ordinary Jest tests, in two forms:
+
+- `describeEval(name, options, (it) => { ... })` is the test form. Each `it` is one case, and the body of the test runs as the trials of the case. Use it first.
+- `evalSuite(definition, options)` is the definition form: it declares the suite of an eval that a script also runs (`runEval`, `calibrate`).
+
+Both forms declare one Jest suite, with one test for each case, named by the case id, and a last test, `set checks`, when the eval has set checks. A person reads the result in the Jest output. Reporters from `@trialkit/core` write the record of the run.
 
 Pre-release: nothing is published yet.
 
@@ -14,7 +19,119 @@ Peers: `@trialkit/core` and `jest` (`^29.0.0 || ^30.0.0`). The package has no ru
 
 ## Example
 
-Define the eval in one file, with `defineEval` from `@trialkit/core`. Declare the suite in a test file that Jest finds:
+```ts
+// classify.eval.test.ts
+import { expect } from '@jest/globals';
+import { jsonlFile } from '@trialkit/core/node';
+import { describeEval } from '@trialkit/jest';
+import { exact } from '@trialkit/scorers';
+import { classify } from '../src/classify'; // the app's code: (text, { signal }) => Promise<string>
+import { tickets } from './tickets'; // [{ id, input, expected, tags? }, ...]
+
+describeEval(
+  'classify',
+  {
+    task: classify,
+    attempts: 3,
+    verdict: 'majority',
+    reporters: [jsonlFile({ dir: 'eval-results' })],
+  },
+  (it) => {
+    it('double-charge', async ({ run }) => {
+      expect(await run('I was charged twice.')).toBe('billing');
+    });
+
+    it('crash', { tags: ['regression'] }, async ({ run }) => {
+      expect(await run('I see an error on upload.')).toBe('bug');
+    });
+
+    it.for(tickets)('$id', async ({ input, expected }, { run, score }) => {
+      await score(exact(), await run(input), expected);
+    });
+  },
+);
+```
+
+In a CommonJS test file, use `const { describeEval } = require('@trialkit/jest');`. Run it with `jest`. Call `describeEval` at the top level of the test file. `it.for` is the table form, with the signature of Vitest's `test.for`: `(row, ctx)`. The `it.each` of Jest passes the fields of an array row as separate arguments, which leaves no fixed place for the context.
+
+## Options of `describeEval`
+
+`describeEval(name, options, declare)`. The `name` is the eval name, which is also the dataset id. `options` has these fields (`EvalOptions` from `@trialkit/core/adapter` is the type). Only `task` is required.
+
+| Option           | Meaning                                                                                                                                             | Default               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `task`           | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It may be async. `ctx` is the trial context (`signal`, ...).  | Required.             |
+| `attempts`       | The most trials of a case that count toward the verdict. An integer of at least 1.                                                                  | `1`                   |
+| `verdict`        | How many attempts must pass: `'all'`, `'majority'` or `{ atLeast: n }`.                                                                             | `'all'`               |
+| `earlyStop`      | Stop when the remaining attempts cannot change the verdict.                                                                                         | `true`                |
+| `errorRetries`   | Extra trials for trials that end in `error`. They do not count as attempts. An integer of at least 0.                                               | `0`                   |
+| `checks`         | Set checks over the cases, with unique names, for example `rate({ name: 'all pass' }).atLeast(0.9)`. They run in the `set checks` test.             | None.                 |
+| `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                             | The eval name.        |
+| `reporters`      | `Reporter[]`. They receive the events of the run.                                                                                                   | None.                 |
+| `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                       | `120000` (2 minutes). |
+| `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                      | None.                 |
+| `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                | `'skip'`              |
+| `tokenBudget`    | Stops the run when its trials have used this many tokens. A positive integer. When it keeps a case from starting, the closing hook fails the suite. | No budget.            |
+| `filter`         | `(evalCase) => boolean`. A case that does not match skips with the reason `filtered out`.                                                           | All cases.            |
+
+`describeEval` checks the name and the options when you call it, and a wrong one fails the test file (`Test suite failed to run`) with one error. The message names the option and the value. An eval with no test throws too.
+
+## The tests
+
+- `it(name, body)` declares one case. The name is the case id: a non-empty string, unique in the eval, and not `set checks` when the eval has set checks.
+- `it(name, marks, body)` gives marks to the case: `tags` (an array of strings), `metadata`, `skip` (a reason: the case does not run) and `xfail` (a reason: a fail becomes `xfail`, and a pass becomes `xpass`, with a warning that says to remove the mark). Any other key of `marks` throws, for example `timeout`: limit each trial with `trialTimeoutMs`.
+- `it.for(rows)(name, body)` declares one case for each row. In the name, `$key` stands for the field `key` of the row (`$a.b` for a nested field). The `tags`, `metadata`, `skip` and `xfail` fields of a row are the marks of its case. The body gets `(row, ctx)`.
+- `it.only` and `it.skip` are the `test.only` and `test.skip` of Jest. The cases that do not run are left out, as by a name filter, so a set check that covers one is partial.
+
+The body gets the trial context (`caseId`, `attempt`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`) and two more members. Each trial calls the body again with a new context:
+
+- `run(input)` calls the task with the input and the trial context, and returns its output as it is. The input must be JSON. It records the attachment `run`. The input of the first `run` call of a trial is the input of the case: a later trial that calls `run` with another input ends in `error`.
+- `score(scorer, output, expected?)` runs a scorer or a judge in this trial and records its score. When the score does not pass, `score` throws an error, `<scorer name>: <reason>`, and the trial fails. Await it: a score that has not settled when the body returns ends the trial in `error`.
+
+The outcome of a trial: a body that returns passes. A body that throws an assertion error fails: the error of the `expect` of Jest (it has a `matcherResult`), of `node:assert` or of any other library whose error has the name `AssertionError`. Any other thrown value, a timeout and an abort are an `error`. What the task throws is an `error` too, also an assertion error. Each trial that passes or fails also records the score `assert@1`. Each case records `inputHash`, the hash of its input, and `trialkit compare` leaves out a case whose input changed.
+
+## Results in the Jest output
+
+- **Trial counts.** Jest has no annotations, so the adapter prints one line for each case with `console.info`: `<suite name> > <case id>: <outcome>, <counts>`, for example `classify > crash: pass, 2/3 trials passed`. Jest shows it with the test file, and `--silent` hides it. A retried test (`jest.retryTimes`) prints it once.
+- **A failed case.** The message starts with the counts and the verdict, `0/2 trials passed, needs 2; <message of the last failing trial>`, and one line for each other trial that did not pass. The error is the error of the last failing trial, so Jest prints the code frame of the `expect` or `score` call.
+- **An error case.** The message is one line, `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`. Its stack is that of the throw in the task, so the code frame points there, and the cause of the task's error follows as `Cause`.
+- **Skip and warning.** Jest cannot skip a test that is running. A case that did not run to a verdict passes its test, and the adapter prints a line with `console.info` (`<suite name> > <case id>: skipped (<reason>)`) or `console.warn` (a warning: `<suite name> > <case id>: <text>`). `set checks` does the same: it passes with a note when every check skipped, and with a warning when only some did. The reporters of the run still record the true outcome, so use `consoleReporter()` from `@trialkit/core` to see it in the Jest output.
+
+A failure of `set checks`, and of a case of the definition form, has no frame in your code. The error gets the stack of the `describeEval` or `evalSuite` call, so Jest shows the code frame of that line.
+
+## Runner features that do not combine with trials
+
+A test of an eval runs once for all the trials of its case. These Jest features therefore work differently:
+
+| Feature                                          | What trialkit does                                                                                                                                                               |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expect.assertions(n)`, `expect.hasAssertions()` | Refused. Jest counts the assertions of all the trials of the test. After each trial the adapter reads the state of `expect`: the case ends in `error`, and the message says why. |
+| Snapshots (`toMatchSnapshot`)                    | Not supported: each trial would add a snapshot, and model output is not stable. Assert on the parts of the output that must hold. The adapter does not detect them.              |
+| `beforeEach`, `afterEach`                        | They run once for each test, so the trials of a case share their state (a mock with a call count). Make per-trial state in the body. `run`, `score` and the context are new.     |
+| `jest.retryTimes(n)`, and the Jest timeout       | A retry reports the first result and runs nothing. The timeout is turned off for the tests of an eval. `trialTimeoutMs` bounds each trial.                                       |
+| `it.concurrent`, `it.failing`                    | Not in the `it` of `describeEval`. Concurrent cases break the order that `set checks` needs, and `failing` would invert a verdict. Use the `xfail` mark.                         |
+
+Jest has no `expect.soft`.
+
+## In Jest
+
+- **Globals.** The adapter takes `describe`, `test`, `afterAll` and `expect` from `@jest/globals`, so it also works with the Jest option `injectGlobals: false`.
+- **Test names.** `jest -t <case id>` runs one case. The pattern is a regular expression. Jest matches it against the names of the suites and the test name, joined with a space (`outcomes flaky`). A pattern that matches the suite name runs the whole eval. Jest reports the tests that the pattern drops as skipped.
+- **Timeouts.** There is no Jest timeout for the eval's tests. A case runs up to `attempts + errorRetries` trials, and a reporter can upload when it closes. The default `testTimeout` of Jest (5 s) would stop a model call, and `0` would mean that default. The adapter therefore sets the timeout of each test and of the closing hook to 2147483647 ms, the longest that Jest accepts. Limit each trial with `trialTimeoutMs`: core ends a trial that takes longer, after 120 seconds by default.
+- **Cancel.** A Jest test has no abort signal, so the adapter runs the case without one. The adapter turns the Jest timeout off, and Jest has no other way to end a test that is running, so the trial timeout is the one limit on a case.
+- **Fake timers.** Do not use Jest fake timers (`fakeTimers` in the Jest config, or `jest.useFakeTimers()`) in an eval file. They stop the timers of the run, so a trial that hangs never times out, and the test has no Jest timeout either.
+- **The closing hook.** It is an `afterAll` hook. Jest does not attach an `afterAll` error to a suite, so when the hook fails, Jest fails the test file (`Test suite failed to run`). It fails when a reporter threw, when the run stopped early, and when cases ran but none ran to a verdict (for example, every case skipped). The tests keep their outcomes.
+- **Declaration.** `describeEval` calls its callback when you call it, not inside the Jest `describe`. A hook that you declare in the callback (`beforeEach`) therefore applies to the whole test file. Declare hooks outside it.
+- **Order.** Jest runs the tests of a file in order, unless a test is `test.concurrent`, and the adapter never makes one.
+- **Random order is not supported.** `jest --randomize` (and the `randomize` option) shuffles the tests of a suite, and Jest has no option to keep the order of one suite. The `set checks` test ends the run, so it must run after the cases. Run eval files without `--randomize`, for example in their own Jest project.
+- **Sharding.** `jest --shard=<index>/<count>` runs a part of the test files. Jest shards by file, so one file with several evals runs in one shard. Together the shards report what one run reports.
+- **Workers.** Jest runs test files in separate workers. Use `jsonlFile({ dir })`, so that each eval and each run writes its own results file.
+- **Objects of another realm.** Jest runs each test file in its own vm context, so the result of `fetch(...).json()` is an object of another realm. `@trialkit/core` accepts it as a plain object.
+- **Errors named `AssertionError`.** Jest rewrites an error with the name `AssertionError`, or the code `ERR_ASSERTION`, as a failure of `node:assert`. The error of a failed `score` therefore has the name `Error`: the adapter knows it by identity.
+
+## The definition form
+
+`evalSuite(definition, options)` declares the suite of an eval that you define with `defineEval` from `@trialkit/core`. Use it when a script and a test run one definition, for example `runEval` with `concurrency` over a model matrix, or `calibrate`:
 
 ```ts
 // capital-cities.eval.test.ts
@@ -28,29 +145,8 @@ evalSuite(capitalCities, {
 });
 ```
 
-In a CommonJS test file, use `const { evalSuite } = require('@trialkit/jest');`. Run it with `jest`. Each case is one test. Call `evalSuite` at the top level of the test file.
-
-## Options and results
-
-Every trialkit adapter takes the same options and reports the same results. The [Runner adapters](../core/README.md#runner-adapters) section of the `@trialkit/core` README describes them: the options and their defaults, what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook that fails the suite when a reporter threw or the run stopped early. The type of the options is `SuiteOptions` from `@trialkit/core/adapter`. This README describes what differs in Jest.
-
-## In Jest
-
-- **Globals.** The adapter takes `describe`, `test` and `afterAll` from `@jest/globals`, so it also works with the Jest option `injectGlobals: false`.
-- **Test names.** `jest -t <case id>` runs one case. The pattern is a regular expression. Jest matches it against the names of the suites and the test name, joined with a space (`outcomes flaky`). A pattern that matches the suite name runs the whole eval. Jest reports the tests that the pattern drops as skipped.
-- **Skip and warning.** Jest cannot skip a test that is running, and a test has no annotations. A case that did not run to a verdict therefore passes its test, and the adapter prints one line with `console.info` (a note: `<suite name> > <case id>: skipped (<reason>)`) or `console.warn` (a warning: `<suite name> > <case id>: <text>`). `set checks` does the same: it passes with a note when every check skipped, and with a warning when only some did. Jest shows the line with the test file, and `--silent` hides it. The reporters of the run still record the true outcome, so use `consoleReporter()` from `@trialkit/core` to see it in the Jest output.
-- **Timeouts.** There is no Jest timeout for the eval's tests. A case runs up to `attempts + errorRetries` trials, and a reporter can upload when it closes. The default `testTimeout` of Jest (5 s) would stop a model call, and `0` would mean that default. The adapter therefore sets the timeout of each test and of the closing hook to 2147483647 ms, the longest that Jest accepts. Limit each trial with `trialTimeoutMs`: core ends a trial that takes longer, after 120 seconds by default.
-- **Cancel.** A Jest test has no abort signal, so the adapter runs the case without one. The adapter turns the Jest timeout off, and Jest has no other way to end a test that is running, so the trial timeout is the one limit on a case.
-- **Fake timers.** Do not use Jest fake timers (`fakeTimers` in the Jest config, or `jest.useFakeTimers()`) in an eval file. They stop the timers of the run, so a trial that hangs never times out, and the test has no Jest timeout either.
-- **The closing hook.** It is an `afterAll` hook. Jest does not attach an `afterAll` error to a suite, so when the hook fails, Jest fails the test file (`Test suite failed to run`). It fails when a reporter threw, when the run stopped early, and when cases ran but none ran to a verdict (for example, every case skipped). The tests keep their outcomes.
-- **Declaration.** `evalSuite` checks the definition and the options when you call it, with the messages of `startRun`. A wrong eval fails the test file (`Test suite failed to run`) with one error, not every test with the same error.
-- **Retries.** `jest.retryTimes(n)` runs a failed test again, and the adapter cannot turn it off. A case runs only once, so a retry of an eval test reports the first result again and runs nothing.
-- **Order.** Jest runs the tests of a file in order, unless a test is `test.concurrent`, and the adapter never makes one.
-- **Random order is not supported.** `jest --randomize` (and the `randomize` option) shuffles the tests of a suite, and Jest has no option to keep the order of one suite. The `set checks` test ends the run, so it must run after the cases. Run eval files without `--randomize`, for example in their own Jest project.
-- **Sharding.** `jest --shard=<index>/<count>` runs a part of the test files. Jest shards by file, so one file with several evals runs in one shard. Together the shards report what one run reports.
-- **Workers.** Jest runs test files in separate workers. Use `jsonlFile({ dir })`, so that each eval and each run writes its own results file.
-- **Objects of another realm.** Jest runs each test file in its own vm context, so the result of `fetch(...).json()` is an object of another realm. `@trialkit/core` accepts it as a plain object.
+Its options are `SuiteOptions`: the last seven rows of the table above (`name` to `filter`). The policy and the checks are in the definition. The [Runner adapters](../core/README.md#runner-adapters) section of the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
 
 ## Jest versions
 
-The contract suite (`fixtures/contract`, run by `scripts/contract.mjs`) runs the same evals in workspaces with Jest 29 (29.7.0) and Jest 30 (30.5.2), and compares the outcomes with `fixtures/contract/expected.mjs`. Each workspace runs the suite in these ways: all tests, a name pattern for one case, a name pattern for `set checks`, with `jest.retryTimes(2)`, with `injectGlobals: false`, and in two shards. The test files are CommonJS, and Jest runs them in one process. Jest 29 and Jest 30 report the same outcomes. There is no abort run: a Jest test has no abort signal.
+The contract suite (`fixtures/contract`, run by `scripts/contract.mjs`) runs the same evals, in both forms, in workspaces with Jest 29 (29.7.0) and Jest 30 (30.5.2), and compares the outcomes with `fixtures/contract/expected.mjs`. Each workspace runs the suite in these ways: all tests, a name pattern for one case, a name pattern for `set checks`, with `jest.retryTimes(2)`, with `injectGlobals: false`, and in two shards. The test files are CommonJS, and Jest runs them in one process. Jest 29 and Jest 30 report the same outcomes. There is no abort run: a Jest test has no abort signal.

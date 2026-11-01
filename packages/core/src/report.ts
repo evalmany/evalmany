@@ -1,16 +1,33 @@
 // What a runner adapter does with the results of a run: the report of each test, and the lines that
-// fail the suite when it closes. `createSuite` (see `adapter.ts`) uses them. They are in their own
+// fail the suite when it closes. `createSuite` and `createTestSuite` use them. They are in their own
 // module so that a shared fixture can test them without a run. They use only ECMAScript.
-import { infrastructureError } from './errors.js';
-import type { CaseResult, CheckResult, RunResult, TrialResult } from './types.js';
+import { hidden, quietInfrastructureError, read } from './errors.js';
+import type { CaseOutcome, CaseResult, CheckResult, ErrorInfo, RunResult } from './types.js';
+import { errorMessage } from './util.js';
 
 /**
- * What the runner does with a test that did not fail. `pass`: the test passes, and the `warning`, if
- * there is one, is a note for the person who reads the result. `skip`: the test skips, with
- * `message` as the note. A runner that cannot skip a test that is running passes it and shows the
- * note instead.
+ * What the runner does with a test. `pass`: the test passes, and the `warning`, if there is one, is a
+ * note for the person who reads the result. `skip`: the test skips, with `message` as the note. A
+ * runner that cannot skip a test that is running passes it and shows the note instead. `fail`: the
+ * test throws `error`. The test of a case also has `case`: the outcome of the case and its trial
+ * counts (`2/3 trials passed`), which the runner shows for every case test.
  */
-export type TestReport = { status: 'pass'; warning?: string } | { status: 'skip'; message: string };
+export type TestReport = (
+  | { status: 'pass'; warning?: string }
+  | { status: 'skip'; message: string }
+  | { status: 'fail'; error: Error }
+) & { case?: { outcome: CaseOutcome; trials: string } };
+
+/** What a case report needs besides the result of the case. */
+export interface ReportContext {
+  /** How many counted trials must pass, for the verdict in the message of a failed or errored case. */
+  needs: number;
+  /**
+   * The stack frames of the call that declared the suite (`evalSuite(...)` or `describeEval(...)`).
+   * A failure that has no frames in the user's code gets them, so the runner points at that call.
+   */
+  declared: string;
+}
 
 const CHECK_MARK: Record<CheckResult['outcome'], string> = {
   pass: '✓',
@@ -19,39 +36,110 @@ const CHECK_MARK: Record<CheckResult['outcome'], string> = {
   skip: '-',
 };
 
+/** A line of a V8 stack trace that is a frame. */
+const FRAME = /^\s+at /;
+
+/**
+ * The trial counts of a case: `<passes>/<passes + failures> trials passed`, then `, 1 error` or
+ * `, <n> errors` when some trials ended in `error`, then `, needs <k>` when `needs` is given.
+ */
+export function trialCounts(
+  passes: number,
+  failures: number,
+  errors: number,
+  needs?: number,
+): string {
+  const counted = `${passes}/${passes + failures} trials passed`;
+  const errored = errors === 0 ? '' : `, ${errors} ${errors === 1 ? 'error' : 'errors'}`;
+  return `${counted}${errored}${needs === undefined ? '' : `, needs ${needs}`}`;
+}
+
 /**
  * What the test of a case does with its result. A case that failed or ended in `error` makes the
- * test throw: `error` always fails the test, so an infrastructure problem never looks like a pass
- * or a skip.
+ * test fail: `error` always fails the test, so an infrastructure problem never looks like a pass or
+ * a skip. `failure` is the error of the test form for a failed case: the assertion error of its last
+ * failing trial (see `testFormFailure`).
  */
-export function caseReport(result: CaseResult): TestReport {
+export function caseReport(
+  result: CaseResult,
+  context: ReportContext,
+  failure?: Error,
+): TestReport {
   const reason = result.reason ?? result.outcome;
+  const shown = {
+    case: {
+      outcome: result.outcome,
+      trials: trialCounts(result.passes, result.failures, result.errors),
+    },
+  };
   switch (result.outcome) {
     case 'pass':
-      return { status: 'pass' };
+      return { status: 'pass', ...shown };
     case 'xpass':
-      return { status: 'pass', warning: reason };
+      return { status: 'pass', warning: reason, ...shown };
     case 'fail':
-      throw new Error(failedCaseMessage(reason, result.trials));
+      return {
+        status: 'fail',
+        error: failure ?? declaredError(failedCaseMessage(result, context.needs), context.declared),
+        ...shown,
+      };
     case 'error':
-      throw infrastructureError(erroredCaseMessage(reason, result.trials));
+      return { status: 'fail', error: erroredCaseError(result, context), ...shown };
     case 'xfail':
-      return { status: 'skip', message: `xfail: ${reason}` };
+      return { status: 'skip', message: `xfail: ${reason}`, ...shown };
     case 'skip':
-      return { status: 'skip', message: reason };
+      return { status: 'skip', message: reason, ...shown };
   }
+}
+
+/**
+ * The error of the test form for a failed case: the assertion error of its last failing trial, so
+ * that the runner prints its diff and the frame of the `expect` or `score` call. Its message starts
+ * with the trial counts and the verdict, then its own message, and then one line for each other
+ * trial that failed or ended in `error`. The error keeps its stack, with the new message on top.
+ */
+export function testFormFailure(result: CaseResult, needs: number, error: unknown): Error {
+  const last = result.trials.findLast((trial) => trial.outcome === 'fail');
+  const head = trialCounts(result.passes, result.failures, result.errors, needs);
+  const lines = result.trials.flatMap((trial) => {
+    if (trial === last) return [];
+    const text =
+      trial.outcome === 'error'
+        ? trial.error && `${trial.error.name}: ${trial.error.message}`
+        : trial.outcome === 'fail'
+          ? (trial.scores.find((score) => score.name === 'assert')?.reason ?? '')
+          : undefined;
+    // One line each: the first line of a message that has several, as Jest's matchers write them.
+    return text === undefined ? [] : [`  trial ${trial.attempt}: ${text.split('\n', 1)[0]}`];
+  });
+  return withMessage(error, [`${head}; ${assertionMessage(error)}`, ...lines].join('\n'));
+}
+
+/**
+ * The message of an assertion error, for the reason of the implicit score `assert`: its `message`,
+ * or its name when the message is empty.
+ */
+export function assertionMessage(error: unknown): string {
+  const message = errorMessage(error);
+  if (message !== '') return message;
+  const name = read(error, 'name');
+  return typeof name === 'string' && name !== '' ? name : 'AssertionError';
 }
 
 /**
  * What the test of the set checks does with their results. It throws when a check failed or
  * errored, and skips when every check skipped. When only some checks skipped (some of their cases
- * did not run), it passes with a warning that lists them.
+ * did not run), it passes with a warning that lists them. `declared` gives the failure the stack of
+ * the call that declared the suite.
  */
-export function checksReport(checks: readonly CheckResult[]): TestReport {
+export function checksReport(checks: readonly CheckResult[], declared: string): TestReport {
   const failed = checks.filter(({ outcome }) => outcome === 'fail' || outcome === 'error');
   if (failed.length > 0) {
     const head = `${failed.length} of ${checks.length} set checks failed`;
-    throw new Error([head, ...checks.map(checkLine)].join('\n'));
+    return {
+      status: 'fail',
+      error: declaredError([head, ...checks.map(checkLine)].join('\n'), declared),
+    };
   }
   const skipped = checks.filter(({ outcome }) => outcome === 'skip');
   if (skipped.length === 0) return { status: 'pass' };
@@ -85,28 +173,97 @@ export function problems({
   return lines;
 }
 
-/** The case reason, then the failing scores and the error of each trial, one per line. */
-function failedCaseMessage(reason: string, trials: readonly TrialResult[]): string {
+/**
+ * The stack frames of the caller of `caller`, without the first line: the place in the user's code
+ * that called `evalSuite` or `describeEval`. Empty where the runtime cannot cut the stack there.
+ */
+export function callerFrames(caller: (...args: never[]) => unknown): string {
+  const holder: { stack?: string } = {};
+  Error.captureStackTrace?.(holder, caller);
+  return framesOf(holder.stack ?? '');
+}
+
+/**
+ * The trial counts and the verdict, the failing score of the last failing trial, and then the
+ * failing scores and the error of each trial, one per line.
+ */
+function failedCaseMessage(result: CaseResult, needs: number): string {
+  const { passes, failures, errors, trials } = result;
+  const failed = trials.findLast((t) => t.outcome === 'fail')?.scores.find((s) => !s.pass);
+  const detail = failed ? `; ${failed.name}: ${failed.reason ?? `value ${failed.value}`}` : '';
   const lines = trials.flatMap(({ attempt, scores, error }) => [
     ...scores
       .filter((score) => !score.pass)
       .map((score) => `trial ${attempt}: ${score.name}: ${score.reason ?? `value ${score.value}`}`),
     ...(error ? [`trial ${attempt}: ${error.name}: ${error.message}`] : []),
   ]);
-  return [reason, ...lines.map((line) => `  ${line}`)].join('\n');
+  const head = `${trialCounts(passes, failures, errors, needs)}${detail}`;
+  return [head, ...lines.map((line) => `  ${line}`)].join('\n');
 }
 
 /**
- * The case reason. When the last trial error has a stack or a cause, they follow after a blank
- * line, so that the test output also points at the task, not only at the adapter.
+ * The short error of a case that ended in `error`: one line, `<counts>, needs <k>; <reason>`, then
+ * the stack frames of the last trial error without its first line again, and its cause as `cause`,
+ * so the runner prints each thing once and points at the task's `throw`. Its brand is quiet, so the
+ * runner prints no block of extra properties.
  */
-function erroredCaseMessage(reason: string, trials: readonly TrialResult[]): string {
-  const error = trials.findLast((trial) => trial.error)?.error;
-  const details = error?.stack === undefined ? [] : [error.stack];
-  for (let cause = error?.cause; cause; cause = cause.cause) {
-    details.push(`Caused by: ${cause.stack ?? `${cause.name}: ${cause.message}`}`);
+function erroredCaseError(result: CaseResult, { needs, declared }: ReportContext): Error {
+  const { passes, failures, errors, trials } = result;
+  const message = `${trialCounts(passes, failures, errors, needs)}; ${result.reason ?? result.outcome}`;
+  const info = trials.findLast((trial) => trial.error)?.error;
+  const error = quietInfrastructureError(message, info?.cause && errorFrom(info.cause));
+  const frames = info?.stack === undefined ? '' : framesOf(info.stack);
+  error.stack = withFrames(`InfrastructureError: ${message}`, frames || declared);
+  return error;
+}
+
+/** An `Error` with the message and the stack frames of the call that declared the suite. */
+function declaredError(message: string, declared: string): Error {
+  const error = new Error(message);
+  if (declared !== '') error.stack = withFrames(`Error: ${message}`, declared);
+  return error;
+}
+
+/** A native error from what a trial recorded about an error, with its stack and its causes. */
+function errorFrom({ name, message, stack, cause }: ErrorInfo): Error {
+  const error = new Error(message, cause && { cause: errorFrom(cause) });
+  if (name !== 'Error') Object.defineProperty(error, 'name', hidden(name));
+  error.stack = stack ?? `${name}: ${message}`;
+  return error;
+}
+
+/**
+ * The error with a new message. Its stack gets the new message in place of the old one, because
+ * Jest and Node.js print the stack. An error that does not take a new message (a frozen object) is
+ * replaced by an `Error` with the same frames.
+ */
+function withMessage(error: unknown, message: string): Error {
+  const stack = read(error, 'stack');
+  try {
+    const target = error as Error;
+    const header = `${read(error, 'name')}: ${read(error, 'message')}`;
+    target.message = message;
+    if (typeof stack === 'string') {
+      target.stack = stack.startsWith(header)
+        ? `${target.name}: ${message}${stack.slice(header.length)}`
+        : withFrames(`${target.name}: ${message}`, framesOf(stack));
+    }
+    if (target.message === message) return target;
+  } catch {
+    // A frozen error, or a getter or a setter that throws: use a new error below.
   }
-  return details.length > 0 ? [reason, '', ...details].join('\n') : reason;
+  return declaredError(message, typeof stack === 'string' ? framesOf(stack) : '');
+}
+
+/** The lines of a stack from its first frame on, without the lines of the message before them. */
+function framesOf(stack: string): string {
+  const lines = stack.split('\n');
+  const first = lines.findIndex((line) => FRAME.test(line));
+  return first === -1 ? '' : lines.slice(first).join('\n');
+}
+
+function withFrames(header: string, frames: string): string {
+  return frames === '' ? header : `${header}\n${frames}`;
 }
 
 function checkLine({ name, outcome, reason }: CheckResult): string {

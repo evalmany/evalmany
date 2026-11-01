@@ -2,21 +2,74 @@
 // scripts/contract.mjs compares each run with these tables. The tables are for a runner that has
 // every capability below; the driver adjusts them for a runner that lacks one.
 
-// An error case, whose task threw. The test fails with an infrastructure error. After the reason,
-// the message has the task's stack and its cause (the driver leaves out the stack frames, and
-// checks that one points at the task).
-const taskFailed = {
+/**
+ * The annotations of a case test: the trial counts, which each runner shows its own way and its
+ * reporter maps to `trials: <counts>` (an annotation in Vitest, a diagnostic in node:test, a line
+ * on the console in Jest), then the warnings.
+ */
+const counts = (text, ...warnings) => [`trials: ${text}`, ...warnings];
+
+// An error case, whose task threw. The test fails with a short infrastructure error: one line, the
+// reason once, then the task's stack, whose first frame in user code is the task (`at`), and the
+// error that the task's error names as its cause. No runner can read a brand from it (`trialkit`).
+const taskFailed = (needs) => ({
   state: 'failed',
+  annotations: counts('0/0 trials passed, 1 error'),
   errors: [
     {
       name: 'InfrastructureError',
-      message: 'Error: task failed in trial 1',
-      trialkit: 'infrastructure',
-      details: 'Error: task failed in trial 1\nCaused by: Error: connection refused',
-      taskFrame: true,
+      message: `0/0 trials passed, 1 error, needs ${needs}; Error: task failed in trial 1`,
+      causes: ['Error: connection refused'],
+      at: 'definitions.ts',
+    },
+  ],
+});
+
+// An error case that core ended, not the task: the reason is a timeout, a `TypeError` of `run` or
+// `score`, or an assertion error that the task threw. `at` is the file of the first frame of the
+// stack in user code: the declaring call for an error with no frame of its own (a timeout), the
+// task for an error that it threw, and the body for a call that `run` refused. It is absent for an
+// error that core made after the body returned, which has frames of core only.
+const coreError = (annotations, message, at) => ({
+  state: 'failed',
+  annotations,
+  errors: [
+    {
+      name: 'InfrastructureError',
+      message,
+      ...(at !== undefined && { at }),
+    },
+  ],
+});
+
+// A body that fails an assertion of the runner's own `expect`. The message is the runner's (the diff
+// of `toBe`), so the table has its shape only: the counts and the verdict, the message of the last
+// failing trial, and a line for the other trial. The name is the runner's too. The stack is that of
+// the assertion error, so the first frame in user code is the assertion in the body.
+const assertionFailed = {
+  state: 'failed',
+  annotations: counts('0/2 trials passed'),
+  errors: [
+    {
+      name: /^(Assertion)?Error$/,
+      message: /^0\/2 trials passed, needs 2; .+\n {2}trial 1: [^\n]+$/s,
+      at: 'definitions.ts',
     },
   ],
 };
+
+// The test of the set checks, which fails when a check does. The stack is that of the call that
+// declared the suite, which has no frame in user code of its own.
+const checksFailed = (message) => ({
+  state: 'failed',
+  errors: [{ name: 'Error', message, at: 'definitions.ts' }],
+});
+
+const CORE_CHECKS = [
+  '1 of 2 set checks failed',
+  '✗ core cases pass: fail — 2/3 cases passed (66.7%, 95% CI 20.8%–93.9%); needs ≥ 100.0%',
+  '✓ stable cases pass: pass — 2/2 cases passed (100.0%, 95% CI 34.2%–100.0%); needs ≥ 100.0%',
+].join('\n');
 
 /**
  * Each test by full name (`<eval name> > <test name>`), as the reporter of the runner records it
@@ -24,95 +77,257 @@ const taskFailed = {
  * no annotations) are left out.
  */
 export const tests = {
-  'outcomes > passes': { state: 'passed' },
+  'outcomes > passes': { state: 'passed', annotations: counts('2/2 trials passed') },
   'outcomes > fails': {
     state: 'failed',
+    annotations: counts('0/2 trials passed'),
     errors: [
       {
         name: 'Error',
         message: [
-          '0 of 2 trials passed, needs 2; exact: expected right, got wrong',
+          '0/2 trials passed, needs 2; exact: expected right, got wrong',
           '  trial 1: exact: expected right, got wrong',
           '  trial 2: exact: expected right, got wrong',
         ].join('\n'),
+        at: 'definitions.ts',
       },
     ],
   },
-  'outcomes > flaky': { state: 'passed' },
-  'outcomes > errors': taskFailed,
-  'outcomes > known-bug': { state: 'skipped', note: 'xfail: bug 7' },
+  'outcomes > flaky': { state: 'passed', annotations: counts('2/3 trials passed') },
+  'outcomes > errors': taskFailed(2),
+  'outcomes > known-bug': {
+    state: 'skipped',
+    note: 'xfail: bug 7',
+    annotations: counts('0/2 trials passed'),
+  },
   'outcomes > fixed-bug': {
     state: 'passed',
-    annotations: ['warning: marked xfail (bug 8) but passed; remove the mark'],
+    annotations: counts(
+      '2/2 trials passed',
+      'warning: marked xfail (bug 8) but passed; remove the mark',
+    ),
   },
-  'outcomes > not-ready': { state: 'skipped', note: 'needs a live model' },
-  'outcomes > no-account': { state: 'skipped', note: 'no test account' },
-  'outcomes > set checks': {
-    state: 'failed',
-    errors: [
-      {
-        name: 'Error',
-        message: [
-          '1 of 2 set checks failed',
-          '✗ core cases pass: fail — 2/3 cases passed (66.7%, 95% CI 20.8%–93.9%); needs ≥ 100.0%',
-          '✓ stable cases pass: pass — 2/2 cases passed (100.0%, 95% CI 34.2%–100.0%); needs ≥ 100.0%',
-        ].join('\n'),
-      },
-    ],
+  'outcomes > not-ready': {
+    state: 'skipped',
+    note: 'needs a live model',
+    annotations: counts('0/0 trials passed'),
   },
-  'passing checks > first': { state: 'passed' },
-  'passing checks > second': { state: 'passed' },
+  'outcomes > no-account': {
+    state: 'skipped',
+    note: 'no test account',
+    annotations: counts('0/0 trials passed'),
+  },
+  'outcomes > set checks': checksFailed(CORE_CHECKS),
+  'passing checks > first': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'passing checks > second': { state: 'passed', annotations: counts('1/1 trials passed') },
   'passing checks > set checks': { state: 'passed' },
-  'partial checks > ran': { state: 'passed' },
-  'partial checks > no-account': { state: 'skipped', note: 'no test account' },
-  'partial checks > not-ready': { state: 'skipped', note: 'not ready' },
+  'partial checks > ran': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'partial checks > no-account': {
+    state: 'skipped',
+    note: 'no test account',
+    annotations: counts('0/0 trials passed'),
+  },
+  'partial checks > not-ready': {
+    state: 'skipped',
+    note: 'not ready',
+    annotations: counts('0/0 trials passed'),
+  },
   // One check skips and one passes: the test passes with a warning.
   'partial checks > set checks': {
     state: 'passed',
     annotations: ['warning: - all cases pass: skip — partial: 1 of 2 cases ran'],
   },
-  'run options > kept': { state: 'passed' },
-  'run options > dropped': { state: 'skipped', note: 'filtered out' },
-  'run options > set checks': {
+  'run options > kept': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'run options > dropped': {
+    state: 'skipped',
+    note: 'filtered out',
+    annotations: counts('0/0 trials passed'),
+  },
+  'run options > set checks': checksFailed(
+    '1 of 1 set checks failed\n✗ all cases pass: fail — partial: 1 of 2 cases ran',
+  ),
+  'errors > broken': taskFailed(1),
+  // The reporter error fails the suite's closing hook, not a test, also not set checks.
+  'reporter errors > first': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'reporter errors > set checks': { state: 'passed' },
+  // It runs longer than the contract configs' test timeout (100 ms).
+  'test timeout > slow': { state: 'passed', annotations: counts('1/1 trials passed') },
+  // Its reporter takes longer to close than the contract configs' hook timeout (100 ms).
+  'slow close > first': { state: 'passed', annotations: counts('1/1 trials passed') },
+  // The timeout error has no stack frame of its own, so its stack is that of the declaring call.
+  'trial timeout > hangs': coreError(
+    counts('0/0 trials passed, 1 error'),
+    '0/0 trials passed, 1 error, needs 1; TimeoutError: trial timed out after 50 ms',
+    'definitions.ts',
+  ),
+  // Declaring the suite of an eval with no case throws, and the test of this eval reports that.
+  'empty dataset > declaring the suite throws': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed'),
+  },
+  // Declaring the suite of a definition that core refuses (no scorer) throws too.
+  'invalid definition > declaring the suite throws': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed'),
+  },
+  // Every case skips, so no test fails. The suite fails when it closes: no case ran to a verdict.
+  'all skipped > first': {
+    state: 'skipped',
+    note: 'no test account',
+    annotations: counts('0/0 trials passed'),
+  },
+  'all skipped > second': {
+    state: 'skipped',
+    note: 'no test account',
+    annotations: counts('0/0 trials passed'),
+  },
+  // The first case uses the token budget, so the second case skips. The suite fails when it closes.
+  'token budget > first': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'token budget > second': {
+    state: 'skipped',
+    note: 'token budget of 10 reached',
+    annotations: counts('0/0 trials passed'),
+  },
+  // The dataset and the output hold objects of another realm.
+  'foreign realm > object': { state: 'passed', annotations: counts('1/1 trials passed') },
+
+  // The test form (`describeEval`): the cases of `outcomes`, with the assertion of the body in
+  // place of a failed score. The set checks are those of `outcomes`.
+  'form outcomes > passes': { state: 'passed', annotations: counts('2/2 trials passed') },
+  'form outcomes > fails': assertionFailed,
+  'form outcomes > flaky': { state: 'passed', annotations: counts('2/3 trials passed') },
+  'form outcomes > errors': taskFailed(2),
+  'form outcomes > known-bug': {
+    state: 'skipped',
+    note: 'xfail: bug 7',
+    annotations: counts('0/2 trials passed'),
+  },
+  'form outcomes > fixed-bug': {
+    state: 'passed',
+    annotations: counts(
+      '2/2 trials passed',
+      'warning: marked xfail (bug 8) but passed; remove the mark',
+    ),
+  },
+  'form outcomes > not-ready': {
+    state: 'skipped',
+    note: 'needs a live model',
+    annotations: counts('0/0 trials passed'),
+  },
+  'form outcomes > no-account': {
+    state: 'skipped',
+    note: 'no test account',
+    annotations: counts('0/0 trials passed'),
+  },
+  // Its error is the custom matcher's: the message is the same in every runner, the name is not.
+  'form outcomes > custom matcher': {
     state: 'failed',
+    annotations: counts('0/2 trials passed'),
+    errors: [
+      {
+        name: /^(Assertion)?Error$/,
+        message:
+          '0/2 trials passed, needs 2; expected right, got wrong\n  trial 1: expected right, got wrong',
+        at: 'definitions.ts',
+      },
+    ],
+  },
+  'form outcomes > set checks': checksFailed(CORE_CHECKS),
+  // A table of rows, and `score` in place of an assertion: a score that does not pass throws an
+  // error with the scorer's name and its reason, so the first frame in user code is the `score` call.
+  'form rows > row right': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'form rows > row wrong': {
+    state: 'failed',
+    annotations: counts('0/1 trials passed'),
     errors: [
       {
         name: 'Error',
-        message: '1 of 1 set checks failed\n✗ all cases pass: fail — partial: 1 of 2 cases ran',
+        message: '0/1 trials passed, needs 1; exact: expected right, got wrong',
+        at: 'definitions.ts',
       },
     ],
   },
-  'errors > broken': taskFailed,
-  // The reporter error fails the suite's closing hook, not a test, also not set checks.
-  'reporter errors > first': { state: 'passed' },
-  'reporter errors > set checks': { state: 'passed' },
-  // It runs longer than the contract configs' test timeout (100 ms).
-  'test timeout > slow': { state: 'passed' },
-  // Its reporter takes longer to close than the contract configs' hook timeout (100 ms).
-  'slow close > first': { state: 'passed' },
-  'trial timeout > hangs': {
-    state: 'failed',
-    errors: [
-      {
-        name: 'InfrastructureError',
-        message: 'TimeoutError: trial timed out after 50 ms',
-        trialkit: 'infrastructure',
-      },
-    ],
+  'form rows > set checks': checksFailed(
+    '1 of 1 set checks failed\n✗ all cases pass: fail — 1/2 cases passed (50.0%, 95% CI 9.5%–90.5%); needs ≥ 100.0%',
+  ),
+  'form checks > ran': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'form checks > no-account': {
+    state: 'skipped',
+    note: 'no test account',
+    annotations: counts('0/0 trials passed'),
   },
-  // Declaring the suite of an eval with no case throws, and the test of this eval reports that.
-  'empty dataset > declaring the suite throws': { state: 'passed' },
-  // Declaring the suite of a definition that core refuses (no scorer) throws too.
-  'invalid definition > declaring the suite throws': { state: 'passed' },
-  // Every case skips, so no test fails. The suite fails when it closes: no case ran to a verdict.
-  'all skipped > first': { state: 'skipped', note: 'no test account' },
-  'all skipped > second': { state: 'skipped', note: 'no test account' },
-  // The first case uses the token budget, so the second case skips. The suite fails when it closes.
-  'token budget > first': { state: 'passed' },
-  'token budget > second': { state: 'skipped', note: 'token budget of 10 reached' },
-  // The dataset and the output hold objects of another realm.
-  'foreign realm > object': { state: 'passed' },
+  'form checks > not-ready': {
+    state: 'skipped',
+    note: 'not ready',
+    annotations: counts('0/0 trials passed'),
+  },
+  'form checks > set checks': {
+    state: 'passed',
+    annotations: ['warning: - all cases pass: skip — partial: 1 of 2 cases ran'],
+  },
+  // What only the test form has. An assertion error that the task throws is an `error`: its first
+  // frame in user code is the task. `run` refuses another input at its call in the body. A score that
+  // the body does not await ends the trial after the body returned, so no frame is in user code.
+  'form errors > invariant': coreError(
+    counts('0/0 trials passed, 1 error'),
+    '0/0 trials passed, 1 error, needs 2; AssertionError: invariant broken',
+    'definitions.ts',
+  ),
+  'form errors > another input': coreError(
+    counts('1/1 trials passed, 1 error'),
+    '1/1 trials passed, 1 error, needs 2; TypeError: a case has one input: trial 2 called run with another input than trial 1',
+    'definitions.ts',
+  ),
+  'form errors > unawaited score': coreError(
+    counts('0/0 trials passed, 1 error'),
+    '0/0 trials passed, 1 error, needs 2; TypeError: score() was not awaited',
+  ),
 };
+
+/**
+ * The runner features that do not combine with trials (design section 10). A test that uses one
+ * ends in `error`, and the message says why. Only a runner that has the feature declares the test
+ * (`refusals` in `capabilities`), so `refusalTables` gives the tests and the events of one runner.
+ * The message of a refused feature comes from core, after the body returned: no frame of its stack
+ * is in user code.
+ */
+const refusals = {
+  'expect.soft': {
+    test: 'soft assertion',
+    reason:
+      'expect.soft does not work in an eval test: a soft failure does not end the trial, and the runner fails the test whatever the verdict; use expect',
+  },
+  'expect.assertions': {
+    test: 'expected assertions',
+    reason:
+      'expect.assertions and expect.hasAssertions do not work in an eval test: the runner counts the assertions of all the trials of the test',
+  },
+};
+
+/** The tests and the events of the eval `form refusals`, for the listed runner features. */
+export function refusalTables(features) {
+  const chosen = features.map((feature) => refusals[feature]);
+  return {
+    tests: Object.fromEntries(
+      chosen.map(({ test, reason }) => [
+        `form refusals > ${test}`,
+        coreError(
+          counts('0/0 trials passed, 1 error'),
+          `0/0 trials passed, 1 error, needs 1; TypeError: ${reason}`,
+        ),
+      ]),
+    ),
+    events:
+      chosen.length === 0
+        ? {}
+        : {
+            'form refusals': {
+              cases: Object.fromEntries(chosen.map(({ test }) => [test, 'error 0/1'])),
+              checks: {},
+            },
+          },
+  };
+}
 
 // The closing hook of the suite with a failing reporter fails. Its tests pass.
 const reporterErrors = { 'reporter errors': ['Error: reporter error: Error: disk full'] };
@@ -135,20 +350,20 @@ export const suiteErrors = {
  * check also has its reason. `labels` are the labels on RunStarted, when there are any. Every run
  * ends with RunCompleted.
  */
+const outcomeCases = {
+  passes: 'pass 2/2',
+  fails: 'fail 0/2',
+  flaky: 'pass 2/3',
+  errors: 'error 0/1',
+  'known-bug': 'xfail 0/2',
+  'fixed-bug': 'xpass 2/2',
+  'not-ready': 'skip 0/0',
+  'no-account': 'skip 0/0',
+};
+const outcomeChecks = { 'core cases pass': 'fail', 'stable cases pass': 'pass' };
+
 export const events = {
-  outcomes: {
-    cases: {
-      passes: 'pass 2/2',
-      fails: 'fail 0/2',
-      flaky: 'pass 2/3',
-      errors: 'error 0/1',
-      'known-bug': 'xfail 0/2',
-      'fixed-bug': 'xpass 2/2',
-      'not-ready': 'skip 0/0',
-      'no-account': 'skip 0/0',
-    },
-    checks: { 'core cases pass': 'fail', 'stable cases pass': 'pass' },
-  },
+  outcomes: { cases: outcomeCases, checks: outcomeChecks },
   'passing checks': {
     cases: { first: 'pass 1/1', second: 'pass 1/1' },
     checks: { 'all cases pass': 'pass' },
@@ -172,6 +387,24 @@ export const events = {
   'all skipped': { cases: { first: 'skip 0/0', second: 'skip 0/0' }, checks: {} },
   'token budget': { cases: { first: 'pass 1/1', second: 'skip 0/0' }, checks: {} },
   'foreign realm': { cases: { object: 'pass 1/1' }, checks: {} },
+  // The test form writes the same events as the definition form, and one more failing case.
+  'form outcomes': {
+    cases: { ...outcomeCases, 'custom matcher': 'fail 0/2' },
+    checks: outcomeChecks,
+  },
+  'form rows': {
+    cases: { 'row right': 'pass 1/1', 'row wrong': 'fail 0/1' },
+    checks: { 'all cases pass': 'fail' },
+  },
+  'form checks': {
+    labels: { source: 'contract' },
+    cases: { ran: 'pass 1/1', 'no-account': 'skip 0/0', 'not-ready': 'skip 0/0' },
+    checks: { 'all cases pass': 'skip: partial: 1 of 2 cases ran', 'ran cases pass': 'pass' },
+  },
+  'form errors': {
+    cases: { invariant: 'error 0/1', 'another input': 'error 1/2', 'unawaited score': 'error 0/1' },
+    checks: {},
+  },
 };
 
 /**
@@ -183,10 +416,20 @@ export const events = {
 export const nameFilters = [
   {
     pattern: 'flaky',
-    tests: { 'outcomes > flaky': tests['outcomes > flaky'] },
+    tests: {
+      'outcomes > flaky': tests['outcomes > flaky'],
+      'form outcomes > flaky': tests['form outcomes > flaky'],
+    },
     suiteErrors: {},
     events: {
       outcomes: {
+        cases: { flaky: 'pass 2/3' },
+        checks: {
+          'core cases pass': 'skip: partial: 1 of 3 cases ran',
+          'stable cases pass': 'skip: partial: 1 of 2 cases ran',
+        },
+      },
+      'form outcomes': {
         cases: { flaky: 'pass 2/3' },
         checks: {
           'core cases pass': 'skip: partial: 1 of 3 cases ran',
@@ -211,18 +454,24 @@ export const nameFilters = [
         state: 'skipped',
         note: '- all cases pass: skip — partial: 0 of 2 cases ran; - ran cases pass: skip — partial: 0 of 1 cases ran',
       },
-      'run options > set checks': {
-        state: 'failed',
-        errors: [
-          {
-            name: 'Error',
-            message: '1 of 1 set checks failed\n✗ all cases pass: fail — partial: 0 of 2 cases ran',
-          },
-        ],
-      },
+      'run options > set checks': checksFailed(
+        '1 of 1 set checks failed\n✗ all cases pass: fail — partial: 0 of 2 cases ran',
+      ),
       'reporter errors > set checks': {
         state: 'skipped',
         note: '- all cases pass: skip — partial: 0 of 1 cases ran',
+      },
+      'form outcomes > set checks': {
+        state: 'skipped',
+        note: '- core cases pass: skip — partial: 0 of 3 cases ran; - stable cases pass: skip — partial: 0 of 2 cases ran',
+      },
+      'form rows > set checks': {
+        state: 'skipped',
+        note: '- all cases pass: skip — partial: 0 of 2 cases ran',
+      },
+      'form checks > set checks': {
+        state: 'skipped',
+        note: '- all cases pass: skip — partial: 0 of 2 cases ran; - ran cases pass: skip — partial: 0 of 1 cases ran',
       },
     },
     // The token budget suite has no `set checks` test, so no test of it runs, and its hook passes.
@@ -257,6 +506,25 @@ export const nameFilters = [
         cases: {},
         checks: { 'all cases pass': 'skip: partial: 0 of 1 cases ran' },
       },
+      'form outcomes': {
+        cases: {},
+        checks: {
+          'core cases pass': 'skip: partial: 0 of 3 cases ran',
+          'stable cases pass': 'skip: partial: 0 of 2 cases ran',
+        },
+      },
+      'form rows': {
+        cases: {},
+        checks: { 'all cases pass': 'skip: partial: 0 of 2 cases ran' },
+      },
+      'form checks': {
+        labels: { source: 'contract' },
+        cases: {},
+        checks: {
+          'all cases pass': 'skip: partial: 0 of 2 cases ran',
+          'ran cases pass': 'skip: partial: 0 of 1 cases ran',
+        },
+      },
     },
   },
 ];
@@ -276,6 +544,9 @@ export const nameFilters = [
  *   test (Vitest: `ctx.signal`; node:test: `t.signal`), and the harness can make the runner cancel
  *   it. Then the adapter passes the signal to the case, and the contract suite has an abort run.
  *   Jest has no such signal: its adapter cannot stop a case when Jest ends the test.
+ * - `refusals`: the runner features that do not combine with trials, which the runner has and the
+ *   adapter refuses (`refusalTables`). `expect.soft` is Vitest's alone. Vitest and Jest have
+ *   `expect.assertions`, and node:test has neither.
  */
 export const capabilities = {
   vitest: {
@@ -284,6 +555,7 @@ export const capabilities = {
     suiteErrors: 'suite',
     testOptions: true,
     abort: true,
+    refusals: ['expect.soft', 'expect.assertions'],
   },
   'node-test': {
     runtimeSkip: true,
@@ -291,6 +563,7 @@ export const capabilities = {
     suiteErrors: 'suite',
     testOptions: false,
     abort: true,
+    refusals: [],
   },
   jest: {
     runtimeSkip: false,
@@ -298,5 +571,6 @@ export const capabilities = {
     suiteErrors: 'file',
     testOptions: false,
     abort: false,
+    refusals: ['expect.assertions'],
   },
 };

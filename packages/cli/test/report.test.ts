@@ -66,10 +66,11 @@ describe('readHistory', () => {
           /: line \d+: invalid JSON \(the line is cut off, or the file is not JSON Lines\); skipped$/,
         ),
         `${at(`copies/classify.${ids.a1}.jsonl`)}: run ${ids.a1} is also in ${at(`classify.${ids.a1}.jsonl`)}; skipped`,
-        // The second copy has 10 events, and each one comes after RunCompleted.
-        second(11),
-        second(12),
-        second(13),
+        // The first copy has 13 lines: 10 events and the attachment of each of its 3 task calls.
+        // The second copy has 10 events after RunCompleted; the reader skips its attachments.
+        second(14),
+        second(15),
+        second(16),
         `${otherFile}: 7 more invalid lines; skipped`,
       ]),
     );
