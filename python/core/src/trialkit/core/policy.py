@@ -2,47 +2,41 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, TypeGuard
 
-from trialkit.core.definitions import AtLeast, TrialPolicy
-from trialkit.core.util import describe_value
+from trialkit.core.definitions import AtLeast, TrialPolicy, Verdict
+from trialkit.core.util import describe_value, whole_number
 
 
-def resolve_policy(policy: TrialPolicy | None) -> TrialPolicy:
+def resolve_policy(policy: object) -> TrialPolicy:
     """The policy to run: the default one for `None`, else a checked copy.
 
-    Raises a `ValueError` for `attempts` or `error_retries` that is not an integer in range, for a
-    verdict that is not `"all"`, `"majority"` or `AtLeast(n)`, for an `AtLeast(n)` whose `n` is not
-    an integer from 1, and for a verdict that needs more passes than there are attempts. Raises a
-    `TypeError` for an `early_stop` that is not a `bool`: an event with it would not match the
-    schema.
+    A field that is `None` has its default. A whole `float`, such as `3.0`, counts as the `int`.
+    Raises a `TypeError` for a policy that is not a `TrialPolicy`. Raises a `ValueError` for
+    `attempts` or `error_retries` that is not an integer in range, for a verdict that is not
+    `"all"`, `"majority"` or `AtLeast(n)`, for an `AtLeast(n)` whose `n` is not an integer from 1,
+    and for a verdict that needs more passes than there are attempts. Raises a `TypeError` for an
+    `early_stop` that is not a `bool`: an event with it would not match the schema.
     """
-    resolved = policy if policy is not None else TrialPolicy()
-    attempts, verdict = resolved.attempts, resolved.verdict
-    if not _is_count(attempts, 1):
-        raise ValueError(f"policy.attempts must be an integer >= 1, got {describe_value(attempts)}")
-    retries = resolved.error_retries
-    if not _is_count(retries, 0):
-        raise ValueError(
-            f"policy.error_retries must be an integer >= 0, got {describe_value(retries)}"
-        )
-    if not isinstance(resolved.early_stop, bool):
-        raise TypeError(
-            f"policy.early_stop must be a boolean, got {describe_value(resolved.early_stop)}"
-        )
+    __tracebackhide__ = True
+    if policy is None:
+        policy = TrialPolicy()
+    if not isinstance(policy, TrialPolicy):
+        raise TypeError(f"policy must be a TrialPolicy, got {describe_value(policy)}")
+    attempts = _count("policy.attempts", _given(policy.attempts, 1), 1)
+    retries = _count("policy.error_retries", _given(policy.error_retries, 0), 0)
+    early_stop = _given(policy.early_stop, True)
+    if not isinstance(early_stop, bool):
+        raise TypeError(f"policy.early_stop must be a boolean, got {describe_value(early_stop)}")
+    verdict = _given(policy.verdict, "all")
     if not _is_verdict(verdict):
         raise ValueError(
             f"policy.verdict must be 'all', 'majority' or AtLeast(n), got {describe_value(verdict)}"
         )
-    if isinstance(verdict, AtLeast) and not _is_count(verdict.n, 1):
-        raise ValueError(
-            f"policy.verdict.n must be an integer >= 1, got {describe_value(verdict.n)}"
-        )
+    if isinstance(verdict, AtLeast):
+        verdict = AtLeast(_count("policy.verdict.n", verdict.n, 1))
     checked = TrialPolicy(
-        attempts=attempts,
-        verdict=AtLeast(verdict.n) if isinstance(verdict, AtLeast) else verdict,
-        early_stop=resolved.early_stop,
-        error_retries=resolved.error_retries,
+        attempts=attempts, verdict=verdict, early_stop=early_stop, error_retries=retries
     )
     required = required_passes(checked)
     if required > attempts:
@@ -76,11 +70,21 @@ def decide(passes: int, counted: int, policy: TrialPolicy) -> Literal["pass", "f
     return None
 
 
-def _is_count(value: object, minimum: int) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+def _given(value: object, default: object) -> object:
+    """The value, or the default when the value is `None`, as `undefined` is in TypeScript."""
+    return default if value is None else value
 
 
-def _is_verdict(value: object) -> bool:
+def _count(path: str, value: object, minimum: int) -> int:
+    """The value as an `int` that is at least `minimum`, or a `ValueError` that names the option."""
+    __tracebackhide__ = True
+    count = whole_number(value)
+    if count is None or count < minimum:
+        raise ValueError(f"{path} must be an integer >= {minimum}, got {describe_value(value)}")
+    return count
+
+
+def _is_verdict(value: object) -> TypeGuard[Verdict]:
     """The kinds of verdict. `resolve_policy` checks the `n` of `AtLeast` after this."""
     if value in ("all", "majority"):
         return True

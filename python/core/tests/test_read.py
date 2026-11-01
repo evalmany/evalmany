@@ -12,9 +12,9 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import SPEC, asynctest, read_spec, scripted_eval
+from python.core.tests.support import SPEC, asynctest, nested, read_spec, scripted_eval
 from trialkit.core import FileRuns, ReadProblem, jsonl_file, rate, read_runs, run_eval
-from trialkit.core.read import CUT_OFF, REQUIRED_FIELDS
+from trialkit.core.read import CUT_OFF, LINE_TOO_DEEP, REQUIRED_FIELDS
 
 SCHEMA = read_spec("schemas/events.schema.json")
 
@@ -653,6 +653,60 @@ class TestProblems:
 
         assert reasons(found) == [(None, f"run {orphan_id} has no RunStarted event")]
         assert [run.run_id for run in found.runs] == [whole_id]
+
+
+class TestTheDepthOfALine:
+    """The reader counts the levels of a line before it parses it, as `readRuns` does."""
+
+    def test_takes_a_line_with_500_levels_and_reports_a_line_with_501(self, tmp_path: Path) -> None:
+        # The event is the first level, so `data` has 499 levels in the line that fits.
+        fits = event("CheckCompleted", data=nested(499, "arrays"))
+        too_deep = event("CheckCompleted", data=nested(500, "objects"))
+        file = write(
+            tmp_path / "x.jsonl",
+            *lines(event("RunStarted"), fits, too_deep, event("RunCompleted")),
+        )
+
+        (found,) = read(file)
+
+        assert reasons(found) == [(3, LINE_TOO_DEEP)]
+        assert types_of(found) == ["RunStarted", "CheckCompleted", "RunCompleted"]
+
+    def test_says_nested_deeper_than_500_levels(self) -> None:
+        assert LINE_TOO_DEEP == "invalid JSON: nested deeper than 500 levels"
+
+    def test_does_not_parse_a_line_that_is_too_deep(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The `json` module of Python 3.11 fails at about 1000 levels, and the answer must not
+        # depend on it: not even valid JSON, 100 000 levels.
+        def refuse(*arguments: Any, **keywords: Any) -> Any:
+            raise AssertionError("the reader parsed a line that is too deep")
+
+        file = write(tmp_path / "x.jsonl", "[" * 100_000 + "\n")
+        monkeypatch.setattr(json, "loads", refuse)
+
+        (found,) = read(file)
+
+        assert reasons(found) == [(1, LINE_TOO_DEEP)]
+
+    def test_does_not_give_the_hint_about_a_cut_line_to_a_line_that_is_too_deep(
+        self, tmp_path: Path
+    ) -> None:
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted")), "[" * 600 + "\n")
+
+        (found,) = read(file)
+
+        assert reasons(found) == [(2, LINE_TOO_DEEP)]
+
+    def test_does_not_count_a_bracket_or_a_brace_in_a_string(self, tmp_path: Path) -> None:
+        note = 'say "' + "[{" * 1000 + '" now'
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted", labels={"note": note})))
+
+        (found,) = read(file)
+
+        assert found.problems == []
+        assert types_of(found) == ["RunStarted"]
 
 
 class TestRequiredFieldsOfARun:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from python.pytest.tests.support import joined, read_run, read_runs, run_module, write_module
@@ -184,7 +186,9 @@ def test_a_reporter_is_closed_once_with_or_without_set_checks(
     assert read_run(pytester).types[-1] == "RunCompleted"
 
 
-def test_an_invalid_definition_fails_its_tests_and_starts_no_run(pytester: pytest.Pytester) -> None:
+def test_an_invalid_definition_fails_the_test_module_and_shows_no_frame_of_the_library(
+    pytester: pytest.Pytester,
+) -> None:
     result = run_module(
         pytester,
         """
@@ -199,10 +203,18 @@ def test_an_invalid_definition_fails_its_tests_and_starts_no_run(pytester: pytes
         """,
     )
 
-    # Every test fails with the error of `start_run`. The closing step has nothing to add.
-    result.assert_outcomes(failed=2)
-    result.stdout.fnmatch_lines(['E*TypeError: eval "invalid" needs at least one scorer'])
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    # `eval_suite` checks the whole eval when pytest imports the module. No test exists, and no
+    # run starts. The traceback ends in the line of the module, with no frame of the library.
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(
+        [
+            "test_demo.py:*: in <module>",
+            "*test_invalid = eval_suite(definition, reporters=*",
+            'E*TypeError: eval "invalid" needs at least one scorer',
+        ]
+    )
+    for library in ("*adapter.py*", "*validate.py*", "*run.py*", "*__init__.py*"):
+        result.stdout.no_fnmatch_line(library)
     assert read_runs(pytester) == []
 
 
@@ -337,3 +349,52 @@ def test_ctrl_c_stops_the_session_and_the_run_still_ends(pytester: pytest.Pytest
     # The record must not look like a clean run: a started case has no result.
     assert run.summary["stoppedBy"] == "signal"
     assert run.summary["ok"] is False
+
+
+def test_a_second_session_in_one_process_runs_the_eval_again(pytester: pytest.Pytester) -> None:
+    # `pytest.main()` twice in a script, a daemon or a notebook. The test module stays imported, so
+    # `eval_suite` does not run again. The declaration must hold no run that the first session
+    # finished: it would give the second session the results of the first, and call no subject.
+    write_module(
+        pytester,
+        """
+        async def counting(text, ctx):
+            with open("calls.txt", "a") as file:
+                file.write(text + "\\n")
+            return text
+
+        definition = EvalDefinition(
+            name="counting",
+            dataset=Dataset(
+                id="counting",
+                cases=[case("a", input="a", expected="a"), case("b", input="b", expected="b")],
+            ),
+            subject=counting,
+            scorers=[exact],
+            checks=[rate("all pass").at_least(1)],
+        )
+        test_counting = eval_suite(definition, reporters=[RECORD])
+        """,
+    )
+    driver = pytester.makepyfile(
+        driver="""
+        import sys
+
+        import pytest
+
+        sessions = [pytest.main(["-q", "-p", "no:cacheprovider", "test_demo.py"]) for _ in "ab"]
+        sys.exit(max(sessions))
+        """
+    )
+
+    # A subprocess: the process that this test needs is one that runs two sessions.
+    result = pytester.run(sys.executable, str(driver), timeout=120)
+
+    assert result.ret == pytest.ExitCode.OK
+    # Each session ran both cases, so the subject got four calls.
+    assert (pytester.path / "calls.txt").read_text("utf-8").splitlines() == ["a", "b", "a", "b"]
+    first, second = read_runs(pytester)
+    assert first.started["runId"] != second.started["runId"]
+    for run in (first, second):
+        assert len(run.of_type("TrialStarted")) == 2
+        assert run.types[-1] == "RunCompleted"

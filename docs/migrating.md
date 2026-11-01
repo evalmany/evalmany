@@ -7,9 +7,11 @@ This page tells you how to move an existing eval to trialkit. It covers two star
 
 Read the [guide](guide.md) first for the three levels of test, and for the way trialkit uses trial policies and set checks. Every code snippet here type-checks against the packages of this repository. Imports end in `.ts` because the [example app](../examples/support-triage) runs TypeScript directly in Node.js.
 
+The snippets are TypeScript. A Python app uses the same ideas with [`trialkit-core`](../python/core/README.md) and [`trialkit-pytest`](../python/pytest/README.md). Its mapping is the same: a promptfoo `tests:` row is an `EvalCase`, an assertion is a scorer, `--repeat` is the `attempts` of the trial policy, and `promptfoo eval` is `pytest`. Python has no built-in scorers, judges or model adapters yet. Write the scorer as a function with the `@scorer` decorator.
+
 ## From promptfoo
 
-promptfoo is a command-line tool. It reads a YAML file, calls the providers that the file names, and checks each output against assertions. A trialkit eval is TypeScript code. It runs in your own test runner (Vitest, Jest or `node:test`) and calls the same functions that production calls.
+promptfoo is a command-line tool. It reads a YAML file, calls the providers that the file names, and checks each output against assertions. A trialkit eval is code: TypeScript that runs in your own test runner (Vitest, Jest or `node:test`), or Python that runs in pytest. It calls the same functions that production calls.
 
 The claims about promptfoo on this page come from its public documentation (the links are at the end of this section), read on 2026-11-01. Check them against the version that you use.
 
@@ -27,7 +29,7 @@ The claims about promptfoo on this page come from its public documentation (the 
 | `regex`                                                 | `regex`                                                                                                                                                   |
 | `is-json`, `contains-json` (with a JSON Schema)         | `schema`, with the validator that the app uses (any Standard Schema v1 library)                                                                           |
 | `levenshtein`                                           | `editDistance`. promptfoo compares a distance with a threshold. trialkit gives `1 - distance / longest length`, so convert the threshold                  |
-| `javascript`, `python`, `ruby`                          | A scorer of your own: an object with `name`, `version` and a `score` function                                                                             |
+| `javascript`, `python`, `ruby`                          | A scorer of your own: an object with `name`, `version` and a `score` function (in Python, a function with the `@scorer` decorator)                        |
 | `llm-rubric`                                            | `rubricJudge` (see [below](#llm-rubric-to-rubricjudge))                                                                                                   |
 | `weight`, a test `threshold`, `assert-set`              | No weights. A trial passes when every scorer passes. See [Thresholds](#thresholds)                                                                        |
 | `metric`                                                | The `name` of the scorer                                                                                                                                  |
@@ -221,7 +223,7 @@ Summary: ${summary}`;
 
 This code has four problems:
 
-- **A bad reply gives a verdict.** A reply in a Markdown fence makes `JSON.parse` throw. A reply with no `pass` field gives `false`, and a reply with `"pass": "false"` gives `true`. An infrastructure problem and a wrong answer look the same.
+- **A bad reply can give a verdict.** An empty reply and a reply with no `pass` field give `false`, and a reply with `"pass": "false"` gives `true`. A reply in a Markdown fence makes `JSON.parse` throw, and so does an SDK error. Then the caller decides what a throw means. If the caller counts a throw as a fail, an infrastructure problem and a wrong answer look the same.
 - **The prompt has no version.** Edit the string, and old and new results look comparable. They are not.
 - **Nothing says how good the judge is.** Nobody measured its agreement with a person.
 - **One call is one verdict.** A judge varies between calls, so a single call hides the variance.

@@ -1,6 +1,6 @@
 # trialkit-report-mlflow
 
-A reporter and an uploader for MLflow. The reporter sends each run of an eval to an MLflow tracking server. It makes one MLflow run with tags, params and metrics, and it adds feedback assessments to the traces of the trials. The uploader sends finished JSON Lines files in the same way. It works with an open-source tracking server and with Databricks-managed MLflow. It is the Python twin of [`@trialkit/report-mlflow`](../../packages/report-mlflow/README.md).
+A reporter and an uploader for MLflow. The reporter sends each run of an eval to an MLflow tracking server. It makes one MLflow run with tags, params and metrics, and it adds feedback assessments to the traces of the trials. The uploader sends finished JSON Lines files in the same way. It works with an open-source tracking server and with Databricks-managed MLflow. It is the Python twin of [`@trialkit/report-mlflow`](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md).
 
 Pre-release: nothing is published yet.
 
@@ -8,7 +8,7 @@ Pre-release: nothing is published yet.
 - Python 3.11 or later. It depends on `trialkit-core` only.
 - Async: the reporter works with `run_eval`, and `upload_jsonl` is a coroutine function. A request runs in a worker thread, so it never blocks the event loop.
 - Typed: the package has `py.typed`, and `mypy --strict` passes.
-- Design: [docs/design.md](../../docs/design.md), section 11.
+- Design: [docs/design.md](https://github.com/lzehrung/trialkit/blob/main/docs/design.md), section 11.
 
 ## Install
 
@@ -65,17 +65,17 @@ def mlflow_reporter(
 ) -> Reporter
 ```
 
-| Option               | Meaning                                                                                                                                                                                                                       | Default                                                                   |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `host`               | The URL of the tracking server or of the Databricks workspace, for example `http://localhost:5000` or `https://dbc-a1b2345c-d6e7.cloud.databricks.com`. It has no query and no fragment. It can have a path.                  | required                                                                  |
-| `experiment_id`      | The id of an existing experiment. Give this option or `experiment_name`, not both.                                                                                                                                            | required when `experiment_name` is not set                                |
-| `experiment_name`    | The name of the experiment. The reporter uses the experiment that has this name, and creates it when there is none. On Databricks the name is a workspace path, such as `/Shared/trialkit-evals`.                             | required when `experiment_id` is not set                                  |
-| `token`              | A string, or a function that returns a string (a coroutine function is also good). It is sent as `Authorization: Bearer <token>`. The reporter calls a function before each request, in a worker thread, and keeps no result. | no `Authorization` header                                                 |
-| `run_name`           | The name of each MLflow run.                                                                                                                                                                                                  | `<eval name> <time>`, with the time of the `RunStarted` event in ISO 8601 |
-| `request_timeout_ms` | The time that one request may take, in milliseconds: an integer from 1 to 2147483647. It covers the call of the transport and the reading of the reply body. See [Errors](#errors).                                           | 30000                                                                     |
-| `transport`          | The function that sends one request. Use it to add retries, a proxy or another header, or to test with a fake. See [Transport](#transport).                                                                                   | a function that uses `urllib.request`                                     |
+| Option               | Meaning                                                                                                                                                                                                                                                  | Default                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `host`               | The URL of the tracking server or of the Databricks workspace, for example `http://localhost:5000` or `https://dbc-a1b2345c-d6e7.cloud.databricks.com`. It has no query and no fragment. It can have a path.                                             | required                                                                  |
+| `experiment_id`      | The id of an existing experiment. Give this option or `experiment_name`, not both.                                                                                                                                                                       | required when `experiment_name` is not set                                |
+| `experiment_name`    | The name of the experiment. The reporter uses the experiment that has this name, and creates it when there is none. On Databricks the name is a workspace path, such as `/Shared/trialkit-evals`.                                                        | required when `experiment_id` is not set                                  |
+| `token`              | A string, or a function that returns a string (a coroutine function is also good). It is sent as `Authorization: Bearer <token>`. The reporter calls a function before each request, in a worker thread, and keeps no result.                            | no `Authorization` header                                                 |
+| `run_name`           | The name of each MLflow run.                                                                                                                                                                                                                             | `<eval name> <time>`, with the time of the `RunStarted` event in ISO 8601 |
+| `request_timeout_ms` | The time that one request may take, in milliseconds: an integer from 1 to 2147483647, or a whole number such as `60000.0`. It covers the call of the token function, the call of the transport and the reading of the reply body. See [Errors](#errors). | 30000                                                                     |
+| `transport`          | The function that sends one request. Use it to add retries, a proxy or another header, or to test with a fake. See [Transport](#transport).                                                                                                              | a function that uses `urllib.request`                                     |
 
-The reporter checks the options when you call it. An option that is wrong raises a `TypeError` that names the option and the value. A `request_timeout_ms` that is not an integer from 1 to 2147483647 raises a `ValueError`. A call that has both `experiment_id` and `experiment_name`, or neither, raises a `TypeError`.
+The reporter checks the options when you call it. Each option that has a default also takes `None` for that default. An option that is wrong raises a `TypeError` that names the option and the value. A `request_timeout_ms` that is not an integer from 1 to 2147483647, or a whole number such as `60000.0`, raises a `ValueError`. A call that has both `experiment_id` and `experiment_name`, or neither, raises a `TypeError`.
 
 ## `mlflow_reporter(...)`
 
@@ -149,11 +149,11 @@ def transport(request: HttpRequest) -> HttpResponse:
 reporter = mlflow_reporter(host="http://localhost:5000", experiment_id="7", transport=transport)
 ```
 
-The default transport uses `urllib.request`. It follows the proxy settings of the environment (`HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`), as `urllib` does. It makes one connection for each request and follows no redirect of a POST. For a client certificate, a session, retries or another proxy rule, give a transport.
+The default transport uses `urllib.request`. It follows the proxy settings of the environment (`HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`), as `urllib` does. It makes one connection for each request. It follows no redirect: a 3xx reply is returned as the reply, so the token is not sent to the address in the `Location` header. For a client certificate, a session, retries or another proxy rule, give a transport.
 
 ## What it sends
 
-A _run_ is one run of an eval. An _MLflow run_ is the record that the reporter makes for it. The mapping is the one of the TypeScript package, and the files in [`spec/fixtures/mlflow`](../../spec/fixtures/mlflow) pin it.
+A _run_ is one run of an eval. An _MLflow run_ is the record that the reporter makes for it. The mapping is the one of the TypeScript package, and the files in [`spec/fixtures/mlflow`](https://github.com/lzehrung/trialkit/tree/main/spec/fixtures/mlflow) pin it.
 
 ### The MLflow run
 
@@ -247,11 +247,23 @@ A trial without a trace id counts in the metrics. It gets no assessment.
 The reporter never makes a trace. Your app makes the traces with MLflow tracing. The subject puts the trace id on the trial context:
 
 ```python
-async def subject(question: str, ctx: TrialContext) -> str:
-    # answer_with_trace is your code. It calls the app and returns the id of the MLflow trace.
-    answer, trace_id = await answer_with_trace(question)
+from trialkit.core import EvalCase, ScoreValue, TrialContext, scorer
+
+
+def subject(question: str, ctx: TrialContext) -> str:
+    # answer_with_trace is your code: it returns the answer and the MLflow trace id.
+    answer, trace_id = answer_with_trace(question)
     ctx.trace_id = trace_id
     return answer
+```
+
+The scorer returns a `reason`. MLflow shows it as the rationale of the assessment:
+
+```python
+@scorer(name="exact", version="1")
+def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+    passed = output == case.expected
+    return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 ```
 
 The reporter sends the assessments after the run is finished, so that your tracing has had the whole run to send its traces. The trace must exist on the server when the reporter sends its assessment. Tracing exporters often work in the background. Flush the exporter before the subject returns, or upload the JSON Lines file after the run.
@@ -290,20 +302,20 @@ It returns an `UploadResult`:
 - `runs`: a tuple of `UploadedRun(run_id, mlflow_run_id)` for each run that it sent. `run_id` is the run id of the file. `mlflow_run_id` is the id of the MLflow run.
 - `skipped`: a tuple of `Skipped(file, reason)` for each file, and each run in a file, that it did not send.
 
-| Reason                                                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run <id> did not finish: it has no RunCompleted event` | The run stopped before its end, for example when the process crashed.                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `run <id> has no RunStarted event`                      | The file does not have the start of the run.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `run <id> is also in <file>`                            | An earlier file has the same run, for example a copy.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `the file is empty`                                     | The file has no line with content.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `cannot read the file (<message>)`                      | The file system refuses the file, for example with a permission error.                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `line <n>: <reason>`                                    | The file has a line that the reader cannot use. The upload skips the whole file, because a run could miss that line. The reasons: `invalid JSON` (at the last line of a file, `invalid JSON (the line is cut off, or the file is not JSON Lines)`), `not a trialkit event`, `schemaVersion <v> is not supported`, `no run id`, `<type> has no <fields>`, `an event after RunCompleted of run <id>` (a file that holds its run twice) and `RunStarted is not the first event of run <id>`. |
+| Reason                                                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run <id> did not finish: it has no RunCompleted event` | The run stopped before its end, for example when the process crashed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `run <id> has no RunStarted event`                      | The file does not have the start of the run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `run <id> is also in <file>`                            | An earlier file has the same run, for example a copy.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `the file is empty`                                     | The file has no line with content.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `cannot read the file (<message>)`                      | The file system refuses the file, for example with a permission error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `line <n>: <reason>`                                    | The file has a line that the reader cannot use. The upload skips the whole file, because a run could miss that line. The reasons: `invalid JSON` (at the last line of a file, `invalid JSON (the line is cut off, or the file is not JSON Lines)`), `invalid JSON: nested deeper than 500 levels`, `not a trialkit event`, `schemaVersion <v> is not supported`, `no run id`, `<type> has no <fields>`, `an event after RunCompleted of run <id>` (a file that holds its run twice) and `RunStarted is not the first event of run <id>`. |
 
 A path that does not exist (`FileNotFoundError`), a wrong option and a failed request raise. The message of a failed request starts with `upload_jsonl: <file>:`, it is a `RuntimeError`, and the error behind it is its `__cause__`. The runs that the upload sent before the error stay in MLflow.
 
 The upload does not check whether MLflow already has a run. If you send a file twice, MLflow has two runs. The `run_name` option applies to every run that the upload sends, so leave it out when you send more than one run.
 
-`upload_jsonl` reads the files with `read_runs` of `trialkit.core` (see the [core README](../core/README.md#reading-json-lines-files)). It follows `readRuns` of `@trialkit/core/node` rule by rule: the same runs and the same reasons for the same file, so that two readers of one file format cannot disagree.
+`upload_jsonl` reads the files with `read_runs` of `trialkit.core` (see the [core README](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#reading-json-lines-files)). It follows `readRuns` of `@trialkit/core/node` rule by rule: the same runs and the same reasons for the same file, so that two readers of one file format cannot disagree.
 
 ## Databricks
 
@@ -369,7 +381,7 @@ def token() -> str:
 reporter = mlflow_reporter(host=HOST, token=token, experiment_name="/Shared/trialkit-evals")
 ```
 
-A token function that raises makes the reporter fail with that error. A function that returns an empty string makes it fail with a `TypeError`. The time limit does not cover the token function.
+A token function that raises makes the reporter fail with that error. A function that returns an empty string makes it fail with a `TypeError`. The time limit covers the token function too: a function that does not return in time makes the request fail with `no reply within <n> ms`.
 
 ## Errors
 
@@ -391,7 +403,7 @@ What the MLflow run shows after an error:
 
 The reporter does not retry a request. Give the `transport` option a function that does, if your server needs it. A lookup of the experiment that failed is not kept: the next run tries again.
 
-Each request has a time limit, the option `request_timeout_ms` (default 30 seconds). A server that accepts a connection and never answers would hang the end of every eval run without it. The limit starts when the reporter calls the transport, and it ends when the reply body is read. When it passes, the reporter stops waiting, and the request fails with `mlflow: <method> <path> failed: no reply within <n> ms`, like any other failed request. For a coroutine function, the reporter cancels it. For a plain function, the worker thread goes on until the function returns, and the reporter does not wait for it. The thread is a daemon thread, so it never keeps the process alive at its end. The default transport also gives the limit to the socket, so its thread ends with the request.
+Each request has a time limit, the option `request_timeout_ms` (default 30 seconds). A server that accepts a connection and never answers would hang the end of every eval run without it. The limit starts when the reporter calls the token function (if there is one), and it ends when the reply body is read. When it passes, the reporter stops waiting, and the request fails with `mlflow: <method> <path> failed: no reply within <n> ms`, like any other failed request. For a coroutine function, the reporter cancels it. For a plain function, the worker thread goes on until the function returns, and the reporter does not wait for it. The thread is a daemon thread, so it never keeps the process alive at its end. The default transport also gives the limit to the socket, so its thread ends with the request.
 
 ## Limits
 
@@ -409,22 +421,22 @@ MLflow limits a key to 250 characters. A key that comes from your data and is lo
 
 ## Parity with TypeScript
 
-The two packages send the same requests for the same events. The files in [`spec/fixtures/mlflow`](../../spec/fixtures/mlflow) hold events and the requests that follow: the TypeScript test `parity.test.ts` and the Python test `tests/test_fixtures.py` read them, and `test_fixtures.py` also sends the events through `upload_jsonl`.
+The two packages send the same requests for the same events. The files in [`spec/fixtures/mlflow`](https://github.com/lzehrung/trialkit/tree/main/spec/fixtures/mlflow) hold events and the requests that follow: the TypeScript test `parity.test.ts` and the Python test `tests/test_fixtures.py` read them, and `test_fixtures.py` also sends the events through `upload_jsonl`.
 
 What differs, because Python is not JavaScript:
 
 - Names are in `snake_case`: `experiment_id`, `request_timeout_ms`. The option `transport` takes the place of `fetch`: it gets one `HttpRequest` and returns an `HttpResponse`, and it has no `signal`.
 - `upload_jsonl` is a coroutine function, as `uploadJsonl` returns a promise. It returns dataclasses, not plain objects.
 - A `ValueError` takes the place of a `RangeError`, and an `ExceptionGroup` takes the place of an `AggregateError`.
-- The default transport uses `urllib.request`. It follows the proxy settings of the environment, and it makes one connection for each request.
+- The default transport uses `urllib.request`. It follows the proxy settings of the environment, and it makes one connection for each request. It follows no redirect.
 - A cut of a name or of a stack never leaves half a character that is outside the basic plane. JavaScript can.
 
 ## Status
 
-The tests of this package run against an in-memory fake of the REST API, as the tests of the TypeScript package do. The fake refuses what the real server refuses: a call over a limit of `log-batch`, a key with a bad character or more than 250 characters, a changed param, a param key twice in one batch, a request to a trace that does not exist. One test puts the fake behind a real HTTP server on 127.0.0.1, to test `urllib`. No test calls a real server, and nobody has run this package against a real MLflow server or against Databricks yet.
+The tests of this package run against an in-memory fake of the REST API, as the tests of the TypeScript package do. The fake refuses what the real server refuses: a call over a limit of `log-batch`, a key with a bad character or more than 250 characters, a changed param, a param key twice in one batch, a request to a trace that does not exist. Some tests put a local HTTP server on 127.0.0.1 in front of `urllib`, to test the transport and the redirects. No test calls a real server. The package was checked by hand against open-source MLflow 3.17.2 (runs, tags, params, metrics, CODE/LLM_JUDGE/error assessments on traces, batching, odd experiment names). Databricks is not yet checked.
 
 Run the tests with `uv run pytest python/report-mlflow`, and the type check with `uv run mypy`.
 
 ## Sources
 
-The endpoints and the bodies are the ones that the [TypeScript package](../../packages/report-mlflow/README.md#sources) lists, with the documents of MLflow and of Databricks for each call.
+The endpoints and the bodies are the ones that the [TypeScript package](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#sources) lists, with the documents of MLflow and of Databricks for each call.

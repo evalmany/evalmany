@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import sys
 import unicodedata
@@ -18,6 +17,8 @@ from trialkit.core.events import (
     RunCompleted,
     RunStarted,
 )
+from trialkit.core.jsontext import json_text
+from trialkit.core.util import describe_value
 
 _MAX_SLUG = 100
 
@@ -37,7 +38,7 @@ class _JsonlFile:
         if file is None:
             return
         try:
-            line = json.dumps(event, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            line = json_text(event)
             file.write(line + "\n")
             file.flush()
         except Exception:
@@ -87,9 +88,13 @@ def jsonl_file(
       exclusive creation. When it exists, the reporter fails with a message that tells you to
       delete the file or to use `dir`, and the error is in `RunResult.reporter_errors`.
 
-    The file closes at the `RunCompleted` event of the run, or when a write fails. An event that
-    JSON cannot write (an attachment with a `NaN`, a cycle, a `bytes` value) makes the reporter fail
-    for that run.
+    The file closes at the `RunCompleted` event of the run, or when a write fails (the disk is full,
+    for example): the reporter then fails for that run, and the error is in
+    `RunResult.reporter_errors`. The writer cannot fail on the content of an event. A lone
+    surrogate in a text (half of an emoji that a streaming client cut) becomes the escape
+    `\\ud83d`, as `JSON.stringify` writes it. `ctx.attach` and the `data` of a score refuse a value
+    that JSON cannot write (a dataclass, a `datetime`, a `NaN`) where the subject or the scorer
+    makes it, so one bad value cannot cut a file short while `summary.ok` stays true.
     """
     if (dir is None) == (path is None):
         raise TypeError("jsonl_file needs exactly one of dir or path")
@@ -149,12 +154,17 @@ class _Console:
 
 
 def console_reporter(
-    *, write: Callable[[str], None] | None = None, verbose: bool = False
+    *, write: Callable[[str], None] | None = None, verbose: bool | None = False
 ) -> Reporter:
     """Prints one summary when a run completes: totals, the cases that did not pass, and the checks.
 
-    - `write`: receives the text. Default: `print`. A terminal that cannot show a mark prints `?`.
-    - `verbose`: also list the cases that passed. Default: `False`.
+    - `write`: a function that receives the text. Default: `print`. A terminal that cannot show a
+      mark prints `?`.
+    - `verbose`: a `bool`. When it is true, the summary also lists the cases that passed.
+      Default: `False`.
+
+    `None` for an option counts as not given. A `write` that is not a function, and a `verbose` that
+    is not a `bool`, raise a `TypeError` when you create the reporter.
 
     The summary is a header line, then one line for each case that did not pass (every case when
     `verbose` is set), then one line for each check. The header has the title, the count of each
@@ -163,7 +173,14 @@ def console_reporter(
     `·` xfail, `?` xpass. The reporter keeps its state for each run, so one reporter can serve
     several runs.
     """
-    return _Console(write, verbose)
+    __tracebackhide__ = True
+    if write is not None and not callable(write):
+        raise TypeError(f"console_reporter: write must be a function, got {describe_value(write)}")
+    if verbose is not None and not isinstance(verbose, bool):
+        raise TypeError(
+            f"console_reporter: verbose must be a boolean, got {describe_value(verbose)}"
+        )
+    return _Console(write, bool(verbose))
 
 
 def _print(text: str) -> None:

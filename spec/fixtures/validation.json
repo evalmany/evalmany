@@ -1,0 +1,1382 @@
+{
+  "description": "What startRun, createSuite and runEval refuse and accept, in both languages. A group is one place and the values that it refuses, or one call, with the kind of the error (range: RangeError in TypeScript and ValueError in Python; type: TypeError) and its message. spec/README.md says how to read a group.",
+  "base": {
+    "name": "valid",
+    "subject": {
+      "$function": true
+    },
+    "scorers": [
+      {
+        "name": "exact",
+        "version": "1",
+        "score": {
+          "$function": true
+        }
+      }
+    ],
+    "dataset": {
+      "id": "d",
+      "cases": [
+        {
+          "id": "a",
+          "input": "x"
+        }
+      ]
+    }
+  },
+  "vocabulary": [
+    {
+      "typescript": "trialTimeoutMs",
+      "python": "trial_timeout_ms"
+    },
+    {
+      "typescript": "tokenBudget",
+      "python": "token_budget"
+    },
+    {
+      "typescript": "partialChecks",
+      "python": "partial_checks"
+    },
+    {
+      "typescript": "policy.errorRetries",
+      "python": "policy.error_retries"
+    },
+    {
+      "typescript": "policy.earlyStop",
+      "python": "policy.early_stop"
+    },
+    {
+      "typescript": "or { atLeast: n }",
+      "python": "or AtLeast(n)"
+    },
+    {
+      "typescript": "policy.verdict.atLeast",
+      "python": "policy.verdict.n"
+    },
+    {
+      "typescript": "onEvent",
+      "python": "on_event"
+    },
+    {
+      "typescript": "an array of",
+      "python": "a list or tuple of"
+    },
+    {
+      "typescript": "an object of strings",
+      "python": "a dict of strings"
+    },
+    {
+      "typescript": "or Infinity,",
+      "python": "or math.inf,"
+    }
+  ],
+  "groups": [
+    {
+      "title": "reporters",
+      "put": "options.reporters",
+      "values": ["x", 5, {}, true],
+      "error": {
+        "kind": "type",
+        "message": "reporters must be an array of reporters, got {value}"
+      }
+    },
+    {
+      "title": "a reporter that is not an object",
+      "options": {
+        "reporters": [
+          {
+            "onEvent": {
+              "$function": true
+            }
+          }
+        ]
+      },
+      "put": "options.reporters.0",
+      "values": [5, "x", null, true],
+      "error": {
+        "kind": "type",
+        "message": "reporters[0].onEvent must be a function, got undefined"
+      }
+    },
+    {
+      "title": "the onEvent of a reporter",
+      "options": {
+        "reporters": [
+          {
+            "onEvent": {
+              "$function": true
+            }
+          }
+        ]
+      },
+      "put": "options.reporters.0.onEvent",
+      "values": [5, "x", null, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "reporters[0].onEvent must be a function, got {value}"
+      }
+    },
+    {
+      "title": "trialTimeoutMs",
+      "put": "options.trialTimeoutMs",
+      "values": [
+        "5",
+        "",
+        0,
+        -1,
+        1.5,
+        2147483648,
+        {
+          "$number": "NaN"
+        },
+        {
+          "$number": "Infinity"
+        },
+        true,
+        [1],
+        {}
+      ],
+      "error": {
+        "kind": "range",
+        "message": "trialTimeoutMs must be an integer from 1 to 2147483647, got {value}"
+      }
+    },
+    {
+      "title": "labels",
+      "put": "options.labels",
+      "values": ["x", 5, [], true],
+      "error": {
+        "kind": "type",
+        "message": "labels must be an object of strings, got {value}"
+      }
+    },
+    {
+      "title": "a value of labels",
+      "options": {
+        "labels": {
+          "a": "x"
+        }
+      },
+      "put": "options.labels.a",
+      "values": [1, 1.5, true, null, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "labels.a must be a string, got {value}"
+      }
+    },
+    {
+      "title": "filter",
+      "put": "options.filter",
+      "values": [5, "x", true, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "filter must be a function, got {value}"
+      }
+    },
+    {
+      "title": "partialChecks",
+      "put": "options.partialChecks",
+      "values": ["maybe", "", "FAIL", 5, true, [], {}],
+      "error": {
+        "kind": "range",
+        "message": "partialChecks must be 'skip' or 'fail', got {value}"
+      }
+    },
+    {
+      "title": "tokenBudget",
+      "put": "options.tokenBudget",
+      "values": [
+        "5",
+        0,
+        -1,
+        1.5,
+        {
+          "$number": "NaN"
+        },
+        {
+          "$number": "Infinity"
+        },
+        true,
+        [],
+        {}
+      ],
+      "error": {
+        "kind": "range",
+        "message": "tokenBudget must be a positive integer, got {value}"
+      }
+    },
+    {
+      "title": "a definition that is not an object",
+      "put": "definition",
+      "values": [5, "x", null, true, []],
+      "error": {
+        "kind": "type",
+        "message": "definition must be an EvalDefinition, got {value}"
+      }
+    },
+    {
+      "title": "name",
+      "put": "definition.name",
+      "values": ["", 5, null, true, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "name must be a non-empty string, got {value}"
+      }
+    },
+    {
+      "title": "subject",
+      "put": "definition.subject",
+      "values": [5, "x", null, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "subject must be a function, got {value}"
+      }
+    },
+    {
+      "title": "scorers",
+      "put": "definition.scorers",
+      "values": ["exact", 5, null, {}],
+      "error": {
+        "kind": "type",
+        "message": "scorers must be an array of scorers, got {value}"
+      }
+    },
+    {
+      "title": "no scorer",
+      "definition": {
+        "scorers": []
+      },
+      "error": {
+        "kind": "type",
+        "message": "eval \"valid\" needs at least one scorer"
+      }
+    },
+    {
+      "title": "a scorer that is not an object",
+      "put": "definition.scorers.0",
+      "values": [5, "x", null, true],
+      "error": {
+        "kind": "type",
+        "message": "scorers[0].name must be a non-empty string, got undefined"
+      }
+    },
+    {
+      "title": "the name of a scorer",
+      "put": "definition.scorers.0.name",
+      "values": ["", 5, null, true, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "scorers[0].name must be a non-empty string, got {value}"
+      }
+    },
+    {
+      "title": "the version of a scorer",
+      "put": "definition.scorers.0.version",
+      "values": ["", 5, null, true, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "scorers[0].version must be a non-empty string, got {value}"
+      }
+    },
+    {
+      "title": "the score of a scorer",
+      "put": "definition.scorers.0.score",
+      "values": [5, "x", null, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "scorers[0].score must be a function, got {value}"
+      }
+    },
+    {
+      "title": "a scorer with no score",
+      "definition": {
+        "scorers": [
+          {
+            "name": "exact",
+            "version": "1"
+          }
+        ]
+      },
+      "error": {
+        "kind": "type",
+        "message": "scorers[0].score must be a function, got undefined"
+      }
+    },
+    {
+      "title": "two scorers with one name",
+      "definition": {
+        "scorers": [
+          {
+            "name": "exact",
+            "version": "1",
+            "score": {
+              "$function": true
+            }
+          },
+          {
+            "name": "exact",
+            "version": "1",
+            "score": {
+              "$function": true
+            }
+          }
+        ]
+      },
+      "error": {
+        "kind": "type",
+        "message": "two scorers are named \"exact\"; give each a name"
+      }
+    },
+    {
+      "title": "checks",
+      "put": "definition.checks",
+      "values": ["x", 5, true, {}],
+      "error": {
+        "kind": "type",
+        "message": "checks must be an array of set checks, got {value}"
+      }
+    },
+    {
+      "title": "the name of a set check",
+      "definition": {
+        "checks": [
+          {
+            "name": "all",
+            "evaluate": {
+              "$function": true
+            }
+          }
+        ]
+      },
+      "put": "definition.checks.0.name",
+      "values": ["", 5, null, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "checks[0].name must be a non-empty string, got {value}"
+      }
+    },
+    {
+      "title": "the evaluate of a set check",
+      "definition": {
+        "checks": [
+          {
+            "name": "all",
+            "evaluate": {
+              "$function": true
+            }
+          }
+        ]
+      },
+      "put": "definition.checks.0.evaluate",
+      "values": [5, "x", null, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "checks[0].evaluate must be a function, got {value}"
+      }
+    },
+    {
+      "title": "a set check with no evaluate",
+      "definition": {
+        "checks": [
+          {
+            "name": "all"
+          }
+        ]
+      },
+      "error": {
+        "kind": "type",
+        "message": "checks[0].evaluate must be a function, got undefined"
+      }
+    },
+    {
+      "title": "the where of a set check",
+      "definition": {
+        "checks": [
+          {
+            "name": "all",
+            "evaluate": {
+              "$function": true
+            },
+            "where": {
+              "$function": true
+            }
+          }
+        ]
+      },
+      "put": "definition.checks.0.where",
+      "values": [5, "x", true, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "checks[0].where must be a function, got {value}"
+      }
+    },
+    {
+      "title": "two set checks with one name",
+      "definition": {
+        "checks": [
+          {
+            "name": "all",
+            "evaluate": {
+              "$function": true
+            }
+          },
+          {
+            "name": "all",
+            "evaluate": {
+              "$function": true
+            }
+          }
+        ]
+      },
+      "error": {
+        "kind": "type",
+        "message": "two checks are named \"all\"; give each a name"
+      }
+    },
+    {
+      "title": "dataset",
+      "put": "definition.dataset",
+      "values": [5, "x", null, true, []],
+      "error": {
+        "kind": "type",
+        "message": "dataset must be a Dataset, got {value}"
+      }
+    },
+    {
+      "title": "the id of the dataset",
+      "put": "definition.dataset.id",
+      "values": ["", 5, null, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "dataset.id must be a non-empty string, got {value}"
+      }
+    },
+    {
+      "title": "the cases of the dataset",
+      "put": "definition.dataset.cases",
+      "values": ["x", 5, null, {}],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases must be an array of EvalCase, got {value}"
+      }
+    },
+    {
+      "title": "a dataset with no case",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": []
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset \"d\" has no cases"
+      }
+    },
+    {
+      "title": "a case that is not an object",
+      "put": "definition.dataset.cases.0",
+      "values": [5, "x", null, true, []],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[0] must be an EvalCase, got {value}"
+      }
+    },
+    {
+      "title": "the id of a case",
+      "put": "definition.dataset.cases.0.id",
+      "values": ["", 5, null, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[0].id must be a non-empty string, got {value}"
+      }
+    },
+    {
+      "title": "the tags of a case",
+      "put": "definition.dataset.cases.0.tags",
+      "values": ["x", 5, [1], ["a", null], {}],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[0].tags must be an array of strings, got {value}"
+      }
+    },
+    {
+      "title": "two cases with one id",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "x"
+            },
+            {
+              "id": "a",
+              "input": "x"
+            }
+          ]
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset \"d\" has two cases with id \"a\""
+      }
+    },
+    {
+      "title": "a input that is not JSON",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.input",
+      "values": [
+        "\ud83d",
+        {
+          "\ud83d": 1
+        },
+        ["\ud83d"],
+        {
+          "a": {
+            "b": "\ud83d"
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].input must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "a expected that is not JSON",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.expected",
+      "values": [
+        "\ud83d",
+        {
+          "k": ["\ud83d"]
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].expected must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "a metadata that is not JSON",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.metadata",
+      "values": [
+        {
+          "k": "\ud83d"
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].metadata must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "a skip that is not JSON",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.skip",
+      "values": ["\ud83d"],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].skip must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "a xfail that is not JSON",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.xfail",
+      "values": ["\ud83d"],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].xfail must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "a id that is not JSON",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.id",
+      "values": ["\ud83d"],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].id must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "tags that are not JSON",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.tags",
+      "values": [["\ud83d"]],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].tags must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "an input that is a number that JSON cannot write",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.input",
+      "values": [
+        {
+          "$number": "NaN"
+        },
+        {
+          "$number": "Infinity"
+        },
+        {
+          "$number": "-Infinity"
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].input must be a JSON value: {value} is not valid JSON"
+      }
+    },
+    {
+      "title": "an input that holds a number that JSON cannot write",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.input",
+      "values": [
+        [
+          1,
+          {
+            "$number": "NaN"
+          }
+        ],
+        {
+          "a": {
+            "b": [
+              {
+                "$number": "NaN"
+              }
+            ]
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].input must be a JSON value: NaN is not valid JSON"
+      }
+    },
+    {
+      "title": "an expected value that holds a number that JSON cannot write",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.expected",
+      "values": [
+        {
+          "$number": "Infinity"
+        },
+        {
+          "k": {
+            "$number": "Infinity"
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].expected must be a JSON value: Infinity is not valid JSON"
+      }
+    },
+    {
+      "title": "an input that has more than 500 levels, counting the list of cases and the case around it",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.input",
+      "values": [
+        {
+          "$nested": {
+            "levels": 499,
+            "of": "arrays"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 499,
+            "of": "objects"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 501,
+            "of": "arrays"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 501,
+            "of": "objects"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 1000,
+            "of": "arrays"
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].input must be a JSON value: nested deeper than 500 levels"
+      }
+    },
+    {
+      "title": "a metadata that has more than 500 levels",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.metadata",
+      "values": [
+        {
+          "$nested": {
+            "levels": 499,
+            "of": "objects"
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].metadata must be a JSON value: nested deeper than 500 levels"
+      }
+    },
+    {
+      "title": "the first field of a case that is not JSON, in the order id, input, expected, tags, metadata, skip, xfail",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "\ud83d",
+              "expected": "\ud83d",
+              "metadata": {
+                "k": "\ud83d"
+              }
+            },
+            {
+              "id": "c",
+              "input": "\ud83d"
+            }
+          ]
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[1].input must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "policy",
+      "put": "definition.policy",
+      "values": [5, "all", true, []],
+      "error": {
+        "kind": "type",
+        "message": "policy must be a TrialPolicy, got {value}"
+      }
+    },
+    {
+      "title": "policy.attempts",
+      "definition": {
+        "policy": {
+          "attempts": 1
+        }
+      },
+      "put": "definition.policy.attempts",
+      "values": [
+        0,
+        -1,
+        1.5,
+        "3",
+        {
+          "$number": "NaN"
+        },
+        {
+          "$number": "Infinity"
+        },
+        true,
+        [],
+        {}
+      ],
+      "error": {
+        "kind": "range",
+        "message": "policy.attempts must be an integer >= 1, got {value}"
+      }
+    },
+    {
+      "title": "policy.errorRetries",
+      "definition": {
+        "policy": {
+          "errorRetries": 0
+        }
+      },
+      "put": "definition.policy.errorRetries",
+      "values": [
+        -1,
+        1.5,
+        "1",
+        {
+          "$number": "NaN"
+        },
+        {
+          "$number": "Infinity"
+        },
+        true,
+        [],
+        {}
+      ],
+      "error": {
+        "kind": "range",
+        "message": "policy.errorRetries must be an integer >= 0, got {value}"
+      }
+    },
+    {
+      "title": "policy.earlyStop",
+      "definition": {
+        "policy": {
+          "earlyStop": true
+        }
+      },
+      "put": "definition.policy.earlyStop",
+      "values": ["yes", 1, 0, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "policy.earlyStop must be a boolean, got {value}"
+      }
+    },
+    {
+      "title": "policy.verdict",
+      "definition": {
+        "policy": {
+          "attempts": 2
+        }
+      },
+      "put": "definition.policy.verdict",
+      "values": ["most", "", "ALL", 5, true, [], {}],
+      "error": {
+        "kind": "range",
+        "message": "policy.verdict must be 'all', 'majority' or { atLeast: n }, got {value}"
+      }
+    },
+    {
+      "title": "policy.verdict.atLeast",
+      "definition": {
+        "policy": {
+          "attempts": 2,
+          "verdict": {
+            "atLeast": 1
+          }
+        }
+      },
+      "put": "definition.policy.verdict.atLeast",
+      "values": [
+        0,
+        -1,
+        1.5,
+        {
+          "$number": "NaN"
+        },
+        {
+          "$number": "Infinity"
+        }
+      ],
+      "error": {
+        "kind": "range",
+        "message": "policy.verdict.atLeast must be an integer >= 1, got {value}"
+      }
+    },
+    {
+      "title": "a verdict that needs more passes than there are attempts",
+      "definition": {
+        "policy": {
+          "attempts": 2,
+          "verdict": {
+            "atLeast": 3
+          }
+        }
+      },
+      "error": {
+        "kind": "range",
+        "message": "policy.verdict needs 3 passes, but there are 2 attempts"
+      }
+    },
+    {
+      "title": "concurrency",
+      "calls": ["runEval"],
+      "put": "options.concurrency",
+      "values": [
+        0,
+        -1,
+        1.5,
+        "2",
+        {
+          "$number": "NaN"
+        },
+        true,
+        [],
+        {}
+      ],
+      "error": {
+        "kind": "range",
+        "message": "concurrency must be an integer >= 1 or Infinity, got {value}"
+      }
+    },
+    {
+      "title": "the name of a suite",
+      "calls": ["createSuite"],
+      "put": "options.name",
+      "values": ["", 5, null, true, [], {}],
+      "error": {
+        "kind": "type",
+        "message": "name must be a non-empty string, got {value}"
+      }
+    },
+    {
+      "title": "a case named like the test of the set checks",
+      "calls": ["createSuite"],
+      "definition": {
+        "checks": [
+          {
+            "name": "all",
+            "evaluate": {
+              "$function": true
+            }
+          }
+        ],
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "set checks",
+              "input": "x"
+            }
+          ]
+        }
+      },
+      "error": {
+        "kind": "type",
+        "message": "dataset \"d\" has a case with id \"set checks\", the name of the test for the set checks; rename the case"
+      }
+    },
+    {
+      "title": "the minimal eval",
+      "accepted": true
+    },
+    {
+      "title": "options at their limits",
+      "options": {
+        "trialTimeoutMs": 2147483647,
+        "tokenBudget": 1,
+        "partialChecks": "fail",
+        "labels": {},
+        "reporters": []
+      },
+      "accepted": true
+    },
+    {
+      "title": "a timeout in milliseconds that was computed with a float",
+      "options": {
+        "trialTimeoutMs": 60000,
+        "tokenBudget": 1000
+      },
+      "accepted": true
+    },
+    {
+      "title": "an empty label",
+      "options": {
+        "labels": {
+          "commit": ""
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "a reporter and a filter",
+      "options": {
+        "reporters": [
+          {
+            "onEvent": {
+              "$function": true
+            }
+          }
+        ],
+        "filter": {
+          "$function": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "a definition with set checks",
+      "definition": {
+        "checks": [
+          {
+            "name": "all",
+            "evaluate": {
+              "$function": true
+            }
+          },
+          {
+            "name": "tagged",
+            "evaluate": {
+              "$function": true
+            },
+            "where": {
+              "$function": true
+            }
+          }
+        ]
+      },
+      "accepted": true
+    },
+    {
+      "title": "a definition with no set checks and no policy that says so",
+      "definition": {
+        "checks": null,
+        "policy": null
+      },
+      "accepted": true
+    },
+    {
+      "title": "a policy with its fields",
+      "definition": {
+        "policy": {
+          "attempts": 3,
+          "verdict": "majority",
+          "earlyStop": false,
+          "errorRetries": 2
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "a verdict that needs every attempt",
+      "definition": {
+        "policy": {
+          "attempts": 2,
+          "verdict": {
+            "atLeast": 2
+          }
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "a policy whose fields are not given",
+      "definition": {
+        "policy": {
+          "attempts": null,
+          "verdict": null,
+          "earlyStop": null,
+          "errorRetries": null
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "an empty policy",
+      "definition": {
+        "policy": {}
+      },
+      "accepted": true
+    },
+    {
+      "title": "cases with every field",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": {
+                "q": [1, 2.5, null, true, "é😀"]
+              },
+              "expected": null,
+              "tags": ["x"],
+              "metadata": {
+                "n": 1
+              },
+              "skip": "later",
+              "xfail": "bug 1"
+            },
+            {
+              "id": "set checks",
+              "input": "y",
+              "tags": []
+            }
+          ]
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "an input with as many levels as the limit allows, counting the list of cases and the case around it",
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.input",
+      "values": [
+        {
+          "$nested": {
+            "levels": 498,
+            "of": "arrays"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 498,
+            "of": "objects"
+          }
+        }
+      ],
+      "accepted": true
+    },
+    {
+      "title": "a suite name",
+      "calls": ["createSuite"],
+      "options": {
+        "name": "a model"
+      },
+      "accepted": true
+    }
+  ]
+}

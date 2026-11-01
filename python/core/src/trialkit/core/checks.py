@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Literal
 
-from trialkit.core.definitions import CasePredicate, EvalCase, ScoreValue, SetCheck
+from trialkit.core.definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
 from trialkit.core.errors import to_error_info
 from trialkit.core.results import CaseResult, CheckResult
 from trialkit.core.score import parse_score
@@ -64,6 +64,7 @@ class RateBuilder:
 
     def at_least(self, threshold: float) -> RateCheck:
         """The check passes when the rate is at least `threshold`, from 0 to 1."""
+        __tracebackhide__ = True
         is_number = isinstance(threshold, int | float) and not isinstance(threshold, bool)
         if not (is_number and 0 <= threshold <= 1):
             raise ValueError(
@@ -77,14 +78,19 @@ def rate(
     name: str,
     *,
     where: CasePredicate | None = None,
-    over: Literal["cases", "trials"] = "cases",
+    over: Literal["cases", "trials"] | None = "cases",
 ) -> RateBuilder:
     """A pass-rate check: `rate("billing", where=tag("billing")).at_least(0.95)`.
 
     `over="cases"` (the default) is the rate of passing cases. `over="trials"` is the rate of
     passing trials over all counted trials; use it with a fixed number of trials
-    (`early_stop=False`). Raises a `ValueError` when `over` is neither of the two.
+    (`early_stop=False`). `None` for `over` or `where` counts as not given. Raises a `ValueError`
+    when `over` is neither of the two. The result is not a check yet: call `at_least(threshold)` on
+    it, or the run refuses it (`checks[0].evaluate must be a function`).
     """
+    __tracebackhide__ = True
+    if over is None:
+        over = "cases"
     if over not in ("cases", "trials"):
         raise ValueError(
             f"rate \"{name}\": over must be 'cases' or 'trials', got {describe_value(over)}"
@@ -96,7 +102,7 @@ def evaluate_check(
     check: SetCheck,
     cases: Sequence[EvalCase[Any, Any]],
     results: Mapping[str, CaseResult],
-    partial_checks: Literal["skip", "fail"],
+    partial_checks: PartialChecks,
 ) -> CheckResult:
     """Runs one check over the cases that it covers.
 
@@ -117,7 +123,7 @@ def _decide(
     check: SetCheck,
     cases: Sequence[EvalCase[Any, Any]],
     results: Mapping[str, CaseResult],
-    partial_checks: Literal["skip", "fail"],
+    partial_checks: PartialChecks,
 ) -> CheckResult:
     name = check.name
     where: CasePredicate | None = getattr(check, "where", None)

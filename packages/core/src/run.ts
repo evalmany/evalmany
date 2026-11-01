@@ -1,7 +1,7 @@
 import { evaluateCheck } from './checks.js';
 import { EventBus, type Reporter } from './events.js';
 import { datasetHash } from './hash.js';
-import { decide, type ResolvedPolicy, requiredPasses, resolvePolicy } from './policy.js';
+import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
 import { runTrial } from './trial.js';
 import type {
   CaseOutcome,
@@ -9,7 +9,6 @@ import type {
   CaseResult,
   CheckOutcome,
   CheckResult,
-  Dataset,
   EvalCase,
   EvalDefinition,
   RunResult,
@@ -17,7 +16,8 @@ import type {
   TokenUsage,
   TrialResult,
 } from './types.js';
-import { describeValue, isPlainObject } from './util.js';
+import { describeValue } from './util.js';
+import { validate, validateSignal } from './validate.js';
 import { VERSION } from './version.js';
 
 /** Options for one run. */
@@ -58,7 +58,6 @@ export interface RunOptions extends StartRunOptions {
   concurrency?: number;
 }
 
-const MAX_TIMER_MS = 2 ** 31 - 1;
 const DEFAULT_TRIAL_TIMEOUT_MS = 120_000;
 
 /** A started run. Runner adapters call `runCase` once per test and `finish` once at the end. */
@@ -133,7 +132,7 @@ export async function startRun<I, O, E>(
     // The id is taken when the call starts, not when the case ends: a second call for the same case
     // can start while the first one still runs, and the results do not have the case yet.
     if (startedIds.has(evalCase.id)) {
-      throw new Error(`case "${evalCase.id}" already started in run ${runId}`);
+      throw new Error(`case ${describeValue(evalCase.id)} already started in run ${runId}`);
     }
     startedIds.add(evalCase.id);
     try {
@@ -271,19 +270,31 @@ export function defineEval<I, O, E = unknown>(
 /**
  * Runs every case of the eval, then its set checks. When `filter` throws, the run still finishes
  * and closes its reporters (`ok` is `false` and `stoppedBy` is `error`), then `runEval` rethrows
- * the error. (A set check that throws ends in `error` instead.)
+ * the error. The trials that still run get an aborted `ctx.signal` first, so that they do not
+ * outlive the run. (A set check that throws ends in `error` instead.)
  */
 export async function runEval<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  { concurrency = 1, ...options }: RunOptions = {},
+  { concurrency = 1, signal, ...options }: RunOptions = {},
 ): Promise<RunResult> {
   if (
     !(Number.isInteger(concurrency) || concurrency === Number.POSITIVE_INFINITY) ||
     concurrency < 1
   ) {
-    throw new RangeError(`concurrency must be an integer >= 1 or Infinity, got ${concurrency}`);
+    throw new RangeError(
+      `concurrency must be an integer >= 1 or Infinity, got ${describeValue(concurrency)}`,
+    );
   }
-  const run = await startRun(definition, options);
+  // Check the signal before it joins the abort of the run below: the platform error of
+  // `AbortSignal.any` does not name the option.
+  validateSignal(signal);
+  // The run signal joins the signal of the caller with this one, which stops the running trials
+  // when a case throws.
+  const failure = new AbortController();
+  const run = await startRun(definition, {
+    ...options,
+    signal: signal ? AbortSignal.any([signal, failure.signal]) : failure.signal,
+  });
   const queue = [...definition.dataset.cases];
   const worker = async () => {
     for (let next = queue.shift(); next; next = queue.shift()) await run.runCase(next);
@@ -292,120 +303,14 @@ export async function runEval<I, O, E>(
     await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
   } catch (error) {
     queue.length = 0;
+    // Stop the running trials first: `finish()` waits for the reporters, and the trials would go
+    // on, and spend tokens, meanwhile. A case that ends after that is not recorded. `stoppedBy`
+    // keeps its first cause, which is `error` when `filter` threw.
+    failure.abort(error);
     await run.finish();
     throw error;
   }
   return run.finish();
-}
-
-function validate<I, O, E>(
-  definition: EvalDefinition<I, O, E>,
-  options: StartRunOptions,
-): ResolvedPolicy {
-  requireText('name', definition.name);
-  validateScorers(definition.name, definition.scorers);
-  validateChecks(definition.checks ?? []);
-  validateDataset(definition.dataset);
-  validateOptions(options);
-  return resolvePolicy(definition.policy);
-}
-
-function validateScorers(
-  evalName: string,
-  scorers: readonly { name: string; version: string }[],
-): void {
-  if (scorers.length === 0) throw new TypeError(`eval "${evalName}" needs at least one scorer`);
-  for (const [index, { name, version }] of scorers.entries()) {
-    requireText(`scorers[${index}].name`, name);
-    requireText(`scorers[${index}].version`, version);
-  }
-  requireUniqueNames('scorer', scorers);
-}
-
-function validateChecks(checks: readonly { name: string }[]): void {
-  for (const [index, { name }] of checks.entries()) requireText(`checks[${index}].name`, name);
-  requireUniqueNames('check', checks);
-}
-
-function validateDataset({ id, cases }: Dataset<unknown, unknown>): void {
-  requireText('dataset.id', id);
-  if (cases.length === 0) throw new TypeError(`dataset "${id}" has no cases`);
-  const ids = new Set<string>();
-  for (const [index, evalCase] of cases.entries()) {
-    validateCase(index, evalCase);
-    if (ids.has(evalCase.id)) {
-      throw new TypeError(`dataset "${id}" has two cases with id "${evalCase.id}"`);
-    }
-    ids.add(evalCase.id);
-  }
-}
-
-function validateCase(index: number, { id, tags }: EvalCase<unknown, unknown>): void {
-  requireText(`dataset.cases[${index}].id`, id);
-  if (
-    tags !== undefined &&
-    !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))
-  ) {
-    throw new TypeError(
-      `dataset.cases[${index}].tags must be an array of strings, got ${describeValue(tags)}`,
-    );
-  }
-}
-
-/**
- * Throws for an option of `startRun` that is not valid: a `RangeError` for a number or a word that is
- * out of range, a `TypeError` for a label value that is not a string. It needs no definition.
- */
-export function validateOptions({
-  trialTimeoutMs,
-  tokenBudget,
-  partialChecks,
-  labels,
-}: StartRunOptions): void {
-  if (tokenBudget !== undefined && !(Number.isInteger(tokenBudget) && tokenBudget >= 1)) {
-    throw new RangeError(`tokenBudget must be a positive integer, got ${tokenBudget}`);
-  }
-  if (
-    trialTimeoutMs !== undefined &&
-    !(Number.isInteger(trialTimeoutMs) && trialTimeoutMs >= 1 && trialTimeoutMs <= MAX_TIMER_MS)
-  ) {
-    throw new RangeError(
-      `trialTimeoutMs must be an integer from 1 to ${MAX_TIMER_MS}, got ${trialTimeoutMs}`,
-    );
-  }
-  if (partialChecks !== undefined && partialChecks !== 'skip' && partialChecks !== 'fail') {
-    throw new RangeError(
-      `partialChecks must be 'skip' or 'fail', got ${describeValue(partialChecks)}`,
-    );
-  }
-  if (labels !== undefined) validateLabels(labels);
-}
-
-function validateLabels(labels: unknown): void {
-  if (!isPlainObject(labels)) {
-    throw new TypeError(`labels must be an object of strings, got ${describeValue(labels)}`);
-  }
-  for (const [key, value] of Object.entries(labels)) {
-    if (typeof value !== 'string') {
-      throw new TypeError(`labels.${key} must be a string, got ${describeValue(value)}`);
-    }
-  }
-}
-
-/** Throws unless the value is a non-empty string. `path` names the option, for example `scorers[0].name`. */
-export function requireText(path: string, value: unknown): void {
-  if (typeof value !== 'string' || value === '') {
-    throw new TypeError(`${path} must be a non-empty string, got ${describeValue(value)}`);
-  }
-}
-
-/** Throws when two items have one name: reports key scores and checks by name, so they would merge. */
-function requireUniqueNames(noun: 'scorer' | 'check', items: readonly { name: string }[]): void {
-  const names = new Set<string>();
-  for (const { name } of items) {
-    if (names.has(name)) throw new TypeError(`two ${noun}s are named "${name}"; give each a name`);
-    names.add(name);
-  }
 }
 
 function emptyResult(evalCase: EvalCase<unknown, unknown>): CaseResult {

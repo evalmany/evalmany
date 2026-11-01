@@ -3,7 +3,7 @@
 Each test writes a small test module and runs pytest on it with `pytester`. `HEADER` is the start of
 every such module: a scorer, a subject that does what its input says, and short ways to make cases
 and an eval. The module writes the events of its runs as JSON Lines to `results/`, and the test
-reads them with `read_runs`.
+reads them with `read_runs`. `declare` is for the tests that do not run pytest.
 """
 
 from __future__ import annotations
@@ -15,6 +15,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+
+from pytest_trialkit.runs import DECLARATION_ATTRIBUTE, Declaration
+from trialkit.core import EvalDefinition
+from trialkit.pytest import eval_suite
 
 # The start of each test module that `run_module` writes.
 HEADER = '''
@@ -152,3 +156,10 @@ def read_run(pytester: pytest.Pytester) -> Events:
     runs = read_runs(pytester)
     assert len(runs) == 1, f"expected one run, found {len(runs)}"
     return runs[0]
+
+
+def declare(definition: EvalDefinition[Any, Any, Any], **options: Any) -> Declaration:
+    """The declaration that `eval_suite` records for the eval, as the plugin gets it."""
+    declaration = getattr(eval_suite(definition, **options), DECLARATION_ATTRIBUTE)
+    assert isinstance(declaration, Declaration)
+    return declaration

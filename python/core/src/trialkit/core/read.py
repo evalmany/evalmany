@@ -24,7 +24,8 @@ from trialkit.core.events import (
     TrialCompleted,
     TrialStarted,
 )
-from trialkit.core.util import describe_value, is_plain_object
+from trialkit.core.jsontext import TOO_DEEP, nests_too_deep
+from trialkit.core.util import check_paths, describe_value, is_plain_object
 
 # An event that `read_runs` returns: every event except `Attachment`, which can be large.
 ReadEvent = (
@@ -39,6 +40,7 @@ ReadEvent = (
 
 INVALID_JSON = "invalid JSON"
 CUT_OFF = f"{INVALID_JSON} (the line is cut off, or the file is not JSON Lines)"
+LINE_TOO_DEEP = f"{INVALID_JSON}: {TOO_DEEP}"
 
 # The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,
 # which the reader checks first (the `required` lists of `spec/schemas/events.schema.json`). It
@@ -112,23 +114,17 @@ def read_runs(paths: Sequence[str | os.PathLike[str]]) -> Iterator[FileRuns]:
     reads one file at a time, so that a long history does not sit in memory.
 
     A line that is not a valid event of this schema version is left out, and so is an event that
-    lacks a field that the schema requires. The reader groups the events by run id. It keeps a run
-    only when its first event is `RunStarted`, and it leaves out an event after `RunCompleted`. A
-    run that is in more than one file comes from the first file only. It leaves out `Attachment`
-    events, because they can be large. Each of these cases is a `ReadProblem`, except the
-    `Attachment` events. The reader never raises for a file that it cannot use.
+    lacks a field that the schema requires. A line is not valid when it is not JSON (`NaN` and
+    `Infinity` are not JSON), and when its lists and dicts nest deeper than 500 levels: that limit
+    is the same as in the TypeScript reader, and below what `json` can parse. The reader groups
+    the events by run id. It keeps a run only when its first event is `RunStarted`, and it leaves
+    out an event after `RunCompleted`. A run that is in more than one file comes from the first
+    file only. It leaves out `Attachment` events, because they can be large. Each of these cases
+    is a `ReadProblem`, except the `Attachment` events. The reader never raises for a file that it
+    cannot use.
     """
-    if not isinstance(paths, list | tuple) or not all(_is_path(path) for path in paths):
-        raise TypeError(
-            "read_runs: paths must be a list of non-empty strings or paths, "
-            f"got {describe_value(paths)}"
-        )
+    check_paths("read_runs", paths)
     return _read(paths)
-
-
-def _is_path(value: object) -> bool:
-    text = os.fspath(value) if isinstance(value, os.PathLike) else value
-    return isinstance(text, str) and text != ""
 
 
 def _read(paths: Sequence[str | os.PathLike[str]]) -> Iterator[FileRuns]:
@@ -210,7 +206,9 @@ def _content_lines(file: str) -> Iterator[tuple[int, str]]:
         with open(file, encoding="utf-8-sig", errors="replace") as lines:
             for number, line in enumerate(lines, 1):
                 text = line.rstrip("\n")
-                if text.strip() != "":
+                # A blank line holds only spaces and tabs, as in TypeScript. A line of a no-break
+                # space, or of a byte order mark, is not blank: it is not an event.
+                if text.strip(" \t") != "":
                     yield number, text
     except OSError as error:
         raise _Unreadable(str(error)) from error
@@ -229,6 +227,9 @@ def _add_line(runs: dict[str, _Collected], text: str) -> str | None:
 
 def _parse_event(text: str) -> dict[str, Any] | str:
     """The event on the line, or why the line is not an event that this reader supports."""
+    # Before the parse, and without it: the answer must not depend on how deep `json` can go.
+    if nests_too_deep(text):
+        return LINE_TOO_DEEP
     try:
         value = json.loads(text, parse_constant=_no_constant)
     except (ValueError, RecursionError):

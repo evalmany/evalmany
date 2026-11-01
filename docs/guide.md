@@ -1,6 +1,6 @@
 # Guide: unit tests, component evals and black-box evals
 
-This guide shows how to test an LLM feature with trialkit. It follows one example app, [`examples/support-triage`](../examples/support-triage), which has a unit test, a component eval and a judge with a calibration. Every snippet here type-checks against the packages in this repository. Imports end in `.ts` because the example runs TypeScript directly in Node.js; use your project's style.
+This guide shows how to test an LLM feature with trialkit. It follows one example app, [`examples/support-triage`](../examples/support-triage), which has a unit test, a component eval and a judge with a calibration. Every snippet here type-checks against the packages in this repository. Imports end in `.ts` because the example runs TypeScript directly in Node.js; use your project's style. To start with the smallest eval, read [`examples/minimal`](../examples/minimal): one model call, three cases and one scorer.
 
 For the reasons behind the design, see [design.md](design.md). For migration from another tool, see [migrating.md](migrating.md).
 
@@ -187,42 +187,107 @@ The example serves its triage step as an HTTP service ([`src/server.ts`](../exam
 
 ```ts
 // evals/guide-blackbox.eval.ts: a shortened version of evals/triage.blackbox.ts
-import { defineEval, infrastructureError, type ModelClient } from '@trialkit/core';
+import {
+  defineEval,
+  infrastructureError,
+  type ModelClient,
+  type TrialContext,
+} from '@trialkit/core';
+import { errorMessage, isPlainObject } from '@trialkit/core/util';
 import type { Triage } from '../src/triage.ts';
 import { checks, policy, tickets, triageScorers } from './triage.eval.ts';
 
-/** `ready` is the setup check (`GET /health`). It gives the reason when the service is not ready. */
-export function blackboxEval(
-  baseUrl: string,
-  ready: () => Promise<string | undefined>,
-  judge?: ModelClient,
-) {
+/** A service that is up answers its health check in milliseconds. */
+const SETUP_TIMEOUT_MS = 10_000;
+
+/** The service under test. */
+export interface Service {
+  url: string;
+  /** The setup check (`GET /health`): the reason when the service is not ready, or nothing. It never rejects. */
+  ready(): Promise<string | undefined>;
+}
+
+export function connect(url: string): Service {
+  if (!URL.canParse(url)) throw new TypeError(`the service URL "${url}" is not an absolute URL`);
+  let ready: Promise<string | undefined> | undefined;
+  return { url, ready: () => (ready ??= checkHealth(url)) }; // one check for the whole run
+}
+
+export function blackboxEval(service: Service, judge?: ModelClient) {
   return defineEval({
     name: 'support-triage-blackbox',
     dataset: tickets,
     subject: async (ticket, ctx) => {
       // With no service there is nothing to measure: skip the case, with the reason.
-      const problem = await ready();
+      const problem = await service.ready();
       if (problem) ctx.skip(problem);
-
-      ctx.attach('request', { ticket });
-      const response = await fetch(new URL('triage', baseUrl), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ticket }),
-        signal: ctx.signal,
-      });
-      const body = await response.text();
-      const requestId = response.headers.get('x-request-id');
-      if (requestId) ctx.traceId = requestId; // the link from the result to the log or the trace
-      ctx.attach('response', { status: response.status, requestId, body });
-      if (!response.ok) throw infrastructureError(`POST /triage: HTTP ${response.status}`);
-      return JSON.parse(body) as Triage;
+      return callTriage(service.url, ticket, ctx);
     },
     scorers: triageScorers(judge),
     policy,
     checks,
   });
+}
+
+async function callTriage(baseUrl: string, ticket: string, ctx: TrialContext): Promise<Triage> {
+  const url = endpoint(baseUrl, 'triage');
+  ctx.attach('request', { method: 'POST', url, body: { ticket } }); // before the call, so a failed connection has it too
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ticket }),
+    signal: ctx.signal,
+  });
+  const text = await response.text();
+  const requestId = response.headers.get('x-request-id');
+  if (requestId) ctx.traceId = requestId; // the link from the result to the log or the trace
+  ctx.attach('response', { status: response.status, requestId, body: text });
+  if (!response.ok) throw infrastructureError(`POST ${url}: HTTP ${response.status}`);
+  return readTriage(text, url);
+}
+
+/** A response that is not a triage is an error of the service, never a failed score. */
+function readTriage(text: string, url: string): Triage {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw infrastructureError(`POST ${url}: the response is not JSON`);
+  }
+  if (
+    !isPlainObject(value) ||
+    typeof value.category !== 'string' ||
+    typeof value.priority !== 'number' ||
+    typeof value.summary !== 'string'
+  ) {
+    throw infrastructureError(`POST ${url}: the response is not a triage`);
+  }
+  const { category, priority, summary } = value;
+  return { category, priority, summary } as Triage; // the scorers judge the values
+}
+
+async function checkHealth(baseUrl: string): Promise<string | undefined> {
+  const url = endpoint(baseUrl, 'health');
+  const controller = new AbortController();
+  // A timer that is not unref'd: `AbortSignal.timeout` would not keep a plain Node.js process alive.
+  const timer = setTimeout(() => controller.abort(), SETUP_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    await response.text();
+    return response.ok ? undefined : `setup failed: GET ${url}: HTTP ${response.status}`;
+  } catch (error) {
+    const reason = controller.signal.aborted
+      ? `no answer within ${SETUP_TIMEOUT_MS} ms`
+      : errorMessage(error);
+    return `setup failed: GET ${url}: ${reason}`;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** `<base>/<path>`, with or without a slash at the end of `base`: a service can sit under a prefix. */
+function endpoint(base: string, path: string): string {
+  return new URL(path, base.endsWith('/') ? base : `${base}/`).href;
 }
 ```
 
@@ -230,32 +295,20 @@ export function blackboxEval(
 // evals/guide-blackbox.test.ts: the target environment is configuration
 import { evalSuite } from '@trialkit/vitest';
 import { test } from 'vitest';
-import { blackboxEval } from './guide-blackbox.eval.ts';
-
-/** The setup check: the reason that the service is not ready, or nothing when it is. */
-async function checkHealth(baseUrl: string): Promise<string | undefined> {
-  try {
-    const response = await fetch(new URL('health', baseUrl));
-    await response.text();
-    return response.ok ? undefined : `setup failed: GET /health: HTTP ${response.status}`;
-  } catch (error) {
-    return `setup failed: GET /health: ${error instanceof Error ? error.message : String(error)}`;
-  }
-}
+import { blackboxEval, connect } from './guide-blackbox.eval.ts';
 
 const url = process.env.TRIAGE_URL;
 if (url) {
-  const { origin } = new URL(url);
-  let check: Promise<string | undefined> | undefined;
-  const ready = () => (check ??= checkHealth(url)); // one check for the whole run
+  const service = connect(url);
+  const { origin } = new URL(service.url);
 
   // The default reporter of Vitest does not print the reason of a skip: put it in the output.
   test(`setup: ${origin} is ready`, async () => {
-    const problem = await ready();
+    const problem = await service.ready();
     if (problem) throw new Error(problem);
   });
 
-  evalSuite(blackboxEval(url, ready), {
+  evalSuite(blackboxEval(service), {
     name: `support-triage-blackbox [${origin}]`,
     partialChecks: 'fail', // a case that was skipped because of the setup must fail the run
     trialTimeoutMs: 60_000,
@@ -266,7 +319,7 @@ if (url) {
 
 - **Select the environment by configuration.** The example reads `TRIAGE_URL`. When it is set, the eval calls that service, and the judge makes live calls. When it is not set, the test file starts the service in its own process on a free port, with the model behind it. Under the `replay` project, that model replays the same recordings as the component eval, so the black-box eval runs in `pnpm test` with no model call.
 - **Do not change state that other users share.** If a case must, restore the state in a teardown that also runs when the run is cancelled. The example starts its own service and closes it in `afterAll`.
-- **Fail the run when the setup fails.** The subject checks the service once, before the first case. When the check fails, `ctx.skip(reason)` skips every case, and a page of skipped tests looks like a pass. `partialChecks: 'fail'` makes a set check that covers skipped cases fail, so the run fails. The default reporter of Vitest does not print the reason of a skip. So the example adds one more test, `setup: <origin> is ready`, that throws the same reason.
+- **Fail the run when the setup fails.** The subject checks the service once, before the first case. The check has a time limit of 10 s (a ref'd timer, so a plain Node.js process stays alive until it fires): a service that does not answer is not ready. When the check fails, `ctx.skip(reason)` skips every case, and a page of skipped tests looks like a pass. `partialChecks: 'fail'` makes a set check that covers skipped cases fail, so the run fails. The default reporter of Vitest does not print the reason of a skip. So the example adds one more test, `setup: <origin> is ready`, that throws the same reason.
 - **Check facts with deterministic scorers.** The category and the priority are facts, so `exact` and `numeric` score them. The judge reads the summary only.
 - **Attach the request and the response, and link a trace.** `ctx.attach` puts them in the record of the trial. `ctx.traceId` holds the id that links the trial to a trace or a log line. The example uses the `x-request-id` header, and the service logs a failed request with that id. With a tracing backend, put the trace id here.
 - **A bad response is an error of the service.** A 502, a body that is not JSON, and a body that is not a triage end the trial in `error`. They are not failed scores. A wrong category is a failed score.
@@ -526,13 +579,16 @@ jobs:
 - **Run only what a change affects.** Vitest selects tests by changed files: `vitest run --changed origin/main` runs the test files whose import graph reaches a changed file. This works because the evals import the production code and the dataset (`import dataset from './tickets.json'`, not a file read). With a checkout, use `fetch-depth: 0`, so the base commit exists. For the other runners, see the table in [design section 10](design.md#10-runner-adapters).
 - **Test the selection.** A selection that is too wide reruns evals for nothing. One that is too narrow lets a regression through unrun. [`scripts/changed-check.mjs`](../scripts/changed-check.mjs) (`pnpm check:changed`, the last step of `pnpm check`) copies the example into a temporary Git repository, makes one change at a time, and asserts the exact files that `vitest list --changed HEAD` selects:
 
-  | Change                             | Selected                                                                                                    |
-  | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-  | The prompt (`src/triage.ts`)       | Every test file                                                                                             |
-  | The dataset (`evals/tickets.json`) | The component eval, the black-box eval, the calibration and the tests that import the dataset               |
-  | A unit test                        | That test only                                                                                              |
-  | The HTTP service (`src/server.ts`) | The black-box eval and the tests of the service. Not the component eval, because it calls the step directly |
-  | A recording or a README            | Nothing. A test reads a recording from disk when it runs, so Vitest does not see it as an import            |
+  | Change                                         | Selected                                                                                                                                                                            |
+  | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | The prompt (`src/triage.ts`)                   | Every test file                                                                                                                                                                     |
+  | The dataset (`evals/tickets.json`)             | The component eval, the black-box eval, the calibration and the tests that import the dataset                                                                                       |
+  | The eval definition (`evals/triage.eval.ts`)   | The component eval, the black-box eval, the calibration and the tests of the eval wiring. Not the unit tests of the step, the cassette and the service                              |
+  | The judge labels (`evals/summary-labels.json`) | The calibration and the test of the eval wiring `test/eval.test.ts`. Not the component eval and the black-box eval                                                                  |
+  | The model port (`src/model.ts`)                | The component eval, the black-box eval, the calibration, and the tests of the eval wiring, the cassette and the step. Not the tests of the service, which import only types from it |
+  | A unit test                                    | That test only                                                                                                                                                                      |
+  | The HTTP service (`src/server.ts`)             | The black-box eval and the tests of the service. Not the component eval, because it calls the step directly                                                                         |
+  | A recording or a README                        | Nothing. A test reads a recording from disk when it runs, so Vitest does not see it as an import                                                                                    |
 
   After a new recording, run the tests yourself.
 - **Keep a time limit.** `trialTimeoutMs` (default 120 s) ends a hung trial in `error`. The runner's own test timeout is off for eval tests, so this is the only limit.
@@ -603,6 +659,10 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 - Read trends per case. One red run is a data point. A repeated red is a finding.
 - [`.github/workflows/evals.yml`](../.github/workflows/evals.yml) keeps the history on an `eval-history` branch, and builds the report from the whole branch. It runs only by hand.
 - Details of both commands: [`packages/cli/README.md`](../packages/cli/README.md).
+
+## Python
+
+The same model works in Python with [`trialkit-core`](../python/core/README.md) and [`trialkit-pytest`](../python/pytest/README.md). `eval_suite(definition)` gives pytest one test for each case and a last test, `set checks`. A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both. Python has no built-in scorers, judges or model adapters yet: write your scorers as functions with the `@scorer` decorator. The README of the pytest adapter has the full example, and every option with its default.
 
 ## Anti-patterns
 

@@ -1,20 +1,13 @@
-"""HTTP for the reporter: the request and reply types, the default transport, a worker thread."""
+"""HTTP for the reporter: the request and reply types, and the default transport."""
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import contextvars
-import inspect
-import threading
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, TypeAlias, TypeVar
-
-_T = TypeVar("_T")
+from typing import IO, Any, TypeAlias
 
 _CHUNK = 64 * 1024
 
@@ -51,6 +44,22 @@ class HttpResponse:
 Transport: TypeAlias = Callable[[HttpRequest], HttpResponse | Awaitable[HttpResponse]]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follows no redirect. A 3xx reply comes back as the reply. A followed redirect would send the
+    `Authorization` header, with the token, to the host of the `Location` header."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> None:
+        return None
+
+
 def urllib_transport(request: HttpRequest) -> HttpResponse:
     """The default transport: one request with `urllib.request`.
 
@@ -58,12 +67,13 @@ def urllib_transport(request: HttpRequest) -> HttpResponse:
     as `urllib` does. It returns the reply with any status, also one that is not 2xx. It raises
     for a request that gets no reply: no connection, a time out, or a reply that ends too early.
     It makes one connection for each request.
+    It follows no redirect: a 3xx reply is returned as it is, so the token is not sent on.
     """
     prepared = urllib.request.Request(
         request.url, data=request.body, headers=dict(request.headers), method=request.method
     )
     deadline = time.monotonic() + request.timeout
-    opener = urllib.request.build_opener()
+    opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(prepared, timeout=request.timeout) as reply:
             return HttpResponse(reply.status, _read(reply, deadline, request.timeout))
@@ -83,45 +93,3 @@ def _read(reply: Any, deadline: float, timeout: float) -> bytes:
         if not chunk:
             return b"".join(chunks)
         chunks.append(chunk)
-
-
-async def call_in_thread(function: Callable[[], _T]) -> _T:
-    """Calls the function in a worker thread and waits for its result without blocking the loop.
-
-    The thread is a daemon thread of its own, not one of the threads that `asyncio.to_thread`
-    uses. A request that never ends (a transport that ignores its time limit) is not waited for
-    at the end of the process: Python does not join a daemon thread when it exits. The function
-    runs in a copy of the current context, so it sees the context variables of the caller.
-    """
-    loop = asyncio.get_running_loop()
-    future: asyncio.Future[_T] = loop.create_future()
-    context = contextvars.copy_context()
-
-    # The waiting task may be gone (cancelled, for example by a time limit): the future is done.
-    def set_result(result: _T) -> None:
-        if not future.done():
-            future.set_result(result)
-        elif inspect.iscoroutine(result):
-            # A coroutine that nobody awaits: close it, so that Python does not warn about it.
-            result.close()
-
-    def set_error(error: BaseException) -> None:
-        if not future.done():
-            future.set_exception(error)
-
-    def work() -> None:
-        try:
-            result = context.run(function)
-        except BaseException as error:
-            _post(loop, set_error, error)
-        else:
-            _post(loop, set_result, result)
-
-    threading.Thread(target=work, name="trialkit-mlflow", daemon=True).start()
-    return await future
-
-
-def _post(loop: asyncio.AbstractEventLoop, callback: Callable[[Any], None], argument: Any) -> None:
-    # A closed loop raises: nobody waits for the result any more.
-    with contextlib.suppress(RuntimeError):
-        loop.call_soon_threadsafe(callback, argument)

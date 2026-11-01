@@ -11,12 +11,14 @@ import functools
 import json
 import math
 import re
+import traceback
 from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, ParamSpec, cast
 
+import trialkit.core
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -29,10 +31,67 @@ from trialkit.core import (
 
 SPEC = Path(__file__).resolve().parents[3] / "spec"
 
+_NUMBERS = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
+
 
 def read_spec(path: str) -> Any:
     """Reads a JSON file from the `spec` folder of the repository."""
     return json.loads((SPEC / path).read_text("utf-8"))
+
+
+def nested(levels: int, of: Literal["arrays", "objects"]) -> Any:
+    """A value with `levels` levels of lists or dicts, the innermost one empty.
+
+    `[[]]` is 2 levels of `"arrays"`, and `{"k": {}}` is 2 levels of `"objects"`. The loop does not
+    recurse, so a value of 100 000 levels is fine.
+    """
+    value: Any = [] if of == "arrays" else {}
+    for _ in range(levels - 1):
+        value = [value] if of == "arrays" else {"k": value}
+    return value
+
+
+def nothing(*arguments: Any, **keywords: Any) -> None:
+    """The function that a `$function` tag stands for: it does nothing."""
+
+
+def revive(value: Any) -> Any:
+    """The value of a spec fixture as the tests use it.
+
+    JSON cannot write every value, so a fixture uses tags. An object with the single key `$number`
+    stands for `NaN`, `Infinity` or `-Infinity`, one with `$function` stands for a function that
+    does nothing, and one with `$nested` stands for a value with many levels (see `nested`). Every
+    other dict, list and scalar stays as it is. `spec/README.md` describes the tags.
+    """
+    if isinstance(value, dict) and set(value) == {"$number"}:
+        return _NUMBERS[value["$number"]]
+    if isinstance(value, dict) and set(value) == {"$function"}:
+        return nothing
+    if isinstance(value, dict) and set(value) == {"$nested"}:
+        return nested(value["$nested"]["levels"], value["$nested"]["of"])
+    if isinstance(value, list):
+        return [revive(item) for item in value]
+    if isinstance(value, dict):
+        return {key: revive(item) for key, item in value.items()}
+    return value
+
+
+def assert_frames_of_core_are_hidden(error: BaseException) -> None:
+    """Checks that each frame of `trialkit.core` in the traceback sets `__tracebackhide__`.
+
+    pytest and IPython drop such a frame, so that an error in your definition points at your line
+    and not at the library.
+    """
+    frames = [frame for frame, _ in traceback.walk_tb(error.__traceback__)]
+    core = Path(trialkit.core.__file__).parent
+    in_core = [frame for frame in frames if Path(frame.f_code.co_filename).parent == core]
+    assert in_core, "the error did not pass through core"
+    shown = [
+        frame.f_code.co_name
+        for frame in in_core
+        if frame.f_locals.get("__tracebackhide__") is not True
+    ]
+    assert shown == [], f"frames of core that a runner shows: {shown}"
 
 
 class SchemaError(AssertionError):

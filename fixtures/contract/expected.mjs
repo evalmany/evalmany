@@ -2,11 +2,6 @@
 // scripts/contract.mjs compares each run with these tables. The tables are for a runner that has
 // every capability below; the driver adjusts them for a runner that lacks one.
 
-const invalidEval = {
-  state: 'failed',
-  errors: [{ name: 'TypeError', message: 'eval "invalid" needs at least one scorer' }],
-};
-
 // An error case, whose subject threw. The test fails with an infrastructure error. After the reason,
 // the message has the subject's stack and its cause (the driver leaves out the stack frames, and
 // checks that one points at the subject).
@@ -88,8 +83,6 @@ export const tests = {
     ],
   },
   'errors > broken': subjectFailed,
-  'invalid > case': invalidEval,
-  'invalid > set checks': invalidEval,
   // The reporter error fails the suite's closing hook, not a test, also not set checks.
   'reporter errors > first': { state: 'passed' },
   'reporter errors > set checks': { state: 'passed' },
@@ -109,6 +102,11 @@ export const tests = {
   },
   // Declaring the suite of an eval with no case throws, and the test of this eval reports that.
   'empty dataset > declaring the suite throws': { state: 'passed' },
+  // Declaring the suite of a definition that core refuses (no scorer) throws too.
+  'invalid definition > declaring the suite throws': { state: 'passed' },
+  // Every case skips, so no test fails. The suite fails when it closes: no case ran to a verdict.
+  'all skipped > first': { state: 'skipped', note: 'no test account' },
+  'all skipped > second': { state: 'skipped', note: 'no test account' },
   // The first case uses the token budget, so the second case skips. The suite fails when it closes.
   'token budget > first': { state: 'passed' },
   'token budget > second': { state: 'skipped', note: 'token budget of 10 reached' },
@@ -120,20 +118,22 @@ export const tests = {
 const reporterErrors = { 'reporter errors': ['Error: reporter error: Error: disk full'] };
 
 /**
- * The errors outside the tests, by suite: the closing hook of the suite with a failing reporter, and
- * that of the suite that the token budget stopped. A runner that reports them for the test file, not
- * the suite (`suiteErrors: 'file'` below), is compared on the messages only.
+ * The errors outside the tests, by suite: the closing hook of the suite with a failing reporter,
+ * that of the suite that the token budget stopped, and that of the suite in which every case
+ * skipped. A runner that reports them for the test file, not the suite (`suiteErrors: 'file'`
+ * below), is compared on the messages only.
  */
 export const suiteErrors = {
   ...reporterErrors,
   'token budget': ['Error: run stopped early by tokenBudget: not every case ran to a verdict'],
+  'all skipped': ['Error: no case ran to a verdict'],
 };
 
 /**
- * The trialkit events of each eval that started a run (the invalid eval does not). A case is
- * `<outcome> <passing trials>/<trials>`, so the flaky case shows its three trials. A check is its
- * outcome; a skipped check also has its reason. `labels` are the labels on RunStarted, when there
- * are any. Every run ends with RunCompleted.
+ * The trialkit events of each eval that started a run. A case is `<outcome> <passing
+ * trials>/<trials>`, so the flaky case shows its three trials. A check is its outcome; a skipped
+ * check also has its reason. `labels` are the labels on RunStarted, when there are any. Every run
+ * ends with RunCompleted.
  */
 export const events = {
   outcomes: {
@@ -168,6 +168,8 @@ export const events = {
   'slow close': { cases: { first: 'pass 1/1' }, checks: {} },
   'trial timeout': { cases: { hangs: 'error 0/1' }, checks: {} },
   'empty dataset': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
+  'invalid definition': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
+  'all skipped': { cases: { first: 'skip 0/0', second: 'skip 0/0' }, checks: {} },
   'token budget': { cases: { first: 'pass 1/1', second: 'skip 0/0' }, checks: {} },
   'foreign realm': { cases: { object: 'pass 1/1' }, checks: {} },
 };
@@ -218,13 +220,14 @@ export const nameFilters = [
           },
         ],
       },
-      'invalid > set checks': invalidEval,
       'reporter errors > set checks': {
         state: 'skipped',
         note: '- all cases pass: skip — partial: 0 of 1 cases ran',
       },
     },
     // The token budget suite has no `set checks` test, so no test of it runs, and its hook passes.
+    // No case ran in any suite, so none of them fails for the lack of a verdict: the person who
+    // chose only `set checks` knows that no case ran.
     suiteErrors: reporterErrors,
     events: {
       outcomes: {

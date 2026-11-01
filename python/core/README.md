@@ -1,13 +1,13 @@
 # trialkit-core
 
-The Python side of [`@trialkit/core`](../../packages/core/README.md). It runs each case of an eval as one or more trials, decides the outcome of each case, evaluates set checks over the cases, and sends events to reporters. It also has the pass-rate statistics, the dataset hash, a reader of JSON Lines files, helpers for other packages and for your scorers, and the code that every runner adapter shares. A Python run writes the same JSON events as a TypeScript run, so `trialkit report` and `trialkit compare` read both.
+The Python side of [`@trialkit/core`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md). It runs each case of an eval as one or more trials, decides the outcome of each case, evaluates set checks over the cases, and sends events to reporters. It also has the pass-rate statistics, the dataset hash, a reader of JSON Lines files, helpers for other packages and for your scorers, and the code that every runner adapter shares. A Python run writes the same JSON events as a TypeScript run, so `trialkit report` and `trialkit compare` read both.
 
 Pre-release: nothing is published yet.
 
 - No runtime dependencies. Python 3.11 or later.
-- Async: `run_eval` and `start_run` are coroutine functions. The subject and the scorers may be plain functions or coroutine functions.
+- Async: `run_eval` and `start_run` are coroutine functions. The subject, the scorers and the set checks may be coroutine functions or plain functions. A plain function runs in a worker thread, so a call that blocks (an SDK without async support, `time.sleep`) does not stop the time limit of its trial, the other cases or `Ctrl+C`. See [Plain functions and threads](#plain-functions-and-threads).
 - Typed: the package has `py.typed`, and `mypy --strict` passes. A user writes no generic arguments in the common case.
-- Design: [docs/design.md](../../docs/design.md), sections 6, 7 and 11.
+- Design: [docs/design.md](https://github.com/lzehrung/trialkit/blob/main/docs/design.md), sections 6, 7 and 11.
 
 ## Install
 
@@ -41,10 +41,10 @@ CAPITALS = {"France": "Paris", "Japan": "Tokyo"}
 @scorer(name="exact", version="1")
 def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
     passed = output == case.expected
-    return ScoreValue(1.0 if passed else 0.0, passed)
+    return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 
 
-async def subject(country: str, ctx: TrialContext) -> str:
+def subject(country: str) -> str:  # a plain function runs in a worker thread
     return CAPITALS.get(country, "")
 
 
@@ -65,7 +65,9 @@ definition = EvalDefinition(
 result = asyncio.run(
     run_eval(definition, reporters=[console_reporter(), jsonl_file(dir="eval-results")])
 )
-raise SystemExit(0 if result.summary.ok else 1)
+for error in result.reporter_errors:  # a reporter can fail without changing an outcome
+    print(f"reporter error: {error.name}: {error.message}")
+raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 ```
 
 `run_eval` returns a `RunResult`. `summary.ok` is `False` when a case or a check ended in `fail` or `error`, or when the token budget or a stop from outside stopped the run.
@@ -74,16 +76,18 @@ raise SystemExit(0 if result.summary.ok else 1)
 
 All of these are frozen dataclasses, except `TrialContext` and the protocols. Names are in `snake_case`. The events keep the `camelCase` keys of the schema.
 
-- `EvalCase(id, input, expected=None, tags=(), metadata={}, skip=None, xfail=None)`. `id` is a non-empty string, unique in the dataset. `tags` is a list or a tuple of strings. `skip` is a reason: the case does not run, and its outcome is `skip`. `xfail` is a reason: the case is known to fail (a fail becomes `xfail`, a pass becomes `xpass`).
+- `EvalCase(id, input, expected=None, tags=(), metadata={}, skip=None, xfail=None)`. `id` is a non-empty string, unique in the dataset. `input`, `expected` and `metadata` must be JSON values (see [JSON values](#json-values)): the run hashes the dataset, and a value that is not JSON raises a `TypeError` that names the place (`dataset.cases[2].input must be a JSON value: a Ticket is not a JSON value`). `tags` is a list or a tuple of strings; `None` for `tags` or `metadata` counts as not given. `skip` is a reason: the case does not run, and its outcome is `skip`. `xfail` is a reason: the case is known to fail (a fail becomes `xfail`, a pass becomes `xpass`).
 - `Dataset(id, cases)`: at least one case. The id is not part of the dataset hash.
-- `Subject`: `Callable[[I, TrialContext], O | Awaitable[O]]`.
-- `Scorer`: a protocol with `name`, `version` and `score(case, output, ctx) -> ScoreValue | Awaitable[ScoreValue]`. `@scorer(name=..., version=...)` makes one from a function with that signature. Change `version` when the logic changes. The names of the scorers of one eval must differ.
-- `ScoreValue(value, passed, reason=None, data=None)`: `value` is from 0 to 1 for a scorer, and any finite number for a set check. The key of the event is `pass`. A result that is not a `ScoreValue`, or that has a value out of range, a `passed` that is not a `bool`, or a `reason` that is not a `str`, ends the trial (or the check) in `error`. A recorded `Score` has the `name` and the `version` of its scorer.
-- `TrialPolicy(attempts=1, verdict="all", early_stop=True, error_retries=0)`. `verdict` is `"all"`, `"majority"` or `AtLeast(n)`: `n` must be an integer from 1 to `attempts`. The meaning of each field is the one of `@trialkit/core`. `early_stop` must be a `bool`: another value raises a `TypeError`, because the event needs a boolean.
-- `rate(name, where=None, over="cases").at_least(threshold)` makes a set check, and `tag(name)` selects the cases that have a tag. `over` is `"cases"` or `"trials"`: `rate` raises a `ValueError` for another value when you call it. `where` is any function from an `EvalCase` to a truthy or falsy value. You can write your own check: an object with a `name` and `evaluate(results) -> ScoreValue`, and optionally a `where`.
-- `EvalDefinition(name, dataset, subject, scorers, policy=None, checks=())`.
+- `Subject`: `Callable[[I, TrialContext], O | Awaitable[O]]` or `Callable[[I], O | Awaitable[O]]`. A subject takes `(input, ctx)` or only `(input)`: core reads the signature when the run starts, and a function that can take both gets both. A callable that takes neither raises a `TypeError` that shows its signature.
+- `Scorer`: a protocol with `name`, `version` and `score(case, output, ctx) -> ScoreValue | Awaitable[ScoreValue]`. The signature is always `(case, output, ctx)`. `@scorer(name=..., version=...)` makes one from a function with that signature, a coroutine function or a plain function. Give each score a `reason`: a failed test shows it. Change `version` when the logic changes. The names of the scorers of one eval must differ.
+- `ScoreValue(value, passed, reason=None, data=None)`: `value` is from 0 to 1 for a scorer, and any finite number for a set check. The key of the event is `pass`. `data` must be a JSON value (see [JSON values](#json-values)), as the value of `ctx.attach` must. A result that is not a `ScoreValue`, or that has a value out of range, a `passed` that is not a `bool`, a `reason` that is not a `str`, or a `data` that JSON cannot write, ends the trial (or the check) in `error`: `scorer "<name>" returned data <value>; it must be JSON: <reason>` (`check "<name>" returned ...` for a set check). A recorded `Score` has the `name` and the `version` of its scorer.
+- `TrialPolicy(attempts=1, verdict="all", early_stop=True, error_retries=0)`. `verdict` is `"all"`, `"majority"` or `AtLeast(n)`: `n` must be an integer from 1 to `attempts`. The meaning of each field is the one of `@trialkit/core`. A field that is `None` has its default, and a whole `float` such as `3.0` counts as `3`. `early_stop` must be a `bool`: another value raises a `TypeError`, because the event needs a boolean.
+- `rate(name, where=None, over="cases").at_least(threshold)` makes a set check, and `tag(name)` selects the cases that have a tag. `over` is `"cases"` or `"trials"` (`None` is `"cases"`): `rate` raises a `ValueError` for another value when you call it. `where` is any function from an `EvalCase` to a truthy or falsy value. `rate(name)` alone is not a check: without `.at_least(threshold)` the run refuses it (`checks[0].evaluate must be a function, got undefined; rate("<name>") has no threshold: call .at_least(threshold)`). You can write your own check: an object with a `name` and `evaluate(results) -> ScoreValue`, and optionally a `where`. `evaluate` and `where` run in a worker thread.
+- `EvalDefinition(name, dataset, subject, scorers, policy=None, checks=())`. `policy` and `checks` may be `None`.
 
 `TrialContext` has `case_id`, `attempt` (from 1), `trace_id`, `attach(name, value)`, `add_usage(input_tokens=0, output_tokens=0)`, `metric(name, value)` and `skip(reason)`. Assign a `str` to `trace_id` to link the trial to a trace in your tracing backend. `None` clears it. Any other value (for example the integer id of an OpenTelemetry trace) raises a `TypeError` where you assign it, and the trial ends in `error`: the event needs a string. `TrialContext` has no `signal`: a trial that times out, and a run that stops, cancel the task of the subject (`asyncio.CancelledError`). After a trial ended, later calls of `attach`, `add_usage` and `metric`, and later assignments to `trace_id`, do nothing. `ctx.skip` raises a `BaseException`, so that an `except Exception` in your subject does not swallow it. The tokens that the trial added with `add_usage` before it called `ctx.skip` still count toward `summary.usage` and the token budget. No `TrialCompleted` event records them, because the trial has no result. Token counts are rounded half up, as `Math.round` does in TypeScript.
+
+`attach` records a JSON value (see [JSON values](#json-values)). A dataclass, a `datetime`, a `Path`, a `set`, `bytes`, a `NaN`, a dict with a key that is not a string, and a value with more than 500 levels of lists and dicts (also one that holds itself) raise a `TypeError` where you call `attach` (`ctx.attach: the value of "reply" must be JSON: ...`), so the traceback has the line of your code, and the JSON Lines file is never cut short. Convert the value first (`dataclasses.asdict`, `model_dump()`). A lone surrogate is fine: the writer escapes it. The `name` must be a `str`: `ctx.attach: name must be a string, got <value>`. `add_usage` takes `None` as `0`. Every method is safe to call from another thread.
 
 ## Running
 
@@ -96,12 +100,15 @@ async def run_eval(
 async def start_run(definition, *, <the same options, without concurrency>) -> Run
 ```
 
-- `concurrency`: the number of cases that run at the same time, an integer of at least 1 or `math.inf`. The trials of one case run in sequence.
-- `trial_timeout_ms`: an integer from 1 to 2147483647. A trial that takes longer ends in `error` (`TimeoutError: trial timed out after <n> ms`), also when the subject ignores the cancellation.
-- `labels`: free-form labels for the run, a dict of strings.
-- `filter`: a case that does not match gets the outcome `skip` (`filtered out`).
-- `partial_checks`: `"skip"` or `"fail"`: the outcome of a set check when some of its cases did not run.
-- `token_budget`: a positive integer. When the trials have used this many tokens (also a trial that ends in `ctx.skip`), no new trial starts, a case without a verdict gets `skip`, `summary.stopped_by` is `"tokenBudget"` and `summary.ok` is `False`.
+- `reporters`: a list or tuple of reporters. They receive the events. Default: none.
+- `concurrency` (`run_eval` only): the number of cases that run at the same time, an integer of at least 1 or `math.inf`. Default: 1. The trials of one case run in sequence.
+- `trial_timeout_ms`: an integer from 1 to 2147483647. Default: 120000 (2 minutes). A trial that takes longer ends in `error` (`TimeoutError: trial timed out after <n> ms`), also when the subject ignores the cancellation or blocks in a plain function.
+- `labels`: free-form labels for the run, a dict of strings. Default: none.
+- `filter`: a function of a case. A case that does not match gets the outcome `skip` (`filtered out`). The result counts as true or false. Default: no filter, all cases run.
+- `partial_checks`: `"skip"` or `"fail"`: the outcome of a set check when some of its cases did not run. Default: `"skip"`.
+- `token_budget`: a positive integer. Default: no budget. When the trials have used this many tokens (also a trial that ends in `ctx.skip`), no new trial starts, a case without a verdict gets `skip`, `summary.stopped_by` is `"tokenBudget"` and `summary.ok` is `False`.
+
+Every option may be `None`: that is its default, as `undefined` is in TypeScript, so `trial_timeout_ms=args.timeout` works when the flag is not given. A whole `float` counts as the `int` (`trial_timeout_ms=60.0 * 1000`). The signatures show the real defaults, and their types end in `| None`.
 
 `start_run` returns a `Run` with `id`, `run_case(case)` and `finish()`. A runner adapter calls `run_case` once for each test and `finish` once at the end. `run_case` raises a `RuntimeError` when the run is finished, and when a call for this case id started before, also when that case still runs (`case "<id>" already started in run <id>`). It raises the error of `filter` too: the case then has no event and no result, and the run ends with `stopped_by` set to `"error"`. When the task that awaits `run_case` is cancelled (Ctrl+C, for example), the subject is cancelled and the `CancelledError` goes on. The case has no event and no result, and the run ends with `stopped_by` set to `"signal"`, so a run that lost a case is not `ok`. `finish()` runs the set checks, emits `RunCompleted` and closes the reporters; call it twice and you get the same result.
 
@@ -109,20 +116,56 @@ async def start_run(definition, *, <the same options, without concurrency>) -> R
 
 Both functions check the input before the run starts. A name that is not a non-empty string, a missing scorer, an empty dataset, a duplicate id or name, `tags` that are not a list or a tuple of strings, labels that are not strings, and an `early_stop` that is not a `bool` raise a `TypeError`. A number or a word out of range (`policy`, `concurrency`, `trial_timeout_ms`, `token_budget`, `partial_checks`) raises a `ValueError`: for example `AtLeast(1.5)` raises `policy.verdict.n must be an integer >= 1, got 1.5`. The messages name the option and the value, as in TypeScript.
 
+The checks cover the whole definition, and each message names the part: `definition must be an EvalDefinition, got <value>`, `subject must be a function, got <value>`, `subject must take (input) or (input, ctx), but its signature is <signature>`, `scorers must be a list or tuple of scorers, got <value>`, `scorers[0].score must be a function, got <value>`, `checks[0].evaluate must be a function, got <value>`, `checks[0].where must be a function, got <value>`, `dataset must be a Dataset, got <value>`, `dataset.cases must be a list or tuple of EvalCase, got <value>`, `dataset.cases[0] must be an EvalCase, got <value>`, `policy must be a TrialPolicy, got <value>`, `reporters must be a list or tuple of reporters, got <value>` and `filter must be a function, got <value>`. A missing attribute shows as `undefined`, as in TypeScript. `dataset.cases[2].input must be a JSON value: <reason>` names the case and the field (`id`, `input`, `expected`, `tags`, `metadata`, `skip` or `xfail`) whose value is not JSON.
+
+## Plain functions and threads
+
+A subject, a scorer and a set check may be coroutine functions or plain functions. A coroutine function runs on the event loop. A plain function runs in a daemon worker thread (`trialkit.core.util.call_in_thread`), and its result is awaited on the loop. So a call that blocks, for example an SDK without async support or `time.sleep`, does not block the loop:
+
+- the time limit of the trial works: `trial_timeout_ms` ends the trial in `error` at the limit, whatever the thread does;
+- `concurrency` works: the plain subjects of cases run at the same time;
+- `Ctrl+C` and a cancelled run end the run, with `stopped_by` set to `"signal"`.
+
+Python cannot stop a thread. The thread of a trial that timed out goes on in the background, and its result is dropped. It is a daemon thread, so the process does not wait for it when it exits. A later call of `ctx.attach`, `ctx.add_usage`, `ctx.metric` or an assignment to `ctx.trace_id` does nothing, as for a coroutine that ignores its cancellation.
+
+Every method of `ctx` and `EventBus.emit` are safe to call from any thread, so `await asyncio.to_thread(ctx.attach, "reply", reply)` works in an `async` subject, with a reporter attached, and so does a thread that your plain subject starts. A plain function has no running event loop: use `async def` when the function needs `asyncio`. A function that returns an awaitable (a coroutine, for example) has its result awaited on the loop.
+
+The `where` of a set check and its `evaluate` run in a worker thread too. `filter` and the reporters run on the loop: keep them short, or give a reporter an `async def on_event` that calls `call_in_thread` itself, as `trialkit-report-mlflow` does.
+
 ## Outcomes and results
 
-The outcomes are the ones of [`@trialkit/core`](../../packages/core/README.md#outcomes): `pass`, `fail` and `error` for a trial; `pass`, `fail`, `error`, `skip`, `xfail` and `xpass` for a case; `pass`, `fail`, `error` and `skip` for a set check. An `error` is never a quality result. Any exception that the subject or a scorer raises ends the trial in `error`, and the trial records the class name, the message, the traceback and the `__cause__` chain (up to three levels).
+The outcomes are the ones of [`@trialkit/core`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes): `pass`, `fail` and `error` for a trial; `pass`, `fail`, `error`, `skip`, `xfail` and `xpass` for a case; `pass`, `fail`, `error` and `skip` for a set check. An `error` is never a quality result. Any exception that the subject or a scorer raises ends the trial in `error`, and the trial records the class name, the message, the traceback and the `__cause__` chain (up to three levels).
 
 A case that ends in `skip` after some of its trials ran (the token budget stopped it before its verdict, or the subject called `ctx.skip` in a later trial) keeps the counts of those trials: `passes`, `failures`, `errors` and `len(trials)` can be more than 0. The trial that ended in `ctx.skip` has no result, so no count has it.
 
 `RunResult` has `run_id`, `eval_name`, `dataset_id`, `dataset_hash`, `cases` (in dataset order), `checks`, `summary` and `reporter_errors`. The other results are `CaseResult`, `TrialResult`, `CheckResult`, `RunSummary`, `TokenUsage`, `ErrorInfo` and `Attachment`. `RunSummary` has `cases`, `checks`, `ok`, `duration_ms`, `usage` and `stopped_by`. `stopped_by` is `None`, or the first cause that kept a case or a trial from starting: `"tokenBudget"`, `"signal"` (a cancelled run, or a cancelled `run_case`) or `"error"` (`filter` raised). `usage` also has the tokens of a trial that ended in `ctx.skip`.
 
+## JSON values
+
+A value that core writes into an event or into the dataset hash must be JSON. This holds for the `input`, `expected` and `metadata` of a case (the hash covers them), for the value of `ctx.attach`, and for the `data` of the score of a scorer or of a set check. Core checks the value where you give it, so that the writer of the JSON Lines file never meets a value that it cannot write.
+
+A JSON value is `None`, a `bool`, a finite `int` or `float`, a `str`, a list or a tuple of JSON values, or a `dict` of JSON values whose keys are all strings. A `dict` with the key `1` is not JSON, because `json.dumps` would write the key `"1"` without a word, and a reader would get another value. `canonical_json` (the hash) also writes any other `Mapping` with string keys. TypeScript takes an object with `toJSON`, such as a `Date`. Python has no such hook, so a `datetime` is not JSON: convert it first. The reason of the `TypeError` says why a value is not JSON. The first three reasons are the same in TypeScript, and `canonical_json` has them too:
+
+| Value                                                                          | Reason                                                                               |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `nan`, `inf`, `-inf`                                                           | `NaN is not valid JSON`, `Infinity is not valid JSON`, `-Infinity is not valid JSON` |
+| a value with more than 500 levels of lists and dicts, or one that holds itself | `nested deeper than 500 levels`                                                      |
+| a lone surrogate (half of an emoji) in the dataset                             | `a string has a lone surrogate`                                                      |
+| a class instance, a `set`, `bytes`, a `datetime`, a `Path`, a `Decimal`        | `a Ticket is not a JSON value`, `a set is not a JSON value`                          |
+| a key that is not a string (`ctx.attach` and `data`)                           | `an object key must be a string, not a tuple`                                        |
+
+A lone surrogate in an attachment or in `data` is fine: the writer escapes it as `\ud83d`, as `JSON.stringify` does. The dataset hash cannot take one, because it has no UTF-8 bytes.
+
+**The depth.** A JSON text that core reads or writes has at most 500 levels of lists and dicts: `[]` has one level, and `[[]]` has two. TypeScript has the same limit and the same reason. The Python `json` module stops at about 1000 levels in Python 3.11 (a `RecursionError`; later versions go deeper, and your own stack counts), JavaScript reads far more, and two readers of one file must not disagree. `read_runs` counts the levels of each line before it parses the line (see [Reading JSON Lines files](#reading-json-lines-files)). A reader counts the whole line, so a writer counts the levels of the event around the value, and `read_runs` reads each line that `jsonl_file` writes. The value of `ctx.attach` has at most 499 levels (the `Attachment` event takes one). The `data` of a scorer has at most 497 (the `TrialCompleted` event, its `scores` list and the score take three). The `data` of a set check has at most 499. A field of a case has at most 498, because the text of the dataset hash is a list of cases. `canonical_json` has the limit for its own text, so it takes a value with 500 levels. The checks do not call themselves for each level, so the depth of your own stack does not matter.
+
 ## Events and reporters
 
-An event is a plain `dict` with the keys of [`spec/schemas/events.schema.json`](../../spec/schemas/events.schema.json), `schemaVersion` 1, and a time in ISO 8601 with milliseconds and a `Z`. `Event` is the union of the `TypedDict` classes of the eight kinds, for type checkers. A reporter has `on_event(event)` and, optionally, `close()`; both may be coroutine functions. A reporter gets the events in order, but the run does not wait for a slow one. A reporter that raises is recorded once in `reporter_errors`, gets no more events from that run, and is still closed. Its error never changes an outcome.
+An event is a plain `dict` with the keys of [`spec/schemas/events.schema.json`](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json), `schemaVersion` 1, and a time in ISO 8601 with milliseconds and a `Z`. `Event` is the union of the `TypedDict` classes of the eight kinds, for type checkers. A reporter has `on_event(event)` and, optionally, `close()`; both may be coroutine functions. A reporter gets the events in order, but the run does not wait for a slow one. A reporter that raises is recorded once in `reporter_errors`, gets no more events from that run, and is still closed. Its error never changes an outcome.
 
-- `console_reporter(write=print, verbose=False)`: prints one summary when a run completes. A terminal that cannot show a mark gets `?`.
+- `console_reporter(write=print, verbose=False)`: prints one summary when a run completes. `write` is a function that receives the text. `verbose` is a `bool`: when it is true, the summary lists the cases that passed too. `None` for an option is its default. A `write` that is not a function, or a `verbose` that is not a `bool`, raises a `TypeError` when you create the reporter. A terminal that cannot show a mark gets `?`.
 - `jsonl_file(dir=...)` or `jsonl_file(path=...)`: writes each event as one line of JSON. It writes `<dir>/<slug>.<run id>.jsonl`, with the same slug rule as TypeScript, or exactly `path`, which must not exist (`jsonl_file: <path> already exists; delete it, or use dir for one file per run`). One reporter can serve several runs: each run has its own file.
+
+The JSON Lines writer cannot fail on the content of an event. A lone surrogate in a text (half of an emoji that a streaming client cut) becomes the escape `\ud83d`, as `JSON.stringify` writes it. A value that JSON cannot write never gets to the writer: `ctx.attach` and the `data` of a score refuse it where the subject or the scorer makes it. There is no `default` hook that converts a dataclass or a `datetime` for you, because a silent conversion would hide a bug: convert the value first, for example with `dataclasses.asdict` or `model_dump()`. A reporter can still fail for another reason, for example when the disk is full. `RunResult.reporter_errors` has each such error, and it never changes an outcome, so check it where you decide the exit status of your script.
 
 ## Errors
 
@@ -130,12 +173,12 @@ An event is a plain `dict` with the keys of [`spec/schemas/events.schema.json`](
 
 ## Statistics and hashing
 
-- `wilson(passes, n)`, `rate_difference(a, b)` and `pass_rates(results)`: as in TypeScript. They raise a `ValueError` for counts that are not valid.
+- `wilson(passes, n) -> Interval`, `rate_difference(a, b) -> RateDifference` and `pass_rates(results) -> PassRates`: as in TypeScript. The result types are `Interval(low, high)`, `RateDifference(difference, low, high)` and `PassRates(cases, trials)`, and `Rate(passes, n)` is a count that `pass_rates` gives and `rate_difference` takes: `rate_difference(Rate(222, 240), Rate(208, 240))` is the difference of two pass rates with its 95% interval. A count is a whole number: an `int`, or a `float` such as `3.0`. They raise a `ValueError` for counts that are not valid.
 - `dataset_hash(dataset)`: `sha256:<hex>` of the canonical JSON of the cases (see [Utilities](#utilities)). A field that has no value is left out, so an absent field and an empty one hash alike: `expected`, `skip` or `xfail` that is `None`, and `tags` or `metadata` that is empty. `@trialkit/core` leaves out the same fields (`expected: null`, `[]` and `{}` there), so a dataset has one hash in both languages. Any other value stays, for example `expected=0`, `False` or `[]`, and an `input` that is `None`.
 
 ## Reading JSON Lines files
 
-`read_runs(paths)` reads the runs from JSON Lines files, for example the files that `jsonl_file` wrote. It is the twin of [`readRuns`](../../packages/core/README.md#reading-json-lines-files) in `@trialkit/core/node`: for one file, both give the same runs and the same problems, with the same reasons. `trialkit-report-mlflow` uses it, so that no package needs its own reader.
+`read_runs(paths)` reads the runs from JSON Lines files, for example the files that `jsonl_file` wrote. It is the twin of [`readRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#reading-json-lines-files) in `@trialkit/core/node`: for one file, both give the same runs and the same problems, with the same reasons. `trialkit-report-mlflow` uses it, so that no package needs its own reader.
 
 ```python
 from trialkit.core import read_runs
@@ -162,25 +205,26 @@ Each `FileRuns` has these fields:
 
 The reader accepts a byte order mark, Windows line ends and blank lines. A byte that is not UTF-8 becomes U+FFFD. These are the reasons of the problems:
 
-| Reason                                          | Line | Meaning                                                                                                                                                                                               |
-| ----------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid JSON`                                  | yes  | The line is not JSON, or it has `NaN`, `Infinity` or `-Infinity`, which JSON does not have. For the last line of a file, the reason ends with `(the line is cut off, or the file is not JSON Lines)`. |
-| `not a trialkit event`                          | yes  | The line is JSON, but it is not an object with a string `type`.                                                                                                                                       |
-| `schemaVersion <value> is not supported`        | yes  | The event has a `schemaVersion` other than `SCHEMA_VERSION`. A missing one shows as `undefined`, as in TypeScript.                                                                                    |
-| `no run id`                                     | yes  | The event has no `runId`, or an empty one.                                                                                                                                                            |
-| `<type> has no <field>`                         | yes  | The event lacks a field that the schema requires, or the field is `null`. With several fields, the reason lists them: `RunStarted has no policy, labels`. See below.                                  |
-| `an event after RunCompleted of run <id>`       | yes  | `RunCompleted` is the last event of a run, so a later event comes from a second copy of the run, for example in a file that `cat run.jsonl run.jsonl` made. The reader keeps the first copy.          |
-| `RunStarted is not the first event of run <id>` | yes  | `RunStarted` is the first event of a run. This one comes later.                                                                                                                                       |
-| `run <id> has no RunStarted event`              | no   | The file has events of the run, but not its start. The reader leaves the whole run out.                                                                                                               |
-| `run <id> is also in <file>`                    | no   | An earlier file has the run, for example a copy. The reader keeps the run of the first file.                                                                                                          |
-| `the file is empty`                             | no   | The file has no line with content.                                                                                                                                                                    |
-| `cannot read the file (<message>)`              | no   | The file system refuses the file, for example with `PermissionError`.                                                                                                                                 |
+| Reason                                          | Line | Meaning                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `invalid JSON`                                  | yes  | The line is not JSON, or it has `NaN`, `Infinity` or `-Infinity`, which JSON does not have. For the last line of a file, the reason ends with `(the line is cut off, or the file is not JSON Lines)`.                                                                                                                          |
+| `invalid JSON: nested deeper than 500 levels`   | yes  | The line has more than 500 levels of lists and dicts, the event itself being the first. The reader counts the brackets and the braces that are outside of strings before it parses, so a line that is not valid JSON gets this reason too, and an `Attachment` line is a problem. The TypeScript reader gives the same reason. |
+| `not a trialkit event`                          | yes  | The line is JSON, but it is not an object with a string `type`.                                                                                                                                                                                                                                                                |
+| `schemaVersion <value> is not supported`        | yes  | The event has a `schemaVersion` other than `SCHEMA_VERSION`. A missing one shows as `undefined`, as in TypeScript.                                                                                                                                                                                                             |
+| `no run id`                                     | yes  | The event has no `runId`, or an empty one.                                                                                                                                                                                                                                                                                     |
+| `<type> has no <field>`                         | yes  | The event lacks a field that the schema requires, or the field is `null`. With several fields, the reason lists them: `RunStarted has no policy, labels`. See below.                                                                                                                                                           |
+| `an event after RunCompleted of run <id>`       | yes  | `RunCompleted` is the last event of a run, so a later event comes from a second copy of the run, for example in a file that `cat run.jsonl run.jsonl` made. The reader keeps the first copy.                                                                                                                                   |
+| `RunStarted is not the first event of run <id>` | yes  | `RunStarted` is the first event of a run. This one comes later.                                                                                                                                                                                                                                                                |
+| `run <id> has no RunStarted event`              | no   | The file has events of the run, but not its start. The reader leaves the whole run out.                                                                                                                                                                                                                                        |
+| `run <id> is also in <file>`                    | no   | An earlier file has the run, for example a copy. The reader keeps the run of the first file.                                                                                                                                                                                                                                   |
+| `the file is empty`                             | no   | The file has no line with content.                                                                                                                                                                                                                                                                                             |
+| `cannot read the file (<message>)`              | no   | The file system refuses the file, for example with `PermissionError`.                                                                                                                                                                                                                                                          |
 
 The reader checks that every event has the fields that the schema requires: `time` in every event, and the fields in the `required` list of its type in `spec/schemas/events.schema.json` (for example, `RunStarted` needs `evalName`, `dataset`, `library`, `policy` and `labels`). It does not check their values or their types, and it leaves an event of a type that it does not know as it is. A consumer therefore needs no check for a missing field, but it must check the type of each value that it reads.
 
 ## Utilities
 
-`trialkit.core.util` has functions for trialkit packages and for your own scorers. Core uses them itself. Use them instead of private copies. They use only the standard library. `trialkit.core` does not export them. The module is the twin of the [`@trialkit/core/util`](../../packages/core/README.md#utilities) subpath of the TypeScript package.
+`trialkit.core.util` has functions for trialkit packages and for your own scorers. Core uses them itself. Use them instead of private copies. They use only the standard library. `trialkit.core` does not export them. The module is the twin of the [`@trialkit/core/util`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#utilities) subpath of the TypeScript package.
 
 ```python
 from trialkit.core.util import (
@@ -193,16 +237,19 @@ from trialkit.core.util import (
 )
 ```
 
-- `canonical_json(value) -> str`: JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in RFC 8785. It gives the same bytes as `canonicalJson` in TypeScript, so dataset hashes compare. Equal values give equal text, whatever their key order. It accepts JSON values only: a `dict` or another mapping with string keys, a list, a tuple, a string, a finite number, a `bool` and `None`. A `NaN`, a `set`, `bytes`, a class instance, a key that is not a string and a lone surrogate make it raise a `TypeError`.
+- `canonical_json(value) -> str`: JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in RFC 8785. It gives the same bytes as `canonicalJson` in TypeScript, so dataset hashes compare. Equal values give equal text, whatever their key order. It accepts JSON values only: a `dict` or another mapping with string keys, a list, a tuple, a string, a finite number, a `bool` and `None`. A `NaN`, a `set`, `bytes`, a class instance, a key that is not a string, a lone surrogate and a value with more than 500 levels make it raise a `TypeError`. The message is `canonical_json: <reason>` (see [JSON values](#json-values)), for example `canonical_json: NaN is not valid JSON`, with the reasons of `canonicalJson`.
 - `sha256_hex(text) -> str`: the SHA-256 of the UTF-8 bytes of the text, as 64 lowercase hex digits with no prefix. The dataset hash is `sha256:` plus this value. TypeScript writes U+FFFD for a lone surrogate, so the hashes would differ: the function raises a `UnicodeEncodeError` instead.
-- `describe_value(value) -> str`: describes any value for an error message or a reason. The result is the JSON text, clipped to 200 characters (a clipped text ends with `…`). A number has the text that ECMAScript gives it (`3`, not `3.0`), and `NaN` and `Infinity` show as themselves. A value that has no JSON text, such as a class instance, gives its `repr`. The function never raises, whatever the value is: a cycle, an object whose `repr` raises.
+- `describe_value(value) -> str`: describes any value for an error message or a reason. The result is the JSON text, clipped to 200 characters (a clipped text ends with `…`). A number has the text that ECMAScript gives it (`3`, not `3.0`), and `NaN` and `Infinity` show as themselves. A lone surrogate shows as the escape `\ud83d`, as `JSON.stringify` writes it. A value that has no JSON text, such as a class instance, gives its `repr`. The function never raises, whatever the value is: a cycle, an object whose `repr` raises. A shared fixture, `spec/fixtures/describe-value.json`, pins the texts in both languages.
 - `error_message(error) -> str`: the message of a raised error, `str(error)`. An error with no message (`TimeoutError()`) gives its class name. A value that is not an exception gives `describe_value(value)`, and so does an error whose `__str__` raises. The function never raises. Write `f"fetch failed: {error_message(error)}"`, not `str(error)`: it never gives an empty text.
 - `is_plain_object(value) -> TypeGuard[Mapping[str, Any]]`: `True` for a JSON object: a `dict`, or another mapping, whose keys are all strings. It is what `json.loads` gives for an object, and what `canonical_json` writes as one. It is `False` for a list, a string, a class instance (also a dataclass), every other value, and a mapping that has a key that is not a string.
 - `js_number(value) -> str`: the text of a number as ECMAScript prints it: `3` for `3.0`, `NaN`, `Infinity`. Core uses it in every message, so a message is the same text in both languages.
+- `whole_number(value) -> int | None`: the value as an `int` when it is a whole number: an `int`, or a `float` that has no fraction, such as `60000.0` (what `60.0 * 1000` gives). It gives `None` for a `bool`, `NaN`, `Infinity`, `1.5` and any other value. Core uses it for every integer option, so `trial_timeout_ms=60.0 * 1000` works and the number in a message is `60000`.
+- `check_paths(who, paths) -> None`: raises a `TypeError` unless `paths` is a list or tuple of non-empty strings or paths. `who` is the name of the function that takes them: `read_runs: paths must be a list of non-empty strings or paths, got "results"`. `read_runs` and `upload_jsonl` use it.
+- `call_in_thread(function) -> T` (a coroutine function): calls `function` in a daemon worker thread and waits for its result without blocking the event loop. See [Plain functions and threads](#plain-functions-and-threads).
 
 ## Runner adapters
 
-[`trialkit-pytest`](../pytest/README.md) declares an eval as a suite of tests in pytest. An adapter for another test runner uses `create_suite` from `trialkit.core.adapter`. It does the work that does not depend on the runner, and it is the twin of [`createSuite`](../../packages/core/README.md#createsuitedefinition-options) in TypeScript. The module imports no test runner. It exports `create_suite`, `Suite`, `SuiteTest`, `TestReport`, `CHECKS_TEST` (`"set checks"`) and `DEFAULT_TRIAL_TIMEOUT_MS`.
+[`trialkit-pytest`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) declares an eval as a suite of tests in pytest. An adapter for another test runner uses `create_suite` from `trialkit.core.adapter`. It does the work that does not depend on the runner, and it is the twin of [`createSuite`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#createsuitedefinition-options) in TypeScript. The module imports no test runner. It exports `create_suite`, `Suite`, `SuiteTest`, `TestReport`, `CHECKS_TEST` (`"set checks"`) and `DEFAULT_TRIAL_TIMEOUT_MS`.
 
 ```python
 import asyncio
@@ -226,22 +273,24 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-`create_suite(definition, *, name=None, reporters=(), trial_timeout_ms=120_000, labels=None, filter=None, partial_checks="skip", token_budget=None)` returns a `Suite`. The options are the options of `start_run`, and `name`. There is no `concurrency`, because the cases of a suite run one after another, and there is no `signal`, because the runner cancels the task that awaits a test. `name` is the suite name. Default: the eval name. Set it when one module runs the same eval for each model.
+`create_suite(definition, *, name=None, reporters=(), trial_timeout_ms=120_000, labels=None, filter=None, partial_checks="skip", token_budget=None)` returns a `Suite`. The options are the options of `start_run`, and `name`. Each may be `None`: that is its default. There is no `concurrency`, because the cases of a suite run one after another, and there is no `signal`, because the runner cancels the task that awaits a test. `name` is the suite name. Default: the eval name. Set it when one module runs the same eval for each model.
 
-`create_suite` raises when you call it, so that a wrong option fails the test module at once, not its first test:
+`create_suite` makes every check of `start_run` when you call it, so that a wrong eval or option fails the test module at once, with the line of your code in the traceback, and not each of its tests. The frames of core set `__tracebackhide__`, so a runner such as pytest does not show them. It raises:
 
 - a `TypeError` for a suite name (the `name` option, or else the name of the eval) that is not a non-empty string;
-- the error of `start_run` for a `trial_timeout_ms`, `token_budget`, `partial_checks` or `labels` that is not valid;
+- a `TypeError` for a part of the eval of the wrong kind: a `subject` that is not a function, `scorers` or `checks` that are not a list or tuple, a scorer without a `score` function, a set check without an `evaluate` function (for example `rate(...)` without `.at_least(...)`), a case that is not an `EvalCase`, a policy that is not a `TrialPolicy`. Each message names the part, for example `scorers[0].score must be a function, got undefined`;
+- a `TypeError` for a value of `input`, `expected` or `metadata` that is not JSON: `dataset.cases[2].input must be a JSON value: a Ticket is not a JSON value`;
+- the error of `start_run` for an option that is not valid (`trial_timeout_ms`, `token_budget`, `partial_checks`, `labels`, `filter`, `reporters`) and for a policy that is out of range;
 - a `TypeError` for a dataset with no case, because a suite with no case has no test that could report the problem;
 - a `TypeError` for a case id that is not a non-empty string, for two cases with one id, and, when the eval has set checks, for a case with the id `set checks`. A runner needs each case id as the name of a test.
 
-It does not check the rest of the definition. `start_run` does that when the first test runs, and each test then fails with its error.
+The run itself starts when the first test runs.
 
 A `Suite` has:
 
 - `name`: the suite name.
 - `tests`: a tuple with one `SuiteTest` for each case, in dataset order, and `set checks` after them when the eval has set checks.
-- `await close()`: ends the run, closes the reporters, and returns the lines that fail the suite. Call it once, from a hook that runs after the tests and has no timeout: a reporter may upload when it closes. A line is `reporter error: <name>: <message>` for each error that a reporter raised, and `run stopped early by <cause>: not every case ran to a verdict` when the token budget kept a case from starting, when `filter` raised, or when a test was cancelled (`summary.stopped_by` is set). The cases that did not run skipped, and a skipped test does not fail, so these lines are how a run that did not run everything gets noticed. It returns no line when no test ran, and when `start_run` raised: the tests reported that error.
+- `await close()`: ends the run, closes the reporters, and returns the lines that fail the suite. Call it once, from a hook that runs after the tests and has no timeout: a reporter may upload when it closes. The lines, in this order: `reporter error: <name>: <message>` for each error that a reporter raised; `run stopped early by <cause>: not every case ran to a verdict` when the token budget kept a case from starting, when `filter` raised, or when a test was cancelled (`summary.stopped_by` is set); and `no case ran to a verdict` when the run is `ok`, at least one case ran, and no case ended in `pass`, `fail`, `xfail` or `xpass`: every case skipped, for example with `ctx.skip`, with a `skip` mark, or with a `filter` that drops each case. The set checks skip then, so nothing was checked. The cases that did not run skipped, and a skipped test does not fail, so these lines are how a run that did not run everything gets noticed. It returns no line when no test ran, when only the `set checks` test ran (no case ran), and when `start_run` raised: the tests reported that error.
 
 A `SuiteTest` has a `name` (the case id, or `set checks`) and `await run()`. `run` returns a `TestReport`: `status` is `"pass"` or `"skip"`. A `"skip"` has the reason in `message`. A `"pass"` can have a `warning`, a note for the person who reads the result: a case that is marked `xfail` and passed, and set checks of which only some skipped. `run` raises when the test must fail: an `AssertionError` for a case or a set check that failed, and an `InfrastructureError` for a case that ended in `error` (its message has the traceback of the trial error). Let it raise, so that the runner fails the test. It raises a `RuntimeError` for a case that runs after `set checks`, because `set checks` ends the run, and it raises the error of `start_run` or of `filter`. To stop a case, cancel the task that awaits `run`: the subject is cancelled, the cancellation goes on, and the run ends with `stopped_by` set to `"signal"`. A test runs once. A second call, for example when the runner retries the test, gets the first result, or raises the first error again.
 
@@ -252,16 +301,33 @@ A `SuiteTest` has a `name` (the case id, or `set checks`) and `await run()`. `ru
 
 `TestReport` has `__test__ = False`, so pytest does not collect it when a test module imports it.
 
+## Exports
+
+`trialkit.core` exports these names. Import the helpers of [Utilities](#utilities) from `trialkit.core.util`, and the code of [Runner adapters](#runner-adapters) from `trialkit.core.adapter`.
+
+- Run: `run_eval`, `start_run`, `Run`, `PartialChecks` (`"skip"` or `"fail"`), and `VERSION`, the version of the package: every `RunStarted` event records it in `library.version`.
+- Definitions: `EvalCase`, `Dataset`, `EvalDefinition`, `Subject`, `Scorer`, `scorer`, `ScoreValue`, `TrialPolicy`, `AtLeast`, `Verdict` (`"all"`, `"majority"` or `AtLeast(n)`), `SetCheck` (the protocol of a set check: a `name` and `evaluate(results)`), `CasePredicate` (a function from a case to any value, which counts as true or false), `TrialContext`, `rate`, `tag` and `dataset_hash`.
+- Results: `RunResult`, `RunSummary`, `CaseResult`, `TrialResult`, `CheckResult`, `Score`, `Attachment`, `TokenUsage`, `ErrorInfo`, and the outcome types `TrialOutcome`, `CaseOutcome` and `CheckOutcome`.
+- Events and reporters: `Event` and the `TypedDict` of each kind (`RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, with `ScoreEvent` and `ErrorEvent`), `SCHEMA_VERSION`, `Reporter` (the protocol of a reporter: `on_event`, and optionally `close`), `console_reporter` and `jsonl_file`.
+- Reading: `read_runs`, `FileRuns`, `ReadRun`, `ReadProblem` and `ReadEvent`.
+- Statistics: `wilson`, `rate_difference`, `pass_rates`, `Interval`, `Rate`, `RateDifference` and `PassRates`.
+- Errors: `InfrastructureError` and `is_infrastructure_error`.
+
 ## Parity with TypeScript
 
-The two languages must give the same results. The files in [`spec/`](../../spec) hold the contract, and the tests of both languages read them:
+The two languages must give the same results. The files in [`spec/`](https://github.com/lzehrung/trialkit/tree/main/spec) hold the contract, and the tests of both languages read them:
 
 | File                                   | What it checks                                                                                                                                                       |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemas/events.schema.json`           | Every event of every Python test, with a small validator for the part of JSON Schema that the schema uses (`tests/support.py`).                                      |
 | `fixtures/scenarios/*.json`            | Scripted runs: outcomes, reasons, counts, set checks, the summary, the dataset hash and the order of the events.                                                     |
 | `fixtures/python-run.jsonl`            | A run that `jsonl_file` wrote. The TypeScript tests read it with `readRuns` and a Python test reads it with `read_runs`; a Python test writes it again and compares. |
-| `fixtures/numbers.json` and the others | Canonical JSON, the dataset hash, Wilson intervals and the difference of two rates.                                                                                  |
+| `fixtures/validation.json`             | What `start_run`, `create_suite` and `run_eval` refuse and accept, with the kind of the error and its message (`tests/test_spec_fixtures.py`).                       |
+| `fixtures/adapter-reports.json`        | What a runner adapter does with the results of a run, and the lines that `Suite.close()` returns (`tests/test_spec_fixtures.py`).                                    |
+| `fixtures/describe-value.json`         | The text of a value in a message (`tests/test_spec_describe_value.py`).                                                                                              |
+| `fixtures/event-values.json`           | The value of `ctx.attach` and the `data` of a score: the error for a value that is not JSON (`tests/test_spec_event_values.py`).                                     |
+| `fixtures/read-runs/`                  | Odd JSON Lines files, and the runs and problems that `read_runs` finds in each, also for a line nested deeper than 500 levels (`tests/test_spec_fixtures.py`).       |
+| `fixtures/numbers.json` and the others | Canonical JSON with the reason for each value that is not JSON, the dataset hash, Wilson intervals and the difference of two rates.                                  |
 
 What differs, because Python is not JavaScript:
 
@@ -272,6 +338,8 @@ What differs, because Python is not JavaScript:
 - `Suite.close()` returns the lines that fail the suite, and `close()` of TypeScript rejects with them. `create_suite` takes keyword options, not an options object, and it also checks the case ids, because a Python runner needs them as test names.
 - `read_runs` has no `check` option, because no Python package needs one yet. It is a plain iterator, and not an async one.
 - `sha256_hex` is a plain function, as `hashlib` is, and not a promise. `error_message` gives the class name of an error with no message. `is_plain_object` accepts any mapping with string keys.
-- Not built yet: scorers, judges and model adapters (planned, see [docs/design.md](../../docs/design.md), section 14). The pytest adapter and the MLflow reporter are in `python/pytest` and `python/report-mlflow`.
+- Not built yet: scorers, judges and model adapters (planned, see [docs/design.md](https://github.com/lzehrung/trialkit/blob/main/docs/design.md), section 14). The pytest adapter and the MLflow reporter are in `python/pytest` and `python/report-mlflow`.
+- Python has threads and JavaScript has not, so a plain function runs in a worker thread here (see [Plain functions and threads](#plain-functions-and-threads)), and `trialkit.core.util` has `call_in_thread`. A whole `float` such as `60.0 * 1000` is a whole number in JavaScript, so `whole_number` gives Python the same rule for an integer option. `None` is the twin of `undefined`: it is the default of every option.
+- `ctx.attach` and the `data` of a score follow the same rules as in TypeScript (see [JSON values](#json-values)). Python also refuses a `dict` with a key that is not a string, and it has no `toJSON` hook, so a `datetime` is not JSON where a `Date` is. The reason for a value of another kind names its class (`a set`, `a Ticket`), so it is not the same text in the two languages.
 
 The tests are in `python/core/tests`. Run them with `uv run pytest`, and the type check with `uv run mypy`.

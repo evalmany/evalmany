@@ -11,11 +11,11 @@ from typing import Any
 import pytest
 from mlflow_support import asynctest
 
-from trialkit.report_mlflow._http import call_in_thread
+from trialkit.core.util import call_in_thread
 
 
 def workers() -> list[threading.Thread]:
-    return [thread for thread in threading.enumerate() if thread.name == "trialkit-mlflow"]
+    return [thread for thread in threading.enumerate() if thread.name == "trialkit-worker"]
 
 
 class TestCallInThread:

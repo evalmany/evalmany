@@ -175,28 +175,24 @@ class TestJsonlFile:
         assert len(read_events(tmp_path / "one.jsonl")) == 6
 
     @asynctest
-    async def test_an_event_that_json_cannot_write_fails_the_reporter_for_that_run_only(
+    async def test_a_write_that_fails_ends_the_reporter_for_that_run_only(
         self, tmp_path: Path
     ) -> None:
-        async def subject(_: str, ctx: TrialContext) -> str:
-            ctx.attach("bad", math.nan)
-            return RIGHT
-
+        # No run makes an event that JSON cannot write: `ctx.attach` and the data of a score refuse
+        # such a value first. A caller that sends events of its own can, so the reporter must still
+        # give the file back, and keep the other runs going.
         reporter = jsonl_file(dir=tmp_path)
-        bad = await run_eval(single_case_eval(subject, name="bad"), reporters=[reporter])
+        start: Any = {"type": "RunStarted", "runId": "bad", "evalName": "bad"}
+        broken: Any = {"type": "Attachment", "runId": "bad", "value": math.nan}
+        reporter.on_event(start)
+        with pytest.raises(ValueError):  # noqa: PT011 - the text is the one of the json module
+            reporter.on_event(broken)
         good, _ = scripted_eval({"a": ["pass"]}, name="good")
         fine = await run_eval(good, reporters=[reporter])
-        assert bad.cases[0].outcome == "pass"
-        assert len(bad.reporter_errors) == 1
-        assert fine.reporter_errors == ()
-        bad_file = tmp_path / f"bad.{bad.run_id}.jsonl"
-        # The reporter wrote the events before the bad one, and gave the file back: it can go.
-        assert [event["type"] for event in read_events(bad_file)] == [
-            "RunStarted",
-            "CaseStarted",
-            "TrialStarted",
-        ]
+        (bad_file,) = tmp_path.glob("bad.*.jsonl")
+        # The reporter closed the file at the error, so that it can go.
         os.remove(bad_file)
+        assert fine.reporter_errors == ()
         assert read_events(tmp_path / f"good.{fine.run_id}.jsonl")[-1]["type"] == "RunCompleted"
 
     @pytest.mark.parametrize(
@@ -346,3 +342,31 @@ class TestConsoleReporter:
         lines = raw.getvalue().decode("ascii").splitlines()
         assert result.reporter_errors == ()
         assert lines[1].startswith("  ? bad  fail  0 of 1 trials passed")
+
+    @pytest.mark.parametrize(
+        ("options", "message"),
+        [
+            ({"write": 5}, "console_reporter: write must be a function, got 5"),
+            ({"write": "print"}, 'console_reporter: write must be a function, got "print"'),
+            ({"verbose": "yes"}, 'console_reporter: verbose must be a boolean, got "yes"'),
+            ({"verbose": 1}, "console_reporter: verbose must be a boolean, got 1"),
+        ],
+    )
+    def test_rejects_wrong_options_when_it_is_created_not_when_a_run_ends(
+        self, options: dict[str, Any], message: str
+    ) -> None:
+        with pytest.raises(TypeError) as raised:
+            console_reporter(**options)
+
+        assert str(raised.value) == message
+
+    @asynctest
+    async def test_treats_a_none_option_as_not_given(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        definition, _ = scripted_eval({"good": ["pass"]})
+
+        await run_eval(definition, reporters=[console_reporter(write=None, verbose=None)])
+
+        # Not verbose: the case that passed is not listed. The default is `print`.
+        assert capsys.readouterr().out.splitlines()[1:] == []

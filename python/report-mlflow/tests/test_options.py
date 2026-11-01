@@ -102,7 +102,7 @@ class TestOptionsThatAreWrong:
 
     @pytest.mark.parametrize(
         "value",
-        [0, -1, 1.5, 2**31, float("nan"), float("inf"), "5", None, True, False, [30000]],
+        [0, -1, 1.5, 2**31, float("nan"), float("inf"), "5", True, False, [30000]],
         ids=repr,
     )
     def test_refuse_a_request_timeout_ms_that_is_not_an_integer_from_1_to_2147483647(

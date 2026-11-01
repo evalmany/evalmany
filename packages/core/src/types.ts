@@ -36,7 +36,13 @@ export interface TrialContext {
    * included, makes the assignment throw a `TypeError`: an event with it would not match the schema.
    */
   traceId?: string;
-  /** Records a named value on the trial, for example the raw response. */
+  /**
+   * Records a named value on the trial, for example the raw response. The value must be JSON: an
+   * object made by `{}`, an array, a string, a finite number, a boolean, `null` or `undefined`
+   * (recorded as `null`), or an object with `toJSON`, such as a `Date`. A `Map`, a class instance, a
+   * `bigint`, a `NaN` and a value with more than 500 levels of arrays and objects make the call throw
+   * a `TypeError`, so that the line of the subject is in the stack. `name` must be a string.
+   */
   attach(name: string, value: unknown): void;
   /** Adds model token usage to the trial. Counts must be finite and >= 0; they are rounded. */
   addUsage(usage: TokenUsage): void;
@@ -51,14 +57,15 @@ export type Subject<I, O> = (input: I, ctx: TrialContext) => O | Promise<O>;
 
 /**
  * What a scorer or a set check returns. Core checks it: `value` must be a number, `pass` a boolean,
- * and `reason`, when it is there, a string. A result that is not valid ends the trial, or the set
- * check, in `error`.
+ * `reason`, when it is there, a string, and `data`, when it is there, JSON (see `attach`). A result
+ * that is not valid ends the trial, or the set check, in `error`.
  */
 export interface ScoreValue {
   /** The value of a scorer is from 0 to 1. The value of a set check is any finite number. */
   value: number;
   pass: boolean;
   reason?: string;
+  /** Free-form data that the event records. It must be JSON, as the value of `attach` must. */
   data?: unknown;
 }
 

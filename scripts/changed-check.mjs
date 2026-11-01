@@ -76,6 +76,39 @@ const changes = [
       '[unit] test/eval.test.ts',
     ],
   },
+  // The eval definition is imported by both evals, the calibration and the tests of the eval wiring.
+  // The unit tests of the step, the cassette and the service do not reach it.
+  {
+    name: 'a change to the eval definition',
+    file: 'evals/triage.eval.ts',
+    selects: [
+      '[replay] evals/summary-judge.calibration.test.ts',
+      '[replay] evals/triage.blackbox.test.ts',
+      '[replay] evals/triage.eval.test.ts',
+      '[unit] test/blackbox.test.ts',
+      '[unit] test/eval.test.ts',
+    ],
+  },
+  // Setup, which the evals use, and three unit tests import the model code. The service imports only
+  // its types, so its tests stay out.
+  {
+    name: 'a change to the model code',
+    file: 'src/model.ts',
+    selects: [
+      '[replay] evals/summary-judge.calibration.test.ts',
+      '[replay] evals/triage.blackbox.test.ts',
+      '[replay] evals/triage.eval.test.ts',
+      '[unit] test/cassette.test.ts',
+      '[unit] test/eval.test.ts',
+      '[unit] test/triage.test.ts',
+    ],
+  },
+  // `evals/calibration.ts` imports the labels. The calibration test and the tests of the eval wiring import it.
+  {
+    name: 'a change to the judge labels',
+    file: 'evals/summary-labels.json',
+    selects: ['[replay] evals/summary-judge.calibration.test.ts', '[unit] test/eval.test.ts'],
+  },
   {
     name: 'a unit test change',
     file: 'test/triage.test.ts',

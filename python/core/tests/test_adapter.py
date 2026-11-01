@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest
+from python.core.tests.support import MemoryReporter, assert_frames_of_core_are_hidden, asynctest
 from trialkit.core import (
     CaseResult,
     Dataset,
@@ -278,14 +278,26 @@ class TestDeclaration:
 
         assert str(raised.value) == f"name must be a non-empty string, got {shown}"
 
-    def test_checks_the_name_of_the_eval_too_unless_the_name_option_replaces_it(self) -> None:
+    def test_checks_the_name_of_the_eval_also_when_the_name_option_replaces_it(self) -> None:
+        # The run records the name of the eval in `RunStarted`, so it must be valid.
         unnamed = replace(OUTCOMES, name="")
 
-        with pytest.raises(TypeError) as raised:
-            create_suite(unnamed)
+        for name in (None, "named"):
+            with pytest.raises(TypeError) as raised:
+                create_suite(unnamed, name=name)
 
-        assert str(raised.value) == 'name must be a non-empty string, got ""'
-        assert create_suite(unnamed, name="named").name == "named"
+            assert str(raised.value) == 'name must be a non-empty string, got ""'
+
+    def test_rejects_a_wrong_definition_when_the_suite_is_declared_not_in_each_test(self) -> None:
+        # A runner collects the test module once. The error must show there, with the line that
+        # made the suite, and not as one failure for each test.
+        wrong = replace(OUTCOMES, scorers=[])
+        expected = error_of_start_run(wrong)
+
+        with pytest.raises(TypeError) as raised:
+            create_suite(wrong)
+
+        assert str(raised.value) == str(expected) == 'eval "report" needs at least one scorer'
 
     @pytest.mark.parametrize(
         "options",
@@ -729,18 +741,23 @@ class TestStartingAndClosing:
         assert await suite.close() == ["reporter error: OSError: disk full"]
 
     @asynctest
-    async def test_fails_every_test_with_the_error_of_start_run_for_an_invalid_definition(
-        self,
+    async def test_fails_every_test_with_the_error_of_a_run_that_cannot_start(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        suite = create_suite(replace(OUTCOMES, scorers=[]))
-        message = 'eval "report" needs at least one scorer'
+        # `create_suite` checks the eval, so no wrong eval gets here. Starting can still fail, for
+        # example when a reporter cannot be reached.
+        async def cannot_start(*_: Any) -> Any:
+            raise OSError("no disk")
+
+        monkeypatch.setattr(adapter_module, "begin_run", cannot_start)
+        suite = create_suite(OUTCOMES)
 
         first = await execute(suite, "passes")
         checks = await execute(suite, "set checks")
 
-        assert isinstance(first.error, TypeError)
-        assert message_of(first.error) == message
-        assert message_of(checks.error) == message
+        assert isinstance(first.error, OSError)
+        assert message_of(first.error) == "no disk"
+        assert message_of(checks.error) == "no disk"
         # The tests reported the error, so the closing call has nothing to add.
         assert await suite.close() == []
 
@@ -759,6 +776,146 @@ class TestStartingAndClosing:
 
         started = reporter.events[0]
         assert started["labels"] == {"model": "a"}
+
+
+class TestARunWithNoVerdict:
+    """`ok` is true when no case failed, so a run in which every case skipped looks like a pass."""
+
+    @staticmethod
+    def skipping(*cases: EvalCase[str, str], **fields: Any) -> EvalDefinition[str, str, str]:
+        """An eval in which each case that has the input `skip` calls `ctx.skip`."""
+        return define(list(cases), name="skipping", **fields)
+
+    @asynctest
+    async def test_says_so_when_every_case_called_ctx_skip(self) -> None:
+        definition = self.skipping(
+            EvalCase(id="a", input="skip"),
+            EvalCase(id="b", input="skip"),
+            checks=[rate("all pass").at_least(1)],
+        )
+        suite = create_suite(definition)
+
+        last = await execute_all(suite)
+
+        # The tests skip, and a skipped test does not fail: only `close` can say that nothing ran.
+        assert last.report is not None
+        assert last.report.status == "skip"
+        assert await suite.close() == ["no case ran to a verdict"]
+
+    @asynctest
+    async def test_says_so_when_a_filter_dropped_every_case(self) -> None:
+        suite = create_suite(PASSING, filter=lambda case: False)
+
+        await execute_all(suite)
+
+        assert await suite.close() == ["no case ran to a verdict"]
+
+    @asynctest
+    async def test_says_so_when_every_case_has_a_skip_mark(self) -> None:
+        suite = create_suite(define([EvalCase(id="a", input=RIGHT, skip="later")], name="marked"))
+
+        await execute_all(suite)
+
+        assert await suite.close() == ["no case ran to a verdict"]
+
+    @asynctest
+    async def test_says_nothing_when_a_case_came_to_a_verdict_and_the_others_skipped(self) -> None:
+        definition = self.skipping(
+            EvalCase(id="away", input="skip"), EvalCase(id="passes", input=RIGHT)
+        )
+        suite = create_suite(definition)
+
+        await execute_all(suite)
+
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_counts_xfail_and_xpass_as_verdicts(self) -> None:
+        definition = define(
+            [
+                EvalCase(id="known-bug", input="wrong", xfail="bug 7"),
+                EvalCase(id="fixed-bug", input=RIGHT, xfail="bug 8"),
+            ],
+            name="marked",
+        )
+        suite = create_suite(definition)
+
+        await execute_all(suite)
+
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_says_nothing_when_the_runner_selected_the_set_checks_test_only(self) -> None:
+        # `pytest -k "set checks"` runs no case. Nobody ran an eval wrongly: the selection is the
+        # reason, and the set checks skip.
+        suite = create_suite(PASSING)
+
+        report = (await execute(suite, "set checks")).report
+
+        assert report is not None
+        assert report.status == "skip"
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_says_nothing_when_the_run_is_not_ok_the_failed_tests_say_it(self) -> None:
+        suite = create_suite(define([EvalCase(id="fails", input="wrong")], name="failing"))
+
+        assert (await execute_all(suite)).error is not None
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_says_nothing_when_every_case_errored_the_failed_tests_say_it(self) -> None:
+        suite = create_suite(define([EvalCase(id="errors", input="throw")], name="erroring"))
+
+        assert isinstance((await execute_all(suite)).error, InfrastructureError)
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_puts_the_line_after_the_errors_of_reporters(self) -> None:
+        suite = create_suite(
+            define([EvalCase(id="away", input="skip")], name="away"), reporters=[Failing()]
+        )
+
+        await execute_all(suite)
+
+        assert await suite.close() == [
+            "reporter error: OSError: disk full",
+            "no case ran to a verdict",
+        ]
+
+
+class TestTracebackOfADeclaration:
+    @pytest.mark.parametrize(
+        "wrong",
+        [
+            {"scorers": []},
+            {"subject": 5},
+            {"name": ""},
+            {"checks": [rate("no threshold")]},
+            {"dataset": Dataset(id="bad", cases=[EvalCase(id="a", input=object())])},
+            {"policy": TrialPolicy(attempts=0)},
+            {"policy": "once"},
+        ],
+        ids=str,
+    )
+    def test_hides_the_frames_of_core_so_that_a_runner_shows_the_line_that_declared_the_suite(
+        self, wrong: dict[str, Any]
+    ) -> None:
+        with pytest.raises((TypeError, ValueError)) as raised:
+            create_suite(replace(OUTCOMES, **wrong))
+
+        assert_frames_of_core_are_hidden(raised.value)
+
+    @pytest.mark.parametrize(
+        "options",
+        [{"trial_timeout_ms": 0}, {"labels": {"a": 1}}, {"filter": "x"}, {"reporters": 5}],
+        ids=str,
+    )
+    def test_hides_the_frames_of_core_also_for_an_option(self, options: dict[str, Any]) -> None:
+        with pytest.raises((TypeError, ValueError)) as raised:
+            create_suite(OUTCOMES, **options)
+
+        assert_frames_of_core_are_hidden(raised.value)
 
 
 class TestARunThatStoppedEarly:

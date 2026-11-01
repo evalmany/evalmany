@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import inspect
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from trialkit.core.context import TrialContext
-from trialkit.core.definitions import EvalCase, EvalDefinition, Scorer
+from trialkit.core.definitions import EvalCase, Scorer
 from trialkit.core.errors import SkipSignal, to_error_info
 from trialkit.core.events import EventBus
 from trialkit.core.results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult
 from trialkit.core.score import parse_score
+from trialkit.core.util import call_in_thread
+from trialkit.core.validate import CheckedDefinition
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +34,7 @@ class Skipped:
 
 async def run_trial(
     *,
-    definition: EvalDefinition[Any, Any, Any],
+    checked: CheckedDefinition,
     case: EvalCase[Any, Any],
     attempt: int,
     timeout_ms: int,
@@ -39,10 +42,12 @@ async def run_trial(
 ) -> TrialResult | Skipped:
     """Runs the subject once, then the scorers, within the time limit of the trial.
 
-    The subject and the scorers run in their own task. A trial that takes longer than `timeout_ms`
-    ends in `error`, even when the subject ignores the cancellation of its task: nobody waits for
-    it. When the task that awaits `run_trial` is cancelled, the task of the subject is cancelled
-    too, and the cancellation propagates.
+    The subject and the scorers run in their own task. A coroutine function runs on the event loop,
+    and a plain function runs in a worker thread, so that a blocking call does not stop the timer.
+    A trial that takes longer than `timeout_ms` ends in `error`, even when the subject ignores the
+    cancellation of its task or sits in a call that blocks: nobody waits for it. When the task that
+    awaits `run_trial` is cancelled, the task of the subject is cancelled too, and the cancellation
+    propagates.
     """
 
     def attach(name: str, value: Any) -> None:
@@ -58,7 +63,7 @@ async def run_trial(
 
     ctx = TrialContext(case.id, attempt, attach)
     started = time.perf_counter()
-    task: asyncio.Future[tuple[Score, ...]] = asyncio.ensure_future(_execute(definition, case, ctx))
+    task: asyncio.Future[tuple[Score, ...]] = asyncio.ensure_future(_execute(checked, case, ctx))
     task.add_done_callback(_retrieve)
     try:
         done, _ = await asyncio.wait({task}, timeout=timeout_ms / 1000)
@@ -101,12 +106,27 @@ async def run_trial(
 
 
 async def _execute(
-    definition: EvalDefinition[Any, Any, Any], case: EvalCase[Any, Any], ctx: TrialContext
+    checked: CheckedDefinition, case: EvalCase[Any, Any], ctx: TrialContext
 ) -> tuple[Score, ...]:
-    output = definition.subject(case.input, ctx)
-    if inspect.isawaitable(output):
-        output = await output
+    definition = checked.definition
+    arguments = (case.input, ctx) if checked.subject_takes_context else (case.input,)
+    output = await _call(definition.subject, *arguments)
     return await _score_all(definition.scorers, case, output, ctx)
+
+
+async def _call(function: Callable[..., Any], *arguments: Any) -> Any:
+    """Calls a function of the user and gives back its result, awaited when it is awaitable.
+
+    A coroutine function runs on the event loop. Any other function runs in a worker thread, so that
+    a call that blocks (an SDK without async support, `time.sleep`) does not block the loop: the
+    time limit of the trial, the other cases and `Ctrl+C` go on. The thread of a trial that timed
+    out also goes on, in the background: Python cannot stop a thread, and the process does not wait
+    for it when it exits. A function that returns an awaitable has its result awaited on the loop.
+    """
+    if inspect.iscoroutinefunction(function):
+        return await function(*arguments)
+    result = await call_in_thread(functools.partial(function, *arguments))
+    return await result if inspect.isawaitable(result) else result
 
 
 async def _score_all(
@@ -139,9 +159,7 @@ async def _score(
     scorer: Scorer[Any, Any, Any], case: EvalCase[Any, Any], output: Any, ctx: TrialContext
 ) -> Score:
     """Validates the result of a scorer and records it under the name and version of the scorer."""
-    result = scorer.score(case, output, ctx)
-    if inspect.isawaitable(result):
-        result = await result
+    result = await _call(scorer.score, case, output, ctx)
     parsed = parse_score(result, "unit")
     if isinstance(parsed, str):
         raise TypeError(f'scorer "{scorer.name}" returned {parsed}')

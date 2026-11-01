@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import TypeGuard, cast
 
 from trialkit.core import CaseResult, Event, Reporter, RunCompleted, RunStarted
-from trialkit.core.util import describe_value
+from trialkit.core.util import describe_value, whole_number
 
 from ._api import MlflowApi, Token
 from ._http import Transport, urllib_transport
@@ -220,7 +220,7 @@ def create_reporter(
     experiment_id: str | None,
     experiment_name: str | None,
     run_name: str | None,
-    request_timeout_ms: int,
+    request_timeout_ms: int | None,
     transport: Transport | None,
     on_run: Callable[[str, str], None] | None = None,
 ) -> MlflowReporter:
@@ -248,7 +248,7 @@ def mlflow_reporter(
     experiment_id: str | None = None,
     experiment_name: str | None = None,
     run_name: str | None = None,
-    request_timeout_ms: int = _DEFAULT_REQUEST_TIMEOUT_MS,
+    request_timeout_ms: int | None = _DEFAULT_REQUEST_TIMEOUT_MS,
     transport: Transport | None = None,
 ) -> Reporter:
     """Sends each run to MLflow: a reporter for the `reporters` option of `run_eval`.
@@ -273,8 +273,9 @@ def mlflow_reporter(
     - `run_name`: the name of each MLflow run. Default: `<eval name> <time>`, with the time of the
       start of the run.
     - `request_timeout_ms`: the time that one request may take, in milliseconds, from the call of
-      the transport to the end of the reply body: an integer from 1 to 2147483647. A request that
-      takes longer raises, like any request that fails. Default: 30000.
+      the token function (or of the transport) to the end of the reply body: an integer from 1 to
+      2147483647, or a whole number such as `60000.0`. A request that takes longer raises, like any
+      request that fails. Default: 30000. `None` also means the default.
     - `transport`: the function that sends one request. It gets an `HttpRequest` and returns an
       `HttpResponse`, and it may be a coroutine function. Use it to add retries, a proxy, another
       header, or a fake in a test. Default: a function that uses `urllib.request`.
@@ -317,11 +318,10 @@ def check_options(
         )
     if transport is not None and not callable(transport):
         raise TypeError(f"{who}: transport must be a function, got {describe_value(transport)}")
-    if not (
-        isinstance(request_timeout_ms, int)
-        and not isinstance(request_timeout_ms, bool)
-        and 1 <= request_timeout_ms <= _MAX_TIMEOUT_MS
-    ):
+    if request_timeout_ms is None:
+        request_timeout_ms = _DEFAULT_REQUEST_TIMEOUT_MS
+    timeout = whole_number(request_timeout_ms)
+    if timeout is None or not 1 <= timeout <= _MAX_TIMEOUT_MS:
         raise ValueError(
             f"{who}: request_timeout_ms must be an integer from 1 to {_MAX_TIMEOUT_MS}, "
             f"got {describe_value(request_timeout_ms)}"
@@ -331,7 +331,7 @@ def check_options(
         token=cast("Token | None", token),
         transport=cast("Transport", transport) if transport is not None else urllib_transport,
         run_name=None if run_name is None else _check_text(run_name, "run_name", who),
-        timeout_ms=request_timeout_ms,
+        timeout_ms=timeout,
         experiment_id=identifier,
         experiment_name=name,
     )

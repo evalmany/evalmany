@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from trialkit.core.results import CaseResult
+from trialkit.core.util import whole_number
 
 _Z_95 = 1.959963984540054
 
@@ -37,21 +38,25 @@ class PassRates:
 
 
 def wilson(passes: int, n: int) -> Interval:
-    """The 95% Wilson score interval of a pass rate. With n = 0 the interval is [0, 1]."""
-    if not (_is_int(passes) and _is_int(n) and 0 <= passes <= n):
+    """The 95% Wilson score interval of a pass rate. With n = 0 the interval is [0, 1].
+
+    The counts are whole numbers: an `int`, or a `float` such as `3.0`.
+    """
+    successes, total = whole_number(passes), whole_number(n)
+    if successes is None or total is None or not 0 <= successes <= total:
         raise ValueError(f"wilson: need integers 0 <= passes <= n, got passes={passes!r}, n={n!r}")
-    if n == 0:
+    if total == 0:
         return Interval(0.0, 1.0)
 
-    p = passes / n
+    p = successes / total
     z2 = _Z_95 * _Z_95
-    denominator = 1 + z2 / n
-    center = (p + z2 / (2 * n)) / denominator
-    half = _Z_95 * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / denominator
+    denominator = 1 + z2 / total
+    center = (p + z2 / (2 * total)) / denominator
+    half = _Z_95 * math.sqrt(p * (1 - p) / total + z2 / (4 * total * total)) / denominator
 
     return Interval(
-        low=0.0 if passes == 0 else center - half,
-        high=1.0 if passes == n else center + half,
+        low=0.0 if successes == 0 else center - half,
+        high=1.0 if successes == total else center + half,
     )
 
 
@@ -88,7 +93,3 @@ def pass_rates(results: Iterable[CaseResult]) -> PassRates:
         trial_passes += result.passes
         trial_n += result.passes + result.failures
     return PassRates(cases=Rate(case_passes, case_n), trials=Rate(trial_passes, trial_n))
-
-
-def _is_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)

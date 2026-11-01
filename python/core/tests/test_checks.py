@@ -171,9 +171,7 @@ class TestSetChecks:
         with pytest.raises(ValueError, match="threshold must be from 0 to 1"):
             rate("x").at_least(threshold)
 
-    @pytest.mark.parametrize(
-        ("over", "text"), [("trial", '"trial"'), ("", '""'), (None, "null"), (1, "1")]
-    )
+    @pytest.mark.parametrize(("over", "text"), [("trial", '"trial"'), ("", '""'), (1, "1")])
     def test_rejects_an_over_that_is_not_cases_or_trials_when_rate_is_called(
         self, over: Any, text: str
     ) -> None:
@@ -181,9 +179,12 @@ class TestSetChecks:
         with pytest.raises(ValueError, match=re.escape(message)):
             rate("x", over=over)
 
+    @pytest.mark.parametrize("over", [None, "cases"])
     @asynctest
-    async def test_over_cases_is_the_default(self) -> None:
-        definition, _ = scripted_eval({"a": ["pass"]}, checks=[rate("x").at_least(1)])
+    async def test_over_cases_is_the_default_also_for_none(self, over: Any) -> None:
+        definition, _ = scripted_eval(
+            {"a": ["pass"]}, checks=[rate("x", over=over, where=None).at_least(1)]
+        )
         check = (await run_eval(definition)).checks[0]
         assert check.outcome == "pass"
         assert check.reason is not None

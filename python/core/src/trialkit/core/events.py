@@ -8,7 +8,10 @@ type checkers only.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
+import threading
+from collections import deque
 from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -260,6 +263,11 @@ class EventBus:
     Each reporter gets the events in order, but the run does not wait for a slow reporter. A
     reporter that raises is recorded once and gets no more events. It is still closed, and a second
     error from its `close()` is not recorded. The error of a reporter never changes an outcome.
+
+    `emit` is safe to call from any thread: a plain subject runs in a worker thread, and its
+    `ctx.attach` calls it there. The reporters always run on the event loop that made the bus, and
+    they get the events in the order of the `emit` calls. `RunCompleted` is the last event: the bus
+    drops every event that comes after it, from any thread.
     """
 
     def __init__(self, run_id: str, reporters: Sequence[Reporter]) -> None:
@@ -267,23 +275,59 @@ class EventBus:
         self._deliveries = [_Delivery(reporter) for reporter in reporters]
         self._errors: list[ErrorInfo] = []
         self._closed = False
+        self._loop = asyncio.get_running_loop()
+        # The events that `emit` took and no task delivers yet, in the order of the `emit` calls.
+        # The lock keeps "take or drop" and "put in line" in one step, so that no event gets in line
+        # after `RunCompleted`. Only the thread of the loop takes events out.
+        self._lock = threading.Lock()
+        self._pending: deque[Event] = deque()
 
     def emit(self, fields: Mapping[str, Any]) -> None:
-        """Sends the event to every reporter. After `close()`, events are dropped."""
+        """Sends the event to every reporter. After `RunCompleted` or `close()`, events are dropped.
+
+        From another thread, the event goes to the reporters as soon as the loop is free. An event
+        that the loop thread emits right after goes after it, never before.
+        """
         if self._closed:
             return
         event = cast(
             "Event",
             {"schemaVersion": SCHEMA_VERSION, "runId": self._run_id, "time": _now(), **fields},
         )
-        for delivery in self._deliveries:
-            delivery.tail = asyncio.ensure_future(self._deliver(delivery, delivery.tail, event))
+        with self._lock:
+            if self._closed:
+                return
+            self._pending.append(event)
+            if event["type"] == "RunCompleted":
+                self._closed = True
+        if self._on_loop():
+            self._flush()
+        else:
+            # A closed loop raises: the run is over, and nobody reads the event.
+            with contextlib.suppress(RuntimeError):
+                self._loop.call_soon_threadsafe(self._flush)
 
     async def close(self) -> tuple[ErrorInfo, ...]:
         """Waits for every reporter, closes them, and returns the errors that they raised."""
-        self._closed = True
+        with self._lock:
+            self._closed = True
+        # The events that a thread emitted before this point are in line: hand them over first.
+        self._flush()
         await asyncio.gather(*(self._close(delivery) for delivery in self._deliveries))
         return tuple(self._errors)
+
+    def _on_loop(self) -> bool:
+        try:
+            return asyncio.get_running_loop() is self._loop
+        except RuntimeError:
+            return False
+
+    def _flush(self) -> None:
+        """Hands the pending events to the reporters. It runs on the thread of the loop only."""
+        while self._pending:
+            event = self._pending.popleft()
+            for delivery in self._deliveries:
+                delivery.tail = asyncio.ensure_future(self._deliver(delivery, delivery.tail, event))
 
     async def _deliver(
         self, delivery: _Delivery, previous: asyncio.Future[None] | None, event: Event

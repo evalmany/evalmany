@@ -10,11 +10,12 @@ import asyncio
 import inspect
 import math
 import re
+import xml.etree.ElementTree as ET
 from typing import Any
 
 import pytest
 
-from python.pytest.tests.support import read_runs, run_module
+from python.pytest.tests.support import declare, read_runs, run_module, write_module
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -114,11 +115,13 @@ def test_it_rejects_a_suite_name_that_is_not_a_non_empty_string(name: object) ->
     assert re.fullmatch(r"name must be a non-empty string, got .+", str(raised.value))
 
 
-def test_it_checks_the_name_of_the_eval_too_unless_the_name_option_replaces_it() -> None:
+@pytest.mark.parametrize("options", [{}, {"name": "named"}])
+def test_it_checks_the_name_of_the_eval_also_when_the_name_option_replaces_it(
+    options: dict[str, Any],
+) -> None:
+    # `create_suite` checks the whole eval, as `start_run` does, and the eval needs a name.
     with pytest.raises(TypeError, match=re.escape('name must be a non-empty string, got ""')):
-        eval_suite(define("a", name=""))
-
-    assert callable(eval_suite(define("a", name=""), name="named"))
+        eval_suite(define("a", name=""), **options)
 
 
 @pytest.mark.parametrize(
@@ -255,3 +258,101 @@ def test_a_wrong_declaration_fails_the_test_module_when_pytest_collects_it(
     # The module fails at once, not its first test. A suite with no case has no test to fail.
     result.assert_outcomes(errors=1)
     result.stdout.fnmatch_lines([f"E*{message}"])
+
+
+def test_a_declaration_records_names_and_a_factory_and_each_call_of_it_makes_a_new_suite() -> None:
+    declaration = declare(define("a", "b", checks=True), name="triage [model a]")
+
+    assert declaration.name == "triage [model a]"
+    assert declaration.tests == ("a", "b", "set checks")
+    assert declaration.cases == ("a", "b")
+    first, second = declaration.make_suite(Recorder()), declaration.make_suite(Recorder())
+    assert first is not second
+    assert [test.name for test in first.tests] == ["a", "b", "set checks"]
+
+
+def line_of(pytester: pytest.Pytester, text: str) -> int:
+    """The line of `test_demo.py` that starts with `text`. It counts from 0, as pytest does in
+    `item.location`. A message shows the next number, because a person counts from 1.
+    """
+    lines = (pytester.path / "test_demo.py").read_text("utf-8").splitlines()
+    return next(number for number, line in enumerate(lines) if line.startswith(text))
+
+
+def test_each_test_reports_the_module_and_the_line_of_the_declaration_as_its_location(
+    pytester: pytest.Pytester,
+) -> None:
+    write_module(
+        pytester,
+        """
+        test_triage = eval_suite(
+            define(case("a"), case("b"), checks=[rate("all pass").at_least(1)])
+        )
+        """,
+    )
+
+    items, _ = pytester.inline_genitems()
+
+    line = line_of(pytester, "test_triage = ")
+    assert [item.location for item in items] == [
+        ("test_demo.py", line, "test_triage[a]"),
+        ("test_demo.py", line, "test_triage[b]"),
+        ("test_demo.py", line, "test_triage[set checks]"),
+    ]
+
+
+def test_a_declaration_on_many_lines_reports_a_line_of_the_call(pytester: pytest.Pytester) -> None:
+    write_module(
+        pytester,
+        """
+        test_triage = eval_suite(
+            define(case("a")),
+            reporters=[RECORD],
+        )
+        """,
+    )
+
+    items, _ = pytester.inline_genitems()
+    (item,) = items
+
+    start = line_of(pytester, "test_triage = ")
+    assert item.location[0] == "test_demo.py"
+    # The line that Python gives for a call that spans lines depends on its version.
+    assert item.location[1] is not None
+    assert start <= item.location[1] <= start + 3
+
+
+def test_a_skipped_test_reports_the_line_of_the_declaration_in_the_summary_and_in_junit(
+    pytester: pytest.Pytester,
+) -> None:
+    write_module(pytester, 'test_triage = eval_suite(define(case("away", input="skip")))')
+
+    result = pytester.runpytest("-rs", "--junitxml=report.xml", "-o", "junit_family=xunit1")
+
+    # A message counts the lines from 1, and `item.location` from 0.
+    line = line_of(pytester, "test_triage = ") + 1
+    result.stdout.fnmatch_lines([f"SKIPPED [[]1] test_demo.py:{line}: no account"])
+    root = ET.parse(pytester.path / "report.xml").getroot()
+    testcase, skipped = root.find(".//testcase"), root.find(".//skipped")
+    assert testcase is not None
+    assert (testcase.get("file"), testcase.get("line")) == ("test_demo.py", str(line - 1))
+    assert skipped is not None
+    # The text of a skip keeps the whole path, as it does for a skip mark.
+    assert (skipped.text or "").endswith(f"test_demo.py:{line}: no account")
+
+
+def test_the_warning_of_an_xpass_case_reports_the_line_of_the_declaration(
+    pytester: pytest.Pytester,
+) -> None:
+    write_module(pytester, 'test_fixed = eval_suite(define(case("fixed-bug", xfail="bug 8")))')
+
+    result = pytester.runpytest()
+
+    # The warning is not about the line after the declaration, where `stacklevel` would point.
+    line = line_of(pytester, "test_fixed = ") + 1
+    result.stdout.fnmatch_lines(
+        [
+            f"*test_demo.py:{line}: PytestWarning: marked xfail (bug 8) but passed; *",
+            '*test_fixed = eval_suite(define(case("fixed-bug", xfail="bug 8")))',
+        ]
+    )

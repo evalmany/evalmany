@@ -6,9 +6,9 @@ import asyncio
 import contextlib
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -564,13 +564,21 @@ class TestConcurrency:
 
     @asynctest
     async def test_keeps_the_dataset_order_in_the_results(self) -> None:
+        last_ended = asyncio.Event()
+        ended: list[str] = []
+
         async def subject(case_id: str, ctx: TrialContext) -> str:
-            # The first case ends last.
-            await asyncio.sleep(0.01 if case_id == "a" else 0)
+            # The first case ends last: it waits until the last case ended.
+            if case_id == "a":
+                await last_ended.wait()
+            ended.append(case_id)
+            if case_id == "c":
+                last_ended.set()
             return RIGHT
 
         definition, _ = scripted_eval({name: ["pass"] for name in "abc"}, subject=subject)
         result = await run_eval(definition, concurrency=3)
+        assert ended[-1] == "a"
         assert [c.case_id for c in result.cases] == ["a", "b", "c"]
 
 
@@ -661,7 +669,6 @@ class TestValidation:
         [
             ({"partial_checks": "fial"}, "partial_checks must be 'skip' or 'fail', got \"fial\""),
             ({"partial_checks": 1}, "partial_checks must be 'skip' or 'fail', got 1"),
-            ({"partial_checks": None}, "partial_checks must be 'skip' or 'fail', got null"),
             ({"concurrency": math.nan}, "concurrency must be an integer >= 1 or math.inf, got NaN"),
             ({"concurrency": 0}, "concurrency must be an integer >= 1 or math.inf, got 0"),
             ({"concurrency": 1.5}, "concurrency must be an integer >= 1 or math.inf, got 1.5"),
@@ -715,7 +722,6 @@ class TestValidation:
         [
             (TrialPolicy(attempts=0), "policy.attempts must be an integer >= 1, got 0"),
             (TrialPolicy(attempts="3"), 'policy.attempts must be an integer >= 1, got "3"'),  # type: ignore[arg-type]
-            (TrialPolicy(attempts=2.0), "policy.attempts must be an integer >= 1, got 2"),  # type: ignore[arg-type]
             (TrialPolicy(attempts=True), "policy.attempts must be an integer >= 1, got true"),
             (TrialPolicy(error_retries=-1), "policy.error_retries must be an integer >= 0, got -1"),
             (
@@ -762,7 +768,7 @@ class TestValidation:
 
     @pytest.mark.parametrize(
         ("early_stop", "text"),
-        [("false", '"false"'), (0, "0"), (1, "1"), (None, "null"), ([], "[]")],
+        [("false", '"false"'), (0, "0"), (1, "1"), ([], "[]")],
     )
     @asynctest
     async def test_rejects_an_early_stop_that_is_not_a_bool_with_a_type_error(
@@ -1152,16 +1158,14 @@ class TestEvents:
             *(replace(c, xfail="bug") if c.id == "known" else c for c in definition.dataset.cases),
             EvalCase(id="later", input="later", skip="not ready"),
         ]
-        inner = definition.subject
+        inner = cast("Callable[[str, TrialContext], Awaitable[str]]", definition.subject)
 
         async def subject(case_id: str, ctx: TrialContext) -> str:
             ctx.attach("nothing", None)
             ctx.add_usage(input_tokens=3.4, output_tokens=1)
             ctx.metric("latencyMs", 1.5)
             ctx.trace_id = "trace"
-            output = inner(case_id, ctx)
-            assert not isinstance(output, str)
-            return await output
+            return await inner(case_id, ctx)
 
         await run_eval(
             replace(definition, dataset=Dataset(id="all-kinds", cases=cases), subject=subject),

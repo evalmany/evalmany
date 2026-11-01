@@ -1,5 +1,6 @@
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -112,5 +113,49 @@ def test_a_changed_skip_or_xfail_mark_changes_the_hash() -> None:
 
 @pytest.mark.parametrize("value", [float("nan"), object(), b"ab", {1, 2}, {1: "a"}, 10**400])
 def test_rejects_a_dataset_whose_values_are_not_json_values(value: object) -> None:
-    with pytest.raises(TypeError, match="canonical_json"):
+    with pytest.raises(TypeError, match=r"^dataset\.cases\[0\]\.input must be a JSON value: "):
         dataset_hash(Dataset(id="d", cases=[EvalCase(id="a", input=value)]))
+
+
+@dataclass
+class Ticket:
+    text: str
+
+
+@pytest.mark.parametrize(
+    ("fields", "path", "kind"),
+    [
+        ({"input": Ticket("x")}, "input", "Ticket"),
+        ({"input": "x", "expected": Ticket("x")}, "expected", "Ticket"),
+        ({"input": "x", "metadata": {"ticket": Ticket("x")}}, "metadata", "Ticket"),
+        ({"input": "x", "skip": b"later"}, "skip", "bytes"),
+        ({"input": "x", "xfail": b"bug"}, "xfail", "bytes"),
+    ],
+)
+def test_names_the_case_and_the_field_of_a_value_that_is_not_json(
+    fields: dict[str, Any], path: str, kind: str
+) -> None:
+    cases = [
+        EvalCase(id="first", input="fine"),
+        EvalCase(id="second", input={"also": [1, 2.5, None]}),
+        EvalCase(id="bad", **fields),
+    ]
+
+    with pytest.raises(TypeError) as raised:
+        dataset_hash(Dataset(id="d", cases=cases))
+
+    assert str(raised.value) == (
+        f"dataset.cases[2].{path} must be a JSON value: a {kind} is not a JSON value"
+    )
+
+
+def test_names_a_lone_surrogate_in_an_input() -> None:
+    # The reason is the same text in TypeScript, so a shared fixture can pin it.
+    dataset = Dataset(id="d", cases=[EvalCase(id="a", input="cut \ud83d")])
+
+    with pytest.raises(TypeError) as raised:
+        dataset_hash(dataset)
+
+    assert str(raised.value) == (
+        "dataset.cases[0].input must be a JSON value: a string has a lone surrogate"
+    )

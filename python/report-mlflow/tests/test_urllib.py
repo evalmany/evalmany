@@ -13,6 +13,8 @@ import threading
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
@@ -51,6 +53,42 @@ def plain() -> Iterator[MlflowHttpServer]:
     """A server that needs no token."""
     with MlflowHttpServer(FakeMlflow(experiments=[("7", "evals")])) as running:
         yield running
+
+
+@contextmanager
+def redirecting(status: int, location: str) -> Iterator[tuple[str, list[str | None]]]:
+    """A server that answers each request with the status and a `Location` header. It yields the
+    URL of the server, and the `authorization` header of each request that it got."""
+    seen: list[str | None] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self._redirect()
+
+        def do_POST(self) -> None:
+            self._redirect()
+
+        def _redirect(self) -> None:
+            seen.append(self.headers.get("authorization"))
+            length = int(self.headers.get("content-length") or 0)
+            self.rfile.read(length)
+            self.send_response(status)
+            self.send_header("location", location)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: Any) -> None:
+            """Writes nothing, so that the output of the tests stays clean."""
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}", seen
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
 
 
 class TestAWholeRunOverHttp:
@@ -224,6 +262,21 @@ class TestAnErrorOverHttp:
             "mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 100 ms"
         )
 
+    @asynctest
+    async def test_is_a_redirect_that_is_not_followed_and_the_token_stays_home(
+        self, plain: MlflowHttpServer
+    ) -> None:
+        target = plain.host + "/api/2.0/mlflow/runs/create"
+        with redirecting(302, target) as (source, seen):
+            reporter = mlflow_reporter(host=source, experiment_id="7", token="secret")
+
+            _, result = await run_with(reporter, tiny())
+
+        (error,) = result.reporter_errors
+        assert error.message.startswith("mlflow: POST /api/2.0/mlflow/runs/create returned 302")
+        assert set(seen) == {"Bearer secret"}
+        assert plain.fake.calls == []
+
 
 class TestTheUrllibTransport:
     def request(self, url: str, **fields: Any) -> HttpRequest:
@@ -277,6 +330,27 @@ class TestTheUrllibTransport:
         (call,) = plain.fake.calls
         assert call.url == "http://mlflow.example.test/api/2.0/mlflow/x"
         assert call.headers["host"] == "mlflow.example.test"
+
+    @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+    def test_follows_no_redirect_and_never_sends_the_token_to_the_target(
+        self, status: int, plain: MlflowHttpServer
+    ) -> None:
+        # The target is the fake server: a followed redirect would reach it, with the token.
+        target = plain.host + "/api/2.0/mlflow/runs/create"
+        headers = {"authorization": "Bearer secret", "content-type": "application/json"}
+        with redirecting(status, target) as (source, seen):
+            reply = urllib_transport(
+                self.request(
+                    source + "/api/2.0/mlflow/runs/create",
+                    method="POST",
+                    headers=headers,
+                    body=b"{}",
+                )
+            )
+
+        assert reply.status == status
+        assert seen == ["Bearer secret"]
+        assert plain.fake.calls == []
 
 
 class TestAHungTransportDoesNotKeepTheProcessAlive:

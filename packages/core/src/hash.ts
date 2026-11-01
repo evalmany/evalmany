@@ -1,5 +1,6 @@
+import { canonicalText, NotJson } from './json.js';
 import type { Dataset } from './types.js';
-import { canonicalJson, isPlainObject, sha256Hex } from './util.js';
+import { canonicalJson, errorMessage, isPlainObject, sha256Hex } from './util.js';
 
 /**
  * What the hash covers for each case: `id`, `input`, `expected`, `tags`, `metadata`, `skip` and
@@ -20,9 +21,40 @@ export function hashedCases(dataset: Dataset<unknown, unknown>) {
   }));
 }
 
+/**
+ * The canonical JSON of `hashedCases`. Throws a `TypeError` that names the first value that is not
+ * JSON, for example `dataset.cases[2].input must be a JSON value: a string has a lone surrogate`.
+ * That is the first hashed field of the first case that has such a value, in the order above.
+ */
+export function canonicalCases(dataset: Dataset<unknown, unknown>): string {
+  try {
+    return canonicalJson(hashedCases(dataset));
+  } catch (error) {
+    throw notJson(dataset) ?? error;
+  }
+}
+
 /** `sha256:<hex>` of the canonical JSON of the cases. The dataset id is not part of the hash. */
 export async function datasetHash(dataset: Dataset<unknown, unknown>): Promise<string> {
-  return `sha256:${await sha256Hex(canonicalJson(hashedCases(dataset)))}`;
+  return `sha256:${await sha256Hex(canonicalCases(dataset))}`;
+}
+
+/** The error for the first field that is not JSON, or `undefined` when each field is. */
+function notJson(dataset: Dataset<unknown, unknown>): TypeError | undefined {
+  for (const [index, hashed] of hashedCases(dataset).entries()) {
+    for (const [field, value] of Object.entries(hashed)) {
+      try {
+        // The field is a member of its case, and the case is an item of the list, as in the text
+        // of the hash. `canonicalJson` leaves out a member that is `undefined`, and the two levels
+        // count for the limit of the depth.
+        canonicalText([{ [field]: value }]);
+      } catch (error) {
+        const reason = error instanceof NotJson ? error.reason : errorMessage(error);
+        return new TypeError(`dataset.cases[${index}].${field} must be a JSON value: ${reason}`);
+      }
+    }
+  }
+  return undefined;
 }
 
 /** True for `[]` and `{}`. */

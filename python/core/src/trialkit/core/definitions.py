@@ -37,7 +37,13 @@ Metadata: TypeAlias = Mapping[str, str | int | float | bool]
 
 @dataclass(frozen=True, slots=True)
 class EvalCase(Generic[InputT_co, ExpectedT_co]):
-    """One input, an optional expected value, an id, tags and metadata."""
+    """One input, an optional expected value, an id, tags and metadata.
+
+    `input`, `expected` and `metadata` must be JSON values: the run hashes the dataset, and it
+    refuses a value that is not JSON (`dataset.cases[2].input must be a JSON value: ...`). `None`
+    for `tags` or `metadata` counts as not given, as `undefined` does in TypeScript, so a case that
+    is made from a row of data may pass `tags=row.get("tags")`.
+    """
 
     # A non-empty string, unique within the dataset.
     id: str
@@ -51,6 +57,13 @@ class EvalCase(Generic[InputT_co, ExpectedT_co]):
     skip: str | None = None
     # The case is known to fail, for this reason. A fail becomes `xfail`; a pass becomes `xpass`.
     xfail: str | None = None
+
+    def __post_init__(self) -> None:
+        # The scorers and the `where` of a check read these fields, so they never see `None`.
+        if self.tags is None:
+            object.__setattr__(self, "tags", ())
+        if self.metadata is None:
+            object.__setattr__(self, "metadata", {})
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,8 +79,9 @@ class ScoreValue:
     """What a scorer or a set check returns.
 
     `value` of a scorer is from 0 to 1. `value` of a set check is any finite number. `passed` is a
-    boolean (the key of the event is `pass`). Core checks the result: one that is not valid ends
-    the trial, or the set check, in `error`.
+    boolean (the key of the event is `pass`). `data` must be a JSON value, as the value of
+    `ctx.attach` must. Core checks the result: one that is not valid ends the trial, or the set
+    check, in `error`.
     """
 
     value: float
@@ -80,7 +94,8 @@ class Scorer(Protocol[InputT_contra, OutputT_contra, ExpectedT_contra]):
     """A function from a case and an output to a score, with a name and a version.
 
     Change the version when the logic changes, so that old and new scores are not compared. The
-    names of the scorers of one eval must differ. `score` may be a coroutine function.
+    names of the scorers of one eval must differ. `score` takes `(case, output, ctx)`. It may be a
+    coroutine function or a plain function. A plain function runs in a worker thread.
     """
 
     @property
@@ -103,14 +118,11 @@ class _FunctionScorer(Generic[InputT, OutputT, ExpectedT]):
 
     name: str
     version: str
-    function: Callable[
+    # The function itself, not a method that calls it: the runner can then see whether it is a
+    # coroutine function, and run a plain function in a worker thread.
+    score: Callable[
         [EvalCase[InputT, ExpectedT], OutputT, TrialContext], ScoreValue | Awaitable[ScoreValue]
     ]
-
-    def score(
-        self, case: EvalCase[InputT, ExpectedT], output: OutputT, ctx: TrialContext
-    ) -> ScoreValue | Awaitable[ScoreValue]:
-        return self.function(case, output, ctx)
 
 
 def scorer(
@@ -123,13 +135,16 @@ def scorer(
     ],
     Scorer[InputT, OutputT, ExpectedT],
 ]:
-    """Makes a scorer from a function `(case, output, ctx) -> ScoreValue`; it may be async.
+    """Makes a scorer from a function `(case, output, ctx) -> ScoreValue`.
+
+    The function may be a coroutine function or a plain function. A plain function runs in a worker
+    thread. Give each score a `reason`: a failed test shows it.
 
     ```python
     @scorer(name="exact", version="1")
     def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
         passed = output == case.expected
-        return ScoreValue(1.0 if passed else 0.0, passed)
+        return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
     ```
     """
 
@@ -138,7 +153,7 @@ def scorer(
             [EvalCase[InputT, ExpectedT], OutputT, TrialContext], ScoreValue | Awaitable[ScoreValue]
         ],
     ) -> Scorer[InputT, OutputT, ExpectedT]:
-        return _FunctionScorer(name=name, version=version, function=function)
+        return _FunctionScorer(name=name, version=version, score=function)
 
     return decorate
 
@@ -158,7 +173,10 @@ Verdict: TypeAlias = Literal["all", "majority"] | AtLeast
 
 @dataclass(frozen=True, slots=True)
 class TrialPolicy:
-    """How many trials a case gets, and how they become one verdict."""
+    """How many trials a case gets, and how they become one verdict.
+
+    Each field may be `None`: that is the default. A whole `float` such as `3.0` counts as `3`.
+    """
 
     # The most trials that count toward the verdict. An integer >= 1.
     attempts: int = 1
@@ -171,15 +189,19 @@ class TrialPolicy:
     error_retries: int = 0
 
 
-# Selects cases. Core uses the result as a boolean.
-CasePredicate: TypeAlias = Callable[[EvalCase[Any, Any]], bool]
+# Selects cases. Core uses the result as a boolean, so any value is allowed.
+CasePredicate: TypeAlias = Callable[[EvalCase[Any, Any]], object]
+
+# The outcome of a set check when some of its cases did not run.
+PartialChecks: TypeAlias = Literal["skip", "fail"]
 
 
 class SetCheck(Protocol):
     """A check over many cases, for example the pass rate of one tag. Its name is unique.
 
     A check may also have the attribute `where`, a `CasePredicate` for the cases that it covers.
-    Without it, the check covers all cases. A case with a `skip` mark is never covered.
+    Without it, the check covers all cases. A case with a `skip` mark is never covered. Core calls
+    `where` and `evaluate` in a worker thread, so a slow check does not block the event loop.
     """
 
     @property
@@ -194,13 +216,23 @@ class SetCheck(Protocol):
         ...
 
 
-# The thing under test: a function `(input, ctx)` that returns the output, or an awaitable of it.
-Subject: TypeAlias = Callable[[InputT, TrialContext], OutputT | Awaitable[OutputT]]
+# The thing under test: a function `(input, ctx)` or `(input)` that returns the output, or an
+# awaitable of it.
+Subject: TypeAlias = (
+    Callable[[InputT, TrialContext], OutputT | Awaitable[OutputT]]
+    | Callable[[InputT], OutputT | Awaitable[OutputT]]
+)
 
 
 @dataclass(frozen=True, slots=True)
 class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
-    """A dataset, a subject, scorers, a trial policy and set checks."""
+    """A dataset, a subject, scorers, a trial policy and set checks.
+
+    `subject` takes `(input)` or `(input, ctx)`. It may be a coroutine function or a plain
+    function. A plain function runs in a worker thread, so a call that blocks does not stop the
+    time limit of the trial or the other cases. `policy` and `checks` may be `None`: that is the
+    default.
+    """
 
     name: str
     dataset: Dataset[InputT, ExpectedT]
@@ -210,3 +242,7 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
     # Default: `TrialPolicy()`, one attempt.
     policy: TrialPolicy | None = None
     checks: Sequence[SetCheck] = ()
+
+    def __post_init__(self) -> None:
+        if self.checks is None:
+            object.__setattr__(self, "checks", ())

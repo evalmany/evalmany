@@ -61,6 +61,17 @@ describe('describeValue', () => {
     expect(describeValue({ n: 2n })).toBe('{"n":"2n"}');
   });
 
+  it('shows a number that is not finite inside a value, as it shows one alone', () => {
+    // JSON.stringify writes them as null, which would hide the value that is wrong.
+    expect(describeValue([Number.NaN, 1, Number.POSITIVE_INFINITY])).toBe('[NaN,1,Infinity]');
+    expect(describeValue({ a: Number.NEGATIVE_INFINITY, b: { c: Number.NaN } })).toBe(
+      '{"a":-Infinity,"b":{"c":NaN}}',
+    );
+    // A string that looks like the marker is a string.
+    expect(describeValue('NaN')).toBe('"NaN"');
+    expect(describeValue(['NaN', '-Infinity'])).toBe('["NaN","-Infinity"]');
+  });
+
   it('never throws, whatever the value is', () => {
     const boom = (): never => {
       throw new Error('boom');

@@ -1,13 +1,13 @@
 import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import {
   type AttachmentAdded,
   type RunStarted,
   SCHEMA_VERSION,
   type TrialkitEvent,
 } from '../events.js';
+import { nestsTooDeep, TOO_DEEP } from '../json.js';
 import { describeValue, errorMessage, isPlainObject } from '../util.js';
 
 /** An event that `readRuns` returns: every event except `Attachment`, which can be large. */
@@ -49,6 +49,7 @@ export interface ReadRunsOptions {
 
 const INVALID_JSON = 'invalid JSON';
 const CUT_OFF = `${INVALID_JSON} (the line is cut off, or the file is not JSON Lines)`;
+const LINE_TOO_DEEP = `${INVALID_JSON}: ${TOO_DEEP}`;
 
 /**
  * The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,
@@ -82,7 +83,9 @@ class Unreadable extends Error {}
  * sit in memory. A path that does not exist makes the iteration throw.
  *
  * A line that is not a valid event of this schema version is left out, and so is an event that
- * lacks a field that the schema requires, and an event that `check` rejects. The reader groups the
+ * lacks a field that the schema requires, and an event that `check` rejects. A line is not valid
+ * when it is not JSON, and when its arrays and objects nest deeper than 500 levels: that limit is
+ * the same as in the Python reader, which cannot read a deeper value. The reader groups the
  * events by run id. It keeps a run only when its first event is `RunStarted`, and it leaves out an
  * event after `RunCompleted`. A run that is in more than one file comes from the first file only.
  * Each of these cases is a `ReadProblem`.
@@ -167,16 +170,49 @@ async function readFileRuns(
   return { runs, problems };
 }
 
-/** The lines of the file that are not blank, with their numbers from 1. */
+const LINE_END = /\r\n|\n|\r/g;
+
+/**
+ * The lines of the text, without their ends. A line ends with `\n`, `\r\n` or `\r`, as the Python
+ * reader has it. It does not end at U+2028 or U+2029, which `readline` would take for line ends:
+ * `JSON.stringify` writes them as they are, so a JSON string can hold them, and a line that does is
+ * still one JSON value.
+ */
+async function* splitLines(chunks: AsyncIterable<string>): AsyncGenerator<string> {
+  // The text after the last line end that was found, and where to look for the next one.
+  let rest = '';
+  let scanned = 0;
+  for await (const chunk of chunks) {
+    rest += chunk;
+    let start = 0;
+    LINE_END.lastIndex = scanned;
+    for (let end = LINE_END.exec(rest); end !== null; end = LINE_END.exec(rest)) {
+      const next = end.index + end[0].length;
+      // A `\r` at the end of the text may be the first half of `\r\n`: wait for the next chunk.
+      if (end[0] === '\r' && next === rest.length) break;
+      yield rest.slice(start, end.index);
+      start = next;
+    }
+    rest = rest.slice(start);
+    scanned = Math.max(0, rest.length - 1);
+  }
+  // The last line has no end, or ends with the `\r` that waited for a chunk that did not come.
+  if (rest !== '') yield rest.endsWith('\r') ? rest.slice(0, -1) : rest;
+}
+
+/**
+ * The lines of the file that are not blank, with their numbers from 1. A line is blank when it
+ * holds only spaces and tabs, the whitespace that JSON allows around a value.
+ */
 async function* contentLines(file: string): AsyncGenerator<{ number: number; text: string }> {
   const input = createReadStream(file, 'utf8');
   try {
     let number = 0;
-    for await (const line of createInterface({ input, crlfDelay: Number.POSITIVE_INFINITY })) {
+    for await (const line of splitLines(input)) {
       number++;
       // A byte order mark at the start of the file is not part of the JSON.
       const text = number === 1 ? line.replace(/^\uFEFF/, '') : line;
-      if (text.trim() !== '') yield { number, text };
+      if (!/^[ \t]*$/.test(text)) yield { number, text };
     }
   } catch (error) {
     // Only the read can throw here: the code of the consumer runs outside of this generator.
@@ -201,6 +237,8 @@ function addLine(
 
 /** The event on the line, or why the line is not an event that this reader supports. */
 function parseEvent(text: string): TrialkitEvent | string {
+  // Before the parse, and without it: the answer must not depend on how deep a parser can go.
+  if (nestsTooDeep(text)) return LINE_TOO_DEEP;
   let value: unknown;
   try {
     value = JSON.parse(text);

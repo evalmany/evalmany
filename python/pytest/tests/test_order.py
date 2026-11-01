@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from pytest_trialkit.runs import SuiteRun
-from python.pytest.tests.support import joined, read_run, run_module, verbose
+from pytest_trialkit.runs import Declaration, SuiteRun
+from python.pytest.tests.support import declare, joined, read_run, run_module, verbose
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -15,7 +15,6 @@ from trialkit.core import (
     rate,
     scorer,
 )
-from trialkit.core.adapter import Suite, create_suite
 
 # What a plugin for a random order does: it changes the order in `pytest_collection_modifyitems`.
 # This one puts the `set checks` tests first. Python sorts stable, so the other tests keep their
@@ -257,7 +256,7 @@ def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValu
     return ScoreValue(1.0 if passed else 0.0, passed)
 
 
-def counting_suite(calls: list[str]) -> Suite:
+def counting_declaration(calls: list[str]) -> Declaration:
     """A suite of two cases and a set check. Its subject writes its input to `calls`."""
 
     async def subject(text: str, ctx: TrialContext) -> str:
@@ -273,12 +272,12 @@ def counting_suite(calls: list[str]) -> Suite:
         scorers=[exact],
         checks=[rate("all pass").at_least(1)],
     )
-    return create_suite(definition)
+    return declare(definition)
 
 
 def test_a_case_that_runs_after_set_checks_does_not_run_its_subject() -> None:
     calls: list[str] = []
-    run = SuiteRun(counting_suite(calls))
+    run = SuiteRun(counting_declaration(calls))
     try:
         run.run_test("set checks")
 
@@ -296,7 +295,7 @@ def test_a_case_that_runs_after_set_checks_does_not_run_its_subject() -> None:
 
 def test_a_case_that_ran_before_set_checks_gets_its_first_result_again_after_it() -> None:
     calls: list[str] = []
-    run = SuiteRun(counting_suite(calls))
+    run = SuiteRun(counting_declaration(calls))
     try:
         first = run.run_test("one")
         run.run_test("set checks")

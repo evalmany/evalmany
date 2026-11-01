@@ -2,8 +2,19 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { datasetHash, hashedCases } from '../src/hash.js';
 import type { Dataset, Metadata } from '../src/index.js';
+import { MAX_JSON_DEPTH } from '../src/json.js';
 import { canonicalJson } from '../src/util.js';
-import { readSpec } from './helpers.js';
+import { nested, readSpec, revive } from './helpers.js';
+
+/** The error that the function throws, or `undefined`. */
+function thrownBy(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
 
 const fixture = readSpec<{ dataset: Dataset<unknown>; canonical: string; hash: string }>(
   'fixtures/dataset-hash.json',
@@ -81,18 +92,62 @@ describe('dataset hash', () => {
     expect(a).not.toBe(c);
   });
 
-  it.each(
-    readSpec<{ cases: { value: unknown; canonical: string }[] }>('fixtures/canonical-json.json')
-      .cases,
-  )('formats $canonical like the other implementations', ({ value, canonical }) => {
-    expect(canonicalJson(value)).toBe(canonical);
+  const canonicalFile = readSpec<{
+    cases: { value: unknown; canonical: string }[];
+    invalid: { why: string; value: unknown; reason: string }[];
+    limit: { levels: number; reason: string };
+  }>('fixtures/canonical-json.json');
+
+  it.each(canonicalFile.cases)(
+    'formats $canonical like the other implementations',
+    ({ value, canonical }) => {
+      expect(canonicalJson(value)).toBe(canonical);
+    },
+  );
+
+  it.each(canonicalFile.invalid.map((row) => [row.why, row] as const))(
+    'rejects %s, with the reason of the other implementations',
+    (_, { value, reason }) => {
+      const thrown = thrownBy(() => canonicalJson(revive(value)));
+      expect(thrown).toBeInstanceOf(TypeError);
+      expect((thrown as TypeError).message).toBe(`canonicalJson: ${reason}`);
+    },
+  );
+
+  it('has the depth limit of the fixture', () => {
+    expect(canonicalFile.limit.levels).toBe(MAX_JSON_DEPTH);
   });
 
-  it('rejects lone surrogates, as RFC 8785 requires', () => {
-    for (const text of readSpec<{ invalid: string[] }>('fixtures/canonical-json.json').invalid) {
-      expect(() => canonicalJson(text)).toThrow(TypeError);
-      expect(() => canonicalJson({ [text]: 1 })).toThrow(TypeError);
+  it.each(['arrays', 'objects'] as const)('writes %s with as many levels as the limit', (of) => {
+    const { levels } = canonicalFile.limit;
+    const text = canonicalJson(nested(levels, of));
+    expect(text.startsWith(of === 'arrays' ? '['.repeat(levels) : '{"k":{"k":')).toBe(true);
+    expect(text.length).toBeGreaterThanOrEqual(2 * levels);
+  });
+
+  it.each(['arrays', 'objects'] as const)('rejects %s with one level more', (of) => {
+    const { levels, reason } = canonicalFile.limit;
+    const thrown = thrownBy(() => canonicalJson(nested(levels + 1, of)));
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as TypeError).message).toBe(`canonicalJson: ${reason}`);
+  });
+
+  it('gives a value that holds itself the same reason, and does not run out of stack', () => {
+    const array: unknown[] = [];
+    array.push(array);
+    const object: Record<string, unknown> = {};
+    object.self = object;
+    for (const cycle of [array, object]) {
+      const thrown = thrownBy(() => canonicalJson(cycle));
+      expect(thrown).toBeInstanceOf(TypeError);
+      expect((thrown as TypeError).message).toBe(`canonicalJson: ${canonicalFile.limit.reason}`);
     }
+  });
+
+  it('counts the levels of the value that toJSON gives, not a level for the object', () => {
+    const holder = { toJSON: () => nested(MAX_JSON_DEPTH, 'arrays') };
+    expect(canonicalJson(holder)).toBe(canonicalJson(nested(MAX_JSON_DEPTH, 'arrays')));
+    expect(() => canonicalJson([holder])).toThrow(TypeError);
   });
 
   it('writes array holes as null', () => {

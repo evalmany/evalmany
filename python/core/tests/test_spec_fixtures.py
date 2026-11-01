@@ -1,0 +1,335 @@
+"""Runs the fixtures that the TypeScript tests run as well: `validation.json`,
+`adapter-reports.json` and the corpus of odd files in `read-runs/`. `spec/README.md` describes the
+formats.
+
+Each test collects every difference and asserts at the end, so that one run lists them all.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import functools
+import json
+import os
+from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from python.core.tests.support import SPEC, read_spec, revive
+from trialkit.core import (
+    AtLeast,
+    CaseResult,
+    CheckResult,
+    Dataset,
+    ErrorInfo,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    RunResult,
+    RunSummary,
+    Score,
+    TokenUsage,
+    TrialPolicy,
+    TrialResult,
+    read_runs,
+    run_eval,
+    start_run,
+)
+from trialkit.core.adapter import TestReport, _case_report, _checks_report, _problems, create_suite
+from trialkit.core.util import describe_value
+
+# --- validation.json ---------------------------------------------------------------------------
+
+_OPTIONS = {
+    "trialTimeoutMs": "trial_timeout_ms",
+    "tokenBudget": "token_budget",
+    "partialChecks": "partial_checks",
+}
+
+
+def put(root: dict[str, Any], path: str, value: Any) -> None:
+    """Sets the value at the path: `options.labels.a`. A number in the path is an index."""
+    *parents, last = path.split(".")
+    node: Any = root
+    for part in parents:
+        node = node[int(part)] if isinstance(node, list) else node[part]
+    if isinstance(node, list):
+        node[int(last)] = value
+    else:
+        node[last] = value
+
+
+def namespace(value: Any, renames: dict[str, str] | None = None) -> Any:
+    """A dict of a fixture as the object that Python code has: its keys are attributes."""
+    if not isinstance(value, dict):
+        return value
+    return SimpleNamespace(
+        **{str((renames or {}).get(key, key)): item for key, item in value.items()}
+    )
+
+
+def policy_of(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return value
+    fields: dict[str, Any] = {}
+    for key, item in value.items():
+        name = str({"earlyStop": "early_stop", "errorRetries": "error_retries"}.get(key, key))
+        if key == "verdict" and isinstance(item, dict) and set(item) == {"atLeast"}:
+            item = AtLeast(item["atLeast"])
+        fields[name] = item
+    return TrialPolicy(**fields)
+
+
+def dataset_of(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return value
+    cases = value.get("cases")
+    if isinstance(cases, list):
+        cases = [
+            EvalCase(**{"input": None, **item}) if isinstance(item, dict) else item
+            for item in cases
+        ]
+    return Dataset(id=value.get("id"), cases=cases)  # type: ignore[arg-type]
+
+
+def definition_of(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return value
+    scorers: Any = value.get("scorers")
+    checks: Any = value.get("checks")
+    return EvalDefinition(
+        name=value.get("name"),  # type: ignore[arg-type]
+        dataset=dataset_of(value.get("dataset")),
+        subject=value.get("subject"),  # type: ignore[arg-type]
+        scorers=[namespace(s) for s in scorers] if isinstance(scorers, list) else scorers,
+        policy=policy_of(value.get("policy")),
+        checks=[namespace(c) for c in checks] if isinstance(checks, list) else checks,
+    )
+
+
+def options_of(value: dict[str, Any]) -> dict[str, Any]:
+    options: dict[str, Any] = {}
+    for key, item in value.items():
+        if key == "reporters" and isinstance(item, list):
+            item = [namespace(r, {"onEvent": "on_event"}) for r in item]
+        options[_OPTIONS.get(key, key)] = item
+    return options
+
+
+def run_call(call: str, definition: Any, options: dict[str, Any]) -> None:
+    if call == "createSuite":
+        create_suite(definition, **options)
+    elif call == "startRun":
+        asyncio.run(start_run(definition, **options))
+    else:
+        asyncio.run(run_eval(definition, **options))
+
+
+def test_validation_fixture_gives_the_same_errors_as_typescript() -> None:
+    fixture = read_spec("fixtures/validation.json")
+    vocabulary = fixture["vocabulary"]
+    differences: list[str] = []
+    calls = 0
+
+    for group in fixture["groups"]:
+        has_put = "put" in group
+        for value in group["values"] if has_put else [None]:
+            if value is None and group.get("put", "").startswith("options."):
+                continue  # TypeScript refuses `null` for an option. Python takes `None` as unset.
+            for call in group.get("calls", ["startRun", "createSuite"]):
+                root = copy.deepcopy(
+                    {
+                        "definition": {**fixture["base"], **group.get("definition", {})},
+                        "options": group.get("options", {}),
+                    }
+                )
+                if has_put:
+                    put(root, group["put"], value)
+                label = f"{group['title']} / {call} / {json.dumps(value)}"
+                calls += 1
+                try:
+                    run_call(
+                        call,
+                        definition_of(revive(root["definition"])),
+                        options_of(revive(root["options"])),
+                    )
+                except (TypeError, ValueError) as error:
+                    if group.get("accepted"):
+                        differences.append(f"{label}: raised {type(error).__name__}: {error}")
+                        continue
+                    expected = group["error"]
+                    kind = TypeError if expected["kind"] == "type" else ValueError
+                    template = expected["message"]
+                    for word in vocabulary:
+                        template = template.replace(word["typescript"], word["python"])
+                    text = template.replace("{value}", describe_value(revive(value)))
+                    if type(error) is not kind or str(error) != text:
+                        differences.append(
+                            f"{label}:\n    Python: {type(error).__name__}: {error}\n"
+                            f"    fixture: {kind.__name__}: {text}"
+                        )
+                else:
+                    if not group.get("accepted"):
+                        differences.append(f"{label}: did not raise")
+
+    assert calls >= 100, "an empty fixture must not pass"
+    assert differences == [], "\n" + "\n".join(differences[:40])
+
+
+# --- adapter-reports.json ----------------------------------------------------------------------
+
+
+def error_of(value: Any) -> ErrorInfo | None:
+    if value is None:
+        return None
+    return ErrorInfo(
+        name=value["name"],
+        message=value["message"],
+        stack=value.get("stack"),
+        cause=error_of(value.get("cause")),
+    )
+
+
+def trial_of(value: dict[str, Any]) -> TrialResult:
+    scores = tuple(
+        Score(
+            name=score["name"],
+            version=score.get("version", "1"),
+            value=score.get("value", 0.0),
+            passed=score.get("pass", False),
+            reason=score.get("reason"),
+        )
+        for score in value.get("scores", [])
+    )
+    return TrialResult(
+        attempt=value.get("attempt", 1),
+        outcome=value["outcome"],
+        scores=scores,
+        duration_ms=0.0,
+        error=error_of(value.get("error")),
+    )
+
+
+def case_result_of(value: dict[str, Any]) -> CaseResult:
+    return CaseResult(
+        case_id=value["caseId"],
+        tags=tuple(value.get("tags", ())),
+        outcome=value["outcome"],
+        trials=tuple(trial_of(trial) for trial in value.get("trials", [])),
+        passes=value["passes"],
+        failures=value["failures"],
+        errors=value["errors"],
+        reason=value.get("reason"),
+    )
+
+
+def answer_of(make: Callable[[], TestReport]) -> dict[str, Any]:
+    """What the test of a case or of the set checks answers, in the words of the fixture."""
+    try:
+        report = make()
+    except InfrastructureError as error:
+        return {"error": {"kind": "infrastructure", "message": str(error)}}
+    except AssertionError as error:
+        return {"error": {"kind": "failure", "message": str(error)}}
+    answer: dict[str, Any] = {"status": report.status}
+    if report.status == "skip":
+        answer["message"] = report.message
+    if report.warning is not None:
+        answer["warning"] = report.warning
+    return {"report": answer}
+
+
+def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
+    fixture = read_spec("fixtures/adapter-reports.json")
+    differences: list[str] = []
+
+    for row in fixture["cases"]:
+        result = case_result_of(row["result"])
+        got = answer_of(functools.partial(_case_report, result))
+        want = {key: row[key] for key in ("report", "error") if key in row}
+        if got != want:
+            differences.append(f"case: {row['title']}\n    Python: {got}\n    fixture: {want}")
+
+    for row in fixture["checks"]:
+        checks = tuple(
+            CheckResult(
+                name=check["name"],
+                outcome=check["outcome"],
+                value=check.get("value"),
+                reason=check.get("reason"),
+            )
+            for check in row["checks"]
+        )
+        got = answer_of(functools.partial(_checks_report, checks))
+        want = {key: row[key] for key in ("report", "error") if key in row}
+        if got != want:
+            differences.append(f"checks: {row['title']}\n    Python: {got}\n    fixture: {want}")
+
+    outcomes = ("pass", "fail", "error", "skip", "xfail", "xpass")
+    for row in fixture["close"]:
+        summary = RunSummary(
+            cases={outcome: row["summary"]["cases"].get(outcome, 0) for outcome in outcomes},  # type: ignore[misc]
+            checks={"pass": 0, "fail": 0, "error": 0, "skip": 0},
+            ok=row["summary"]["ok"],
+            duration_ms=0.0,
+            usage=TokenUsage(),
+            stopped_by=row["summary"].get("stoppedBy"),
+        )
+        finished = RunResult(
+            run_id="run",
+            eval_name="eval",
+            dataset_id="dataset",
+            dataset_hash="sha256:0",
+            cases=(),
+            checks=(),
+            summary=summary,
+            reporter_errors=tuple(
+                ErrorInfo(error["name"], error["message"]) for error in row["reporterErrors"]
+            ),
+        )
+        if _problems(finished) != row["lines"]:
+            differences.append(
+                f"close: {row['title']}\n    Python: {_problems(finished)}\n"
+                f"    fixture: {row['lines']}"
+            )
+
+    assert len(fixture["cases"]) + len(fixture["checks"]) + len(fixture["close"]) >= 30
+    assert differences == [], "\n" + "\n".join(differences)
+
+
+# --- read-runs ---------------------------------------------------------------------------------
+
+
+def test_the_corpus_of_odd_files_gives_the_same_runs_and_problems_as_typescript() -> None:
+    folder = SPEC / "fixtures" / "read-runs"
+    expected = json.loads((folder / "expected.json").read_text("utf-8"))["files"]
+    differences: list[str] = []
+    seen: set[str] = set()
+
+    for found in read_runs([folder]):
+        name = Path(found.file).name
+        seen.add(name)
+        got = {
+            "runs": [
+                {
+                    "runId": run.run_id,
+                    "complete": run.complete,
+                    "events": " ".join(event["type"] for event in run.events),
+                }
+                for run in found.runs
+            ],
+            "problems": [
+                {"reason": p.reason, **({"line": p.line} if p.line is not None else {})}
+                for p in found.problems
+            ],
+        }
+        if got != expected.get(name):
+            differences.append(f"{name}:\n    Python: {got}\n    fixture: {expected.get(name)}")
+
+    assert seen == set(expected), "the folder and expected.json list the same files"
+    assert os.path.exists(folder / "ts-run.jsonl"), (
+        "the file that TypeScript wrote is in the corpus"
+    )
+    assert differences == [], "\n" + "\n".join(differences)

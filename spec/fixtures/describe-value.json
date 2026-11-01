@@ -1,0 +1,306 @@
+{
+  "description": "The text of a value in a message: describeValue in @trialkit/core/util and describe_value in trialkit.core.util. It is the JSON text of the value, with the numbers that ECMAScript writes (NaN and Infinity as they are, also inside a value), clipped to 200 characters (code points), then an ellipsis. A value is JSON, except an object with the single key $number, which stands for a number that JSON cannot write: NaN, Infinity or -Infinity. why only names the case.",
+  "cases": [
+    {
+      "why": "null",
+      "value": null,
+      "text": "null"
+    },
+    {
+      "why": "true",
+      "value": true,
+      "text": "true"
+    },
+    {
+      "why": "false",
+      "value": false,
+      "text": "false"
+    },
+    {
+      "why": "zero",
+      "value": 0,
+      "text": "0"
+    },
+    {
+      "why": "a negative integer",
+      "value": -3,
+      "text": "-3"
+    },
+    {
+      "why": "a fraction",
+      "value": 1.5,
+      "text": "1.5"
+    },
+    {
+      "why": "0.1",
+      "value": 0.1,
+      "text": "0.1"
+    },
+    {
+      "why": "a float with no fraction is an integer",
+      "value": 3.0,
+      "text": "3"
+    },
+    {
+      "why": "negative zero",
+      "value": -0,
+      "text": "0"
+    },
+    {
+      "why": "negative zero as a float",
+      "value": -0.0,
+      "text": "0"
+    },
+    {
+      "why": "the exponent form from 1e21",
+      "value": 1e21,
+      "text": "1e+21"
+    },
+    {
+      "why": "a small number in the exponent form",
+      "value": 1e-7,
+      "text": "1e-7"
+    },
+    {
+      "why": "an integer above 2^53 rounds to a double",
+      "value": 123456789012345678,
+      "text": "123456789012345680"
+    },
+    {
+      "why": "an integer that has no exact double",
+      "value": 12345678901234567890,
+      "text": "12345678901234567000"
+    },
+    {
+      "why": "the largest double",
+      "value": 1.7976931348623157e308,
+      "text": "1.7976931348623157e+308"
+    },
+    {
+      "why": "the smallest double",
+      "value": 5e-324,
+      "text": "5e-324"
+    },
+    {
+      "why": "an exponent in the input",
+      "value": 1e5,
+      "text": "100000"
+    },
+    {
+      "why": "not a number",
+      "value": {
+        "$number": "NaN"
+      },
+      "text": "NaN"
+    },
+    {
+      "why": "infinity",
+      "value": {
+        "$number": "Infinity"
+      },
+      "text": "Infinity"
+    },
+    {
+      "why": "minus infinity",
+      "value": {
+        "$number": "-Infinity"
+      },
+      "text": "-Infinity"
+    },
+    {
+      "why": "an empty string",
+      "value": "",
+      "text": "\"\""
+    },
+    {
+      "why": "a string that holds a number",
+      "value": "3",
+      "text": "\"3\""
+    },
+    {
+      "why": "quotes",
+      "value": "say \"hi\"",
+      "text": "\"say \\\"hi\\\"\""
+    },
+    {
+      "why": "a backslash",
+      "value": "a\\b",
+      "text": "\"a\\\\b\""
+    },
+    {
+      "why": "a new line and a tab",
+      "value": "line\nbreak\ttab",
+      "text": "\"line\\nbreak\\ttab\""
+    },
+    {
+      "why": "a control character",
+      "value": "\u0001",
+      "text": "\"\\u0001\""
+    },
+    {
+      "why": "a character outside ASCII",
+      "value": "é",
+      "text": "\"é\""
+    },
+    {
+      "why": "an emoji",
+      "value": "😀",
+      "text": "\"😀\""
+    },
+    {
+      "why": "a line separator is not escaped",
+      "value": "\u2028",
+      "text": "\"\u2028\""
+    },
+    {
+      "why": "a lone surrogate is escaped",
+      "value": "\ud83d",
+      "text": "\"\\ud83d\""
+    },
+    {
+      "why": "a slash",
+      "value": "</script>",
+      "text": "\"</script>\""
+    },
+    {
+      "why": "an empty array",
+      "value": [],
+      "text": "[]"
+    },
+    {
+      "why": "an array",
+      "value": [1, "a", null],
+      "text": "[1,\"a\",null]"
+    },
+    {
+      "why": "nested arrays",
+      "value": [[1], [2, [3]]],
+      "text": "[[1],[2,[3]]]"
+    },
+    {
+      "why": "an empty object",
+      "value": {},
+      "text": "{}"
+    },
+    {
+      "why": "an object",
+      "value": {
+        "x": 1,
+        "y": [true]
+      },
+      "text": "{\"x\":1,\"y\":[true]}"
+    },
+    {
+      "why": "the order of the keys is kept",
+      "value": {
+        "b": 1,
+        "a": 2
+      },
+      "text": "{\"b\":1,\"a\":2}"
+    },
+    {
+      "why": "a key named __proto__",
+      "value": { "__proto__": 1 },
+      "text": "{\"__proto__\":1}"
+    },
+    {
+      "why": "a key that is not ASCII",
+      "value": {
+        "é": "ü"
+      },
+      "text": "{\"é\":\"ü\"}"
+    },
+    {
+      "why": "objects in arrays in objects",
+      "value": {
+        "a": {
+          "b": {
+            "c": [
+              1,
+              2,
+              {
+                "d": null
+              }
+            ]
+          }
+        }
+      },
+      "text": "{\"a\":{\"b\":{\"c\":[1,2,{\"d\":null}]}}}"
+    },
+    {
+      "why": "numbers that are not finite inside an array",
+      "value": [
+        {
+          "$number": "NaN"
+        },
+        1,
+        {
+          "$number": "Infinity"
+        }
+      ],
+      "text": "[NaN,1,Infinity]"
+    },
+    {
+      "why": "a number that is not finite inside an object",
+      "value": {
+        "a": {
+          "$number": "-Infinity"
+        },
+        "b": {
+          "c": {
+            "$number": "NaN"
+          }
+        }
+      },
+      "text": "{\"a\":-Infinity,\"b\":{\"c\":NaN}}"
+    },
+    {
+      "why": "a string that looks like a number that is not finite",
+      "value": ["NaN", "-Infinity"],
+      "text": "[\"NaN\",\"-Infinity\"]"
+    },
+    {
+      "why": "a text of 200 characters is not clipped",
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "text": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+    },
+    {
+      "why": "a text of 201 characters is clipped",
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "text": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+      "why": "a long text is clipped",
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "text": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+      "why": "emoji are clipped by code point",
+      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "text": "\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+    },
+    {
+      "why": "emoji that fit are not clipped",
+      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "text": "\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\""
+    },
+    {
+      "why": "a long array is clipped",
+      "value": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+        25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+        48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70,
+        71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93,
+        94, 95, 96, 97, 98, 99
+      ],
+      "text": "[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69…"
+    },
+    {
+      "why": "a long object is clipped",
+      "value": {
+        "key": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+      },
+      "text": "{\"key\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…"
+    }
+  ]
+}

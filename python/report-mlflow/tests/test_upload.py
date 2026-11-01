@@ -412,6 +412,13 @@ class TestUploadJsonlRejects:
                 [tmp_path / "missing"], host=HOST, experiment_id="7", request_timeout_ms=0
             )
 
+    @asynctest
+    async def test_takes_none_as_the_default_timeout(self, tmp_path: Path) -> None:
+        with pytest.raises(FileNotFoundError):
+            await upload_jsonl(
+                [tmp_path / "missing"], host=HOST, experiment_id="7", request_timeout_ms=None
+            )
+
     @pytest.mark.parametrize(
         "paths", ["results", b"results", [""], [5], [b"results"], [None], None, {"a": 1}]
     )

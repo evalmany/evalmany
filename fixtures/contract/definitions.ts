@@ -150,7 +150,7 @@ export const runOptions = scripted(
 /** An error case: its test fails with an infrastructure error. */
 export const errors = scripted('errors', [{ id: 'broken', input: ['throw'] }], {});
 
-/** A definition that core rejects (no scorers): its tests fail, and no run starts. */
+/** A definition that core refuses (no scorers): declaring its suite throws, and no run starts. */
 export const invalid: EvalDefinition<Script, string> = {
   ...scripted('invalid', [{ id: 'case', input: ['right'] }], { checks: [check('all cases pass')] }),
   scorers: [],
@@ -191,22 +191,41 @@ export const overBudget = scripted(
 const noCases = scripted('no cases', [], {});
 
 /**
- * Declares the suite of `noCases`, which must throw, and returns an eval whose test reports what
- * the call threw. The call is here, at the top level of the test file, where an app makes it.
+ * Every case skips itself, as a subject does without a test account. No test fails, but no case
+ * ran to a verdict, so the suite fails when it closes.
  */
-function declaration(evalSuite: EvalSuite): EvalDefinition<Script, string> {
-  let message = 'the call did not throw';
+export const allSkipped = scripted(
+  'all skipped',
+  [
+    { id: 'first', input: ['skip'] },
+    { id: 'second', input: ['skip'] },
+  ],
+  {},
+);
+
+/**
+ * Declares the suite of `refused`, which must throw `message`, and returns an eval named `name`
+ * whose test reports what the call threw. The call is here, at the top level of the test file,
+ * where an app makes it.
+ */
+function declaring(
+  evalSuite: EvalSuite,
+  name: string,
+  refused: EvalDefinition<Script, string>,
+  message: string,
+): EvalDefinition<Script, string> {
+  let thrown = 'the call did not throw';
   try {
-    evalSuite(noCases);
+    evalSuite(refused);
   } catch (error) {
-    message = errorMessage(error);
+    thrown = errorMessage(error);
   }
   const cases: EvalCase<Script>[] = [{ id: 'declaring the suite throws', input: ['right'] }];
   return defineEval({
-    name: 'empty dataset',
-    dataset: { id: 'empty dataset', cases },
-    // The message of `startRun` for the same dataset. `exact` passes on `right`.
-    subject: async () => (message === 'dataset "no cases" has no cases' ? 'right' : message),
+    name,
+    dataset: { id: name, cases },
+    // The message of `startRun` for the same definition. `exact` passes on `right`.
+    subject: async () => (thrown === message ? 'right' : thrown),
     scorers: [exact],
   });
 }
@@ -319,11 +338,24 @@ export const suites = {
       partialChecks: 'fail',
       labels: { source: 'contract' },
     });
+    // No test fails, and every test skips, but no case ran to a verdict: the suite fails when it
+    // closes. This file has no other suite that fails when it closes, because Jest reports one
+    // error for each test file.
+    evalSuite(allSkipped, { reporters });
   },
 
   errors(evalSuite: EvalSuite): void {
     evalSuite(errors, { reporters });
-    evalSuite(invalid, { reporters });
+    // Core refuses the definition, so declaring its suite throws: no test of it exists to fail.
+    evalSuite(
+      declaring(
+        evalSuite,
+        'invalid definition',
+        invalid,
+        'eval "invalid" needs at least one scorer',
+      ),
+      { reporters },
+    );
     evalSuite(reporterErrors, { reporters: [...reporters, failingReporter] });
   },
 
@@ -342,7 +374,9 @@ export const suites = {
    * realm.
    */
   edges(evalSuite: EvalSuite): void {
-    evalSuite(declaration(evalSuite), { reporters });
+    evalSuite(declaring(evalSuite, 'empty dataset', noCases, 'dataset "no cases" has no cases'), {
+      reporters,
+    });
     evalSuite(overBudget, { reporters, tokenBudget: TOKEN_BUDGET });
     evalSuite(foreignRealm, { reporters });
   },

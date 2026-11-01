@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "pytest adapter for trialkit: one test per eval case, and one test for the set checks."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["trialkit-core", "pytest>=8,<10"]
+dependencies = ["trialkit-core>=0.0.0,<0.1", "pytest>=8,<10"]
 
 [project.entry-points.pytest11]
 trialkit = "pytest_trialkit"

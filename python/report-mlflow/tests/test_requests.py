@@ -322,6 +322,28 @@ class TestTheRequests:
         assert limits
         assert set(limits) == {1.5}
 
+    @pytest.mark.parametrize(
+        ("value", "seconds"), [(None, 30.0), (60000.0, 60.0)], ids=["none", "whole-float"]
+    )
+    @asynctest
+    async def test_give_the_default_or_a_whole_float_as_the_time_limit(
+        self, value: Any, seconds: float
+    ) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+        limits: list[float] = []
+
+        def transport(request: HttpRequest) -> HttpResponse:
+            limits.append(request.timeout)
+            return fake.transport(request)
+
+        reporter = mlflow_reporter(
+            host=HOST, experiment_id="7", transport=transport, request_timeout_ms=value
+        )
+
+        await run_with(reporter, tiny())
+
+        assert set(limits) == {seconds}
+
     @asynctest
     async def test_give_a_function_a_worker_thread_and_a_coroutine_function_the_loop(
         self,
@@ -564,6 +586,30 @@ class TestAnError:
         )
         # The limit cancelled the coroutine of the transport.
         assert cancelled.is_set()
+
+    @asynctest
+    async def test_from_a_token_function_that_gets_no_reply_in_time_names_the_limit(
+        self,
+    ) -> None:
+        release = threading.Event()
+        fake = FakeMlflow(experiments=EXPERIMENTS)
+
+        def token() -> str:
+            # A token function that ignores the time limit: the thread waits, the reporter does not.
+            release.wait(30)
+            return "t"
+
+        reporter = reporter_for(fake, token=token, request_timeout_ms=100)
+
+        try:
+            _, result = await run_with(reporter, tiny())
+        finally:
+            release.set()
+
+        assert result.reporter_errors[0].message == (
+            "mlflow: POST /api/2.0/mlflow/runs/create failed: no reply within 100 ms"
+        )
+        assert fake.calls == []
 
     @asynctest
     async def test_from_a_transport_that_times_out_itself_has_the_text_of_the_transport(

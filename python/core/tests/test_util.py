@@ -6,39 +6,55 @@ with the TypeScript tests.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import contextvars
 import decimal
+import gc
 import hashlib
+import inspect
 import math
 import re
+import sys
+import threading
+import warnings
 from collections import OrderedDict, UserDict
 from dataclasses import dataclass
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any, TypedDict
 
 import pytest
 
 import trialkit.core
-from python.core.tests.support import read_spec
+from python.core.tests.support import asynctest, nested, read_spec, revive
 from trialkit.core import util
+from trialkit.core.jsontext import MAX_DEPTH
 from trialkit.core.util import (
+    call_in_thread,
     canonical_json,
+    check_paths,
     describe_value,
     error_message,
     is_plain_object,
     js_number,
     sha256_hex,
+    whole_number,
 )
 
 
 class TestModule:
     def test_exports_the_documented_helpers_and_nothing_else(self) -> None:
         assert sorted(util.__all__) == [
+            "call_in_thread",
             "canonical_json",
+            "check_paths",
             "describe_value",
             "error_message",
             "is_plain_object",
             "js_number",
             "sha256_hex",
+            "whole_number",
         ]
         for name in util.__all__:
             assert callable(getattr(util, name))
@@ -73,12 +89,49 @@ class TestCanonicalJson:
     def test_formats_strings_and_objects_like_typescript(self, case: CanonicalCase) -> None:
         assert canonical_json(case["value"]) == case["canonical"]
 
-    @pytest.mark.parametrize("text", _CANONICAL["invalid"])
-    def test_rejects_lone_surrogates(self, text: str) -> None:
-        with pytest.raises(TypeError, match="lone surrogate"):
-            canonical_json(text)
-        with pytest.raises(TypeError, match="lone surrogate"):
-            canonical_json({text: 1})
+    @pytest.mark.parametrize("row", _CANONICAL["invalid"], ids=lambda row: row["why"])
+    def test_rejects_what_the_fixture_rejects_with_its_reason(self, row: dict[str, Any]) -> None:
+        with pytest.raises(TypeError) as raised:
+            canonical_json(revive(row["value"]))
+        assert str(raised.value) == f"canonical_json: {row['reason']}"
+
+    def test_has_the_depth_limit_of_the_fixture(self) -> None:
+        assert _CANONICAL["limit"]["levels"] == MAX_DEPTH
+
+    @pytest.mark.parametrize("of", ["arrays", "objects"])
+    def test_writes_as_many_levels_as_the_limit(self, of: Any) -> None:
+        levels = _CANONICAL["limit"]["levels"]
+        text = canonical_json(nested(levels, of))
+        assert text.startswith("[" * levels if of == "arrays" else '{"k":{"k":')
+        assert len(text) >= 2 * levels
+
+    @pytest.mark.parametrize("of", ["arrays", "objects"])
+    def test_rejects_one_level_more(self, of: Any) -> None:
+        with pytest.raises(TypeError) as raised:
+            canonical_json(nested(_CANONICAL["limit"]["levels"] + 1, of))
+        assert str(raised.value) == f"canonical_json: {_CANONICAL['limit']['reason']}"
+
+    def test_gives_a_value_that_holds_itself_the_same_reason(self) -> None:
+        array: list[Any] = []
+        array.append(array)
+        mapping: dict[str, Any] = {}
+        mapping["self"] = mapping
+        for cycle in (array, mapping):
+            with pytest.raises(TypeError) as raised:
+                canonical_json(cycle)
+            assert str(raised.value) == f"canonical_json: {_CANONICAL['limit']['reason']}"
+
+    def test_does_not_use_the_stack_of_the_caller_for_each_level(self) -> None:
+        # A function that calls itself needs one frame for each level, or two with a generator.
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(len(inspect.stack(0)) + 60)
+        try:
+            text = canonical_json(nested(MAX_DEPTH, "arrays"))
+            with pytest.raises(TypeError):
+                canonical_json(nested(MAX_DEPTH + 1, "objects"))
+        finally:
+            sys.setrecursionlimit(limit)
+        assert text == "[" * MAX_DEPTH + "]" * MAX_DEPTH
 
     @pytest.mark.parametrize("value", [float("nan"), object(), b"ab", {1, 2}, {1: "a"}, 10**400])
     def test_rejects_values_that_are_not_json_values(self, value: object) -> None:
@@ -302,3 +355,187 @@ class TestIsPlainObject:
             assert value["a"] == 1
         else:
             pytest.fail("a dict is a plain object")
+
+
+class TestWholeNumber:
+    @pytest.mark.parametrize(
+        ("value", "number"),
+        [
+            (3, 3),
+            (0, 0),
+            (-2, -2),
+            (3.0, 3),
+            (60.0 * 1000, 60_000),
+            (-0.0, 0),
+            (1e15, 10**15),
+            (10**30, 10**30),
+        ],
+    )
+    def test_gives_an_int_for_an_int_and_for_a_float_without_a_fraction(
+        self, value: float, number: int
+    ) -> None:
+        result = whole_number(value)
+
+        assert result == number
+        assert type(result) is int
+
+    @pytest.mark.parametrize(
+        "value",
+        [True, False, 1.5, math.nan, math.inf, -math.inf, "3", None, [1], 3 + 0j, b"3", object()],
+        ids=repr,
+    )
+    def test_gives_none_for_every_other_value_a_bool_included(self, value: object) -> None:
+        assert whole_number(value) is None
+
+
+class TestCheckPaths:
+    @pytest.mark.parametrize(
+        "paths", [[], ["a"], ("a", "b"), [Path("a")], ["a", Path("b")]], ids=repr
+    )
+    def test_accepts_a_list_or_tuple_of_non_empty_strings_or_paths(self, paths: object) -> None:
+        check_paths("read_runs", paths)
+
+    @pytest.mark.parametrize(
+        ("paths", "shown"),
+        [
+            ("results", '"results"'),
+            (["a", ""], '["a",""]'),
+            ([3], "[3]"),
+            (None, "null"),
+            (["a", None], '["a",null]'),
+            ({"a": 1}, '{"a":1}'),
+        ],
+    )
+    def test_raises_a_type_error_that_names_the_function_and_shows_the_value(
+        self, paths: object, shown: str
+    ) -> None:
+        with pytest.raises(TypeError) as raised:
+            check_paths("upload_jsonl", paths)
+
+        assert str(raised.value) == (
+            f"upload_jsonl: paths must be a list of non-empty strings or paths, got {shown}"
+        )
+
+
+class TestCallInThread:
+    @asynctest
+    async def test_gives_the_result_of_the_function(self) -> None:
+        assert await call_in_thread(lambda: 6 * 7) == 42
+
+    @asynctest
+    async def test_runs_the_function_in_a_daemon_thread_that_is_not_the_thread_of_the_loop(
+        self,
+    ) -> None:
+        seen: list[threading.Thread] = []
+
+        await call_in_thread(lambda: seen.append(threading.current_thread()))
+
+        (thread,) = seen
+        assert thread.ident != threading.get_ident()
+        assert thread.daemon is True
+
+    @asynctest
+    async def test_raises_the_error_of_the_function_a_base_exception_included(self) -> None:
+        class Stop(BaseException):
+            """Like the exceptions of pytest, which are not `Exception`."""
+
+        def fails() -> None:
+            raise ValueError("bad input")
+
+        def stops() -> None:
+            raise Stop("out")
+
+        with pytest.raises(ValueError, match="bad input"):
+            await call_in_thread(fails)
+        with pytest.raises(Stop):
+            await call_in_thread(stops)
+
+    @asynctest
+    async def test_turns_a_stop_iteration_into_a_runtime_error_that_keeps_it_as_the_cause(
+        self,
+    ) -> None:
+        # A future refuses a `StopIteration`: the caller would wait for ever.
+        def runs_dry() -> object:
+            return next(iter(()))
+
+        with pytest.raises(RuntimeError, match="StopIteration") as raised:
+            await call_in_thread(runs_dry)
+
+        assert isinstance(raised.value.__cause__, StopIteration)
+
+    @asynctest
+    async def test_gives_the_function_the_context_variables_of_the_caller(self) -> None:
+        variable: contextvars.ContextVar[str] = contextvars.ContextVar("variable", default="unset")
+        variable.set("set by the caller")
+
+        assert await call_in_thread(variable.get) == "set by the caller"
+
+    @asynctest
+    async def test_gives_an_awaitable_result_to_the_caller_to_await(self) -> None:
+        async def answer() -> int:
+            return 42
+
+        result = await call_in_thread(answer)
+
+        assert inspect.iscoroutine(result)
+        assert await result == 42
+
+    @asynctest
+    async def test_leaves_the_thread_running_and_drops_its_result_when_the_waiter_is_cancelled(
+        self,
+    ) -> None:
+        entered, release = threading.Event(), threading.Event()
+        workers: list[threading.Thread] = []
+
+        async def answer() -> int:
+            return 42
+
+        def work() -> object:
+            workers.append(threading.current_thread())
+            entered.set()
+            release.wait(10)
+            return answer()  # A coroutine that nobody awaits: the loop must close it.
+
+        waiting = asyncio.ensure_future(call_in_thread(work))
+        await asyncio.to_thread(entered.wait, 10)
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+        assert workers[0].is_alive(), "Python cannot stop a thread: it goes on"
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            release.set()
+            await asyncio.to_thread(workers[0].join, 10)
+            await asyncio.sleep(0)  # The loop closes the coroutine in its next turn.
+            gc.collect()
+
+        assert [warning for warning in caught if issubclass(warning.category, RuntimeWarning)] == []
+
+    def test_does_not_raise_in_the_thread_when_the_loop_is_closed_by_the_time_it_ends(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        failures: list[object] = []
+        monkeypatch.setattr(threading, "excepthook", failures.append)
+        entered, release = threading.Event(), threading.Event()
+        workers: list[threading.Thread] = []
+
+        def work() -> int:
+            workers.append(threading.current_thread())
+            entered.set()
+            release.wait(10)
+            return 1
+
+        async def abandon() -> None:
+            waiting = asyncio.ensure_future(call_in_thread(work))
+            await asyncio.to_thread(entered.wait, 10)
+            waiting.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await waiting
+
+        asyncio.run(abandon())  # The loop is closed when this returns.
+        release.set()
+        workers[0].join(10)
+
+        assert not workers[0].is_alive()
+        assert failures == []

@@ -38,3 +38,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: uv sync --locked
       - run: pnpm check
+      # The lowest pytest that trialkit-pytest supports (`pytest>=8`). The step above ran the newest
+      # one, which uv.lock names.
+      - if: matrix.runtime.python == '3.11'
+        run: uv run --with 'pytest==8.0.0' pytest python/pytest

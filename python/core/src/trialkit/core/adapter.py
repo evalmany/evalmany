@@ -23,19 +23,25 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Generic, Literal, NoReturn, TypeVar
 
-from trialkit.core.definitions import CasePredicate, EvalCase, EvalDefinition
+from trialkit.core.definitions import CasePredicate, EvalCase, EvalDefinition, PartialChecks
 from trialkit.core.errors import InfrastructureError
 from trialkit.core.events import Reporter
-from trialkit.core.results import CaseResult, CheckOutcome, CheckResult, RunResult, TrialResult
-from trialkit.core.run import (
-    DEFAULT_TRIAL_TIMEOUT_MS,
-    PartialChecks,
-    Run,
-    require_text,
-    start_run,
-    validate_options,
+from trialkit.core.results import (
+    CaseOutcome,
+    CaseResult,
+    CheckOutcome,
+    CheckResult,
+    RunResult,
+    TrialResult,
 )
+from trialkit.core.run import Run, begin_run
 from trialkit.core.util import js_number
+from trialkit.core.validate import (
+    DEFAULT_TRIAL_TIMEOUT_MS,
+    check_definition,
+    require_text,
+    resolve_options,
+)
 
 __all__ = [
     "CHECKS_TEST",
@@ -52,6 +58,10 @@ T = TypeVar("T")
 CHECKS_TEST = "set checks"
 
 _CHECK_MARKS: dict[CheckOutcome, str] = {"pass": "✓", "fail": "✗", "error": "!", "skip": "-"}
+
+# The outcomes of a case that has a verdict. A case that skipped, or ended in `error`, has none.
+_VERDICTS: tuple[CaseOutcome, ...] = ("pass", "fail", "xfail", "xpass")
+_NO_VERDICT = "no case ran to a verdict"
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,16 +138,25 @@ class Suite:
         """Ends the run, closes the reporters, and returns what fails the suite, one line each.
 
         Call it once, from a hook that runs after the tests and has no timeout: a reporter may
-        upload when it closes. The lines are each error that a reporter raised (`reporter error:
-        <name>: <message>`), and a run that stopped early (`summary.stopped_by` is set): the cases
-        that did not run skipped, and no skipped test fails. It returns no line when no test ran,
-        or when `start_run` raised: the tests reported that error.
+        upload when it closes. The lines are, in this order:
+
+        - `reporter error: <name>: <message>` for each error that a reporter raised.
+        - `run stopped early by <cause>: not every case ran to a verdict`, when `summary.stopped_by`
+          is set. The cases that did not run skipped, and no skipped test fails.
+        - `no case ran to a verdict`, when the run is `ok`, at least one case ran, and no case ended
+          in `pass`, `fail`, `xfail` or `xpass`: every case skipped, for example with `ctx.skip` or
+          with a `filter` that drops each case. The set checks skip then, so nothing was checked.
+          When the runner selected the `set checks` test only, no case ran, and there is no line.
+
+        It returns no line when no test ran, or when `start_run` raised: the tests reported that
+        error.
         """
         if self._run is None:
             return []
         return _problems(await self._run.finish())
 
     async def _start_run(self) -> Run[Any, Any]:
+        __tracebackhide__ = True
         self._run = await self._start()
         return self._run
 
@@ -158,71 +177,69 @@ def create_suite(
     definition: EvalDefinition[Any, Any, Any],
     *,
     name: str | None = None,
-    reporters: Sequence[Reporter] = (),
-    trial_timeout_ms: int = DEFAULT_TRIAL_TIMEOUT_MS,
+    reporters: Sequence[Reporter] | None = (),
+    trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
     filter: CasePredicate | None = None,
-    partial_checks: PartialChecks = "skip",
+    partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
 ) -> Suite:
-    """Prepares the tests of an eval for a runner: validates, starts the run when the first test
-    runs, and tells what each test does. The runner adapter declares one test for each of
-    `suite.tests`, and a hook that calls `suite.close()` after them.
+    """Prepares the tests of an eval for a runner: checks the whole eval, starts the run when the
+    first test runs, and tells what each test does. The runner adapter declares one test for each
+    of `suite.tests`, and a hook that calls `suite.close()` after them.
 
-    The options are those of `start_run`, and `name`. The cases of a suite run one after another,
-    so there is no `concurrency`. There is no `signal` either: the runner cancels the task that
-    awaits a test.
+    The options are those of `start_run`, and `name`. Each of them may be `None`: that is its
+    default. The cases of a suite run one after another, so there is no `concurrency`. There is no
+    `signal` either: the runner cancels the task that awaits a test.
 
     - `name`: the suite name. Default: the eval name. Set it when one module runs the same eval
       several times, for example once for each model, so that each suite has its own name in the
       test output.
 
-    It raises when you call it, so that a wrong option fails the test module at once, not its first
-    test. It raises a `TypeError` for a suite name that is not a non-empty string (the `name`
-    option, or else the name of the eval), for a dataset with no case, for a case id that is not a
-    non-empty string or that another case has, and, when the eval has set checks, for a case with
-    the id `set checks`. A suite with no case has no test that could report the problem, and a
-    runner needs each case id as the name of a test. It raises a `TypeError` or a `ValueError` for
-    an option that is not valid, as `start_run` does. It does not check the rest of the
-    definition: `start_run` does that when the first test runs, and the tests fail with its error.
+    It makes every check of `start_run` when you call it, so that a wrong eval or option fails the
+    test module at once, with the line of your code in the traceback, and not each of its tests. It
+    raises a `TypeError` for a suite name that is not a non-empty string (the `name` option, or
+    else the name of the eval), for a part of the wrong kind (a `subject` that is not a function,
+    `scorers` that are not a list, a scorer without `score`, a set check without `evaluate`, for
+    example `rate(...)` without `.at_least(...)`, a case that is not an `EvalCase`), for a dataset
+    with no case, for a value of `input`, `expected` or `metadata` that is not JSON, for a case id
+    that is not a non-empty string or that another case has, and, when the eval has set checks, for
+    a case with the id `set checks`. A suite with no case has no test that could report the
+    problem, and a runner needs each case id as the name of a test. It raises a `ValueError` for a
+    number or a word that is out of range, as `start_run` does.
     """
-    suite_name = definition.name if name is None else name
-    require_text("name", suite_name)
-    validate_options(trial_timeout_ms, labels, partial_checks, token_budget)
-    has_checks = len(definition.checks) > 0
-    _check_cases(definition, has_checks=has_checks)
+    __tracebackhide__ = True
+    if name is not None:
+        require_text("name", name)
+    options = resolve_options(
+        reporters=reporters,
+        trial_timeout_ms=trial_timeout_ms,
+        labels=labels,
+        filter=filter,
+        partial_checks=partial_checks,
+        token_budget=token_budget,
+    )
+    checked = check_definition(definition)
+    evaluated = checked.definition
+    has_checks = len(evaluated.checks) > 0
+    if has_checks:
+        _reject_checks_test_id(evaluated)
     return Suite(
-        suite_name,
-        definition.dataset.cases,
+        evaluated.name if name is None else name,
+        evaluated.dataset.cases,
         has_checks=has_checks,
-        start=functools.partial(
-            start_run,
-            definition,
-            reporters=reporters,
-            trial_timeout_ms=trial_timeout_ms,
-            labels=labels,
-            filter=filter,
-            partial_checks=partial_checks,
-            token_budget=token_budget,
-        ),
+        start=functools.partial(begin_run, checked, options),
     )
 
 
-def _check_cases(definition: EvalDefinition[Any, Any, Any], *, has_checks: bool) -> None:
-    dataset = definition.dataset
-    if len(dataset.cases) == 0:
-        raise TypeError(f'dataset "{dataset.id}" has no cases')
-    ids: set[str] = set()
-    for index, case in enumerate(dataset.cases):
-        require_text(f"dataset.cases[{index}].id", case.id)
-        if case.id in ids:
-            raise TypeError(f'dataset "{dataset.id}" has two cases with id "{case.id}"')
-        if has_checks and case.id == CHECKS_TEST:
-            raise TypeError(
-                f'dataset "{dataset.id}" has a case with id "{CHECKS_TEST}", the name of the '
-                "test for the set checks; rename the case"
-            )
-        ids.add(case.id)
+def _reject_checks_test_id(definition: EvalDefinition[Any, Any, Any]) -> None:
+    """The test for the set checks has a name that a case id must not take."""
+    __tracebackhide__ = True
+    if any(case.id == CHECKS_TEST for case in definition.dataset.cases):
+        raise TypeError(
+            f'dataset "{definition.dataset.id}" has a case with id "{CHECKS_TEST}", the name of '
+            "the test for the set checks; rename the case"
+        )
 
 
 class _Once(Generic[T]):
@@ -259,12 +276,21 @@ def _raises(error: Exception) -> Callable[[], NoReturn]:
 
 
 def _problems(result: RunResult) -> list[str]:
-    """What fails the suite after its tests: reporter errors, and a run that stopped early."""
+    """What fails the suite after its tests.
+
+    The lines are, in this order: the errors of reporters, a run that stopped early, and a run that
+    is `ok` only because no case that ran came to a verdict: every case skipped. A skipped test does
+    not fail, so without this line a run that checked nothing would look like a pass. A run in which
+    no case ran at all (the runner selected the set checks only, with a name filter) is not a
+    problem of the eval, so it has no line.
+    """
     lines = [f"reporter error: {error.name}: {error.message}" for error in result.reporter_errors]
-    if result.summary.stopped_by is not None:
-        lines.append(
-            f"run stopped early by {result.summary.stopped_by}: not every case ran to a verdict"
-        )
+    summary = result.summary
+    if summary.stopped_by is not None:
+        lines.append(f"run stopped early by {summary.stopped_by}: not every case ran to a verdict")
+    ran = sum(summary.cases.values())
+    if summary.ok and ran > 0 and not any(summary.cases[outcome] for outcome in _VERDICTS):
+        lines.append(_NO_VERDICT)
     return lines
 
 

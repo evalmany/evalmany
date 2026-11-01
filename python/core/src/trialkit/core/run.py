@@ -3,23 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import math
 import time
 import uuid
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Generic, Literal
+from typing import Any, Generic
 
 from trialkit.core.checks import evaluate_check
 from trialkit.core.definitions import (
     CasePredicate,
-    Dataset,
     EvalCase,
     EvalDefinition,
     ExpectedT,
     InputT,
     OutputT,
+    PartialChecks,
     TrialPolicy,
 )
 from trialkit.core.events import (
@@ -29,8 +30,7 @@ from trialkit.core.events import (
     summary_event,
     trial_event_fields,
 )
-from trialkit.core.hashing import dataset_hash
-from trialkit.core.policy import decide, required_passes, resolve_policy
+from trialkit.core.policy import decide, required_passes
 from trialkit.core.results import (
     CaseOutcome,
     CaseResult,
@@ -43,13 +43,16 @@ from trialkit.core.results import (
     TrialResult,
 )
 from trialkit.core.trial import Skipped, run_trial
-from trialkit.core.util import describe_value, is_plain_object, js_number
+from trialkit.core.util import call_in_thread, js_number
+from trialkit.core.validate import (
+    DEFAULT_TRIAL_TIMEOUT_MS,
+    CheckedDefinition,
+    RunOptions,
+    check_definition,
+    resolve_concurrency,
+    resolve_options,
+)
 from trialkit.core.version import VERSION
-
-PartialChecks = Literal["skip", "fail"]
-
-_MAX_TIMER_MS = 2**31 - 1
-DEFAULT_TRIAL_TIMEOUT_MS = 120_000
 
 
 @dataclass(slots=True)
@@ -71,27 +74,18 @@ class Run(Generic[InputT, ExpectedT]):
     """
 
     def __init__(
-        self,
-        definition: EvalDefinition[Any, Any, Any],
-        *,
-        run_id: str,
-        digest: str,
-        policy: TrialPolicy,
-        bus: EventBus,
-        trial_timeout_ms: int,
-        filter: CasePredicate | None,
-        partial_checks: PartialChecks,
-        token_budget: int | None,
+        self, checked: CheckedDefinition, options: RunOptions, *, run_id: str, bus: EventBus
     ) -> None:
-        self._definition = definition
+        self._checked = checked
+        self._definition = checked.definition
         self._id = run_id
-        self._hash = digest
-        self._policy = policy
+        self._hash = checked.digest
+        self._policy = checked.policy
         self._bus = bus
-        self._timeout_ms = trial_timeout_ms
-        self._filter = filter
-        self._partial_checks = partial_checks
-        self._budget = token_budget
+        self._timeout_ms = options.trial_timeout_ms
+        self._filter = options.filter
+        self._partial_checks = options.partial_checks
+        self._budget = options.token_budget
         self._results: dict[str, CaseResult] = {}
         # The ids that `run_case` took, also of the cases that still run: `_results` has only the
         # ones that ended.
@@ -200,7 +194,7 @@ class Run(Generic[InputT, ExpectedT]):
             attempt = len(state.trials) + 1
             self._bus.emit({"type": "TrialStarted", "caseId": case.id, "attempt": attempt})
             trial = await run_trial(
-                definition=self._definition,
+                checked=self._checked,
                 case=case,
                 attempt=attempt,
                 timeout_ms=self._timeout_ms,
@@ -262,10 +256,19 @@ class Run(Generic[InputT, ExpectedT]):
             for case in definition.dataset.cases
             if (result := self._results.get(case.id)) is not None
         )
-        checks = tuple(
-            evaluate_check(check, definition.dataset.cases, self._results, self._partial_checks)
-            for check in definition.checks
-        )
+        # A check runs user code (`where`, `evaluate`), so it runs in a worker thread: a check that
+        # blocks does not block the event loop, and so not the reporters.
+        results: list[CheckResult] = []
+        for set_check in definition.checks:
+            evaluate = functools.partial(
+                evaluate_check,
+                set_check,
+                definition.dataset.cases,
+                self._results,
+                self._partial_checks,
+            )
+            results.append(await call_in_thread(evaluate))
+        checks = tuple(results)
         for check in checks:
             completed: dict[str, Any] = {
                 "type": "CheckCompleted",
@@ -303,56 +306,68 @@ class Run(Generic[InputT, ExpectedT]):
 async def start_run(
     definition: EvalDefinition[InputT, OutputT, ExpectedT],
     *,
-    reporters: Sequence[Reporter] = (),
-    trial_timeout_ms: int = DEFAULT_TRIAL_TIMEOUT_MS,
+    reporters: Sequence[Reporter] | None = (),
+    trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
     filter: CasePredicate | None = None,
-    partial_checks: PartialChecks = "skip",
+    partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
 ) -> Run[InputT, ExpectedT]:
-    """Starts a run: validates the input, hashes the dataset and emits `RunStarted`.
+    """Starts a run: checks the input, hashes the dataset and emits `RunStarted`.
 
-    - `reporters`: receive the events. Default: none.
+    Each option may be `None`: that is its default, as `undefined` is in TypeScript. A whole `float`
+    such as `60.0 * 1000` counts as the `int`.
+
+    - `reporters`: a list or tuple of reporters. They receive the events. Default: none.
     - `trial_timeout_ms`: cancels a trial that takes longer; the trial ends in `error`. An integer
       from 1 to 2147483647. Default: 120000 (2 minutes).
     - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
-    - `filter`: a case that does not match gets the outcome `skip`. When `filter` raises, the case
-      does not run, `run_case` raises the error, and the run ends with `stopped_by` set to
-      `"error"` (`ok` is false).
+    - `filter`: a function of a case. A case that does not match gets the outcome `skip`. When
+      `filter` raises, the case does not run, `run_case` raises the error, and the run ends with
+      `stopped_by` set to `"error"` (`ok` is false).
     - `partial_checks`: the outcome of a set check when some of its cases did not run: `"skip"`
       (default) or `"fail"`.
     - `token_budget`: stops the run when its trials have used this many tokens. A positive integer.
 
-    Raises a `TypeError` for a definition that is not valid, and a `ValueError` for an option that
-    is out of range. A runner adapter uses `start_run`; use `run_eval` to run every case.
+    Raises a `TypeError` for a definition or an option of the wrong kind, and a `ValueError` for a
+    number or a word that is out of range. Each message names the part, for example
+    `dataset.cases[2].input must be a JSON value: ...`. A runner adapter uses `start_run`; use
+    `run_eval` to run every case.
     """
-    policy = _validate(definition, trial_timeout_ms, labels, partial_checks, token_budget)
-    run_id = str(uuid.uuid4())
-    hash_ = dataset_hash(definition.dataset)
-    bus = EventBus(run_id, reporters)
-    run: Run[InputT, ExpectedT] = Run(
-        definition,
-        run_id=run_id,
-        digest=hash_,
-        policy=policy,
-        bus=bus,
+    __tracebackhide__ = True
+    options = resolve_options(
+        reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
+        labels=labels,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
+    return await begin_run(check_definition(definition), options)
+
+
+async def begin_run(checked: CheckedDefinition, options: RunOptions) -> Run[Any, Any]:
+    """Starts the run of a definition and options that passed their checks: emits `RunStarted`.
+
+    `start_run` checks its input and calls this. `create_suite` checks its input when the test
+    module is collected, and calls this when the first test runs.
+    """
+    run_id = str(uuid.uuid4())
+    bus = EventBus(run_id, options.reporters)
+    run: Run[Any, Any] = Run(checked, options, run_id=run_id, bus=bus)
+    definition = checked.definition
     bus.emit(
         {
             "type": "RunStarted",
             "evalName": definition.name,
             "dataset": {
                 "id": definition.dataset.id,
-                "hash": hash_,
+                "hash": checked.digest,
                 "size": len(definition.dataset.cases),
             },
             "library": {"name": "trialkit-core", "version": VERSION},
-            "policy": policy_event(policy),
-            "labels": dict(labels) if labels is not None else {},
+            "policy": policy_event(checked.policy),
+            "labels": dict(options.labels),
         }
     )
     return run
@@ -361,19 +376,20 @@ async def start_run(
 async def run_eval(
     definition: EvalDefinition[InputT, OutputT, ExpectedT],
     *,
-    reporters: Sequence[Reporter] = (),
-    concurrency: int | float = 1,
-    trial_timeout_ms: int = DEFAULT_TRIAL_TIMEOUT_MS,
+    reporters: Sequence[Reporter] | None = (),
+    concurrency: int | float | None = 1,
+    trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
     filter: CasePredicate | None = None,
-    partial_checks: PartialChecks = "skip",
+    partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
 ) -> RunResult:
     """Runs every case of the eval, then its set checks.
 
     `concurrency` is the number of cases that run at the same time: an integer >= 1, or `math.inf`.
-    Default: 1. The trials of one case always run in sequence. The other options are the options of
-    `start_run`.
+    Default: 1. The trials of one case always run in sequence. A plain subject runs in a worker
+    thread, so a case that blocks does not stop the others. The other options are the options of
+    `start_run`, and `None` is the default for each of them, `concurrency` included.
 
     The run always finishes. When `filter` raises, the workers stop taking cases, the run emits
     `RunCompleted` (`ok` is false and `stoppedBy` is `"error"`) and closes its reporters, and
@@ -382,13 +398,8 @@ async def run_eval(
     `stoppedBy` is `"signal"`), and the cancellation propagates. A set check that raises ends in
     `error`: `run_eval` does not raise for it.
     """
-    if not (
-        (isinstance(concurrency, int) and not isinstance(concurrency, bool) and concurrency >= 1)
-        or concurrency == math.inf
-    ):
-        raise ValueError(
-            f"concurrency must be an integer >= 1 or math.inf, got {describe_value(concurrency)}"
-        )
+    __tracebackhide__ = True
+    limit = resolve_concurrency(concurrency)
     run = await start_run(
         definition,
         reporters=reporters,
@@ -404,7 +415,7 @@ async def run_eval(
         while queue:
             await run.run_case(queue.popleft())
 
-    count = len(queue) if concurrency == math.inf else min(int(concurrency), len(queue))
+    count = len(queue) if limit == math.inf else min(int(limit), len(queue))
     workers = [asyncio.ensure_future(worker()) for _ in range(count)]
     try:
         await asyncio.gather(*workers)
@@ -418,104 +429,6 @@ async def run_eval(
         await run.finish()
         raise
     return await run.finish()
-
-
-def _validate(
-    definition: EvalDefinition[Any, Any, Any],
-    trial_timeout_ms: int,
-    labels: Mapping[str, str] | None,
-    partial_checks: PartialChecks,
-    token_budget: int | None,
-) -> TrialPolicy:
-    require_text("name", definition.name)
-    _validate_scorers(definition.name, definition.scorers)
-    _validate_checks(definition.checks)
-    _validate_dataset(definition.dataset)
-    validate_options(trial_timeout_ms, labels, partial_checks, token_budget)
-    return resolve_policy(definition.policy)
-
-
-def _validate_scorers(eval_name: str, scorers: Sequence[Any]) -> None:
-    if len(scorers) == 0:
-        raise TypeError(f'eval "{eval_name}" needs at least one scorer')
-    for index, scorer in enumerate(scorers):
-        require_text(f"scorers[{index}].name", getattr(scorer, "name", None))
-        require_text(f"scorers[{index}].version", getattr(scorer, "version", None))
-    _require_unique_names("scorer", [scorer.name for scorer in scorers])
-
-
-def _validate_checks(checks: Sequence[Any]) -> None:
-    for index, check in enumerate(checks):
-        require_text(f"checks[{index}].name", getattr(check, "name", None))
-    _require_unique_names("check", [check.name for check in checks])
-
-
-def _validate_dataset(dataset: Dataset[Any, Any]) -> None:
-    require_text("dataset.id", dataset.id)
-    if len(dataset.cases) == 0:
-        raise TypeError(f'dataset "{dataset.id}" has no cases')
-    ids: set[str] = set()
-    for index, case in enumerate(dataset.cases):
-        require_text(f"dataset.cases[{index}].id", case.id)
-        tags = case.tags
-        if not (isinstance(tags, list | tuple) and all(isinstance(tag, str) for tag in tags)):
-            raise TypeError(
-                f"dataset.cases[{index}].tags must be a list or tuple of strings, "
-                f"got {describe_value(tags)}"
-            )
-        if case.id in ids:
-            raise TypeError(f'dataset "{dataset.id}" has two cases with id "{case.id}"')
-        ids.add(case.id)
-
-
-def validate_options(
-    trial_timeout_ms: int,
-    labels: Mapping[str, str] | None,
-    partial_checks: PartialChecks,
-    token_budget: int | None,
-) -> None:
-    if token_budget is not None and not _is_int(token_budget, 1):
-        raise ValueError(
-            f"token_budget must be a positive integer, got {describe_value(token_budget)}"
-        )
-    if not (_is_int(trial_timeout_ms, 1) and trial_timeout_ms <= _MAX_TIMER_MS):
-        raise ValueError(
-            f"trial_timeout_ms must be an integer from 1 to {_MAX_TIMER_MS}, "
-            f"got {describe_value(trial_timeout_ms)}"
-        )
-    if partial_checks not in ("skip", "fail"):
-        raise ValueError(
-            f"partial_checks must be 'skip' or 'fail', got {describe_value(partial_checks)}"
-        )
-    if labels is not None:
-        _validate_labels(labels)
-
-
-def _validate_labels(labels: object) -> None:
-    if not is_plain_object(labels):
-        raise TypeError(f"labels must be a dict of strings, got {describe_value(labels)}")
-    for key, value in labels.items():
-        if not isinstance(value, str):
-            raise TypeError(f"labels.{key} must be a string, got {describe_value(value)}")
-
-
-def require_text(path: str, value: object) -> None:
-    """Raises a `TypeError` unless the value is a non-empty string. `path` names the option."""
-    if not isinstance(value, str) or value == "":
-        raise TypeError(f"{path} must be a non-empty string, got {describe_value(value)}")
-
-
-def _require_unique_names(noun: Literal["scorer", "check"], names: Sequence[str]) -> None:
-    """Raises when two items have one name: reports key by name, so they would merge."""
-    seen: set[str] = set()
-    for name in names:
-        if name in seen:
-            raise TypeError(f'two {noun}s are named "{name}"; give each a name')
-        seen.add(name)
-
-
-def _is_int(value: object, minimum: int) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
 
 
 def _case_result(

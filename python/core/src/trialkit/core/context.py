@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import math
+import threading
 from collections.abc import Callable
 from typing import Any, NoReturn
 
 from trialkit.core.errors import SkipSignal
+from trialkit.core.jsontext import ATTACHMENT_LEVELS, json_problem
 from trialkit.core.results import Attachment
 from trialkit.core.util import describe_value
 
 
 class TrialContext:
     """What the subject and the scorers get for one trial. The runner makes it.
+
+    Every method and every property is safe to use from any thread. A plain (not `async`) subject or
+    scorer runs in a worker thread, and it may start threads of its own: a thread that calls
+    `attach`, `add_usage` or `metric` needs no lock of yours.
 
     Cancellation does not go through the context: a trial that times out, and a run that stops,
     cancel the task of the subject (`asyncio.CancelledError`). After the trial ended (for example,
@@ -27,6 +33,7 @@ class TrialContext:
         "_case_id",
         "_ended",
         "_input_tokens",
+        "_lock",
         "_metrics",
         "_output_tokens",
         "_trace_id",
@@ -42,6 +49,9 @@ class TrialContext:
         self._metrics: dict[str, float] = {}
         self._ended = False
         self._trace_id: str | None = None
+        # One lock for the state above. `_end` takes it too, so a call that is half done when the
+        # trial ends is whole, and the runner reads the state after that without a race.
+        self._lock = threading.Lock()
 
     @property
     def case_id(self) -> str:
@@ -67,26 +77,59 @@ class TrialContext:
             return
         if value is not None and not isinstance(value, str):
             raise TypeError(f"ctx.trace_id must be a string, got {describe_value(value)}")
-        self._trace_id = value
+        with self._lock:
+            if not self._ended:
+                self._trace_id = value
 
     def attach(self, name: str, value: Any) -> None:
-        """Records a named value on the trial, for example the raw response. Use JSON values."""
-        if self._ended:
-            return
-        self._attachments.append(Attachment(name, value))
-        self._attach(name, value)
+        """Records a named value on the trial, for example the raw response.
 
-    def add_usage(self, input_tokens: int | float = 0, output_tokens: int | float = 0) -> None:
-        """Adds token usage to the trial. Counts must be finite and >= 0; they are rounded."""
+        The value must be JSON: a `dict` with string keys, a list, a tuple, a string, a finite
+        number, a `bool` or `None`, with at most 500 levels of lists and dicts. Any other value (a
+        dataclass, a `datetime`, a `Path`, a `set`, `bytes`, a `NaN`, a value that holds itself)
+        raises a `TypeError` where you call `attach`, so that the line of your code is in the
+        traceback. Convert the value first, for example with `dataclasses.asdict` or
+        `model_dump()`. Core does not convert it for you: a value that changes without a word would
+        hide a bug. Do not change the value after the call.
+        """
         if self._ended:
             return
-        if not (_is_count(input_tokens) and _is_count(output_tokens)):
+        if not isinstance(name, str):
+            raise TypeError(f"ctx.attach: name must be a string, got {describe_value(name)}")
+        # The event holds the value, so the check counts its level: `read_runs` reads every line.
+        problem = json_problem(value, ATTACHMENT_LEVELS)
+        if problem is not None:
+            raise TypeError(
+                f"ctx.attach: the value of {describe_value(name)} must be JSON: {problem}"
+            )
+        with self._lock:
+            if self._ended:
+                return
+            self._attachments.append(Attachment(name, value))
+            # The event goes out while the lock is held: the lock of `_end` then keeps the order of
+            # the events. An attachment is never after the `TrialCompleted` event of its trial.
+            self._attach(name, value)
+
+    def add_usage(
+        self, input_tokens: int | float | None = 0, output_tokens: int | float | None = 0
+    ) -> None:
+        """Adds token usage to the trial. Counts must be finite and >= 0; they are rounded.
+
+        `None` counts as 0, as `undefined` does in TypeScript.
+        """
+        if self._ended:
+            return
+        input_count = 0 if input_tokens is None else input_tokens
+        output_count = 0 if output_tokens is None else output_tokens
+        if not (_is_count(input_count) and _is_count(output_count)):
             raise ValueError(
                 "add_usage: token counts must be finite and >= 0, "
-                f"got {describe_value(input_tokens)}, {describe_value(output_tokens)}"
+                f"got {describe_value(input_count)}, {describe_value(output_count)}"
             )
-        self._input_tokens += _round_half_up(input_tokens)
-        self._output_tokens += _round_half_up(output_tokens)
+        with self._lock:
+            if not self._ended:
+                self._input_tokens += _round_half_up(input_count)
+                self._output_tokens += _round_half_up(output_count)
 
     def metric(self, name: str, value: int | float) -> None:
         """Records a number on the trial, for example a latency. The last value of a name wins."""
@@ -98,7 +141,9 @@ class TrialContext:
             or not math.isfinite(value)
         ):
             raise ValueError(f'metric "{name}": {describe_value(value)} is not a finite number')
-        self._metrics[name] = value
+        with self._lock:
+            if not self._ended:
+                self._metrics[name] = value
 
     def skip(self, reason: str) -> NoReturn:
         """Ends the case with the outcome `skip`, for example when its setup failed."""
@@ -106,7 +151,8 @@ class TrialContext:
 
     def _end(self) -> None:
         """Called by the runner when the trial ends: later calls of the subject do nothing."""
-        self._ended = True
+        with self._lock:
+            self._ended = True
 
 
 def _is_count(value: object) -> bool:

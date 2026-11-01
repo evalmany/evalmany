@@ -6,6 +6,7 @@ from trialkit.core.definitions import (
     Dataset,
     EvalCase,
     EvalDefinition,
+    PartialChecks,
     Scorer,
     ScoreValue,
     SetCheck,
@@ -47,7 +48,7 @@ from trialkit.core.results import (
     TrialOutcome,
     TrialResult,
 )
-from trialkit.core.run import PartialChecks, Run, run_eval, start_run
+from trialkit.core.run import Run, run_eval, start_run
 from trialkit.core.stats import (
     Interval,
     PassRates,

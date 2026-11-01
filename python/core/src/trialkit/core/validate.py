@@ -1,0 +1,328 @@
+"""The checks that run before a run starts: the options and the definition.
+
+`start_run` and `create_suite` make the same checks, so a wrong option or definition raises the same
+error from both. `create_suite` makes them when a test module is collected: a wrong definition then
+fails there, and not in every one of its tests. Every function here sets `__tracebackhide__`, so a
+runner such as pytest shows the line of your code that made the call, not these frames.
+"""
+
+from __future__ import annotations
+
+import inspect
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, Literal, TypeGuard, cast
+
+from trialkit.core.checks import RateBuilder
+from trialkit.core.definitions import (
+    CasePredicate,
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    PartialChecks,
+    TrialPolicy,
+)
+from trialkit.core.events import Reporter
+from trialkit.core.hashing import dataset_hash
+from trialkit.core.policy import resolve_policy
+from trialkit.core.util import describe_value, is_plain_object, whole_number
+
+# The longest delay that a timer takes in JavaScript. Python takes more, but one limit keeps the two
+# languages the same.
+MAX_TIMER_MS = 2**31 - 1
+DEFAULT_TRIAL_TIMEOUT_MS = 120_000
+
+# What `getattr` gives for an attribute that is not there, as `undefined` is in JavaScript. A
+# message shows it as `undefined`, so that it is the same text in both languages.
+_MISSING: Any = object()
+
+
+@dataclass(frozen=True, slots=True)
+class RunOptions:
+    """The options of a run after the checks: `None` has become the default, and a whole `float`
+    such as `60000.0` has become an `int`."""
+
+    reporters: tuple[Reporter, ...]
+    trial_timeout_ms: int
+    labels: dict[str, str]
+    filter: CasePredicate | None
+    partial_checks: PartialChecks
+    token_budget: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class CheckedDefinition:
+    """A definition that passed every check, with what the checks found out about it."""
+
+    definition: EvalDefinition[Any, Any, Any]
+    # The policy with every default filled in and every number an `int`.
+    policy: TrialPolicy
+    # The hash of the dataset: `sha256:<hex>`.
+    digest: str
+    # `True` when the subject takes `(input, ctx)`, `False` when it takes `(input)`.
+    subject_takes_context: bool
+
+
+def resolve_options(
+    *,
+    reporters: object,
+    trial_timeout_ms: object,
+    labels: object,
+    filter: object,
+    partial_checks: object,
+    token_budget: object,
+) -> RunOptions:
+    """Checks the options of `start_run` and gives each one its value.
+
+    An option that is `None` has its default, as `undefined` has in TypeScript. Raises a
+    `TypeError` for an option of the wrong kind, and a `ValueError` for a number or a word that is
+    out of range.
+    """
+    __tracebackhide__ = True
+    return RunOptions(
+        reporters=_reporters(reporters),
+        trial_timeout_ms=_timeout_ms(trial_timeout_ms),
+        labels=_labels(labels),
+        filter=_filter(filter),
+        partial_checks=_partial_checks(partial_checks),
+        token_budget=_token_budget(token_budget),
+    )
+
+
+def resolve_concurrency(concurrency: object) -> int | float:
+    """The number of cases that run at the same time: 1 for `None`, `math.inf`, or an `int` >= 1."""
+    __tracebackhide__ = True
+    if concurrency is None:
+        return 1
+    if isinstance(concurrency, float) and concurrency == math.inf:
+        return math.inf
+    count = whole_number(concurrency)
+    if count is None or count < 1:
+        raise ValueError(
+            f"concurrency must be an integer >= 1 or math.inf, got {describe_value(concurrency)}"
+        )
+    return count
+
+
+def check_definition(definition: object) -> CheckedDefinition:
+    """Checks the whole definition, hashes its dataset, and gives back what the run needs.
+
+    Raises a `TypeError` for a part of the wrong kind (a name that is not text, a subject that is
+    not callable, `scorers` that are not a list, a case that is not an `EvalCase`, an input that is
+    not JSON, a duplicate id or name), and a `ValueError` for a policy value that is out of range.
+    Each message names the part, for example `dataset.cases[2].input must be a JSON value: ...`.
+    """
+    __tracebackhide__ = True
+    if not isinstance(definition, EvalDefinition):
+        raise TypeError(f"definition must be an EvalDefinition, got {describe_value(definition)}")
+    require_text("name", definition.name)
+    takes_context = _takes_context(definition.subject)
+    _check_scorers(definition.name, definition.scorers)
+    _check_checks(definition.checks)
+    _check_dataset(definition.dataset)
+    policy = resolve_policy(definition.policy)
+    return CheckedDefinition(definition, policy, dataset_hash(definition.dataset), takes_context)
+
+
+def require_text(path: str, value: object) -> None:
+    """Raises a `TypeError` unless the value is a non-empty string. `path` names the option."""
+    __tracebackhide__ = True
+    if not isinstance(value, str) or value == "":
+        raise TypeError(f"{path} must be a non-empty string, got {_shown(value)}")
+
+
+def _shown(value: object) -> str:
+    return "undefined" if value is _MISSING else describe_value(value)
+
+
+def _is_list(value: object) -> TypeGuard[Sequence[Any]]:
+    """A list, a tuple or another sequence. A string is not a list of its characters."""
+    return isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray)
+
+
+def _reporters(value: object) -> tuple[Reporter, ...]:
+    __tracebackhide__ = True
+    if value is None:
+        return ()
+    if not _is_list(value):
+        raise TypeError(
+            f"reporters must be a list or tuple of reporters, got {describe_value(value)}"
+        )
+    for index, reporter in enumerate(value):
+        on_event = getattr(reporter, "on_event", _MISSING)
+        if not callable(on_event):
+            raise TypeError(
+                f"reporters[{index}].on_event must be a function, got {_shown(on_event)}"
+            )
+    return tuple(value)
+
+
+def _timeout_ms(value: object) -> int:
+    __tracebackhide__ = True
+    if value is None:
+        return DEFAULT_TRIAL_TIMEOUT_MS
+    milliseconds = whole_number(value)
+    if milliseconds is None or not 1 <= milliseconds <= MAX_TIMER_MS:
+        raise ValueError(
+            f"trial_timeout_ms must be an integer from 1 to {MAX_TIMER_MS}, "
+            f"got {describe_value(value)}"
+        )
+    return milliseconds
+
+
+def _labels(value: object) -> dict[str, str]:
+    __tracebackhide__ = True
+    if value is None:
+        return {}
+    if not is_plain_object(value):
+        raise TypeError(f"labels must be a dict of strings, got {describe_value(value)}")
+    labels: dict[str, str] = {}
+    for key, label in value.items():
+        if not isinstance(label, str):
+            raise TypeError(f"labels.{key} must be a string, got {describe_value(label)}")
+        labels[key] = label
+    return labels
+
+
+def _filter(value: object) -> CasePredicate | None:
+    __tracebackhide__ = True
+    if value is not None and not callable(value):
+        raise TypeError(f"filter must be a function, got {describe_value(value)}")
+    return cast("CasePredicate | None", value)
+
+
+def _partial_checks(value: object) -> PartialChecks:
+    __tracebackhide__ = True
+    if value is None or value == "skip":
+        return "skip"
+    if value == "fail":
+        return "fail"
+    raise ValueError(f"partial_checks must be 'skip' or 'fail', got {describe_value(value)}")
+
+
+def _token_budget(value: object) -> int | None:
+    __tracebackhide__ = True
+    if value is None:
+        return None
+    budget = whole_number(value)
+    if budget is None or budget < 1:
+        raise ValueError(f"token_budget must be a positive integer, got {describe_value(value)}")
+    return budget
+
+
+def _takes_context(subject: object) -> bool:
+    """True when the subject takes `(input, ctx)`, and False when it takes only `(input)`.
+
+    A function that can take two arguments gets two. A function that can take only one gets one.
+    A callable with no signature (some built-in functions) gets two, as every subject did before.
+    """
+    __tracebackhide__ = True
+    if not callable(subject):
+        raise TypeError(f"subject must be a function, got {describe_value(subject)}")
+    try:
+        signature = inspect.signature(subject)
+    except (TypeError, ValueError):
+        return True
+    if _accepts(signature, 2):
+        return True
+    if _accepts(signature, 1):
+        return False
+    raise TypeError(f"subject must take (input) or (input, ctx), but its signature is {signature}")
+
+
+def _accepts(signature: inspect.Signature, count: int) -> bool:
+    try:
+        signature.bind(*([None] * count))
+    except TypeError:
+        return False
+    return True
+
+
+def _check_scorers(eval_name: str, scorers: object) -> None:
+    __tracebackhide__ = True
+    if not _is_list(scorers):
+        raise TypeError(
+            f"scorers must be a list or tuple of scorers, got {describe_value(scorers)}"
+        )
+    if len(scorers) == 0:
+        raise TypeError(f'eval "{eval_name}" needs at least one scorer')
+    for index, scorer in enumerate(scorers):
+        score = getattr(scorer, "score", _MISSING)
+        if callable(scorer) and not callable(score):
+            # A function that nobody decorated: say what to do, before the missing name does.
+            raise TypeError(
+                f"scorers[{index}].score must be a function, got {_shown(score)}; "
+                "decorate a function with @scorer(name=..., version=...)"
+            )
+        require_text(f"scorers[{index}].name", getattr(scorer, "name", _MISSING))
+        require_text(f"scorers[{index}].version", getattr(scorer, "version", _MISSING))
+        if not callable(score):
+            raise TypeError(f"scorers[{index}].score must be a function, got {_shown(score)}")
+    _require_unique_names("scorer", [scorer.name for scorer in scorers])
+
+
+def _check_checks(checks: object) -> None:
+    __tracebackhide__ = True
+    if not _is_list(checks):
+        raise TypeError(
+            f"checks must be a list or tuple of set checks, got {describe_value(checks)}"
+        )
+    for index, check in enumerate(checks):
+        evaluate = getattr(check, "evaluate", _MISSING)
+        if not callable(evaluate):
+            hint = (
+                f'; rate("{check.name}") has no threshold: call .at_least(threshold)'
+                if isinstance(check, RateBuilder)
+                else ""
+            )
+            raise TypeError(
+                f"checks[{index}].evaluate must be a function, got {_shown(evaluate)}{hint}"
+            )
+        require_text(f"checks[{index}].name", getattr(check, "name", _MISSING))
+        where = getattr(check, "where", None)
+        if where is not None and not callable(where):
+            raise TypeError(
+                f"checks[{index}].where must be a function, got {describe_value(where)}"
+            )
+    _require_unique_names("check", [check.name for check in checks])
+
+
+def _check_dataset(dataset: object) -> None:
+    __tracebackhide__ = True
+    if not isinstance(dataset, Dataset):
+        raise TypeError(f"dataset must be a Dataset, got {describe_value(dataset)}")
+    require_text("dataset.id", dataset.id)
+    cases = dataset.cases
+    if not _is_list(cases):
+        raise TypeError(
+            f"dataset.cases must be a list or tuple of EvalCase, got {describe_value(cases)}"
+        )
+    if len(cases) == 0:
+        raise TypeError(f'dataset "{dataset.id}" has no cases')
+    ids: set[str] = set()
+    for index, case in enumerate(cases):
+        if not isinstance(case, EvalCase):
+            raise TypeError(
+                f"dataset.cases[{index}] must be an EvalCase, got {describe_value(case)}"
+            )
+        require_text(f"dataset.cases[{index}].id", case.id)
+        tags = case.tags
+        if not (isinstance(tags, list | tuple) and all(isinstance(tag, str) for tag in tags)):
+            raise TypeError(
+                f"dataset.cases[{index}].tags must be a list or tuple of strings, "
+                f"got {describe_value(tags)}"
+            )
+        if case.id in ids:
+            raise TypeError(f'dataset "{dataset.id}" has two cases with id "{case.id}"')
+        ids.add(case.id)
+
+
+def _require_unique_names(noun: Literal["scorer", "check"], names: Sequence[str]) -> None:
+    """Raises when two items have one name: reports key by name, so they would merge."""
+    __tracebackhide__ = True
+    seen: set[str] = set()
+    for name in names:
+        if name in seen:
+            raise TypeError(f'two {noun}s are named "{name}"; give each a name')
+        seen.add(name)

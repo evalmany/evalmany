@@ -58,7 +58,49 @@ def test_xdist_with_one_file_for_each_worker_runs_each_eval_once(pytester: pytes
 
     # The whole file went to one worker, so there is one run, and `set checks` saw every case.
     result.assert_outcomes(passed=5)
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.no_fnmatch_line("*= trialkit =*")
     assert len(read_runs(pytester)) == 1
+
+
+def test_xdist_with_one_file_for_each_worker_and_a_selection_passes(
+    pytester: pytest.Pytester,
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(pytester, joined(FOUR_CASES, "test_four = eval_suite(definition)"))
+
+    result = pytester.runpytest_subprocess(
+        "-n", "2", "--dist", "loadfile", "-k", "one or two or checks", timeout=120
+    )
+
+    # Each worker dropped `three` and `four` on purpose. The check skips, and nothing fails.
+    result.assert_outcomes(passed=2, skipped=1)
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.no_fnmatch_line("*= trialkit =*")
+
+
+def test_xdist_without_loadfile_fails_the_session_and_names_the_option_that_fixes_it(
+    pytester: pytest.Pytester,
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        joined(FOUR_CASES, "test_four = eval_suite(definition, reporters=[RECORD])"),
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", timeout=120)
+
+    # Each worker got some of the five tests, so the `set checks` of a worker sees only its cases.
+    # Every test passes or skips, and the session still fails: the gate did not check every case.
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(
+        [
+            "*= trialkit =*",
+            "[[]gw?] demo: set checks are partial: * cases did not run in this pytest-xdist "
+            "worker: *",
+        ]
+    )
+    result.stdout.fnmatch_lines(["*Run pytest with `--dist loadfile`*"])
 
 
 def test_a_plugin_that_reruns_failed_tests_does_not_run_a_case_again(

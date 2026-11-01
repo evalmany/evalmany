@@ -1,0 +1,172 @@
+// How core writes and reads JSON. This module is internal: `@trialkit/core/util` exports the parts
+// that other packages need (`canonicalJson`, `isPlainObject`). It imports nothing, so every other
+// module of core can import it. The Python package has the same rules (`jsontext.py`, `util.py`).
+
+/**
+ * The most levels of arrays and objects that one JSON text may have, where core reads it or writes
+ * it: a line of a JSON Lines file, the canonical JSON of a dataset, and an event. A scalar has no
+ * level, `[]` has one, and `[[]]` has two.
+ */
+export const MAX_JSON_DEPTH = 500;
+
+/** Why a value is too deep. The text is the same in TypeScript and in Python. */
+export const TOO_DEEP = `nested deeper than ${MAX_JSON_DEPTH} levels`;
+
+// A value that a user gives sits in an event, and the limit counts the whole line of the event. So a
+// writer counts the levels of the event that hold the value, and `readRuns` can read every line
+// that a reporter writes.
+
+/** The `Attachment` event holds the value of `ctx.attach`. */
+export const ATTACHMENT_LEVELS = 1;
+/** The `TrialCompleted` event holds the `scores` array, and the array holds the score with its `data`. */
+export const SCORER_DATA_LEVELS = 3;
+/** The `CheckCompleted` event holds the `data` of a set check. */
+export const CHECK_DATA_LEVELS = 1;
+
+/** What the writer throws for a value that is not JSON. `reason` has no function name before it. */
+export class NotJson extends TypeError {
+  readonly reason: string;
+
+  constructor(reason: string) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+/**
+ * True for an object made by `{}`, `Object.create(null)` or `JSON.parse`, also when the object comes
+ * from another realm (a `vm` context, Jest, Vitest `vmThreads`), where `Object.prototype` is not the
+ * `Object.prototype` of the caller. The check is that the prototype chain ends one step after the
+ * object's own prototype, which no `Date`, `Map`, array or class instance does.
+ */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
+}
+
+/**
+ * The canonical JSON of a value, as RFC 8785 has it: object keys sorted by UTF-16 code units, and
+ * the numbers as ECMAScript writes them. Throws `NotJson` for a value that is not JSON: a number
+ * that is not finite, a lone surrogate, a value that is nested too deep, and any value that is not
+ * a plain object, an array, a string, a number, a boolean or `null` (an object with `toJSON` counts
+ * as what `toJSON` gives).
+ */
+export function canonicalText(value: unknown): string {
+  return write(value, 0, true);
+}
+
+/**
+ * Why a reporter cannot write the value in an event, or `undefined` when it can. The rules are the
+ * ones of `canonicalText`, except for a lone surrogate: `JSON.stringify` writes it as an escape, so
+ * it is not a problem. `inside` is how many levels of the event hold the value.
+ */
+export function eventProblem(value: unknown, inside: number): string | undefined {
+  try {
+    write(value, inside, false);
+  } catch (error) {
+    if (error instanceof NotJson) return error.reason;
+    throw error;
+  }
+  return undefined;
+}
+
+/**
+ * True when the text has arrays and objects nested deeper than `MAX_JSON_DEPTH`. It counts the
+ * brackets and braces that are outside of strings, and it does not parse the text, so it also gives
+ * an answer for a text that is not valid JSON, and the answer is the same as in Python.
+ */
+export function nestsTooDeep(text: string): boolean {
+  let depth = 0;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === '"') {
+      index = endOfString(text, index);
+    } else if (char === '[' || char === '{') {
+      depth++;
+      if (depth > MAX_JSON_DEPTH) return true;
+    } else if (char === ']' || char === '}') {
+      depth--;
+    }
+  }
+  return false;
+}
+
+/**
+ * The index of the quote that ends the string which starts at `start`. A backslash takes the next
+ * character with it. A string that has no end goes to the end of the text.
+ */
+function endOfString(text: string, start: number): number {
+  for (let index = start + 1; index < text.length; index++) {
+    if (text[index] === '\\') index++;
+    else if (text[index] === '"') return index;
+  }
+  return text.length;
+}
+
+/** `strict` refuses a lone surrogate, as the canonical JSON of RFC 8785 does. */
+function write(value: unknown, depth: number, strict: boolean): string {
+  if (value === null || typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'string') return jsonString(value, strict);
+  if (typeof value === 'number') return jsonNumber(value);
+  if (Array.isArray(value)) return writeArray(value, depth, strict);
+  if (typeof value === 'object') {
+    if ('toJSON' in value && typeof value.toJSON === 'function') {
+      return write(value.toJSON(), depth, strict);
+    }
+    if (isPlainObject(value)) return writeObject(value, depth, strict);
+  }
+  throw new NotJson(`${kindOf(value)} is not a JSON value`);
+}
+
+function writeArray(items: unknown[], depth: number, strict: boolean): string {
+  const inner = enter(depth);
+  // Array.from visits holes too, which `map` would skip.
+  const members = Array.from(items, (item) =>
+    isOmitted(item) ? 'null' : write(item, inner, strict),
+  );
+  return `[${members.join(',')}]`;
+}
+
+function writeObject(object: Record<string, unknown>, depth: number, strict: boolean): string {
+  const inner = enter(depth);
+  const members = Object.keys(object)
+    .filter((key) => !isOmitted(object[key]))
+    .sort()
+    .map((key) => `${jsonString(key, strict)}:${write(object[key], inner, strict)}`);
+  return `{${members.join(',')}}`;
+}
+
+/** The depth of what an array or an object holds. Throws when that is deeper than the limit. */
+function enter(depth: number): number {
+  if (depth >= MAX_JSON_DEPTH) throw new NotJson(TOO_DEEP);
+  return depth + 1;
+}
+
+function jsonString(text: string, strict: boolean): string {
+  if (strict && !text.isWellFormed()) throw new NotJson('a string has a lone surrogate');
+  return JSON.stringify(text);
+}
+
+/** `NaN`, `Infinity` and `-Infinity` have no JSON text. */
+function jsonNumber(value: number): string {
+  if (!Number.isFinite(value)) throw new NotJson(`${value} is not valid JSON`);
+  return JSON.stringify(value);
+}
+
+/** `JSON.stringify` leaves out such a member of an object, and writes `null` for such an item of an array. */
+function isOmitted(value: unknown): boolean {
+  return value === undefined || typeof value === 'function' || typeof value === 'symbol';
+}
+
+/** The kind of a value that is not JSON, as a message shows it: `a Map`, `a Reply`, `a bigint`. */
+function kindOf(value: unknown): string {
+  if (typeof value !== 'object' || value === null) return `a ${typeof value}`;
+  try {
+    const name: unknown = value.constructor?.name;
+    if (typeof name === 'string' && name !== '') return `a ${name}`;
+  } catch {
+    // A getter or a Proxy trap that throws gives no name.
+  }
+  return 'an object';
+}

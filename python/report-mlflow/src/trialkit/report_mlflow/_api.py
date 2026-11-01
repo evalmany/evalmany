@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from typing import Any, Literal, TypeAlias
 
 from trialkit.core import InfrastructureError
-from trialkit.core.util import describe_value, error_message, is_plain_object
+from trialkit.core.util import call_in_thread, describe_value, error_message, is_plain_object
 
-from ._http import HttpRequest, HttpResponse, Transport, call_in_thread
+from ._http import HttpRequest, HttpResponse, Transport
 from ._mapping import Entry, Metric, PendingAssessment
 
 # A bearer token, or a function that returns one. The client calls the function for each request.
@@ -184,9 +184,6 @@ class MlflowApi:
     async def _request(self, method: Literal["GET", "POST"], path: str, body: Any = None) -> _Reply:
         """Sends the request and returns the answer, with any status. No answer raises."""
         headers = {"accept": "application/json"}
-        authorization = await self._authorization()
-        if authorization is not None:
-            headers["authorization"] = authorization
         data: bytes | None = None
         if body is not None:
             headers["content-type"] = "application/json"
@@ -194,30 +191,32 @@ class MlflowApi:
             # surrogate. The bytes are those of the text.
             data = json.dumps(body, allow_nan=False, separators=(",", ":")).encode("ascii")
 
+        timeout = self._timeout_ms / 1000
         try:
-            request = HttpRequest(method, self._base + path, headers, data, self._timeout_ms / 1000)
-            reply = await self._exchange(request)
-        except Exception as cause:
-            raise InfrastructureError(
-                f"mlflow: {method} {path} failed: {error_message(cause)}"
-            ) from cause
-        return _Reply(reply.status, reply.body.decode("utf-8", errors="replace"))
-
-    async def _exchange(self, request: HttpRequest) -> HttpResponse:
-        """One request, from the call of the transport to the end of the reply body, within the
-        time limit. The limit also holds for a transport that ignores `request.timeout`."""
-        try:
-            async with asyncio.timeout(request.timeout) as limit:
-                reply = await call_in_thread(lambda: self._transport(request))
-                if inspect.isawaitable(reply):
-                    reply = await reply
+            # The token function and the transport share the time limit. An error of the token
+            # function is its own error, so it is not wrapped.
+            async with asyncio.timeout(timeout) as limit:
+                authorization = await self._authorization()
+                if authorization is not None:
+                    headers["authorization"] = authorization
+                request = HttpRequest(method, self._base + path, headers, data, timeout)
+                try:
+                    reply = await call_in_thread(lambda: self._transport(request))
+                    if inspect.isawaitable(reply):
+                        reply = await reply
+                except Exception as cause:
+                    raise InfrastructureError(
+                        f"mlflow: {method} {path} failed: {error_message(cause)}"
+                    ) from cause
         except TimeoutError:
             if not limit.expired():
                 raise
-            raise TimeoutError(f"no reply within {self._timeout_ms} ms") from None
+            raise InfrastructureError(
+                f"mlflow: {method} {path} failed: no reply within {self._timeout_ms} ms"
+            ) from None
         if not isinstance(reply, HttpResponse):
             raise TypeError(f"the transport returned {describe_value(reply)}, not an HttpResponse")
-        return reply
+        return _Reply(reply.status, reply.body.decode("utf-8", errors="replace"))
 
     async def _authorization(self) -> str | None:
         token = self._token

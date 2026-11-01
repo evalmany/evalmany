@@ -7,11 +7,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from trialkit.core import ReadEvent, read_runs
-from trialkit.core.util import describe_value, error_message
+from trialkit.core.util import check_paths, error_message
 
 from ._api import Token
 from ._http import Transport
-from ._reporter import MlflowReporter, create_reporter
+from ._reporter import _DEFAULT_REQUEST_TIMEOUT_MS, MlflowReporter, create_reporter
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +50,7 @@ async def upload_jsonl(
     experiment_id: str | None = None,
     experiment_name: str | None = None,
     run_name: str | None = None,
-    request_timeout_ms: int = 30_000,
+    request_timeout_ms: int | None = _DEFAULT_REQUEST_TIMEOUT_MS,
     transport: Transport | None = None,
 ) -> UploadResult:
     """Sends the runs in finished JSON Lines files to MLflow, through the same mapping as
@@ -80,11 +80,7 @@ async def upload_jsonl(
         transport=transport,
         on_run=lambda run_id, mlflow_run_id: runs.append(UploadedRun(run_id, mlflow_run_id)),
     )
-    if not isinstance(paths, list | tuple) or not all(_is_path(path) for path in paths):
-        raise TypeError(
-            "upload_jsonl: paths must be a list of non-empty strings or paths, "
-            f"got {describe_value(paths)}"
-        )
+    check_paths("upload_jsonl", paths)
 
     for file, file_runs, problems in (
         (found.file, found.runs, found.problems) for found in read_runs(paths)
@@ -103,11 +99,6 @@ async def upload_jsonl(
                 reason = f"run {run.run_id} did not finish: it has no RunCompleted event"
                 skipped.append(Skipped(file, reason))
     return UploadResult(tuple(runs), tuple(skipped))
-
-
-def _is_path(value: object) -> bool:
-    text = os.fspath(value) if isinstance(value, os.PathLike) else value
-    return isinstance(text, str) and text != ""
 
 
 async def _send(reporter: MlflowReporter, file: str, events: Sequence[ReadEvent]) -> None:

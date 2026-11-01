@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import functools
+import sys
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import pytest
-from pytest_trialkit.runs import SUITE_ATTRIBUTE, TEST_PARAMETER, run_of
+from pytest_trialkit.runs import DECLARATION_ATTRIBUTE, TEST_PARAMETER, Declaration, run_of
 from trialkit.core import CasePredicate, EvalDefinition, PartialChecks, Reporter
-from trialkit.core.adapter import DEFAULT_TRIAL_TIMEOUT_MS, TestReport, create_suite
+from trialkit.core.adapter import DEFAULT_TRIAL_TIMEOUT_MS, Suite, TestReport, create_suite
 
 __all__ = ["eval_suite"]
 
@@ -18,20 +20,24 @@ def eval_suite(
     definition: EvalDefinition[Any, Any, Any],
     *,
     name: str | None = None,
-    reporters: Sequence[Reporter] = (),
-    trial_timeout_ms: int = DEFAULT_TRIAL_TIMEOUT_MS,
+    reporters: Sequence[Reporter] | None = (),
+    trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
     filter: CasePredicate | None = None,
-    partial_checks: PartialChecks = "skip",
+    partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
 ) -> Callable[[str, pytest.Config], None]:
     """Returns the test function of an eval. Assign it to a name that starts with `test` at the
     top level of a test module: `test_triage = eval_suite(definition)`.
 
     pytest runs it as one test for each case, in dataset order, with the case id as the test id,
-    and as a last test, `set checks`, when the eval has set checks. The first test that runs starts
-    the run. A hook at the end of the session finishes it. The plugin keeps `set checks` after the
-    cases of its suite, also when `--ff` or a plugin for a random order changed the order.
+    and as a last test, `set checks`, when the eval has set checks. Each pytest session makes its
+    own suite: the first test that runs starts its run, and a hook at the end of the session
+    finishes it. The plugin keeps `set checks` after the cases of its suite, also when `--ff` or a
+    plugin for a random order changed the order. pytest reports the line of this call as the
+    location of each test.
+
+    Each option may be `None`: that is its default.
 
     - `name`: the suite name, in the messages of the adapter. Default: the eval name.
     - `reporters`: receive the events of the run. Default: none.
@@ -45,31 +51,51 @@ def eval_suite(
     - `token_budget`: stops the run when its trials have used this many tokens. A positive integer.
       Default: no budget.
 
-    Raises a `TypeError` when the suite name is not a non-empty string, when the dataset has no
-    case, and when a case id is not a non-empty string or is not unique (a case id must also differ
-    from `set checks` when the eval has set checks). Raises a `TypeError` or a `ValueError` for an
-    option that is not valid, as `start_run` does. These errors fail the test module when pytest
-    collects it. The rest of the definition is checked when the first test runs.
+    Raises what `create_suite` of `trialkit.core.adapter` raises, so that a wrong eval or option
+    fails the test module when pytest collects it, with the line of your code in the traceback, and
+    not each of its tests. See `create_suite` for the list.
     """
-    suite = create_suite(
+    __tracebackhide__ = True
+    # The file and line of this call: the location that pytest reports for each test.
+    caller = sys._getframe(1)
+    build = functools.partial(
+        create_suite,
         definition,
         name=name,
-        reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
     )
+    # This call checks the definition and the options, so that a wrong declaration fails the test
+    # module when pytest collects it. Its suite only gives the names of the tests, and nothing keeps
+    # it: the declaration has no run state, and each pytest session makes its own suite.
+    names = build(reporters=reporters)
+
+    def make_suite(outcomes: Reporter) -> Suite:
+        return build(reporters=[*(reporters or ()), outcomes])
+
+    declaration = Declaration(
+        name=names.name,
+        tests=tuple(test.name for test in names.tests),
+        cases=tuple(case.id for case in definition.dataset.cases if case.skip is None),
+        location=(caller.f_code.co_filename, caller.f_lineno),
+        make_suite=make_suite,
+    )
 
     def run_test(trialkit_test: str, pytestconfig: pytest.Config) -> None:
         # The name of the first parameter is `TEST_PARAMETER`.
         __tracebackhide__ = True
-        _settle(run_of(pytestconfig, suite).run_test(trialkit_test))
+        _settle(run_of(pytestconfig, declaration).run_test(trialkit_test), declaration.location)
 
-    run_test.__doc__ = f"A test of the eval suite {suite.name}: one case, or the set checks."
-    setattr(run_test, SUITE_ATTRIBUTE, suite)
-    ids = [pytest.param(test.name, id=test.name) for test in suite.tests]
+    run_test.__doc__ = f"A test of the eval suite {declaration.name}: one case, or the set checks."
+    # pytest takes the location of a test from the code of its function. Without this, the location
+    # of each test is the line of `run_test` in this file: `-rs`, JUnit and an IDE show that line.
+    filename, lineno = declaration.location
+    run_test.__code__ = run_test.__code__.replace(co_filename=filename, co_firstlineno=lineno)
+    setattr(run_test, DECLARATION_ATTRIBUTE, declaration)
+    ids = [pytest.param(test, id=test) for test in declaration.tests]
     return pytest.mark.parametrize(TEST_PARAMETER, ids)(run_test)
 
 
@@ -81,10 +107,14 @@ def _hide_unless_skipped(excinfo: pytest.ExceptionInfo[BaseException]) -> bool:
     return not isinstance(excinfo.value, pytest.skip.Exception)
 
 
-def _settle(report: TestReport) -> None:
-    """Maps the report of a test to pytest. `pytest.skip` raises, so nothing follows it."""
+def _settle(report: TestReport, location: tuple[str, int]) -> None:
+    """Maps the report of a test to pytest. `pytest.skip` raises, so nothing follows it.
+
+    A warning gets the location of the declaration too: `stacklevel` would name a line of
+    `run_test`, which is some lines after the declaration.
+    """
     __tracebackhide__ = _hide_unless_skipped
     if report.status == "skip":
         pytest.skip(report.message)
     if report.warning is not None:
-        warnings.warn(report.warning, pytest.PytestWarning, stacklevel=2)
+        warnings.warn_explicit(report.warning, pytest.PytestWarning, *location)

@@ -8,6 +8,44 @@ export function readSpec<T>(path: string): T {
   return JSON.parse(readFileSync(new URL(`../../../spec/${path}`, import.meta.url), 'utf8')) as T;
 }
 
+/**
+ * A value with `levels` levels of arrays or objects, the innermost one empty: `[[]]` for 2 levels of
+ * `'arrays'`, and `{ k: {} }` for 2 levels of `'objects'`. The loop does not recurse, so a value
+ * of 100 000 levels is fine.
+ */
+export function nested(levels: number, of: 'arrays' | 'objects'): unknown {
+  let value: unknown = of === 'arrays' ? [] : {};
+  for (let level = 1; level < levels; level++) value = of === 'arrays' ? [value] : { k: value };
+  return value;
+}
+
+/**
+ * A value of a spec fixture as the tests use it. JSON cannot write every value, so a fixture uses
+ * tags: an object with the single key `$number` stands for the number `NaN`, `Infinity` or
+ * `-Infinity`, an object with the single key `$function` stands for a function, and an object with
+ * the single key `$nested` stands for a value with many levels (see `nested`). Every other object,
+ * array and scalar stays as it is. See spec/README.md.
+ */
+export function revive(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(revive);
+  if (typeof value !== 'object' || value === null) return value;
+  const entries = Object.entries(value);
+  const [first] = entries;
+  if (entries.length === 1 && first?.[0] === '$number') {
+    if (first[1] === 'NaN' || first[1] === 'Infinity' || first[1] === '-Infinity') {
+      return Number(first[1]);
+    }
+    throw new Error(`a fixture has the number tag ${JSON.stringify(first[1])}`);
+  }
+  if (entries.length === 1 && first?.[0] === '$function') return () => undefined;
+  if (entries.length === 1 && first?.[0] === '$nested') {
+    // The fixture is ours: the tag has `levels` and `of`.
+    const tag = first[1] as { levels: number; of: 'arrays' | 'objects' };
+    return nested(tag.levels, tag.of);
+  }
+  return Object.fromEntries(entries.map(([key, member]) => [key, revive(member)]));
+}
+
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats.default(ajv);
 const validateEvent = ajv.compile(readSpec('schemas/events.schema.json'));

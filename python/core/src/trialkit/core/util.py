@@ -4,28 +4,60 @@ Core uses these functions itself. Other trialkit packages and your own scorers c
 of private copies, so no package needs its own. They use only the standard library. `trialkit.core`
 does not export them: import them from `trialkit.core.util`. This module is the twin of
 `@trialkit/core/util` in TypeScript, and `canonical_json` gives the same bytes in both languages.
+`call_in_thread`, `check_paths` and `whole_number` have no twin: JavaScript has no threads and one
+kind of number, and the TypeScript packages check their paths where they read them.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import contextvars
 import hashlib
+import inspect
 import json
 import math
-from collections.abc import Mapping
+import os
+import threading
+from collections.abc import Callable, Mapping
 from decimal import Decimal
-from typing import Any, TypeGuard
+from typing import Any, TypeGuard, TypeVar
+
+from trialkit.core.jsontext import MAX_DEPTH, TOO_DEEP, escape_lone_surrogates, non_finite_text
 
 __all__ = [
+    "call_in_thread",
     "canonical_json",
+    "check_paths",
     "describe_value",
     "error_message",
     "is_plain_object",
     "js_number",
     "sha256_hex",
+    "whole_number",
 ]
 
+_T = TypeVar("_T")
+
 _MAX_DESCRIBED = 200
-_MAX_DEPTH = 32
+_MAX_DESCRIBED_DEPTH = 32
+
+
+class _Text(str):
+    """Text that `canonical_json` writes as it is. A `str` of the caller is a value, not a text."""
+
+    __slots__ = ()
+
+
+class _Close(_Text):
+    """The end of an array or an object. It also leaves one level of the depth."""
+
+    __slots__ = ()
+
+
+_COMMA = _Text(",")
+_CLOSE_ARRAY = _Close("]")
+_CLOSE_OBJECT = _Close("}")
 
 
 def canonical_json(value: Any) -> str:
@@ -35,22 +67,60 @@ def canonical_json(value: Any) -> str:
 
     Equal values give equal text, whatever their key order. Accepts JSON values only: dicts and
     other mappings with string keys, lists and tuples, strings, finite numbers, booleans and None.
-    Anything else, a lone surrogate included, raises a TypeError.
+    Anything else raises a `TypeError` whose message is `canonical_json: <reason>`. The reasons that
+    TypeScript gives too are `NaN is not valid JSON` (also `Infinity` and `-Infinity`), `a string
+    has a lone surrogate` and `nested deeper than 500 levels`: a value may have 500 levels of
+    arrays and objects, and a value that holds itself has more. The function does not call itself,
+    so the depth of the caller's stack does not matter.
     """
-    if value is None or isinstance(value, bool):
-        return json.dumps(value)
-    if isinstance(value, str):
-        return _string(value)
-    if isinstance(value, int | float):
-        return _es_number(value)
-    if isinstance(value, Mapping):
-        if not is_plain_object(value):
-            raise TypeError("canonical_json: object keys must be strings")
-        keys = sorted(value, key=_utf16)
-        return "{" + ",".join(f"{_string(key)}:{canonical_json(value[key])}" for key in keys) + "}"
-    if isinstance(value, list | tuple):
-        return "[" + ",".join(canonical_json(item) for item in value) + "]"
-    raise TypeError(f"canonical_json: a {type(value).__name__} is not a JSON value")
+    out: list[str] = []
+    # What is left to write, the next item last. A `_Text` is written as it is, and any other item
+    # is a value that the loop turns into text. An array or an object puts its end and its items on
+    # the list in reverse order.
+    todo: list[Any] = [value]
+    depth = 0
+    while todo:
+        item = todo.pop()
+        if isinstance(item, _Text):
+            out.append(item)
+            if isinstance(item, _Close):
+                depth -= 1
+        elif item is None or isinstance(item, bool):
+            out.append(json.dumps(item))
+        elif isinstance(item, str):
+            out.append(_string(item))
+        elif isinstance(item, int | float):
+            out.append(_es_number(item))
+        elif isinstance(item, Mapping):
+            if not is_plain_object(item):
+                raise TypeError("canonical_json: object keys must be strings")
+            depth = _enter(depth)
+            keys = sorted(item, key=_utf16)
+            out.append("{")
+            todo.append(_CLOSE_OBJECT)
+            for index in range(len(keys) - 1, -1, -1):
+                todo.append(item[keys[index]])
+                todo.append(_Text(_string(keys[index]) + ":"))
+                if index > 0:
+                    todo.append(_COMMA)
+        elif isinstance(item, list | tuple):
+            depth = _enter(depth)
+            out.append("[")
+            todo.append(_CLOSE_ARRAY)
+            for index in range(len(item) - 1, -1, -1):
+                todo.append(item[index])
+                if index > 0:
+                    todo.append(_COMMA)
+        else:
+            raise TypeError(f"canonical_json: a {type(item).__name__} is not a JSON value")
+    return "".join(out)
+
+
+def _enter(depth: int) -> int:
+    """The depth inside an array or an object. Raises when that is more than `MAX_DEPTH` levels."""
+    if depth >= MAX_DEPTH:
+        raise TypeError(f"canonical_json: {TOO_DEEP}")
+    return depth + 1
 
 
 def sha256_hex(text: str) -> str:
@@ -66,8 +136,9 @@ def describe_value(value: object) -> str:
 
     A number has the text that ECMAScript gives it (`3`, not `3.0`; `NaN`; `Infinity`), so that a
     message is the same in TypeScript and in Python. A value that has no JSON text (a class
-    instance, for example) gives its `repr`. The function never raises, whatever the value is: a
-    cycle, an object whose `repr` raises.
+    instance, for example) gives its `repr`. A lone surrogate shows as the escape `\\ud83d`, as
+    `JSON.stringify` writes it. The function never raises, whatever the value is: a cycle, an
+    object whose `repr` raises.
     """
     text = _json_text(value)
     return text if len(text) <= _MAX_DESCRIBED else text[:_MAX_DESCRIBED] + "…"
@@ -101,12 +172,101 @@ def is_plain_object(value: object) -> TypeGuard[Mapping[str, Any]]:
 
 def js_number(value: int | float) -> str:
     """The text of a number as ECMAScript prints it: `3` for `3.0`, `NaN`, `Infinity`."""
-    if isinstance(value, float):
-        if math.isnan(value):
-            return "NaN"
-        if math.isinf(value):
-            return "Infinity" if value > 0 else "-Infinity"
+    if isinstance(value, float) and not math.isfinite(value):
+        return non_finite_text(value)
     return canonical_json(value)
+
+
+def whole_number(value: object) -> int | None:
+    """The value as an `int` when it is a whole number, else `None`.
+
+    A whole number is an `int`, or a finite `float` that has no fraction, such as `60000.0`, which
+    is what `60.0 * 1000` gives. JavaScript has one kind of number, so `Number.isInteger(60000.0)`
+    is true there; this function gives Python code the same rule for an integer option. A `bool` is
+    not a number here, and neither are `NaN`, `Infinity`, `1.5` and a string.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    return None
+
+
+def check_paths(who: str, paths: object) -> None:
+    """Raises a `TypeError` unless `paths` is a list or tuple of non-empty strings or paths.
+
+    `who` is the name of the function that takes the paths. It starts the message, so that every
+    function that takes paths says the same: `read_runs: paths must be a list of non-empty strings
+    or paths, got "results"`.
+    """
+    if not (isinstance(paths, list | tuple) and all(_is_path(path) for path in paths)):
+        raise TypeError(
+            f"{who}: paths must be a list of non-empty strings or paths, "
+            f"got {describe_value(paths)}"
+        )
+
+
+async def call_in_thread(function: Callable[[], _T]) -> _T:
+    """Calls the function in a worker thread and waits for its result without blocking the loop.
+
+    Use it for a call that blocks: an SDK without async support, a file, a lock. The event loop
+    goes on while the thread waits, so the time limit of a trial, the other cases and `Ctrl+C` all
+    keep working.
+
+    The thread is a daemon thread of its own, not one of the threads that `asyncio.to_thread` uses.
+    A call that never ends (a request that ignores its time limit) is not waited for when the
+    process ends: Python does not join a daemon thread when it exits. The function runs in a copy of
+    the current context, so it sees the context variables of the caller. When the waiting task is
+    cancelled, the thread goes on, and nobody gets its result: Python cannot stop a thread.
+
+    The function has no running event loop. When it returns an awaitable, the result is the
+    awaitable, and the caller awaits it.
+    """
+    loop = asyncio.get_running_loop()
+    future: asyncio.Future[_T] = loop.create_future()
+    context = contextvars.copy_context()
+
+    # The waiting task may be gone (cancelled, for example by a time limit): the future is done.
+    def set_result(result: _T) -> None:
+        if not future.done():
+            future.set_result(result)
+        elif inspect.iscoroutine(result):
+            # A coroutine that nobody awaits: close it, so that Python does not warn about it.
+            result.close()
+
+    def set_error(error: BaseException) -> None:
+        if future.done():
+            return
+        if isinstance(error, StopIteration):
+            # A future refuses a StopIteration: it would end a generator or an iteration unseen.
+            wrapped = RuntimeError("a function that ran in a thread raised StopIteration")
+            wrapped.__cause__ = error
+            error = wrapped
+        future.set_exception(error)
+
+    def work() -> None:
+        try:
+            result = context.run(function)
+        except BaseException as error:
+            _post(loop, set_error, error)
+        else:
+            _post(loop, set_result, result)
+
+    threading.Thread(target=work, name="trialkit-worker", daemon=True).start()
+    return await future
+
+
+def _post(loop: asyncio.AbstractEventLoop, callback: Callable[[Any], None], argument: Any) -> None:
+    # A closed loop raises: nobody waits for the result any more.
+    with contextlib.suppress(RuntimeError):
+        loop.call_soon_threadsafe(callback, argument)
+
+
+def _is_path(value: object) -> bool:
+    text = os.fspath(value) if isinstance(value, os.PathLike) else value
+    return isinstance(text, str) and text != ""
 
 
 def _json_text(value: object) -> str:
@@ -120,7 +280,7 @@ def _json_text(value: object) -> str:
 
 
 def _encode(value: object, depth: int) -> str:
-    if depth > _MAX_DEPTH:
+    if depth > _MAX_DESCRIBED_DEPTH:
         raise ValueError("a value that is nested too deep, or that has a cycle")
     if value is None:
         return "null"
@@ -129,12 +289,13 @@ def _encode(value: object, depth: int) -> str:
     if isinstance(value, int | float):
         return js_number(value)
     if isinstance(value, str):
-        return json.dumps(value, ensure_ascii=False)
+        return escape_lone_surrogates(json.dumps(value, ensure_ascii=False))
     if isinstance(value, list | tuple):
         return "[" + ",".join(_encode(item, depth + 1) for item in value) + "]"
     if isinstance(value, Mapping):
         members = (
-            f"{json.dumps(str(key), ensure_ascii=False)}:{_encode(item, depth + 1)}"
+            f"{escape_lone_surrogates(json.dumps(str(key), ensure_ascii=False))}:"
+            f"{_encode(item, depth + 1)}"
             for key, item in value.items()
         )
         return "{" + ",".join(members) + "}"
@@ -160,7 +321,7 @@ def _es_number(number: int | float) -> str:
     except OverflowError:
         raise TypeError(f"canonical_json: {number} is too large for a JSON number") from None
     if not math.isfinite(double):
-        raise TypeError(f"canonical_json: {number} is not valid JSON")
+        raise TypeError(f"canonical_json: {non_finite_text(double)} is not valid JSON")
     if double == 0:
         return "0"
     # repr gives the shortest round-trip digits; Decimal(str) parses them exactly, whatever the
