@@ -241,6 +241,47 @@ describe('createSuite: declaration', () => {
     });
   });
 
+  it.each([
+    ['an empty case id', [{ id: '', input: 'x' }], false, /case id must be a non-empty string/],
+    [
+      'two cases with one id',
+      [
+        { id: 'a', input: 'x' },
+        { id: 'a', input: 'y' },
+      ],
+      false,
+      /two cases with id "a"/,
+    ],
+    [
+      'a case named like the checks test',
+      [{ id: 'set checks', input: 'x' }],
+      true,
+      /cannot be "set checks"/,
+    ],
+  ])(
+    'rejects %s when the suite is declared: the runner would rename or merge the tests',
+    (_, cases, withChecks, message) => {
+      const definition = {
+        ...outcomes,
+        dataset: { id: 'd', cases },
+        checks: withChecks ? [rate({ name: 'all' }).atLeast(0)] : undefined,
+      };
+      expect(thrownBy(() => createSuite(definition as typeof outcomes))).toMatchObject({
+        name: 'TypeError',
+        message,
+      });
+    },
+  );
+
+  it('allows a case named "set checks" when the eval has no set checks', () => {
+    const { checks: _, ...noChecks } = outcomes;
+    const definition = {
+      ...noChecks,
+      dataset: { id: 'd', cases: [{ id: 'set checks', input: 'x' }] },
+    };
+    expect(createSuite(definition).tests.map((t) => t.name)).toEqual(['set checks']);
+  });
+
   it('takes no signal: the test runner owns it, and the adapter passes the one of the test', () => {
     // tsc checks this: `signal` is not an option of a suite.
     // @ts-expect-error `signal` is not in `SuiteOptions`.

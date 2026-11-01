@@ -87,6 +87,7 @@ export function createSuite<I, O, E>(
   validateOptions(runOptions);
   const { id, cases } = definition.dataset;
   if (cases.length === 0) throw new TypeError(`dataset "${id}" has no cases`);
+  checkTestNames(id, cases, Boolean(definition.checks?.length));
 
   // The first test that runs starts the run. Thus a name filter works, and an invalid definition
   // fails the tests that run.
@@ -149,6 +150,25 @@ function problems({ reporterErrors, summary }: RunResult): string[] {
 /** Random order can run `set checks`, which ends the run, before a case. */
 function outOfOrder(suite: string, caseId: string): string {
   return `${suite} > ${caseId} ran after "${CHECKS_TEST}", which ends the run. The tests of an eval must run in order: do not randomize them.`;
+}
+
+/** Test names are case ids: runners rename or merge duplicates, so ids must be unique and non-empty. */
+function checkTestNames(
+  datasetId: string,
+  cases: readonly { id: unknown }[],
+  hasChecks: boolean,
+): void {
+  const seen = new Set<unknown>();
+  for (const { id } of cases) {
+    requireText('case id', id);
+    if (seen.has(id)) throw new TypeError(`dataset "${datasetId}" has two cases with id "${id}"`);
+    if (hasChecks && id === CHECKS_TEST) {
+      throw new TypeError(
+        `dataset "${datasetId}": a case id cannot be "${CHECKS_TEST}" when the eval has set checks`,
+      );
+    }
+    seen.add(id);
+  }
 }
 
 /**

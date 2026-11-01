@@ -482,7 +482,8 @@ Each `evalSuite` call has its own run. The suites of one file run one after anot
 
 - a `TypeError`, `name must be a non-empty string, got <value>`, when the suite name (the `name` option, or else the name of the eval) is not a non-empty string;
 - the error of `startRun` for a `trialTimeoutMs`, `tokenBudget`, `partialChecks` or `labels` that is not valid (see [Validation](#validation));
-- a `TypeError`, `dataset "<id>" has no cases`, for a dataset with no case. A suite with no case has no test, so nothing else could report the problem.
+- a `TypeError`, `dataset "<id>" has no cases`, for a dataset with no case. A suite with no case has no test, so nothing else could report the problem;
+- a `TypeError` for a case id that is not a non-empty string, for two cases with one id, or for a case id `set checks` when the eval has set checks. The test names are the case ids, and a runner would rename or merge such tests.
 
 It does not check the rest of the definition. When a definition is not valid (for example, an eval has no scorer, or a dataset holds a value that is not JSON), `startRun` throws at the first test, and every test of the suite fails with that error. The closing hook then passes.
 
