@@ -751,7 +751,12 @@ def test_marks_from_an_evalcase_parameter_and_from_eval_case_are_refused(
     )
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
-    result.stdout.fnmatch_lines(["*the marks come from an EvalCase parameter and from eval_case*"])
+    result.stdout.fnmatch_lines(
+        [
+            "*test_both*: the marks come from an EvalCase parameter and from eval_case: "
+            "give them in one place"
+        ]
+    )
 
 
 def test_two_evalcase_parameters_on_one_test_are_refused(pytester: pytest.Pytester) -> None:
@@ -769,7 +774,7 @@ def test_two_evalcase_parameters_on_one_test_are_refused(pytester: pytest.Pytest
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
     result.stdout.fnmatch_lines(
-        ["*test_both*the test has more than one EvalCase parameter; a case has one set of marks*"]
+        ["*test_both*: the test has more than one EvalCase parameter; a case has one set of marks"]
     )
 
 
@@ -1426,6 +1431,30 @@ def test_run_and_score_that_a_thread_of_its_own_calls_say_that_it_has_no_trial(
     )
 
     result.assert_outcomes(passed=2)
+
+
+def test_run_in_a_fixture_says_that_no_trial_runs_and_shows_no_frame_of_the_plugin(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @pytest.fixture
+        def answer(run):
+            return run("I was charged twice.")
+
+        def test_a(answer):
+            pass
+        """,
+    )
+
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(
+        ["E*RuntimeError: run: no trial of this thread or task is running*"]
+    )
+    result.stdout.no_fnmatch_line("*form.py*")
 
 
 def test_a_session_makes_its_own_run_and_the_task_runs_again_in_a_second_session(

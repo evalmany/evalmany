@@ -247,6 +247,8 @@ class TestSuiteRun:
         run.run_test("one")
 
         assert run.close() == ["reporter error: OSError: disk full"]
+        # A second call has nothing left to close.
+        assert run.close() == []
 
     def test_finishes_a_run_whose_set_checks_test_did_not_run(self) -> None:
         events: list[str] = []

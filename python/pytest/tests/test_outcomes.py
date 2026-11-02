@@ -92,6 +92,8 @@ def test_a_failed_case_fails_its_test_with_the_reason_and_each_failing_score(
         "*base_events.py*",
     ):
         result.stdout.no_fnmatch_line(frame_of)
+    # The generated test function has two arguments, and pytest would list them under its frame.
+    result.stdout.no_fnmatch_line("trialkit_test = *")
 
 
 def test_an_error_case_fails_its_test_with_one_line_and_the_task_traceback_as_its_cause(

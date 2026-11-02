@@ -143,6 +143,20 @@ def test_a_blocked_plugin_gets_no_mark_so_that_strict_markers_does_not_fail(
     assert timeouts_of(items) == {"test_triage[a]": None, "test_plain": None}
 
 
+def test_a_blocked_plugin_gets_no_mark_in_a_fresh_process_too(pytester: pytest.Pytester) -> None:
+    pytest.importorskip("pytest_timeout")
+    write_module(pytester, PLAIN)
+
+    # A new process: pytest remembers the marks that earlier sessions of this process saw, so
+    # `--strict-markers` in the run above would not notice a `timeout` mark that nobody registered.
+    result = pytester.runpytest_subprocess(
+        "-p", "no:timeout", "--strict-markers", "--collect-only", "-q", timeout=120
+    )
+
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.fnmatch_lines(["test_demo.py::test_triage[[]a]", "test_demo.py::test_plain"])
+
+
 def test_a_limit_of_the_plugin_that_the_eval_outlasts_does_not_end_the_process(
     pytester: pytest.Pytester,
 ) -> None:

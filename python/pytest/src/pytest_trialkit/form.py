@@ -322,7 +322,6 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
     if binding.is_async:
 
         async def run_async(context: EvalTestContext) -> None:
-            __tracebackhide__ = True
             token = CURRENT.set(context)
             try:
                 await function(**arguments)
@@ -423,7 +422,6 @@ def fixture_binding(request: pytest.FixtureRequest, name: str) -> Binding:
     The fixtures work only in a case of an eval: a test of a module or class that `describe_eval`
     marks. In another test they fail the setup, with a message that says so.
     """
-    __tracebackhide__ = True
     binding: Binding | None = request.node.stash.get(BINDING, None)
     if binding is None or binding.name == CHECKS_TEST:
         pytest.fail(
