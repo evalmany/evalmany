@@ -2,8 +2,9 @@
 // the models, because a case that a model gets wrong is a result of the comparison. It checks that
 // the replay gives every case a verdict, and that it gives the outcomes of the latest recorded run.
 // A cassette that no longer fits the prompt, the tickets, the questions or the checks fails here.
-import type { TrialCompleted, TrialkitEvent } from '@trialkit/core';
+import { runEval, type TrialCompleted, type TrialkitEvent } from '@trialkit/core';
 import { readRuns } from '@trialkit/core/node';
+import OpenAI from 'openai';
 import { expect, it } from 'vitest';
 import {
   compareModels,
@@ -13,6 +14,7 @@ import {
   withoutStacks,
   withoutVerdict,
 } from './compare-models.ts';
+import { routingEval } from './routing.eval.ts';
 
 /** The outcome and the trial counts of each case, and the outcome of each set check, of a run. */
 function verdicts(
@@ -73,6 +75,29 @@ it('records the served model and the price of every trial of the routing set', a
       }
     }
   }
+});
+
+it('ends a trial in error, not fail, when the reply has no price, so the script fails', async () => {
+  // The provider left out `usage.cost`: the answer is right, but the measurement is not complete.
+  const fetch: typeof globalThis.fetch = async () =>
+    Response.json({
+      id: 'r',
+      object: 'chat.completion',
+      created: 0,
+      model: 'some/model',
+      choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'x' } }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    });
+  const client = new OpenAI({
+    apiKey: 'fake',
+    baseURL: 'http://fake.invalid/v1',
+    fetch,
+    maxRetries: 0,
+  });
+  const result = await runEval(routingEval(client, 'some/model'));
+  expect(new Set(result.cases.map(({ outcome }) => outcome))).toEqual(new Set(['error']));
+  expect(withoutVerdict(result)).toHaveLength(result.cases.length);
+  expect(result.cases[0]?.reason).toMatch(/^InfrastructureError: The reply has no usage\.cost/);
 });
 
 const erroredTrial: TrialCompleted = {

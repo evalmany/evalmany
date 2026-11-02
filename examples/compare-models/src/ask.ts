@@ -1,3 +1,4 @@
+import { infrastructureError } from '@trialkit/core';
 import type OpenAI from 'openai';
 
 const PROMPT =
@@ -15,7 +16,9 @@ export interface Answer {
 /**
  * Asks the model one question. The answer comes with the model that served the request and the
  * price of the request, because a router picks the model, and an app that uses one wants to log
- * both. A reply without a price throws, because the app must not guess.
+ * both. A reply without a price throws an infrastructure error: the provider left out its metadata,
+ * which says nothing about the answer, so the trial ends in `error`, not `fail`, and the comparison
+ * script fails for the case instead of counting a right answer as wrong.
  */
 export async function ask(
   client: OpenAI,
@@ -37,7 +40,7 @@ export async function ask(
   const { usage } = completion;
   const costUsd = usage && 'cost' in usage ? usage.cost : undefined;
   if (typeof costUsd !== 'number') {
-    throw new Error(`The reply has no usage.cost: ${JSON.stringify(usage)}`);
+    throw infrastructureError(`The reply has no usage.cost: ${JSON.stringify(usage)}`);
   }
   const text = (completion.choices[0]?.message.content ?? '').trim();
   return { text, servedModel: completion.model, costUsd };
