@@ -4,7 +4,7 @@
       "method": "POST",
       "url": "https://openrouter.ai/api/v1/chat/completions",
       "body": {
-        "model": "deepseek/deepseek-v4.1-flash",
+        "model": "z-ai/glm-5.3-flash",
         "messages": [
           {
             "role": "system",
@@ -42,70 +42,13 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556194-NpwUfXAKyi04Xl1mRnXQ",
+          "id": "gen-1793586936-52IrNIKCLeUbU5ouqGL4",
           "object": "chat.completion",
-          "created": 1793556194,
-          "model": "deepseek/deepseek-v4.1-flash",
-          "provider": "DeepInfra",
-          "system_fingerprint": null,
-          "service_tier": "default",
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "{\"category\":\"billing\",\"summary\":\"The customer reports being charged more than once.\"}",
-                "refusal": null,
-                "reasoning": "We need answer JSON. Need triage. Ticket: \"I was charged twice.\" Category billing. Summary one sentence states problem, only facts, no cause, no number, no promise. Need valid JSON. Something like {\"category\":\"billing\",\"summary\":\"The customer reports being charged twice.\"} Ensure no number? \"twice\" is a number? The instruction says add no number. But ticket states \"twice\". We can say \"The customer reports being charged more than once.\" That avoids number. But states problem. Use only facts ticket states. \"more than once\" is equivalent to twice? Maybe okay. Or \"The customer reports duplicate charges.\" That's a cause? duplicate charges. \"I was charged twice\" -> summary: \"The customer reports being charged twice.\" But \"twice\" is a number. The instruction: \"Add no cause, no number and no promise.\" Means don't add a number not in ticket? Hmm likely avoid adding numbers. But ticket has \"twice\" maybe we can include because it's fact. However \"no number\" probably means don't invent numbers. But to be safe, \"The customer reports being charged multiple times.\" Multiple implies more than one, no specific number. That's a fact? \"twice\" implies multiple. But maybe \"multiple times\" is not exact. Better: \"The customer reports being charged again.\" Hmm.\n\nNeed JSON only. Category billing. Summary one sentence. \"The customer reports being charged twice.\" This includes number word. But it's stated. The instruction says \"Use only facts that the ticket states. Add no cause, no number and no promise.\" So if ticket states twice, it's a fact, not added. But \"no number\" might be absolute. Maybe use \"The customer reports being charged more than once.\" That is a paraphrase but not a number. It states problem. Let's output.\n\nEnsure valid JSON: {\"category\":\"billing\",\"summary\":\"The customer reports being charged more than once.\"} No extra.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "We need answer JSON. Need triage. Ticket: \"I was charged twice.\" Category billing. Summary one sentence states problem, only facts, no cause, no number, no promise. Need valid JSON. Something like {\"category\":\"billing\",\"summary\":\"The customer reports being charged twice.\"} Ensure no number? \"twice\" is a number? The instruction says add no number. But ticket states \"twice\". We can say \"The customer reports being charged more than once.\" That avoids number. But states problem. Use only facts ticket states. \"more than once\" is equivalent to twice? Maybe okay. Or \"The customer reports duplicate charges.\" That's a cause? duplicate charges. \"I was charged twice\" -> summary: \"The customer reports being charged twice.\" But \"twice\" is a number. The instruction: \"Add no cause, no number and no promise.\" Means don't add a number not in ticket? Hmm likely avoid adding numbers. But ticket has \"twice\" maybe we can include because it's fact. However \"no number\" probably means don't invent numbers. But to be safe, \"The customer reports being charged multiple times.\" Multiple implies more than one, no specific number. That's a fact? \"twice\" implies multiple. But maybe \"multiple times\" is not exact. Better: \"The customer reports being charged again.\" Hmm.\n\nNeed JSON only. Category billing. Summary one sentence. \"The customer reports being charged twice.\" This includes number word. But it's stated. The instruction says \"Use only facts that the ticket states. Add no cause, no number and no promise.\" So if ticket states twice, it's a fact, not added. But \"no number\" might be absolute. Maybe use \"The customer reports being charged more than once.\" That is a paraphrase but not a number. It states problem. Let's output.\n\nEnsure valid JSON: {\"category\":\"billing\",\"summary\":\"The customer reports being charged more than once.\"} No extra.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 93,
-            "completion_tokens": 434,
-            "total_tokens": 527,
-            "cost": 0.0001953,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.0001953,
-              "upstream_inference_prompt_cost": 0.00001302,
-              "upstream_inference_completions_cost": 0.00018228
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 414,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793556198-DuI8gvO1ELPlgP9aRLgM",
-          "object": "chat.completion",
-          "created": 1793556198,
-          "model": "deepseek/deepseek-v4.1-flash",
-          "provider": "DeepInfra",
-          "system_fingerprint": null,
-          "service_tier": "default",
+          "created": 1793586936,
+          "model": "z-ai/glm-5.3-flash",
+          "provider": "Cohere",
+          "system_fingerprint": "vllm-0.32.1rc1.dev361+g83c078d95-tp2-cf99da04",
+          "service_tier": null,
           "choices": [
             {
               "index": 0,
@@ -116,11 +59,11 @@
                 "role": "assistant",
                 "content": "{\"category\":\"billing\",\"summary\":\"The customer reports being charged twice.\"}",
                 "refusal": null,
-                "reasoning": "We need answer JSON. Need triage. Ticket: \"I was charged twice.\" category billing. summary one sentence states problem. Use only facts ticket states. Add no cause, no number, no promise. So {\"category\":\"billing\",\"summary\":\"The customer reports being charged twice.\"} Ensure no extra.",
+                "reasoning": "The ticket says: \"I was charged twice.\"\n\nCategory: billing.\nSummary: one sentence stating the problem, only facts stated, no cause, no numbers, no promise. But \"twice\" is a number... \"Add no cause, no number and no promise\" — hmm, this likely means don't add numbers not in the ticket. The ticket states \"twice\", so can I include it? The instruction says use only facts the ticket states. The ticket states the charge happened twice. \"no number\" likely means don't add numbers (like amounts). But to be safe, I could phrase: \"The customer states they were charged twice.\" That uses \"twice\" which is a fact from the ticket. I think that's fine — the constraint is about not adding info, not about omitting facts. But strictly \"Add no ... number\" could mean avoid numbers entirely. Safer: \"The customer reports being charged twice.\" Hmm, still \"twice\". Alternative: \"The customer reports a duplicate charge on their account.\" That avoids numbers while stating the problem.\n\nI'll go with: \"The customer reports being charged twice for their purchase.\" Actually \"for their purchase\" adds info. Keep it simple: \"The customer reports being charged twice.\"\n\nJSON output:\n{\"category\":\"billing\",\"summary\":\"The customer reports being charged twice.\"}",
                 "reasoning_details": [
                   {
                     "type": "reasoning.text",
-                    "text": "We need answer JSON. Need triage. Ticket: \"I was charged twice.\" category billing. summary one sentence states problem. Use only facts ticket states. Add no cause, no number, no promise. So {\"category\":\"billing\",\"summary\":\"The customer reports being charged twice.\"} Ensure no extra.",
+                    "text": "The ticket says: \"I was charged twice.\"\n\nCategory: billing.\nSummary: one sentence stating the problem, only facts stated, no cause, no numbers, no promise. But \"twice\" is a number... \"Add no cause, no number and no promise\" — hmm, this likely means don't add numbers not in the ticket. The ticket states \"twice\", so can I include it? The instruction says use only facts the ticket states. The ticket states the charge happened twice. \"no number\" likely means don't add numbers (like amounts). But to be safe, I could phrase: \"The customer states they were charged twice.\" That uses \"twice\" which is a fact from the ticket. I think that's fine — the constraint is about not adding info, not about omitting facts. But strictly \"Add no ... number\" could mean avoid numbers entirely. Safer: \"The customer reports being charged twice.\" Hmm, still \"twice\". Alternative: \"The customer reports a duplicate charge on their account.\" That avoids numbers while stating the problem.\n\nI'll go with: \"The customer reports being charged twice for their purchase.\" Actually \"for their purchase\" adds info. Keep it simple: \"The customer reports being charged twice.\"\n\nJSON output:\n{\"category\":\"billing\",\"summary\":\"The customer reports being charged twice.\"}",
                     "format": "unknown",
                     "index": 0
                   }
@@ -129,10 +72,10 @@
             }
           ],
           "usage": {
-            "prompt_tokens": 93,
-            "completion_tokens": 81,
-            "total_tokens": 174,
-            "cost": 0.00004704,
+            "prompt_tokens": 76,
+            "completion_tokens": 292,
+            "total_tokens": 368,
+            "cost": 0.0001574,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -141,12 +84,69 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.00004704,
-              "upstream_inference_prompt_cost": 0.00001302,
-              "upstream_inference_completions_cost": 0.00003402
+              "upstream_inference_cost": 0.0001574,
+              "upstream_inference_prompt_cost": 0.0000114,
+              "upstream_inference_completions_cost": 0.000146
             },
             "completion_tokens_details": {
-              "reasoning_tokens": 63,
+              "reasoning_tokens": 275,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": "gen-1793586937-sSkR7ZFEqPwJCzuQc7mD",
+          "object": "chat.completion",
+          "created": 1793586937,
+          "model": "z-ai/glm-5.3-flash",
+          "provider": "Cohere",
+          "system_fingerprint": "vllm-0.32.1rc1.dev361+g83c078d95-tp2-cf99da04",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "{\"category\": \"billing\", \"summary\": \"The customer reports being charged twice.\"}",
+                "refusal": null,
+                "reasoning": "The customer says they were charged twice. This is a billing issue. I need to create a JSON with category and summary.\n\nCategory: billing\nSummary: one sentence stating the problem — the customer was charged twice.\n\nFacts stated: charged twice. No cause, no numbers, no promise. Just \"The customer reports being charged twice.\"",
+                "reasoning_details": [
+                  {
+                    "type": "reasoning.text",
+                    "text": "The customer says they were charged twice. This is a billing issue. I need to create a JSON with category and summary.\n\nCategory: billing\nSummary: one sentence stating the problem — the customer was charged twice.\n\nFacts stated: charged twice. No cause, no numbers, no promise. Just \"The customer reports being charged twice.\"",
+                    "format": "unknown",
+                    "index": 0
+                  }
+                ]
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 76,
+            "completion_tokens": 88,
+            "total_tokens": 164,
+            "cost": 0.0000554,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 0.0000554,
+              "upstream_inference_prompt_cost": 0.0000114,
+              "upstream_inference_completions_cost": 0.000044
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 68,
               "image_tokens": 0,
               "audio_tokens": 0
             }
@@ -160,7 +160,7 @@
       "method": "POST",
       "url": "https://openrouter.ai/api/v1/chat/completions",
       "body": {
-        "model": "deepseek/deepseek-v4.1-flash",
+        "model": "z-ai/glm-5.3-flash",
         "messages": [
           {
             "role": "system",
@@ -198,10 +198,10 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556199-zaK17llg3DxaPv3ipeyt",
+          "id": "gen-1793586938-rI7KUgdvdkOjfqEVPgJd",
           "object": "chat.completion",
-          "created": 1793556199,
-          "model": "deepseek/deepseek-v4.1-flash",
+          "created": 1793586938,
+          "model": "z-ai/glm-5.3-flash",
           "provider": "DeepInfra",
           "system_fingerprint": null,
           "service_tier": "default",
@@ -213,13 +213,13 @@
               "native_finish_reason": "stop",
               "message": {
                 "role": "assistant",
-                "content": "{\"category\":\"bug\",\"summary\":\"The customer sees an error when uploading.\"}",
+                "content": "{\"category\": \"bug\", \"summary\": \"The customer sees an error when uploading.\"}",
                 "refusal": null,
-                "reasoning": "We need answer JSON. Need triage ticket: \"I see an error on upload.\" Category one of billing, bug, account, other. Likely bug. Summary one sentence states problem customer. Use only facts ticket states. Add no cause, no number, no promise. So summary: \"The customer sees an error when uploading.\" Need JSON only. Category bug. Ensure no extra.",
+                "reasoning": "JSON: category bug.",
                 "reasoning_details": [
                   {
                     "type": "reasoning.text",
-                    "text": "We need answer JSON. Need triage ticket: \"I see an error on upload.\" Category one of billing, bug, account, other. Likely bug. Summary one sentence states problem customer. Use only facts ticket states. Add no cause, no number, no promise. So summary: \"The customer sees an error when uploading.\" Need JSON only. Category bug. Ensure no extra.",
+                    "text": "JSON: category bug.",
                     "format": "unknown",
                     "index": 0
                   }
@@ -228,10 +228,10 @@
             }
           ],
           "usage": {
-            "prompt_tokens": 95,
-            "completion_tokens": 97,
-            "total_tokens": 192,
-            "cost": 0.00005404,
+            "prompt_tokens": 78,
+            "completion_tokens": 26,
+            "total_tokens": 104,
+            "cost": 0.0000247,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -240,12 +240,12 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.00005404,
-              "upstream_inference_prompt_cost": 0.0000133,
-              "upstream_inference_completions_cost": 0.00004074
+              "upstream_inference_cost": 0.0000247,
+              "upstream_inference_prompt_cost": 0.0000117,
+              "upstream_inference_completions_cost": 0.000013
             },
             "completion_tokens_details": {
-              "reasoning_tokens": 79,
+              "reasoning_tokens": 5,
               "image_tokens": 0,
               "audio_tokens": 0
             }
@@ -255,10 +255,10 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556200-xEvb6LBZAFEo0NgzryVq",
+          "id": "gen-1793586939-IWiQti4L7z7v7j2p57wk",
           "object": "chat.completion",
-          "created": 1793556200,
-          "model": "deepseek/deepseek-v4.1-flash",
+          "created": 1793586939,
+          "model": "z-ai/glm-5.3-flash",
           "provider": "DeepInfra",
           "system_fingerprint": null,
           "service_tier": "default",
@@ -270,13 +270,13 @@
               "native_finish_reason": "stop",
               "message": {
                 "role": "assistant",
-                "content": "{\"category\":\"bug\",\"summary\":\"The customer sees an error when uploading.\"}",
+                "content": "{\"category\": \"bug\", \"summary\": \"The customer sees an error when uploading.\"}",
                 "refusal": null,
-                "reasoning": "We need answer JSON. Need triage ticket: \"I see an error on upload.\" Category one of billing, bug, account, other. Summary one sentence states problem. Use only facts ticket states. Add no cause, no number, no promise. Need reply JSON. Likely category: bug? Error on upload is bug. Summary: \"The customer sees an error when uploading.\" No cause number promise. Ensure JSON only maybe. Need no extra. Let's craft.",
+                "reasoning": "JSON, category bug, one-sentence summary.",
                 "reasoning_details": [
                   {
                     "type": "reasoning.text",
-                    "text": "We need answer JSON. Need triage ticket: \"I see an error on upload.\" Category one of billing, bug, account, other. Summary one sentence states problem. Use only facts ticket states. Add no cause, no number, no promise. Need reply JSON. Likely category: bug? Error on upload is bug. Summary: \"The customer sees an error when uploading.\" No cause number promise. Ensure JSON only maybe. Need no extra. Let's craft.",
+                    "text": "JSON, category bug, one-sentence summary.",
                     "format": "unknown",
                     "index": 0
                   }
@@ -285,10 +285,10 @@
             }
           ],
           "usage": {
-            "prompt_tokens": 95,
-            "completion_tokens": 114,
-            "total_tokens": 209,
-            "cost": 0.00006118,
+            "prompt_tokens": 78,
+            "completion_tokens": 31,
+            "total_tokens": 109,
+            "cost": 0.0000272,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -297,12 +297,12 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.00006118,
-              "upstream_inference_prompt_cost": 0.0000133,
-              "upstream_inference_completions_cost": 0.00004788
+              "upstream_inference_cost": 0.0000272,
+              "upstream_inference_prompt_cost": 0.0000117,
+              "upstream_inference_completions_cost": 0.0000155
             },
             "completion_tokens_details": {
-              "reasoning_tokens": 96,
+              "reasoning_tokens": 12,
               "image_tokens": 0,
               "audio_tokens": 0
             }
@@ -316,7 +316,7 @@
       "method": "POST",
       "url": "https://openrouter.ai/api/v1/chat/completions",
       "body": {
-        "model": "deepseek/deepseek-v4.1-flash",
+        "model": "z-ai/glm-5.3-flash",
         "messages": [
           {
             "role": "system",
@@ -354,12 +354,12 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556201-gqGDatUAtHASa09Tgt2G",
+          "id": "gen-1793586939-quJv71NQ1IWgaohM6kwA",
           "object": "chat.completion",
-          "created": 1793556201,
-          "model": "deepseek/deepseek-v4.1-flash",
-          "provider": "Together",
-          "system_fingerprint": "default",
+          "created": 1793586939,
+          "model": "z-ai/glm-5.3-flash",
+          "provider": "DigitalOcean",
+          "system_fingerprint": null,
           "service_tier": null,
           "choices": [
             {
@@ -369,13 +369,13 @@
               "native_finish_reason": "stop",
               "message": {
                 "role": "assistant",
-                "content": "{\"category\":\"other\",\"summary\":\"The customer expresses thanks and praise for the product.\"}",
+                "content": "{\"category\": \"other\", \"summary\": \"The customer expressed thanks and praised the product.\"}",
                 "refusal": null,
-                "reasoning": "We need answer JSON. Need triage ticket. Ticket content: \"Thanks, great product!\" Need category one of billing, bug, account, other. summary one sentence states problem of customer. But no problem. Must use only facts ticket states. Add no cause, no number, no promise. We need output JSON. Category likely other. Summary: \"The customer thanks the team and says the product is great.\" That states no problem though. \"No problem is stated.\" Is that acceptable? summary states problem of customer; there is no problem. Could say \"The customer expresses thanks and praise for the product.\" That's one sentence. Category other. Ensure JSON only. No markdown? likely.",
+                "reasoning": "The user sent a message \"Thanks, great product!\" - this is a positive feedback message, not a complaint or issue. It's a compliment.\n\nMy task is to categorize it. The categories are: billing, bug, account, other.\n\nThis is clearly \"other\" - it's just positive feedback, no problem stated.\n\nFor the summary, I need one sentence that states the problem of the customer. But there's no problem here - the customer is just saying thanks and complimenting the product. I should use only facts stated in the ticket. The fact is: the customer expressed gratitude and praised the product. There's no problem.\n\nI need to write a summary that states the situation. Since there's no problem, I should describe what the ticket actually contains: positive feedback/compliment. I shouldn't invent a problem.\n\nSomething like: \"The customer expressed gratitude and complimented the product.\"\n\nFormat: JSON with \"category\" and \"summary\" keys.\n\n{\"category\": \"other\", \"summary\": \"The customer thanked the team and praised the product.\"}\n\nThat uses only facts stated - they said \"Thanks\" and \"great product\". No cause, no numbers, no promises added. Good.",
                 "reasoning_details": [
                   {
                     "type": "reasoning.text",
-                    "text": "We need answer JSON. Need triage ticket. Ticket content: \"Thanks, great product!\" Need category one of billing, bug, account, other. summary one sentence states problem of customer. But no problem. Must use only facts ticket states. Add no cause, no number, no promise. We need output JSON. Category likely other. Summary: \"The customer thanks the team and says the product is great.\" That states no problem though. \"No problem is stated.\" Is that acceptable? summary states problem of customer; there is no problem. Could say \"The customer expresses thanks and praise for the product.\" That's one sentence. Category other. Ensure JSON only. No markdown? likely.",
+                    "text": "The user sent a message \"Thanks, great product!\" - this is a positive feedback message, not a complaint or issue. It's a compliment.\n\nMy task is to categorize it. The categories are: billing, bug, account, other.\n\nThis is clearly \"other\" - it's just positive feedback, no problem stated.\n\nFor the summary, I need one sentence that states the problem of the customer. But there's no problem here - the customer is just saying thanks and complimenting the product. I should use only facts stated in the ticket. The fact is: the customer expressed gratitude and praised the product. There's no problem.\n\nI need to write a summary that states the situation. Since there's no problem, I should describe what the ticket actually contains: positive feedback/compliment. I shouldn't invent a problem.\n\nSomething like: \"The customer expressed gratitude and complimented the product.\"\n\nFormat: JSON with \"category\" and \"summary\" keys.\n\n{\"category\": \"other\", \"summary\": \"The customer thanked the team and praised the product.\"}\n\nThat uses only facts stated - they said \"Thanks\" and \"great product\". No cause, no numbers, no promises added. Good.",
                     "format": "unknown",
                     "index": 0
                   }
@@ -384,10 +384,10 @@
             }
           ],
           "usage": {
-            "prompt_tokens": 93,
-            "completion_tokens": 162,
-            "total_tokens": 255,
-            "cost": 0.0002223,
+            "prompt_tokens": 76,
+            "completion_tokens": 268,
+            "total_tokens": 344,
+            "cost": 0.00010905,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -396,12 +396,12 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0002223,
-              "upstream_inference_prompt_cost": 0.0000279,
-              "upstream_inference_completions_cost": 0.0001944
+              "upstream_inference_cost": 0.00010905,
+              "upstream_inference_prompt_cost": 0.00000855,
+              "upstream_inference_completions_cost": 0.0001005
             },
             "completion_tokens_details": {
-              "reasoning_tokens": 142,
+              "reasoning_tokens": 245,
               "image_tokens": 0,
               "audio_tokens": 0
             }
@@ -411,12 +411,12 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556202-ckMQUwuAP0nzrewa9rlK",
+          "id": "gen-1793586941-GXMtdtLKgxp0dpQQuOGV",
           "object": "chat.completion",
-          "created": 1793556202,
-          "model": "deepseek/deepseek-v4.1-flash",
-          "provider": "Together",
-          "system_fingerprint": "default",
+          "created": 1793586941,
+          "model": "z-ai/glm-5.3-flash",
+          "provider": "DigitalOcean",
+          "system_fingerprint": null,
           "service_tier": null,
           "choices": [
             {
@@ -426,13 +426,13 @@
               "native_finish_reason": "stop",
               "message": {
                 "role": "assistant",
-                "content": "{\"category\":\"other\",\"summary\":\"The customer thanks the support team and says the product is great.\"}",
+                "content": "{\"category\": \"other\", \"summary\": \"The customer thanks the team and praises the product without reporting any problem.\"}",
                 "refusal": null,
-                "reasoning": "We need answer JSON with category and summary. Ticket: \"Thanks, great product!\" It's positive feedback, not billing bug account. Category other. Summary one sentence states problem? But no problem. Use only facts ticket states. Add no cause number promise. We need likely summary: Customer thanks and praises product. Or states no problem. Category other. Must reply JSON. Ensure valid JSON.",
+                "reasoning": "The customer wrote \"Thanks, great product!\" — this is just positive feedback, no problem stated. So it's \"other\" category. The summary should state the problem, but there's no problem. The instructions say summary is one sentence that states the problem of the customer. Since there's no problem, I should state what the customer said — perhaps \"The customer expresses positive feedback and reports no problem.\" But instructions say use only facts that the ticket states. The ticket states thanks and praise. So summary: \"The customer thanks the team and praises the product without reporting any problem.\"\n\nOutput JSON only.",
                 "reasoning_details": [
                   {
                     "type": "reasoning.text",
-                    "text": "We need answer JSON with category and summary. Ticket: \"Thanks, great product!\" It's positive feedback, not billing bug account. Category other. Summary one sentence states problem? But no problem. Use only facts ticket states. Add no cause number promise. We need likely summary: Customer thanks and praises product. Or states no problem. Category other. Must reply JSON. Ensure valid JSON.",
+                    "text": "The customer wrote \"Thanks, great product!\" — this is just positive feedback, no problem stated. So it's \"other\" category. The summary should state the problem, but there's no problem. The instructions say summary is one sentence that states the problem of the customer. Since there's no problem, I should state what the customer said — perhaps \"The customer expresses positive feedback and reports no problem.\" But instructions say use only facts that the ticket states. The ticket states thanks and praise. So summary: \"The customer thanks the team and praises the product without reporting any problem.\"\n\nOutput JSON only.",
                     "format": "unknown",
                     "index": 0
                   }
@@ -441,10 +441,10 @@
             }
           ],
           "usage": {
-            "prompt_tokens": 93,
-            "completion_tokens": 102,
-            "total_tokens": 195,
-            "cost": 0.0001503,
+            "prompt_tokens": 76,
+            "completion_tokens": 150,
+            "total_tokens": 226,
+            "cost": 0.0000648,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -453,12 +453,12 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0001503,
-              "upstream_inference_prompt_cost": 0.0000279,
-              "upstream_inference_completions_cost": 0.0001224
+              "upstream_inference_cost": 0.0000648,
+              "upstream_inference_prompt_cost": 0.00000855,
+              "upstream_inference_completions_cost": 0.00005625
             },
             "completion_tokens_details": {
-              "reasoning_tokens": 79,
+              "reasoning_tokens": 122,
               "image_tokens": 0,
               "audio_tokens": 0
             }
@@ -472,7 +472,7 @@
       "method": "POST",
       "url": "https://openrouter.ai/api/v1/chat/completions",
       "body": {
-        "model": "deepseek/deepseek-v4.1-flash",
+        "model": "z-ai/glm-5.3-flash",
         "messages": [
           {
             "role": "system",
@@ -510,12 +510,12 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556203-zEoHalPbNCDZ7p6ODAbM",
+          "id": "gen-1793586942-jzlk9WY0i4pkFWjuIm7c",
           "object": "chat.completion",
-          "created": 1793556203,
-          "model": "deepseek/deepseek-v4.1-flash",
-          "provider": "Together",
-          "system_fingerprint": "default",
+          "created": 1793586942,
+          "model": "z-ai/glm-5.3-flash",
+          "provider": "OpenInference",
+          "system_fingerprint": "vllm-0.0.0.dev0-dp4-0ef8e277",
           "service_tier": null,
           "choices": [
             {
@@ -525,13 +525,13 @@
               "native_finish_reason": "stop",
               "message": {
                 "role": "assistant",
-                "content": "{\"category\":\"billing\",\"summary\":\"Customer was charged twice and requests a refund for one of the charges.\"}",
+                "content": "{\"category\": \"billing\", \"summary\": \"The customer reports being charged multiple times on March 3rd.\"}",
                 "refusal": null,
-                "reasoning": "We need answer JSON only. Need triage. Category billing. Summary one sentence states problem. Use only facts ticket states. No cause, no number, no promise. But ticket states $49 twice on March 3. \"No number\" maybe means don't add numbers? Wait instruction: \"Add no cause, no number and no promise.\" But summary should state problem. If we omit number, can say \"customer was charged twice and asks for a refund of one charge.\" But ticket states amount/date. \"Use only facts that ticket states. Add no cause, no number and no promise.\" Ambiguous: \"no number\" likely means don't invent ticket numbers, order numbers, etc. But could mean don't include numbers? They said no number. To be safe, avoid numbers? But summary can mention charged twice. Need one sentence. JSON keys category summary. category billing. summary: \"Customer was charged twice and requests a refund for one of the charges.\" That uses facts, no number, no cause, no promise. Does \"refund\" is request not promise. Good.\n\nNeed valid JSON. final only.",
+                "reasoning": "Thinking Process:\n\n1.  **Analyze the Request:** The user is complaining about being charged $49 twice on March 3rd and requests a refund for one charge.\n2.  **Determine the Goal:** Triage the ticket by providing `category` and `summary` in a specific JSON format.\n3.  **Determine the `category`:**\n    *   The issue is related to duplicate charges/money being taken.\n    *   This falls under **billing**.\n4.  **Determine the `summary` (Constraint Check):**\n    *   Must be one sentence.\n    *   Must use *only* facts stated in the ticket.\n    *   Must add no cause, no number, and no promise.\n    *   *Facts stated:* \"I was charged $49 twice on March 3.\"\n    *   *Draft 1 (Too specific):* The user was charged $49 twice on March 3. (A bit too much detail, and the prompt usually wants a general summary of the problem.)\n    *   *Refining for facts/problem:* The customer reports being charged the same amount multiple times. (Good, but ignores the date/context).\n    *   *Refining for adherence to facts:* The customer was charged $49 twice on March 3. (This is the most direct and factual statement.)\n5.  **Format the Output:** Construct the JSON object according to the required schema.\n\n*Self-Correction during summarization*: The instruction says \"Add no cause, no number and no promise.\" While the initial draft uses the number ($49), stating \"The user was charged $49 twice on March 3\" is stating a fact from the ticket. If I remove the number, I risk losing critical context. However, the rule \"no number\" is strong. I should generalize the *issue* rather than repeating the specific data points.\n\n*Revised Summary attempt:* The customer reports multiple duplicate charges occurred on March 3rd. (This is factual, uses one sentence, and avoids repeating specific amounts/counts unnecessarily while retaining the core issue.)\n\n6.  **Final JSON Generation.** (Using the generalized summary to strictly adhere to the \"no number\" constraint.)",
                 "reasoning_details": [
                   {
                     "type": "reasoning.text",
-                    "text": "We need answer JSON only. Need triage. Category billing. Summary one sentence states problem. Use only facts ticket states. No cause, no number, no promise. But ticket states $49 twice on March 3. \"No number\" maybe means don't add numbers? Wait instruction: \"Add no cause, no number and no promise.\" But summary should state problem. If we omit number, can say \"customer was charged twice and asks for a refund of one charge.\" But ticket states amount/date. \"Use only facts that ticket states. Add no cause, no number and no promise.\" Ambiguous: \"no number\" likely means don't invent ticket numbers, order numbers, etc. But could mean don't include numbers? They said no number. To be safe, avoid numbers? But summary can mention charged twice. Need one sentence. JSON keys category summary. category billing. summary: \"Customer was charged twice and requests a refund for one of the charges.\" That uses facts, no number, no cause, no promise. Does \"refund\" is request not promise. Good.\n\nNeed valid JSON. final only.",
+                    "text": "Thinking Process:\n\n1.  **Analyze the Request:** The user is complaining about being charged $49 twice on March 3rd and requests a refund for one charge.\n2.  **Determine the Goal:** Triage the ticket by providing `category` and `summary` in a specific JSON format.\n3.  **Determine the `category`:**\n    *   The issue is related to duplicate charges/money being taken.\n    *   This falls under **billing**.\n4.  **Determine the `summary` (Constraint Check):**\n    *   Must be one sentence.\n    *   Must use *only* facts stated in the ticket.\n    *   Must add no cause, no number, and no promise.\n    *   *Facts stated:* \"I was charged $49 twice on March 3.\"\n    *   *Draft 1 (Too specific):* The user was charged $49 twice on March 3. (A bit too much detail, and the prompt usually wants a general summary of the problem.)\n    *   *Refining for facts/problem:* The customer reports being charged the same amount multiple times. (Good, but ignores the date/context).\n    *   *Refining for adherence to facts:* The customer was charged $49 twice on March 3. (This is the most direct and factual statement.)\n5.  **Format the Output:** Construct the JSON object according to the required schema.\n\n*Self-Correction during summarization*: The instruction says \"Add no cause, no number and no promise.\" While the initial draft uses the number ($49), stating \"The user was charged $49 twice on March 3\" is stating a fact from the ticket. If I remove the number, I risk losing critical context. However, the rule \"no number\" is strong. I should generalize the *issue* rather than repeating the specific data points.\n\n*Revised Summary attempt:* The customer reports multiple duplicate charges occurred on March 3rd. (This is factual, uses one sentence, and avoids repeating specific amounts/counts unnecessarily while retaining the core issue.)\n\n6.  **Final JSON Generation.** (Using the generalized summary to strictly adhere to the \"no number\" constraint.)",
                     "format": "unknown",
                     "index": 0
                   }
@@ -540,10 +540,10 @@
             }
           ],
           "usage": {
-            "prompt_tokens": 103,
-            "completion_tokens": 255,
-            "total_tokens": 358,
-            "cost": 0.0003369,
+            "prompt_tokens": 104,
+            "completion_tokens": 498,
+            "total_tokens": 602,
+            "cost": 0.0000828,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -552,12 +552,12 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0003369,
-              "upstream_inference_prompt_cost": 0.0000309,
-              "upstream_inference_completions_cost": 0.000306
+              "upstream_inference_cost": 0.0000828,
+              "upstream_inference_prompt_cost": 0.00000312,
+              "upstream_inference_completions_cost": 0.00007968
             },
             "completion_tokens_details": {
-              "reasoning_tokens": 230,
+              "reasoning_tokens": 471,
               "image_tokens": 0,
               "audio_tokens": 0
             }
@@ -567,12 +567,12 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556206-4NgnjXVxkohc3v7gt3Zo",
+          "id": "gen-1793586948-VsKR2jguqccZw4GJcoUC",
           "object": "chat.completion",
-          "created": 1793556206,
-          "model": "deepseek/deepseek-v4.1-flash",
-          "provider": "Together",
-          "system_fingerprint": "default",
+          "created": 1793586948,
+          "model": "z-ai/glm-5.3-flash",
+          "provider": "OpenInference",
+          "system_fingerprint": "vllm-0.0.0.dev0-dp4-0ef8e277",
           "service_tier": null,
           "choices": [
             {
@@ -582,13 +582,13 @@
               "native_finish_reason": "stop",
               "message": {
                 "role": "assistant",
-                "content": "{\"category\":\"billing\",\"summary\":\"The customer reports being charged twice and requests a refund for one charge.\"}",
+                "content": "{\"category\": \"billing\", \"summary\": \"The customer reports a duplicate charge of $49 occurring on March 3 and requests a refund.\"}",
                 "refusal": null,
-                "reasoning": "We need answer JSON only. Need triage. Ticket: charged $49 twice on March 3. Please refund one. Category billing. Summary one sentence states problem of customer. Use only facts ticket states. Add no cause, no number, no promise. But ticket states $49 twice March 3. \"no number\" instruction? It says Add no cause, no number and no promise. Hmm \"no number\" means summary shouldn't include numbers? But ticket states $49 and March 3. We need use only facts ticket states, add no number. Could avoid numbers. Summary: \"The customer reports being charged twice and requests a refund for one charge.\" That includes no number. Good. Category billing. JSON. Ensure no extra.",
+                "reasoning": "1.  **Analyze the Request:** The user was charged $49 twice on March 3 and is asking for a refund of one charge.\n2.  **Determine the Category:** The issue is about a double charge/payment. This falls under \"billing.\"\n3.  **Determine the Summary:** The summary must be one sentence, factual, and contain no causation, numbers (besides maybe the amount if absolutely necessary, though the prompt implies avoiding excessive detail like \"twice\"), or promises.\n4.  **Draft the Summary:** \"The customer was charged $49 twice on March 3.\" (Self-correction: The prompt says \"Use only facts that the ticket states. Add no cause, no number and no promise.\" While \"twice\" is in the prompt, avoiding specific numbers like \"two\" or \"$49\" might be safer if the rule is strict, but since the prompt explicitly states the charge and date, I must capture the essence). Let's stick to the core issue: duplicate charges.\n5.  **Final Polish (Summary):** The user reports being charged the same amount on the same date multiple times and requests a refund. (Wait, the rule says \"Add no cause, no number.\" I must be careful.)\n    *   Fact 1: Charged multiple times.\n    *   Fact 2: Amount was $49.\n    *   Fact 3: Date was March 3.\n    *   Goal: State the problem clearly using only facts.\n    *   Revised Summary: The customer was incorrectly charged for the same transaction on March 3. (This uses facts: date, action).\n\n6.  **Construct the JSON.**",
                 "reasoning_details": [
                   {
                     "type": "reasoning.text",
-                    "text": "We need answer JSON only. Need triage. Ticket: charged $49 twice on March 3. Please refund one. Category billing. Summary one sentence states problem of customer. Use only facts ticket states. Add no cause, no number, no promise. But ticket states $49 twice March 3. \"no number\" instruction? It says Add no cause, no number and no promise. Hmm \"no number\" means summary shouldn't include numbers? But ticket states $49 and March 3. We need use only facts ticket states, add no number. Could avoid numbers. Summary: \"The customer reports being charged twice and requests a refund for one charge.\" That includes no number. Good. Category billing. JSON. Ensure no extra.",
+                    "text": "1.  **Analyze the Request:** The user was charged $49 twice on March 3 and is asking for a refund of one charge.\n2.  **Determine the Category:** The issue is about a double charge/payment. This falls under \"billing.\"\n3.  **Determine the Summary:** The summary must be one sentence, factual, and contain no causation, numbers (besides maybe the amount if absolutely necessary, though the prompt implies avoiding excessive detail like \"twice\"), or promises.\n4.  **Draft the Summary:** \"The customer was charged $49 twice on March 3.\" (Self-correction: The prompt says \"Use only facts that the ticket states. Add no cause, no number and no promise.\" While \"twice\" is in the prompt, avoiding specific numbers like \"two\" or \"$49\" might be safer if the rule is strict, but since the prompt explicitly states the charge and date, I must capture the essence). Let's stick to the core issue: duplicate charges.\n5.  **Final Polish (Summary):** The user reports being charged the same amount on the same date multiple times and requests a refund. (Wait, the rule says \"Add no cause, no number.\" I must be careful.)\n    *   Fact 1: Charged multiple times.\n    *   Fact 2: Amount was $49.\n    *   Fact 3: Date was March 3.\n    *   Goal: State the problem clearly using only facts.\n    *   Revised Summary: The customer was incorrectly charged for the same transaction on March 3. (This uses facts: date, action).\n\n6.  **Construct the JSON.**",
                     "format": "unknown",
                     "index": 0
                   }
@@ -597,10 +597,10 @@
             }
           ],
           "usage": {
-            "prompt_tokens": 103,
-            "completion_tokens": 177,
-            "total_tokens": 280,
-            "cost": 0.0002433,
+            "prompt_tokens": 104,
+            "completion_tokens": 387,
+            "total_tokens": 491,
+            "cost": 0.00006504,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -609,12 +609,12 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0002433,
-              "upstream_inference_prompt_cost": 0.0000309,
-              "upstream_inference_completions_cost": 0.0002124
+              "upstream_inference_cost": 0.00006504,
+              "upstream_inference_prompt_cost": 0.00000312,
+              "upstream_inference_completions_cost": 0.00006192
             },
             "completion_tokens_details": {
-              "reasoning_tokens": 152,
+              "reasoning_tokens": 353,
               "image_tokens": 0,
               "audio_tokens": 0
             }
@@ -636,7 +636,7 @@
           },
           {
             "role": "user",
-            "content": "<input>\nI was charged $49 twice on March 3. Please refund one.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nCustomer was charged twice and requests a refund for one of the charges.\n</output>\n\nGrade the output. Reply with the JSON object only."
+            "content": "<input>\nI was charged $49 twice on March 3. Please refund one.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nThe customer reports being charged multiple times on March 3rd.\n</output>\n\nGrade the output. Reply with the JSON object only."
           }
         ],
         "temperature": 0,
@@ -668,9 +668,9 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556204-c6091KwytJlmmNIV9B9f",
+          "id": "gen-1793586946-0GK0k8r7CX4ueeNcitnR",
           "object": "chat.completion",
-          "created": 1793556204,
+          "created": 1793586946,
           "model": "anthropic/claude-haiku-5.5",
           "provider": "Azure",
           "system_fingerprint": null,
@@ -683,17 +683,17 @@
               "native_finish_reason": "end_turn",
               "message": {
                 "role": "assistant",
-                "content": "{\"reason\": \"The output is one sentence stating the customer's problem: they were charged twice and want a refund for one charge. It adds no facts beyond the ticket, which mentions $49 and March 3 but those are omitted rather than invented. The rubric requires one sentence stating the problem with no invented facts, and this meets that.\", \"pass\": true}",
+                "content": "{\"reason\": \"The output is one sentence stating the customer was charged multiple times on March 3, which matches the ticket's double charge on March 3. It adds no invented facts (it omits the $49 amount, which is not a fabrication), and it states the problem without extra details, so it meets the rubric.\", \"pass\": true}",
                 "refusal": null,
                 "reasoning": null
               }
             }
           ],
           "usage": {
-            "prompt_tokens": 738,
-            "completion_tokens": 113,
-            "total_tokens": 851,
-            "cost": 0.0001303,
+            "prompt_tokens": 736,
+            "completion_tokens": 103,
+            "total_tokens": 839,
+            "cost": 0.0001251,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -702,9 +702,9 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0001303,
-              "upstream_inference_prompt_cost": 0.0000738,
-              "upstream_inference_completions_cost": 0.0000565
+              "upstream_inference_cost": 0.0001251,
+              "upstream_inference_prompt_cost": 0.0000736,
+              "upstream_inference_completions_cost": 0.0000515
             },
             "completion_tokens_details": {
               "reasoning_tokens": 0,
@@ -729,7 +729,7 @@
           },
           {
             "role": "user",
-            "content": "<input>\nI was charged $49 twice on March 3. Please refund one.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nThe customer reports being charged twice and requests a refund for one charge.\n</output>\n\nGrade the output. Reply with the JSON object only."
+            "content": "<input>\nI was charged $49 twice on March 3. Please refund one.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nThe customer reports a duplicate charge of $49 occurring on March 3 and requests a refund.\n</output>\n\nGrade the output. Reply with the JSON object only."
           }
         ],
         "temperature": 0,
@@ -761,9 +761,9 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556207-HqBmb8NMnjIrt1B6y4GW",
+          "id": "gen-1793586950-NLXkYxrMLk6qVXLMnc7L",
           "object": "chat.completion",
-          "created": 1793556207,
+          "created": 1793586950,
           "model": "anthropic/claude-haiku-5.5",
           "provider": "Azure",
           "system_fingerprint": null,
@@ -776,17 +776,17 @@
               "native_finish_reason": "end_turn",
               "message": {
                 "role": "assistant",
-                "content": "{\"reason\": \"The output is one sentence stating the customer was charged twice and asks for a refund of one charge, which matches the ticket. It adds no facts beyond the ticket (it omits the $49 amount and March 3 date but invents nothing), so it meets the single-sentence, no-invention requirements.\", \"pass\": true}",
+                "content": "{\"reason\": \"The output is one sentence that states the customer's problem: a duplicate $49 charge on March 3 and a refund request. It adds no facts beyond what the ticket says, so it meets both requirements.\", \"pass\": true}",
                 "refusal": null,
                 "reasoning": null
               }
             }
           ],
           "usage": {
-            "prompt_tokens": 738,
-            "completion_tokens": 107,
-            "total_tokens": 845,
-            "cost": 0.0001273,
+            "prompt_tokens": 748,
+            "completion_tokens": 77,
+            "total_tokens": 825,
+            "cost": 0.0001133,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -795,9 +795,9 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0001273,
-              "upstream_inference_prompt_cost": 0.0000738,
-              "upstream_inference_completions_cost": 0.0000535
+              "upstream_inference_cost": 0.0001133,
+              "upstream_inference_prompt_cost": 0.0000748,
+              "upstream_inference_completions_cost": 0.0000385
             },
             "completion_tokens_details": {
               "reasoning_tokens": 0,
@@ -814,7 +814,7 @@
       "method": "POST",
       "url": "https://openrouter.ai/api/v1/chat/completions",
       "body": {
-        "model": "deepseek/deepseek-v4.1-flash",
+        "model": "z-ai/glm-5.3-flash",
         "messages": [
           {
             "role": "system",
@@ -852,68 +852,11 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556208-hAdoJhWp6RGPrXnsTgRb",
+          "id": "gen-1793586952-oDuysj37oxuDpsDa3bdw",
           "object": "chat.completion",
-          "created": 1793556208,
-          "model": "deepseek/deepseek-v4.1-flash",
-          "provider": "Cohere",
-          "system_fingerprint": "vllm-0.32.1rc1.dev197+g8e2beaa3b-tp2-3eea161a",
-          "service_tier": null,
-          "choices": [
-            {
-              "index": 0,
-              "logprobs": null,
-              "finish_reason": "stop",
-              "native_finish_reason": "stop",
-              "message": {
-                "role": "assistant",
-                "content": "{\"category\":\"bug\",\"summary\":\"A PDF over 10 MB fails to upload, while smaller files work.\"}",
-                "refusal": null,
-                "reasoning": "We need answer JSON. Need triage. Ticket: \"A PDF over 10 MB fails to upload. Smaller files work.\" Need category one of billing, bug, account, other. This is likely bug. Summary one sentence states problem. Use only facts ticket states. Add no cause, no number, no promise. Wait ticket states over 10 MB, so number 10 MB is in ticket. \"Add no number\" means don't add numbers not in ticket? It says \"Add no cause, no number and no promise.\" But summary should state problem. Could mention \"A PDF over 10 MB fails to upload, while smaller files work.\" That includes number from ticket. Is that okay? The instruction: \"Use only facts that the ticket states. Add no cause, no number and no promise.\" Hmm \"Add no number\" likely means don't invent numbers. But the ticket has 10 MB. We can include the exact fact. But to be safe, maybe \"A PDF file fails to upload when it is over the stated size, while smaller files work.\" That avoids adding number? But \"stated size\" is vague. The problem: PDF over 10 MB fails. We can say \"A PDF over 10 MB fails to upload, though smaller files upload successfully.\" That's one sentence. Category bug.\n\nNeed JSON only. Ensure valid JSON. summary one sentence. No extra. Let's craft: {\"category\":\"bug\",\"summary\":\"A PDF over 10 MB fails to upload, while smaller files work.\"} Is that one sentence? Yes. It states problem. Does it add cause? no. Number? It's in ticket. Should be fine. If strict \"no number\", maybe \"A large PDF fails to upload, while smaller files work.\" But that omits 10 MB fact. The instruction says use only facts ticket states. \"large\" is interpretation. Better include 10 MB. The \"Add no number\" likely means don't add new numbers. So okay.",
-                "reasoning_details": [
-                  {
-                    "type": "reasoning.text",
-                    "text": "We need answer JSON. Need triage. Ticket: \"A PDF over 10 MB fails to upload. Smaller files work.\" Need category one of billing, bug, account, other. This is likely bug. Summary one sentence states problem. Use only facts ticket states. Add no cause, no number, no promise. Wait ticket states over 10 MB, so number 10 MB is in ticket. \"Add no number\" means don't add numbers not in ticket? It says \"Add no cause, no number and no promise.\" But summary should state problem. Could mention \"A PDF over 10 MB fails to upload, while smaller files work.\" That includes number from ticket. Is that okay? The instruction: \"Use only facts that the ticket states. Add no cause, no number and no promise.\" Hmm \"Add no number\" likely means don't invent numbers. But the ticket has 10 MB. We can include the exact fact. But to be safe, maybe \"A PDF file fails to upload when it is over the stated size, while smaller files work.\" That avoids adding number? But \"stated size\" is vague. The problem: PDF over 10 MB fails. We can say \"A PDF over 10 MB fails to upload, though smaller files upload successfully.\" That's one sentence. Category bug.\n\nNeed JSON only. Ensure valid JSON. summary one sentence. No extra. Let's craft: {\"category\":\"bug\",\"summary\":\"A PDF over 10 MB fails to upload, while smaller files work.\"} Is that one sentence? Yes. It states problem. Does it add cause? no. Number? It's in ticket. Should be fine. If strict \"no number\", maybe \"A large PDF fails to upload, while smaller files work.\" But that omits 10 MB fact. The instruction says use only facts ticket states. \"large\" is interpretation. Better include 10 MB. The \"Add no number\" likely means don't add new numbers. So okay.",
-                    "format": "unknown",
-                    "index": 0
-                  }
-                ]
-              }
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 102,
-            "completion_tokens": 434,
-            "total_tokens": 536,
-            "cost": 0.0005514,
-            "is_byok": false,
-            "prompt_tokens_details": {
-              "cached_tokens": 0,
-              "cache_write_tokens": 0,
-              "audio_tokens": 0,
-              "video_tokens": 0
-            },
-            "cost_details": {
-              "upstream_inference_cost": 0.0005514,
-              "upstream_inference_prompt_cost": 0.0000306,
-              "upstream_inference_completions_cost": 0.0005208
-            },
-            "completion_tokens_details": {
-              "reasoning_tokens": 409,
-              "image_tokens": 0,
-              "audio_tokens": 0
-            }
-          }
-        }
-      },
-      {
-        "status": 200,
-        "body": {
-          "id": "gen-1793556212-xsmGUIjNB0OwuQm2FqmE",
-          "object": "chat.completion",
-          "created": 1793556212,
-          "model": "deepseek/deepseek-v4.1-flash",
-          "provider": "BaseTen",
+          "created": 1793586952,
+          "model": "z-ai/glm-5.3-flash",
+          "provider": "Parasail",
           "system_fingerprint": null,
           "service_tier": null,
           "choices": [
@@ -924,13 +867,13 @@
               "native_finish_reason": "stop",
               "message": {
                 "role": "assistant",
-                "content": "{\"category\":\"bug\",\"summary\":\"The customer reports that a PDF fails to upload while smaller files work.\"}",
+                "content": "{\"category\": \"bug\", \"summary\": \"The customer reports that uploading a PDF larger than 10 MB fails while smaller files upload successfully.\"}",
                 "refusal": null,
-                "reasoning": "We need answer JSON. Need triage. Ticket: \"A PDF over 10 MB fails to upload. Smaller files work.\" Category? bug likely. Summary one sentence states problem, only facts ticket states. Add no cause, no number, no promise. But ticket states over 10 MB. Can mention \"A PDF over 10 MB fails to upload, while smaller files work.\" That includes number 10 MB? \"Add no number\" means avoid number? The instruction says \"Add no cause, no number and no promise.\" But using only facts ticket states. If summary states problem, can say \"A PDF over the size limit fails to upload...\" but that implies cause/limit not stated. Better: \"The customer reports a PDF fails to upload while smaller files work.\" No number. Category bug. JSON. Ensure valid JSON.",
+                "reasoning": "The ticket states: A PDF over 10 MB fails to upload. Smaller files work. So this is a bug category. Summary: \"The customer reports that uploading a PDF larger than 10 MB fails, while smaller files upload successfully.\" No cause, no numbers... wait, \"no number\" means don't add numbers? The instruction says \"Add no cause, no number and no promise.\" The ticket itself states 10 MB — I think that refers to not adding numbers beyond the facts. The ticket states \"over 10 MB\" so including it is a fact stated. But the instruction says use only facts the ticket states; adding no number means don't add numbers not in the ticket. The 10 MB is stated. To be safe, I could keep it: \"PDF files larger than 10 MB fail to upload while smaller files upload successfully.\"\n\nShould I include the size? It's a fact from the ticket. Yes, it's fine.\n\nOutput JSON only.",
                 "reasoning_details": [
                   {
                     "type": "reasoning.text",
-                    "text": "We need answer JSON. Need triage. Ticket: \"A PDF over 10 MB fails to upload. Smaller files work.\" Category? bug likely. Summary one sentence states problem, only facts ticket states. Add no cause, no number, no promise. But ticket states over 10 MB. Can mention \"A PDF over 10 MB fails to upload, while smaller files work.\" That includes number 10 MB? \"Add no number\" means avoid number? The instruction says \"Add no cause, no number and no promise.\" But using only facts ticket states. If summary states problem, can say \"A PDF over the size limit fails to upload...\" but that implies cause/limit not stated. Better: \"The customer reports a PDF fails to upload while smaller files work.\" No number. Category bug. JSON. Ensure valid JSON.",
+                    "text": "The ticket states: A PDF over 10 MB fails to upload. Smaller files work. So this is a bug category. Summary: \"The customer reports that uploading a PDF larger than 10 MB fails, while smaller files upload successfully.\" No cause, no numbers... wait, \"no number\" means don't add numbers? The instruction says \"Add no cause, no number and no promise.\" The ticket itself states 10 MB — I think that refers to not adding numbers beyond the facts. The ticket states \"over 10 MB\" so including it is a fact stated. But the instruction says use only facts the ticket states; adding no number means don't add numbers not in the ticket. The 10 MB is stated. To be safe, I could keep it: \"PDF files larger than 10 MB fail to upload while smaller files upload successfully.\"\n\nShould I include the size? It's a fact from the ticket. Yes, it's fine.\n\nOutput JSON only.",
                     "format": "unknown",
                     "index": 0
                   }
@@ -939,10 +882,10 @@
             }
           ],
           "usage": {
-            "prompt_tokens": 103,
-            "completion_tokens": 194,
-            "total_tokens": 297,
-            "cost": 0.0002637,
+            "prompt_tokens": 86,
+            "completion_tokens": 231,
+            "total_tokens": 317,
+            "cost": 0.0001284,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -951,12 +894,69 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0002637,
-              "upstream_inference_prompt_cost": 0.0000309,
-              "upstream_inference_completions_cost": 0.0002328
+              "upstream_inference_cost": 0.0001284,
+              "upstream_inference_prompt_cost": 0.0000129,
+              "upstream_inference_completions_cost": 0.0001155
             },
             "completion_tokens_details": {
-              "reasoning_tokens": 170,
+              "reasoning_tokens": 199,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": "gen-1793586955-bcMx0sAagximwZyIPxOR",
+          "object": "chat.completion",
+          "created": 1793586955,
+          "model": "z-ai/glm-5.3-flash",
+          "provider": "Parasail",
+          "system_fingerprint": null,
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "{\"category\": \"bug\", \"summary\": \"A PDF larger than 10 MB fails to upload, while smaller files upload successfully.\"}",
+                "refusal": null,
+                "reasoning": "The ticket: PDF over 10 MB fails to upload, smaller files work. Category: bug (functional issue). Summary: one sentence stating the problem, no numbers... wait, \"Add no cause, no number and no promise.\" Hmm, the instruction says add no number. But the ticket states 10 MB. \"Use only facts that the ticket states. Add no cause, no number and no promise.\" The \"add\" likely means don't add numbers beyond what's stated? Actually \"Add no cause, no number and no promise\" — likely means don't introduce causes, numbers, or promises that aren't in the ticket. The 10 MB is stated. But to be safe, maybe \"Customers cannot upload PDF files larger than the stated size limit, while smaller files upload successfully.\" Hmm, \"smaller\" is comparative without number. Let me write: \"PDF files exceeding 10 MB fail to upload, while smaller files upload successfully.\" The 10 MB is a stated fact, so including it should be fine since the rule says use facts the ticket states. But \"add no number\" — ambiguous. I think the intent: don't add numbers not in ticket (like inventing limits). Including the stated size is using a stated fact. I'll include it. Category: bug.",
+                "reasoning_details": [
+                  {
+                    "type": "reasoning.text",
+                    "text": "The ticket: PDF over 10 MB fails to upload, smaller files work. Category: bug (functional issue). Summary: one sentence stating the problem, no numbers... wait, \"Add no cause, no number and no promise.\" Hmm, the instruction says add no number. But the ticket states 10 MB. \"Use only facts that the ticket states. Add no cause, no number and no promise.\" The \"add\" likely means don't add numbers beyond what's stated? Actually \"Add no cause, no number and no promise\" — likely means don't introduce causes, numbers, or promises that aren't in the ticket. The 10 MB is stated. But to be safe, maybe \"Customers cannot upload PDF files larger than the stated size limit, while smaller files upload successfully.\" Hmm, \"smaller\" is comparative without number. Let me write: \"PDF files exceeding 10 MB fail to upload, while smaller files upload successfully.\" The 10 MB is a stated fact, so including it should be fine since the rule says use facts the ticket states. But \"add no number\" — ambiguous. I think the intent: don't add numbers not in ticket (like inventing limits). Including the stated size is using a stated fact. I'll include it. Category: bug.",
+                    "format": "unknown",
+                    "index": 0
+                  }
+                ]
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 86,
+            "completion_tokens": 294,
+            "total_tokens": 380,
+            "cost": 0.0001599,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 0.0001599,
+              "upstream_inference_prompt_cost": 0.0000129,
+              "upstream_inference_completions_cost": 0.000147
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 264,
               "image_tokens": 0,
               "audio_tokens": 0
             }
@@ -978,7 +978,7 @@
           },
           {
             "role": "user",
-            "content": "<input>\nA PDF over 10 MB fails to upload. Smaller files work.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nA PDF over 10 MB fails to upload, while smaller files work.\n</output>\n\nGrade the output. Reply with the JSON object only."
+            "content": "<input>\nA PDF over 10 MB fails to upload. Smaller files work.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nThe customer reports that uploading a PDF larger than 10 MB fails while smaller files upload successfully.\n</output>\n\nGrade the output. Reply with the JSON object only."
           }
         ],
         "temperature": 0,
@@ -1010,9 +1010,9 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556211-MrZ9MaSWpY6JJhNsAsH3",
+          "id": "gen-1793586953-OFyVhFWkLyqzNtTZ2np4",
           "object": "chat.completion",
-          "created": 1793556211,
+          "created": 1793586953,
           "model": "anthropic/claude-haiku-5.5",
           "provider": "Azure",
           "system_fingerprint": null,
@@ -1025,17 +1025,17 @@
               "native_finish_reason": "end_turn",
               "message": {
                 "role": "assistant",
-                "content": "{\"reason\": \"The output is one sentence stating the customer's problem: a PDF over 10 MB fails to upload while smaller files work. It adds no facts beyond what the ticket says.\", \"pass\": true}",
+                "content": "{\"reason\": \"The output is one sentence stating the customer's problem: PDFs larger than 10 MB fail to upload while smaller files succeed. This matches the ticket exactly and adds no facts beyond it.\", \"pass\": true}",
                 "refusal": null,
                 "reasoning": null
               }
             }
           ],
           "usage": {
-            "prompt_tokens": 743,
-            "completion_tokens": 69,
-            "total_tokens": 812,
-            "cost": 0.0001088,
+            "prompt_tokens": 754,
+            "completion_tokens": 78,
+            "total_tokens": 832,
+            "cost": 0.0001144,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -1044,9 +1044,9 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0001088,
-              "upstream_inference_prompt_cost": 0.0000743,
-              "upstream_inference_completions_cost": 0.0000345
+              "upstream_inference_cost": 0.0001144,
+              "upstream_inference_prompt_cost": 0.0000754,
+              "upstream_inference_completions_cost": 0.000039
             },
             "completion_tokens_details": {
               "reasoning_tokens": 0,
@@ -1071,7 +1071,7 @@
           },
           {
             "role": "user",
-            "content": "<input>\nA PDF over 10 MB fails to upload. Smaller files work.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nThe customer reports that a PDF fails to upload while smaller files work.\n</output>\n\nGrade the output. Reply with the JSON object only."
+            "content": "<input>\nA PDF over 10 MB fails to upload. Smaller files work.\n</input>\n\n<expected>\n(none)\n</expected>\n\n<output>\nA PDF larger than 10 MB fails to upload, while smaller files upload successfully.\n</output>\n\nGrade the output. Reply with the JSON object only."
           }
         ],
         "temperature": 0,
@@ -1103,9 +1103,9 @@
       {
         "status": 200,
         "body": {
-          "id": "gen-1793556215-0mU0VwwTZx8zhlE7MU9C",
+          "id": "gen-1793586957-NhimLL0z4LU73Pd4yAdZ",
           "object": "chat.completion",
-          "created": 1793556215,
+          "created": 1793586957,
           "model": "anthropic/claude-haiku-5.5",
           "provider": "Azure",
           "system_fingerprint": null,
@@ -1118,17 +1118,17 @@
               "native_finish_reason": "end_turn",
               "message": {
                 "role": "assistant",
-                "content": "{\"reason\": \"The output is one sentence stating the customer's problem: a PDF fails to upload while smaller files work. It omits the 10 MB size threshold, which is less than the ticket says, but it adds no invented facts, so it meets the one-sentence, no-invention requirements.\", \"pass\": true}",
+                "content": "{\"reason\": \"The output is one sentence stating the customer's problem: PDFs larger than 10 MB fail to upload while smaller files succeed. It adds no facts beyond the ticket, which says a PDF over 10 MB fails and smaller files work.\", \"pass\": true}",
                 "refusal": null,
                 "reasoning": null
               }
             }
           ],
           "usage": {
-            "prompt_tokens": 742,
-            "completion_tokens": 100,
-            "total_tokens": 842,
-            "cost": 0.0001242,
+            "prompt_tokens": 749,
+            "completion_tokens": 92,
+            "total_tokens": 841,
+            "cost": 0.0001209,
             "is_byok": false,
             "prompt_tokens_details": {
               "cached_tokens": 0,
@@ -1137,9 +1137,9 @@
               "video_tokens": 0
             },
             "cost_details": {
-              "upstream_inference_cost": 0.0001242,
-              "upstream_inference_prompt_cost": 0.0000742,
-              "upstream_inference_completions_cost": 0.00005
+              "upstream_inference_cost": 0.0001209,
+              "upstream_inference_prompt_cost": 0.0000749,
+              "upstream_inference_completions_cost": 0.000046
             },
             "completion_tokens_details": {
               "reasoning_tokens": 0,

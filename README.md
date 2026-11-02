@@ -19,7 +19,7 @@ import { expect } from 'vitest';
 import { client } from './openrouter.ts'; // an OpenAI client for OpenRouter
 import { type Classification, classify } from './src/classify.ts'; // the app's code
 
-const TASK_MODEL = 'deepseek/deepseek-v4.1-flash';
+const TASK_MODEL = 'z-ai/glm-5.3-flash';
 const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';
 
 // A free-text summary needs a reader, so a second model grades it.
@@ -62,12 +62,12 @@ describeEval(
 Each `it` is one case, and its body runs as up to three trials (`trials: 3`). `run` calls the app, `expect` checks the category, and `score` gives the summary to the judge. The run writes its record to `eval-results/`. This is the eval of [`examples/minimal`](examples/minimal), which also labels each run with its model. There, `pnpm test` replays a recording of the model calls, and the verbose reporter of Vitest prints the trial counts under each test:
 
 ```text
- ✓ classify.eval.test.ts > classify > double-charge 11ms
+ ✓ classify.eval.test.ts > classify > double-charge 12ms
 
    ❯ trials
      ↳ 2/2 trials passed
 
- ✓ classify.eval.test.ts > classify > crash 2ms
+ ✓ classify.eval.test.ts > classify > crash 3ms
 
    ❯ trials
      ↳ 2/2 trials passed
@@ -99,6 +99,24 @@ A case stops when its verdict is certain, so a steady case shows `2/2`: two pass
 - **Verdicts from trials.** A model can give different answers to one input, so `trials` and `verdict` run a case up to n times and decide it by a rule: `'all'`, `'majority'` or `{ atLeast: k }`. Early stop skips the trials that cannot change the verdict.
 - **A 503 is not a wrong answer.** A timeout, an HTTP error status, a network failure, a failed judge call or a judge reply that does not parse ends a trial in `error`, and pass rates leave it out. A failed assertion or score, and any other thrown error (a `JSON.parse` error on the reply of the model), fail the trial.
 - **A gate that knows noise.** `trialkit compare --fail-on-regression` fails a pull request for a case tagged `regression` that flips, a set check that gets worse, a case that now ends in `error`, or a drop of the trial pass rate whose whole 95% interval is below 0. The flip of an untagged case alone does not fail it. `trialkit report` draws the pass rates of the history with 95% intervals.
+
+## Compared with other tools
+
+|                                                   | trialkit                                              | vitest-evals    | promptfoo                           | evalite                 | LangSmith tests      | Braintrust                        | DeepEval                    |
+| ------------------------------------------------- | ----------------------------------------------------- | --------------- | ----------------------------------- | ----------------------- | -------------------- | --------------------------------- | --------------------------- |
+| Runs in your test runner                          | ✓                                                     | ✓               | own CLI; assertions in Jest, Vitest | ✗ own CLI               | ✓                    | ✓                                 | ✓, own CLI advised          |
+| Runners and major versions                        | Vitest 4, 5 · Jest 29, 30 · `node:test` · pytest 8, 9 | Vitest 4 only   | own CLI                             | own CLI on Vitest 4     | Vitest, Jest, pytest | Vitest, pytest                    | pytest · Vitest ≥ 1         |
+| Repeated trials with a verdict rule               | ✓                                                     | ✗               | `--repeat`, no rule                 | `trialCount`, no rule   | ✗                    | `trialCount` in `Eval()`, no rule | `-r` (Python only), no rule |
+| Outages kept apart from wrong answers, judges too | ✓                                                     | ✗               | provider errors only                | ✗                       | ✗                    | `Eval()`: every throw is an error | judge errors, opt-in        |
+| Noise-aware pull request gate                     | ✓                                                     | pass-rate floor | pass-rate floor                     | score floor             | ✗                    | PR comment, custom reporter       | manual `flaky` marks        |
+| Local history and report, no service              | ✓ JSON Lines, static HTML                             | ✓ local viewer  | ✓ local viewer                      | ✓ local UI, HTML export | ✗                    | ✗                                 | run files only              |
+| Runtime dependencies (npm)                        | 0                                                     | 2               | 76                                  | 13                      | 1                    | 28                                | 20                          |
+| TypeScript and Python in one record               | ✓                                                     | ✗               | ✓ YAML evals                        | ✗                       | ✓ on LangSmith       | ✓ on Braintrust                   | ✓ on Confident AI           |
+| Hosted UI                                         | ✗                                                     | ✗               | ✓                                   | ✗                       | ✓                    | ✓                                 | ✓                           |
+
+Checked on 2026-11-01 in the npm registry (vitest-evals 0.17.0, promptfoo 0.125.1, evalite 0.19.0, langsmith 0.11.7, braintrust 3.42.0, deepeval 0.9.24) and in the docs of [vitest-evals](https://github.com/getsentry/vitest-evals), promptfoo ([CLI](https://www.promptfoo.dev/docs/usage/command-line/), [graders](https://www.promptfoo.dev/docs/configuration/expected-outputs/model-graded/llm-rubric/)), [evalite](https://www.evalite.dev/guides/cli/), [LangSmith](https://docs.langchain.com/langsmith/vitest-jest), Braintrust ([trials](https://docs.braintrust.dev/evaluate/advanced-evaluations), [errors](https://docs.braintrust.dev/sdks/typescript/versions/3.42.0#defaulterrorscorehandler), [CI](https://docs.braintrust.dev/evaluate/run-in-ci)) and DeepEval ([flags](https://deepeval.com/docs/evaluation-flags-and-configs), [CI](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd)). Dependencies are the `dependencies` of each npm package; ✗ means no, or not in the docs; LangSmith and Braintrust name no runner major versions.
+
+trialkit is not the right choice when you want a hosted UI (LangSmith, Braintrust), YAML configs or red teaming (promptfoo), or many prebuilt RAG metrics (DeepEval).
 
 ## Start here
 
