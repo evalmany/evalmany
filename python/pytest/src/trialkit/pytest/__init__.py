@@ -150,14 +150,17 @@ def eval_case(
 
     - `tags`: a list or tuple of strings. A set check selects cases by tag.
     - `metadata`: a dict of JSON values.
-    - `skip`: a reason. The case does not run: its outcome is `skip`, and no set check covers it.
-    - `xfail`: a reason. The case is known to fail. A fail becomes `xfail`, and the test skips with
-      `xfail: <reason>`. A pass becomes `xpass`: the test passes with a warning that tells you to
-      remove the mark. Use it, and not `pytest.mark.xfail`: pytest would invert the result after
-      the verdict, which a test with trials cannot do.
+    - `skip`: a reason, a non-empty string. The case does not run: its outcome is `skip`, and no set
+      check covers it.
+    - `xfail`: a reason, a non-empty string. The case is known to fail. A fail becomes `xfail`, and
+      the test skips with `xfail: <reason>`. A pass becomes `xpass`: the test passes with a warning
+      that tells you to remove the mark. Use it, and not `pytest.mark.xfail`: pytest would invert
+      the result after the verdict, which a test with trials cannot do.
 
-    A parameter of the test that is an `EvalCase` gives its marks to its case too. A test gets its
-    marks from one of the two, and not from both. The mark checks its arguments when you call it.
+    On a class or a module the mark applies to each test in it, and the closest mark wins: it
+    replaces the marks that are farther away, and does not merge with them. A parameter of the test
+    that is an `EvalCase` gives its marks to its case too. A test gets its marks from one of the
+    two, and not from both. The mark checks its arguments when you call it.
     """
     __tracebackhide__ = True
     check_case_marks(tags, metadata, skip, xfail, "eval_case")

@@ -25,6 +25,17 @@ FOUR_CASES = """
 """
 
 
+def test_the_plugin_loads_when_pytest_xdist_is_blocked(pytester: pytest.Pytester) -> None:
+    # `pytest_testnodedown` is a hook that pytest-xdist specifies. When that plugin is not there,
+    # pytest must not refuse ours for a hook that nobody specified. This test needs no xdist.
+    write_module(pytester, 'test_triage = eval_suite(define(case("a")), reporters=[RECORD])')
+
+    result = pytester.runpytest("-p", "no:xdist")
+
+    result.assert_outcomes(passed=1)
+    assert read_run(pytester).types[-1] == "RunCompleted"
+
+
 def test_xdist_gives_the_problems_of_each_worker_to_the_controller(
     pytester: pytest.Pytester,
 ) -> None:
@@ -101,6 +112,48 @@ def test_xdist_without_loadfile_fails_the_session_and_names_the_option_that_fixe
         ]
     )
     result.stdout.fnmatch_lines(["*Run pytest with `--dist loadfile`*"])
+
+
+def test_xdist_without_loadfile_in_the_test_form_counts_the_cases_that_the_dataset_does_not_skip(
+    pytester: pytest.Pytester,
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval, eval_case
+
+        pytestmark = describe_eval(
+            "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
+        )
+
+        def test_a(run):
+            assert run("ok") == "ok"
+
+        def test_b(run):
+            assert run("ok") == "ok"
+
+        @eval_case(skip="later")
+        def test_c(run):
+            raise AssertionError("it must not run")
+
+        def test_d(run):
+            assert run("ok") == "ok"
+        """,
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", timeout=120)
+
+    # A case that the dataset skips never counts, in whichever worker the skipped test lands.
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(
+        [
+            "*= trialkit =*",
+            "[[]gw?] demo: set checks are partial: ? of 3 cases did not run in this pytest-xdist "
+            "worker: *",
+        ]
+    )
+    result.stdout.no_fnmatch_line("*test_c*")
 
 
 def test_a_plugin_that_reruns_failed_tests_does_not_run_a_case_again(

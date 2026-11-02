@@ -129,7 +129,7 @@ class TestClassifyStrict:
 ### Cases
 
 - **One test function, one case.** Each test function of the module or the class is a case, in the order of collection. The case id is the node id of the test, counted from the module or the class that has the mark: `test_double_charge`, `test_ticket[refund-1]`, or `TestTickets::test_crash` for a method of a class inside a marked module. So `-k crash` selects a case, and a node id works too. The dataset hash covers the ids and the marks of all the cases of the module or class, not the bodies and not the values of the parameters.
-- **The closest mark wins.** A class with its own `describe_eval` inside a marked module is its own eval, with its own run. The tests of the class are not cases of the module.
+- **The closest mark wins.** A class with its own `describe_eval` inside a marked module is its own eval, with its own run. The tests of the class are not cases of the module. A class that sets its own `describe_eval` beats the one that it inherits from a base class, so a base class with the shared tests can have one subclass for each model, and each subclass has its own mark.
 - **Wrong places fail the collection.** `describe_eval` on a function, and a marked module or class that has no test, fail the collection of the module, because an eval that ran nothing must not pass. The message says what to do.
 - **`@pytest.mark.parametrize` is the table form.** A parameter that is an `EvalCase` gives its `tags`, `metadata`, `skip` and `xfail` to its case, and its `id` to the test id: `test_ticket[refund-1]`. Its `input` and `expected` are yours to use in the body.
   - The id does not depend on the position of the case, so a new case renames no other. `trialkit compare` pairs the cases of two runs by id.
@@ -143,9 +143,9 @@ class TestClassifyStrict:
   ```
 
 - **`eval_case(*, tags=None, metadata=None, skip=None, xfail=None)`** is the mark for one test. It checks its arguments when you call it. `tags` is a list or tuple of strings, and `metadata` is a dict of JSON values.
-  - `skip` is a reason: the case does not run, and its outcome is `skip`.
-  - `xfail` is a reason: the case is known to fail. A fail becomes `xfail` (the test skips with `xfail: <reason>`), and a pass becomes `xpass` (the test passes with a `pytest.PytestWarning` that tells you to remove the mark).
-  - On a class or a module, the mark applies to each test in it, and the closest one wins.
+  - `skip` is a reason, a non-empty string: the case does not run, and its outcome is `skip`.
+  - `xfail` is a reason, a non-empty string: the case is known to fail. A fail becomes `xfail` (the test skips with `xfail: <reason>`), and a pass becomes `xpass` (the test passes with a `pytest.PytestWarning` that tells you to remove the mark).
+  - On a class or a module, the mark applies to each test in it. The closest mark wins, as for `describe_eval`: the mark of a test beats the mark of its class, the mark of a class beats the mark of its module and the mark of a base class. It replaces the farther marks, and does not merge with them.
   - A test gets its marks from one source: an `EvalCase` parameter or `eval_case`, not both. A test with both, and a test with two `EvalCase` parameters, fail the collection.
 - **pytest's own marks.** `pytest.mark.skip` and `skipif` work: pytest skips the test before its body, so the case does not run, as with `-k`. `pytest.mark.xfail` is refused when pytest collects the test (see [Features that do not combine with trials](#features-that-do-not-combine-with-trials)).
 
@@ -172,15 +172,15 @@ You can annotate the fixtures with `Callable`: `run: Callable[[str], str]` in a 
 
 The plugin runs the body as the trials of its case (`pytest_pyfunc_call`): up to `trials` counted trials plus `error_retries`, one at a time, with early stop and the verdict rule of `verdict`. `error_retries` retries only trials that ended in `error`, so only infrastructure problems. Each trial calls the test function again, with the same fixture values.
 
-| The body                                                                                                                      | The trial                                                                |
-| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| returns                                                                                                                       | `pass`                                                                   |
-| raises an `AssertionError` (also from a rewritten `assert`) or calls `pytest.fail()`                                          | `fail`                                                                   |
-| calls `pytest.skip(reason)`                                                                                                   | the case ends in `skip` with the reason                                  |
-| raises another error that is no infrastructure problem (`KeyError`, `TypeError`, `ValueError`), also one that the task raised | `fail`: the message of the error is the reason, as for a failed `assert` |
-| raises an infrastructure error (a timeout, an HTTP error response, a lost connection), or lets one that the task raised leave | `error`: an infrastructure problem is never a quality failure            |
-| catches an error that the task raised                                                                                         | no effect: the body can check that the app rejects an input              |
-| calls `run` or `score` in a wrong way, also when it catches the error                                                         | `error`: a wrong call is never a pass (see the list of messages above)   |
+| The body                                                                                                                      | The trial                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| returns                                                                                                                       | `pass`                                                                                                                                                            |
+| raises an `AssertionError` (also from a rewritten `assert`) or calls `pytest.fail()`                                          | `fail`                                                                                                                                                            |
+| calls `pytest.skip(reason)`                                                                                                   | the case ends in `skip` with the reason, unless the trials that counted already decided the verdict: then the case keeps its verdict and the skip changes nothing |
+| raises another error that is no infrastructure problem (`KeyError`, `TypeError`, `ValueError`), also one that the task raised | `fail`: the message of the error is the reason, as for a failed `assert`                                                                                          |
+| raises an infrastructure error (a timeout, an HTTP error response, a lost connection), or lets one that the task raised leave | `error`: an infrastructure problem is never a quality failure                                                                                                     |
+| catches an error that the task raised                                                                                         | no effect: the body can check that the app rejects an input                                                                                                       |
+| calls `run` or `score` in a wrong way, also when it catches the error                                                         | `error`: a wrong call is never a pass (see the list of messages above)                                                                                            |
 
 The case outcome follows from the trials, as in the definition form: `pass`, `fail`, `error`, `skip`, `xfail` and `xpass`. A case that failed gives its test an `AssertionError`, and a case that ended in `error` gives its test an `InfrastructureError` (`is_infrastructure_error` is `True`). An `error` case always fails its test: an infrastructure problem must not look like a pass or a skip. What is an infrastructure error: see `is_infrastructure_error` in the README of `trialkit-core`.
 
@@ -438,9 +438,9 @@ The plugin is a package at the top level, not a module of `trialkit.pytest`. In 
 
 ## Tests
 
-The tests of this package are in `python/pytest/tests`. They run small test modules with the `pytester` fixture of pytest: `test_form.py` for the test form, and the other files for the definition form and the plugin. Run them with `uv run pytest python/pytest`, and the type check with `uv run mypy`.
+The tests of this package are in `python/pytest/tests`. They run small test modules with the `pytester` fixture of pytest: `test_form.py`, `test_marks.py` and `test_options.py` for the test form, and the other files for the definition form and the plugin. Run them with `uv run pytest python/pytest`, and the type check with `uv run mypy`.
 
 - The tests of the part that does not depend on pytest are in `python/core/tests`: `test_adapter.py`, `test_testform.py`, and `test_spec_test_form.py`, which runs the shared fixtures of the test form.
 - The tests do not call a model or the network. `test_packaging.py` builds the wheel with `uv build` and opens it.
-- A few tests use a plugin that this package does not depend on (`pytest-xdist`, `pytest-rerunfailures`, `pytest-random-order`, `pytest-timeout`), and skip when it is not installed. The workspace dev group installs all four, so CI runs them. Without these plugins, other tests change the order, and repeat a test, by hand.
+- A few tests use a plugin that this package does not depend on (`pytest-xdist`, `pytest-rerunfailures`, `pytest-random-order`, `pytest-timeout` and `pytest-asyncio`), and skip when it is not installed. The workspace dev group installs all five, so CI runs them, and `test_environment.py` fails when the variable `CI` is set and one is missing: a run in CI must not skip the tests that need a plugin. Without these plugins, other tests change the order, and repeat a test, by hand.
 - CI also runs the tests on the lowest pytest: `uv run --with 'pytest==8.0.0' pytest python/pytest`.

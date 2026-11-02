@@ -107,6 +107,22 @@ def register_markers(config: pytest.Config) -> None:
 # --- collection ------------------------------------------------------------------------------
 
 
+def closest_mark(node: pytest.Collector | pytest.Item, name: str) -> tuple[Any, pytest.Mark] | None:
+    """The mark with this name that is closest to the node, and the node that carries it.
+
+    pytest lists the marks of a test from the test up to its class and its module, and the marks
+    of one class from its base classes to the class itself. So the closest mark is the last mark
+    of the nearest node that has one: a test beats its class, a class beats its module, and a
+    class beats the base class that it inherits a mark from.
+    """
+    found: tuple[Any, pytest.Mark] | None = None
+    for carrier, mark in node.iter_markers_with_node(name):
+        if found is not None and carrier is not found[0]:
+            break
+        found = (carrier, mark)
+    return found
+
+
 def read_marks(collector: pytest.Collector, name: str, obj: object, result: object) -> None:
     """Reads the marks of a test function that a module or class of an eval holds.
 
@@ -128,9 +144,11 @@ def check_collected(collector: pytest.Collector, report: pytest.CollectReport) -
     """Fails the collection of a module or class that `describe_eval` marks and that has no test.
 
     An eval with no case ran nothing, so it must not pass. A class inside the module may hold the
-    tests, so the check looks for a test function or a class, not for a case of the eval.
+    tests, so the check looks for a test function or a class, not for a case of the eval. It reads
+    the collectors of Python modules and classes only: `--doctest-modules` collects the same file
+    again, as a module of doctests, and that module has no test function.
     """
-    if not isinstance(collector, pytest.Module | pytest.Class) or report.outcome != "passed":
+    if type(collector) not in (pytest.Module, pytest.Class) or report.outcome != "passed":
         return
     if not any(mark.name == EVAL_MARK for mark in collector.own_markers):
         return
@@ -161,7 +179,7 @@ def _refuse_on_function(collector: pytest.Collector, name: str, obj: object) -> 
 def _read_marks(collector: pytest.Collector, item: pytest.Function) -> None:
     """Makes a `Case` of the test item when it belongs to an eval, and puts it in the stash."""
     __tracebackhide__ = True
-    found = next(iter(collector.iter_markers_with_node(EVAL_MARK)), None)
+    found = closest_mark(collector, EVAL_MARK)
     if found is None:
         return
     node, mark = found
@@ -194,17 +212,17 @@ def _marks_of(item: pytest.Function) -> CaseMarks:
     callspec = getattr(item, "callspec", None)
     params = [] if callspec is None else list(callspec.params.values())
     cases = [value for value in params if isinstance(value, EvalCase)]
-    mark = item.get_closest_marker(CASE_MARK)
+    found = closest_mark(item, CASE_MARK)
     if len(cases) > 1:
         raise TypeError(
             "the test has more than one EvalCase parameter; a case has one set of marks"
         )
-    if cases and mark is not None:
+    if cases and found is not None:
         raise TypeError(
             "the marks come from an EvalCase parameter and from eval_case: give them in one place"
         )
-    if mark is not None:
-        marks: CaseMarks = mark.kwargs["marks"]
+    if found is not None:
+        marks: CaseMarks = found[1].kwargs["marks"]
         return marks
     if cases:
         case = cases[0]

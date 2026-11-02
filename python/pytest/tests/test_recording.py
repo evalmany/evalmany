@@ -12,7 +12,7 @@ import textwrap
 
 import pytest
 
-from python.pytest.tests.support import HEADER, read_runs, run_module, write_module
+from python.pytest.tests.support import HEADER, read_run, read_runs, run_module, write_module
 
 # `{options}` is what the test adds to the call that declares the eval.
 DEFINITION_FORM = """
@@ -143,3 +143,53 @@ def test_a_default_file_that_cannot_be_written_fails_the_session_and_none_of_the
     result.assert_outcomes(passed=3)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
     result.stdout.fnmatch_lines(["*= trialkit =*", "demo: reporter error: *"])
+
+
+# A module with the console reporter and the file of the run. `{checks}` is what the test adds to
+# the call that declares the eval: the set checks, or nothing.
+CONSOLE_DEFINITION_FORM = """
+    from trialkit.core import console_reporter
+
+    test_demo = eval_suite(
+        define(case("a"){checks}), reporters=[console_reporter(), RECORD]
+    )
+"""
+CONSOLE_TEST_FORM = """
+    from trialkit.core import console_reporter
+    from trialkit.pytest import describe_eval
+
+    pytestmark = describe_eval(
+        "demo", task=task, reporters=[console_reporter(), RECORD]{checks}
+    )
+
+    def test_a(run):
+        assert run("ok") == "ok"
+"""
+SET_CHECKS = ", checks=[rate('all pass').at_least(1)]"
+
+
+@pytest.mark.parametrize(
+    "form",
+    [CONSOLE_DEFINITION_FORM, CONSOLE_TEST_FORM],
+    ids=["definition form", "test form"],
+)
+@pytest.mark.parametrize(
+    ("checks", "arguments", "visible"),
+    [
+        ("", [], True),
+        (SET_CHECKS, [], False),
+        (SET_CHECKS, ["-rP"], True),
+        (SET_CHECKS, ["-s"], True),
+    ],
+    ids=["no set checks", "set checks", "set checks and -rP", "set checks and -s"],
+)
+def test_the_summary_of_the_console_reporter_shows_where_pytest_shows_the_step_that_ends_the_run(
+    pytester: pytest.Pytester, form: str, checks: str, arguments: list[str], visible: bool
+) -> None:
+    result = run_module(pytester, form.format(checks=checks), *arguments)
+
+    assert result.ret == pytest.ExitCode.OK
+    # The run ends in the `set checks` test when the eval has set checks, and pytest captures what
+    # a passing test prints. Without set checks it ends in the closing step, which is no test.
+    summary = f"(run {read_run(pytester).started['runId']})"
+    assert (summary in result.stdout.str()) is visible
