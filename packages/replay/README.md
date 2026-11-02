@@ -90,7 +90,7 @@ Label a replayed run, for example `labels: { model: 'replay:<model>' }`, so that
 
 It records nothing else, so the client retries as in a live run, and an error never replays. A response whose status is not 2xx, or whose content type is not JSON, is not read at all: a stream (`text/event-stream`) reaches its caller while it arrives. A later replay of a request that has only such responses answers 404.
 
-The cassette keeps the body as parsed JSON, and a replay writes it again. So the white space of the body and the spelling of a number (`1.0`) change. An integer above 9007199254740991 loses its low digits, because `JSON.parse` reads a number as a double. The same holds for the body of a request: two bodies that differ only in such digits count as one request.
+The cassette keeps the body as parsed JSON, and a replay writes it again with `JSON.stringify`. So the white space of the body and the spelling of a number (`1.0`) change. A number is a double, as `JSON.parse` reads it. An integer above 9007199254740991 loses its low digits. `-0` comes back as `0`. A number beyond the largest double (`1e400`) is `Infinity` in the cassette and comes back as `null`. The same holds for a cassette file: `saveCassette` writes what `JSON.stringify` writes. For the body of a request, two bodies that differ only in such digits count as one request.
 
 ## The same request
 

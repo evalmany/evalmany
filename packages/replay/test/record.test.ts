@@ -129,6 +129,31 @@ describe('recordingFetch', () => {
     expect(await replayed.text()).toBe('{"a":1,"big":12345678901234567000}');
   });
 
+  // The README says so too: the cassette holds the parsed body. A double has a sign of zero, and
+  // `JSON.parse` reads 1e400 as Infinity. `JSON.stringify` writes them as 0 and null.
+  it('replays -0 as 0 and a number beyond the largest double as null, and the caller of the recorder sees the live body', async () => {
+    const cassette: Cassette = [];
+    const real = fakeFetch(
+      () =>
+        new Response('{"zero":-0,"huge":1e400,"low":-1e400,"fine":-0.5}', {
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+
+    // `json()` gives `unknown`; the test made up this body above.
+    const live = (await (await ask(recordingFetch(real, cassette), 'a')).json()) as {
+      zero: number;
+      huge: number;
+      low: number;
+    };
+    expect(Object.is(live.zero, -0)).toBe(true);
+    expect(live.huge).toBe(Number.POSITIVE_INFINITY);
+    expect(live.low).toBe(Number.NEGATIVE_INFINITY);
+
+    const replayed = await ask(replayFetch(cassette), 'a');
+    expect(await replayed.text()).toBe('{"zero":0,"huge":null,"low":null,"fine":-0.5}');
+  });
+
   it.each([
     'application/json',
     'Application/JSON; charset=utf-8',

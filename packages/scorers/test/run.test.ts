@@ -1,6 +1,6 @@
 import { defineEval, runEval } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { exact, numeric, setMatch } from '../src/index.js';
+import { exact, numeric, schema, setMatch } from '../src/index.js';
 
 interface Answer {
   sum: number;
@@ -157,5 +157,34 @@ describe('scorers under runEval', () => {
     expect(bad?.trials[0]?.scores[0]?.reason).toBe(
       'numeric: output must be a finite number, got "four"',
     );
+  });
+
+  // The README promises this for `schema`: a plain error from the validator does not pass the score,
+  // and an error about infrastructure ends the trial in `error`.
+  it('fails a case whose schema validator throws, and errors one whose error is about infrastructure', async () => {
+    const throwing = (error: Error) =>
+      schema({
+        schema: {
+          '~standard': {
+            validate() {
+              throw error;
+            },
+          },
+        },
+      });
+    const base = definition();
+
+    const crashed = await runEval({ ...base, scorers: [throwing(new Error('validator crashed'))] });
+    expect(crashed.cases[0]).toMatchObject({ outcome: 'fail', failures: 1, errors: 0 });
+    expect(crashed.cases[0]?.trials[0]?.scores).toEqual([
+      { name: 'schema', version: '1', value: 0, pass: false, reason: 'validator crashed' },
+    ]);
+
+    const outage = await runEval({
+      ...base,
+      scorers: [throwing(Object.assign(new Error('HTTP 503'), { status: 503 }))],
+    });
+    expect(outage.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+    expect(outage.cases[0]?.reason).toContain('HTTP 503');
   });
 });

@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { isInfrastructureError } from '@trialkit/core';
 import { canonicalJson } from '@trialkit/core/util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type LoadPromptOptions, loadPrompt, type Prompt } from '../src/index.js';
 import { errorReply, type FakeOptions, fakeMlflow, promptVersion } from './fake-mlflow.js';
+import { eventOf, recorder, runWith } from './helpers.js';
 
 const host = 'http://mlflow.test';
 const BY_VERSION = '/api/2.0/mlflow/model-versions/get';
@@ -183,6 +185,29 @@ describe('the result', () => {
     expect(typeof text.template).toBe('string');
     expect(Array.isArray(chat.template)).toBe(true);
   });
+
+  // The README says: put the result in the config of a run, and the run records which prompt it ran.
+  it.each([
+    ['a text prompt, by its alias', { alias: 'production' }, 2],
+    ['a chat prompt, by its number', { version: 3 }, 3],
+  ] as const)(
+    'goes in the config of a run, which records it with the hash of the config: %s',
+    async (_what, by, version) => {
+      const { load } = setup();
+      const prompt = await load(by);
+      const reporter = recorder();
+
+      await runWith(reporter, undefined, { config: { prompt } });
+
+      const started = eventOf(reporter.events, 'RunStarted');
+      expect(started.config).toEqual({ prompt });
+      expect(started.config).toMatchObject({
+        prompt: { version, uri: `prompts:/triage/${version}` },
+      });
+      const hash = createHash('sha256').update(canonicalJson({ prompt }), 'utf8').digest('hex');
+      expect(started.configHash).toBe(`sha256:${hash}`);
+    },
+  );
 });
 
 describe('a name that is no prompt', () => {

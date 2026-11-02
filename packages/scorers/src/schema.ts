@@ -32,8 +32,10 @@ export interface SchemaOptions<O> {
 const MAX_ISSUES = 5;
 
 /**
- * Passes when the picked output satisfies the schema. The validator may be async. A validator that
- * throws ends the trial in `error`.
+ * Passes when the picked output satisfies the schema. The validator may be async. The scorer does
+ * not catch what a validator throws: core sorts it as it does for any scorer. A plain error is a
+ * score that does not pass, with the message as the reason. An error about infrastructure ends the
+ * trial in `error`.
  */
 export function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, O, unknown> {
   const { name = 'schema', schema: target, output } = options;

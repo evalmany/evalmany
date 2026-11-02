@@ -487,6 +487,23 @@ describe('option types', () => {
     ).toThrow(/^classifierJudge: pass must be a function/);
   });
 
+  const generate = async () => ({ text: '' });
+  it.each([
+    ['null', null],
+    ['a text', 'openai:gpt-5'],
+    ['an object without an id and a generate function', {}],
+    ['a client without a generate function', { id: 'fake:judge' }],
+    ['a client without an id', { generate }],
+    ['a client whose id is no text', { id: 7, generate }],
+    ['a client whose generate is no function', { id: 'fake:judge', generate: 'x' }],
+  ])('refuse a model that is %s, with a TypeError that names the judge', (_name, bad) => {
+    const make = () => rubricJudge({ model: bad as never, rubric: RUBRIC });
+    expect(make).toThrow(TypeError);
+    expect(make).toThrow(
+      /^rubricJudge: model must be a ModelClient \(an id and a generate function\), got /,
+    );
+  });
+
   it('throw a TypeError', () => {
     expect(() => rubricJudge({ model, rubric: RUBRIC, expected: 3 as never })).toThrow(TypeError);
   });

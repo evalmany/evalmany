@@ -388,10 +388,16 @@ function splitList(text: string): string[] {
 
 function parseSince(text: string): Date {
   const date = new Date(text);
-  if (!ISO_DATE.test(text) || Number.isNaN(date.getTime())) {
+  if (!ISO_DATE.test(text) || Number.isNaN(date.getTime()) || rollsOver(text)) {
     throw new UsageError(`--since must be an ISO 8601 date or date-time, got "${text}"`);
   }
   return date;
+}
+
+/** True when the month has no such day. V8 reads `2026-02-30` as March 2 and does not refuse it. */
+function rollsOver(text: string): boolean {
+  const day = text.slice(0, 10);
+  return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day;
 }
 
 function parseLast(text: string): number {

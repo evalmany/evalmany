@@ -91,6 +91,40 @@ describe('the experiment', () => {
     },
   );
 
+  it('is not looked up again when the create fails for another reason than a race', async () => {
+    const server = fakeMlflow({
+      intercept: (call) =>
+        call.path === CREATE_EXPERIMENT
+          ? errorReply('INTERNAL_ERROR', 'the database is down')
+          : undefined,
+    });
+    const reporter = mlflowReporter({ host, experimentName: 'new evals', fetch: server.fetch });
+
+    const { result } = await runWith(reporter, tiny());
+
+    expect(callsTo(server, 'GET', GET_BY_NAME)).toHaveLength(1);
+    expect(result.reporterErrors[0]?.message).toContain(`POST ${CREATE_EXPERIMENT} returned 500`);
+    expect(server.runs).toEqual([]);
+  });
+
+  it('names the failed create, not the lookup, when the race left no experiment to find', async () => {
+    const server = fakeMlflow({
+      intercept: (call) =>
+        call.path === CREATE_EXPERIMENT
+          ? errorReply('RESOURCE_ALREADY_EXISTS', 'exists')
+          : undefined,
+    });
+    const reporter = mlflowReporter({ host, experimentName: 'gone', fetch: server.fetch });
+
+    const { result } = await runWith(reporter, tiny());
+
+    // The second lookup finds nothing, so the error of the create stands.
+    expect(callsTo(server, 'GET', GET_BY_NAME)).toHaveLength(2);
+    expect(result.reporterErrors[0]?.message).toContain(`POST ${CREATE_EXPERIMENT} returned 400`);
+    expect(result.reporterErrors[0]?.message).toContain('RESOURCE_ALREADY_EXISTS');
+    expect(server.runs).toEqual([]);
+  });
+
   it('is looked up once for runs that share the reporter, also at the same time', async () => {
     const server = fakeMlflow();
     const reporter = mlflowReporter({ host, experimentName: 'shared', fetch: server.fetch });
@@ -179,6 +213,24 @@ describe('the requests', () => {
       expect(call.headers.accept).toBe('application/json');
       expect(call.headers['content-type']).toBe('application/json');
     }
+  });
+
+  // A GET has no body, so it has nothing to say about the type of one.
+  it('say that the body is JSON only when they have a body', async () => {
+    const server = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+    const reporter = mlflowReporter({ host, experimentName: 'evals', fetch: server.fetch });
+
+    await runWith(reporter, tiny());
+
+    const gets = server.calls.filter((call) => call.method === 'GET');
+    const posts = server.calls.filter((call) => call.method === 'POST');
+    expect(gets.length).toBeGreaterThan(0);
+    expect(posts.length).toBeGreaterThan(0);
+    for (const call of gets) {
+      expect(call.headers.accept).toBe('application/json');
+      expect(call.headers).not.toHaveProperty('content-type');
+    }
+    for (const call of posts) expect(call.headers['content-type']).toBe('application/json');
   });
 
   it('carry a token as a bearer token, and no Authorization header without one', async () => {
@@ -282,6 +334,45 @@ describe('an error', () => {
     expect(error?.message).toContain('database is down');
     // Only the start of a long body.
     expect(error?.message.length).toBeLessThan(500);
+  });
+
+  // The message shows the first 300 characters of a body, and `…` when there are more.
+  it.each([
+    ['all of 300 characters', 'x'.repeat(300), 'x'.repeat(300)],
+    ['the first 300 of 301 characters', 'x'.repeat(301), `${'x'.repeat(300)}…`],
+    [
+      'the white space of a body as single spaces',
+      '  line one\n\n  line   two \n',
+      'line one line two',
+    ],
+    ['(no body) for an empty body', '', '(no body)'],
+  ])('from the server shows %s', async (_name, body, shown) => {
+    const server = fakeMlflow({
+      experiments: [{ id: '7', name: 'evals' }],
+      intercept: (call) => (call.path === LOG ? new Response(body, { status: 500 }) : undefined),
+    });
+    const reporter = mlflowReporter({ host, experimentId: '7', fetch: server.fetch });
+
+    const { result } = await runWith(reporter);
+
+    expect(result.reporterErrors[0]?.message).toBe(`mlflow: POST ${LOG} returned 500: ${shown}`);
+  });
+
+  it.each([
+    ['all of 300 characters', 'x'.repeat(300), 'x'.repeat(300)],
+    ['the first 300 of 301 characters', 'x'.repeat(301), `${'x'.repeat(300)}…`],
+  ])('from a reply that is not JSON shows %s', async (_name, text, shown) => {
+    const reporter = mlflowReporter({
+      host,
+      experimentId: '7',
+      fetch: async () => ({ ok: true, status: 200, text: async () => text }),
+    });
+
+    const { result } = await runWith(reporter, tiny());
+
+    expect(result.reporterErrors[0]?.message).toBe(
+      `mlflow: POST /api/2.0/mlflow/runs/create replied with text that is not JSON: ${shown}`,
+    );
   });
 
   it('never changes an outcome, and ends the run as FAILED', async () => {

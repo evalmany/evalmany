@@ -6,7 +6,7 @@ import {
   recordingFetch,
   replayFetch,
 } from '../src/index.js';
-import { CHAT, entryOf, numberedFetch } from './helpers.js';
+import { ask, CHAT, entryOf, numberedFetch } from './helpers.js';
 
 /** A request entry of a cassette with `change` applied to it, as a value that no type has checked. */
 function entryWith(change: Record<string, unknown>): unknown {
@@ -111,6 +111,7 @@ describe('a cassette that is not a cassette', () => {
     ['has a response with a status of 404', [responseWith({ status: 404 })], `${STATUS} 404`],
     ['has a response with a status of 204', [responseWith({ status: 204 })], `${STATUS} 204`],
     ['has a response with a status of 205', [responseWith({ status: 205 })], `${STATUS} 205`],
+    ['has a response with a status of 300', [responseWith({ status: 300 })], `${STATUS} 300`],
     [
       'has a response whose status is not an integer',
       [responseWith({ status: 200.5 })],
@@ -131,6 +132,13 @@ describe('a cassette that is not a cassette', () => {
     expect(() => recordingFetch(numberedFetch(), cassette as Cassette)).toThrow(
       `recordingFetch: ${message}`,
     );
+  });
+
+  it.each([200, 201, 206, 299])('accepts a response with the status %i', async (status) => {
+    const cassette = [responseWith({ status })] as Cassette;
+
+    expect(() => recordingFetch(numberedFetch(), cassette)).not.toThrow();
+    expect((await ask(replayFetch(cassette), 'a')).status).toBe(status);
   });
 
   it('names the entry that is wrong, also when it is not the first', () => {

@@ -1,8 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type CaseResult, rate } from '@trialkit/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   type CaseRecord,
   type CheckRecord,
@@ -15,19 +14,19 @@ import {
   renderComparison,
 } from '../src/index.js';
 import { writeGate } from './compare-history.js';
+import { useFixtures } from './fixtures.js';
 import { COMPLETED_SUMMARY } from './history.js';
 
 let dir: string;
 let base: History;
 let head: History;
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-gate-'));
+useFixtures('trialkit-gate-', async (made) => {
+  dir = made;
   const gate = await writeGate(join(dir, 'gate'));
   base = await readHistory([gate.base]);
   head = await readHistory([gate.head]);
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
 
 function runOf(history: History, evalName: string): HistoryRun {
   const found = history.runs.find((run) => run.evalName === evalName);

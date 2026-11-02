@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type CaseOutcome, rateDifference, runEval, type Scorer, wilson } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { notComparedText } from '../src/compare-render.js';
 import {
   type CaseRecord,
@@ -33,6 +32,7 @@ import {
   writeRenamed,
   writeScenario,
 } from './compare-history.js';
+import { FIXTURE_LIMIT_MS, useFixtures } from './fixtures.js';
 import { COMPLETED_SUMMARY, record } from './history.js';
 
 let dir: string;
@@ -44,8 +44,8 @@ let budgeted: Sides & { ids: BudgetedIds };
 let budgetedBase: History;
 let budgetedHead: History;
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-compare-'));
+useFixtures('trialkit-compare-', async (made) => {
+  dir = made;
   scenario = await writeScenario(dir);
   base = await readHistory([scenario.base]);
   head = await readHistory([scenario.head]);
@@ -54,7 +54,6 @@ beforeAll(async () => {
   budgetedBase = await readHistory([budgeted.base]);
   budgetedHead = await readHistory([budgeted.head]);
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
 
 function evalOf(name: string, from: Comparison = comparison): EvalComparison {
   const found = from.evals.find((e) => e.name === name);
@@ -754,7 +753,7 @@ describe('series', () => {
     matrix = await writeMatrix(join(dir, 'matrix'));
     matrixBase = await readHistory([matrix.base]);
     matrixHead = await readHistory([matrix.head]);
-  });
+  }, FIXTURE_LIMIT_MS);
 
   it('pairs the runs of an eval that has several models by their model label', () => {
     // On each side, the latest run is of another model. Pairing by eval only compares B with A.
@@ -941,7 +940,7 @@ describe('a case whose input changed', () => {
     const edited = await writeEdited(join(dir, 'edited'));
     editedBase = await readHistory([edited.base]);
     editedHead = await readHistory([edited.head]);
-  });
+  }, FIXTURE_LIMIT_MS);
 
   /** The run of the eval that `writeEdited` recorded. */
   function runOfEval(history: History, evalName: string): HistoryRun {

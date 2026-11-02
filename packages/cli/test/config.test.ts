@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalJson } from '@trialkit/core/util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { fieldText } from '../src/config.js';
 import {
   type CompareOptions,
@@ -37,6 +36,7 @@ import {
   writeConfigSides,
   writeStarted,
 } from './config-history.js';
+import { useFixtures } from './fixtures.js';
 import { record } from './history.js';
 
 /** The rows of `spec/fixtures/config-hash.json`: the configs that every writer records, with their hashes. */
@@ -60,8 +60,8 @@ let emptyConfig: History;
 /** A run of production whose file has the hash of its config and not the config. */
 let hashOnly: History;
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-config-'));
+useFixtures('trialkit-config-', async (made) => {
+  dir = made;
   ({ ids } = await writeConfigHistory(join(dir, 'history')));
   history = await readHistory([join(dir, 'history')]);
   sides = await writeConfigSides(join(dir, 'sides'));
@@ -92,7 +92,6 @@ beforeAll(async () => {
   );
   hashOnly = await readHistory([redacted]);
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
 
 function runOf(from: History, runId: string): HistoryRun {
   const found = from.runs.find((run) => run.runId === runId);

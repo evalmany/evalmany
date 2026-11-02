@@ -1,7 +1,6 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { main, USAGE } from '../src/cli.js';
 import { compareRuns, type History, readHistory, renderComparison } from '../src/index.js';
 import { type Sides, withClock } from './compare-history.js';
@@ -17,7 +16,8 @@ import {
   writeConfigSides,
   writeStarted,
 } from './config-history.js';
-import { recordCutOff } from './history.js';
+import { FIXTURE_LIMIT_MS, useFixtures } from './fixtures.js';
+import { record, recordCutOff } from './history.js';
 
 let dir: string;
 let historyDir: string;
@@ -25,14 +25,13 @@ let ids: ConfigHistoryIds;
 let history: History;
 let sides: Sides & { ids: ConfigSidesIds };
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-config-cli-'));
+useFixtures('trialkit-config-cli-', async (made) => {
+  dir = made;
   historyDir = join(dir, 'history');
   ({ ids } = await writeConfigHistory(historyDir));
   history = await readHistory([historyDir]);
   sides = await writeConfigSides(join(dir, 'sides'));
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
 
 /** Runs `main` and keeps what it writes. */
 async function cli(...argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -310,6 +309,50 @@ describe('trialkit compare: candidate against production in one history', () => 
     expect(run.stderr).toContain('for example config.model');
   });
 
+  // The options replace `config` in --by, because the sides differ in config on purpose. Without
+  // them, `config` stays: the runs pair by the hash of the whole config.
+  it('keeps `config` in --by when no side is chosen, so that the runs pair by the hash of the config', async () => {
+    const byConfig = (evalName: string) =>
+      cli('compare', sides.base, sides.head, '--eval', evalName, '--by', 'config', '--format=json');
+
+    // Production has one hash on both sides, whatever the order of its fields.
+    const same = await byConfig('unchanged');
+    expect(same.code).toBe(0);
+    const unchanged = JSON.parse(same.stdout);
+    expect(unchanged.by).toEqual(['config']);
+    expect(unchanged.evals.map((e: { key: string[] }) => e.key)).toEqual([
+      [shown(PRODUCTION_HASH)],
+    ]);
+
+    // The configs of `changed` differ, so no run has a partner and nothing is compared.
+    const other = await byConfig('changed');
+    expect(other.code).toBe(1);
+    const changed = JSON.parse(other.stdout);
+    expect(changed.by).toEqual(['config']);
+    expect(changed.evals).toEqual([]);
+    expect(changed.notCompared).toHaveLength(2);
+    expect(changed.notCompared).toEqual(
+      expect.arrayContaining([
+        { name: 'changed', key: [shown(CANDIDATE_HASH)], base: 'none', head: 'completed' },
+        { name: 'changed', key: [shown(PRODUCTION_HASH)], base: 'completed', head: 'none' },
+      ]),
+    );
+  });
+
+  it('drops `config` from --by when a side is chosen, also when only one option chooses it', async () => {
+    const run = await cli(
+      'compare',
+      historyDir,
+      historyDir,
+      '--by',
+      'config',
+      '--base-config',
+      PRODUCTION_HASH,
+      '--format=json',
+    );
+    expect(JSON.parse(run.stdout).by).toEqual([]);
+  });
+
   it('writes the pairing in words', async () => {
     const run = await cli(
       'compare',
@@ -493,5 +536,76 @@ describe('trialkit compare: candidate against production in one history', () => 
     ]) {
       expect(USAGE).toContain(text);
     }
+  });
+});
+
+// `loadPrompt` of @trialkit/report-mlflow gives `{ template, version, uri }`, and the app puts it in
+// `config.prompt`. The reports then name and choose runs by the prompt version, a number.
+describe('trialkit: the config that loadPrompt gives', () => {
+  const promptDir = () => join(dir, 'prompts');
+  const config = (version: number) => ({
+    prompt: {
+      template: `Classify the ticket, version ${version}.`,
+      version,
+      uri: `prompts:/triage/${version}`,
+    },
+  });
+  const runs: Record<number, string> = {};
+
+  beforeAll(async () => {
+    await withClock(async () => {
+      for (const [hour, version] of [
+        [10, 1],
+        [11, 2],
+        [12, 2],
+      ] as const) {
+        runs[hour] = await record(promptDir(), {
+          time: `2026-10-05T${hour}:00:00.000Z`,
+          labels: {},
+          evalName: 'triage',
+          script: {
+            a: ['pass', 'pass', 'pass'],
+            b: ['pass', 'pass', version === 1 ? 'pass' : 'fail'],
+          },
+          config: config(version),
+        });
+      }
+    });
+  }, FIXTURE_LIMIT_MS);
+
+  it('makes a series for each prompt version', async () => {
+    const { code, stdout } = await cli(
+      'report',
+      promptDir(),
+      '--by',
+      'config.prompt.version',
+      '--format=json',
+    );
+    expect(code).toBe(0);
+    const [triage] = JSON.parse(stdout).evals;
+    expect(
+      triage.series.map((s: { name: string; runs: unknown[] }) => [s.name, s.runs.length]),
+    ).toEqual([
+      ['1', 1],
+      ['2', 2],
+    ]);
+  });
+
+  it('compares the latest run of version 2 with the run of version 1, chosen by the version as a number', async () => {
+    const { code, stdout } = await cli(
+      'compare',
+      promptDir(),
+      promptDir(),
+      '--by=',
+      '--base-config',
+      'prompt.version=1',
+      '--head-config',
+      'prompt.version=2',
+      '--format=json',
+    );
+    expect(code).toBe(0);
+    const [triage] = JSON.parse(stdout).evals;
+    expect([triage.base.runId, triage.head.runId]).toEqual([runs[10], runs[12]]);
+    expect([triage.base.runs, triage.head.runs]).toEqual([1, 2]);
   });
 });

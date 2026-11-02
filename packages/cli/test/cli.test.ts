@@ -1,11 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { main, USAGE } from '../src/cli.js';
 import { compareRuns, readHistory, renderComparison, summarizeHistory } from '../src/index.js';
 import {
@@ -24,6 +23,7 @@ import {
   writeScenario,
   writeUnlabeled,
 } from './compare-history.js';
+import { useFixtures } from './fixtures.js';
 import { record, recordCutOff, writeHistory } from './history.js';
 
 let dir: string;
@@ -36,8 +36,8 @@ let gate: Sides;
 let errors: Sides;
 let unlabeled: Sides & { ids: UnlabeledIds };
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-cli-'));
+useFixtures('trialkit-cli-', async (made) => {
+  dir = made;
   await writeHistory(join(dir, 'history'));
   scenario = await writeScenario(join(dir, 'compare'));
   matrix = await writeMatrix(join(dir, 'matrix'));
@@ -48,7 +48,6 @@ beforeAll(async () => {
   errors = await writeErrored(join(dir, 'errored'));
   unlabeled = await writeUnlabeled(join(dir, 'unlabeled'));
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
 
 /** Runs `main` and keeps what it writes. */
 async function cli(...argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -87,6 +86,18 @@ describe('trialkit', () => {
     [['report', 'history', '--last', '0'], '--last must be an integer >= 1, got "0"'],
     [['report', 'history', '--last', 'two'], '--last must be an integer >= 1, got "two"'],
     [['report', 'history', '--since', 'yesterday'], '--since must be an ISO 8601 date'],
+    // The month has no such day. `new Date('2026-02-30')` is valid in V8 (March 2): the option
+    // must not take it for March 2.
+    [['report', 'history', '--since', '2026-02-30'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '2026-02-29'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '2026-04-31'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '2026-02-30T10:00:00Z'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '2026-13-01'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '2026-00-10'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', '2026-01-00'], '--since must be an ISO 8601 date'],
+    // V8 reads these as dates, but they are not ISO 8601.
+    [['report', 'history', '--since', '2026/10/02'], '--since must be an ISO 8601 date'],
+    [['report', 'history', '--since', 'Oct 2 2026'], '--since must be an ISO 8601 date'],
     [['report', 'history', '--bogus'], "Unknown option '--bogus'"],
     [['report', 'history', '--eval'], "Option '--eval <value>' argument missing"],
   ])('exits 2 for %j', async (argv, message) => {
@@ -218,10 +229,46 @@ describe('trialkit', () => {
   it('exits 1 when no run matches', async () => {
     const { code, stderr } = await cli('report', join(dir, 'history'), '--eval', 'nope');
     expect(code).toBe(1);
-    expect(stderr).toContain('no runs of eval "nope"; the evals are: ');
-    expect((await cli('report', join(dir, 'history', 'empty.jsonl'))).stderr).toContain(
-      'trialkit: no runs in ',
+    expect(stderr).toMatch(
+      /no runs of eval "nope"; the evals are: (classify, <other & "eval">|<other & "eval">, classify)\n$/,
     );
+    const emptyOne = join(dir, 'history', 'empty.jsonl');
+    const emptyTwo = join(dir, 'also-empty.jsonl');
+    await writeFile(emptyTwo, '');
+    expect((await cli('report', emptyOne)).stderr).toContain('trialkit: no runs in ');
+    expect((await cli('report', emptyOne, emptyTwo)).stderr).toContain(
+      `trialkit: no runs in ${emptyOne}, ${emptyTwo}\n`,
+    );
+  });
+
+  it('exits 1 when --since leaves no run, and says that --since did it', async () => {
+    const history = join(dir, 'history');
+    for (const filter of [[], ['--eval', 'classify']]) {
+      const { code, stdout, stderr } = await cli(
+        'report',
+        history,
+        '--since',
+        '2999-01-01',
+        ...filter,
+      );
+      expect(code).toBe(1);
+      expect(stdout).toBe('');
+      // The warnings about the files of the history come first.
+      expect(stderr).toMatch(/\ntrialkit: no runs match --since\n$/);
+    }
+    // An eval that is not in the history is the reason, whatever --since says.
+    const { stderr } = await cli('report', history, '--since', '2999-01-01', '--eval', 'nope');
+    expect(stderr).toContain('no runs of eval "nope"; the evals are: ');
+  });
+
+  it.each([
+    ['a leap day', '2024-02-29'],
+    ['the last day of a month', '2026-04-30'],
+    ['a date-time with a space', '2026-10-02 10:00'],
+    ['a date-time with seconds and a zone', '2026-10-02T10:00:00.500+02:00'],
+  ])('accepts %s for --since', async (_name, since) => {
+    const { code } = await cli('report', join(dir, 'history'), '--format=json', '--since', since);
+    expect(code).toBe(0);
   });
 
   it('runs as the built bin, and writes trialkit-report.html to the working directory', () => {
@@ -234,6 +281,40 @@ describe('trialkit', () => {
     expect(result.stderr).toContain('trialkit: wrote trialkit-report.html');
     expect(existsSync(join(dir, 'trialkit-report.html'))).toBe(true);
     expect(spawnSync(process.execPath, [bin, 'report', '--last', 'x', 'h']).status).toBe(2);
+  });
+
+  // The zone is a property of the process, so the test runs the built bin with `TZ`. A zone that is
+  // not UTC makes local time differ from UTC, which a run on a UTC machine could not tell.
+  it.each([
+    [
+      'a date-time without a zone is local time',
+      '2026-10-02T11:00',
+      'America/New_York',
+      '2026-10-02T15:00:00.000Z',
+    ],
+    [
+      'a date-time without a zone is local time',
+      '2026-10-02T11:00',
+      'Asia/Tokyo',
+      '2026-10-02T02:00:00.000Z',
+    ],
+    ['a date is UTC, whatever the zone', '2026-10-02', 'Asia/Tokyo', '2026-10-02T00:00:00.000Z'],
+    ['a date-time with Z is UTC', '2026-10-02T11:00Z', 'Asia/Tokyo', '2026-10-02T11:00:00.000Z'],
+    [
+      'a date-time with an offset has that offset',
+      '2026-10-02T11:00+02:00',
+      'Asia/Tokyo',
+      '2026-10-02T09:00:00.000Z',
+    ],
+  ])('reads --since as the README says: %s', (_name, since, zone, expected) => {
+    const bin = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
+    const result = spawnSync(
+      process.execPath,
+      [bin, 'report', join(dir, 'history'), '--format=json', '--since', since],
+      { encoding: 'utf8', env: { ...process.env, TZ: zone } },
+    );
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).since).toBe(expected);
   });
 });
 

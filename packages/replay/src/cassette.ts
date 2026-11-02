@@ -32,7 +32,10 @@ export interface CassetteRequest {
 export interface CassetteResponse {
   /** The HTTP status: 200 to 299, but not 204 or 205 (they have no body). */
   status: number;
-  /** The body of the response: a JSON value. */
+  /**
+   * The body of the response, as `JSON.parse` read it. A replay and `saveCassette` write it with
+   * `JSON.stringify`, so `-0` comes back as `0`, and `Infinity` (from `1e400`) as `null`.
+   */
   body: unknown;
 }
 

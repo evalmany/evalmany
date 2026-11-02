@@ -58,7 +58,7 @@ One `<testcase>` per case, with `classname` set to the eval name and `name` set 
 
 `time` is in seconds with three decimals. It is the sum of the trial durations of a case. Set checks have no time.
 
-Text and attribute values are escaped. Characters that XML 1.0 forbids (most control characters, and lone surrogates) are removed.
+Text and attribute values are escaped. Characters that XML 1.0 forbids (most control characters, lone surrogates, U+FFFE and U+FFFF) are removed.
 
 ## GitHub Actions
 

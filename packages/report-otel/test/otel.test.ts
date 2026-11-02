@@ -1,4 +1,4 @@
-import { SpanStatusCode } from '@opentelemetry/api';
+import { type Context, SpanStatusCode } from '@opentelemetry/api';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
@@ -239,6 +239,81 @@ describe('otelReporter', () => {
     expect(run.attributes['trialkit.ok']).toBe(false);
   });
 
+  it('does nothing for the events of a case or a trial that it does not know, and for a run that ended', async () => {
+    const started: string[] = [];
+    const exporter = new InMemorySpanExporter();
+    const provider = new BasicTracerProvider({
+      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    });
+    const real = provider.getTracer('test');
+    const reporter = otelReporter({
+      tracer: {
+        startSpan: (name, options, parent) => {
+          started.push(name);
+          return real.startSpan(name, options, parent as Context | undefined);
+        },
+      },
+    });
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      // A case that never started, and a trial that never started.
+      trialCompleted('r1', 5, { caseId: 'ghost', outcome: 'pass' }),
+      caseCompleted('r1', 6, 'ghost', 'pass'),
+      caseStarted('r1', 10, 'c1'),
+      trialCompleted('r1', 11, { caseId: 'c1', outcome: 'pass' }),
+      caseCompleted('r1', 12, 'c1', 'pass'),
+      runCompleted('r1', 20, true),
+      // The run has ended: its events do nothing.
+      caseStarted('r1', 30, 'late'),
+      trialStarted('r1', 31, 'late'),
+    ]);
+
+    expect(started).toEqual(['trialkit.run qa', 'trialkit.case c1']);
+    await provider.forceFlush();
+    expect(exporter.getFinishedSpans().map((span) => span.name)).toEqual([
+      'trialkit.case c1',
+      'trialkit.run qa',
+    ]);
+  });
+
+  it('records the reason of a check, and leaves out a value or a reason that the check does not have', async () => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      ev('r1', 5, { type: 'CheckCompleted', name: 'a', outcome: 'fail', reason: 'too low' }),
+      // A value of 0 is a value.
+      ev('r1', 6, { type: 'CheckCompleted', name: 'b', outcome: 'pass', value: 0 }),
+      runCompleted('r1', 10, false),
+    ]);
+
+    const [first, second] = named(await finished(), 'trialkit.run qa').events;
+    expect(first?.attributes).toEqual({
+      'trialkit.check.name': 'a',
+      'trialkit.check.outcome': 'fail',
+      'trialkit.check.reason': 'too low',
+    });
+    expect(second?.attributes).toEqual({
+      'trialkit.check.name': 'b',
+      'trialkit.check.outcome': 'pass',
+      'trialkit.check.value': 0,
+    });
+  });
+
+  it('adds no Datadog attribute to the trial span of a skipped case unless genAi is on', async () => {
+    for (const genAi of [false, true]) {
+      const { reporter, finished } = setup({ genAi });
+      await emit(reporter, [
+        runStarted('r1', 0, 'qa'),
+        caseStarted('r1', 10, 'c1'),
+        trialStarted('r1', 20, 'c1'),
+        caseCompleted('r1', 30, 'c1', 'skip', 'login failed'),
+        runCompleted('r1', 40, true),
+      ]);
+      const keys = Object.keys(named(await finished(), 'trialkit.trial c1 #1').attributes);
+      expect(keys.includes('_dd.ml_obs.metadata')).toBe(genAi);
+    }
+  });
+
   it('records check results as events on the run span', async () => {
     const { reporter, finished } = setup();
     await emit(reporter, [
@@ -370,6 +445,93 @@ describe('otelReporter', () => {
     expect(msOf(second?.endTime ?? [0, 0])).toBe(T0 + 60);
     expect(second?.status).toEqual({ code: SpanStatusCode.ERROR, message: 'retry boom' });
     expect(kase.status).toEqual({ code: SpanStatusCode.ERROR, message: 'retry boom' });
+  });
+
+  // The case span says why the case ended in error: the first trial that ended in error says it.
+  it('gives the case span the message of its first trial that ended in error', async () => {
+    const { reporter, finished } = setup();
+    const failing = (ms: number, trial: number, message: string) =>
+      trialCompleted('r1', ms, {
+        caseId: 'c1',
+        trial,
+        outcome: 'error',
+        error: { name: 'Error', message },
+      });
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      caseStarted('r1', 10, 'c1'),
+      trialStarted('r1', 20, 'c1', 1),
+      failing(30, 1, 'first'),
+      trialStarted('r1', 40, 'c1', 2),
+      failing(50, 2, 'second'),
+      caseCompleted('r1', 60, 'c1', 'error', 'the reason of the case'),
+      runCompleted('r1', 70, false),
+    ]);
+
+    const spans = await finished();
+    expect(named(spans, 'trialkit.case c1').status).toEqual({
+      code: SpanStatusCode.ERROR,
+      message: 'first',
+    });
+    expect(named(spans, 'trialkit.trial c1 #2').status).toEqual({
+      code: SpanStatusCode.ERROR,
+      message: 'second',
+    });
+  });
+
+  it('says why a case ended in error when no trial has a message, and leaves a case that passed alone', async () => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      // A trial in error without an error value, then the case in error: the trial's own words.
+      caseStarted('r1', 10, 'bare'),
+      trialStarted('r1', 11, 'bare'),
+      trialCompleted('r1', 12, { caseId: 'bare', outcome: 'error' }),
+      caseCompleted('r1', 13, 'bare', 'error', 'the reason of the case'),
+      // A case in error that ran no trial (a failed filter): the reason of the case.
+      caseStarted('r1', 20, 'reasoned'),
+      caseCompleted('r1', 21, 'reasoned', 'error', 'budget gone'),
+      // Neither a trial message nor a reason.
+      caseStarted('r1', 30, 'silent'),
+      caseCompleted('r1', 31, 'silent', 'error'),
+      // An error trial that a retry made good: the trial span has the error, the case has none.
+      caseStarted('r1', 40, 'retried'),
+      trialStarted('r1', 41, 'retried', 1),
+      trialCompleted('r1', 42, {
+        caseId: 'retried',
+        trial: 1,
+        outcome: 'error',
+        error: { name: 'Error', message: 'transient' },
+      }),
+      trialStarted('r1', 43, 'retried', 2),
+      trialCompleted('r1', 44, { caseId: 'retried', trial: 2, outcome: 'pass' }),
+      caseCompleted('r1', 45, 'retried', 'pass'),
+      runCompleted('r1', 50, false),
+    ]);
+
+    const spans = await finished();
+    const status = (name: string) => named(spans, name).status;
+    expect(status('trialkit.trial bare #1')).toEqual({
+      code: SpanStatusCode.ERROR,
+      message: 'trial ended in error',
+    });
+    expect(status('trialkit.case bare')).toEqual({
+      code: SpanStatusCode.ERROR,
+      message: 'trial ended in error',
+    });
+    expect(status('trialkit.case reasoned')).toEqual({
+      code: SpanStatusCode.ERROR,
+      message: 'budget gone',
+    });
+    expect(status('trialkit.case silent')).toEqual({
+      code: SpanStatusCode.ERROR,
+      message: 'case ended in error',
+    });
+    expect(status('trialkit.trial retried #1')).toEqual({
+      code: SpanStatusCode.ERROR,
+      message: 'transient',
+    });
+    expect(status('trialkit.case retried').code).toBe(SpanStatusCode.UNSET);
   });
 
   it('sets trialkit.stopped_by on the run span only when the run stopped early', async () => {

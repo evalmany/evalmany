@@ -1,28 +1,27 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { wilson } from '@trialkit/core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   type History,
+  type HistoryRun,
   type HistorySummary,
   readHistory,
   renderReport,
   type SeriesSummary,
   summarizeHistory,
 } from '../src/index.js';
+import { useFixtures } from './fixtures.js';
 import { OTHER_EVAL, type RunIds, writeHistory } from './history.js';
 
 let dir: string;
 let ids: RunIds;
 let history: History;
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-cli-'));
+useFixtures('trialkit-cli-', async (made) => {
+  dir = made;
   ids = await writeHistory(dir);
   history = await readHistory([dir]);
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
 
 /** The series of the eval `classify`, by name. */
 function seriesOf(summary: HistorySummary): Record<string, SeriesSummary> {
@@ -166,6 +165,45 @@ describe('summarizeHistory', () => {
     ]);
     const b3 = seriesOf(summary)['model-b']?.runs.at(-1);
     expect(b3).toMatchObject({ runId: ids.b3, completed: false, datasetChanged: false });
+  });
+
+  // A run whose file is cut off can hold a half-written state, so it is no base for a change. The
+  // run after it is compared with the run before it.
+  it('compares a run with the previous completed run, and skips an incomplete run between them', () => {
+    const before = run(ids.a1);
+    const at = (runId: string, hour: number, fields: Partial<HistoryRun>): HistoryRun => ({
+      ...before,
+      runId,
+      time: `2026-10-05T0${hour}:00:00.000Z`,
+      ...fields,
+    });
+    const odd = {
+      dataset: { ...before.dataset, hash: 'sha256:odd' },
+      policy: { ...before.policy, trials: 5 },
+    };
+    const marks = (runs: HistoryRun[]) =>
+      summarizeHistory(runs, { by: [] }).evals[0]?.series[0]?.runs.map((r) => [
+        r.runId,
+        r.datasetChanged,
+        r.policyChanges,
+      ]);
+
+    // C equals A. The incomplete B between them differs from both, and is no reason for a change.
+    expect(
+      marks([at('A', 1, {}), at('B', 2, { ...odd, completed: false, ok: null }), at('C', 3, {})]),
+    ).toEqual([
+      ['A', false, []],
+      ['B', false, []],
+      ['C', false, []],
+    ]);
+    // C differs from A and equals B. The incomplete B must not hide the change.
+    expect(
+      marks([at('A', 1, {}), at('B', 2, { ...odd, completed: false, ok: null }), at('C', 3, odd)]),
+    ).toEqual([
+      ['A', false, []],
+      ['B', false, []],
+      ['C', true, [{ field: 'trials', previous: 3, value: 5 }]],
+    ]);
   });
 
   it('marks a change of the trial policy, compared as canonical JSON', () => {
