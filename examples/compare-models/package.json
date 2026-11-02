@@ -2,7 +2,7 @@
   "name": "example-compare-models",
   "version": "0.0.0",
   "private": true,
-  "description": "Example app: the same eval of a support-ticket classifier on two similarly priced models, run by a script, recorded once and replayed in a test, with a history of runs and a report that compares the models.",
+  "description": "Example app: the same eval of a support-ticket classifier on two similarly priced models, and a test of a model router against a fixed model. Each runs as a script, is recorded and replayed in a test, and has a history of runs and a report that compares the models.",
   "type": "module",
   "scripts": {
     "test": "vitest run",

@@ -22,7 +22,9 @@
     "scripts",
     "openrouter.ts",
     "tickets.ts",
+    "questions.ts",
     "classify.eval.ts",
+    "routing.eval.ts",
     "compare-models.ts",
     "compare-models.test.ts"
   ]

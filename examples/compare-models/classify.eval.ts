@@ -15,7 +15,9 @@ const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';
  */
 export function classifyEval(client: OpenAI, model: string) {
   return defineEval({
-    name: 'classify',
+    // Not `classify`: the eval of examples/minimal has that name and the same model labels, and a
+    // report pairs runs by eval name.
+    name: 'compare-classify',
     dataset: { cases: tickets },
     task: (ticket: string, { signal }) => classify(client, model, ticket, signal),
     scorers: [

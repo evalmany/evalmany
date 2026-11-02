@@ -29,7 +29,8 @@ export const repoRoot = join(import.meta.dirname, '..');
  */
 export const REPORTS = {
   'support-triage': { history: 'examples/support-triage/history-sample', by: 'model,prompt' },
-  'compare-models': { history: 'examples/compare-models/history', by: 'model' },
+  'compare-models': { history: 'examples/compare-models/history/compare-classify', by: 'model' },
+  'compare-models-routing': { history: 'examples/compare-models/history/routing', by: 'model' },
 };
 
 const cli = join(repoRoot, 'packages', 'cli', 'dist', 'esm', 'bin.js');

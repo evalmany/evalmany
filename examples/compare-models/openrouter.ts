@@ -12,7 +12,9 @@ export type Mode = 'replay' | 'live' | 'record';
 
 function modelFetch(mode: Mode, cassettePath: string): typeof fetch {
   if (mode === 'replay') {
-    return replayFetch(loadCassette(cassettePath), { hint: 'Run `pnpm record` to record again.' });
+    return replayFetch(loadCassette(cassettePath), {
+      hint: 'Run `pnpm record` to record again. For the routing set, run `pnpm record --set routing`.',
+    });
   }
   if (mode === 'live') return fetch;
   const cassette: Cassette = [];

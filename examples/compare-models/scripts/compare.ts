@@ -1,32 +1,59 @@
-// Runs the eval on each model and prints what each model did. A comparison is a measurement, not a
-// gate: a case that one model fails is a result. The exit code is 1 only when a run did not finish.
+// Runs the eval of a set on each of its models and prints what each model did. A comparison is a
+// measurement, not a gate: a case that one model fails is a result. The exit code is 1 only when a
+// run did not finish.
 //
 //   node scripts/compare.ts            replay: the cassettes answer. No network, no key, no fee.
 //   node scripts/compare.ts --live     live: real calls. Needs OPENROUTER_API_KEY. Costs money.
-//   node scripts/compare.ts --record   live, and each reply goes into `cassettes/`. The record of each
-//                                      run goes into `history/<model>/`. Costs money.
+//   node scripts/compare.ts --record   live, and each reply goes into `cassettes/<set>/`. The record
+//                                      of each run goes into `history/<set>/<model>/`. Costs money.
+//
+// Each command takes `--set <name>`: `compare-classify` (the default) or `routing`.
 //
 // Needs Node.js 22.18 or later: it runs TypeScript directly.
+import { parseArgs } from 'node:util';
 import { consoleReporter } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
-import { compareModels, historyDir, withoutVerdict } from '../compare-models.ts';
+import {
+  compareModels,
+  DEFAULT_SET,
+  historyDir,
+  isSetName,
+  SETS,
+  withoutVerdict,
+} from '../compare-models.ts';
 import type { Mode } from '../openrouter.ts';
 
-const MODES = new Map<string | undefined, Mode>([
-  [undefined, 'replay'],
-  ['--live', 'live'],
-  ['--record', 'record'],
-]);
-const [flag, ...extra] = process.argv.slice(2);
-const mode = MODES.get(flag);
-if (mode === undefined || extra.length > 0) {
-  console.error('usage: node scripts/compare.ts [--live | --record]');
+const USAGE = `usage: node scripts/compare.ts [--live | --record] [--set ${Object.keys(SETS).join(' | ')}]`;
+
+function fail(problem: string): never {
+  console.error(`${problem}\n${USAGE}`);
   process.exit(2);
 }
 
-const results = await compareModels(mode, (model) =>
+function readOptions() {
+  try {
+    return parseArgs({
+      options: {
+        live: { type: 'boolean' },
+        record: { type: 'boolean' },
+        set: { type: 'string', default: DEFAULT_SET },
+      },
+    }).values;
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+}
+
+const { live, record, set } = readOptions();
+if (live && record) fail('--live and --record exclude each other.');
+if (!isSetName(set)) fail(`There is no set "${set}".`);
+let mode: Mode = 'replay';
+if (live) mode = 'live';
+if (record) mode = 'record';
+
+const results = await compareModels(set, mode, (model) =>
   mode === 'record'
-    ? [consoleReporter(), jsonlFile({ dir: historyDir(model) })]
+    ? [consoleReporter(), jsonlFile({ dir: historyDir(set, model) })]
     : [consoleReporter()],
 );
 

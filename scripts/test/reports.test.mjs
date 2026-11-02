@@ -79,7 +79,7 @@ describe('findBlocks', () => {
   it.each([
     [
       '<!-- report:start nope -->\n<!-- report:end -->',
-      'doc.md:1: unknown report "nope" (known: support-triage, compare-models)',
+      'doc.md:1: unknown report "nope" (known: support-triage, compare-models, compare-models-routing)',
     ],
     [START, 'doc.md:1: report "support-triage" has no report:end'],
     [END, 'doc.md:1: report:end has no report:start'],
@@ -159,7 +159,7 @@ describe('reportArgs', () => {
     ]);
     expect(reportArgs('compare-models', 'html')).toEqual([
       'report',
-      'examples/compare-models/history',
+      'examples/compare-models/history/compare-classify',
       '--by',
       'model',
     ]);
@@ -215,13 +215,20 @@ describe('refreshReports', () => {
 
   it('lists the blocks that are out of date, and with write it writes them', () => {
     write('a.md', `# A\n\n${START}\n${END}\n`);
-    write('b.md', '# B\n\n<!-- report:start compare-models -->\n<!-- report:end -->\n');
+    write(
+      'b.md',
+      '# B\n\n<!-- report:start compare-models -->\n<!-- report:end -->\n\n<!-- report:start compare-models-routing -->\n<!-- report:end -->\n',
+    );
     write('c.md', '# C\n\nNo block.\n');
     const files = ['a.md', 'b.md', 'c.md'];
 
     const check = refreshReports({ root, files, render });
     expect(check).toEqual({
-      stale: ['a.md:3: report "support-triage"', 'b.md:3: report "compare-models"'],
+      stale: [
+        'a.md:3: report "support-triage"',
+        'b.md:3: report "compare-models"',
+        'b.md:6: report "compare-models-routing"',
+      ],
       problems: [],
     });
     expect(read('a.md')).toBe(`# A\n\n${START}\n${END}\n`);
@@ -229,6 +236,7 @@ describe('refreshReports', () => {
     refreshReports({ root, files, render, write: true });
     expect(read('a.md')).toContain('support-triage at depth 1 in a.md');
     expect(read('b.md')).toContain('compare-models at depth 1 in b.md');
+    expect(read('b.md')).toContain('compare-models-routing at depth 1 in b.md');
     expect(read('c.md')).toBe('# C\n\nNo block.\n');
     expect(refreshReports({ root, files, render })).toEqual({ stale: [], problems: [] });
   });
@@ -238,8 +246,9 @@ describe('refreshReports', () => {
     write('bad.md', '# Bad\n\n<!-- report:start nope -->\n');
     const { problems } = refreshReports({ root, files: ['a.md', 'bad.md'], render });
     expect(problems).toEqual([
-      'bad.md:3: unknown report "nope" (known: support-triage, compare-models)',
+      'bad.md:3: unknown report "nope" (known: support-triage, compare-models, compare-models-routing)',
       'scripts/reports.mjs: no file shows the report "compare-models"',
+      'scripts/reports.mjs: no file shows the report "compare-models-routing"',
     ]);
   });
 });
