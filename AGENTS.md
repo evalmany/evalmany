@@ -36,8 +36,29 @@ Run `pnpm check` before you commit. CI (`.github/workflows/check.yml`) runs the 
 - **Errors are not failures, and failures are not errors.** A thrown value ends a trial in `error` only when it is about infrastructure (the name `AbortError` or `TimeoutError`, an integer `status` or `statusCode` from 400 to 599, a network `code`, `fetch failed`, or the brand of `infrastructureError`, on the value or on one of its first three causes) or when core made it about a mistake in the use of trialkit. Every other throw from a task, a scorer, a set check's `evaluate` or a test body is a `fail`, with the message as the reason. Never let an infrastructure problem become a pass or a fail: an SDK error already has a `status`; for an error of your own (a plain `Error('HTTP 502')`) throw `infrastructureError`. A judge wraps the errors of its model call in `infrastructureError`.
 - **Version what you compare.** Change a scorer's or judge template's `version` when its logic or text changes.
 - **Contracts first.** A change to an event shape, a fixture or a judge template starts in `spec/`; update both implementations in the same change.
-- **Tests:** deterministic and isolated; no wall-clock sleeps unless the test is about a real timer (say why in a comment). Test behavior a user can see; do not pin incidental text.
+- **Tests:** comprehensive, deterministic and isolated. Cover realistic use, edge cases and the permutations of options that change behavior; each fix gets a test that fails before it. No wall-clock sleeps or wall-clock bounds unless the test is about a real timer (say why in a comment). Test behavior a user can see; do not pin incidental text.
 - **Writing:** docs and comments in plain technical English (ASD-STE100 style): short sentences, active voice, the same term for the same thing. Biome formats Markdown; run `pnpm format` after doc edits.
+
+## Code
+
+Every change is judged on these, in this order:
+
+- **Minimal.** The smallest code that does the job. No speculative options, layers or abstractions; delete dead code and code a change made obsolete.
+- **Low coupling.** A module depends on as little as it can, through public names only. No cycles. Packages share code through `@trialkit/core` subpaths, not copies.
+- **Idiomatic.** Write the language and runner as their users expect: TypeScript with inferred types, Python with keyword arguments and `snake_case`, each test runner through its public API.
+- **Clean and clear.** Names say what a thing is. One responsibility per function; split a function when it needs a comment to explain its parts. Biome's complexity limit is a ceiling, not a target.
+- **Decomposed for reuse.** Shared rules live in one place (one validator, one reader, one classifier) and every caller uses it.
+- **Tested.** See the test rule above. Coverage of a branch without an assertion on its result does not count.
+
+## Communication
+
+For docs, READMEs, PR descriptions, commit messages and agent reports:
+
+- Answer first. Say what changed or what is true, then the evidence. Stop when it is said.
+- Each sentence adds a fact, a step or a decision. Delete preamble, restatement and summaries of what was just said.
+- Specifics over adjectives: files, commands, ids, numbers, exact errors.
+- State what you did not verify, in a few words.
+- READMEs and the site: one or two sentences of why, then an example, then at most three bullets. Detail goes in the guide or the package README, linked.
 
 ## Quality bar
 
