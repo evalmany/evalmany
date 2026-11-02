@@ -96,7 +96,7 @@ A case stops as soon as its verdict is certain. Two passes decide a majority of 
 
 ## Why trialkit
 
-- **Verdicts from trials.** A model can answer one input in different ways. `trials` and `verdict` run a case up to n times and decide it by a rule: `'all'`, `'majority'` or `{ atLeast: k }`. Trials that cannot change the verdict do not run.
+- **Verdicts from trials.** A model can answer one input in different ways. `trials` and `verdict` run a case up to n times and decide it by a rule: `'all'`, `'majority'` or `{ atLeast: k }`. Trials that cannot change the verdict do not run. A task that calls `ctx.skip` ends its case in `skip` only while the verdict is open: a decided verdict stays.
 - **A 503 is not a wrong answer.** A timeout, an HTTP error status, a network failure, a failed judge call or an unreadable judge reply ends the trial in `error`. Pass rates leave `error` trials out. A failed assertion fails the trial, and so does any other throw, such as a `JSON.parse` error on the model's reply.
 - **A gate that knows noise.** `trialkit compare --fail-on-regression` fails a pull request when a case tagged `regression` flips or a set check gets worse. It also fails when a case that had a verdict now ends in `error`. A fall of the trial pass rate fails it when the whole 95% interval of the change is below 0. On its own, the flip of an untagged case does not fail it.
 
@@ -139,7 +139,7 @@ Pick another tool when you want a hosted UI (LangSmith, Braintrust), YAML config
 | `node:test`   | `@trialkit/node-test` | `node:assert`                                 | `node --test --test-name-pattern=crash` |
 | pytest 8 or 9 | `pytest-trialkit`     | `assert`                                      | `pytest -k crash`                       |
 
-- `it(name, marks, body)` gives a case `tags`, `metadata`, `skip` or `xfail`. `it.for(rows)(name, body)` declares one case for each row.
+- `it(name, marks, body)` gives a case `tags`, `metadata`, `skip` or `xfail`. `skip` and `xfail` are reasons, so each is a non-empty string: `false` or `''` would hide a failure, and the declaration throws. `it.for(rows)(name, body)` declares one case for each row.
 - Eval tests have no runner timeout. `trialTimeoutMs` limits each trial (default: 2 minutes).
 - Each adapter README lists every option with its default, and the runner features that do not combine with trials: [Vitest](packages/vitest/README.md), [Jest](packages/jest/README.md), [`node:test`](packages/node-test/README.md) and [pytest](python/pytest/README.md).
 
@@ -181,7 +181,7 @@ test_classify.py::test_double_charge PASSED (2/2 trials passed)          [ 50%]
 test_classify.py::test_crash PASSED (2/2 trials passed)                  [100%]
 ```
 
-- A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both. The CLI needs Node.js 22.12 or later.
+- A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both. Both languages write numbers and hash a dataset the same way. The CLI needs Node.js 22.12 or later.
 - The fixture `score` runs a scorer. The options are those of TypeScript in `snake_case` (`error_retries`, `trial_timeout_ms`).
 - Python has no built-in scorers, judges or model adapters yet. Write a scorer as a function with `@scorer` (see [`trialkit-core`](python/core/README.md)).
 - [`trialkit-report-mlflow`](python/report-mlflow/README.md) sends runs to MLflow.

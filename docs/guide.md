@@ -142,7 +142,7 @@ describeEval(
 ```
 
 - `task` is the production function. `run(input)` calls it with the trial context and returns its output. Pass `ctx.signal` to the model call, so a timeout or a cancel stops it. Give the token counts to `ctx.addUsage`, so `tokenBudget` and the reports count them.
-- `it.for(rows)` declares one case for each row. `$id` puts the id of the row in the test name, so `vitest run -t double-charge` runs one case. The `tags`, `metadata`, `skip` and `xfail` fields of a row are the marks of its case. `it(name, marks, body)` declares one case by hand.
+- `it.for(rows)` declares one case for each row. `$id` puts the id of the row in the test name, so `vitest run -t double-charge` runs one case. The `tags`, `metadata`, `skip` and `xfail` fields of a row are the marks of its case. `skip` and `xfail` are reasons, so each is a non-empty string: `false`, `0` or `''` throws when you declare the case, because such a mark would skip the case or hide its failure. A mark that is `null`, as in a row that you read from JSON, is not given. `it(name, marks, body)` declares one case by hand.
 - A failed `expect` fails the trial. `score` records a score, and a score that does not pass fails the trial too. Here `numeric` gives partial credit for a priority that is one step off, and the judge reads the summary. The trial fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) and the set checks are options of `describeEval`.
 - Each run writes `eval-results/support-triage.<run id>.jsonl`, the record that `trialkit report` and `trialkit compare` read. The `reporters` option replaces that file, and `reporters: []` records nothing.
 - What the task throws follows the rule of [Errors and failures](#errors-and-failures). A throw about infrastructure ends the trial in `error`, and any other throw is a `fail`. So a parser that refuses the reply of the model fails the trial, with its message as the reason. A body can catch the error, for example to check that the app refuses an input.
@@ -574,6 +574,7 @@ export async function callService(
 - **Which side of the line is the service?** In a component eval, the code under test is yours: a parser that refuses the reply is a wrong answer. In a black-box eval, the service is the infrastructure: its bad reply is an `error`, and a wrong category is a failed score.
 - **`errorRetries` retries `error` trials only.** A `fail` counts toward `trials` and the verdict, and nothing retries it.
 - **A judge never turns an outage into a `fail`.** It wraps its model-call errors as infrastructure errors, whatever their shape.
+- **A validator that throws is a wrong answer.** The `schema` scorer gives a score that does not pass, with the message as the reason, so the trial fails. A validator that throws an error about infrastructure (an SDK error with `status: 503`) ends the trial in `error`.
 - **A mistake in the use of trialkit is an `error`**, never a `fail`. For example: a `run` or a `score` that the body did not await, an input that is not JSON, a scorer result that is not valid, or a runner feature that does not combine with trials. The test error keeps its class (a `TypeError`) and points at your call.
 
 ## Trial policies
@@ -599,6 +600,7 @@ export const measure: TrialPolicy = {
 - `trials` is the most trials that count toward the verdict. `verdict` is `'all'`, `'majority'` or `{ atLeast: n }`.
 - With `earlyStop: true` (the default), a case stops when the remaining trials cannot change its verdict. This saves model calls.
 - `errorRetries` gives extra trials for trials that ended in `error`, which are infrastructure problems (see [Errors and failures](#errors-and-failures)). A trial that failed counts toward `trials`, so nothing retries it. Retries do not count toward `trials`. Transport retries (a 429, a 5xx) belong in the model client: set `maxRetries` on the SDK client.
+- `ctx.skip(reason)` ends a case. While the counted trials have not decided the verdict, the case is `skip`. Once they have, the case keeps its verdict, also with `earlyStop: false`: a decided failure does not become a skip. The skipped trial has no result and no count, and its tokens still count toward `tokenBudget`.
 - To compare two versions, use `earlyStop: false` and the same `trials` for both. Otherwise the trial counts differ by case, and the rates do not compare.
 - The four fields are top-level fields of a definition and options of `describeEval`. Spread an object of them: `defineEval({ name, dataset, task, scorers, ...measure })`, or `describeEval('support-triage', { task, ...measure }, (it) => { … })`. There is no `policy` key, and it throws. A key that is not a field (`trial`) throws too, with the name of the field that it is close to.
 
@@ -826,6 +828,7 @@ export function replayingModel() {
 - A cassette is a JSON array. Each entry holds one request (the method, the URL and the JSON body). It also holds the responses that the server gave to it, in the order of the calls. A replay answers only the exact request that was recorded. No header counts, unless the `matchHeaders` option names it. The option refuses a header that holds a credential (`authorization`, `cookie`, `x-api-key`). A key that an SDK puts in the URL needs `redactQuery`.
 - A changed prompt, model, rubric or case is a different request. It gets a 404 that names the request and ends with your `hint`. A 404 is an HTTP error status, so the SDK error ends the trial in `error`: it never passes or fails by accident.
 - The recorder keeps only 2xx JSON responses without an `error` member, so the SDK retries as in a live run, and an error never replays. It writes no file itself: give it `save`, or save the cassette when the run ends.
+- A cassette keeps each body as parsed JSON, so a replay and `saveCassette` write it with `JSON.stringify`: `-0` comes back as `0`, and a number beyond the largest double (`1e400`) as `null`.
 - A person records again after such a change. This costs money, so no CI job does it.
 - A replay checks the wiring and the scoring, not the model. A recording is one sample. When a recording fails a case, that is a result: fix the prompt or the dataset, then record again. Do not edit a cassette, and do not mark the case `xfail` to hide it.
 - Judge calls go through the same mechanism. Give the judge the same client, or the same wrapper. Then the calls of a model under test and the judge calls that grade it share one cassette.
@@ -859,7 +862,7 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 ```
 
 - `trialkit report` shows, per series, the trial pass rate of each run over time with 95% intervals. It also shows the consistency of each case, the score histograms, and the cases that flipped since the last run.
-- The report marks a run whose dataset or trial policy differs from the run before it, because those rates do not compare.
+- The report marks a run whose dataset or trial policy differs from the previous completed run of its series, because those rates do not compare. An incomplete run between two completed runs is skipped.
 - In the HTML file, select the start time of a run to see its cases and trials. A trial shows the input and output of each task call, the scores with their reasons, the judge of a score, and the errors.
 - `trialkit compare <base> <head>` pairs the runs by eval name and `model` label. It shows the cases that changed outcome and the change of the pass rates with 95% intervals. It leaves out a case whose input changed.
 - `trialkit compare` warns when the dataset, the policy, a scorer version, or the template, prompt hash or model of a judge differs. It lists the config fields that differ without a warning, because a config change is often the thing under test.
@@ -1029,6 +1032,8 @@ def test_ticket(run, ticket):
 - `pytest -v` shows the trial counts of each case that passed: `test_triage.py::test_ticket[double-charge] PASSED (2/2 trials passed)`.
 - `eval_suite(definition)` is the definition form, for an `EvalDefinition` that a script shares.
 - A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both. It writes them to `eval-results/` unless you give `reporters`.
+- `skip` and `xfail` of an `EvalCase` are a reason (a non-empty string) or `None`. A `False` or an empty string raises a `TypeError` when the run starts, so a row of data with `"xfail": false` cannot hide a failure.
+- Both languages write a number as JavaScript does, give one dataset one hash, and read a folder of runs in the same files and the same order, so a history can mix runs from both.
 - Python has no built-in scorers, judges or model adapters yet. Write your scorers as functions with the `@scorer` decorator. The [README of the pytest adapter](../python/pytest/README.md) has the full reference, and every option with its default.
 
 ## Anti-patterns
