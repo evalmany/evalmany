@@ -2,6 +2,7 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
+import { CONFIG_LEVELS, canonicalAt, NotJson } from './json.js';
 import { type ResolvedPolicy, resolvePolicy } from './policy.js';
 import type { StartRunOptions } from './run.js';
 import type { EvalDefinition, TrialPolicy } from './types.js';
@@ -17,6 +18,7 @@ const RUN_OPTIONS: readonly string[] = [
   'reporters',
   'trialTimeoutMs',
   'labels',
+  'config',
   'filter',
   'partialChecks',
   'tokenBudget',
@@ -182,12 +184,13 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
   }
   rejectUnknownOptions('describeEval', options);
   const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
-  const { reporters, trialTimeoutMs, labels, filter, partialChecks, tokenBudget } = options;
+  const { reporters, trialTimeoutMs, labels, config, filter, partialChecks, tokenBudget } = options;
   if (suiteName !== undefined) requireText('name', suiteName);
   const run = {
     reporters,
     trialTimeoutMs,
     labels,
+    config,
     filter,
     partialChecks,
     tokenBudget,
@@ -233,6 +236,7 @@ function validateOptions({
   reporters,
   trialTimeoutMs,
   labels,
+  config,
   filter,
   signal,
   partialChecks,
@@ -248,6 +252,7 @@ function validateOptions({
     );
   }
   if (labels !== undefined) validateLabels(labels);
+  if (config !== undefined) validateConfig(config);
   if (filter !== undefined) requireFunction('filter', filter);
   validateSignal(signal);
   if (partialChecks !== undefined && partialChecks !== 'skip' && partialChecks !== 'fail') {
@@ -279,6 +284,23 @@ function validateLabels(labels: unknown): void {
     if (typeof value !== 'string') {
       throw new TypeError(`labels.${key} must be a string, got ${describeValue(value)}`);
     }
+  }
+}
+
+/**
+ * The config is a plain object that canonical JSON can write, because its hash needs that text: a
+ * lone surrogate, a number that is not finite and a value that is too deep are refused. The
+ * `RunStarted` event holds it, so its levels count from that event.
+ */
+function validateConfig(config: unknown): void {
+  if (!isPlainObject(config)) {
+    throw new TypeError(`config must be a JSON object, got ${describeValue(config)}`);
+  }
+  try {
+    canonicalAt(config, CONFIG_LEVELS);
+  } catch (error) {
+    if (error instanceof NotJson) throw new TypeError(`config must be JSON: ${error.reason}`);
+    throw error;
   }
 }
 

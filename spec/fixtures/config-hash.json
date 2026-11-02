@@ -1,0 +1,104 @@
+{
+  "description": "The config of a run (the option config, RunStarted.config and RunStarted.configHash): the hash is sha256: and the SHA-256 of the canonical JSON (RFC 8785 style, as in canonical-json.json) of the config, so the order of the keys does not change it. Each case has why, config, canonical (the canonical JSON of the config) and configHash. Every implementation gives canonical for config, and a run that is given config records RunStarted.config equal to config (the same JSON) and RunStarted.configHash equal to configHash, in the definition form and in the test form. Two cases that differ only in the order of the keys have one hash.",
+  "cases": [
+    {
+      "why": "the model and the effort",
+      "config": {
+        "model": "gpt-5",
+        "effort": "low"
+      },
+      "canonical": "{\"effort\":\"low\",\"model\":\"gpt-5\"}",
+      "configHash": "sha256:e6606a6bd2fb4d891323a4f85453fd84a47fc2f0202473fa6b2dbfbe27b06149"
+    },
+    {
+      "why": "the same keys in another order give the same hash",
+      "config": {
+        "effort": "low",
+        "model": "gpt-5"
+      },
+      "canonical": "{\"effort\":\"low\",\"model\":\"gpt-5\"}",
+      "configHash": "sha256:e6606a6bd2fb4d891323a4f85453fd84a47fc2f0202473fa6b2dbfbe27b06149"
+    },
+    {
+      "why": "a change of one value changes the hash",
+      "config": {
+        "model": "gpt-5",
+        "effort": "high"
+      },
+      "canonical": "{\"effort\":\"high\",\"model\":\"gpt-5\"}",
+      "configHash": "sha256:ff48d4e4dbd25bc5094f6f4c7a4fc33f8786b1eea3ce9fef042e98ac8a6c5434"
+    },
+    {
+      "why": "an empty config is a config",
+      "config": {},
+      "canonical": "{}",
+      "configHash": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "why": "a system prompt, a first prompt and a response schema",
+      "config": {
+        "model": "claude-sonnet-5",
+        "temperature": 0.2,
+        "systemPrompt": "Label the ticket. Answer with one word.",
+        "firstPrompt": "Ticket: {{text}}",
+        "responseSchema": {
+          "type": "object",
+          "required": ["label"],
+          "properties": {
+            "label": {
+              "enum": ["billing", "bug", "other"]
+            }
+          }
+        }
+      },
+      "canonical": "{\"firstPrompt\":\"Ticket: {{text}}\",\"model\":\"claude-sonnet-5\",\"responseSchema\":{\"properties\":{\"label\":{\"enum\":[\"billing\",\"bug\",\"other\"]}},\"required\":[\"label\"],\"type\":\"object\"},\"systemPrompt\":\"Label the ticket. Answer with one word.\",\"temperature\":0.2}",
+      "configHash": "sha256:a9bb8c2d1a052d5fe3d5ff96b20537ba562b3a36cfb4720341599a1fde0c2984"
+    },
+    {
+      "why": "objects sort at every level and arrays keep their order",
+      "config": {
+        "b": {
+          "y": 1,
+          "x": 2
+        },
+        "a": [
+          {
+            "d": 1,
+            "c": 2
+          },
+          "z",
+          "a"
+        ]
+      },
+      "canonical": "{\"a\":[{\"c\":2,\"d\":1},\"z\",\"a\"],\"b\":{\"x\":2,\"y\":1}}",
+      "configHash": "sha256:1fbac6041c1a76c67676d7dfaf58cd27a1ca4a946b5a54abe66e178168cbfb6f"
+    },
+    {
+      "why": "text in several scripts",
+      "config": {
+        "systemPrompt": "café 日本 😀"
+      },
+      "canonical": "{\"systemPrompt\":\"café 日本 😀\"}",
+      "configHash": "sha256:d1224ee853f5c45788cb5c195c10ed1cbd516a766af8850d3d7bae96bf09d082"
+    },
+    {
+      "why": "numbers as ECMAScript writes them",
+      "config": {
+        "maxTokens": 1e21,
+        "temperature": 0.5,
+        "topP": 1
+      },
+      "canonical": "{\"maxTokens\":1e+21,\"temperature\":0.5,\"topP\":1}",
+      "configHash": "sha256:b4c8205c462705beb4623a8590eb7f5c0d8abfdf640d8a5c72d89efa7e84e598"
+    },
+    {
+      "why": "null and false are values",
+      "config": {
+        "stop": null,
+        "stream": false
+      },
+      "canonical": "{\"stop\":null,\"stream\":false}",
+      "configHash": "sha256:7524b9b5bf29dd76a474e7f21cc836bbae92885b7a59206a2ecf2bd42fa6dc1a"
+    }
+  ]
+}

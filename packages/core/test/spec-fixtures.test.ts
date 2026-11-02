@@ -365,7 +365,12 @@ function assertion(message: string): Error {
 /** The events of one run of the test of a case of the test form, and what the test did. */
 async function runTestForm(
   task: (input: unknown) => unknown,
-  options: { trials?: number; verdict?: 'all' | 'majority'; errorRetries?: number },
+  options: {
+    trials?: number;
+    verdict?: 'all' | 'majority';
+    errorRetries?: number;
+    config?: Record<string, unknown>;
+  },
   declare: (it: EvalIt<unknown, unknown>) => void,
 ): Promise<{ events: TrialkitEvent[]; report: TestReport }> {
   const reporter = memoryReporter();
@@ -398,6 +403,45 @@ describe('input-hash.json', () => {
       (it) => it('a', async ({ run }) => void (await run(row.input))),
     );
     expect(inputHashOf(events)).toEqual([row.inputHash]);
+  });
+});
+
+describe('config-hash.json', () => {
+  const { cases } = readSpec<{
+    cases: {
+      why: string;
+      config: Record<string, unknown>;
+      canonical: string;
+      configHash: string;
+    }[];
+  }>('fixtures/config-hash.json');
+
+  /** The `config` and `configHash` that the `RunStarted` event records. */
+  function recordedBy(events: TrialkitEvent[]) {
+    const started = events.find((event) => event.type === 'RunStarted');
+    if (started?.type !== 'RunStarted') throw new Error('the run has no RunStarted event');
+    return { config: started.config, configHash: started.configHash };
+  }
+
+  it('has rows', () => {
+    expect(cases.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {
+    expect(canonicalJson(row.config)).toBe(row.canonical);
+    const expected = { config: row.config, configHash: row.configHash };
+    const reporter = memoryReporter();
+    await runEval(
+      { ...oneCaseOf('x'), task: () => 'right', scorers: [passingScorer] },
+      { reporters: [reporter], config: row.config },
+    );
+    expect(recordedBy(reporter.events)).toEqual(expected);
+    const { events } = await runTestForm(
+      () => 'right',
+      { config: row.config },
+      (it) => it('a', () => {}),
+    );
+    expect(recordedBy(events)).toEqual(expected);
   });
 });
 

@@ -556,6 +556,7 @@ describe('an option that is undefined', () => {
     filter: undefined,
     signal: undefined,
     labels: undefined,
+    config: undefined,
     partialChecks: undefined,
     tokenBudget: undefined,
     concurrency: undefined,

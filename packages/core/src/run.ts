@@ -1,6 +1,6 @@
 import { evaluateCheck, skippedWhileRunning } from './checks.js';
 import { EventBus, type Reporter } from './events.js';
-import { datasetHash } from './hash.js';
+import { datasetHash, recordedConfig } from './hash.js';
 import { canonicalText } from './json.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
 import { failureDetail } from './report.js';
@@ -52,6 +52,15 @@ export interface StartRunOptions {
    * a string. Default: none.
    */
   labels?: Record<string, string>;
+  /**
+   * The configuration under test, wherever the app keeps it: the model, the effort, the prompts, a
+   * response schema. A plain object of JSON values. `RunStarted` records a copy as `config`, with
+   * `configHash`, so that reports group and compare runs by configuration. Core does not store or
+   * apply it: the task reads its own settings. A value that is not JSON makes the call throw a
+   * `TypeError`: a `Map`, a class instance, a `bigint`, a `NaN`, a string with a lone surrogate, or
+   * more than 499 levels of arrays and objects. Default: none.
+   */
+  config?: Record<string, unknown>;
   /** The outcome of a set check when some of its cases did not run: `skip` or `fail`. Default: `skip`. */
   partialChecks?: 'skip' | 'fail';
   /**
@@ -147,6 +156,7 @@ export async function openRun<I, E>(
   const { policy, datasetId } = spec;
   const runId = crypto.randomUUID();
   const hash = await datasetHash({ cases: spec.cases });
+  const config = options.config === undefined ? undefined : await recordedConfig(options.config);
   const bus = new EventBus(runId, options.reporters ?? []);
   const runSignal = options.signal ?? new AbortController().signal;
   const timeoutMs = options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS;
@@ -174,6 +184,7 @@ export async function openRun<I, E>(
     library: { name: '@trialkit/core', version: VERSION },
     policy,
     labels: options.labels ?? {},
+    ...config,
   });
 
   /** Why the case does not run, or undefined when it runs. */

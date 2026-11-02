@@ -276,6 +276,8 @@ describe('createTestSuite: declaration', () => {
       'trialTimeoutMs must be an integer from 1 to 2147483647, got 0',
     ],
     [{ labels: { a: 1 } }, 'TypeError', 'labels.a must be a string, got 1'],
+    [{ config: 'gpt-5' }, 'TypeError', 'config must be a JSON object, got "gpt-5"'],
+    [{ config: { n: Number.NaN } }, 'TypeError', 'config must be JSON: NaN is not valid JSON'],
     [{ task: 'classify' }, 'TypeError', 'task must be a function, got "classify"'],
     [{ name: '' }, 'TypeError', 'name must be a non-empty string, got ""'],
     [

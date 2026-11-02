@@ -224,6 +224,100 @@ describe('trial policy', () => {
   );
 });
 
+describe('a verdict of 16 passes in 20 trials', () => {
+  const needs16 = { trials: 20, verdict: { atLeast: 16 } } as const;
+  const passesFirst = (passes: number): Step[] =>
+    Array.from({ length: 20 }, (_, i) => (i < passes ? 'pass' : 'fail'));
+  const failsFirst = (fails: number): Step[] =>
+    Array.from({ length: 20 }, (_, i) => (i < fails ? 'fail' : 'pass'));
+
+  /** One case of this script, alone in its eval: its result, and how many trials its task ran. */
+  async function runAlone(script: Step[], fields: Partial<TrialPolicy> = {}) {
+    const definition = scriptedEval({ a: script }, { ...needs16, ...fields });
+    const [result] = (await runEval(definition)).cases;
+    return { result, calls: definition.calls.get('a') };
+  }
+
+  /** With early stop: the outcome, the trials that run, the passes and the failures among them. */
+  const rows = [
+    {
+      title: 'passes every trial stops at its 16th pass',
+      script: passesFirst(20),
+      outcome: 'pass',
+      ran: 16,
+      passes: 16,
+    },
+    {
+      title: 'fails every trial stops at its 5th failure, which makes 16 passes impossible',
+      script: failsFirst(20),
+      outcome: 'fail',
+      ran: 5,
+      passes: 0,
+      reason: '0 of 5 trials passed, needs 16',
+    },
+    {
+      title: 'passes 15 trials and then fails 5 runs all 20 trials and fails',
+      script: passesFirst(15),
+      outcome: 'fail',
+      ran: 20,
+      passes: 15,
+      reason: '15 of 20 trials passed, needs 16',
+    },
+    {
+      title: 'passes 16 trials and then fails stops at its 16th pass',
+      script: passesFirst(16),
+      outcome: 'pass',
+      ran: 16,
+      passes: 16,
+    },
+    {
+      title: 'fails 4 trials and then passes reaches its 16th pass at the last trial',
+      script: failsFirst(4),
+      outcome: 'pass',
+      ran: 20,
+      passes: 16,
+    },
+    {
+      title: 'fails 5 trials and then passes stops at its 5th failure',
+      script: failsFirst(5),
+      outcome: 'fail',
+      ran: 5,
+      passes: 0,
+      reason: '0 of 5 trials passed, needs 16',
+    },
+  ] as const satisfies readonly {
+    title: string;
+    script: Step[];
+    outcome: 'pass' | 'fail';
+    ran: number;
+    passes: number;
+    reason?: string;
+  }[];
+
+  it.each(rows)('with early stop, a case that $title', async (row) => {
+    const { result, calls } = await runAlone(row.script);
+
+    expect(result).toMatchObject({
+      outcome: row.outcome,
+      passes: row.passes,
+      failures: row.ran - row.passes,
+      errors: 0,
+    });
+    expect(result?.trials).toHaveLength(row.ran);
+    expect(calls).toBe(row.ran);
+    expect(result?.reason?.split(';')[0]).toBe('reason' in row ? row.reason : undefined);
+  });
+
+  it.each(rows)('without early stop, a case that $title runs all 20 trials', async (row) => {
+    const { result, calls } = await runAlone(row.script, { earlyStop: false });
+
+    expect(calls).toBe(20);
+    expect(result?.trials).toHaveLength(20);
+    expect(result?.outcome).toBe(row.outcome);
+    expect(result?.passes).toBe(row.script.filter((step) => step === 'pass').length);
+  });
+});
+
 describe('a policy field that is undefined', () => {
   // TypeScript with `exactOptionalPropertyTypes` (this repository sets it) forbids `undefined` for
   // an optional field. A JavaScript caller and most TypeScript projects can write it, so cast.

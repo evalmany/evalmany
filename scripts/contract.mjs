@@ -478,11 +478,16 @@ function schemaErrors(event) {
   return ajv.errorsText(validateType.errors);
 }
 
-/** The labels, the outcome and trial counts of each case, and the outcome of each check of a run. */
+/**
+ * The labels, the config and the policy, the outcome and trial counts of each case, and the outcome
+ * of each check of a run.
+ */
 function summarizeRun(runEvents) {
-  const { labels = {} } = runEvents[0];
+  const { labels = {}, config, configHash, policy } = runEvents[0];
   const run = {
     ...(Object.keys(labels).length > 0 && { labels }),
+    ...(config !== undefined && { config, configHash }),
+    policy,
     cases: {},
     checks: {},
     completed: runEvents.at(-1).type === 'RunCompleted',
@@ -499,17 +504,24 @@ function summarizeRun(runEvents) {
   return run;
 }
 
-/** Each eval that ran a test has exactly one run, which completed. */
+/**
+ * Each eval that ran a test has exactly one run, which completed. The policy of a run is compared
+ * only for an eval whose table lists one.
+ */
 function compareEvents(actual, expected) {
   const want = Object.fromEntries(
     Object.entries(expected).map(([evalName, run]) => [evalName, [{ ...run, completed: true }]]),
   );
-  return Object.keys({ ...want, ...actual }).flatMap((evalName) =>
-    isDeepStrictEqual(actual[evalName], want[evalName])
+  const got = Object.fromEntries(
+    Object.entries(actual).map(([evalName, runs]) => [
+      evalName,
+      expected[evalName]?.policy === undefined ? runs.map(({ policy: _, ...run }) => run) : runs,
+    ]),
+  );
+  return Object.keys({ ...want, ...got }).flatMap((evalName) =>
+    isDeepStrictEqual(got[evalName], want[evalName])
       ? []
-      : [
-          `events of "${evalName}": expected ${json(want[evalName])}, got ${json(actual[evalName])}`,
-        ],
+      : [`events of "${evalName}": expected ${json(want[evalName])}, got ${json(got[evalName])}`],
   );
 }
 

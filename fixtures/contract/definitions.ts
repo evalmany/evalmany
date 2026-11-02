@@ -44,6 +44,12 @@ const SLOW_MS = 300;
 const TOKEN_BUDGET = 10;
 
 /**
+ * The config that the suites `run options` and `form checks` give their run. RunStarted must record
+ * it with its hash (expected.mjs has both).
+ */
+const CONFIG = { model: 'contract', effort: 'low' };
+
+/**
  * The reporters that the suites of a test file share. scripts/contract.mjs reads the events of each
  * run from this directory: jsonlFile writes one file per run, also when suites share it.
  */
@@ -154,7 +160,10 @@ export const partialChecks = scripted(
   { checks: [check('all cases pass'), check('ran cases pass', 'ran')] },
 );
 
-/** For a suite with the run options `filter` (it drops `dropped`), `partialChecks` and `labels`. */
+/**
+ * For a suite with the run options `filter` (it drops `dropped`), `partialChecks`, `labels` and
+ * `config`.
+ */
 export const runOptions = scripted(
   'run options',
   [
@@ -442,7 +451,10 @@ function formRows(describeEval: DescribeEval): void {
   });
 }
 
-/** Set checks over tests that skip, and the labels of the run, as in `partial checks`. */
+/**
+ * Set checks over tests that skip, as in `partial checks`, and the labels and the config of the
+ * run, as in `run options`.
+ */
 function formChecks(describeEval: DescribeEval, expect: Expect): void {
   describeEval(
     'form checks',
@@ -450,6 +462,7 @@ function formChecks(describeEval: DescribeEval, expect: Expect): void {
       task,
       checks: [check('all cases pass'), check('ran cases pass', 'ran')],
       labels: { source: 'contract' },
+      config: CONFIG,
       reporters,
     },
     (it) => {
@@ -457,6 +470,30 @@ function formChecks(describeEval: DescribeEval, expect: Expect): void {
       it('no-account', rightAnswer(expect, ['skip']));
       it('not-ready', { skip: 'not ready' }, rightAnswer(expect, ['right']));
     },
+  );
+}
+
+/**
+ * Two `describeEval` blocks in one file with their own trial policies. A block is its own eval, so
+ * each records its own `RunStarted.policy`, and its cases decide by its own bar. Both declare the
+ * same three cases. In `strict`, a verdict needs 16 passes in 20 trials: `all right` stops at its
+ * 16th pass, `all wrong` at its 5th failure (16 passes are no longer possible), and `fifteen right`
+ * has 15 right answers and runs all 20 trials. In `majority`, 2 of 3 trials decide: `all right` and
+ * `fifteen right` pass at the 2nd trial, and `all wrong` fails at the 2nd.
+ */
+function formPolicies(describeEval: DescribeEval, expect: Expect): void {
+  const fifteenRight: Script = [...Array.from({ length: 15 }, () => 'right' as const), 'wrong'];
+  const declare = (it: EvalIt<Script, string>) => {
+    it('all right', rightAnswer(expect, ['right']));
+    it('all wrong', rightAnswer(expect, ['wrong']));
+    it('fifteen right', rightAnswer(expect, fifteenRight));
+  };
+  const strict = { task, trials: 20, verdict: { atLeast: 16 }, reporters } as const;
+  describeEval('form policy strict', strict, declare);
+  describeEval(
+    'form policy majority',
+    { task, trials: 3, verdict: 'majority', reporters },
+    declare,
   );
 }
 
@@ -588,25 +625,27 @@ export const suites = {
     // fails when it closes. The only suite of this file that does.
     evalSuite(partialChecks, { reporters });
     // The run options reach the run: the filter skips `dropped`, so the check is partial and, with
-    // partialChecks: 'fail', fails. RunStarted has the labels.
+    // partialChecks: 'fail', fails. RunStarted has the labels and the config.
     evalSuite(runOptions, {
       reporters,
       filter: (evalCase) => evalCase.id !== 'dropped',
       partialChecks: 'fail',
       labels: { source: 'contract' },
+      config: CONFIG,
     });
   },
 
   /**
    * The test form: `describeEval` declares the same outcomes as `outcomes` and `partial checks`,
-   * the errors that only the test form has, and a suite with no `reporters` option. `expect` is the
-   * runner's (see `Expect`).
+   * the errors that only the test form has, two blocks with their own trial policies, and a suite
+   * with no `reporters` option. `expect` is the runner's (see `Expect`).
    */
   form(describeEval: DescribeEval, expect: Expect): void {
     formOutcomes(describeEval, expect);
     formRows(describeEval);
     formChecks(describeEval, expect);
     formErrors(describeEval, expect);
+    formPolicies(describeEval, expect);
     // No `reporters` option: the adapter writes the run to eval-results/.
     describeEval('form default reporter', { task }, (it) => {
       it('first', rightAnswer(expect, ['right']));

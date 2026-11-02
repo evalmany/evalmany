@@ -194,6 +194,7 @@ describe('createSuite: declaration', () => {
         reporters: [],
         trialTimeoutMs: 30_000,
         labels: { model: 'a' },
+        config: { model: 'a', effort: 'low' },
         partialChecks: 'fail',
         tokenBudget: 1000,
         filter: () => true,

@@ -22,6 +22,8 @@ export const ATTACHMENT_LEVELS = 1;
 export const SCORER_DATA_LEVELS = 3;
 /** The `CheckCompleted` event holds the `data` of a set check. */
 export const CHECK_DATA_LEVELS = 1;
+/** The `RunStarted` event holds the `config` of the run. */
+export const CONFIG_LEVELS = 1;
 /**
  * The `Attachment` event named `run` holds `{ input, output }` of one task call: the event and the
  * object take two levels. The canonical JSON of a dataset takes two levels around an input too (the

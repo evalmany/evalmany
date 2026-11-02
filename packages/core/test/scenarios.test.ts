@@ -38,6 +38,9 @@ interface Observed {
   datasetId: string;
   /** The policy of the `RunStarted` event: every field, after the defaults. */
   policy: Required<TrialPolicy>;
+  /** The `config` and `configHash` of the `RunStarted` event. A run with no config has neither. */
+  config?: Record<string, unknown>;
+  configHash?: string;
   datasetHash: string;
   /** A field that the result does not have (`reason`, `value`, `stoppedBy`) is not here either. */
   cases: {
@@ -71,7 +74,12 @@ interface Scenario {
   dataset: { id?: string; cases: ScenarioCase[] };
   policy?: TrialPolicy;
   /** `filterTag`: only the cases with this tag run; the others are filtered out. */
-  options?: { tokenBudget?: number; partialChecks?: 'skip' | 'fail'; filterTag?: string };
+  options?: {
+    tokenBudget?: number;
+    partialChecks?: 'skip' | 'fail';
+    filterTag?: string;
+    config?: Record<string, unknown>;
+  };
   /** Each check is `rate({ name, where: tag(where.tag), over }).atLeast(atLeast)`. */
   checks?: { name: string; where?: { tag: string }; over?: 'cases' | 'trials'; atLeast: number }[];
   /** A scenario whose `expected` has no `datasetId` expects the `id` of its dataset. */
@@ -153,6 +161,8 @@ async function runScenario(name: string, scenario: Scenario) {
   const observed: Observed = {
     datasetId: started.dataset.id,
     policy: started.policy,
+    ...(started.config !== undefined && { config: started.config }),
+    ...(started.configHash !== undefined && { configHash: started.configHash }),
     datasetHash: result.datasetHash,
     cases: result.cases.map((c) => ({
       caseId: c.caseId,

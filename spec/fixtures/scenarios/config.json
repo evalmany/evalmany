@@ -1,0 +1,62 @@
+{
+  "description": "The config option: a run that is given config records RunStarted.config, the JSON object as the caller wrote it (the same keys), and RunStarted.configHash, the hash of its canonical JSON, and the config changes no outcome. A scenario whose options have no config expects neither field on RunStarted.",
+  "dataset": {
+    "id": "config",
+    "cases": [
+      { "id": "first", "input": "first", "expected": "right", "script": ["pass"] },
+      { "id": "second", "input": "second", "expected": "right", "script": ["pass"] }
+    ]
+  },
+  "options": {
+    "config": {
+      "model": "gpt-5",
+      "effort": "low",
+      "systemPrompt": "Label the ticket. Answer with one word.",
+      "responseSchema": { "type": "object", "required": ["label"] },
+      "temperature": 0.2
+    }
+  },
+  "expected": {
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "config": {
+      "model": "gpt-5",
+      "effort": "low",
+      "systemPrompt": "Label the ticket. Answer with one word.",
+      "responseSchema": { "type": "object", "required": ["label"] },
+      "temperature": 0.2
+    },
+    "configHash": "sha256:138a43b66fc9e05209fabc3f5a326043b583ad830dca4f7215e6bc3905fc1eb3",
+    "datasetHash": "sha256:bc6ae3d43d9cfb283729c4631ac31c4c039c95f08cc144701d5a1516983565ef",
+    "cases": [
+      {
+        "caseId": "first",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "second",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 2, "fail": 0, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": true,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

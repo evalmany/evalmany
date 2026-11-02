@@ -1,3 +1,4 @@
+import type { RunStarted } from './events.js';
 import { canonicalText, NotJson } from './json.js';
 import type { Dataset } from './types.js';
 import { canonicalJson, errorMessage, isPlainObject, sha256Hex } from './util.js';
@@ -37,6 +38,19 @@ export function canonicalCases(dataset: Dataset<unknown, unknown>): string {
 /** `sha256:<hex>` of the canonical JSON of the cases. The dataset id is not part of the hash. */
 export async function datasetHash(dataset: Dataset<unknown, unknown>): Promise<string> {
   return `sha256:${await sha256Hex(canonicalCases(dataset))}`;
+}
+
+/**
+ * What `RunStarted` records for the `config` option of a run: a JSON copy of the config, with its
+ * keys in the order of the caller, so that a later change to the caller's object does not change
+ * the record, and `configHash`, `sha256:` and the SHA-256 of the canonical JSON of the copy. The
+ * order of the keys does not change the hash. `validate` checked that the config is JSON.
+ */
+export async function recordedConfig(
+  config: Record<string, unknown>,
+): Promise<Required<Pick<RunStarted, 'config' | 'configHash'>>> {
+  const copy = JSON.parse(JSON.stringify(config)) as Record<string, unknown>;
+  return { config: copy, configHash: `sha256:${await sha256Hex(canonicalText(copy))}` };
 }
 
 /** The error for the first field that is not JSON, or `undefined` when each field is. */

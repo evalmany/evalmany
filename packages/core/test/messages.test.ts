@@ -107,6 +107,13 @@ const optionSites: Site[] = [
     valid: ['a string'],
   },
   {
+    where: 'config',
+    pass: (value) => ({ config: value }),
+    error: TypeError,
+    message: (shown) => `config must be a JSON object, got ${shown}`,
+    valid: OBJECTS,
+  },
+  {
     where: 'reporters',
     pass: (value) => ({ reporters: value }),
     error: TypeError,

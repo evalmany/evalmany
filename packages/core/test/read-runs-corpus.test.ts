@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { type EvalDefinition, runEval, type TrialContext } from '../src/index.js';
+import { type EvalDefinition, type RunOptions, runEval, type TrialContext } from '../src/index.js';
 import { type FileRuns, jsonlFile, type ReadProblem, readRuns } from '../src/node/index.js';
 import { equals, nested, readSpec, scriptedEval } from './helpers.js';
 
@@ -219,32 +219,68 @@ describe('the depth of the lines that a run writes', () => {
     return 1 + Math.max(0, ...Object.values(value).map(levelsOf));
   }
 
+  /**
+   * Runs the eval into a new folder and reads the folder: the reader finds no problem, and the
+   * deepest line is of this type and has the 500 levels that the reader takes.
+   */
+  async function expectDeepestLine(
+    definition: EvalDefinition<string, string, string>,
+    options: RunOptions,
+    type: string,
+  ): Promise<void> {
+    const dir = await mkdtemp(join(tmpdir(), 'trialkit-depth-'));
+    tempDirs.push(dir);
+    const result = await runEval(definition, { ...options, reporters: [jsonlFile({ dir })] });
+    expect(result.reporterErrors).toEqual([]);
+
+    const [found] = Object.values(await readFolder(dir));
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs[0]?.complete).toBe(true);
+    const text = await readFile(join(dir, (await readdir(dir))[0] as string), 'utf8');
+    const deepest = text
+      .trimEnd()
+      .split('\n')
+      .map((line) => ({ line, levels: levelsOf(JSON.parse(line)) }))
+      .sort((a, b) => b.levels - a.levels)[0];
+    expect(deepest?.levels).toBe(500);
+    expect(deepest?.line).toContain(`"type":"${type}"`);
+  }
+
   it.each(places)(
     'reads the line of the deepest value of $place',
     async ({ place, levels, type }) => {
       for (const of of ['arrays', 'objects'] as const) {
-        const dir = await mkdtemp(join(tmpdir(), 'trialkit-depth-'));
-        tempDirs.push(dir);
-        const result = await runEval(evalWith(place, nested(levels, of)), {
-          reporters: [jsonlFile({ dir })],
-        });
-        expect(result.reporterErrors).toEqual([]);
-
-        const [found] = Object.values(await readFolder(dir));
-
-        expect(found?.problems).toEqual([]);
-        expect(found?.runs[0]?.complete).toBe(true);
-        const text = await readFile(join(dir, (await readdir(dir))[0] as string), 'utf8');
-        const deepest = text
-          .trimEnd()
-          .split('\n')
-          .map((line) => ({ line, levels: levelsOf(JSON.parse(line)) }))
-          .sort((a, b) => b.levels - a.levels)[0];
-        expect(deepest?.levels).toBe(500);
-        expect(deepest?.line).toContain(`"type":"${type}"`);
+        await expectDeepestLine(evalWith(place, nested(levels, of)), {}, type);
       }
     },
   );
+
+  // The config is an object, so a list of levels goes under a key. `RunStarted` is the first level.
+  const deepestConfigs = [nested(499, 'objects'), { k: nested(498, 'arrays') }] as const;
+  const tooDeepConfigs = [nested(500, 'objects'), { k: nested(499, 'arrays') }] as const;
+
+  it('reads the line of the deepest config of a run', async () => {
+    for (const config of deepestConfigs) {
+      await expectDeepestLine(
+        scriptedEval({ a: ['pass'] }),
+        { config: config as Record<string, unknown> },
+        'RunStarted',
+      );
+    }
+  });
+
+  it('refuses one level more of the config, where the user gives it', async () => {
+    for (const config of tooDeepConfigs) {
+      const thrown = runEval(scriptedEval({ a: ['pass'] }), {
+        config: config as Record<string, unknown>,
+      });
+
+      await expect(thrown).rejects.toThrow(
+        new TypeError('config must be JSON: nested deeper than 500 levels'),
+      );
+    }
+  });
 
   it.each(places)('refuses one level more of $place, where the user gives it', async (row) => {
     const result = await runEval(evalWith(row.place, nested(row.levels + 1, 'arrays')));

@@ -1,0 +1,200 @@
+{
+  "description": "A verdict of 16 passes in 20 trials, without early stop: every case runs all 20 trials, and each case has the outcome that it has in at-least-16-of-20.json.",
+  "dataset": {
+    "id": "at-least-16-of-20-all-trials",
+    "cases": [
+      {
+        "id": "all-pass",
+        "input": "all-pass",
+        "expected": "right",
+        "script": [
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass"
+        ]
+      },
+      {
+        "id": "all-fail",
+        "input": "all-fail",
+        "expected": "right",
+        "script": [
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail"
+        ]
+      },
+      {
+        "id": "fifteen-pass",
+        "input": "fifteen-pass",
+        "expected": "right",
+        "script": [
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "fail"
+        ]
+      },
+      {
+        "id": "late-pass",
+        "input": "late-pass",
+        "expected": "right",
+        "script": [
+          "fail",
+          "fail",
+          "fail",
+          "fail",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass",
+          "pass"
+        ]
+      }
+    ]
+  },
+  "policy": {
+    "trials": 20,
+    "verdict": {
+      "atLeast": 16
+    },
+    "earlyStop": false
+  },
+  "expected": {
+    "policy": {
+      "trials": 20,
+      "verdict": {
+        "atLeast": 16
+      },
+      "earlyStop": false,
+      "errorRetries": 0
+    },
+    "datasetHash": "sha256:2a2a2344945ce7e9862d236459de31c95c83be70b80baae3e9e941933a41812f",
+    "cases": [
+      {
+        "caseId": "all-pass",
+        "outcome": "pass",
+        "passes": 20,
+        "failures": 0,
+        "errors": 0,
+        "trials": 20
+      },
+      {
+        "caseId": "all-fail",
+        "outcome": "fail",
+        "reason": "0 of 20 trials passed, needs 16; equals: expected right, got wrong",
+        "passes": 0,
+        "failures": 20,
+        "errors": 0,
+        "trials": 20
+      },
+      {
+        "caseId": "fifteen-pass",
+        "outcome": "fail",
+        "reason": "15 of 20 trials passed, needs 16; equals: expected right, got wrong",
+        "passes": 15,
+        "failures": 5,
+        "errors": 0,
+        "trials": 20
+      },
+      {
+        "caseId": "late-pass",
+        "outcome": "pass",
+        "passes": 16,
+        "failures": 4,
+        "errors": 0,
+        "trials": 20
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": {
+        "pass": 2,
+        "fail": 2,
+        "error": 0,
+        "skip": 0,
+        "xfail": 0,
+        "xpass": 0
+      },
+      "checks": {
+        "pass": 0,
+        "fail": 0,
+        "error": 0,
+        "skip": 0
+      },
+      "ok": false,
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0
+      }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

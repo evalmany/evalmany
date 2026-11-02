@@ -206,6 +206,166 @@
       }
     },
     {
+      "title": "config",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "put": "options.config",
+      "values": [
+        "x",
+        "",
+        5,
+        1.5,
+        true,
+        false,
+        null,
+        [],
+        [1],
+        {
+          "$number": "NaN"
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "config must be a JSON object, got {value}"
+      }
+    },
+    {
+      "title": "a config that holds a lone surrogate",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "config": {}
+      },
+      "put": "options.config.k",
+      "values": [
+        "\ud83d",
+        {
+          "\ud83d": 1
+        },
+        ["\ud83d"],
+        {
+          "a": {
+            "b": "\ud83d"
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "config must be JSON: a string has a lone surrogate"
+      }
+    },
+    {
+      "title": "a config that holds a number that JSON cannot write",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "config": {}
+      },
+      "put": "options.config.k",
+      "values": [
+        {
+          "$number": "NaN"
+        },
+        {
+          "$number": "Infinity"
+        },
+        {
+          "$number": "-Infinity"
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "config must be JSON: {value} is not valid JSON"
+      }
+    },
+    {
+      "title": "a config that holds a number that JSON cannot write, deep in a value",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "config": {}
+      },
+      "put": "options.config.k",
+      "values": [
+        [
+          1,
+          {
+            "$number": "NaN"
+          }
+        ],
+        {
+          "a": {
+            "b": [
+              {
+                "$number": "NaN"
+              }
+            ]
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "config must be JSON: NaN is not valid JSON"
+      }
+    },
+    {
+      "title": "a config that has more than 500 levels, counting the event that holds it and the config",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "config": {}
+      },
+      "put": "options.config.k",
+      "values": [
+        {
+          "$nested": {
+            "levels": 499,
+            "of": "arrays"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 499,
+            "of": "objects"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 501,
+            "of": "arrays"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 1000,
+            "of": "objects"
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "config must be JSON: nested deeper than 500 levels"
+      }
+    },
+    {
+      "title": "a config that is an object with more than 499 levels",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "put": "options.config",
+      "values": [
+        {
+          "$nested": {
+            "levels": 500,
+            "of": "objects"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 1000,
+            "of": "objects"
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "config must be JSON: nested deeper than 500 levels"
+      }
+    },
+    {
       "title": "a definition that is not an object",
       "put": "definition",
       "values": [5, "x", null, true, []],
@@ -1437,6 +1597,82 @@
       "options": {
         "name": "a model"
       },
+      "accepted": true
+    },
+    {
+      "title": "a config",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "config": {
+          "model": "gpt-5",
+          "effort": "low",
+          "systemPrompt": "Label the ticket.",
+          "temperature": 0.2,
+          "stop": null,
+          "tools": [
+            {
+              "name": "lookup",
+              "strict": true
+            }
+          ]
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "an empty config",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "config": {}
+      },
+      "accepted": true
+    },
+    {
+      "title": "a config with text in several scripts",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "config": {
+          "systemPrompt": "café 日本 😀\nline two",
+          "name": ""
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "a config with as many levels as the limit allows, counting the event that holds it and the config",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": {
+        "config": {}
+      },
+      "put": "options.config.k",
+      "values": [
+        {
+          "$nested": {
+            "levels": 498,
+            "of": "arrays"
+          }
+        },
+        {
+          "$nested": {
+            "levels": 498,
+            "of": "objects"
+          }
+        }
+      ],
+      "accepted": true
+    },
+    {
+      "title": "a config that is an object with as many levels as the limit allows",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "put": "options.config",
+      "values": [
+        {
+          "$nested": {
+            "levels": 499,
+            "of": "objects"
+          }
+        }
+      ],
       "accepted": true
     }
   ]
