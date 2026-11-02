@@ -1032,7 +1032,7 @@ def test_ticket(run, ticket):
 - `pytest -v` shows the trial counts of each case that passed: `test_triage.py::test_ticket[double-charge] PASSED (2/2 trials passed)`.
 - `eval_suite(definition)` is the definition form, for an `EvalDefinition` that a script shares.
 - A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both. It writes them to `eval-results/` unless you give `reporters`.
-- `skip` and `xfail` of an `EvalCase` are a reason (a non-empty string) or `None`. A `False` or an empty string raises a `TypeError` when the run starts, so a row of data with `"xfail": false` cannot hide a failure.
+- `skip` and `xfail` of an `EvalCase` are a reason (a non-empty string) or `None`. A `False` or an empty string raises a `TypeError` when the run starts, so a row of data with `"xfail": false` cannot hide a failure. In pytest, `eval_case(skip=..., xfail=...)` follows the same rule, and a bad value fails the collection of that test. The closest mark wins: a class with its own `describe_eval` beats the one that it inherits, and the closest `eval_case` replaces the ones farther away.
 - Both languages write a number as JavaScript does, give one dataset one hash, and read a folder of runs in the same files and the same order, so a history can mix runs from both.
 - Python has no built-in scorers, judges or model adapters yet. Write your scorers as functions with the `@scorer` decorator. The [README of the pytest adapter](../python/pytest/README.md) has the full reference, and every option with its default.
 
