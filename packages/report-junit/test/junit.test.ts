@@ -1,7 +1,15 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineEval, rate, runEval, type Scorer, tag } from '@trialkit/core';
+import {
+  defineEval,
+  rate,
+  runEval,
+  SCHEMA_VERSION,
+  type Scorer,
+  type TrialkitEvent,
+  tag,
+} from '@trialkit/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { junitFile } from '../src/index.js';
 
@@ -173,6 +181,42 @@ describe('junitFile', () => {
     expect(parse).not.toContain('<error');
   });
 
+  // XML parsers turn a tab, a line break and a carriage return in an attribute into a space, so
+  // the file writes them as character references. The text of an element keeps a line break.
+  it('escapes the quote, the tab, the line break and the carriage return of an attribute, and the carriage return of a text', async () => {
+    const dir = await tempDir();
+    const reporter = junitFile({ dir });
+    for (const item of [
+      runStarted(),
+      event({
+        type: 'TrialCompleted',
+        caseId: "it's\ta\nb\rc",
+        trial: 1,
+        outcome: 'fail',
+        durationMs: 1,
+        scores: [{ name: 's', version: '1', value: 0, pass: false, reason: 'x\ry\nz' }],
+      }),
+      event({
+        type: 'CaseCompleted',
+        caseId: "it's\ta\nb\rc",
+        outcome: 'fail',
+        reason: 'a\tb',
+        passes: 0,
+        failures: 1,
+        errors: 0,
+      }),
+      runCompleted(1),
+    ]) {
+      await reporter.onEvent(item);
+    }
+    const xml = await onlyFile(dir);
+
+    expect(xml).toContain('name="it&apos;s&#9;a&#10;b&#13;c"');
+    expect(xml).toContain('message="a&#9;b"');
+    // Line breaks stay in the text, and the carriage return is a reference.
+    expect(xml).toContain('s: value 0, x&#13;y\nz');
+  });
+
   it('drops the control character and escapes markup in every text and attribute', async () => {
     const dir = await tempDir();
     await runEval(mixedEval(), { reporters: [junitFile({ dir })] });
@@ -255,5 +299,117 @@ describe('junitFile', () => {
     expect(() => junitFile({ dir: '' })).toThrow(/dir must be a non-empty string/);
     expect(() => junitFile({ path: '' })).toThrow(/path must be a non-empty string/);
     expect(() => junitFile({ dir: 'a', path: 'b' } as { dir: string })).toThrow(TypeError);
+  });
+});
+
+/** An event of the run `r1`. The reporter reads the fields that its output uses. */
+function event(fields: Record<string, unknown>, runId = 'r1'): TrialkitEvent {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    runId,
+    time: '2026-10-31T12:00:00.000Z',
+    ...fields,
+  } as TrialkitEvent;
+}
+
+const runStarted = (runId = 'r1') =>
+  event(
+    {
+      type: 'RunStarted',
+      evalName: 'times',
+      dataset: { id: 'd', hash: 'sha256:0', size: 2 },
+      library: { name: '@trialkit/core', version: '0.0.0' },
+      policy: { trials: 2, verdict: 'all', earlyStop: false, errorRetries: 0 },
+      labels: {},
+    },
+    runId,
+  );
+
+const trialCompleted = (caseId: string, trial: number, durationMs: number, runId = 'r1') =>
+  event({ type: 'TrialCompleted', caseId, trial, outcome: 'pass', durationMs, scores: [] }, runId);
+
+const caseCompleted = (caseId: string, outcome = 'pass') =>
+  event({ type: 'CaseCompleted', caseId, outcome, passes: 1, failures: 0, errors: 0 });
+
+const runCompleted = (durationMs: number) =>
+  event({
+    type: 'RunCompleted',
+    summary: {
+      cases: { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 },
+      checks: { pass: 0, fail: 0, error: 0, skip: 0 },
+      ok: true,
+      durationMs,
+    },
+  });
+
+describe('junitFile: the events of a run', () => {
+  // The README says: `time` is the sum of the trial durations of a case, in seconds with three
+  // decimals, and the suite has the time of the run summary. A set check has no time.
+  it('writes the time of a case as the sum of its trial durations, and the time of the suite from the summary', async () => {
+    const dir = await tempDir();
+    const reporter = junitFile({ dir });
+    for (const item of [
+      runStarted(),
+      trialCompleted('sum', 1, 1000),
+      trialCompleted('sum', 2, 500),
+      caseCompleted('sum'),
+      trialCompleted('millisecond', 1, 1),
+      caseCompleted('millisecond'),
+      trialCompleted('long', 1, 61_500),
+      caseCompleted('long'),
+      caseCompleted('none', 'skip'),
+      runCompleted(62_500),
+    ]) {
+      await reporter.onEvent(item);
+    }
+    const xml = await onlyFile(dir);
+    expect(testcase(xml, 'sum')).toContain(' time="1.500"');
+    expect(testcase(xml, 'millisecond')).toContain(' time="0.001"');
+    expect(testcase(xml, 'long')).toContain(' time="61.500"');
+    // A case that ran no trial took no time.
+    expect(testcase(xml, 'none')).toContain(' time="0.000"');
+    expect(xml).toMatch(/<testsuite [^>]*time="62\.500"/);
+  });
+
+  it('ignores the events of a run that did not start, and the events that come after RunCompleted', async () => {
+    const dir = await tempDir();
+    const reporter = junitFile({ dir });
+    await reporter.onEvent(trialCompleted('a', 1, 5, 'ghost'));
+    await reporter.onEvent(caseCompleted('a'));
+    expect(await readdir(dir).catch(() => [])).toEqual([]);
+
+    for (const item of [runStarted(), caseCompleted('a'), runCompleted(5)]) {
+      await reporter.onEvent(item);
+    }
+    // The run has ended: a late event does nothing, and no second file appears.
+    await reporter.onEvent(trialCompleted('b', 1, 5));
+    await reporter.onEvent(caseCompleted('b'));
+    await reporter.onEvent(runCompleted(9));
+    expect(await readdir(dir)).toHaveLength(1);
+    expect(testcaseNames(await onlyFile(dir))).toEqual(['a']);
+  });
+});
+
+describe('junitFile: characters that XML 1.0 forbids', () => {
+  const writer = defineEval({
+    name: 'characters',
+    dataset: { id: 'characters', cases: [{ id: 'one', input: 'x', expected: 'ok' }] },
+    // A lone surrogate on each side, a whole pair, and the two non-characters U+FFFE and U+FFFF.
+    async task() {
+      return 'high \ud83d low \ude00 pair 😀 marks \ufffe\uffff end';
+    },
+    scorers: [equals],
+  });
+
+  it('drops lone surrogates and the non-characters, keeps a whole pair, and writes a well-formed text', async () => {
+    const dir = await tempDir();
+    await runEval(writer, { reporters: [junitFile({ dir })] });
+    const xml = await onlyFile(dir);
+
+    expect(xml.isWellFormed()).toBe(true);
+    expect(xml).not.toMatch(/[\ufffe\uffff]/);
+    // In the text of the element, and in the attribute `message`.
+    expect(xml).toContain('got high  low  pair 😀 marks  end');
+    expect(xml.match(/got high {2}low {2}pair 😀 marks {2}end/g)).toHaveLength(2);
   });
 });

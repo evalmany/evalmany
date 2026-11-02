@@ -77,6 +77,14 @@ describe('rateDifference', () => {
     },
   );
 
+  it.each(readSpec<{ exact: DifferenceCase[] }>('fixtures/rate-difference.json').exact)(
+    'gives the same bits as the other implementations for $a.passes/$a.n vs $b.passes/$b.n',
+    ({ a, b, difference, low, high }) => {
+      // `toEqual` takes the numbers as they are: no tolerance.
+      expect(rateDifference(a, b)).toEqual({ difference, low, high });
+    },
+  );
+
   it('rejects an empty rate', () => {
     expect(() => rateDifference({ passes: 0, n: 0 }, { passes: 1, n: 2 })).toThrow(RangeError);
   });

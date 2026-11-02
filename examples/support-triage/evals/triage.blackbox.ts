@@ -38,7 +38,7 @@ export interface Service {
 
 /** Throws a `TypeError` when `url` is not an absolute `http` or `https` URL. */
 export function connect(url: string): Service {
-  if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) {
+  if (!(URL.canParse(url) && /^https?:$/.test(new URL(url).protocol))) {
     throw new TypeError(
       `the service URL "${url}" is not an absolute http or https URL, for example http://127.0.0.1:8787`,
     );
@@ -92,17 +92,18 @@ function readTriage(text: string, url: string): Triage {
   } catch {
     throw infrastructureError(`POST ${url}: the response is not JSON: ${clip(text)}`);
   }
-  if (
-    !isPlainObject(value) ||
-    typeof value.category !== 'string' ||
-    typeof value.priority !== 'number' ||
-    typeof value.summary !== 'string'
-  ) {
-    throw infrastructureError(`POST ${url}: the response is not a triage: ${clip(text)}`);
+  if (isPlainObject(value)) {
+    const { category, priority, summary } = value;
+    if (
+      typeof category === 'string' &&
+      typeof priority === 'number' &&
+      typeof summary === 'string'
+    ) {
+      // Strings and a number: the type only says what the scorers read.
+      return { category, priority, summary } as Triage;
+    }
   }
-  const { category, priority, summary } = value;
-  // Strings and a number: the type only says what the scorers read.
-  return { category, priority, summary } as Triage;
+  throw infrastructureError(`POST ${url}: the response is not a triage: ${clip(text)}`);
 }
 
 /** `GET /health`. The reason that the service is not ready, or nothing when it is. */

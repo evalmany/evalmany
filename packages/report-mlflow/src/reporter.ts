@@ -6,8 +6,13 @@ import type {
   RunStarted,
   TrialCompleted,
 } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
-import { type Fetch, LIMITS, MlflowApi, type Token } from './client.js';
+import { LIMITS, MlflowApi } from './client.js';
+import {
+  type Connection,
+  type ConnectionSettings,
+  checkConnection,
+  checkText,
+} from './connection.js';
 import {
   assessmentsOf,
   type CaseRecord,
@@ -22,36 +27,14 @@ import {
   runTags,
 } from './mapping.js';
 
-type Connection = {
-  /**
-   * The URL of the tracking server or of the Databricks workspace, for example
-   * `http://localhost:5000` or `https://dbc-a1b2345c-d6e7.cloud.databricks.com`. It has no query
-   * and no fragment. It may have a path, for a server behind a proxy.
-   */
-  host: string;
-  /**
-   * Sent as `Authorization: Bearer <token>`. A function is called before each request, so a token
-   * that expires can be renewed. Default: no `Authorization` header.
-   */
-  token?: Token;
-  /** The name of each MLflow run. Default: `<eval name> <time>`, with the time of the run start. */
-  runName?: string;
-  /**
-   * The time that one request to the server may take, in milliseconds, from the call of `fetch` to
-   * the end of the reply body. A request that takes longer throws, like any request that fails.
-   * An integer from 1 to 2147483647. Default: 30000.
-   */
-  requestTimeoutMs?: number;
-  /** Default: the global `fetch`. Give one to add retries, headers or a proxy. */
-  fetch?: Fetch;
-};
-
 /**
  * Where the runs go: one experiment, by its id or by its name. An experiment that has the name is
  * used, and when there is none, the reporter creates it. Give exactly one of the two.
  */
-export type MlflowReporterOptions = Connection &
-  (
+export type MlflowReporterOptions = Connection & {
+  /** The name of each MLflow run. Default: `<eval name> <time>`, with the time of the run start. */
+  runName?: string;
+} & (
     | { experimentId: string; experimentName?: never }
     | { experimentName: string; experimentId?: never }
   );
@@ -68,18 +51,10 @@ interface RunState {
   assessments: PendingAssessment[];
 }
 
-interface Settings {
-  base: string;
-  token: Token | undefined;
-  fetch: () => Fetch;
+interface Settings extends ConnectionSettings {
   runName: string | undefined;
-  timeoutMs: number;
   experiment: { id: string } | { name: string };
 }
-
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-/** The longest delay that `setTimeout` takes. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Sends each run to MLflow: a run with tags and params when it starts; the metrics, the final
@@ -218,15 +193,7 @@ export function createReporter(
 /** Checks the options when the reporter is created, so that a mistake never waits for a run. */
 function checkOptions(options: MlflowReporterOptions, who: string): Settings {
   const given = (options ?? {}) as Partial<Record<string, unknown>>;
-  const {
-    host,
-    experimentId,
-    experimentName,
-    token,
-    runName,
-    fetch: customFetch,
-    requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
-  } = given;
+  const { experimentId, experimentName, runName } = given;
 
   if ((experimentId === undefined) === (experimentName === undefined)) {
     throw new TypeError(`${who} needs exactly one of { experimentId } or { experimentName }`);
@@ -235,59 +202,9 @@ function checkOptions(options: MlflowReporterOptions, who: string): Settings {
     experimentId === undefined
       ? { name: checkText(experimentName, 'experimentName', who) }
       : { id: checkText(experimentId, 'experimentId', who) };
-  if (token !== undefined && typeof token !== 'function' && !isText(token)) {
-    throw new TypeError(
-      `${who}: token must be a non-empty string or a function, got ${describeValue(token)}`,
-    );
-  }
-  if (customFetch !== undefined && typeof customFetch !== 'function') {
-    throw new TypeError(`${who}: fetch must be a function, got ${describeValue(customFetch)}`);
-  }
-  if (customFetch === undefined && typeof globalThis.fetch !== 'function') {
-    throw new TypeError(`${who}: this runtime has no global fetch; give the fetch option`);
-  }
-  if (
-    typeof requestTimeoutMs !== 'number' ||
-    !Number.isInteger(requestTimeoutMs) ||
-    requestTimeoutMs < 1 ||
-    requestTimeoutMs > MAX_TIMER_MS
-  ) {
-    throw new RangeError(
-      `${who}: requestTimeoutMs must be an integer from 1 to ${MAX_TIMER_MS}, got ${describeValue(requestTimeoutMs)}`,
-    );
-  }
   return {
-    base: checkHost(host, who),
-    token: token as Token | undefined,
-    // Read when a request goes out, so that a global `fetch` that the app replaces later is used.
-    fetch: () => (customFetch ?? globalThis.fetch) as Fetch,
+    ...checkConnection(given, who),
     runName: runName === undefined ? undefined : checkText(runName, 'runName', who),
-    timeoutMs: requestTimeoutMs,
     experiment,
   };
-}
-
-function isText(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== '';
-}
-
-function checkText(value: unknown, option: string, who: string): string {
-  if (isText(value)) return value;
-  throw new TypeError(`${who}: ${option} must be a non-empty string, got ${describeValue(value)}`);
-}
-
-/** The server URL without the slashes at its end. */
-function checkHost(host: unknown, who: string): string {
-  const problem = `${who}: host must be the http(s) URL of the server, such as https://mlflow.example.com, got ${describeValue(host)}`;
-  if (!isText(host)) throw new TypeError(problem);
-  let url: URL;
-  try {
-    url = new URL(host);
-  } catch {
-    throw new TypeError(problem);
-  }
-  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.search || url.hash) {
-    throw new TypeError(problem);
-  }
-  return host.replace(/\/+$/, '');
 }

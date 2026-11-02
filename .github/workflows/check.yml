@@ -1,9 +1,23 @@
 name: check
 
+# `pnpm check` on Linux and Windows. On a pull request, the Linux leg at the current versions also
+# gates the change on the evals of the examples: it compares their replayed runs with those of the
+# base commit, and keeps the comparison. The `comment` job posts it to the pull request (see the
+# last job).
 on:
   push:
     branches: [main]
   pull_request:
+
+# A job can read the repository and nothing else. The `comment` job asks for more.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run of the one before, so that an old run cannot post its
+# comparison over a new one. A push to main has a group of its own: every commit keeps its check.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -13,28 +27,57 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         # Lowest supported (Node.js 22.12 for Vitest 5, Python 3.11) and current (Node.js 26 LTS, Python 3.15).
         # The node:test fixture of the contract suite runs on the Node.js of the job.
+        # `lowest` marks the runtime that also runs the tests of the plugin on the oldest pytest.
+        # `gate` marks the runtime of the leg that gates a pull request on the evals (on Linux only).
+        #
+        # Every tool of this job has an exact version: the release of a tool cannot change a run that
+        # nobody touched (a new uv made every leg warn, and a new Python or Bun can break a test). To
+        # update one, change the number and let the run say whether it works. `ci-pins.test.mjs`
+        # fails for a number that is not exact. Dependabot bumps the actions, not these numbers: a
+        # `# renovate:` comment above a number names its source, for a Renovate regex manager or a
+        # person. Node.js versions are those of the manifest of `actions/setup-node`
+        # (actions/node-versions), Python versions those that `uv python list` shows. The runner
+        # images (`-latest`) still float: the log of each job names its image.
         runtime:
-          - { node: "22.12", python: "3.11" }
-          - { node: "26", python: "3.15" }
+          - { node: "22.12.0", python: "3.11.18", lowest: true }
+          - { node: "26.13.0", python: "3.15.2", gate: true }
     runs-on: ${{ matrix.os }}
     # The adapters turn off the timeouts of their runners, and scripts/contract.mjs stops each runner
-    # call after 120 s; this stops anything else that hangs.
-    timeout-minutes: 20
+    # call after 600 s; this stops anything else that hangs. The leg that gates a pull request also
+    # installs, builds and replays the base commit, which adds a few minutes.
+    timeout-minutes: 30
+    env:
+      EVAL_GATE: ${{ github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.runtime.gate }}
     steps:
-      - uses: actions/checkout@v5
+      # Every checkout here has `persist-credentials: false`: nothing in this job pushes, and the
+      # token must not sit in .git/config while the steps run code of the pull request.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       # pnpm first: setup-node caches the store and needs pnpm on PATH for it. The version comes
       # from packageManager in package.json.
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v5
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ matrix.runtime.node }}
           cache: pnpm
-      - uses: astral-sh/setup-uv@v7
+      # The version of uv must be one that `uv_build` in each pyproject.toml allows, or every uv
+      # command warns (`ci-pins.test.mjs` checks it).
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.6"
           python-version: ${{ matrix.runtime.python }}
-      # For `pnpm smoke`, which also loads the packages in Bun and Deno.
-      - uses: oven-sh/setup-bun@v2
-      - uses: denoland/setup-deno@v2
+      # For `pnpm smoke`, which also loads the packages in Bun and Deno. CI sets `CI`, so a runtime
+      # that is missing fails the smoke step, and the step prints the version of each runtime.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
+          bun-version: "1.4.4"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          # renovate: datasource=github-releases depName=denoland/deno extractVersion=^v(?<version>.+)$
+          deno-version: "2.9.8"
       - run: pnpm install --frozen-lockfile
       - run: uv sync --locked
       # Includes `pnpm verify:packages`: it packs every package, installs the tarballs into a scratch
@@ -43,5 +86,108 @@ jobs:
       - run: pnpm check
       # The lowest pytest that pytest-trialkit supports (`pytest>=8`). The step above ran the newest
       # one, which uv.lock names.
-      - if: matrix.runtime.python == '3.11'
+      - if: matrix.runtime.lowest
         run: uv run --with 'pytest==8.0.0' pytest python/pytest
+
+      # The gate on our own evals. `pnpm check` replayed the evals of the examples (`pnpm test`) and
+      # left their runs in examples/*/eval-results. These steps replay the same evals on the base
+      # commit, and compare the two sets of runs. A replay answers from recorded model replies, so the
+      # steps call no model and need no key. They also run when `pnpm check` failed, so that the
+      # comment of the pull request never shows the result of an older push.
+      - name: Check out the base commit
+        id: base
+        if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
+        # A base that cannot be had or replayed is not the fault of the pull request. The comparison
+        # then has no base run (`--allow-missing-base`), and the log of the step says why.
+        continue-on-error: true
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: Replay the evals of the base commit
+        if: ${{ !cancelled() && steps.base.outcome == 'success' }}
+        continue-on-error: true
+        working-directory: base
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm --filter "./examples/*" test
+
+      # Fails for a regression (see "The regression rule" in packages/cli/README.md). Without a base
+      # run, it compares nothing and passes, with a notice. The comparison and the report of the runs
+      # go to the job summary.
+      - name: Compare the evals with those of the base commit
+        if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
+        run: |
+          if [ ! -f packages/cli/dist/esm/bin.js ] || ! ls examples/*/eval-results/*.jsonl >/dev/null 2>&1; then
+            printf '## trialkit compare\n\nNot compared: the checks failed before the evals of this pull request ran. See the log of the check step.\n' > "$RUNNER_TEMP/comparison.md"
+            cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          trialkit() { node packages/cli/dist/esm/bin.js "$@"; }
+          runs="$RUNNER_TEMP/runs"
+          mkdir -p "$runs/base" "$runs/head"
+          cp base/examples/*/eval-results/*.jsonl "$runs/base/" || true
+          cp examples/*/eval-results/*.jsonl "$runs/head/"
+          status=0
+          trialkit compare "$runs/base" "$runs/head" --fail-on-regression --allow-missing-base \
+            --format markdown --out "$RUNNER_TEMP/comparison.md" || status=$?
+          if [ -f "$RUNNER_TEMP/comparison.md" ]; then cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          trialkit report "$runs/head" --format markdown >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # The comparison is text that the code of this pull request wrote. This job only keeps it: the
+      # `comment` job, which can write to the pull request, posts it.
+      - name: Keep the comparison for the comment job
+        if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trialkit-comparison
+          path: ${{ runner.temp }}/comparison.md
+          if-no-files-found: ignore
+
+  # One comment, which each run updates: it starts with a marker that the next run looks for. It
+  # waits for every leg of `check`, runs also when a leg failed, and not for a pull request from a
+  # fork, whose token cannot write. This job has no checkout and runs no code of the pull request.
+  # The number of the pull request comes from the event, never from the artifact. A comment that
+  # fails to post does not fail the check: the job summary of the gate has the same text.
+  comment:
+    needs: check
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # to post and update the one comment
+    steps:
+      - name: Get the comparison
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: trialkit-comparison
+          path: ${{ runner.temp }}/comparison
+      - name: Post the comparison to the pull request
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          comparison="$RUNNER_TEMP/comparison/comparison.md"
+          [ -s "$comparison" ] || exit 0
+          marker='<!-- trialkit-compare -->'
+          {
+            echo "$marker"
+            cat "$comparison"
+            echo
+            echo "<sub>The evals of the examples, replayed from recorded model replies (no model call): this pull request (\`${HEAD_SHA:0:7}\`) against its base (\`${BASE_SHA:0:7}\`).</sub>"
+          } > "$RUNNER_TEMP/comment.md"
+          comments="repos/$GITHUB_REPOSITORY/issues"
+          id=$(gh api --paginate "$comments/$PR_NUMBER/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "$comments/comments/$id" --field body=@"$RUNNER_TEMP/comment.md"
+          else
+            gh api --method POST "$comments/$PR_NUMBER/comments" --field body=@"$RUNNER_TEMP/comment.md"
+          fi

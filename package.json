@@ -7,16 +7,18 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages && pnpm smoke && pnpm test:contract && pnpm check:docs && pnpm check:changed",
+    "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm verify:packages && pnpm smoke && pnpm parity && pnpm test:contract && pnpm check:docs && pnpm check:changed",
     "lint": "biome check && uv run ruff check && uv run ruff format --check",
     "format": "biome check --write && uv run ruff check --fix && uv run ruff format",
-    "typecheck": "pnpm -r typecheck && uv run mypy",
+    "typecheck": "node scripts/typecheck-paths.mjs && pnpm -r typecheck && uv run mypy",
     "build": "pnpm -r --filter \"!site\" build",
     "test": "vitest run && pnpm --filter \"./examples/*\" test && uv run pytest",
     "test:contract": "node scripts/contract.mjs",
     "verify:packages": "node scripts/verify-packages.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "parity": "node scripts/parity.mjs",
     "check:docs": "node scripts/check-docs.mjs",
+    "docs:reports": "node scripts/reports.mjs",
     "check:changed": "node scripts/changed-check.mjs",
     "site:dev": "pnpm --filter site dev",
     "site:build": "pnpm --filter site build"
@@ -32,6 +34,7 @@
     "@types/node": "^22.19.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "fast-check": "^4.10.2",
     "publint": "^0.3.25",
     "typescript": "^7.0.2",
     "typescript-5.4": "npm:typescript@5.4.5",

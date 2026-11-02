@@ -415,7 +415,7 @@ describe('toolCalls refuses what it cannot compare', () => {
   });
 
   it('throws for a circular argument', async () => {
-    const circular: Record<string, unknown> = {};
+    const circular: { self?: unknown } = {};
     circular.self = circular;
     await expect(scoreOf(toolCalls(), [{ name: 'f', args: circular }], trace)).rejects.toThrow(
       /args are not JSON: /,

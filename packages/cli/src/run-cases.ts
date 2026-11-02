@@ -70,7 +70,7 @@ ${
 }
 
 /** A recorded value as text: a string as it is, any other JSON value as indented JSON. */
-function valueText(value: unknown): string {
+export function valueText(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 }
 
@@ -78,7 +78,7 @@ function valueText(value: unknown): string {
  * A text from the history. A short one shows as it is. A long one shows its start, and a click on
  * it opens the whole text (`details`, so the page needs no script).
  */
-function clipped(text: string): Html {
+export function clipped(text: string): Html {
   if (text === '') return html`<span class="muted">(empty)</span>`;
   if (text.length <= PREVIEW_CHARS) return html`<div class="text">${text}</div>`;
   return html`<details class="clip">

@@ -115,8 +115,8 @@ async function capital(country: string, { signal }: TrialContext): Promise<strin
 
 describe('createTestSuite (describeEval) without generic arguments', () => {
   it('takes the types of run and score from the task', async () => {
-    const suite = createTestSuite('capitals', { task: capital, trials: 2 }, (it) => {
-      it('france', async ({ run, score }) => {
+    const suite = createTestSuite('capitals', { task: capital, trials: 2 }, (evalIt) => {
+      evalIt('france', async ({ run, score }) => {
         const output = await run('France');
         expectTypeOf(output).toEqualTypeOf<string>();
         // A scorer from a factory takes the types of the task, and `expected` its own.
@@ -127,10 +127,13 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
         // @ts-expect-error The scorer scores numbers, but the task returns a string.
         void (() => score(numeric, output));
       });
-      it.for([{ id: 'spain', input: 'Spain', expected: 'SPAIN' }])('$id', async (row, { run }) => {
-        expectTypeOf(row.expected).toEqualTypeOf<string>();
-        expect(await run(row.input)).toBe(row.expected);
-      });
+      evalIt.for([{ id: 'spain', input: 'Spain', expected: 'SPAIN' }])(
+        '$id',
+        async (row, { run }) => {
+          expectTypeOf(row.expected).toEqualTypeOf<string>();
+          expect(await run(row.input)).toBe(row.expected);
+        },
+      );
     });
     for (const test of suite.tests) {
       expect(await test.run()).toMatchObject({ status: 'pass' });

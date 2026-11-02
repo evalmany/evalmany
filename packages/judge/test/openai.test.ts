@@ -302,12 +302,12 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
 
     const pending = model.generate({ messages }, controller.signal);
     await vi.waitFor(() => expect(requests).toHaveLength(1));
-    const { signal } = onlyRequest(requests);
-    expect(signal?.aborted).toBe(false);
+    const { signal: requestSignal } = onlyRequest(requests);
+    expect(requestSignal?.aborted).toBe(false);
     controller.abort();
 
     await expect(pending).rejects.toThrow(/aborted/i);
-    expect(signal?.aborted).toBe(true);
+    expect(requestSignal?.aborted).toBe(true);
   });
 
   it('sends no request when the signal is already aborted', async () => {

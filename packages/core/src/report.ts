@@ -116,16 +116,22 @@ export function testFormFailure(result: CaseResult, needs: number, error: unknow
   const head = trialCounts(result.passes, result.failures, result.errors, needs);
   const lines = result.trials.flatMap((trial) => {
     if (trial === last) return [];
-    const text =
-      trial.outcome === 'error'
-        ? trial.error && `${trial.error.name}: ${trial.error.message}`
-        : trial.outcome === 'fail'
-          ? (trial.scores.find((score) => score.name === 'assert')?.reason ?? '')
-          : undefined;
+    const text = otherTrialText(trial);
     // One line each: the first line of a message that has several, as Jest's matchers write them.
     return text === undefined ? [] : [`  trial ${trial.trial}: ${text.split('\n', 1)[0]}`];
   });
   return withMessage(error, [`${head}; ${failureReason(error)}`, ...lines].join('\n'));
+}
+
+/** What a trial other than the last failing one adds to the message of its case, if anything. */
+function otherTrialText(trial: TrialResult): string | undefined {
+  if (trial.outcome === 'error') {
+    return trial.error && `${trial.error.name}: ${trial.error.message}`;
+  }
+  if (trial.outcome === 'fail') {
+    return trial.scores.find((score) => score.name === 'assert')?.reason ?? '';
+  }
+  return undefined;
 }
 
 /**
@@ -266,23 +272,26 @@ function failedCaseError(result: CaseResult, { needs, declared }: ReportContext)
   const message = [head, ...lines.map((line) => `  ${line}`)].join('\n');
   const thrown = last?.error;
   if (thrown?.stack === undefined) return declaredError(message, declared);
-  const error = new Error(message, thrown.cause && { cause: errorFrom(thrown.cause) });
-  error.stack = withFrames(`Error: ${message}`, framesOf(thrown.stack) || declared);
-  return error;
+  const failure = new Error(message, thrown.cause && { cause: errorFrom(thrown.cause) });
+  failure.stack = withFrames(`Error: ${message}`, framesOf(thrown.stack) || declared);
+  return failure;
 }
 
 /**
  * The short error of a case that ended in `error`: one line, `<counts>, needs <k>; <reason>`, then
- * the stack frames of the last trial error without its first line again, and its cause as `cause`,
- * so the runner prints each thing once and points at the task's `throw`. Its brand is quiet, so the
- * runner prints no block of extra properties. When the last trial error is a mistake in the use of
+ * the stack frames of the error of the last trial without its first line again, and its cause as
+ * `cause`, so the runner prints each thing once and points at the task's `throw`. A last trial that
+ * did not err (an abort came after it) gives no frames and no cause: an earlier error that a later
+ * trial superseded is not the reason, so nothing of it is shown. Its brand is quiet, so the runner
+ * prints no block of extra properties. When the error of the last trial is a mistake in the use of
  * trialkit (`misuse`), the error has the class of that error (`TypeError`), not the name
  * `InfrastructureError`: nothing is wrong with the infrastructure.
  */
 function erroredCaseError(result: CaseResult, { needs, declared }: ReportContext): Error {
   const { passes, failures, errors, trials } = result;
   const message = `${trialCounts(passes, failures, errors, needs)}; ${result.reason ?? result.outcome}`;
-  const info = trials.findLast((trial) => trial.outcome === 'error')?.error;
+  const last = trials.at(-1);
+  const info = last?.outcome === 'error' ? last.error : undefined;
   const frames = info?.stack === undefined ? '' : framesOf(info.stack);
   const error =
     info !== undefined && isMisuse(info)

@@ -1,7 +1,8 @@
-// An in-memory MLflow tracking server: the part of the REST API that the reporter uses, behind a
-// `fetch`. It follows the rules of the real server that matter here (the limits of `log-batch`,
-// the characters and the length of a key, a param that never changes, a param key once in a batch),
-// so a request that the real server would refuse fails in a test. Nothing leaves the process.
+// An in-memory MLflow tracking server: the part of the REST API that the reporter and `loadPrompt`
+// use, behind a `fetch`. It follows the rules of the real server that matter here (the limits of
+// `log-batch`, the characters and the length of a key, a param that never changes, a param key once
+// in a batch, the checks of the registry on a name, a version and an alias), so a request that the
+// real server would refuse fails in a test. Nothing leaves the process.
 import type { Fetch } from '../src/client.js';
 
 /** One request that reached the fake. */
@@ -39,6 +40,21 @@ export interface FakeAssessment {
   assessment: Record<string, unknown>;
 }
 
+/** A version of a registered model. A prompt is a registered model whose versions have prompt tags. */
+export interface FakeModelVersion {
+  /** From 1. */
+  version: number;
+  description: string | undefined;
+  tags: Map<string, string>;
+}
+
+export interface FakeModel {
+  name: string;
+  versions: FakeModelVersion[];
+  /** The number of the version that each alias points to. */
+  aliases: Map<string, number>;
+}
+
 export interface FakeOptions {
   experiments?: readonly { id: string; name: string }[];
   /** The traces that exist. An assessment on another trace gets 404. Default: every trace exists. */
@@ -47,6 +63,15 @@ export interface FakeOptions {
   prefix?: string;
   /** The token that the server needs. Default: the server needs none. */
   token?: string;
+  /**
+   * The registered models, which a prompt is too. A version gets its number from its place in the
+   * list, from 1. `aliases` maps an alias to the number of a version. Default: none.
+   */
+  models?: readonly {
+    name: string;
+    versions: readonly { description?: string; tags?: Readonly<Record<string, string>> }[];
+    aliases?: Readonly<Record<string, number>>;
+  }[];
   /** Sees each call first. A `Response` replaces the answer of the server. */
   intercept?: (
     call: Call,
@@ -60,6 +85,7 @@ export interface FakeMlflow {
   experiments: Map<string, FakeExperiment>;
   runs: FakeRun[];
   assessments: FakeAssessment[];
+  models: Map<string, FakeModel>;
 }
 
 const HTTP_STATUS: Record<string, number> = {
@@ -129,12 +155,27 @@ export function fakeMlflow(options: FakeOptions = {}): FakeMlflow {
     ),
     runs: [],
     assessments: [],
+    models: new Map(
+      (options.models ?? []).map(({ name, versions, aliases = {} }) => [
+        name,
+        {
+          name,
+          versions: versions.map(({ description, tags = {} }, index) => ({
+            version: index + 1,
+            description,
+            tags: new Map(Object.entries(tags)),
+          })),
+          aliases: new Map(Object.entries(aliases)),
+        },
+      ]),
+    ),
   };
   return server;
 }
 
 function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
-  if (options.token !== undefined && call.headers.authorization !== `Bearer ${options.token}`) {
+  const { authorization } = call.headers;
+  if (options.token !== undefined && authorization !== `Bearer ${options.token}`) {
     throw new Refusal('UNAUTHENTICATED', 'the token is missing or wrong');
   }
   if (call.method === 'POST' && call.headers['content-type'] !== 'application/json') {
@@ -143,7 +184,7 @@ function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
   const body = (call.body ?? {}) as Json;
   switch (`${call.method} ${call.path}`) {
     case 'GET /api/2.0/mlflow/experiments/get-by-name':
-      return getExperimentByName(server, call.query.experiment_name);
+      return getExperimentByName(server, call.query);
     case 'POST /api/2.0/mlflow/experiments/create':
       return createExperiment(server, body);
     case 'POST /api/2.0/mlflow/runs/create':
@@ -152,6 +193,10 @@ function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
       return logBatch(server, body);
     case 'POST /api/2.0/mlflow/runs/update':
       return updateRun(server, body);
+    case 'GET /api/2.0/mlflow/model-versions/get':
+      return getModelVersion(server, call.query);
+    case 'GET /api/2.0/mlflow/registered-models/alias':
+      return getModelVersionByAlias(server, call.query);
   }
   const assessment = /^\/api\/3\.0\/mlflow\/traces\/([^/]+)\/assessments$/.exec(call.path);
   if (call.method === 'POST' && assessment?.[1] !== undefined) {
@@ -161,7 +206,10 @@ function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
   throw new Refusal('ENDPOINT_NOT_FOUND', `no endpoint ${call.method} ${call.path}`);
 }
 
-function getExperimentByName(server: FakeMlflow, name: string | undefined) {
+function getExperimentByName(
+  server: FakeMlflow,
+  { experiment_name: name }: Record<string, string>,
+) {
   const found = [...server.experiments.values()].find((experiment) => experiment.name === name);
   if (!found) {
     throw new Refusal('RESOURCE_DOES_NOT_EXIST', `Could not find experiment with name '${name}'`);
@@ -188,9 +236,10 @@ function createExperiment(server: FakeMlflow, { name }: Json) {
 }
 
 function createRun(server: FakeMlflow, body: Json) {
-  const experiment = server.experiments.get(String(body.experiment_id));
+  const { experiment_id, run_name, start_time } = body;
+  const experiment = server.experiments.get(String(experiment_id));
   if (!experiment) {
-    throw new Refusal('RESOURCE_DOES_NOT_EXIST', `No experiment with id ${body.experiment_id}`);
+    throw new Refusal('RESOURCE_DOES_NOT_EXIST', `No experiment with id ${experiment_id}`);
   }
   if (experiment.lifecycle !== 'active') {
     throw new Refusal(
@@ -201,15 +250,15 @@ function createRun(server: FakeMlflow, body: Json) {
   const run: FakeRun = {
     id: `run-${server.runs.length + 1}`,
     experimentId: experiment.id,
-    name: typeof body.run_name === 'string' ? body.run_name : undefined,
+    name: typeof run_name === 'string' ? run_name : undefined,
     status: 'RUNNING',
-    startTime: typeof body.start_time === 'number' ? body.start_time : undefined,
+    startTime: typeof start_time === 'number' ? start_time : undefined,
     endTime: undefined,
     tags: new Map(),
     params: new Map(),
     metrics: [],
   };
-  const tags = array(body.tags, 'tags');
+  const tags = array(body, 'tags');
   if (tags.length > LIMITS.tags) {
     throw new Refusal('INVALID_PARAMETER_VALUE', `A run starts with at most ${LIMITS.tags} tags`);
   }
@@ -222,10 +271,11 @@ function createRun(server: FakeMlflow, body: Json) {
 }
 
 function logBatch(server: FakeMlflow, body: Json) {
-  const run = findRun(server, body.run_id);
-  const metrics = array(body.metrics, 'metrics');
-  const params = array(body.params, 'params');
-  const tags = array(body.tags, 'tags');
+  const { run_id } = body;
+  const run = findRun(server, run_id);
+  const metrics = array(body, 'metrics');
+  const params = array(body, 'params');
+  const tags = array(body, 'tags');
   const total = metrics.length + params.length + tags.length;
   const size = JSON.stringify(body).length;
   for (const [what, count, limit] of [
@@ -272,21 +322,127 @@ function logBatch(server: FakeMlflow, body: Json) {
   return {};
 }
 
-function updateRun(server: FakeMlflow, body: Json) {
-  const run = findRun(server, body.run_id);
-  if (!['RUNNING', 'SCHEDULED', 'FINISHED', 'FAILED', 'KILLED'].includes(String(body.status))) {
-    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid run status ${body.status}`);
+function updateRun(server: FakeMlflow, { run_id, status, end_time }: Json) {
+  const run = findRun(server, run_id);
+  if (!['RUNNING', 'SCHEDULED', 'FINISHED', 'FAILED', 'KILLED'].includes(String(status))) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid run status ${status}`);
   }
-  run.status = String(body.status);
-  if (typeof body.end_time === 'number') run.endTime = body.end_time;
+  run.status = String(status);
+  if (typeof end_time === 'number') run.endTime = end_time;
   return { run_info: { run_id: run.id, status: run.status } };
+}
+
+/** The first line of the check of the handlers: a parameter that the query lacks, or has empty. */
+function parameter(query: Record<string, string>, name: string): string {
+  const value = query[name];
+  if (value === undefined || value === '') {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Missing value for required parameter '${name}'. See the API docs for more information about request parameters.`,
+    );
+  }
+  return value;
+}
+
+/** `_validate_model_name` of `mlflow/utils/validation.py`, without its check of paths. */
+function modelName(query: Record<string, string>): string {
+  const name = parameter(query, 'name');
+  if (name.trim() === '') {
+    throw new Refusal('INVALID_PARAMETER_VALUE', "Missing value for required parameter 'name'.");
+  }
+  if (name.includes('/') || name.includes(':')) {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Invalid model name '${name}'. Names cannot contain '/' or ':'.`,
+    );
+  }
+  return name;
+}
+
+function findModel(server: FakeMlflow, name: string): FakeModel {
+  const model = server.models.get(name);
+  if (!model) {
+    throw new Refusal('RESOURCE_DOES_NOT_EXIST', `Registered Model with name=${name} not found`);
+  }
+  return model;
+}
+
+function getModelVersion(server: FakeMlflow, query: Record<string, string>) {
+  const name = modelName(query);
+  const text = parameter(query, 'version');
+  // `_validate_model_version`: Python's `int()`.
+  if (!/^\s*[+-]?\d+\s*$/.test(text)) {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Parameter 'version' must be an integer, got '${text}'.`,
+    );
+  }
+  const number = Number(text);
+  const version = server.models.get(name)?.versions.find((found) => found.version === number);
+  if (!version) {
+    throw new Refusal(
+      'RESOURCE_DOES_NOT_EXIST',
+      `Model Version (name=${name}, version=${number}) not found`,
+    );
+  }
+  return { model_version: modelVersionJson(findModel(server, name), version) };
+}
+
+function getModelVersionByAlias(server: FakeMlflow, query: Record<string, string>) {
+  const name = modelName(query);
+  const alias = parameter(query, 'alias');
+  // `_validate_alias_name`: `[\w\-]*` in Python.
+  if (!/^[\p{L}\p{N}_-]*$/u.test(alias)) {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Invalid alias name: '${alias}'. Names may only contain alphanumerics, underscores (_), and dashes (-).`,
+    );
+  }
+  const model = findModel(server, name);
+  if (alias.toLowerCase() === 'latest') {
+    // The reserved alias is the highest version.
+    const latest = model.versions.at(-1);
+    if (!latest) {
+      throw new Refusal('RESOURCE_DOES_NOT_EXIST', `Latest version not found for model ${name}.`);
+    }
+    return { model_version: modelVersionJson(model, latest) };
+  }
+  const number = model.aliases.get(alias);
+  // The real server answers an alias that does not exist with 400, not with 404.
+  const version = model.versions.find((found) => found.version === number);
+  if (!version) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Registered model alias ${alias} not found.`);
+  }
+  return { model_version: modelVersionJson(model, version) };
+}
+
+/**
+ * A model version as MLflow 3.17.2 writes it (checked against a real server): a version is text,
+ * the empty strings of an unset description, run and link are there, and an empty list is left out.
+ */
+function modelVersionJson(model: FakeModel, { version, description, tags }: FakeModelVersion) {
+  const aliases = [...model.aliases].filter(([, number]) => number === version);
+  return {
+    name: model.name,
+    version: String(version),
+    creation_timestamp: 1_730_000_000_000,
+    last_updated_timestamp: 1_730_000_000_000,
+    current_stage: 'None',
+    description: description ?? '',
+    source: tags.has('mlflow.prompt.is_prompt') ? 'dummy-source' : 's3://bucket/model',
+    run_id: '',
+    status: 'READY',
+    ...(tags.size > 0 && { tags: [...tags].map(([key, value]) => ({ key, value })) }),
+    run_link: '',
+    ...(aliases.length > 0 && { aliases: aliases.map(([alias]) => alias) }),
+  };
 }
 
 function createAssessment(
   server: FakeMlflow,
   traces: Set<string> | undefined,
   traceId: string,
-  body: Json,
+  { assessment: sent }: Json,
 ) {
   if (traces && !traces.has(traceId)) {
     throw new Refusal(
@@ -294,35 +450,35 @@ function createAssessment(
       `Trace with ID '${traceId}' not found. It may have been deleted.`,
     );
   }
-  const assessment = object(body.assessment, 'assessment');
-  const name = assessment.assessment_name;
+  const assessment = object(sent, 'assessment');
+  const { assessment_name: name, source, feedback } = assessment;
   if (typeof name !== 'string' || name === '') {
     throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid assessment name ${JSON.stringify(name)}`);
   }
-  checkSource(object(assessment.source, 'assessment.source'));
-  checkFeedback(object(assessment.feedback, 'assessment.feedback'));
+  checkSource(object(source, 'assessment.source'));
+  checkFeedback(object(feedback, 'assessment.feedback'));
   checkMetadataAndTimes(assessment, traceId);
   server.assessments.push({ traceId, assessment });
   return { assessment: { ...assessment, assessment_id: `a-${server.assessments.length}` } };
 }
 
-function checkSource(source: Json): void {
-  if (!['HUMAN', 'LLM_JUDGE', 'CODE'].includes(String(source.source_type))) {
-    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid source type ${source.source_type}`);
+function checkSource({ source_type, source_id }: Json): void {
+  if (!['HUMAN', 'LLM_JUDGE', 'CODE'].includes(String(source_type))) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid source type ${source_type}`);
   }
-  if (typeof source.source_id !== 'string' || source.source_id === '') {
+  if (typeof source_id !== 'string' || source_id === '') {
     throw new Refusal('INVALID_PARAMETER_VALUE', 'The source needs a source_id');
   }
 }
 
 /** A feedback has a value of a simple type, or no value and an error. */
-function checkFeedback(feedback: Json): void {
-  if (feedback.value === undefined || feedback.value === null) {
-    const error = object(feedback.error, 'assessment.feedback.error');
-    if (typeof error.error_code !== 'string') {
+function checkFeedback({ value, error }: Json): void {
+  if (value === undefined || value === null) {
+    const { error_code } = object(error, 'assessment.feedback.error');
+    if (typeof error_code !== 'string') {
       throw new Refusal('INVALID_PARAMETER_VALUE', 'A feedback without a value needs an error');
     }
-  } else if (!['number', 'string', 'boolean'].includes(typeof feedback.value)) {
+  } else if (!['number', 'string', 'boolean'].includes(typeof value)) {
     throw new Refusal(
       'INVALID_PARAMETER_VALUE',
       'The value of a feedback is a number, text or boolean',
@@ -331,7 +487,8 @@ function checkFeedback(feedback: Json): void {
 }
 
 function checkMetadataAndTimes(assessment: Json, traceId: string): void {
-  for (const [key, value] of Object.entries(object(assessment.metadata ?? {}, 'metadata'))) {
+  const { metadata, trace_id } = assessment;
+  for (const [key, value] of Object.entries(object(metadata ?? {}, 'metadata'))) {
     if (typeof value !== 'string') {
       throw new Refusal('INVALID_PARAMETER_VALUE', `The metadata ${key} is not a string`);
     }
@@ -342,7 +499,7 @@ function checkMetadataAndTimes(assessment: Json, traceId: string): void {
       throw new Refusal('INVALID_PARAMETER_VALUE', `${field} is no RFC 3339 time: ${time}`);
     }
   }
-  if (assessment.trace_id !== undefined && assessment.trace_id !== traceId) {
+  if (trace_id !== undefined && trace_id !== traceId) {
     throw new Refusal('INVALID_PARAMETER_VALUE', 'The trace id of the body and of the path differ');
   }
 }
@@ -353,10 +510,11 @@ function findRun(server: FakeMlflow, id: unknown): FakeRun {
   return run;
 }
 
-function array(value: unknown, path: string): unknown[] {
+function array(body: Json, name: string): unknown[] {
+  const value = body[name];
   if (value === undefined) return [];
   if (Array.isArray(value)) return value;
-  throw new Refusal('INVALID_PARAMETER_VALUE', `${path} is not a list`);
+  throw new Refusal('INVALID_PARAMETER_VALUE', `${name} is not a list`);
 }
 
 function object(value: unknown, path: string): Json {
@@ -411,4 +569,24 @@ function checkKey(key: string, path: string): void {
 /** The run's metrics as the server shows them: the last value of each key. */
 export function latestMetrics(run: FakeRun): Record<string, number> {
   return Object.fromEntries(run.metrics.map(({ key, value }) => [key, value]));
+}
+
+/**
+ * A version of a prompt for the `models` option, with the tags that MLflow gives it: see
+ * `create_prompt_version` in `mlflow/store/model_registry/abstract_store.py`. A chat prompt keeps
+ * its messages as JSON text.
+ */
+export function promptVersion(
+  template: string | readonly Record<string, unknown>[],
+  description?: string,
+) {
+  const chat = typeof template !== 'string';
+  return {
+    ...(description !== undefined && { description }),
+    tags: {
+      'mlflow.prompt.is_prompt': 'true',
+      'mlflow.prompt.text': chat ? JSON.stringify(template) : template,
+      _mlflow_prompt_type: chat ? 'chat' : 'text',
+    },
+  };
 }

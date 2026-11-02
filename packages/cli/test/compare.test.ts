@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type CaseOutcome, rateDifference, runEval, type Scorer, wilson } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { notComparedText } from '../src/compare-render.js';
 import {
   type CaseRecord,
@@ -33,6 +32,7 @@ import {
   writeRenamed,
   writeScenario,
 } from './compare-history.js';
+import { FIXTURE_LIMIT_MS, useFixtures } from './fixtures.js';
 import { COMPLETED_SUMMARY, record } from './history.js';
 
 let dir: string;
@@ -44,8 +44,8 @@ let budgeted: Sides & { ids: BudgetedIds };
 let budgetedBase: History;
 let budgetedHead: History;
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-compare-'));
+useFixtures('trialkit-compare-', async (made) => {
+  dir = made;
   scenario = await writeScenario(dir);
   base = await readHistory([scenario.base]);
   head = await readHistory([scenario.head]);
@@ -54,7 +54,6 @@ beforeAll(async () => {
   budgetedBase = await readHistory([budgeted.base]);
   budgetedHead = await readHistory([budgeted.head]);
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
 
 function evalOf(name: string, from: Comparison = comparison): EvalComparison {
   const found = from.evals.find((e) => e.name === name);
@@ -552,25 +551,26 @@ describe('compareRuns', () => {
   it('computes the pass rates per tag from the tags of CaseStarted', () => {
     const tags = Object.fromEntries(evalOf('classify').tags.map((t) => [t.tag, t]));
     expect(Object.keys(tags)).toEqual(['billing', 'general', 'refund', 'regression']);
-    expect(tags.billing?.trials).toEqual({
+    const { billing, general, refund, regression } = tags;
+    expect(billing?.trials).toEqual({
       base: rate(6, 6),
       head: rate(4, 6),
       change: change([4, 6], [6, 6]),
     });
-    expect(tags.billing?.cases).toEqual({
+    expect(billing?.cases).toEqual({
       base: rate(2, 2),
       head: rate(1, 2),
       change: change([1, 2], [2, 2]),
     });
     // Case c has two tags and counts for both, but it errored in head: no rate counts it.
-    expect(tags.refund?.trials).toEqual({
+    expect(refund?.trials).toEqual({
       base: rate(0, 3),
       head: rate(3, 3),
       change: change([3, 3], [0, 3]),
     });
-    expect(tags.general?.cases.change).toEqual(change([1, 2], [1, 2]));
+    expect(general?.cases.change).toEqual(change([1, 2], [1, 2]));
     // Case b has the tag `regression`: it passed 3 trials in base, and 1 trial in head.
-    expect(tags.regression?.trials).toEqual({
+    expect(regression?.trials).toEqual({
       base: rate(3, 3),
       head: rate(1, 3),
       change: change([1, 3], [3, 3]),
@@ -703,6 +703,85 @@ describe('compareRuns', () => {
     ]);
   });
 
+  it('lists a label "-", an empty label and a missing label as three values', () => {
+    const baseRun = runOf(base, scenario.ids.stableBase);
+    const headRun = runOf(head, scenario.ids.stableHead);
+    const labelDifferences = (before: Record<string, string>, after: Record<string, string>) =>
+      compareRuns([{ ...baseRun, labels: before }], [{ ...headRun, labels: after }], {
+        by: [],
+      }).evals[0]?.differences.filter(({ kind }) => kind === 'label');
+    const label = (was: string, now: string) => [
+      { kind: 'label', name: 'env', base: was, head: now },
+    ];
+
+    // A missing label shows as `-`, so the label `-` shows in quotes next to it.
+    expect(labelDifferences({}, { env: '-' })).toEqual(label('-', '"-"'));
+    expect(labelDifferences({ env: '-' }, {})).toEqual(label('"-"', '-'));
+    expect(labelDifferences({}, { env: '' })).toEqual(label('-', '""'));
+    expect(labelDifferences({ env: '' }, {})).toEqual(label('""', '-'));
+    // The two texts differ, so they show as they are.
+    expect(labelDifferences({ env: '-' }, { env: '' })).toEqual(label('-', '""'));
+    expect(labelDifferences({ env: 'ci' }, { env: 'local' })).toEqual(label('ci', 'local'));
+    // The same value twice is no difference.
+    const same: Record<string, string>[] = [{}, { env: '-' }, { env: '' }];
+    for (const labels of same) expect(labelDifferences(labels, labels)).toEqual([]);
+
+    const result = compareRuns(
+      [{ ...baseRun, labels: {} }],
+      [{ ...headRun, labels: { env: '-' } }],
+      { by: [] },
+    );
+    for (const format of ['text', 'markdown'] as const) {
+      expect(renderComparison(result, format)).toContain('- Labels that differ: env - → "-"');
+    }
+  });
+
+  it('tells a scorer version "-" from no scorer, and one version "a, b" from two versions', () => {
+    const baseRun = runOf(base, scenario.ids.classifyBase);
+    const headRun = runOf(head, scenario.ids.classifyHead);
+    const tone = baseRun.scorers.find((s) => s.name === 'tone');
+    if (!tone) throw new Error('the base run has no tone scorer');
+    /** The head run with the dataset of the base run, and its tone scorer edited. */
+    const withTone = (edit: Partial<ScorerRecord>): HistoryRun => ({
+      ...headRun,
+      dataset: baseRun.dataset,
+      scorers: headRun.scorers.map((s) => (s.name === 'tone' ? { ...tone, ...edit } : s)),
+    });
+    const withoutTone: HistoryRun = {
+      ...headRun,
+      dataset: baseRun.dataset,
+      scorers: headRun.scorers.filter((s) => s.name !== 'tone'),
+    };
+    const differences = (before: HistoryRun, after: HistoryRun) =>
+      evalOf('classify', compareRuns([before], [after])).differences.filter(
+        ({ kind }) => kind === 'judge' || kind === 'scorer',
+      );
+    const scorer = (was: string, now: string) => [
+      { kind: 'scorer', name: 'tone version', base: was, head: now },
+    ];
+
+    // The version "-" is a version, and no scorer is none.
+    expect(differences(withoutTone, withTone({ versions: ['-'] }))).toEqual(scorer('-', '["-"]'));
+    expect(differences(withTone({ versions: ['-'] }), withoutTone)).toEqual(scorer('["-"]', '-'));
+    // One version with a comma is not two versions.
+    expect(
+      differences(withTone({ versions: ['a, b'] }), withTone({ versions: ['a', 'b'] })),
+    ).toEqual(scorer('["a, b"]', '["a","b"]'));
+    // Texts that differ show as they are.
+    expect(differences(withTone({ versions: ['a'] }), withTone({ versions: ['a', 'b'] }))).toEqual(
+      scorer('a', 'a, b'),
+    );
+    // The same holds for a judge field.
+    const model = (models: string[]) => withTone({ judge: { ...tone.judge, model: models } });
+    expect(differences(model(['x, y']), model(['x', 'y']))).toEqual([
+      { kind: 'judge', name: 'tone model', base: '["x, y"]', head: '["x","y"]' },
+    ]);
+    // The same list twice is no difference.
+    expect(differences(withTone({ versions: ['a, b'] }), withTone({ versions: ['a, b'] }))).toEqual(
+      [],
+    );
+  });
+
   it('lists a change of the trial policy', () => {
     expect(evalOf('extract').differences).toEqual([
       { kind: 'policy', name: 'errorRetries', base: '0', head: '1' },
@@ -754,7 +833,7 @@ describe('series', () => {
     matrix = await writeMatrix(join(dir, 'matrix'));
     matrixBase = await readHistory([matrix.base]);
     matrixHead = await readHistory([matrix.head]);
-  });
+  }, FIXTURE_LIMIT_MS);
 
   it('pairs the runs of an eval that has several models by their model label', () => {
     // On each side, the latest run is of another model. Pairing by eval only compares B with A.
@@ -831,7 +910,8 @@ describe('series', () => {
     ]);
 
     // A label that no run has: one series, when each side has one run of the eval.
-    const modelA = (history: History) => history.runs.filter((r) => r.labels.model === 'model-a');
+    const modelA = (history: History) =>
+      history.runs.filter(({ labels: { model } }) => model === 'model-a');
     expect(
       compareRuns(modelA(matrixBase), modelA(matrixHead), { by: ['env'] }).evals.map((e) => e.key),
     ).toEqual([['-']]);
@@ -941,7 +1021,7 @@ describe('a case whose input changed', () => {
     const edited = await writeEdited(join(dir, 'edited'));
     editedBase = await readHistory([edited.base]);
     editedHead = await readHistory([edited.head]);
-  });
+  }, FIXTURE_LIMIT_MS);
 
   /** The run of the eval that `writeEdited` recorded. */
   function runOfEval(history: History, evalName: string): HistoryRun {
@@ -952,9 +1032,9 @@ describe('a case whose input changed', () => {
 
   /** The run without the input hash of the listed cases, or of every case. */
   function withoutInputHash(run: HistoryRun, caseIds?: readonly string[]): HistoryRun {
-    const cases = run.cases.map((record) => {
-      if (caseIds && !caseIds.includes(record.caseId)) return record;
-      const { inputHash: _hash, ...rest } = record;
+    const cases = run.cases.map((caseRecord) => {
+      if (caseIds && !caseIds.includes(caseRecord.caseId)) return caseRecord;
+      const { inputHash: _hash, ...rest } = caseRecord;
       return rest;
     });
     return { ...run, cases };

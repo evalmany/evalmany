@@ -17,9 +17,11 @@ from __future__ import annotations
 import configparser
 import csv
 import email
+import importlib.util
 import re
 import shutil
 import subprocess
+import sys
 import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -28,6 +30,8 @@ from pathlib import Path
 
 import pytest
 from packaging.requirements import Requirement
+
+from python.pytest.tests.environment import lacking
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -51,8 +55,13 @@ class Wheel:
 def build_wheel(out: Path) -> Path:
     uv = shutil.which("uv")
     if uv is None:
-        pytest.skip("uv is not installed, and it builds the wheel")
+        lacking("uv is not installed, and it builds the wheel")
+    if importlib.util.find_spec("uv_build") is None:
+        lacking("uv-build is not installed, and it is the build backend (`uv sync` installs it)")
+    # The backend is the dev package `uv-build` of this environment, so the build asks no index:
+    # no network, no new release of the backend and no outage of the index can change the test.
     command = [uv, "build", "--package", "pytest-trialkit", "--wheel", "--out-dir", str(out)]
+    command += ["--no-build-isolation", "--offline", "--python", sys.executable]
     try:
         subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=180)
     except subprocess.CalledProcessError as error:

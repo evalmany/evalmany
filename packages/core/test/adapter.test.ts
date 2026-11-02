@@ -194,6 +194,7 @@ describe('createSuite: declaration', () => {
         reporters: [],
         trialTimeoutMs: 30_000,
         labels: { model: 'a' },
+        config: { model: 'a', effort: 'low' },
         partialChecks: 'fail',
         tokenBudget: 1000,
         filter: () => true,
@@ -329,10 +330,10 @@ describe('createSuite: declaration', () => {
         startRun(definition as typeof outcomes, options as StartRunOptions),
       );
       expect(messageOf(expected)).toBe(message);
-      const thrown = thrownBy(() =>
+      const refused = thrownBy(() =>
         createSuite(definition as typeof outcomes, options as SuiteOptions),
       );
-      expect(thrown).toMatchObject({ name: (expected as Error).name, message });
+      expect(refused).toMatchObject({ name: (expected as Error).name, message });
     },
   );
 
@@ -368,9 +369,9 @@ describe('createSuite: declaration', () => {
     const signal = new AbortController().signal;
     // tsc checks this too: `signal` is not an option of a suite.
     // @ts-expect-error `signal` is not in `SuiteOptions`.
-    const thrown = thrownBy(() => createSuite(outcomes, { signal }));
-    expect(thrown).toBeInstanceOf(TypeError);
-    expect(messageOf(thrown)).toBe(
+    const refused = thrownBy(() => createSuite(outcomes, { signal }));
+    expect(refused).toBeInstanceOf(TypeError);
+    expect(messageOf(refused)).toBe(
       `evalSuite: "signal" is not an option; the adapter gives each case the abort signal of the runner's test`,
     );
   });
@@ -505,6 +506,7 @@ describe('createSuite: what a case test does', () => {
       dataset: { id: 'no stack', cases: [{ id: 'case', input: 'x' }] },
       task: async () => {
         // A thrown object with an HTTP status has no stack and no cause.
+        // biome-ignore lint/style/useThrowOnlyError: the test is about a thrown object that is not an Error
         throw { message: 'out of credit', status: 402 };
       },
       scorers: [right],
@@ -522,6 +524,7 @@ describe('createSuite: what a case test does', () => {
       dataset: { id: 'string', cases: [{ id: 'case', input: 'x' }] },
       task: async () => {
         // A thrown string has no stack and no cause.
+        // biome-ignore lint/style/useThrowOnlyError: the test is about a thrown string
         throw 'no answer';
       },
       scorers: [right],
@@ -709,6 +712,99 @@ describe('createSuite: the abort signal of a test', () => {
     await expect(suite.close()).rejects.toMatchObject({
       message: partialLine('1 of 2', '"first" (case aborted)'),
     });
+  });
+
+  it('fails the test with the abort as its reason when the test aborts between two trials', async () => {
+    const controller = new AbortController();
+    const suite = createSuite(
+      defineEval({
+        name: 'between trials',
+        dataset: { id: 'between trials', cases: [{ id: 'trials', input: 'right' }] },
+        trials: 3,
+        task: async (input, ctx) => {
+          // The signal of a trial aborts when the trial ends: the test aborts after its first trial.
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          return input;
+        },
+        scorers: [right],
+      }),
+    );
+    const { error, shown } = await execute(suite, 'trials', controller.signal);
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(messageOf(error)).toBe('1/1 trials passed, needs 3; case aborted before the verdict');
+    expect(shown).toEqual({ outcome: 'error', trials: '1/1 trials passed' });
+  });
+
+  it('adds the error and the cause of the trial that the abort of the test followed', async () => {
+    const controller = new AbortController();
+    const suite = createSuite(
+      defineEval({
+        name: 'error then abort',
+        dataset: { id: 'error then abort', cases: [{ id: 'trials', input: 'right' }] },
+        trials: 3,
+        errorRetries: 1,
+        task: async (_input, ctx) => {
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          throw thrown;
+        },
+        scorers: [right],
+      }),
+    );
+    const { error } = await execute(suite, 'trials', controller.signal);
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(messageOf(error)).toBe(
+      '0/0 trials passed, 1 error, needs 3; case aborted before the verdict; last error: Error: task failed',
+    );
+    expect(messageOf((error as Error).cause)).toBe('connection refused');
+  });
+
+  it('shows nothing of an error that a later trial superseded: no message, no cause', async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const suite = createSuite(
+      defineEval({
+        name: 'superseded',
+        dataset: { id: 'superseded', cases: [{ id: 'trials', input: 'right' }] },
+        trials: 3,
+        errorRetries: 1,
+        task: async (input, ctx) => {
+          // Trial 1 fails as a call to a server that is down does. Trial 2 passes, and the test
+          // aborts when it ends.
+          if (++calls === 1) throw thrown;
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          return input;
+        },
+        scorers: [right],
+      }),
+    );
+    const { error } = await execute(suite, 'trials', controller.signal);
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(messageOf(error)).toBe(
+      '1/1 trials passed, 1 error, needs 3; case aborted before the verdict',
+    );
+    expect((error as Error).cause).toBeUndefined();
+  });
+
+  it('takes no cause from a trial that failed: only the error of a trial that erred', async () => {
+    const controller = new AbortController();
+    const suite = createSuite(
+      defineEval({
+        name: 'failed then abort',
+        dataset: { id: 'failed then abort', cases: [{ id: 'trials', input: 'right' }] },
+        trials: 3,
+        verdict: 'majority',
+        task: async (_input, ctx) => {
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          // A parser of the reply throws: the trial fails, with this error and its cause.
+          throw new TypeError('bad json', { cause: new Error('inner') });
+        },
+        scorers: [right],
+      }),
+    );
+    const { error } = await execute(suite, 'trials', controller.signal);
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(messageOf(error)).toBe('0/1 trials passed, needs 2; case aborted before the verdict');
+    expect((error as Error).cause).toBeUndefined();
   });
 });
 

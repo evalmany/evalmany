@@ -22,6 +22,17 @@ describe('saveCassette and loadCassette', () => {
     expect(loadCassette(path)).toEqual(cassette);
   });
 
+  // A cassette in memory can hold -0 and Infinity (from 1e400 in a response). `JSON.stringify` writes
+  // them as 0 and null, so a file holds what a replay of the cassette in memory sends.
+  it('write -0 as 0 and Infinity as null, as a replay sends them', () => {
+    const path = join(dir, 'doubles.json');
+    const cassette: Cassette = [entryOf('a', { zero: -0, huge: Number.POSITIVE_INFINITY })];
+
+    saveCassette(path, cassette);
+
+    expect(loadCassette(path)).toEqual([entryOf('a', { zero: 0, huge: null })]);
+  });
+
   it('make the missing folders, and replace a file that exists', () => {
     const path = join(dir, 'new', 'folders', 'cassette.json');
 
@@ -70,6 +81,15 @@ describe('saveCassette and loadCassette', () => {
     expect(loadCassette(path)).toEqual([entryOf('a', 'a1')]);
   });
 
+  // Only a mark at the start of the file is a byte order mark. In a value, U+FEFF is part of the text.
+  it('keep a U+FEFF that is inside a value', () => {
+    const path = join(dir, 'bom-inside.json');
+    const cassette: Cassette = [entryOf('a', { text: 'a\uFEFFb' })];
+    saveCassette(path, cassette);
+
+    expect(loadCassette(path)).toEqual(cassette);
+  });
+
   it('throw, with the path in the message, for a file that does not exist', () => {
     const path = join(dir, 'missing', 'nope.json');
 
@@ -81,6 +101,22 @@ describe('saveCassette and loadCassette', () => {
     writeFileSync(path, '[{"request":');
 
     expect(() => loadCassette(path)).toThrow(`loadCassette: ${path} is not valid JSON: `);
+  });
+
+  it('keep the error of the file system, and the error of the parser, as the cause', () => {
+    const causeOf = (path: string): unknown => {
+      try {
+        loadCassette(path);
+      } catch (caught) {
+        return caught instanceof Error ? caught.cause : 'not an error';
+      }
+      return 'did not throw';
+    };
+    const broken = join(dir, 'cause-not-json.json');
+    writeFileSync(broken, '[{"request":');
+
+    expect(causeOf(join(dir, 'missing', 'cause.json'))).toMatchObject({ code: 'ENOENT' });
+    expect(causeOf(broken)).toBeInstanceOf(SyntaxError);
   });
 
   it('throw, with the path and the place in the message, for JSON that is not a cassette', () => {

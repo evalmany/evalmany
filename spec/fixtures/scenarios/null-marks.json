@@ -1,0 +1,84 @@
+{
+  "description": "A tags, metadata, skip or xfail that is null is not given, as in a dataset that another program wrote as JSON. A null xfail does not mark the case, so its failure stays a fail; a null skip does not skip the case, so it runs and a set check covers it. The run is not ok. The dataset hash is that of the same cases without those fields.",
+  "dataset": {
+    "id": "null-marks",
+    "cases": [
+      {
+        "id": "null-xfail",
+        "input": "null-xfail",
+        "expected": "right",
+        "xfail": null,
+        "script": ["fail"]
+      },
+      {
+        "id": "null-skip",
+        "input": "null-skip",
+        "expected": "right",
+        "skip": null,
+        "script": ["pass"]
+      },
+      {
+        "id": "null-tags-and-metadata",
+        "input": "null-tags-and-metadata",
+        "expected": "right",
+        "tags": null,
+        "metadata": null,
+        "script": ["pass"]
+      }
+    ]
+  },
+  "checks": [{ "name": "all cases", "atLeast": 1 }],
+  "expected": {
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:3662aa24ba6f9be490457b3fc80e41a1fb9f2330bb03436ca7b6303880e1bbd1",
+    "cases": [
+      {
+        "caseId": "null-xfail",
+        "outcome": "fail",
+        "reason": "0 of 1 trials passed, needs 1; equals: expected right, got wrong",
+        "passes": 0,
+        "failures": 1,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "null-skip",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "null-tags-and-metadata",
+        "outcome": "pass",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      }
+    ],
+    "checks": [
+      {
+        "name": "all cases",
+        "outcome": "fail",
+        "value": 0.6666666666666666,
+        "reason": "2/3 cases passed (66.7%, 95% CI 20.8%–93.9%); needs ≥ 100.0%"
+      }
+    ],
+    "summary": {
+      "cases": { "pass": 2, "fail": 1, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 1, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

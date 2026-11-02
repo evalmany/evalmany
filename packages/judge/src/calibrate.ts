@@ -168,7 +168,9 @@ function compare(
 /** The label of the judge, of the same kind as the human label. A string label needs `data.label`. */
 function judgeLabel(score: Score, human: Label): Label | undefined {
   if (typeof human === 'boolean') return score.pass;
-  const label = isPlainObject(score.data) ? score.data.label : undefined;
+  const { data } = score;
+  if (!isPlainObject(data)) return undefined;
+  const { label } = data;
   return typeof label === 'string' ? label : undefined;
 }
 

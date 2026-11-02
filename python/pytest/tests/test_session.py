@@ -98,6 +98,26 @@ def test_a_reporter_error_fails_the_session_and_none_of_the_tests(
     assert read_run(pytester).types[-1] == "RunCompleted"
 
 
+def test_the_problems_of_a_session_show_in_red_on_a_terminal_with_colors(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        joined(
+            FAILING_REPORTER,
+            'test_reporter = eval_suite(define(case("a")), reporters=[Failing()])',
+        ),
+        "--color=yes",
+    )
+
+    # A problem that fails the session must not hide in the output: the title is red and bold, and
+    # each line is red.
+    title = next(line for line in result.outlines if "= trialkit =" in line)
+    problem = next(line for line in result.outlines if "reporter error" in line)
+    assert title.startswith("\x1b[31m\x1b[1m=")
+    assert problem == "\x1b[31mdemo: reporter error: OSError: disk full\x1b[0m"
+
+
 def test_the_problems_of_a_suite_name_it_with_the_name_option(pytester: pytest.Pytester) -> None:
     result = run_module(
         pytester,
@@ -227,6 +247,52 @@ def test_a_test_fails_with_a_clear_message_when_the_plugin_is_blocked(
 
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(["E*RuntimeError: the trialkit pytest plugin is not loaded*"])
+    # The message is all of it: the test function and the plugin show no frame.
+    for frame_of in ("*runs.py*", "*__init__.py*"):
+        result.stdout.no_fnmatch_line(frame_of)
+
+
+def test_with_plugin_autoload_off_the_plugin_loads_by_name_and_does_not_load_without_it(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    write_module(pytester, 'test_loaded = eval_suite(define(case("a")), reporters=[RECORD])')
+
+    without = pytester.runpytest()
+    loaded = pytester.runpytest("-p", "pytest_trialkit")
+
+    # The message names the variable and the option that fix it.
+    without.assert_outcomes(failed=1)
+    without.stdout.fnmatch_lines(
+        ["E*RuntimeError: the trialkit pytest plugin is not loaded*PYTEST_DISABLE_PLUGIN_AUTOLOAD*"]
+    )
+    loaded.assert_outcomes(passed=1)
+    assert read_run(pytester).types[-1] == "RunCompleted"
+
+
+def test_a_hook_of_the_user_at_the_end_of_the_session_finds_the_run_finished(
+    pytester: pytest.Pytester,
+) -> None:
+    # The hook of a conftest reads the file of the run, for example to post it. It registers after
+    # the plugin of trialkit, so it would run first unless the plugin runs first on purpose.
+    result = run_module(
+        pytester,
+        'test_closing = eval_suite(define(case("a")), reporters=[RECORD])',
+        conftest="""
+        import glob
+        import json
+
+        def pytest_sessionfinish(session):
+            (path,) = glob.glob("results/*.jsonl")
+            with open(path, encoding="utf-8") as file:
+                last = [json.loads(line)["type"] for line in file][-1]
+            with open("last.txt", "w", encoding="utf-8") as out:
+                out.write(last)
+        """,
+    )
+
+    result.assert_outcomes(passed=1)
+    assert (pytester.path / "last.txt").read_text("utf-8") == "RunCompleted"
 
 
 def test_each_suite_of_a_module_has_its_own_run(pytester: pytest.Pytester) -> None:

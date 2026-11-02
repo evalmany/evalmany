@@ -478,16 +478,18 @@ class TestUploadJsonlRejects:
 
 
 class TestThePublicApi:
-    def test_is_the_reporter_the_uploader_their_result_and_the_transport_types_and_nothing_else(
+    def test_is_the_reporter_the_uploader_the_prompt_reader_their_types_and_nothing_else(
         self,
     ) -> None:
         assert sorted(package.__all__) == [
             "HttpRequest",
             "HttpResponse",
+            "Prompt",
             "Skipped",
             "Transport",
             "UploadResult",
             "UploadedRun",
+            "load_prompt",
             "mlflow_reporter",
             "upload_jsonl",
         ]

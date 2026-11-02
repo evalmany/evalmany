@@ -130,7 +130,7 @@ _MARKS = {"pass": "✓", "fail": "✗", "error": "!", "skip": "-", "xfail": "·"
 
 
 class _Console:
-    def __init__(self, write: Callable[[str], None] | None, verbose: bool) -> None:
+    def __init__(self, write: Callable[[str], None] | None, *, verbose: bool) -> None:
         self._write = write if write is not None else _print
         self._verbose = verbose
         # The title and the lines of each run that has not ended yet, by run id.
@@ -180,7 +180,7 @@ def console_reporter(
         raise TypeError(
             f"console_reporter: verbose must be a boolean, got {describe_value(verbose)}"
         )
-    return _Console(write, bool(verbose))
+    return _Console(write, verbose=bool(verbose))
 
 
 def _print(text: str) -> None:

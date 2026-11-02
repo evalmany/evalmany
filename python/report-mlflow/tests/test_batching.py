@@ -133,7 +133,7 @@ class TestARunWithMoreToLogThanOneCallTakes:
                     "template": "rubric@1",
                     "promptHash": "sha256:abc",
                 }
-                return ScoreValue(1.0, True, "polite", {"judge": judge_data})
+                return ScoreValue(1.0, passed=True, reason="polite", data={"judge": judge_data})
 
             return score
 

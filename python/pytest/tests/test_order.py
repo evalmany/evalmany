@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import textwrap
+
 import pytest
 
 from pytest_trialkit.runs import Declaration, SuiteRun
-from python.pytest.tests.support import declare, joined, read_run, run_module, verbose
+from python.pytest.tests.support import declare, joined, read_run, run_module, verbose, write_module
 from trialkit.core import (
     Dataset,
     EvalCase,
@@ -39,6 +41,23 @@ REORDER_LAST = """
 
     def pytest_sessionstart(session):
         session.config.pluginmanager.register(ReorderLast(), "reorder-last")
+"""
+
+# A plugin that `-p` loads before the entry point of trialkit. It registers its wrapper in
+# `pytest_configure`, as a plugin for a random order may do. The plugin of trialkit must register
+# its own wrapper after it: of two wrappers with one priority, the later one has the last word.
+REORDER_IN_CONFIGURE = """
+    import pytest
+
+    class Reorder:
+        @pytest.hookimpl(wrapper=True, tryfirst=True)
+        def pytest_collection_modifyitems(self, items):
+            result = yield
+            items.sort(key=lambda item: "set checks" not in item.name)
+            return result
+
+    def pytest_configure(config):
+        config.pluginmanager.register(Reorder(), "reorder-in-configure")
 """
 
 # What `pytest-rerunfailures` does: it runs the protocol of a test again while the test fails. This
@@ -94,6 +113,27 @@ def test_set_checks_runs_after_the_cases_when_a_plugin_puts_it_first(
     run = read_run(pytester)
     assert run.types[-2:] == ["CheckCompleted", "RunCompleted"]
     assert run.of_type("CheckCompleted")[0]["reason"].startswith("2/3 cases passed")
+
+
+def test_set_checks_runs_after_the_cases_when_an_earlier_plugin_reorders_in_its_configure_hook(
+    pytester: pytest.Pytester,
+) -> None:
+    pytester.makepyfile(reorder_in_configure=textwrap.dedent(REORDER_IN_CONFIGURE))
+    pytester.syspathinsert()
+    write_module(pytester, ONE_FAILING_CASE)
+
+    result = pytester.runpytest("-p", "reorder_in_configure", "-v")
+
+    result.assert_outcomes(passed=2, failed=2)
+    assert "ran after" not in result.stdout.str()
+    result.stdout.re_match_lines(
+        [
+            verbose("test_ordered[one]", "PASSED"),
+            verbose("test_ordered[two]", "FAILED"),
+            verbose("test_ordered[three]", "PASSED"),
+            verbose("test_ordered[set checks]", "FAILED"),
+        ]
+    )
 
 
 def test_failed_first_runs_the_failed_tests_first_and_still_ends_with_set_checks(

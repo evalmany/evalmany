@@ -20,10 +20,16 @@ import math
 import os
 import threading
 from collections.abc import Callable, Mapping
-from decimal import Decimal
 from typing import Any, TypeGuard, TypeVar
 
-from trialkit.core.jsontext import MAX_DEPTH, TOO_DEEP, escape_lone_surrogates, non_finite_text
+from trialkit.core.jsontext import (
+    MAX_DEPTH,
+    TOO_DEEP,
+    escape_lone_surrogates,
+    non_finite_text,
+    number_text,
+    utf16_order,
+)
 
 __all__ = [
     "call_in_thread",
@@ -55,6 +61,13 @@ class _Close(_Text):
     __slots__ = ()
 
 
+class _Key(str):
+    """The key of an object that `canonical_json` has still to write. The loop writes it when it
+    reaches it, so that a key with a lone surrogate is refused at its place in the text."""
+
+    __slots__ = ()
+
+
 _COMMA = _Text(",")
 _CLOSE_ARRAY = _Close("]")
 _CLOSE_OBJECT = _Close("}")
@@ -68,10 +81,12 @@ def canonical_json(value: Any) -> str:
     Equal values give equal text, whatever their key order. Accepts JSON values only: dicts and
     other mappings with string keys, lists and tuples, strings, finite numbers, booleans and None.
     Anything else raises a `TypeError` whose message is `canonical_json: <reason>`. The reasons that
-    TypeScript gives too are `NaN is not valid JSON` (also `Infinity` and `-Infinity`), `a string
-    has a lone surrogate` and `nested deeper than 500 levels`: a value may have 500 levels of
-    arrays and objects, and a value that holds itself has more. The function does not call itself,
-    so the depth of the caller's stack does not matter.
+    TypeScript gives too are `NaN is not valid JSON` (also `Infinity` and `-Infinity`, for an int
+    that no double holds too), `a string has a lone surrogate` and `nested deeper than 500 levels`:
+    a value may have 500 levels of arrays and objects, and a value that holds itself has more. The
+    function reports the first problem in the order of the text: the items of an array in order,
+    and the members of an object by the UTF-16 code units of their keys, a key before its value.
+    It does not call itself, so the depth of the caller's stack does not matter.
     """
     out: list[str] = []
     # What is left to write, the next item last. A `_Text` is written as it is, and any other item
@@ -85,35 +100,60 @@ def canonical_json(value: Any) -> str:
             out.append(item)
             if isinstance(item, _Close):
                 depth -= 1
+        elif isinstance(item, _Key):
+            out.append(_string(item) + ":")
         elif item is None or isinstance(item, bool):
             out.append(json.dumps(item))
         elif isinstance(item, str):
             out.append(_string(item))
         elif isinstance(item, int | float):
-            out.append(_es_number(item))
+            try:
+                out.append(number_text(item))
+            except ValueError as error:
+                raise TypeError(f"canonical_json: {error}") from None
         elif isinstance(item, Mapping):
-            if not is_plain_object(item):
-                raise TypeError("canonical_json: object keys must be strings")
-            depth = _enter(depth)
-            keys = sorted(item, key=_utf16)
-            out.append("{")
-            todo.append(_CLOSE_OBJECT)
-            for index in range(len(keys) - 1, -1, -1):
-                todo.append(item[keys[index]])
-                todo.append(_Text(_string(keys[index]) + ":"))
-                if index > 0:
-                    todo.append(_COMMA)
+            depth = _open_object(item, depth, out, todo)
         elif isinstance(item, list | tuple):
-            depth = _enter(depth)
-            out.append("[")
-            todo.append(_CLOSE_ARRAY)
-            for index in range(len(item) - 1, -1, -1):
-                todo.append(item[index])
-                if index > 0:
-                    todo.append(_COMMA)
+            depth = _open_array(item, depth, out, todo)
         else:
             raise TypeError(f"canonical_json: a {type(item).__name__} is not a JSON value")
     return "".join(out)
+
+
+def _open_object(item: Mapping[Any, Any], depth: int, out: list[str], todo: list[Any]) -> int:
+    """Writes the `{` of an object, and puts its end and its members on `todo` in reverse order.
+
+    Returns the depth inside the object.
+    """
+    if not is_plain_object(item):
+        raise TypeError("canonical_json: object keys must be strings")
+    depth = _enter(depth)
+    keys = sorted(item, key=utf16_order)
+    out.append("{")
+    todo.append(_CLOSE_OBJECT)
+    for index in range(len(keys) - 1, -1, -1):
+        todo.append(item[keys[index]])
+        todo.append(_Key(keys[index]))
+        if index > 0:
+            todo.append(_COMMA)
+    return depth
+
+
+def _open_array(
+    item: list[Any] | tuple[Any, ...], depth: int, out: list[str], todo: list[Any]
+) -> int:
+    """Writes the `[` of an array, and puts its end and its items on `todo` in reverse order.
+
+    Returns the depth inside the array.
+    """
+    depth = _enter(depth)
+    out.append("[")
+    todo.append(_CLOSE_ARRAY)
+    for index in range(len(item) - 1, -1, -1):
+        todo.append(item[index])
+        if index > 0:
+            todo.append(_COMMA)
+    return depth
 
 
 def _enter(depth: int) -> int:
@@ -171,10 +211,14 @@ def is_plain_object(value: object) -> TypeGuard[Mapping[str, Any]]:
 
 
 def js_number(value: int | float) -> str:
-    """The text of a number as ECMAScript prints it: `3` for `3.0`, `NaN`, `Infinity`."""
-    if isinstance(value, float) and not math.isfinite(value):
+    """The text of a number as ECMAScript prints it: `3` for `3.0`, `NaN`, `Infinity`.
+
+    An int that no double holds is `Infinity` (or `-Infinity`), as JavaScript reads it.
+    """
+    try:
+        return number_text(value)
+    except ValueError:
         return non_finite_text(value)
-    return canonical_json(value)
 
 
 def whole_number(value: object) -> int | None:
@@ -286,10 +330,8 @@ def _json_text(value: object) -> str:
 def _encode(value: object, depth: int) -> str:
     if depth > _MAX_DESCRIBED_DEPTH:
         raise ValueError("a value that is nested too deep, or that has a cycle")
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "true" if value else "false"
+    if value is None or isinstance(value, bool):
+        return json.dumps(value)
     if isinstance(value, int | float):
         return js_number(value)
     if isinstance(value, str):
@@ -298,50 +340,40 @@ def _encode(value: object, depth: int) -> str:
         return "[" + ",".join(_encode(item, depth + 1) for item in value) + "]"
     if isinstance(value, Mapping):
         members = (
-            f"{escape_lone_surrogates(json.dumps(str(key), ensure_ascii=False))}:"
+            f"{escape_lone_surrogates(json.dumps(key, ensure_ascii=False))}:"
             f"{_encode(item, depth + 1)}"
-            for key, item in value.items()
+            for key, item in _in_javascript_order(value)
         )
         return "{" + ",".join(members) + "}"
     return repr(value)
 
 
-def _utf16(text: str) -> bytes:
-    try:
-        return text.encode("utf-16-be")
-    except UnicodeEncodeError:
-        raise TypeError("canonical_json: a string has a lone surrogate") from None
+def _in_javascript_order(mapping: Mapping[Any, Any]) -> list[tuple[str, Any]]:
+    """The members of the mapping as JavaScript lists them: the keys that are array indices first,
+    in ascending order, then the other keys in the order of insertion. A key is its `str`."""
+    members = [(str(key), item) for key, item in mapping.items()]
+    indices = sorted((member for member in members if _is_index(member[0])), key=_index_of)
+    return indices + [member for member in members if not _is_index(member[0])]
+
+
+def _is_index(key: str) -> bool:
+    """True for an array index of JavaScript: an integer from 0 to 2**32 - 2, in canonical text."""
+    return (
+        key.isascii()
+        and key.isdigit()
+        and len(key) <= 10
+        and (key == "0" or key[0] != "0")
+        and int(key) < 2**32 - 1
+    )
+
+
+def _index_of(member: tuple[str, Any]) -> int:
+    return int(member[0])
 
 
 def _string(text: str) -> str:
-    _utf16(text)
-    return json.dumps(text, ensure_ascii=False)
-
-
-def _es_number(number: int | float) -> str:
-    """ECMAScript Number::toString: the shortest round-trip digits, in plain or exponent form."""
     try:
-        double = float(number)
-    except OverflowError:
-        raise TypeError(f"canonical_json: {number} is too large for a JSON number") from None
-    if not math.isfinite(double):
-        raise TypeError(f"canonical_json: {non_finite_text(double)} is not valid JSON")
-    if double == 0:
-        return "0"
-    # repr gives the shortest round-trip digits; Decimal(str) parses them exactly, whatever the
-    # decimal context is.
-    _, digit_tuple, exponent = Decimal(repr(abs(double))).as_tuple()
-    assert isinstance(exponent, int)
-    all_digits = "".join(map(str, digit_tuple))
-    digits = all_digits.rstrip("0")
-    exponent += len(all_digits) - len(digits)
-    sign = "-" if double < 0 else ""
-    k, n = len(digits), len(digits) + exponent  # n: position of the decimal point
-    if k <= n <= 21:
-        return sign + digits + "0" * (n - k)
-    if 0 < n <= 21:
-        return sign + digits[:n] + "." + digits[n:]
-    if -6 < n <= 0:
-        return sign + "0." + "0" * -n + digits
-    mantissa = digits if k == 1 else digits[0] + "." + digits[1:]
-    return f"{sign}{mantissa}e{'+' if n > 0 else '-'}{abs(n - 1)}"
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise TypeError("canonical_json: a string has a lone surrogate") from None
+    return json.dumps(text, ensure_ascii=False)

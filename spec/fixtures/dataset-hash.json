@@ -1,5 +1,5 @@
 {
-  "description": "Dataset hash: sha256 of the canonical JSON (RFC 8785 style) of the cases' id, input, expected, tags, metadata, skip and xfail. Keys sort by UTF-16 code units; numbers use ECMAScript formatting (1.0 -> 1, 1e21 -> 1e+21). A field that has no value is left out, so an absent field and an empty one hash alike: an expected that is null, and tags or metadata that are empty (an empty array or object). Any other value stays: a null input, an expected that is 0, false or an empty array, a mark. `canonical` is the canonical JSON of the cases after that rule, and `hash` is its sha256. Every implementation reads `dataset` and gives `canonical` and `hash`.",
+  "description": "Dataset hash: sha256 of the canonical JSON (RFC 8785 style) of the cases' id, input, expected, tags, metadata, skip and xfail. Keys sort by UTF-16 code units; numbers use ECMAScript formatting (1.0 -> 1, 1e21 -> 1e+21). A field that has no value is left out, so an absent field and an empty one hash alike: an optional field that is null (expected, tags, metadata, skip, xfail; see nullFields), and tags or metadata that are empty (an empty array or object). Any other value stays: a null input, an expected that is 0, false or an empty array, a mark. `canonical` is the canonical JSON of the cases after that rule, and `hash` is its sha256. Every implementation reads `dataset` and gives `canonical` and `hash`.",
   "dataset": {
     "id": "fixture",
     "cases": [
@@ -69,5 +69,93 @@
     },
     "canonical": "[{\"id\":\"double-charge\"},{\"id\":\"crash\",\"tags\":[\"regression\"]},{\"id\":\"refund-1\",\"metadata\":{\"lang\":\"en\"},\"skip\":\"needs a live model\"},{\"id\":\"known\",\"xfail\":\"bug 7\"}]",
     "hash": "sha256:45c0337d4a4d00e8caac9e8cf9b187db0e1047cfacea0808c23bee64fec34079"
+  },
+  "nullFields": {
+    "description": "A field that is null has no value, as an absent field has none: expected, tags, metadata, skip and xfail. The case hashes as {\"id\":\"a\",\"input\":\"x\"}. A null input is an input, not a missing field: it stays (the case c above).",
+    "dataset": {
+      "cases": [
+        {
+          "id": "a",
+          "input": "x",
+          "expected": null,
+          "tags": null,
+          "metadata": null,
+          "skip": null,
+          "xfail": null
+        }
+      ]
+    },
+    "canonical": "[{\"id\":\"a\",\"input\":\"x\"}]",
+    "hash": "sha256:8ec4c63ac853244b69670ff5b4d9b2276f096c039ba78a8688b9aad34e96c0a4"
+  },
+  "invalid": {
+    "description": "Datasets that cannot be hashed. Each row has why, dataset (a dataset as above; the tags of spec/README.md stand for values) and error: the TypeError that the hash throws, with the case and the field that hold the first value that is not JSON. The first case that has such a value comes first. In a case the fields come in the order id, input, expected, tags, metadata, skip, xfail. In a field the first problem is the first of the text (canonical-json.json).",
+    "cases": [
+      {
+        "why": "the first case that has a value that is not JSON: the second case, not the third",
+        "dataset": {
+          "cases": [
+            { "id": "a", "input": "x" },
+            { "id": "b", "input": { "$number": "NaN" } },
+            { "id": "c", "input": "\ud800" }
+          ]
+        },
+        "error": "dataset.cases[1].input must be a JSON value: NaN is not valid JSON"
+      },
+      {
+        "why": "an integer of 400 digits is not a double: it reads as Infinity",
+        "dataset": {
+          "cases": [
+            {
+              "id": "a",
+              "input": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+            }
+          ]
+        },
+        "error": "dataset.cases[0].input must be a JSON value: Infinity is not valid JSON"
+      },
+      {
+        "why": "an expected value that is a lone surrogate",
+        "dataset": {
+          "cases": [{ "id": "a", "input": "x", "expected": "\ud800" }]
+        },
+        "error": "dataset.cases[0].expected must be a JSON value: a string has a lone surrogate"
+      },
+      {
+        "why": "the input comes before expected, also when both are not JSON",
+        "dataset": {
+          "cases": [{ "id": "a", "expected": { "$number": "NaN" }, "input": "\ud800" }]
+        },
+        "error": "dataset.cases[0].input must be a JSON value: a string has a lone surrogate"
+      },
+      {
+        "why": "metadata comes before xfail, also when both are not JSON",
+        "dataset": {
+          "cases": [
+            {
+              "id": "a",
+              "input": "x",
+              "xfail": "\ud800",
+              "metadata": { "n": { "$number": "NaN" } }
+            }
+          ]
+        },
+        "error": "dataset.cases[0].metadata must be a JSON value: NaN is not valid JSON"
+      },
+      {
+        "why": "the first problem of a field is the first in the order of the sorted keys",
+        "dataset": {
+          "cases": [{ "id": "a", "input": { "b": { "$number": "NaN" }, "a": ["\ud800"] } }]
+        },
+        "error": "dataset.cases[0].input must be a JSON value: a string has a lone surrogate"
+      },
+      {
+        "why": "an input that is too deep once the list and the case are counted",
+        "dataset": {
+          "cases": [{ "id": "a", "input": { "$nested": { "levels": 499, "of": "arrays" } } }]
+        },
+        "error": "dataset.cases[0].input must be a JSON value: nested deeper than 500 levels"
+      }
+    ]
   }
 }

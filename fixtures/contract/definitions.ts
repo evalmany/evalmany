@@ -44,10 +44,16 @@ const SLOW_MS = 300;
 const TOKEN_BUDGET = 10;
 
 /**
+ * The config that the suites `run options` and `form checks` give their run. RunStarted must record
+ * it with its hash (expected.mjs has both).
+ */
+const CONFIG = { model: 'contract', effort: 'low' };
+
+/**
  * The reporters that the suites of a test file share. scripts/contract.mjs reads the events of each
  * run from this directory: jsonlFile writes one file per run, also when suites share it.
  */
-const eventsDir = process.env.TRIALKIT_CONTRACT_EVENTS;
+const { TRIALKIT_CONTRACT_EVENTS: eventsDir } = process.env;
 export const reporters: Reporter[] = eventsDir ? [jsonlFile({ dir: eventsDir })] : [];
 
 /** A reporter that fails when the run starts, as a results file that cannot be created does. */
@@ -154,7 +160,10 @@ export const partialChecks = scripted(
   { checks: [check('all cases pass'), check('ran cases pass', 'ran')] },
 );
 
-/** For a suite with the run options `filter` (it drops `dropped`), `partialChecks` and `labels`. */
+/**
+ * For a suite with the run options `filter` (it drops `dropped`), `partialChecks`, `labels` and
+ * `config`.
+ */
 export const runOptions = scripted(
   'run options',
   [
@@ -172,6 +181,16 @@ export const invalid: EvalDefinition<Script, string> = {
   ...scripted('invalid', [{ id: 'case', input: ['right'] }], { checks: [check('all cases pass')] }),
   scorers: [],
 };
+
+/**
+ * A definition whose case has `skip: false`, as a user writes it by mistake: a mark is a reason,
+ * a non-empty string. Core refuses it, so declaring its suite throws, and no run starts.
+ */
+export const falseSkipMark: EvalDefinition<Script, string> = scripted(
+  'false skip mark',
+  [{ id: 'case', input: ['right'], skip: false as never }],
+  {},
+);
 
 /** For a suite with failingReporter: its tests pass, and the suite reports the reporter error. */
 export const reporterErrors = scripted('reporter errors', [{ id: 'first', input: ['right'] }], {
@@ -442,7 +461,10 @@ function formRows(describeEval: DescribeEval): void {
   });
 }
 
-/** Set checks over tests that skip, and the labels of the run, as in `partial checks`. */
+/**
+ * Set checks over tests that skip, as in `partial checks`, and the labels and the config of the
+ * run, as in `run options`.
+ */
 function formChecks(describeEval: DescribeEval, expect: Expect): void {
   describeEval(
     'form checks',
@@ -450,6 +472,7 @@ function formChecks(describeEval: DescribeEval, expect: Expect): void {
       task,
       checks: [check('all cases pass'), check('ran cases pass', 'ran')],
       labels: { source: 'contract' },
+      config: CONFIG,
       reporters,
     },
     (it) => {
@@ -457,6 +480,30 @@ function formChecks(describeEval: DescribeEval, expect: Expect): void {
       it('no-account', rightAnswer(expect, ['skip']));
       it('not-ready', { skip: 'not ready' }, rightAnswer(expect, ['right']));
     },
+  );
+}
+
+/**
+ * Two `describeEval` blocks in one file with their own trial policies. A block is its own eval, so
+ * each records its own `RunStarted.policy`, and its cases decide by its own bar. Both declare the
+ * same three cases. In `strict`, a verdict needs 16 passes in 20 trials: `all right` stops at its
+ * 16th pass, `all wrong` at its 5th failure (16 passes are no longer possible), and `fifteen right`
+ * has 15 right answers and runs all 20 trials. In `majority`, 2 of 3 trials decide: `all right` and
+ * `fifteen right` pass at the 2nd trial, and `all wrong` fails at the 2nd.
+ */
+function formPolicies(describeEval: DescribeEval, expect: Expect): void {
+  const fifteenRight: Script = [...Array.from({ length: 15 }, () => 'right' as const), 'wrong'];
+  const declare = (it: EvalIt<Script, string>) => {
+    it('all right', rightAnswer(expect, ['right']));
+    it('all wrong', rightAnswer(expect, ['wrong']));
+    it('fifteen right', rightAnswer(expect, fifteenRight));
+  };
+  const strict = { task, trials: 20, verdict: { atLeast: 16 }, reporters } as const;
+  describeEval('form policy strict', strict, declare);
+  describeEval(
+    'form policy majority',
+    { task, trials: 3, verdict: 'majority', reporters },
+    declare,
   );
 }
 
@@ -476,6 +523,57 @@ function formErrors(describeEval: DescribeEval, expect: Expect): void {
       void run(['right']);
     });
   });
+}
+
+/**
+ * A trial that calls `ctx.skip` after the counted trials decided the verdict keeps the verdict. A
+ * majority of 3 trials decides at the 2nd, and early stop is off, so the 3rd trial runs after the
+ * verdict: `passes then skips` still passes, and `fails then skips` still fails, so its test
+ * fails. A skip while the verdict is open (`skips while open`, in the 2nd trial) ends the case in
+ * `skip`, with the trial that passed.
+ */
+function formSkipAfterVerdict(describeEval: DescribeEval, expect: Expect): void {
+  const skippingIn =
+    (skippingTrial: number, script: Script): EvalTestBody<Script, string> =>
+    async ({ run, trial, skip }) => {
+      if (trial === skippingTrial) skip('quota exceeded');
+      expect(await run(script)).toBe('right');
+    };
+  describeEval(
+    'form skip after verdict',
+    { task, trials: 3, verdict: 'majority', earlyStop: false, reporters },
+    (it) => {
+      it('passes then skips', skippingIn(3, ['right']));
+      it('fails then skips', skippingIn(3, ['wrong']));
+      it('skips while open', skippingIn(2, ['right']));
+    },
+  );
+}
+
+/** The message of the error that `it` throws for an empty `xfail`. */
+const EMPTY_XFAIL = 'it("empty mark"): xfail must be a non-empty string, got ""';
+
+/**
+ * A mark is a non-empty string, so `it(name, { xfail: '' }, body)` throws when the block is
+ * declared, and the block registers no test. The test of `form marks` reports what the call
+ * threw, as `declaring` does for a definition.
+ */
+function formMarks(describeEval: DescribeEval, expect: Expect): void {
+  let thrown = 'the call did not throw';
+  try {
+    describeEval('form empty xfail', { task, reporters }, (it) => {
+      it('empty mark', { xfail: '' }, rightAnswer(expect, ['right']));
+    });
+  } catch (error) {
+    thrown = errorMessage(error);
+  }
+  describeEval(
+    'form marks',
+    { task: async (_script: Script) => (thrown === EMPTY_XFAIL ? 'right' : thrown), reporters },
+    (it) => {
+      it('declaring the test throws', rightAnswer(expect, ['right']));
+    },
+  );
 }
 
 /** What a runner gives to the evals of its refused features, besides its `expect`. */
@@ -521,10 +619,10 @@ function formRefusals(
     // Each trial asserts on a new output. The snapshot matches, so the runner writes no file.
     if (inlineSnapshot) {
       it('snapshot', async ({ run }) => {
-        const matchers = expect(await run(['right'])) as Matchers & {
+        const assertion = expect(await run(['right'])) as Matchers & {
           toMatchInlineSnapshot(snapshot: string): void;
         };
-        matchers.toMatchInlineSnapshot('"right"');
+        assertion.toMatchInlineSnapshot('"right"');
       });
     }
   });
@@ -588,18 +686,20 @@ export const suites = {
     // fails when it closes. The only suite of this file that does.
     evalSuite(partialChecks, { reporters });
     // The run options reach the run: the filter skips `dropped`, so the check is partial and, with
-    // partialChecks: 'fail', fails. RunStarted has the labels.
+    // partialChecks: 'fail', fails. RunStarted has the labels and the config.
     evalSuite(runOptions, {
       reporters,
       filter: (evalCase) => evalCase.id !== 'dropped',
       partialChecks: 'fail',
       labels: { source: 'contract' },
+      config: CONFIG,
     });
   },
 
   /**
    * The test form: `describeEval` declares the same outcomes as `outcomes` and `partial checks`,
-   * the errors that only the test form has, and a suite with no `reporters` option. `expect` is the
+   * the errors that only the test form has, two blocks with their own trial policies, a skip after
+   * the verdict, a mark that core refuses, and a suite with no `reporters` option. `expect` is the
    * runner's (see `Expect`).
    */
   form(describeEval: DescribeEval, expect: Expect): void {
@@ -607,6 +707,9 @@ export const suites = {
     formRows(describeEval);
     formChecks(describeEval, expect);
     formErrors(describeEval, expect);
+    formPolicies(describeEval, expect);
+    formSkipAfterVerdict(describeEval, expect);
+    formMarks(describeEval, expect);
     // No `reporters` option: the adapter writes the run to eval-results/.
     describeEval('form default reporter', { task }, (it) => {
       it('first', rightAnswer(expect, ['right']));
@@ -631,6 +734,16 @@ export const suites = {
         'invalid definition',
         invalid,
         'eval "invalid" needs at least one scorer',
+      ),
+      { reporters },
+    );
+    // A mark is a reason: `skip: false` is refused when the suite is declared.
+    evalSuite(
+      declaring(
+        evalSuite,
+        'false skip mark',
+        falseSkipMark,
+        'dataset.cases[0].skip must be a non-empty string, got false',
       ),
       { reporters },
     );

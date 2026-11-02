@@ -80,14 +80,19 @@ describe('replayFetch', () => {
 
       expect(message).toContain(`POST ${CHAT}`);
       expect(message).toContain('{"question":"unknown"}');
-      expect(message).toContain('1 recording for this method and URL, and none has the same body');
+      // Without a header option, the headers are not part of the request: the message says so.
+      expect(message).toContain(
+        '1 recording for this method and URL, and none has the same body. The request changed',
+      );
       expect(message).toContain('record the cassette again');
     });
 
-    it('says when the cassette has no recordings at all', async () => {
+    it('says when the cassette has no recordings at all, with no text after it when there is no hint', async () => {
       const message = await missMessage(await ask(replayFetch([]), 'a'));
 
-      expect(message).toContain('The cassette has no recordings. Record the cassette first.');
+      expect(message).toBe(
+        `No recording matches POST ${CHAT} with the body {"question":"a"}. The cassette has no recordings. Record the cassette first.`,
+      );
     });
 
     it('says when the cassette has no recording for the method and the URL', async () => {
@@ -144,6 +149,15 @@ describe('replayFetch', () => {
       );
 
       expect(message).toContain('none has the same body and header values');
+    });
+
+    it('shows REDACTED for the value of a parameter that redactQuery names, never the value', async () => {
+      const fetch = replayFetch([], { redactQuery: ['key'] });
+
+      const message = await missMessage(await fetch(`${CHAT}?q=1&key=s3cr3t`));
+
+      expect(message).toContain(`GET ${CHAT}?key=REDACTED&q=1.`);
+      expect(message).not.toContain('s3cr3t');
     });
   });
 

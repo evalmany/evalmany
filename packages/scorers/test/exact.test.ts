@@ -14,11 +14,81 @@ describe('exact', () => {
     expect(await scoreOf(scorer, { a: 1 }, { a: 1, b: 2 })).toMatchObject({ pass: false });
   });
 
+  // One difference at a time: a default of `true` for one option alone must change an answer.
   it('compares strings exactly by default and folds case and trim when asked', async () => {
-    expect((await scoreOf(exact(), 'Hi ', 'hi')).pass).toBe(false);
+    expect((await scoreOf(exact(), 'Billing', 'billing')).pass).toBe(false);
+    expect((await scoreOf(exact(), ' billing', 'billing')).pass).toBe(false);
+    expect((await scoreOf(exact({ ignoreCase: true }), ' billing', 'billing')).pass).toBe(false);
+    expect((await scoreOf(exact({ trim: true }), 'Billing', 'billing')).pass).toBe(false);
     expect((await scoreOf(exact({ ignoreCase: true }), 'HI', 'hi')).pass).toBe(true);
     expect((await scoreOf(exact({ trim: true }), '  hi\n', 'hi')).pass).toBe(true);
     expect((await scoreOf(exact({ trim: true, ignoreCase: true }), ' HI ', 'hi')).pass).toBe(true);
+  });
+
+  it('compares arrays by their length and by every item', async () => {
+    expect((await scoreOf(exact(), [1, 2], [1, 2])).pass).toBe(true);
+    expect((await scoreOf(exact(), [], [])).pass).toBe(true);
+    for (const [output, expected] of [
+      [[1], [1, 2]],
+      [[1, 2], [1]],
+      [
+        [1, 2],
+        [1, 3],
+      ],
+      [
+        [1, 2],
+        [3, 2],
+      ],
+      [[], [undefined]],
+    ] as const) {
+      expect((await scoreOf(exact(), output, expected)).pass).toBe(false);
+    }
+  });
+
+  it('compares objects by their keys and by every value, in any key order', async () => {
+    expect((await scoreOf(exact(), { a: 1, b: 2 }, { b: 2, a: 1 })).pass).toBe(true);
+    expect((await scoreOf(exact(), {}, {})).pass).toBe(true);
+    for (const [output, expected] of [
+      [{ a: 1 }, { a: 1, b: 2 }],
+      [{ a: 1, b: 2 }, { a: 1 }],
+      [
+        { a: 1, b: 2 },
+        { a: 1, b: 3 },
+      ],
+      [
+        { a: 1, b: 2 },
+        { a: 0, b: 2 },
+      ],
+      [{ a: 1 }, { b: 1 }],
+      [{ a: undefined }, { b: undefined }],
+    ] as const) {
+      expect((await scoreOf(exact(), output, expected)).pass).toBe(false);
+    }
+  });
+
+  // Values of different kinds are different, also when they look alike (the same length, no keys).
+  it('does not equate values of different kinds', async () => {
+    for (const [output, expected] of [
+      [1, '1'],
+      ['a', ['a']],
+      [[], ''],
+      [{}, []],
+      [[], {}],
+      [5, {}],
+      [{}, 5],
+      [null, {}],
+      [{}, null],
+      [null, 0],
+      [true, 1],
+    ] as const) {
+      expect((await scoreOf(exact(), output, expected)).pass).toBe(false);
+    }
+    // The folding options change strings only.
+    const folding = exact({ trim: true, ignoreCase: true });
+    expect((await scoreOf(folding, 5, 5)).pass).toBe(true);
+    expect((await scoreOf(folding, 5, ' 5 ')).pass).toBe(false);
+    expect((await scoreOf(folding, 'a', 1)).pass).toBe(false);
+    expect((await scoreOf(folding, 1, 'a')).pass).toBe(false);
   });
 
   it('applies string folding inside nested values', async () => {
@@ -74,8 +144,32 @@ describe('exact', () => {
     await expect(scoreOf(scorer, 'x', {})).rejects.toThrow('case case-1 has no expected value');
   });
 
-  it('throws for objects that are not plain JSON', async () => {
-    await expect(scoreOf(exact(), new Date(0), new Date(0))).rejects.toThrow(TypeError);
+  it('throws a TypeError for an object that is not plain JSON, on either side and nested', async () => {
+    const thrown = async (name: string, output: unknown, expected: unknown) => {
+      const error = await scoreOf(exact({ name }), output, expected).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(TypeError);
+      return (error as TypeError).message;
+    };
+    expect(await thrown('mine', new Map(), 'x')).toBe(
+      'mine: exact compares plain JSON values, got [object Map]',
+    );
+    expect(await thrown('mine', 'x', new Date(0))).toBe(
+      'mine: exact compares plain JSON values, got [object Date]',
+    );
+    expect(await thrown('exact', new Date(0), new Date(0))).toBe(
+      'exact: exact compares plain JSON values, got [object Date]',
+    );
+    expect(await thrown('exact', { a: [new Set()] }, { a: [1] })).toBe(
+      'exact: exact compares plain JSON values, got [object Set]',
+    );
+    // An instance of a class is not plain either, also when both sides are of the same class.
+    class Point {}
+    expect(await thrown('exact', new Point(), new Point())).toBe(
+      'exact: exact compares plain JSON values, got [object Object]',
+    );
   });
 
   it('describes a value that JSON cannot write, instead of throwing while it describes it', async () => {

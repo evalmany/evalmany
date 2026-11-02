@@ -49,19 +49,29 @@ const partialLine = (count, names) =>
 
 // A body that fails an assertion of the runner's own `expect`. The message is the runner's (the diff
 // of `toBe`), so the table has its shape only: the counts and the verdict, the message of the last
-// failing trial, and a line for the other trial. The name is the runner's too. The stack is that of
-// the assertion error, so the first frame in user code is the assertion in the body.
-const assertionFailed = {
+// failing trial, and a line for each other failing trial. The name is the runner's too. The stack
+// is that of the assertion error, so the first frame in user code is the assertion in the body. The
+// case ran `ran` trials and passed `passes` of them, and its trials failed from trial `first` on.
+const assertionFailedAt = (passes, ran, needs, first) => ({
   state: 'failed',
-  annotations: counts('0/2 trials passed'),
+  annotations: counts(`${passes}/${ran} trials passed`),
   errors: [
     {
       name: /^(Assertion)?Error$/,
-      message: /^0\/2 trials passed, needs 2; .+\n {2}trial 1: [^\n]+$/s,
+      message: new RegExp(
+        `^${passes}/${ran} trials passed, needs ${needs}; .+${Array.from(
+          { length: ran - first },
+          (_, i) => `\\n {2}trial ${first + i}: [^\\n]+`,
+        ).join('')}$`,
+        's',
+      ),
       at: 'definitions.ts',
     },
   ],
-};
+});
+
+// Two trials, both failed.
+const assertionFailed = assertionFailedAt(0, 2, 2, 1);
 
 // The test of the set checks, which fails when a check does. The stack is that of the call that
 // declared the suite, which has no frame in user code of its own.
@@ -192,6 +202,11 @@ export const tests = {
     state: 'passed',
     annotations: counts('1/1 trials passed'),
   },
+  // A mark is a reason, a non-empty string: declaring a suite for a case with `skip: false` throws.
+  'false skip mark > declaring the suite throws': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed'),
+  },
   // Every case skips, so no test fails. The suite fails when it closes: no case ran to a verdict.
   'all skipped > first': {
     state: 'skipped',
@@ -306,6 +321,18 @@ export const tests = {
     state: 'passed',
     annotations: ['warning: - all cases pass: skip — partial: 1 of 2 cases ran'],
   },
+  // Two blocks of one file, each with its own trial policy (`formPolicies` in definitions.ts). 16
+  // passes in 20 trials stop at the 16th pass, or at the 5th failure, which makes 16 impossible. A
+  // majority of 3 trials stops at the 2nd.
+  'form policy strict > all right': { state: 'passed', annotations: counts('16/16 trials passed') },
+  'form policy strict > all wrong': assertionFailedAt(0, 5, 16, 1),
+  'form policy strict > fifteen right': assertionFailedAt(15, 20, 16, 16),
+  'form policy majority > all right': { state: 'passed', annotations: counts('2/2 trials passed') },
+  'form policy majority > all wrong': assertionFailed,
+  'form policy majority > fifteen right': {
+    state: 'passed',
+    annotations: counts('2/2 trials passed'),
+  },
   // What only the test form has. `run` refuses another input at its call in the body. A call of
   // `run` or `score` that the body does not await points at the call.
   'form errors > another input': coreError(
@@ -326,6 +353,25 @@ export const tests = {
     'definitions.ts',
     'TypeError',
   ),
+  // A trial that calls `ctx.skip` after the counted trials decided the verdict keeps the verdict:
+  // a majority of 3 decides at the 2nd trial, and early stop is off, so the 3rd trial runs and
+  // skips. The skip does not turn a failure into a skipped test. A skip while the verdict is open
+  // ends the case in `skip`, with the trial that passed.
+  'form skip after verdict > passes then skips': {
+    state: 'passed',
+    annotations: counts('2/2 trials passed'),
+  },
+  'form skip after verdict > fails then skips': assertionFailed,
+  'form skip after verdict > skips while open': {
+    state: 'skipped',
+    note: 'quota exceeded',
+    annotations: counts('1/1 trials passed'),
+  },
+  // `it(name, { xfail: '' })` throws when the block is declared, as core refuses an empty mark.
+  'form marks > declaring the test throws': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed'),
+  },
   'form default reporter > first': { state: 'passed', annotations: counts('1/1 trials passed') },
 };
 
@@ -416,10 +462,20 @@ export const suiteErrors = {
 };
 
 /**
+ * The config that the suites `run options` and `form checks` pass, and the hash of its canonical
+ * JSON (the sha256 of `{"effort":"low","model":"contract"}`).
+ */
+const runConfig = {
+  config: { model: 'contract', effort: 'low' },
+  configHash: 'sha256:7c61d38594f5b3eaf115e78cb23220267ced9c3a4ee439d47daf7b87cc551e03',
+};
+
+/**
  * The trialkit events of each eval that started a run. A case is `<outcome> <passing
  * trials>/<trials>`, so the flaky case shows its three trials. A check is its outcome; a skipped
- * check also has its reason. `labels` are the labels on RunStarted, when there are any. Every run
- * ends with RunCompleted.
+ * check also has its reason. `labels`, `config` and `configHash` are the fields of RunStarted, when
+ * there are any. `policy` is its policy: an eval is checked for it only when its entry lists it.
+ * Every run ends with RunCompleted.
  */
 const outcomeCases = {
   passes: 'pass 2/2',
@@ -446,6 +502,7 @@ export const events = {
   },
   'run options': {
     labels: { source: 'contract' },
+    ...runConfig,
     cases: { kept: 'pass 1/1', dropped: 'skip 0/0' },
     checks: { 'all cases pass': 'fail' },
   },
@@ -456,6 +513,7 @@ export const events = {
   'trial timeout': { cases: { hangs: 'error 0/1' }, checks: {} },
   'empty dataset': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
   'invalid definition': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
+  'false skip mark': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
   'all skipped': { cases: { first: 'skip 0/0', second: 'skip 0/0' }, checks: {} },
   'token budget': { cases: { first: 'pass 1/1', second: 'skip 0/0' }, checks: {} },
   'foreign realm': { cases: { object: 'pass 1/1' }, checks: {} },
@@ -474,6 +532,7 @@ export const events = {
   },
   'form checks': {
     labels: { source: 'contract' },
+    ...runConfig,
     cases: { ran: 'pass 1/1', 'no-account': 'skip 0/0', 'not-ready': 'skip 0/0' },
     checks: { 'all cases pass': 'skip: partial: 1 of 2 cases ran', 'ran cases pass': 'pass' },
   },
@@ -485,6 +544,28 @@ export const events = {
     },
     checks: {},
   },
+  // The policy of each block, and the trials that its cases ran before the policy decided them.
+  'form policy strict': {
+    policy: { trials: 20, verdict: { atLeast: 16 }, earlyStop: true, errorRetries: 0 },
+    cases: { 'all right': 'pass 16/16', 'all wrong': 'fail 0/5', 'fifteen right': 'fail 15/20' },
+    checks: {},
+  },
+  'form policy majority': {
+    policy: { trials: 3, verdict: 'majority', earlyStop: true, errorRetries: 0 },
+    cases: { 'all right': 'pass 2/2', 'all wrong': 'fail 0/2', 'fifteen right': 'pass 2/2' },
+    checks: {},
+  },
+  // The 3rd trial of a case skips after the 2nd decided its verdict, and the verdict stays.
+  'form skip after verdict': {
+    policy: { trials: 3, verdict: 'majority', earlyStop: false, errorRetries: 0 },
+    cases: {
+      'passes then skips': 'pass 2/2',
+      'fails then skips': 'fail 0/2',
+      'skips while open': 'skip 1/1',
+    },
+    checks: {},
+  },
+  'form marks': { cases: { 'declaring the test throws': 'pass 1/1' }, checks: {} },
 };
 
 /**
@@ -608,6 +689,7 @@ export const nameFilters = [
       },
       'run options': {
         labels: { source: 'contract' },
+        ...runConfig,
         cases: {},
         checks: { 'all cases pass': 'fail' },
       },
@@ -628,6 +710,7 @@ export const nameFilters = [
       },
       'form checks': {
         labels: { source: 'contract' },
+        ...runConfig,
         cases: {},
         checks: {
           'all cases pass': 'skip: partial: 0 of 2 cases ran',

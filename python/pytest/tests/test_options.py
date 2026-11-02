@@ -1,0 +1,186 @@
+"""The options of `describe_eval` that reach the run, one behavior test for each.
+
+`describe_eval` takes the options of `eval_suite` and `start_run`, with the same meaning and
+defaults. A call that forgets to pass one on leaves the run with the default, and the module still
+passes: the budget is not a limit, `partial_checks="fail"` is not a failure. Each test sets one
+option on a marked module and checks what a user sees: the outcome of a test, the exit status of
+pytest, or a field of the record. The other options are in `test_form.py` (the policy, `checks` and
+`trial_timeout_ms`), `test_recording.py` (`reporters`) and `test_config.py` (`config`).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from python.pytest.tests.support import read_run, read_runs, run_module, verbose
+
+
+def test_error_retries_runs_another_trial_after_a_trial_that_ended_in_error(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval
+
+        CALLS = []
+
+        def flaky(text, ctx):
+            # The first call fails as a lost connection does, and the later calls answer.
+            CALLS.append(text)
+            if len(CALLS) == 1:
+                raise ConnectionError("connection refused")
+            return text
+
+        pytestmark = describe_eval("demo", task=flaky, error_retries=1, reporters=[RECORD])
+
+        def test_flaky(run):
+            assert run("ok") == "ok"
+        """,
+        "-v",
+    )
+
+    result.assert_outcomes(passed=1)
+    result.stdout.re_match_lines([verbose("test_flaky", "PASSED (1/1 trials passed, 1 error)")])
+    run = read_run(pytester)
+    assert run.started["policy"]["errorRetries"] == 1
+    case = run.case("test_flaky")
+    assert (case["outcome"], case["passes"], case["errors"]) == ("pass", 1, 1)
+    assert len(run.of_type("TrialStarted")) == 2
+
+
+def test_one_class_for_each_model_records_the_labels_of_its_own_run(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval
+
+        @describe_eval("triage", task=task, labels={"model": "mini"}, reporters=[RECORD])
+        class TestMini:
+            def test_double_charge(self, run):
+                assert run("ok") == "ok"
+
+        @describe_eval("triage", task=task, labels={"model": "full"}, reporters=[RECORD])
+        class TestFull:
+            def test_double_charge(self, run):
+                assert run("ok") == "ok"
+        """,
+    )
+
+    result.assert_outcomes(passed=2)
+    runs = read_runs(pytester)
+    assert sorted(run.started["labels"]["model"] for run in runs) == ["full", "mini"]
+    # The two runs have one eval name and one case id: only the labels tell them apart.
+    for run in runs:
+        assert run.started["evalName"] == "triage"
+        assert [e["caseId"] for e in run.of_type("CaseCompleted")] == ["test_double_charge"]
+    assert runs[0].started["runId"] != runs[1].started["runId"]
+
+
+def test_filter_skips_the_cases_that_it_does_not_match_and_reads_the_marks_of_a_case(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval, eval_case
+
+        pytestmark = describe_eval(
+            "demo", task=task, filter=lambda case: "regression" in case.tags, reporters=[RECORD]
+        )
+
+        @eval_case(tags=["regression"])
+        def test_kept(run):
+            assert run("ok") == "ok"
+
+        def test_dropped(run):
+            raise AssertionError("it must not run")
+        """,
+        "-rs",
+    )
+
+    result.assert_outcomes(passed=1, skipped=1)
+    result.stdout.fnmatch_lines(["SKIPPED*: filtered out"])
+    run = read_run(pytester)
+    dropped = run.case("test_dropped")
+    assert (dropped["outcome"], dropped["reason"]) == ("skip", "filtered out")
+    assert run.case("test_kept")["outcome"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("option", "outcomes", "status"),
+    [
+        ("", {"passed": 1, "skipped": 1, "deselected": 1}, pytest.ExitCode.OK),
+        (
+            ', partial_checks="fail"',
+            {"passed": 1, "failed": 1, "deselected": 1},
+            pytest.ExitCode.TESTS_FAILED,
+        ),
+    ],
+    ids=["the default skips", "fail fails"],
+)
+def test_partial_checks_sets_the_outcome_of_a_set_check_that_a_selection_left_partial(
+    pytester: pytest.Pytester, option: str, outcomes: dict[str, int], status: pytest.ExitCode
+) -> None:
+    result = run_module(
+        pytester,
+        f"""
+        from trialkit.pytest import describe_eval
+
+        pytestmark = describe_eval(
+            "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]{option}
+        )
+
+        def test_a(run):
+            assert run("ok") == "ok"
+
+        def test_b(run):
+            assert run("ok") == "ok"
+        """,
+        "-k",
+        "test_a or checks",
+    )
+
+    result.assert_outcomes(**outcomes)
+    assert result.ret == status
+    (check,) = read_run(pytester).of_type("CheckCompleted")
+    assert (check["outcome"], check["reason"]) == (
+        "skip" if option == "" else "fail",
+        "partial: 1 of 2 cases ran",
+    )
+
+
+def test_token_budget_stops_the_run_when_its_trials_used_the_tokens_and_fails_the_session(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval
+
+        pytestmark = describe_eval("demo", task=task, token_budget=10, reporters=[RECORD])
+
+        def test_first(run):
+            assert run("spend") == "spend"
+
+        def test_second(run):
+            assert run("spend") == "spend"
+        """,
+        "-rs",
+    )
+
+    # The first case used the whole budget. The second does not start: its test skips.
+    result.assert_outcomes(passed=1, skipped=1)
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(
+        [
+            "*= trialkit =*",
+            "demo: run stopped early by tokenBudget: not every case ran to a verdict",
+            "SKIPPED*: token budget of 10 reached",
+        ]
+    )
+    run = read_run(pytester)
+    assert run.summary["stoppedBy"] == "tokenBudget"
+    assert run.case("test_second")["outcome"] == "skip"

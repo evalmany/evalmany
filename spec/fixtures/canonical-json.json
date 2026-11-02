@@ -1,5 +1,5 @@
 {
-  "description": "Canonical JSON of strings and objects. Keys sort by UTF-16 code units (so U+1F600 sorts before U+FF61); strings escape as JSON.stringify does (U+007F stays raw). Each implementation formats value as canonical. Each row in invalid has a value that must be rejected with a type error, and the reason of the error: the message is the name of the function (canonicalJson or canonical_json), a colon, a space and the reason. limit: a value may have this many levels of arrays and objects, and one level more is rejected with the reason. A value in this file is JSON, except for the tags that spec/README.md names (, ).",
+  "description": "Canonical JSON of strings and objects. Keys sort by UTF-16 code units (so U+1F600 sorts before U+FF61); strings escape as JSON.stringify does (U+007F stays raw). Each implementation formats value as canonical. Each row in invalid has a value that must be rejected with a type error, and the reason of the error: the message is the name of the function (canonicalJson or canonical_json), a colon, a space and the reason. limit: a value may have this many levels of arrays and objects, and one level more is rejected with the reason. A value with several problems gives the first one in the order of the text: the items of an array in order, the members of an object in the order of the sorted keys, a key before its value, and a level that is too deep as soon as the walk enters it. An integer that is not a double (400 digits, or 2^1024 - 2^970) reads as Infinity in TypeScript and is an int in Python: both refuse it with the reason of Infinity or -Infinity. A value in this file is JSON, except for the tags that spec/README.md names ($number, $nested).",
   "cases": [
     {
       "value": {
@@ -119,6 +119,111 @@
         }
       },
       "reason": "nested deeper than 500 levels"
+    },
+    {
+      "why": "a number that is not finite comes before a lone surrogate in a key that sorts after it",
+      "value": {
+        "\udc00": [],
+        "": {
+          "$number": "NaN"
+        }
+      },
+      "reason": "NaN is not valid JSON"
+    },
+    {
+      "why": "a lone surrogate in a key comes before a number that is not finite in a key that sorts after it",
+      "value": {
+        "😀": {
+          "$number": "NaN"
+        },
+        "\ud800": 1
+      },
+      "reason": "a string has a lone surrogate"
+    },
+    {
+      "why": "the members of an object come in the order of the sorted keys, not in the order of the text",
+      "value": {
+        "b": {
+          "$number": "NaN"
+        },
+        "a": ["\ud800"]
+      },
+      "reason": "a string has a lone surrogate"
+    },
+    {
+      "why": "the items of an array come in order: a lone surrogate before a number that is not finite",
+      "value": [
+        "\ud800",
+        {
+          "$number": "NaN"
+        }
+      ],
+      "reason": "a string has a lone surrogate"
+    },
+    {
+      "why": "the items of an array come in order: a number that is not finite before a lone surrogate",
+      "value": [
+        {
+          "$number": "NaN"
+        },
+        "\ud800"
+      ],
+      "reason": "NaN is not valid JSON"
+    },
+    {
+      "why": "a level that is too deep comes before the next item",
+      "value": [
+        {
+          "$nested": {
+            "levels": 500,
+            "of": "arrays"
+          }
+        },
+        {
+          "$number": "NaN"
+        }
+      ],
+      "reason": "nested deeper than 500 levels"
+    },
+    {
+      "why": "a number that is not finite comes before a level that is too deep in the next item",
+      "value": [
+        {
+          "$number": "NaN"
+        },
+        {
+          "$nested": {
+            "levels": 500,
+            "of": "arrays"
+          }
+        }
+      ],
+      "reason": "NaN is not valid JSON"
+    },
+    {
+      "why": "an integer of 400 digits is not a double: it reads as Infinity",
+      "value": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "reason": "Infinity is not valid JSON"
+    },
+    {
+      "why": "a negative integer of 400 digits reads as minus Infinity",
+      "value": -1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "reason": "-Infinity is not valid JSON"
+    },
+    {
+      "why": "the smallest integer that is not a double (2^1024 - 2^970): it rounds to Infinity",
+      "value": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792,
+      "reason": "Infinity is not valid JSON"
+    },
+    {
+      "why": "an integer that is not a double inside a value",
+      "value": {
+        "a": [
+          1,
+          1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+        ]
+      },
+      "reason": "Infinity is not valid JSON"
     }
   ],
   "limit": {

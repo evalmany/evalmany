@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { errorMessage } from '@trialkit/core/util';
 import { compareRuns } from './compare.js';
-import { notComparedText, regressionText, renderComparison } from './compare-render.js';
+import { idsText, notComparedText, regressionText, renderComparison } from './compare-render.js';
+import { CONFIG, type ConfigSelector, configPath, fieldMatch, matchesConfig } from './config.js';
 import { evalText, plural } from './format.js';
 import { readHistory, readTrials } from './history.js';
 import { renderReport } from './report-render.js';
@@ -18,6 +19,7 @@ import type {
   SummaryOptions,
 } from './types.js';
 import { compareNames } from './util.js';
+import { hashValue, showApart } from './value.js';
 import { VERSION } from './version.js';
 
 /** Where `main` writes. */
@@ -43,6 +45,9 @@ interface CompareArgs {
   base: string;
   head: string;
   options: CompareOptions;
+  /** The runs that `--base-config` and `--head-config` keep on each side. */
+  baseConfig: ConfigSelector[];
+  headConfig: ConfigSelector[];
   evalName: string | undefined;
   format: CompareFormat;
   /** A file, or `-` for stdout. */
@@ -68,10 +73,11 @@ trialkit report <paths...> [options]
   Reads the JSON Lines files of eval runs (each file path, and the .jsonl files under each
   directory) and writes a report: per eval and series, the pass rate over time, histograms of case
   consistency and scores, the latest run, and the cases that changed outcome. In the HTML report,
-  the start time of a run opens its cases and their trials.
+  the start time of a run opens its config, its cases and their trials.
 
-  --by <labels>      The labels whose values make a series, comma-separated. Default: model,prompt.
-                     An empty value (--by=) gives one series per eval.
+  --by <names>       The labels whose values make a series, comma-separated. Default: model,prompt.
+                     config is the config hash of a run, and config.<path> a field of the config,
+                     for example config.model. An empty value (--by=) gives one series per eval.
   --mark <labels>    The labels whose changes inside a series are marked, comma-separated.
                      Default: prompt, when --by does not contain prompt. --mark= marks nothing.
   --eval <name>      Report only this eval.
@@ -86,17 +92,30 @@ trialkit report <paths...> [options]
 trialkit compare <base> <head> [options]
 
   <base> and <head> are each a JSON Lines file or a directory of them. A series is the runs of one
-  eval that have the same values of the --by labels. For each series that both sides have, it
+  eval that have the same values of the --by names. For each series that both sides have, it
   takes the latest completed run of each side and shows the cases that changed outcome, the change
   of the pass rates (overall and per tag) with 95% intervals, and what differs between the runs
-  (dataset, trial policy, scorers, judges, labels). It compares a case only when both runs ran the
-  same input: a case whose input hash differs is listed as input changed. It also lists what it
-  could not compare: a series that only one side has, and two runs that have no case that passed
-  or failed in both. When a side has several completed runs of a series and no run has a value for
-  a --by label, nothing tells the runs apart, and the command stops with an error.
+  (dataset, trial policy, scorers, judges, config, labels). A config that differs is shown, and it
+  does not make the runs not comparable: it is what you compare. It compares a case only when both
+  runs ran the same input: a case whose input hash differs is listed as input changed. It also
+  lists what it could not compare: a series that only one side has, and two runs that have no case
+  that passed or failed in both. When a side has several completed runs of a series and no run has
+  a value for a --by name, nothing tells the runs apart, and the command stops with an error.
 
-  --by <labels>          The labels whose values pair the runs, comma-separated. Default: model.
-                         An empty value (--by=) pairs the latest completed run of each eval.
+  --by <names>           The labels whose values pair the runs, comma-separated. Default: model.
+                         config is the config hash of a run, and config.<path> a field of the
+                         config, for example config.model. An empty value (--by=) pairs the
+                         latest completed run of each eval.
+  --base-config <match>  Use only the runs of <base> (--base-config) or of <head> (--head-config)
+  --head-config <match>  whose config matches: a config hash (sha256: and its first digits, as a
+                         report shows it) or <field>=<value>, for example model=gpt-5.2 or
+                         responseSchema.title=Ticket. A <value> that is JSON means that JSON
+                         value, and any other <value> is a string: x=1 is the number 1, x="1" is
+                         the string 1, x=null is null, x=low is the string low. A long text is
+                         chosen by its short hash, as a report shows it (x=sha256:8ed18d338ee2…).
+                         Repeat an option to require several matches. To compare two configs of
+                         one history, give the history as <base> and <head>. With either option,
+                         --by ignores config: the two sides differ in config on purpose.
   --eval <name>          Compare only this eval.
   --format <format>      text (default), markdown or json.
   --out <file>           The output file, or - for stdout. Default: stdout.
@@ -118,10 +137,11 @@ trialkit compare <base> <head> [options]
                          yet. A <head> that has no run still fails.
 
   Exit codes: 0 the comparison is written, and with --fail-on-regression nothing regressed;
-  1 a regression with --fail-on-regression, a side has no completed run, nothing was compared (no
-  eval has a completed run on both sides with a case that passed or failed in both runs), a side
-  has several runs that no --by label tells apart, or an error occurred. The output is written
-  before a code 1 for a regression or for nothing compared.
+  1 a regression with --fail-on-regression, a side has no completed run (of the --eval and the
+  config options), nothing was compared (no eval has a completed run on both sides with a case
+  that passed or failed in both runs), a side has several runs that no --by name tells apart, or
+  an error occurred. The output is written before a code 1 for a regression or for nothing
+  compared.
 
 Both commands: -h, --help shows this help. Exit code 2: the arguments are not valid.
 trialkit --version prints the version and exits with code 0.
@@ -177,6 +197,8 @@ interface Values {
   'gate-flips'?: string[] | undefined;
   'no-gate-rate'?: boolean | undefined;
   'allow-missing-base'?: boolean | undefined;
+  'base-config'?: string[] | undefined;
+  'head-config'?: string[] | undefined;
   help?: boolean | undefined;
   version?: boolean | undefined;
 }
@@ -198,6 +220,8 @@ function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' | 've
       'gate-flips': { type: 'string', multiple: true },
       'no-gate-rate': { type: 'boolean' },
       'allow-missing-base': { type: 'boolean' },
+      'base-config': { type: 'string', multiple: true },
+      'head-config': { type: 'string', multiple: true },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean' },
     },
@@ -217,6 +241,8 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
     'gate-flips',
     'no-gate-rate',
     'allow-missing-base',
+    'base-config',
+    'head-config',
   ]);
   if (paths.length === 0) throw new UsageError('report needs at least one path');
   const format = values.format ?? 'html';
@@ -248,11 +274,17 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
   if (!COMPARE_FORMATS.includes(format)) {
     throw new UsageError(`--format must be text, markdown or json, got "${format}"`);
   }
+  const baseConfig = configSelectors('--base-config', values['base-config']);
+  const headConfig = configSelectors('--head-config', values['head-config']);
+  // The two sides differ in config on purpose, so the hash of the whole config cannot pair runs.
+  const configChosen = baseConfig.length + headConfig.length > 0;
   return {
     command: 'compare',
     base,
     head,
-    options: { ...byOption(values), ...gateOptions(values) },
+    options: { ...byOption(values, configChosen ? [CONFIG] : []), ...gateOptions(values) },
+    baseConfig,
+    headConfig,
     evalName: values.eval,
     format: format as CompareFormat,
     out: values.out ?? '-',
@@ -272,9 +304,54 @@ function rejectOptions(
   if (name) throw new UsageError(`--${name} is an option of ${owner}, not of ${command}`);
 }
 
-/** The labels of `--by`, comma-separated. A label that is listed twice counts once. */
-function byOption({ by }: Values): { by?: string[] } {
-  return by === undefined ? {} : { by: [...new Set(splitList(by))] };
+/**
+ * The names of `--by`, comma-separated: labels, `config` and `config.<path>`. A name that is
+ * listed twice counts once. `leftOut` names are dropped.
+ */
+function byOption({ by }: Values, leftOut: readonly string[] = []): { by?: string[] } {
+  if (by === undefined) return {};
+  const names = [...new Set(splitList(by))];
+  for (const name of names) {
+    if (configPath(name)?.includes('')) {
+      throw new UsageError(
+        `--by "${name}" needs a field name after "config.", for example config.model`,
+      );
+    }
+  }
+  return { by: names.filter((name) => !leftOut.includes(name)) };
+}
+
+/** `sha256:` and at least one hex digit: a config hash, or the start of one. */
+const HASH_START = /^sha256:[0-9a-f]+$/;
+
+/** The selectors of `--base-config` or `--head-config`: each option that was given, in order. */
+function configSelectors(flag: string, given: readonly string[] | undefined): ConfigSelector[] {
+  return (given ?? []).map((text) => configSelector(flag, text));
+}
+
+/**
+ * A config hash, `sha256:` and its first hex digits, or `<field>=<value>`. The field is a path of
+ * keys, joined by `.`. A report shows a short hash with a `…` at its end, so the `…` may be there.
+ * The value is JSON when it is JSON, and a string when it is not (see `fieldMatch`).
+ */
+function configSelector(flag: string, text: string): ConfigSelector {
+  const label = `${flag} ${text}`;
+  const prefix = text.endsWith('…') ? text.slice(0, -1) : text;
+  if (HASH_START.test(prefix)) return { kind: 'hash', label, prefix };
+  const at = text.indexOf('=');
+  const path = at > 0 ? text.slice(0, at).split('.') : [];
+  if (path.length === 0 || path.includes('')) {
+    throw new UsageError(
+      `${flag} must be a config hash (sha256: and its first digits) or <field>=<value>, got "${text}". A <value> that is JSON means that JSON value (x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).`,
+    );
+  }
+  try {
+    return { kind: 'field', label, path, match: fieldMatch(text.slice(at + 1)) };
+  } catch (error) {
+    throw new UsageError(
+      `${label}: the value is JSON that no config can hold (${errorMessage(error)})`,
+    );
+  }
 }
 
 /** The options of the regression rule: `--gate-flips`, which can repeat, and `--no-gate-rate`. */
@@ -322,18 +399,22 @@ function splitList(text: string): string[] {
 
 function parseSince(text: string): Date {
   const date = new Date(text);
-  if (!ISO_DATE.test(text) || Number.isNaN(date.getTime())) {
+  if (!ISO_DATE.test(text) || Number.isNaN(date.getTime()) || rollsOver(text)) {
     throw new UsageError(`--since must be an ISO 8601 date or date-time, got "${text}"`);
   }
   return date;
 }
 
+/** True when the month has no such day. V8 reads `2026-02-30` as March 2 and does not refuse it. */
+function rollsOver(text: string): boolean {
+  const day = text.slice(0, 10);
+  return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) !== day;
+}
+
 function parseLast(text: string): number {
   const last = Number(text);
-  if (!/^\d+$/.test(text) || !Number.isSafeInteger(last) || last < 1) {
-    throw new UsageError(`--last must be an integer >= 1, got "${text}"`);
-  }
-  return last;
+  if (/^\d+$/.test(text) && Number.isSafeInteger(last) && last >= 1) return last;
+  throw new UsageError(`--last must be an integer >= 1, got "${text}"`);
 }
 
 async function report({ paths, options, format, out }: ReportArgs, io: Io): Promise<number> {
@@ -407,7 +488,7 @@ async function compare(args: CompareArgs, io: Io): Promise<number> {
 
 /** What `compare` reads from the two paths. */
 interface Sides {
-  /** The runs of the base, of the `--eval` only when it is set. */
+  /** The runs of the base that `--eval` and `--base-config` keep. */
   baseRuns: readonly HistoryRun[];
   headRuns: readonly HistoryRun[];
   /** Why the command cannot go on: a side has no completed run. */
@@ -420,39 +501,75 @@ const NO_HISTORY: History = { runs: [], warnings: [] };
 
 /**
  * Reads the runs of both sides, with the warnings of the files on stderr. Throws a `UsageError` for
- * a path that does not exist, except for a base that `--allow-missing-base` allows to be missing.
+ * a path that does not exist, except for a base that `--allow-missing-base` allows to be missing,
+ * and for a config hash that starts the hashes of several configs.
  */
 async function readSides(
-  { base, head, evalName, allowMissingBase }: CompareArgs,
+  { base, head, evalName, allowMissingBase, baseConfig, headConfig }: CompareArgs,
   io: Io,
 ): Promise<Sides> {
   const baseExists = existsSync(base);
   if (!(baseExists || allowMissingBase)) throw new UsageError(`${base}: no such file or directory`);
   if (!existsSync(head)) throw new UsageError(`${head}: no such file or directory`);
-  const [baseHistory, headHistory] = await Promise.all([
-    baseExists ? readHistory([base]) : NO_HISTORY,
-    readHistory([head]),
-  ]);
-  for (const { warnings } of [baseHistory, headHistory]) {
+  const baseRead = baseExists ? readHistory([base]) : NO_HISTORY;
+  // To compare two configs of one history, the history is both paths: read it once, warn once.
+  const headRead = resolve(base) === resolve(head) ? baseRead : readHistory([head]);
+  const [baseHistory, headHistory] = await Promise.all([baseRead, headRead]);
+  for (const { warnings } of new Set([baseHistory, headHistory])) {
     for (const warning of warnings) io.stderr(`trialkit: warning: ${warning}\n`);
   }
-  const select = (runs: readonly HistoryRun[]) =>
-    evalName === undefined ? runs : runs.filter((run) => run.evalName === evalName);
-  const baseRuns = select(baseHistory.runs);
-  const headRuns = select(headHistory.runs);
+  const baseRuns = selectRuns(baseHistory.runs, evalName, baseConfig);
+  const headRuns = selectRuns(headHistory.runs, evalName, headConfig);
+  rejectAmbiguousHashes(base, baseRuns.selected, baseConfig);
+  rejectAmbiguousHashes(head, headRuns.selected, headConfig);
   const baseLack = baseExists
-    ? noCompletedRun(base, baseHistory.runs, baseRuns, evalName)
+    ? noCompletedRun(base, baseRuns, evalName, baseConfig)
     : { text: `${base}: no such file or directory`, noRuns: true };
-  const headLack = noCompletedRun(head, headHistory.runs, headRuns, evalName);
+  const headLack = noCompletedRun(head, headRuns, evalName, headConfig);
   // A base without a run is the first run of a history: `--allow-missing-base` lets it be.
   const noBase = allowMissingBase && baseLack?.noRuns ? baseLack.text : undefined;
   const lacks = [noBase === undefined ? baseLack : undefined, headLack];
   return {
-    baseRuns,
-    headRuns,
+    baseRuns: baseRuns.selected,
+    headRuns: headRuns.selected,
     problems: lacks.filter((lack) => lack !== undefined).map(({ text }) => text),
     noBase,
   };
+}
+
+/** The runs of one side, and the runs that `--eval` and the config options keep. */
+interface Selection {
+  all: readonly HistoryRun[];
+  /** The runs of the eval of `--eval`; all runs without the option. */
+  ofEval: readonly HistoryRun[];
+  /** The runs of the eval that have every config that the options name. */
+  selected: readonly HistoryRun[];
+}
+
+function selectRuns(
+  all: readonly HistoryRun[],
+  evalName: string | undefined,
+  configs: readonly ConfigSelector[],
+): Selection {
+  const ofEval = evalName === undefined ? all : all.filter((run) => run.evalName === evalName);
+  const selected = ofEval.filter((run) => configs.every((config) => matchesConfig(run, config)));
+  return { all, ofEval, selected };
+}
+
+/** A hash that starts the hashes of several configs names none of them. */
+function rejectAmbiguousHashes(
+  path: string,
+  runs: readonly HistoryRun[],
+  configs: readonly ConfigSelector[],
+): void {
+  const named = configs.find((config) => config.kind === 'hash');
+  const hashes = new Set(runs.flatMap(({ configHash }) => (configHash ? [configHash] : [])));
+  if (named && hashes.size > 1) {
+    const shown = showApart([...hashes].map(hashValue)).join(', ');
+    throw new UsageError(
+      `${named.label} matches ${plural(hashes.size, 'config')} in ${path}: ${shown}. Give more digits.`,
+    );
+  }
 }
 
 /** `trialkit: regression in 2 evals:`, and a line for each of them with its reasons. */
@@ -489,21 +606,45 @@ interface Lack {
   noRuns: boolean;
 }
 
-/** Why a side has nothing to compare: no run, no run of the eval, or no completed run. */
+/** Why a side has nothing to compare: no run, no run of the eval, no run of the config, or no completed run. */
 function noCompletedRun(
   path: string,
-  all: readonly HistoryRun[],
-  selected: readonly HistoryRun[],
+  { all, ofEval, selected }: Selection,
   evalName: string | undefined,
+  configs: readonly ConfigSelector[],
 ): Lack | undefined {
   if (selected.some((run) => run.completed)) return undefined;
   if (all.length === 0) return { text: `no runs in ${path}`, noRuns: true };
-  if (evalName !== undefined && selected.length === 0) {
+  if (evalName !== undefined && ofEval.length === 0) {
     const evals = [...new Set(all.map((run) => run.evalName))].sort(compareNames);
     const text = `no runs of eval "${evalName}" in ${path}; the evals are: ${evals.join(', ')}`;
     return { text, noRuns: true };
   }
+  if (selected.length === 0) {
+    return { text: noConfigText(path, ofEval, evalName, configs), noRuns: false };
+  }
   return { text: `no completed run in ${path}`, noRuns: false };
+}
+
+/**
+ * `no run of eval "classify" in results matches --base-config model=gpt-5.2; the config hashes are:
+ * sha256:0123456789ab…, sha256:9f3c11aa22bb…`
+ */
+function noConfigText(
+  path: string,
+  runs: readonly HistoryRun[],
+  evalName: string | undefined,
+  configs: readonly ConfigSelector[],
+): string {
+  const hashes = new Set(
+    runs.flatMap(({ configHash }) => (configHash === undefined ? [] : [configHash])),
+  );
+  const known =
+    hashes.size === 0
+      ? 'no run has a config'
+      : `the config hashes are: ${idsText(showApart([...hashes].map(hashValue)))}`;
+  const ofEval = evalName === undefined ? '' : ` of eval "${evalName}"`;
+  return `no run${ofEval} in ${path} matches ${configs.map(({ label }) => label).join(' ')}; ${known}`;
 }
 
 async function writeOutput(out: string, text: string, io: Io): Promise<void> {

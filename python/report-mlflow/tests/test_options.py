@@ -5,6 +5,8 @@ The reporter checks its options when it is made, so that a mistake never waits f
 
 from __future__ import annotations
 
+import functools
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -12,6 +14,8 @@ from mlflow_fake import FakeMlflow
 from mlflow_support import HOST
 
 from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
+from trialkit.report_mlflow._connection import Connection, check_connection
+from trialkit.report_mlflow._reporter import check_options
 
 VALID: dict[str, Any] = {"host": HOST, "experiment_id": "7"}
 
@@ -186,3 +190,58 @@ class TestOptionsThatAreRight:
         mlflow_reporter(host=HOST, experiment_name="evals", token="t", transport=fake.transport)
 
         assert fake.calls == []
+
+
+@dataclass(frozen=True)
+class Vault:
+    """A token function that is an object. Its `repr` shows the secret that it holds."""
+
+    secret: str
+
+    def __call__(self) -> str:
+        return self.secret
+
+
+class TestTheTokenIsNotInTheRepr:
+    """The checked options appear in a log, in a failed `assert` and in a traceback with its
+    locals (`pytest -l`). The token must not."""
+
+    @staticmethod
+    def connection(token: Any) -> Connection:
+        return check_connection(
+            "mlflow_reporter", host=HOST, token=token, request_timeout_ms=None, transport=noop
+        )
+
+    def test_for_a_token_that_is_text(self) -> None:
+        text = repr(self.connection("s3cr3t"))
+
+        assert "s3cr3t" not in text
+        # The other options are there.
+        assert f"base={HOST!r}" in text
+        assert "timeout_ms=30000" in text
+
+    @pytest.mark.parametrize(
+        "token",
+        [functools.partial(lambda secret: secret, "s3cr3t"), Vault("s3cr3t")],
+        ids=["a partial function", "an object with a call method"],
+    )
+    def test_for_a_token_function_that_shows_what_it_holds_in_its_repr(self, token: Any) -> None:
+        # The premise: the function itself prints the secret.
+        assert "s3cr3t" in repr(token)
+
+        assert "s3cr3t" not in repr(self.connection(token))
+
+    def test_for_the_settings_that_hold_the_connection_of_a_reporter(self) -> None:
+        settings = check_options(
+            "mlflow_reporter",
+            host=HOST,
+            token="s3cr3t",
+            experiment_id="7",
+            experiment_name=None,
+            run_name=None,
+            request_timeout_ms=None,
+            transport=noop,
+        )
+
+        assert "s3cr3t" not in repr(settings)
+        assert "experiment_id='7'" in repr(settings)

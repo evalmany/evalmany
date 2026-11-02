@@ -20,7 +20,8 @@ const Z_95 = 1.959963984540054;
 
 /** The 95% Wilson score interval of a pass rate. With n = 0 the interval is [0, 1]. */
 export function wilson(passes: number, n: number): Interval {
-  if (!Number.isInteger(passes) || !Number.isInteger(n) || n < 0 || passes < 0 || passes > n) {
+  const valid = Number.isInteger(passes) && Number.isInteger(n) && passes >= 0 && passes <= n;
+  if (!valid) {
     throw new RangeError(
       `wilson: need integers 0 <= passes <= n, got passes=${describeValue(passes)}, n=${describeValue(n)}`,
     );
@@ -40,6 +41,14 @@ export function wilson(passes: number, n: number): Interval {
 }
 
 /**
+ * `sqrt(x² + y²)`. `Math.hypot` and `math.hypot` of Python round differently in the last bit; this
+ * takes basic operations only, so both languages give the same bits for an interval.
+ */
+function hypot(x: number, y: number): number {
+  return Math.sqrt(x * x + y * y);
+}
+
+/**
  * The difference of two independent pass rates, `a - b`, with its 95% interval
  * (Newcombe's hybrid score method, from the two Wilson intervals).
  */
@@ -52,8 +61,8 @@ export function rateDifference(a: Rate, b: Rate): RateDifference {
   const difference = pa - pb;
   return {
     difference,
-    low: difference - Math.hypot(pa - ia.low, ib.high - pb),
-    high: difference + Math.hypot(ia.high - pa, pb - ib.low),
+    low: difference - hypot(pa - ia.low, ib.high - pb),
+    high: difference + hypot(ia.high - pa, pb - ib.low),
   };
 }
 

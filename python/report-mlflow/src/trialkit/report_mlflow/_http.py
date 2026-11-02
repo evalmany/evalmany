@@ -6,7 +6,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import IO, Any, TypeAlias
 
 _CHUNK = 64 * 1024
@@ -21,7 +21,8 @@ class HttpRequest:
     # The host of the reporter, the path of the MLflow endpoint and, for a `GET`, the query.
     url: str
     # The names are in lower case: `accept`, and `authorization` and `content-type` when they apply.
-    headers: Mapping[str, str]
+    # `repr` leaves the headers out, because `authorization` has the token.
+    headers: Mapping[str, str] = field(repr=False)
     # The JSON text as UTF-8 bytes for a `POST`, and `None` for a `GET`.
     body: bytes | None
     # The time that the reply may take, in seconds: `request_timeout_ms` of the reporter divided by
@@ -48,7 +49,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Follows no redirect. A 3xx reply comes back as the reply. A followed redirect would send the
     `Authorization` header, with the token, to the host of the `Location` header."""
 
-    def redirect_request(
+    def redirect_request(  # noqa: PLR0913 - the signature of `urllib.request.HTTPRedirectHandler`
         self,
         req: urllib.request.Request,
         fp: IO[bytes],

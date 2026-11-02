@@ -31,7 +31,11 @@ describe('includes', () => {
     await expect(scoreOf(scorer, 'a')).rejects.toThrow('includes: case case-1 has no expected');
   });
 
-  it('folds case when asked', async () => {
+  it('folds case in the text and in the strings when asked', async () => {
+    expect((await scoreOf(includes({ expected: 'hello' }), 'HELLO WORLD')).pass).toBe(false);
+    expect(
+      (await scoreOf(includes({ expected: 'hello', ignoreCase: true }), 'HELLO WORLD')).pass,
+    ).toBe(true);
     expect((await scoreOf(includes({ expected: 'HELLO' }), 'hello')).pass).toBe(false);
     expect((await scoreOf(includes({ expected: 'HELLO', ignoreCase: true }), 'hello')).pass).toBe(
       true,
@@ -43,21 +47,46 @@ describe('includes', () => {
     expect((await scoreOf(scorer, { text: 'ok!' })).pass).toBe(true);
   });
 
-  it('throws when the output is not a string', async () => {
-    await expect(scoreOf(includes({ expected: 'x' }), 42 as never)).rejects.toThrow(TypeError);
+  it('throws a TypeError that names the scorer when the output is not a string', async () => {
+    await expect(scoreOf(includes({ expected: 'x' }), 42 as never)).rejects.toThrow(
+      new TypeError('includes: output must be a string, got 42'),
+    );
+  });
+
+  it('says what it looked for, in the words of its mode', async () => {
+    expect(
+      (await scoreOf(includes({ expected: ['red', 'blue'] }), 'a red and a blue ball')).reason,
+    ).toBe('expected all of ["red","blue"] in "a red and a blue ball"; found ["red","blue"]');
+    expect(
+      (await scoreOf(includes({ expected: ['cat', 'dog'], mode: 'any' }), 'a fish')).reason,
+    ).toBe('expected any of ["cat","dog"] in "a fish"; found []');
   });
 
   it('throws at creation for a bad mode or an empty list', async () => {
-    expect(() => includes({ mode: 'some' as never })).toThrow(TypeError);
-    expect(() => includes({ expected: [] })).toThrow(TypeError);
+    expect(() => includes({ mode: 'some' as never })).toThrow(
+      new TypeError('includes: mode must be "all" or "any", got "some"'),
+    );
+    expect(() => includes({ expected: [] })).toThrow(
+      new TypeError(
+        'includes: expected must be a non-empty string or a non-empty array of non-empty strings, got []',
+      ),
+    );
   });
 
-  // An empty string is in every text, so it would pass whatever the output is.
-  it('rejects an empty string as a needle, in the option and in the expected value', async () => {
+  // An empty string is in every text, so it would pass whatever the output is. A number would be
+  // turned into text by `includes`, so it is refused too.
+  it('rejects an empty string or a non-string as a needle, in the option and in the expected value', async () => {
     expect(() => includes({ expected: '' })).toThrow('non-empty');
     expect(() => includes({ expected: ['a', ''] })).toThrow(TypeError);
+    expect(() => includes({ expected: ['a', 5 as never] })).toThrow(TypeError);
+    expect(() => includes({ expected: 5 as never })).toThrow(
+      new TypeError(
+        'includes: expected must be a non-empty string or a non-empty array of non-empty strings, got 5',
+      ),
+    );
     await expect(scoreOf(includes(), 'anything', '')).rejects.toThrow('non-empty');
     await expect(scoreOf(includes(), 'anything', ['a', ''])).rejects.toThrow(TypeError);
+    await expect(scoreOf(includes(), 'a5', ['a', 5] as never)).rejects.toThrow(TypeError);
     const picked = includes({ expected: (expected: { word: string }) => expected.word });
     await expect(scoreOf(picked, 'anything', { word: '' })).rejects.toThrow(TypeError);
   });
@@ -97,7 +126,25 @@ describe('regex', () => {
   });
 
   it('throws when the pattern is not a RegExp', () => {
-    expect(() => regex({ pattern: 'ok' as never })).toThrow(TypeError);
+    expect(() => regex({ pattern: 'ok' as never })).toThrow(
+      new TypeError('regex: pattern must be a RegExp, got "ok"'),
+    );
+  });
+
+  it('throws a TypeError that names the scorer when the output is not a string', async () => {
+    await expect(scoreOf(regex({ pattern: /x/ }), 5 as never)).rejects.toThrow(
+      new TypeError('regex: output must be a string, got 5'),
+    );
+  });
+
+  it('says what it looked for, and whether it found it', async () => {
+    const scorer = regex({ pattern: /^\d{3}$/ });
+    expect((await scoreOf(scorer, '123')).reason).toBe(
+      'expected a match for /^\\d{3}$/, got "123": matched',
+    );
+    expect((await scoreOf(scorer, 'abc')).reason).toBe(
+      'expected a match for /^\\d{3}$/, got "abc": no match',
+    );
   });
 });
 
@@ -129,9 +176,20 @@ describe('editDistance', () => {
     expect((await scoreOf(editDistance(), 'naïve', 'naive')).value).toBeCloseTo(0.8, 10);
   });
 
-  it('folds case when asked', async () => {
+  it('folds case on both strings when asked, and on neither by default', async () => {
     expect((await scoreOf(editDistance(), 'ABC', 'abc')).value).toBeCloseTo(0, 10);
+    expect((await scoreOf(editDistance(), 'abc', 'ABC')).value).toBeCloseTo(0, 10);
     expect((await scoreOf(editDistance({ ignoreCase: true }), 'ABC', 'abc')).value).toBe(1);
+    expect((await scoreOf(editDistance({ ignoreCase: true }), 'abc', 'ABC')).value).toBe(1);
+  });
+
+  it('throws a TypeError that names the scorer when a string is missing', async () => {
+    await expect(scoreOf(editDistance(), 5 as never, 'a')).rejects.toThrow(
+      new TypeError('edit-distance: output must be a string, got 5'),
+    );
+    await expect(scoreOf(editDistance(), 'a', 5 as never)).rejects.toThrow(
+      new TypeError('edit-distance: expected must be a string, got 5'),
+    );
   });
 
   it('reads the strings from pickers, and the expected string as a literal', async () => {
@@ -145,9 +203,75 @@ describe('editDistance', () => {
     expect(() => editDistance({ expected: 7 as never })).toThrow(TypeError);
   });
 
-  it('throws at creation for a threshold outside 0 to 1', () => {
-    expect(() => editDistance({ threshold: 1.5 })).toThrow(RangeError);
+  it('passes at a similarity of 0.8 by default, and not below it', async () => {
+    // Two edits in ten code points are a similarity of 0.8, which is the default threshold.
+    expect(await scoreOf(editDistance(), 'abcdefghij', 'abcdefghxy')).toMatchObject({
+      value: 0.8,
+      pass: true,
+    });
+    expect(await scoreOf(editDistance(), 'abcdefghij', 'abcdefgxyz')).toMatchObject({
+      value: 0.7,
+      pass: false,
+    });
+  });
+
+  it('passes when the similarity equals the threshold, and fails below it', async () => {
+    // One edit in two code points is a similarity of exactly 0.5.
+    expect(await scoreOf(editDistance({ threshold: 0.5 }), 'ab', 'ax')).toMatchObject({
+      value: 0.5,
+      pass: true,
+    });
+    expect(await scoreOf(editDistance({ threshold: 0.51 }), 'ab', 'ax')).toMatchObject({
+      value: 0.5,
+      pass: false,
+    });
+  });
+
+  it('accepts a threshold from 0 to 1, and refuses any other', async () => {
+    // At 0 every pair passes, also two strings with nothing in common.
+    expect(await scoreOf(editDistance({ threshold: 0 }), 'abc', 'xyz')).toMatchObject({
+      value: 0,
+      pass: true,
+    });
+    expect(await scoreOf(editDistance({ threshold: 1 }), 'abc', 'abd')).toMatchObject({
+      pass: false,
+    });
+    expect(await scoreOf(editDistance({ threshold: 1 }), 'abc', 'abc')).toMatchObject({
+      pass: true,
+    });
+    expect(() => editDistance({ threshold: -0.1 })).toThrow(
+      new RangeError('edit-distance: threshold must be from 0 to 1, got -0.1'),
+    );
+    expect(() => editDistance({ name: 'mine', threshold: 1.5 })).toThrow(
+      new RangeError('mine: threshold must be from 0 to 1, got 1.5'),
+    );
     expect(() => editDistance({ threshold: Number.NaN })).toThrow(RangeError);
+  });
+
+  it('says what it compared, and the similarity with three decimals', async () => {
+    const result = await scoreOf(editDistance({ threshold: 0.5 }), 'kitten', 'sitting');
+    expect(result.reason).toBe(
+      'expected "sitting" (similarity at least 0.5), got "kitten"; similarity 0.571, distance 3',
+    );
+  });
+
+  // The classic pairs of the Levenshtein distance. Each needs an insertion or a deletion, and
+  // the result does not depend on which string comes first.
+  it.each([
+    ['abc', 'abcd', 1],
+    ['abc', 'bcd', 2],
+    ['flaw', 'lawn', 2],
+    ['sunday', 'saturday', 3],
+    ['intention', 'execution', 5],
+    ['', 'abc', 3],
+  ] as const)('counts the edits between %j and %j as %i', async (a, b, distance) => {
+    const longest = Math.max(a.length, b.length);
+    expect((await scoreOf(editDistance({ threshold: 0 }), a, b)).value).toBe(
+      1 - distance / longest,
+    );
+    expect((await scoreOf(editDistance({ threshold: 0 }), b, a)).value).toBe(
+      1 - distance / longest,
+    );
   });
 
   // The loop is synchronous, so a long pair of strings blocks every timer, `trialTimeoutMs` too.

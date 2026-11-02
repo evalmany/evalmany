@@ -43,18 +43,24 @@ test('the Markdown of this repository makes the pages of the site', () => {
     'reference/index.md',
     'reference/typescript/core.md',
     'reference/python/pytest.md',
+    'examples/minimal.md',
+    'examples/support-triage.md',
   ]) {
     assert.ok(paths.includes(path), `${path} is a page`);
     assert.match(pages.get(path), /^---\ntitle: ".+"\n/);
   }
-  // One page for each `##` section of the guide, and one for each package README.
+  // One page for each `##` section of the guide, and one for each README of a package or example.
   assert.ok(paths.filter((path) => path.startsWith('guide/')).length > 5);
-  const readmes = ['packages', 'python'].flatMap((root) =>
-    readdirSync(join(REPO, root)).filter((name) => existsSync(join(REPO, root, name, 'README.md'))),
-  );
+  const readmes = (root) =>
+    readdirSync(join(REPO, root)).filter((name) => existsSync(join(REPO, root, name, 'README.md')));
+  const packages = ['packages', 'python'].flatMap(readmes);
   assert.equal(
     paths.filter((path) => /^reference\/(typescript|python)\//.test(path)).length,
-    readmes.length,
+    packages.length,
+  );
+  assert.equal(
+    paths.filter((path) => path.startsWith('examples/')).length,
+    readmes('examples').length,
   );
 });
 

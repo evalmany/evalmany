@@ -1,5 +1,5 @@
-import { createReadStream } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { createReadStream, type Dirent } from 'node:fs';
+import { readdir, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   type AttachmentAdded,
@@ -62,6 +62,7 @@ export interface ReadRunsOptions {
 const INVALID_JSON = 'invalid JSON';
 const CUT_OFF = `${INVALID_JSON} (the line is cut off, or the file is not JSON Lines)`;
 const LINE_TOO_DEEP = `${INVALID_JSON}: ${TOO_DEEP}`;
+const NOT_AN_EVENT = 'not a trialkit event';
 
 /**
  * The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,
@@ -91,17 +92,20 @@ class Unreadable extends Error {}
 
 /**
  * Reads the runs from JSON Lines files, such as the files that `jsonlFile` writes: each path that
- * is a file, and the `.jsonl` files under each path that is a directory, at any depth. It yields
- * the runs of one file at a time, in the order of the file paths, so that a long history does not
- * sit in memory. A path that does not exist makes the iteration throw.
+ * is a file, and the `.jsonl` files under each path that is a directory, at any depth. A symlink to
+ * a file is a file. It yields the runs of one file at a time, in the order of the file paths (by
+ * UTF-16 code units, as `sort` has it), so that a long history does not sit in memory. A file that
+ * two paths reach (a path that you name twice, a symlink and its target) is read once, under the
+ * first of its paths in that order. A path that does not exist makes the iteration throw.
  *
  * A line that is not a valid event of this schema version is left out, and so is an event that
  * lacks a field that the schema requires, and an event that `check` rejects. A line is not valid
  * when it is not JSON, and when its arrays and objects nest deeper than 500 levels: that limit is
- * the same as in the Python reader, which cannot read a deeper value. The reader groups the
- * events by run id. It keeps a run only when its first event is `RunStarted`, and it leaves out an
- * event after `RunCompleted`. A run that is in more than one file comes from the first file only.
- * Each of these cases is a `ReadProblem`.
+ * the same as in the Python reader, which cannot read a deeper value. A number that is not a
+ * finite double, an integer of 400 digits for example, is `Infinity` or `-Infinity`, as in the
+ * Python reader. The reader groups the events by run id. It keeps a run only when its first event
+ * is `RunStarted`, and it leaves out an event after `RunCompleted`. A run that is in more than one
+ * file comes from the first file only. Each of these cases is a `ReadProblem`.
  *
  * An `Attachment` event is not in `events`. `options.attachments` names the ones to return in
  * `ReadRun.attachments`.
@@ -110,7 +114,7 @@ export function readRuns(
   paths: readonly string[],
   options: ReadRunsOptions = {},
 ): AsyncIterable<FileRuns> {
-  if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && path !== '')) {
+  if (!(Array.isArray(paths) && paths.every((path) => typeof path === 'string' && path !== ''))) {
     throw new TypeError(
       `readRuns: paths must be an array of non-empty strings, got ${describeValue(paths)}`,
     );
@@ -145,18 +149,54 @@ async function* read(paths: readonly string[], options: ReadRunsOptions): AsyncG
   }
 }
 
-/** Each path that is a file, and the `.jsonl` files under each directory. Sorted, without repeats. */
+/**
+ * Each path that is a file, and the `.jsonl` files under each directory. Sorted by UTF-16 code
+ * units, without repeats: a path whose real path an earlier path has is left out.
+ */
 async function findFiles(paths: readonly string[]): Promise<string[]> {
-  const files = new Map<string, string>();
+  const found: string[] = [];
   for (const path of paths) {
-    const found = (await stat(path)).isFile()
-      ? [path]
-      : (await readdir(path, { recursive: true, withFileTypes: true }))
-          .filter((entry) => entry.isFile() && entry.name.endsWith('.jsonl'))
-          .map((entry) => join(entry.parentPath, entry.name));
-    for (const file of found) if (!files.has(resolve(file))) files.set(resolve(file), file);
+    if ((await stat(path)).isFile()) found.push(path);
+    else found.push(...(await jsonlFilesUnder(path)));
   }
-  return [...files.values()].sort();
+  const files = new Map<string, string>();
+  for (const file of found.sort()) {
+    const real = await realPath(file);
+    if (!files.has(real)) files.set(real, file);
+  }
+  return [...files.values()];
+}
+
+/**
+ * The files under the directory whose names end in `.jsonl`, at any depth: a file, and a symlink to
+ * a file. A directory that is a symlink is not entered, so that a link to a parent cannot loop. A
+ * symlink that leads nowhere counts as a file, and the reader says that it cannot read it.
+ */
+async function jsonlFilesUnder(directory: string): Promise<string[]> {
+  const files: string[] = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...(await jsonlFilesUnder(path)));
+    else if (entry.name.endsWith('.jsonl') && (await isFile(entry, path))) files.push(path);
+  }
+  return files;
+}
+
+/** True for a file, and for a symlink to a file or to nothing: not for a symlink to a directory. */
+async function isFile(entry: Dirent, path: string): Promise<boolean> {
+  if (entry.isFile()) return true;
+  if (!entry.isSymbolicLink()) return false;
+  const target = await stat(path).catch(() => undefined);
+  return target === undefined || target.isFile();
+}
+
+/** The path with its symlinks resolved. A path that cannot be resolved stands for itself. */
+async function realPath(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    return resolve(path);
+  }
 }
 
 /** The runs of one file, and what is wrong with the file. */
@@ -280,13 +320,15 @@ function parseEvent(text: string): TrialkitEvent | string {
   } catch {
     return INVALID_JSON;
   }
-  if (!isPlainObject(value) || typeof value.type !== 'string') return 'not a trialkit event';
-  if (value.schemaVersion !== SCHEMA_VERSION) {
-    return `schemaVersion ${describeValue(value.schemaVersion)} is not supported`;
+  if (!isPlainObject(value)) return NOT_AN_EVENT;
+  const { type, schemaVersion, runId } = value;
+  if (typeof type !== 'string') return NOT_AN_EVENT;
+  if (schemaVersion !== SCHEMA_VERSION) {
+    return `schemaVersion ${describeValue(schemaVersion)} is not supported`;
   }
-  if (typeof value.runId !== 'string' || value.runId === '') return 'no run id';
+  if (typeof runId !== 'string' || runId === '') return 'no run id';
   const missing = missingFields(value);
-  if (missing.length > 0) return `${value.type} has no ${missing.join(', ')}`;
+  if (missing.length > 0) return `${type} has no ${missing.join(', ')}`;
   return value as unknown as TrialkitEvent;
 }
 

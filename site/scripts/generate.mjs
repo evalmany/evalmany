@@ -8,6 +8,7 @@
 //   CONTRIBUTING.md                ->  contributing
 //   packages/*/README.md           ->  reference/typescript/<name>
 //   python/*/README.md             ->  reference/python/<name>
+//   examples/*/README.md           ->  examples/<name>
 //   README.md, `## Packages`       ->  reference (the table of the packages)
 //   README.md, its top             ->  the landing page (see `landing.mjs`)
 import {
@@ -39,7 +40,14 @@ const docsDir = join(siteRoot, 'src', 'content', 'docs');
 const landingFile = join(siteRoot, 'src', 'generated', 'landing.json');
 
 /** What `generate` owns in the docs collection. It replaces these, and git ignores them. */
-const generatedPaths = ['guide', 'design', 'reference', 'migrating.md', 'contributing.md'];
+const generatedPaths = [
+  'guide',
+  'design',
+  'reference',
+  'examples',
+  'migrating.md',
+  'contributing.md',
+];
 
 /** The table of the `## Packages` section of the README, and the files that its links name. */
 function packagesTable(readme) {
@@ -61,7 +69,10 @@ function packagesTable(readme) {
   return { node: table, files };
 }
 
-/** The sources that become pages. `rank` orders the packages, as the README table does. */
+/**
+ * The sources that become pages. `rank` orders the packages, as the README table does; the examples
+ * come in the order of their names.
+ */
 function sourcesOf(root, rank = []) {
   const sources = [
     { file: 'docs/guide.md', route: 'guide', split: true, label: 'Overview' },
@@ -69,9 +80,10 @@ function sourcesOf(root, rank = []) {
     { file: 'docs/migrating.md', route: 'migrating', label: 'Migrating' },
     { file: 'CONTRIBUTING.md', route: 'contributing', label: 'Contributing' },
   ];
-  for (const [dir, group] of [
-    ['packages', 'typescript'],
-    ['python', 'python'],
+  for (const [dir, group, labelled] of [
+    ['packages', 'reference/typescript', false],
+    ['python', 'reference/python', false],
+    ['examples', 'examples', true],
   ]) {
     const found = readdirSync(join(root, dir))
       .sort()
@@ -80,7 +92,8 @@ function sourcesOf(root, rank = []) {
     for (const [position, { name, file }] of found.entries()) {
       const listed = rank.indexOf(file);
       const order = listed === -1 ? rank.length + position : listed;
-      sources.push({ file, route: `reference/${group}/${name}`, order });
+      // An example's title starts with "Example:", so the sidebar shows its folder name instead.
+      sources.push({ file, route: `${group}/${name}`, order, label: labelled ? name : undefined });
     }
   }
   return sources;

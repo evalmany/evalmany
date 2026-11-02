@@ -274,4 +274,45 @@ pnpm report:sample                                                     # the rep
 
 The report shows, per eval and per series (here: model × prompt version): the trial pass rate of each run over time with 95% intervals, a histogram of per-case pass rates (how consistent a model is on each ticket), a histogram of score values per scorer, the latest run, and the cases that flipped since the previous run. Select the start time of a run to see its cases and trials: the scores with their reasons, and for a newer run the input and the output of each call of the task.
 
-`.github/workflows/evals.yml` keeps the history in Git: it runs the eval on the models you type in, commits the new files to the `eval-history` branch, builds the report from the whole branch, uploads it as an artifact and writes the markdown table to the job summary. It has no schedule: it runs, and costs money, only when someone starts it. It needs the `OPENROUTER_API_KEY` repository secret, and the judge uses the same key. Other stores work the same way: a bucket, CI artifacts, or a results backend that a reporter uploads to.
+<!-- report:start support-triage -->
+
+<!-- Written by pnpm docs:reports from examples/support-triage/history-sample. Do not edit it: change the history. -->
+
+The output of `trialkit report examples/support-triage/history-sample --by model,prompt --format markdown`:
+
+### trialkit report
+
+1 eval, 18 runs, from 2026-10-31 14:36 to 2026-10-31 14:42 UTC. Series by model · prompt.
+
+#### support-triage
+
+| Series                                                    | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
+| :-------------------------------------------------------- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
+| openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:39 |
+| openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:41 |
+| openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:42 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:39 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:41 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:42 |
+| openrouter:z-ai/glm-5.3-flash · triage@1+b590cb           |    2 |      87.5% (64.0–96.5%) |       87.5% (75.3–94.1%) | `▇▇`  |            0 | 2026-10-31 14:39 |
+| openrouter:z-ai/glm-5.3-flash · triage@2+1721e6           |    2 |      93.8% (71.7–98.9%) |       91.7% (80.4–96.7%) | `█▇`  |            0 | 2026-10-31 14:41 |
+| openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1           |    2 |    100.0% (80.6–100.0%) |       97.9% (89.1–99.6%) | `██`  |            0 | 2026-10-31 14:42 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+No flips since the previous completed run of each series.
+
+<!-- report:end -->
+
+`.github/workflows/evals.yml` keeps the history in Git: it runs the eval on the models you type in, commits the new files to the `eval-history` branch, builds the report from the whole branch, uploads it as an artifact and writes the markdown table to the job summary. It has no schedule: it runs, and costs money, only when someone starts it. It needs the `OPENROUTER_API_KEY` secret of the `evals` environment (see below), and the judge uses the same key. Other stores work the same way: a bucket, CI artifacts, or a results backend that a reporter uploads to.
+
+### The evals environment
+
+The workflow reads its key from the secret `OPENROUTER_API_KEY` of a GitHub environment named `evals`, not from a repository secret. A workflow on another branch cannot read the secret of an environment that allows only `main`. Set it up once:
+
+1. In OpenRouter, make a key for this workflow only, with a credit limit (for example USD 5). The limit is the most that a leaked key can spend.
+2. In the repository, open Settings, then Environments, then New environment. Name it `evals`.
+3. Set Deployment branches to `main` only. A required reviewer is optional: a person then approves each run before it can use the key.
+4. Add the secret `OPENROUTER_API_KEY` to the environment, with the key from step 1. Delete a repository secret of the same name.
+
+Only the `eval` job uses the environment. The `publish` job can push and has no key. The `report` job has neither.

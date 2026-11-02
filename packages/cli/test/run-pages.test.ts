@@ -1,9 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type EvalCase, type EvalDefinition, runEval, type Scorer } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { decodeRunAttachment } from '../src/decode.js';
 import {
   type CaseRecord,
@@ -17,6 +16,7 @@ import {
 } from '../src/index.js';
 import { caseList } from '../src/run-cases.js';
 import { withClock } from './compare-history.js';
+import { FIXTURE_LIMIT_MS, useFixtures } from './fixtures.js';
 import { COMPLETED_SUMMARY, recordCutOff } from './history.js';
 
 const TONE_HASH = `sha256:${'ab'.repeat(32)}`;
@@ -73,13 +73,16 @@ const EVERY_OUTCOME: EvalDefinition<string, string, string> = {
 
 /** Runs an eval at the given time, and writes its file to the directory. */
 function writeRun(
-  dir: string,
+  directory: string,
   time: string,
   { definition = EVERY_OUTCOME, labels = { model: 'model-x', prompt: 'p@1' } } = {},
 ): Promise<string> {
   return withClock(async () => {
     vi.setSystemTime(new Date(time));
-    const result = await runEval(definition, { reporters: [jsonlFile({ dir })], labels });
+    const result = await runEval(definition, {
+      reporters: [jsonlFile({ dir: directory })],
+      labels,
+    });
     return result.runId;
   });
 }
@@ -115,13 +118,12 @@ let older: string;
 let newer: string;
 let history: History;
 
-beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-pages-'));
+useFixtures('trialkit-pages-', async (made) => {
+  dir = made;
   older = await writeRun(dir, '2026-10-01T10:00:00.000Z');
   newer = await writeRun(dir, '2026-10-02T10:00:00.000Z');
   history = await readHistory([dir]);
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
 
 const summary = (options = {}) => summarizeHistory(history.runs, { by: ['model'], ...options });
 
@@ -410,7 +412,7 @@ describe('the pages of the HTML report', () => {
   beforeAll(async () => {
     trials = await readTrials(summary());
     page = renderReport(summary(), 'html', trials);
-  });
+  }, FIXTURE_LIMIT_MS);
 
   it('gives each run a page, and links the start time of each run to its page', () => {
     expect(pageIds(page)).toEqual(['run-0', 'run-1']);

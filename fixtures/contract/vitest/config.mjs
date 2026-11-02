@@ -25,6 +25,9 @@ export function contractConfig(configUrl) {
       // while another worker reads the file, and the fallback write can give that worker an empty
       // module. The adapter does not depend on file parallelism.
       fileParallelism: false,
+      // The default pool of Vitest, set here so that a new default does not change how the
+      // suite runs.
+      pool: 'forks',
     },
   };
 }

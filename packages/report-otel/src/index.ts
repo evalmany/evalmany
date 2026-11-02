@@ -11,6 +11,7 @@ import type {
   TrialkitEvent,
   TrialStarted,
 } from '@trialkit/core';
+import { describeValue } from '@trialkit/core/util';
 
 /** A span attribute value. */
 type Attribute = string | number | boolean;
@@ -38,6 +39,11 @@ export interface OtelTracer {
 export interface OtelReporterOptions {
   /** Default: `trace.getTracer('@trialkit/report-otel')`, from the provider that the app registered. */
   tracer?: OtelTracer;
+  /**
+   * Default: `false`. Adds the `gen_ai.*`, `error.type` and `_dd.ml_obs.metadata` attributes that
+   * Datadog LLM Observability reads. The `trialkit.*` attributes stay.
+   */
+  genAi?: boolean | undefined;
 }
 
 interface CaseSpan {
@@ -55,9 +61,13 @@ interface RunSpan {
   /** The context of the run span. Case spans are its children. */
   ctx: Context;
   cases: Map<string, CaseSpan>;
+  /** What the `_dd.ml_obs.metadata` of every span of the run repeats. */
+  identity: { eval: string; run_id: string; labels: Record<string, string> };
 }
 
 const SCOPE = '@trialkit/report-otel';
+const OPERATION = 'gen_ai.operation.name';
+const METADATA = '_dd.ml_obs.metadata';
 
 /**
  * Writes one span per run, case and trial, with the times of the events. Each run keeps its own
@@ -67,26 +77,41 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
   const tracer = options.tracer ?? trace.getTracer(SCOPE);
   if (typeof tracer.startSpan !== 'function')
     throw new TypeError('otelReporter: tracer must be an OpenTelemetry Tracer with startSpan');
+  const genAi = options.genAi ?? false;
+  if (typeof genAi !== 'boolean')
+    throw new TypeError(`otelReporter: genAi must be a boolean, got ${describeValue(genAi)}`);
   const runs = new Map<string, RunSpan>();
+
+  /** The `gen_ai.operation.name` attribute, only in `genAi` mode. */
+  function operation(name: string): Record<string, Attribute> {
+    return genAi ? { [OPERATION]: name } : {};
+  }
 
   function startRun(event: RunStarted): void {
     const parent = context.active();
     const span = tracer.startSpan(
       `trialkit.run ${event.evalName}`,
-      { startTime: new Date(event.time), attributes: runAttributes(event) },
+      {
+        startTime: new Date(event.time),
+        attributes: { ...runAttributes(event), ...operation('unknown') },
+      },
       parent,
     );
     runs.set(event.runId, {
       span,
       ctx: trace.setSpanContext(parent, span.spanContext()),
       cases: new Map(),
+      identity: { eval: event.evalName, run_id: event.runId, labels: event.labels },
     });
   }
 
   function startCase(run: RunSpan, event: CaseStarted): void {
     const span = tracer.startSpan(
       `trialkit.case ${event.caseId}`,
-      { startTime: new Date(event.time), attributes: { 'trialkit.case_id': event.caseId } },
+      {
+        startTime: new Date(event.time),
+        attributes: { 'trialkit.case_id': event.caseId, ...operation('unknown') },
+      },
       run.ctx,
     );
     run.cases.set(event.caseId, {
@@ -103,7 +128,11 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       `trialkit.trial ${event.caseId} #${event.trial}`,
       {
         startTime: new Date(event.time),
-        attributes: { 'trialkit.case_id': event.caseId, 'trialkit.trial': event.trial },
+        attributes: {
+          'trialkit.case_id': event.caseId,
+          'trialkit.trial': event.trial,
+          ...operation('invoke_agent'),
+        },
       },
       evalCase.ctx,
     );
@@ -113,9 +142,10 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
   function completeTrial(run: RunSpan, event: TrialCompleted): void {
     const evalCase = run.cases.get(event.caseId);
     const span = evalCase?.trials.get(event.trial);
-    if (!evalCase || !span) return;
+    if (evalCase === undefined || span === undefined) return;
     evalCase.trials.delete(event.trial);
     recordTrialResult(span, event);
+    if (genAi) recordTrialGenAi(span, event, run.identity);
     let message: string | undefined;
     if (event.outcome === 'error') {
       message = event.error?.message ?? 'trial ended in error';
@@ -129,11 +159,24 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     if (!evalCase) return;
     run.cases.delete(event.caseId);
     // A task that calls ctx.skip ends its trial without TrialCompleted: end that span here.
-    for (const span of evalCase.trials.values()) {
+    for (const [trial, span] of evalCase.trials) {
       span.setAttribute('trialkit.outcome', event.outcome);
+      if (genAi)
+        setMetadata(span, {
+          ...run.identity,
+          case_id: event.caseId,
+          trial,
+          outcome: event.outcome,
+        });
       endSpan(span, new Date(event.time));
     }
     evalCase.span.setAttribute('trialkit.outcome', event.outcome);
+    if (genAi)
+      setMetadata(evalCase.span, {
+        ...run.identity,
+        case_id: event.caseId,
+        outcome: event.outcome,
+      });
     let message: string | undefined;
     if (event.outcome === 'error')
       message = evalCase.error ?? event.reason ?? 'case ended in error';
@@ -158,7 +201,41 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     run.span.setAttribute('trialkit.ok', event.summary.ok);
     if (event.summary.stoppedBy !== undefined)
       run.span.setAttribute('trialkit.stopped_by', event.summary.stoppedBy);
+    if (genAi)
+      setMetadata(run.span, {
+        ...run.identity,
+        ok: event.summary.ok,
+        ...(event.summary.stoppedBy !== undefined && { stopped_by: event.summary.stoppedBy }),
+      });
     endRun(run, new Date(event.time));
+  }
+
+  /** Opens or ends the spans that an event of a started run says. */
+  function onRunEvent(run: RunSpan, event: TrialkitEvent): void {
+    switch (event.type) {
+      case 'CaseStarted':
+        startCase(run, event);
+        break;
+      case 'TrialStarted':
+        startTrial(run, event);
+        break;
+      case 'TrialCompleted':
+        completeTrial(run, event);
+        break;
+      case 'CaseCompleted':
+        completeCase(run, event);
+        break;
+      case 'CheckCompleted':
+        addCheck(run, event);
+        break;
+      case 'RunCompleted':
+        completeRun(run, event);
+        break;
+      // `onEvent` starts a run before it gets here, and an attachment has no span.
+      case 'RunStarted':
+      case 'Attachment':
+        break;
+    }
   }
 
   // No close(): core emits RunCompleted before it closes a reporter, so every run's spans have
@@ -172,27 +249,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       }
       const run = runs.get(event.runId);
       // Events of a run that is unknown or has ended do nothing.
-      if (!run) return;
-      switch (event.type) {
-        case 'CaseStarted':
-          startCase(run, event);
-          break;
-        case 'TrialStarted':
-          startTrial(run, event);
-          break;
-        case 'TrialCompleted':
-          completeTrial(run, event);
-          break;
-        case 'CaseCompleted':
-          completeCase(run, event);
-          break;
-        case 'CheckCompleted':
-          addCheck(run, event);
-          break;
-        case 'RunCompleted':
-          completeRun(run, event);
-          break;
-      }
+      if (run) onRunEvent(run, event);
     },
   };
 }
@@ -237,4 +294,33 @@ function recordTrialResult(span: OtelSpan, event: TrialCompleted): void {
   if (event.usage?.outputTokens !== undefined)
     span.setAttribute('trialkit.tokens.output', event.usage.outputTokens);
   if (event.traceId !== undefined) span.setAttribute('trialkit.task_trace_id', event.traceId);
+}
+
+/** Writes the JSON object that Datadog merges into the span's metadata. */
+function setMetadata(span: OtelSpan, metadata: Record<string, unknown>): void {
+  span.setAttribute(METADATA, JSON.stringify(metadata));
+}
+
+/** Writes the tokens, error type and metadata of a finished trial for Datadog. */
+function recordTrialGenAi(
+  span: OtelSpan,
+  event: TrialCompleted,
+  identity: RunSpan['identity'],
+): void {
+  if (event.usage?.inputTokens !== undefined)
+    span.setAttribute('gen_ai.usage.input_tokens', event.usage.inputTokens);
+  if (event.usage?.outputTokens !== undefined)
+    span.setAttribute('gen_ai.usage.output_tokens', event.usage.outputTokens);
+  if (event.outcome === 'error' && event.error?.name !== undefined)
+    span.setAttribute('error.type', event.error.name);
+  setMetadata(span, {
+    ...identity,
+    case_id: event.caseId,
+    trial: event.trial,
+    outcome: event.outcome,
+    scores: Object.fromEntries(
+      event.scores.map((score) => [score.name, { value: score.value, pass: score.pass }]),
+    ),
+    ...(event.traceId !== undefined && { task_trace_id: event.traceId }),
+  });
 }

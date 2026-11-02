@@ -1,10 +1,10 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { consoleReporter, jsonl, rate, runEval } from '../src/index.js';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { consoleReporter, jsonl, rate, runEval, type TrialkitEvent, tag } from '../src/index.js';
 import { jsonlFile } from '../src/node/index.js';
-import { assertValidEvent, scriptedEval } from './helpers.js';
+import { assertValidEvent, memoryReporter, scriptedEval } from './helpers.js';
 
 const tempDirs: string[] = [];
 async function tempDir(): Promise<string> {
@@ -22,22 +22,50 @@ async function readEvents(path: string): Promise<{ type: string; runId: string }
 }
 
 describe('jsonl', () => {
-  it('writes one schema-valid event per line and closes the sink', async () => {
+  it('writes one schema-valid line for each event, in order, and closes the sink once', async () => {
     const lines: string[] = [];
-    let closed = false;
+    let closes = 0;
+    const events = memoryReporter();
     await runEval(scriptedEval({ a: ['pass'] }), {
       reporters: [
+        events,
         jsonl({
           write: (line) => void lines.push(line),
           close: () => {
-            closed = true;
+            closes++;
           },
         }),
       ],
     });
+    expect(lines.length).toBeGreaterThan(0);
     expect(lines.every((line) => line.endsWith('\n'))).toBe(true);
     for (const line of lines) assertValidEvent(JSON.parse(line));
-    expect(closed).toBe(true);
+    expect(lines.map((line) => JSON.parse(line) as TrialkitEvent)).toEqual(events.events);
+    expect(closes).toBe(1);
+  });
+
+  it('takes a sink that has no close', async () => {
+    const lines: string[] = [];
+    const result = await runEval(scriptedEval({ a: ['pass'] }), {
+      reporters: [jsonl({ write: (line) => void lines.push(line) })],
+    });
+    expect(result.reporterErrors).toEqual([]);
+    expect(JSON.parse(lines.at(-1) as string)).toMatchObject({ type: 'RunCompleted' });
+  });
+
+  it('waits for a sink that writes later, and reports the error of its write without changing the outcomes', async () => {
+    const result = await runEval(scriptedEval({ a: ['pass'] }), {
+      reporters: [
+        jsonl({
+          write: async () => {
+            await Promise.resolve();
+            throw new Error('the disk is full');
+          },
+        }),
+      ],
+    });
+    expect(result.cases[0]?.outcome).toBe('pass');
+    expect(result.reporterErrors.map((error) => error.message)).toContain('the disk is full');
   });
 });
 
@@ -124,5 +152,120 @@ describe('consoleReporter', () => {
       labels: { model: 'openai:m', prompt: 'p@2' },
     });
     expect(output[0]).toMatch(/^scripted \[model=openai:m, prompt=p@2\]: 1 pass /);
+  });
+
+  it('lists the cases that passed with verbose, and gives each outcome its mark', async () => {
+    const scripted = scriptedEval({
+      good: ['pass'],
+      bad: ['fail'],
+      broken: ['error'],
+      later: ['pass'],
+      known: ['fail'],
+      fixed: ['pass'],
+    });
+    const fields: Record<string, { skip?: string; xfail?: string; tags?: string[] }> = {
+      good: { tags: ['ok'] },
+      bad: { tags: ['b'] },
+      later: { skip: 'soon' },
+      known: { xfail: 'bug 7', tags: ['x'] },
+      fixed: { xfail: 'bug 8', tags: ['x'] },
+    };
+    const definition = {
+      ...scripted,
+      dataset: {
+        id: 'marks',
+        cases: scripted.dataset.cases.map((evalCase) => ({ ...evalCase, ...fields[evalCase.id] })),
+      },
+      // A set check ends in each of its four outcomes: the errored case makes the first one an error.
+      checks: [
+        rate({ name: 'everything' }).atLeast(0),
+        rate({ name: 'ok ones', where: tag('ok') }).atLeast(1),
+        rate({ name: 'bad ones', where: tag('b') }).atLeast(1),
+        rate({ name: 'known ones', where: tag('x') }).atLeast(1),
+      ],
+    };
+    const quiet: string[] = [];
+    const loud: string[] = [];
+    await runEval(definition, {
+      reporters: [
+        consoleReporter({ write: (text) => quiet.push(text) }),
+        consoleReporter({ write: (text) => loud.push(text), verbose: true }),
+      ],
+    });
+
+    const lines = (loud[0] as string).split('\n');
+    expect(lines[0]).toMatch(
+      /^scripted: 1 pass, 1 fail, 1 error, 1 skip, 1 xfail, 1 xpass \(run [^)]+\)$/,
+    );
+    expect(lines.slice(1).map((text) => text.split('  ').slice(0, 3))).toEqual([
+      ['', '✓ good', 'pass'],
+      ['', '✗ bad', 'fail'],
+      ['', '! broken', 'error'],
+      ['', '- later', 'skip'],
+      ['', '· known', 'xfail'],
+      ['', '? fixed', 'xpass'],
+      ['', '! check "everything"', 'error'],
+      ['', '✓ check "ok ones"', 'pass'],
+      ['', '✗ check "bad ones"', 'fail'],
+      ['', '- check "known ones"', 'skip'],
+    ]);
+    expect(lines[4]).toBe('  - later  skip  soon');
+    // Without verbose the cases that passed are left out: the other lines are the same.
+    expect((quiet[0] as string).split('\n')).toEqual(
+      lines.filter((text) => !text.startsWith('  ✓ good')),
+    );
+  });
+
+  it('prints with console.log when it is given no write, and takes null for an option', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      // `undefined` and `null` stand for an option that is not given, at each level.
+      const given: unknown[] = [undefined, null, {}, { write: null, verbose: null }];
+      for (const options of given) {
+        await runEval(scriptedEval({ a: ['pass'] }), {
+          reporters: [consoleReporter(options as never)],
+        });
+      }
+      // Not verbose: one header line each, and the case that passed is not listed.
+      expect(log.mock.calls.map(([text]) => String(text).split('\n').length)).toEqual([1, 1, 1, 1]);
+      expect(log.mock.calls[0]?.[0]).toMatch(/^scripted: 1 pass \(run [^)]+\)$/);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it.each([
+    [{ write: 5 }, 'consoleReporter: write must be a function, got 5'],
+    [{ write: 'print' }, 'consoleReporter: write must be a function, got "print"'],
+    [{ verbose: 'yes' }, 'consoleReporter: verbose must be a boolean, got "yes"'],
+    [{ verbose: 1 }, 'consoleReporter: verbose must be a boolean, got 1'],
+    ['verbose', 'consoleReporter: options must be an object, got "verbose"'],
+    [true, 'consoleReporter: options must be an object, got true'],
+    [[], 'consoleReporter: options must be an object, got []'],
+  ])('refuses the options %j when it is created, not when a run ends', (options, message) => {
+    let thrown: unknown;
+    try {
+      consoleReporter(options as never);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as TypeError).message).toBe(message);
+  });
+
+  it('ignores the events of a run that it did not see start, and prints a run only once', async () => {
+    const events = memoryReporter();
+    await runEval(scriptedEval({ a: ['fail'] }), { reporters: [events] });
+    const [, ...afterStart] = events.events;
+    const output: string[] = [];
+    const reporter = consoleReporter({ write: (text) => output.push(text) });
+
+    for (const event of afterStart) await reporter.onEvent?.(event);
+    expect(output).toEqual([]);
+
+    for (const event of events.events) await reporter.onEvent?.(event);
+    // The run is over: a second `RunCompleted` for its id does not print it again.
+    await reporter.onEvent?.(events.events.at(-1) as TrialkitEvent);
+    expect(output).toHaveLength(1);
   });
 });

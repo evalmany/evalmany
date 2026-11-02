@@ -106,11 +106,17 @@ function yAxis(floor: number, y: (rate: number) => number): Html {
 <text class="axis-title" transform="rotate(-90 14 ${middle})" x="14" y="${middle}" text-anchor="middle">${title}</text>`;
 }
 
+/** The part of an ISO 8601 text that tells ticks apart: the date, the date and minute, or the time. */
+function tickSlice(span: number): [start: number, end: number] {
+  if (span >= 3 * DAY) return [0, 10];
+  if (span >= HOUR) return [5, 16];
+  return [11, 19];
+}
+
 function xTicks(min: number, max: number, x: (time: number) => number): Html {
   const ticks = max === min ? [min] : [0, 1, 2, 3, 4].map((i) => min + ((max - min) * i) / 4);
-  const span = max - min;
-  // ISO 8601 text, cut to the parts that differ between ticks: date, date and minute, or time.
-  const [start, end] = span >= 3 * DAY ? [0, 10] : span >= HOUR ? [5, 16] : [11, 19];
+  // ISO 8601 text, cut to the parts that differ between ticks.
+  const [start, end] = tickSlice(max - min);
   const y = TREND.height - TREND.bottom + 20;
   return html`<g class="ticks">${ticks.map(
     (time) =>
@@ -206,7 +212,7 @@ export interface HistogramChart {
 export function histogram({
   bins,
   ticks,
-  maxShare,
+  maxShare: scale,
   colorIndex,
   label,
   unit,
@@ -218,7 +224,7 @@ export function histogram({
   const step = plotWidth / bins.length;
   const bars = bins.map((bin, index) => {
     const share = total === 0 ? 0 : bin.count / total;
-    const height = maxShare === 0 ? 0 : (share / maxShare) * plotHeight;
+    const height = scale === 0 ? 0 : (share / scale) * plotHeight;
     const x = PANEL.left + index * step + 1.5;
     const width = step - 3;
     return html`<g><title>${bin.label}: ${bin.count} of ${total} ${unit} (${percent(share)})</title><rect class="bar" x="${round(x)}" y="${round(baseline - height)}" width="${round(width)}" height="${round(height)}"/>${bin.count > 0 && html`<text x="${round(x + width / 2)}" y="${round(baseline - height - 4)}" text-anchor="middle">${bin.count}</text>`}</g>`;

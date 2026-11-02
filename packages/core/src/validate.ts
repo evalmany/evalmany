@@ -2,6 +2,7 @@
 // The values come from callers that TypeScript does not check (JavaScript, JSON, a cast), so every
 // check reads a value as `unknown`. A message names the option by its path and shows the value with
 // `describeValue`, which never throws. The Python package has the same checks and the same words.
+import { CONFIG_LEVELS, canonicalAt, NotJson } from './json.js';
 import { type ResolvedPolicy, resolvePolicy } from './policy.js';
 import type { StartRunOptions } from './run.js';
 import type { EvalDefinition, TrialPolicy } from './types.js';
@@ -17,6 +18,7 @@ const RUN_OPTIONS: readonly string[] = [
   'reporters',
   'trialTimeoutMs',
   'labels',
+  'config',
   'filter',
   'partialChecks',
   'tokenBudget',
@@ -147,8 +149,9 @@ export function suggestion(key: string, names: readonly string[]): string {
 
 /** The optimal string alignment distance: insertions, deletions, substitutions and adjacent swaps. */
 function editDistance(a: string, b: string): number {
-  const rows = Array.from({ length: a.length + 1 }, (_, i) =>
-    Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
+  // The first row and the first column hold the distance to the empty prefix.
+  const rows = Array.from({ length: a.length + 1 }, (_row, i) =>
+    Array.from({ length: b.length + 1 }, (_cell, j) => (i === 0 || j === 0 ? i + j : 0)),
   );
   const at = (i: number, j: number): number => rows[i]?.[j] ?? 0;
   for (let i = 1; i <= a.length; i++) {
@@ -182,12 +185,13 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
   }
   rejectUnknownOptions('describeEval', options);
   const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
-  const { reporters, trialTimeoutMs, labels, filter, partialChecks, tokenBudget } = options;
+  const { reporters, trialTimeoutMs, labels, config, filter, partialChecks, tokenBudget } = options;
   if (suiteName !== undefined) requireText('name', suiteName);
   const run = {
     reporters,
     trialTimeoutMs,
     labels,
+    config,
     filter,
     partialChecks,
     tokenBudget,
@@ -218,21 +222,27 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Throws unless the signal, when there is one, is an `AbortSignal`, also one from another realm. */
+/** Whether the value has the shape of an `AbortSignal`, also one from another realm. */
+function isAbortSignal(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const { aborted, addEventListener } = value;
+  return typeof aborted === 'boolean' && typeof addEventListener === 'function';
+}
+
+/** Throws unless the signal, when there is one, is an `AbortSignal`. */
 export function validateSignal(signal: unknown): void {
   if (signal === undefined) return;
   // An `AbortController` is not one: it has no `aborted`, so nothing would ever stop the run.
-  const valid =
-    isObject(signal) &&
-    typeof signal.aborted === 'boolean' &&
-    typeof signal.addEventListener === 'function';
-  if (!valid) throw new TypeError(`signal must be an AbortSignal, got ${describeValue(signal)}`);
+  if (!isAbortSignal(signal)) {
+    throw new TypeError(`signal must be an AbortSignal, got ${describeValue(signal)}`);
+  }
 }
 
 function validateOptions({
   reporters,
   trialTimeoutMs,
   labels,
+  config,
   filter,
   signal,
   partialChecks,
@@ -248,6 +258,7 @@ function validateOptions({
     );
   }
   if (labels !== undefined) validateLabels(labels);
+  if (config !== undefined) validateConfig(config);
   if (filter !== undefined) requireFunction('filter', filter);
   validateSignal(signal);
   if (partialChecks !== undefined && partialChecks !== 'skip' && partialChecks !== 'fail') {
@@ -279,6 +290,23 @@ function validateLabels(labels: unknown): void {
     if (typeof value !== 'string') {
       throw new TypeError(`labels.${key} must be a string, got ${describeValue(value)}`);
     }
+  }
+}
+
+/**
+ * The config is a plain object that canonical JSON can write, because its hash needs that text: a
+ * lone surrogate, a number that is not finite and a value that is too deep are refused. The
+ * `RunStarted` event holds it, so its levels count from that event.
+ */
+function validateConfig(config: unknown): void {
+  if (!isPlainObject(config)) {
+    throw new TypeError(`config must be a JSON object, got ${describeValue(config)}`);
+  }
+  try {
+    canonicalAt(config, CONFIG_LEVELS);
+  } catch (error) {
+    if (error instanceof NotJson) throw new TypeError(`config must be JSON: ${error.reason}`);
+    throw error;
   }
 }
 
@@ -319,8 +347,8 @@ function validateDataset(evalName: string, dataset: unknown): string {
   if (!isObject(dataset)) {
     throw new TypeError(`dataset must be a Dataset, got ${describeValue(dataset)}`);
   }
-  const { cases } = dataset;
-  const id = dataset.id ?? evalName;
+  const { cases, id: datasetId } = dataset;
+  const id = datasetId ?? evalName;
   requireText('dataset.id', id);
   if (!Array.isArray(cases)) {
     throw new TypeError(`dataset.cases must be an array of EvalCase, got ${describeValue(cases)}`);
@@ -337,22 +365,25 @@ function validateDataset(evalName: string, dataset: unknown): string {
   return id;
 }
 
+/**
+ * A field of a case that is `undefined` or `null` (from JavaScript or JSON) is not given. A `skip`
+ * or `xfail` mark is a reason: `false`, `0` or `''` would skip the case or hide its failure.
+ */
 function validateCase(index: number, evalCase: unknown): void {
   if (!isObject(evalCase)) {
     throw new TypeError(
       `dataset.cases[${index}] must be an EvalCase, got ${describeValue(evalCase)}`,
     );
   }
-  const { id, tags } = evalCase;
+  const { id, tags, skip, xfail } = evalCase;
   requireText(`dataset.cases[${index}].id`, id);
-  if (
-    tags !== undefined &&
-    !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))
-  ) {
+  if (tags != null && !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))) {
     throw new TypeError(
       `dataset.cases[${index}].tags must be an array of strings, got ${describeValue(tags)}`,
     );
   }
+  if (skip != null) requireText(`dataset.cases[${index}].skip`, skip);
+  if (xfail != null) requireText(`dataset.cases[${index}].xfail`, xfail);
 }
 
 /** Throws when two items have one name: reports key scores and checks by name, so they would merge. */

@@ -25,6 +25,13 @@ export interface RunStarted extends EventBase {
   library: { name: string; version: string };
   policy: Required<TrialPolicy>;
   labels: Record<string, string>;
+  /**
+   * The `config` option of the run, as JSON: a copy with the keys in the order of the caller.
+   * Absent when the run was given none.
+   */
+  config?: Record<string, unknown>;
+  /** `sha256:` and the SHA-256 of the canonical JSON of `config`. Present when `config` is. */
+  configHash?: string;
 }
 
 export interface CaseStarted extends EventBase {

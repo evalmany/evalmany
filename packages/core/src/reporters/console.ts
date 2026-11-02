@@ -5,6 +5,7 @@ import type {
   RunCompleted,
   RunStarted,
 } from '../events.js';
+import { describeValue, isPlainObject } from '../util.js';
 
 const MARK = { pass: '✓', fail: '✗', error: '!', skip: '-', xfail: '·', xpass: '?' } as const;
 
@@ -17,9 +18,12 @@ export interface ConsoleReporterOptions {
 
 /**
  * Prints one summary when a run completes: totals, the cases that did not pass, and the checks.
- * One reporter can serve several runs, also at the same time.
+ * One reporter can serve several runs, also at the same time. `null` or `undefined` for an option
+ * means that it is not given. A `write` that is not a function, and a `verbose` that is not a
+ * boolean, throw a `TypeError` when you create the reporter, not at the end of a run.
  */
-export function consoleReporter({ write, verbose = false }: ConsoleReporterOptions = {}): Reporter {
+export function consoleReporter(options?: ConsoleReporterOptions): Reporter {
+  const { write, verbose } = checkedOptions(options);
   // biome-ignore lint/suspicious/noConsole: printing is this reporter's job.
   const print = write ?? ((text: string) => console.log(text));
   const runs = new Map<string, { title: string; lines: string[] }>();
@@ -40,17 +44,42 @@ export function consoleReporter({ write, verbose = false }: ConsoleReporterOptio
   };
 }
 
+/** The options of `consoleReporter` with their defaults. Throws a `TypeError` for a wrong value. */
+function checkedOptions(options: unknown): {
+  write: ((text: string) => void) | undefined;
+  verbose: boolean;
+} {
+  if (options !== undefined && options !== null && !isPlainObject(options)) {
+    throw new TypeError(
+      `consoleReporter: options must be an object, got ${describeValue(options)}`,
+    );
+  }
+  const { write, verbose } = (options ?? {}) as Record<string, unknown>;
+  if (write != null && typeof write !== 'function') {
+    throw new TypeError(`consoleReporter: write must be a function, got ${describeValue(write)}`);
+  }
+  if (verbose != null && typeof verbose !== 'boolean') {
+    throw new TypeError(
+      `consoleReporter: verbose must be a boolean, got ${describeValue(verbose)}`,
+    );
+  }
+  return {
+    write: write == null ? undefined : (write as (text: string) => void),
+    verbose: verbose === true,
+  };
+}
+
 /** `support-triage [model=…, prompt=…]`: the labels tell runs of one eval apart, for example per model. */
 function title({ evalName, labels }: RunStarted): string {
   const pairs = Object.entries(labels).map(([key, value]) => `${key}=${value}`);
   return pairs.length > 0 ? `${evalName} [${pairs.join(', ')}]` : evalName;
 }
 
-function header(title: string, { summary, runId }: RunCompleted): string {
+function header(runTitle: string, { summary, runId }: RunCompleted): string {
   const counts = Object.entries(summary.cases)
     .filter(([, count]) => count > 0)
     .map(([outcome, count]) => `${count} ${outcome}`);
-  return `${title}: ${counts.join(', ') || 'no cases'} (run ${runId})`;
+  return `${runTitle}: ${counts.join(', ') || 'no cases'} (run ${runId})`;
 }
 
 function line(event: CaseCompleted | CheckCompleted): string {

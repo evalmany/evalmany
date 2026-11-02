@@ -1,5 +1,5 @@
 {
-  "description": "Canonical JSON number formatting (ECMAScript Number::toString). Each implementation formats `value` as `canonical`.",
+  "description": "Canonical JSON number formatting (ECMAScript Number::toString). Each implementation formats `value` as `canonical`, and the line of an event writes the number as `canonical` too. A JSON integer is a number like any other: an integer that no double holds exactly (above 2^53) has the text of the double that it rounds to, in TypeScript and in Python (an `int` there), and an integer that is not a double has no text (canonical-json.json).",
   "cases": [
     { "value": 0, "canonical": "0" },
     { "value": -0.0, "canonical": "0" },
@@ -15,6 +15,18 @@
     { "value": 9007199254740993, "canonical": "9007199254740992" },
     { "value": 1e21, "canonical": "1e+21" },
     { "value": 1.7976931348623157e308, "canonical": "1.7976931348623157e+308" },
-    { "value": 5e-324, "canonical": "5e-324" }
+    { "value": 5e-324, "canonical": "5e-324" },
+    { "value": 9223372036854775807, "canonical": "9223372036854776000" },
+    { "value": -9223372036854775807, "canonical": "-9223372036854776000" },
+    { "value": 1000000000000000000000, "canonical": "1e+21" },
+    { "value": 123456789012345678901234567890, "canonical": "1.2345678901234568e+29" },
+    {
+      "value": 179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "canonical": "1.7976931348623157e+308"
+    },
+    {
+      "value": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+      "canonical": "1.7976931348623157e+308"
+    }
   ]
 }

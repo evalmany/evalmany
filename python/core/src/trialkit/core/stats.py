@@ -60,6 +60,12 @@ def wilson(passes: int, n: int) -> Interval:
     )
 
 
+def _hypot(x: float, y: float) -> float:
+    """`sqrt(x² + y²)`. `math.hypot` and `Math.hypot` of JavaScript round differently in the last
+    bit; this takes basic operations only, so both languages give the same bits for an interval."""
+    return math.sqrt(x * x + y * y)
+
+
 def rate_difference(a: Rate, b: Rate) -> RateDifference:
     """The difference of two independent pass rates, `a - b`, with its 95% interval
     (Newcombe's hybrid score method, from the two Wilson intervals)."""
@@ -70,8 +76,8 @@ def rate_difference(a: Rate, b: Rate) -> RateDifference:
     difference = pa - pb
     return RateDifference(
         difference=difference,
-        low=difference - math.hypot(pa - ia.low, ib.high - pb),
-        high=difference + math.hypot(ia.high - pa, pb - ib.low),
+        low=difference - _hypot(pa - ia.low, ib.high - pb),
+        high=difference + _hypot(ia.high - pa, pb - ib.low),
     )
 
 

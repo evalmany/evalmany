@@ -9,8 +9,9 @@ import asyncio
 import contextlib
 import inspect
 import json
+import re
 import urllib.parse
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, TypeAlias
 
@@ -35,11 +36,25 @@ _MAX_BODY_SHOWN = 300
 # digits and `-_.~`, so that the URL is the same text in both languages.
 _URL_SAFE = "!*'()"
 _EXISTS = ("RESOURCE_ALREADY_EXISTS", "ALREADY_EXISTS")
+# A version number: digits with no zero in front. The largest is the largest integer that a
+# JavaScript number holds exactly, so that this package and the TypeScript one accept the same.
+_VERSION = re.compile(r"[1-9][0-9]*")
+MAX_VERSION = 2**53 - 1
 
 
 def quote(text: str) -> str:
     """The text as one part of a URL: a path segment or the value of a query parameter."""
     return urllib.parse.quote(text, safe=_URL_SAFE)
+
+
+@dataclass(frozen=True, slots=True)
+class ModelVersion:
+    """A version of a registered model: the part of it that `load_prompt` needs."""
+
+    # The version number, from 1.
+    version: int
+    # The tags of the version. A tag that has no value is not there.
+    tags: Mapping[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +140,22 @@ class MlflowApi:
             "/api/2.0/mlflow/runs/update",
             {"run_id": run_id, "status": status, "end_time": end_time},
         )
+
+    async def model_version(self, name: str, version: int) -> ModelVersion:
+        """The version of a registered model that has this number.
+
+        MLflow keeps a prompt as a registered model, so this reads a prompt too:
+        https://mlflow.org/docs/latest/api_reference/rest-api.html#get-modelversion
+        """
+        path = f"/api/2.0/mlflow/model-versions/get?name={quote(name)}&version={version}"
+        return _model_version(await self._send("GET", path), f"GET {path}")
+
+    async def model_version_by_alias(self, name: str, alias: str) -> ModelVersion:
+        """The version of a registered model that an alias points to:
+        https://mlflow.org/docs/latest/api_reference/rest-api.html#get-model-version-by-alias
+        """
+        path = f"/api/2.0/mlflow/registered-models/alias?name={quote(name)}&alias={quote(alias)}"
+        return _model_version(await self._send("GET", path), f"GET {path}")
 
     async def create_assessments(self, items: Sequence[PendingAssessment]) -> None:
         """Sends the assessments one after the other.
@@ -307,3 +338,23 @@ def _required(reply: Any, path: Sequence[str], call: str) -> str:
     if isinstance(value, str) and value != "":
         return value
     raise InfrastructureError(f'mlflow: the reply of {call} has no "{".".join(path)}"')
+
+
+def _model_version(reply: Any, call: str) -> ModelVersion:
+    """The number and the tags of the `model_version` in a reply. Raises without a valid number."""
+    text = _required(reply, ("model_version", "version"), call)
+    if _VERSION.fullmatch(text) is None or int(text) > MAX_VERSION:
+        raise InfrastructureError(
+            f"mlflow: the reply of {call} has the version {describe_value(text)}, "
+            "which is no version number"
+        )
+    listed = _pick(reply, ("model_version", "tags"))
+    tags: dict[str, str] = {}
+    for tag in listed if isinstance(listed, list) else ():
+        if (
+            is_plain_object(tag)
+            and isinstance(tag.get("key"), str)
+            and isinstance(tag.get("value"), str)
+        ):
+            tags[tag["key"]] = tag["value"]
+    return ModelVersion(int(text), tags)

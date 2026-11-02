@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from python.pytest.tests.support import read_run, read_runs, verbose
+from trialkit.core import AtLeast
 from trialkit.core.adapter import eval_settings
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.pytest import describe_eval, eval_case
@@ -159,6 +160,78 @@ def test_trials_run_the_body_again_with_the_same_fixture_values_and_show_their_c
     assert len(read_run(pytester).of_type("TrialStarted")) == 6
 
 
+def test_the_counts_of_a_case_tell_passes_failures_and_errors_apart_also_when_two_are_equal(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        from trialkit.core import AtLeast
+
+        pytestmark = describe_eval(
+            "mixed", task=classify, trials=4, verdict=AtLeast(1), early_stop=False,
+            reporters=[RECORD],
+        )
+        N = {"split": 0, "mixed": 0}
+
+        def test_split(run):
+            # Trials 1 and 2 pass, trials 3 and 4 fail: as many passes as failures.
+            N["split"] += 1
+            assert N["split"] <= 2
+
+        def test_mixed(run):
+            # Trial 1 passes, trials 2 and 3 fail, and trial 4 ends in `error`.
+            N["mixed"] += 1
+            if N["mixed"] == 4:
+                run("throw")
+            assert N["mixed"] == 1
+        """,
+        "-v",
+    )
+
+    result.assert_outcomes(passed=2)
+    result.stdout.re_match_lines(
+        [
+            verbose("test_split", "PASSED (2/4 trials passed)"),
+            verbose("test_mixed", "PASSED (1/3 trials passed, 1 error)"),
+        ]
+    )
+
+
+def test_the_counts_are_a_property_next_to_those_that_the_test_records_and_a_skipped_case_has_none(
+    pytester: pytest.Pytester,
+) -> None:
+    run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_double_charge(run, record_property):
+            record_property("model", "mini")
+            assert run("I was charged twice.") == "billing"
+
+        @eval_case(skip="not ready")
+        def test_later(run):
+            raise AssertionError("it must not run")
+        """,
+        "--junitxml=report.xml",
+        "-o",
+        "junit_family=xunit2",
+    )
+
+    root = ET.parse(pytester.path / "report.xml").getroot()
+    properties = {
+        case.get("name"): [
+            (p.get("name"), p.get("value")) for p in case.findall("./properties/property")
+        ]
+        for case in root.iter("testcase")
+    }
+    assert properties == {
+        "test_double_charge": [("model", "mini"), ("trials", "1/1 trials passed")],
+        "test_later": [],
+    }
+
+
 def test_a_failed_body_fails_its_test_with_the_counts_the_assertion_and_the_line_of_the_body(
     pytester: pytest.Pytester,
 ) -> None:
@@ -280,6 +353,39 @@ def test_pytest_skip_skips_the_case_and_pytest_fail_is_a_failure_and_not_an_erro
     assert run.case("test_fails")["outcome"] == "fail"
 
 
+def test_pytest_fail_that_handles_an_infrastructure_error_is_a_failure_as_an_assert_is(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_fail(run):
+            try:
+                run("throw")
+            except ConnectionError:
+                pytest.fail("the model is down")
+
+        def test_assert(run):
+            try:
+                run("throw")
+            except ConnectionError:
+                raise AssertionError("the model is down")
+        """,
+    )
+
+    # The body handled the error and gave its own verdict: the case failed, it did not end in
+    # `error`, whether the body used `pytest.fail` or an assertion.
+    result.assert_outcomes(failed=2)
+    result.stdout.no_fnmatch_line("*InfrastructureError*")
+    run = read_run(pytester)
+    assert [run.case(case_id)["outcome"] for case_id in ("test_fail", "test_assert")] == [
+        "fail",
+        "fail",
+    ]
+
+
 def test_pytest_skip_in_an_async_test_skips_the_case_and_calls_nothing_after_it(
     pytester: pytest.Pytester,
 ) -> None:
@@ -306,6 +412,102 @@ def test_pytest_skip_in_an_async_test_skips_the_case_and_calls_nothing_after_it(
     assert run.case("test_stays")["outcome"] == "pass"
     # The skip came before the call of `run`: the case has no input.
     assert "inputHash" not in away
+
+
+def test_pytest_skip_after_the_verdict_was_decided_keeps_the_verdict_and_before_it_skips_the_case(
+    pytester: pytest.Pytester,
+) -> None:
+    # Three trials, and the majority needs two. Early stop is off, so every trial runs.
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval(
+            "classify", task=classify, trials=3, verdict="majority", early_stop=False,
+            reporters=[RECORD],
+        )
+        TRIALS = {}
+
+        def trial_of(test):
+            TRIALS[test] = TRIALS.get(test, 0) + 1
+            return TRIALS[test]
+
+        def test_passed_then_skipped(run):
+            if trial_of("passed") == 3:
+                pytest.skip("no account")
+            assert run("I was charged twice.") == "billing"
+
+        def test_failed_then_skipped(run):
+            if trial_of("failed") == 3:
+                pytest.skip("no account")
+            assert run("I was charged twice.") == "other"
+
+        def test_skipped_while_the_verdict_is_open(run):
+            if trial_of("open") == 2:
+                pytest.skip("no account")
+            assert run("I was charged twice.") == "billing"
+        """,
+    )
+
+    # The two trials that counted decided the first two cases. The third has one pass so far.
+    result.assert_outcomes(passed=1, failed=1, skipped=1)
+    run = read_run(pytester)
+    cases = {
+        e["caseId"]: (e["outcome"], e["passes"], e["failures"])
+        for e in run.of_type("CaseCompleted")
+    }
+    assert cases == {
+        "test_passed_then_skipped": ("pass", 2, 0),
+        "test_failed_then_skipped": ("fail", 0, 2),
+        "test_skipped_while_the_verdict_is_open": ("skip", 1, 0),
+    }
+
+
+def test_pytest_skip_without_a_reason_skips_the_case_with_an_empty_reason(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_away(run):
+            pytest.skip()
+
+        async def test_away_async(run):
+            pytest.skip()
+        """,
+    )
+
+    result.assert_outcomes(skipped=2)
+    run = read_run(pytester)
+    for case_id in ("test_away", "test_away_async"):
+        case = run.case(case_id)
+        assert (case["outcome"], case["reason"]) == ("skip", "")
+
+
+def test_a_case_that_passed_shows_a_dot_in_the_progress_of_pytest(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(pytester, PASSING)
+
+    result.assert_outcomes(passed=2)
+    result.stdout.fnmatch_lines(["test_demo.py ..*"])
+
+
+def test_a_plugin_that_calls_the_test_function_itself_does_not_get_the_call_of_a_case(
+    pytester: pytest.Pytester,
+) -> None:
+    # A plugin for coroutine tests may do this. The body of a case runs as the trials of its case.
+    result = run_form(
+        pytester,
+        PASSING,
+        conftest="""
+        def pytest_pyfunc_call(pyfuncitem):
+            raise AssertionError("another plugin called the test function")
+        """,
+    )
+
+    result.assert_outcomes(passed=2)
 
 
 def test_an_evalcase_parameter_and_eval_case_give_tags_metadata_skip_and_xfail_to_cases(
@@ -362,6 +564,66 @@ def test_an_evalcase_parameter_and_eval_case_give_tags_metadata_skip_and_xfail_t
         "test_marked": ["a"],
     }
     assert "inputHash" not in run.case("test_ticket[later]")
+
+
+def test_the_warning_of_an_xpass_case_reports_the_line_of_its_test_function(
+    pytester: pytest.Pytester,
+) -> None:
+    write_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @eval_case(xfail="bug 8")
+        def test_fixed(run):
+            assert run("I see an error on upload.") == "bug"
+        """,
+    )
+
+    result = pytester.runpytest()
+
+    # pytest names the first line of a decorated function: the line of its first decorator.
+    lines = (pytester.path / "test_demo.py").read_text("utf-8").splitlines()
+    line = 1 + next(number for number, text in enumerate(lines) if text.startswith("@eval_case"))
+    result.stdout.fnmatch_lines(
+        [
+            f"*test_demo.py:{line}: PytestWarning: marked xfail (bug 8) but passed; *",
+            '*@eval_case(xfail="bug 8")',
+        ]
+    )
+
+
+def test_the_warning_of_an_xpass_case_on_the_first_line_of_its_file_reports_line_1(
+    pytester: pytest.Pytester,
+) -> None:
+    # pytest counts lines from 0, so the first line is `0`, which is no reason to say "no line".
+    pytester.makepyfile(
+        test_demo="""
+        def test_fixed(run):
+            assert run("ok") == "ok"
+
+
+        from trialkit.core import jsonl_file
+        from trialkit.pytest import describe_eval, eval_case
+
+
+        def task(text, ctx):
+            return text
+
+
+        pytestmark = describe_eval("demo", task=task, reporters=[jsonl_file(dir="results")])
+        test_fixed = eval_case(xfail="bug 8")(test_fixed)
+        """
+    )
+
+    result = pytester.runpytest()
+
+    result.stdout.fnmatch_lines(
+        [
+            "*test_demo.py:1: PytestWarning: marked xfail (bug 8) but passed; *",
+            "*def test_fixed(run):",
+        ]
+    )
 
 
 def collected(pytester: pytest.Pytester, source: str, *args: str) -> list[str]:
@@ -489,7 +751,12 @@ def test_marks_from_an_evalcase_parameter_and_from_eval_case_are_refused(
     )
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
-    result.stdout.fnmatch_lines(["*the marks come from an EvalCase parameter and from eval_case*"])
+    result.stdout.fnmatch_lines(
+        [
+            "*test_both*: the marks come from an EvalCase parameter and from eval_case: "
+            "give them in one place"
+        ]
+    )
 
 
 def test_two_evalcase_parameters_on_one_test_are_refused(pytester: pytest.Pytester) -> None:
@@ -507,7 +774,30 @@ def test_two_evalcase_parameters_on_one_test_are_refused(pytester: pytest.Pytest
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
     result.stdout.fnmatch_lines(
-        ["*test_both*the test has more than one EvalCase parameter; a case has one set of marks*"]
+        ["*test_both*: the test has more than one EvalCase parameter; a case has one set of marks"]
+    )
+
+
+@pytest.mark.parametrize("mark", ["skip", "xfail"])
+@pytest.mark.parametrize("reason", ['""', "False", "5"])
+def test_an_evalcase_parameter_with_a_mark_that_is_no_reason_fails_the_collection(
+    pytester: pytest.Pytester, mark: str, reason: str
+) -> None:
+    # A row of data with `xfail: false` must not become a case that is known to fail.
+    result = run_form(
+        pytester,
+        f"""
+        pytestmark = describe_eval("classify", task=classify)
+
+        @pytest.mark.parametrize("ticket", [EvalCase(id="x", input="x", {mark}={reason})])
+        def test_ticket(run, ticket):
+            pass
+        """,
+    )
+
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(
+        [f"*test_ticket[[]x]: the EvalCase parameter.{mark} must be a non-empty string, got *"]
     )
 
 
@@ -579,6 +869,196 @@ def test_describe_eval_on_a_function_and_a_module_without_a_test_fail_the_collec
     )
 
 
+def test_a_mark_that_is_set_on_a_function_by_hand_fails_the_collection_too(
+    pytester: pytest.Pytester,
+) -> None:
+    # `pytestmark` of a function may be one mark and not a list, as it is for a module.
+    result = run_form(
+        pytester,
+        """
+        def test_function(run):
+            pass
+
+        test_function.pytestmark = describe_eval("classify", task=classify)
+        """,
+    )
+
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(
+        ["*describe_eval marks a module or a class, and test_function is a function*"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "node"),
+    [
+        (
+            """
+            pytestmark = [
+                describe_eval("first", task=classify, reporters=[RECORD]),
+                describe_eval("second", task=classify, reporters=[RECORD]),
+            ]
+
+            def test_a(run):
+                assert run("I was charged twice.") == "billing"
+            """,
+            "test_demo.py",
+        ),
+        (
+            """
+            @describe_eval("first", task=classify, reporters=[RECORD])
+            @describe_eval("second", task=classify, reporters=[RECORD])
+            class TestTickets:
+                def test_a(self, run):
+                    assert run("I was charged twice.") == "billing"
+            """,
+            "test_demo.py::TestTickets",
+        ),
+        (
+            """
+            class TestTickets:
+                pytestmark = [
+                    describe_eval("first", task=classify, reporters=[RECORD]),
+                    describe_eval("second", task=classify, reporters=[RECORD]),
+                ]
+
+                def test_a(self, run):
+                    assert run("I was charged twice.") == "billing"
+            """,
+            "test_demo.py::TestTickets",
+        ),
+        (
+            """
+            @describe_eval("first", task=classify, reporters=[RECORD])
+            @describe_eval("second", task=classify, reporters=[RECORD])
+            class Base:
+                def test_a(self, run):
+                    assert run("I was charged twice.") == "billing"
+
+            class TestTickets(Base):
+                pass
+            """,
+            "test_demo.py::TestTickets",
+        ),
+        (
+            """
+            @describe_eval("first", task=classify, reporters=[RECORD])
+            @describe_eval("second", task=classify, reporters=[RECORD])
+            class Base:
+                def test_a(self, run):
+                    assert run("I was charged twice.") == "billing"
+
+            class TestTickets(Base):
+                pytestmark = [pytest.mark.filterwarnings("ignore")]
+            """,
+            "test_demo.py::TestTickets",
+        ),
+    ],
+    ids=[
+        "a module",
+        "a class with two decorators",
+        "a class with a list in its pytestmark",
+        "a class that inherits two",
+        "a class that sets other marks and inherits two",
+    ],
+)
+def test_two_describe_eval_marks_on_one_module_or_class_fail_the_collection(
+    pytester: pytest.Pytester, source: str, node: str
+) -> None:
+    # The last mark won without a word: the tests were the cases of the second eval, and the first
+    # eval did not exist.
+    result = run_form(pytester, source)
+
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(
+        [f"*describe_eval marks {node} 2 times. A module or a class is one eval*"]
+    )
+    assert not (pytester.path / "results").exists()
+
+
+def test_a_class_that_sets_one_describe_eval_beats_the_two_that_it_inherits(
+    pytester: pytest.Pytester,
+) -> None:
+    # The marks of a base class and the mark of its subclass do not add up: the closest one counts.
+    result = run_form(
+        pytester,
+        """
+        @describe_eval("first", task=classify, reporters=[RECORD])
+        @describe_eval("second", task=classify, reporters=[RECORD])
+        class Base:
+            def test_a(self, run):
+                assert run("I was charged twice.") == "billing"
+
+        @describe_eval("own", task=classify, reporters=[RECORD])
+        class TestTickets(Base):
+            pass
+        """,
+    )
+
+    result.assert_outcomes(passed=1)
+    assert read_run(pytester).started["evalName"] == "own"
+
+
+def test_a_module_without_a_test_fails_only_when_describe_eval_marks_it(
+    pytester: pytest.Pytester,
+) -> None:
+    pytester.makepyfile(test_helpers="CONSTANT = 1\n")
+    marks = "[describe_eval('empty', task=classify), pytest.mark.filterwarnings('ignore')]"
+    pytester.makepyfile(test_empty=FORM + f"\npytestmark = {marks}\n")
+
+    unmarked = pytester.runpytest("test_helpers.py")
+    # The mark is one of two on the module: it still makes the module an eval with no case.
+    marked = pytester.runpytest("test_empty.py")
+
+    assert unmarked.ret == pytest.ExitCode.NO_TESTS_COLLECTED
+    assert marked.ret == pytest.ExitCode.INTERRUPTED
+    marked.stdout.fnmatch_lines(
+        ["*describe_eval marks test_empty.py, and it has no test function*"]
+    )
+
+
+def test_metadata_that_is_not_json_fails_the_collection_of_its_test(
+    pytester: pytest.Pytester,
+) -> None:
+    # The dataset of the eval is hashed, so each case must be JSON. The collection says which test.
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify)
+
+        @eval_case(metadata={"key": object()})
+        def test_a(run):
+            pass
+        """,
+    )
+
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(["*test_a: *metadata*"])
+
+
+def test_an_evalcase_parameter_whose_id_is_no_name_gets_the_id_that_pytest_makes(
+    pytester: pytest.Pytester,
+) -> None:
+    ids = collected(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify)
+
+        ODD = [
+            EvalCase(id="", input="x"),
+            EvalCase(id=5, input="y"),
+            EvalCase(id="named", input="z"),
+        ]
+
+        @pytest.mark.parametrize("ticket", ODD)
+        def test_ticket(run, ticket):
+            pass
+        """,
+    )
+
+    assert ids == ["test_ticket[ticket0]", "test_ticket[ticket1]", "test_ticket[named]"]
+
+
 def test_a_class_is_one_eval_with_its_own_run_and_ids_that_start_at_the_class(
     pytester: pytest.Pytester,
 ) -> None:
@@ -605,6 +1085,77 @@ def test_a_class_is_one_eval_with_its_own_run_and_ids_that_start_at_the_class(
     assert [e["caseId"] for e in read_run(pytester).of_type("CaseCompleted")] == [
         "test_double_charge"
     ]
+
+
+def test_two_classes_of_one_module_run_with_their_own_policy_and_record_their_own_run(
+    pytester: pytest.Pytester,
+) -> None:
+    # The bar of a case belongs to its eval: there is no bar for one case alone. The same body
+    # pattern, one failing trial in the middle, is decided by the policy of the class it is in.
+    result = run_form(
+        pytester,
+        """
+        from trialkit.core import AtLeast
+
+        TRIALS = {}
+
+        def passes_in(test, *failing):
+            \"\"\"True unless the trial that runs now, 1, 2, 3 and so on, is one of `failing`.\"\"\"
+            TRIALS[test] = TRIALS.get(test, 0) + 1
+            return TRIALS[test] not in failing
+
+        def classified(passes):
+            return "billing" if passes else "other"
+
+        @describe_eval("strict", task=classify, trials=20, verdict=AtLeast(16), reporters=[RECORD])
+        class TestStrict:
+            def test_every_trial_passes(self, run):
+                assert run("I was charged twice.") == classified(True)
+
+            def test_fifteen_of_twenty(self, run):
+                assert run("I was charged twice.") == classified(
+                    passes_in("fifteen", 4, 8, 12, 16, 20)
+                )
+
+        @describe_eval("loose", task=classify, trials=3, verdict="majority", reporters=[RECORD])
+        class TestLoose:
+            def test_two_of_three(self, run):
+                assert run("I was charged twice.") == classified(passes_in("two", 2))
+
+            def test_one_of_three(self, run):
+                assert run("I was charged twice.") == classified(passes_in("one", 1, 3))
+        """,
+        "-v",
+    )
+
+    result.assert_outcomes(passed=2, failed=2)
+    result.stdout.re_match_lines(
+        [
+            verbose("TestStrict::test_every_trial_passes", "PASSED (16/16 trials passed)"),
+            verbose("TestStrict::test_fifteen_of_twenty", "FAILED"),
+            verbose("TestLoose::test_two_of_three", "PASSED (2/3 trials passed)"),
+            verbose("TestLoose::test_one_of_three", "FAILED"),
+        ]
+    )
+    loose, strict = read_runs(pytester)
+    assert (loose.started["evalName"], loose.started["policy"]) == (
+        "loose",
+        {"trials": 3, "verdict": "majority", "earlyStop": True, "errorRetries": 0},
+    )
+    assert (strict.started["evalName"], strict.started["policy"]) == (
+        "strict",
+        {"trials": 20, "verdict": {"atLeast": 16}, "earlyStop": True, "errorRetries": 0},
+    )
+    assert loose.started["runId"] != strict.started["runId"]
+    for run, expected in [
+        (strict, [("test_every_trial_passes", "pass", 16), ("test_fifteen_of_twenty", "fail", 20)]),
+        (loose, [("test_two_of_three", "pass", 3), ("test_one_of_three", "fail", 3)]),
+    ]:
+        started = [e["caseId"] for e in run.of_type("TrialStarted")]
+        assert [
+            (e["caseId"], e["outcome"], started.count(e["caseId"]))
+            for e in run.of_type("CaseCompleted")
+        ] == expected
 
 
 LOCATIONS = """
@@ -861,6 +1412,47 @@ def test_a_def_test_that_returns_an_awaitable_ends_in_error_with_a_message_to_de
     assert "declare the test with `async def`" in read_run(pytester).case("test_def")["reason"]
 
 
+def test_a_def_test_that_returns_an_awaitable_closes_a_coroutine_and_shows_no_frame_of_the_plugin(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        import inspect
+
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+        COROUTINES = []
+
+        async def helper(run):
+            return "billing"
+
+        class Awaitable:
+            def __await__(self):
+                yield
+
+        def test_coroutine(run):
+            COROUTINES.append(helper(run))
+            return COROUTINES[0]
+
+        def test_another_awaitable(run):
+            return Awaitable()
+
+        def test_the_coroutine_was_closed():
+            assert inspect.getcoroutinestate(COROUTINES[0]) == "CORO_CLOSED"
+        """,
+    )
+
+    result.assert_outcomes(passed=1, failed=2)
+    result.stdout.fnmatch_lines(
+        [
+            'E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: the test "test_cor*',
+            'E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: the test "test_ano*',
+        ]
+    )
+    for frame_of in ("*form.py*", "*runs.py*", "*testform.py*"):
+        result.stdout.no_fnmatch_line(frame_of)
+
+
 def test_a_run_and_a_score_that_are_awaited_in_other_tasks_work(pytester: pytest.Pytester) -> None:
     result = run_form(
         pytester,
@@ -886,15 +1478,23 @@ def test_run_and_score_are_fixtures_of_the_test_form_only(pytester: pytest.Pytes
     result = run_form(
         pytester,
         """
-        def test_plain(run):
+        def test_plain_run(run):
+            pass
+
+        def test_plain_score(score):
             pass
         """,
     )
 
-    result.assert_outcomes(errors=1)
+    result.assert_outcomes(errors=2)
     result.stdout.fnmatch_lines(
-        ['*the fixture "run" works in a test of a module or class that describe_eval marks*']
+        [
+            '*the fixture "run" works in a test of a module or class that describe_eval marks*',
+            '*the fixture "score" works in a test of a module or class that describe_eval marks*',
+        ]
     )
+    # The error is its message: the fixture and the plugin show no frame.
+    result.stdout.no_fnmatch_line("*__init__.py*")
 
 
 def test_run_and_score_that_a_thread_of_its_own_calls_say_that_it_has_no_trial(
@@ -924,13 +1524,13 @@ def test_run_and_score_that_a_thread_of_its_own_calls_say_that_it_has_no_trial(
             return outcome[0]
 
         def test_a_thread_that_gets_no_trial(run, score):
-            for call in (
-                lambda: run("I was charged twice."),
-                lambda: score(exact, "billing", "billing"),
+            for name, call in (
+                ("run", lambda: run("I was charged twice.")),
+                ("score", lambda: score(exact, "billing", "billing")),
             ):
                 error = in_a_thread(call)
                 assert isinstance(error, RuntimeError), error
-                assert "no trial of this thread or task is running" in str(error)
+                assert str(error).startswith(f"{name}: no trial of this thread or task is running")
                 assert "contextvars.copy_context().run(...)" in str(error)
 
         def test_a_thread_that_gets_the_trial_by_copying_its_context(run, score):
@@ -941,6 +1541,30 @@ def test_run_and_score_that_a_thread_of_its_own_calls_say_that_it_has_no_trial(
     )
 
     result.assert_outcomes(passed=2)
+
+
+def test_run_in_a_fixture_says_that_no_trial_runs_and_shows_no_frame_of_the_plugin(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @pytest.fixture
+        def answer(run):
+            return run("I was charged twice.")
+
+        def test_a(answer):
+            pass
+        """,
+    )
+
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(
+        ["E*RuntimeError: run: no trial of this thread or task is running*"]
+    )
+    result.stdout.no_fnmatch_line("*form.py*")
 
 
 def test_a_session_makes_its_own_run_and_the_task_runs_again_in_a_second_session(
@@ -975,10 +1599,17 @@ def test_a_plugin_that_reruns_a_failed_test_does_not_run_its_body_again(
         """,
     )
 
-    result = pytester.runpytest_subprocess("--reruns", "2", timeout=120)
+    result = pytester.runpytest_subprocess(
+        "--reruns", "2", "--junitxml=report.xml", "-o", "junit_family=xunit2", timeout=120
+    )
 
     result.assert_outcomes(failed=1)
     assert (pytester.path / "calls.txt").read_text("utf-8") == "call\n"
+    # Each attempt reports the counts of its case once, and does not add to the attempt before.
+    testcases = ET.parse(pytester.path / "report.xml").getroot().findall(".//testcase")
+    assert testcases
+    for testcase in testcases:
+        assert [p.get("name") for p in testcase.findall(".//property")] == ["trials"]
 
 
 def test_xdist_with_one_file_for_each_worker_runs_the_eval_once(pytester: pytest.Pytester) -> None:
@@ -1074,21 +1705,31 @@ def test_describe_eval_takes_the_options_of_the_eval_with_the_same_types_and_def
 
 
 def test_describe_eval_checks_its_options_when_it_is_called_and_returns_a_mark() -> None:
-    mark = describe_eval("classify", task=lambda text: text, trials=2)
+    mark = describe_eval("classify", task=lambda text: text, trials=2, config={"model": "m"})
 
     assert mark.name == "trialkit_eval"
     with pytest.raises(ValueError, match=r"trials must be an integer >= 1, got 0"):
         describe_eval("classify", task=lambda text: text, trials=0)
+    with pytest.raises(ValueError, match=r"verdict needs 17 passes, but there are 16 trials"):
+        describe_eval("classify", task=lambda text: text, trials=16, verdict=AtLeast(17))
     with pytest.raises(TypeError, match=r"name must be a non-empty string"):
         describe_eval("", task=lambda text: text)
+    with pytest.raises(TypeError, match=r'config must be a JSON object, got "model=m"'):
+        describe_eval("classify", task=lambda text: text, config="model=m")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match=r"config must be JSON: NaN is not valid JSON"):
+        describe_eval("classify", task=lambda text: text, config={"t": float("nan")})
 
 
 def test_eval_case_checks_its_arguments_when_it_is_called() -> None:
     assert eval_case(tags=["a"], metadata={"k": 1}, skip=None).name == "trialkit_case"
     with pytest.raises(TypeError, match=r"eval_case\.tags must be a list or tuple of strings"):
         eval_case(tags="a")
-    with pytest.raises(TypeError, match=r"eval_case\.skip must be a string, got 5"):
-        eval_case(skip=5)  # type: ignore[arg-type]
+    # A reason is a non-empty string: `False`, `0` and `""` are no reasons.
+    for value in (5, False, 0, ""):
+        with pytest.raises(TypeError, match=r"^eval_case\.skip must be a non-empty string, got "):
+            eval_case(skip=value)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match=r"^eval_case\.xfail must be a non-empty string, got "):
+            eval_case(xfail=value)  # type: ignore[arg-type]
 
 
 def test_a_wrong_option_fails_the_test_module_with_the_line_of_the_declaration(
@@ -1112,5 +1753,32 @@ def test_a_wrong_option_fails_the_test_module_with_the_line_of_the_declaration(
             "E*ValueError: trial_timeout_ms must be an integer from 1 to 2147483647, got 0",
         ]
     )
-    for library in ("*adapter.py*", "*validate.py*"):
+    # The frame of `describe_eval` is in the library too: the user sees their own line only.
+    for library in ("*adapter.py*", "*validate.py*", "*__init__.py*"):
+        result.stdout.no_fnmatch_line(library)
+
+
+def test_a_wrong_case_mark_fails_the_test_module_with_the_line_of_the_mark(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @eval_case(tags="regression")
+        def test_a(run):
+            pass
+        """,
+        "-q",
+    )
+
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(
+        [
+            "*@eval_case(tags=*",
+            'E*TypeError: eval_case.tags must be a list or tuple of strings, got "regression"',
+        ]
+    )
+    for library in ("*adapter.py*", "*validate.py*", "*__init__.py*"):
         result.stdout.no_fnmatch_line(library)

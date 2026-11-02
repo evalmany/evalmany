@@ -1,6 +1,8 @@
 # @trialkit/report-junit
 
-Reporter that writes JUnit XML, one file per run, so CI systems can show eval results as test results. Node.js only: it writes files. Pre-release: nothing is published yet.
+A trialkit reporter that writes JUnit XML, one file per run, so that a CI system shows eval results as test results. It runs in Node.js only, because it writes files.
+
+Pre-release: nothing is published yet.
 
 ## Install
 
@@ -10,11 +12,20 @@ npm install @trialkit/report-junit @trialkit/core
 
 `@trialkit/core` is a peer dependency. This package has no runtime dependencies.
 
-## API
+## Example
 
-### `junitFile(options)`
+```ts
+import { runEval } from '@trialkit/core';
+import { junitFile } from '@trialkit/report-junit';
 
-Returns a `Reporter` for `runEval` (`reporters: [junitFile({ dir: 'reports' })]`). It writes the file when the run completes, and keeps its state per run, so one reporter can serve several runs at the same time.
+await runEval(definition, { reporters: [junitFile({ dir: 'reports' })] });
+```
+
+The `reporters` option of `describeEval` and `evalSuite` takes it too. There, the option replaces the default file, so also keep `jsonlFile({ dir: 'eval-results' })` from `@trialkit/core/node` in the list.
+
+## `junitFile(options)`
+
+Returns a `Reporter`. It writes the file when the run completes. It keeps its state per run, so one reporter can serve several runs at the same time.
 
 `options` takes exactly one of these:
 
@@ -23,13 +34,13 @@ Returns a `Reporter` for `runEval` (`reporters: [junitFile({ dir: 'reports' })]`
 | `dir: string`  | Writes `<dir>/<eval name>.<run id>.xml`. The directory is created. The eval name keeps letters and digits of any script; other characters become `-`. Two runs never share a file. |
 | `path: string` | Writes exactly this file. The directory is created. The file must not exist: an existing file is a reporter error, and the file is not changed. Use this for one run per file.     |
 
-Passing both, neither, or an empty string throws a `TypeError` when `junitFile` is called.
+Both, neither, or an empty string throws a `TypeError` when you call `junitFile`.
 
-Errors that the reporter throws, for example an existing `path`, are returned in `RunResult.reporterErrors`. They never change an outcome.
+An error that the reporter throws, for example for an existing `path`, is in `RunResult.reporterErrors`. It never changes an outcome.
 
 ## Output
 
-One `<testsuite>` per run, named after the eval. Its `tests`, `failures`, `errors`, `skipped`, and `time` attributes come from the run summary. `timestamp` is the start time of the run.
+One `<testsuite>` per run, named after the eval. Its `tests`, `failures`, `errors`, `skipped` and `time` attributes come from the run summary. `timestamp` is the start time of the run.
 
 `<properties>` holds `dataset.hash` and each run label.
 
@@ -47,7 +58,7 @@ One `<testcase>` per case, with `classname` set to the eval name and `name` set 
 
 `time` is in seconds with three decimals. It is the sum of the trial durations of a case. Set checks have no time.
 
-Text and attribute values are escaped. Characters that XML 1.0 forbids (most control characters, and lone surrogates) are removed.
+Text and attribute values are escaped. Characters that XML 1.0 forbids (most control characters, lone surrogates, U+FFFE and U+FFFF) are removed.
 
 ## GitHub Actions
 
@@ -63,13 +74,15 @@ jobs:
   evals:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
       - run: npm ci
       - run: npx tsx evals/run.ts # calls runEval({ reporters: [junitFile({ dir: 'reports' })] })
-      - uses: dorny/test-reporter@v1
+      - uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0
         if: always()
         with:
           name: evals
@@ -78,4 +91,4 @@ jobs:
           fail-on-error: true
 ```
 
-`if: always()` publishes the report also when the eval fails. Set `fail-on-error` to match your policy.
+`if: always()` publishes the report also when the eval fails. Set `fail-on-error` to match your policy. Each action is pinned to a full commit SHA, because a tag such as `@v3` can move to other code.

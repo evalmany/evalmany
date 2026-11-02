@@ -139,6 +139,23 @@ WRONG_DEFINITIONS: list[tuple[dict[str, Any], type[Exception], str]] = [
         TypeError,
         "dataset.cases[0].input must be a JSON value: a string has a lone surrogate",
     ),
+    *[
+        (
+            {"dataset": Dataset(id="d", cases=[EvalCase(id="a", input="x", **{mark: value})])},  # type: ignore[arg-type]
+            TypeError,
+            f"dataset.cases[0].{mark} must be a non-empty string, got {shown}",
+        )
+        for mark in ("skip", "xfail")
+        for value, shown in (
+            (False, "false"),
+            (True, "true"),
+            (0, "0"),
+            ("", '""'),
+            ({}, "{}"),
+            ([], "[]"),
+            (5, "5"),
+        )
+    ],
 ]
 
 WRONG_OPTIONS: list[tuple[dict[str, Any], type[Exception], str]] = [
@@ -223,6 +240,29 @@ class TestAWrongDefinitionOrOption:
             await run_eval(wrong)
         assert calls == []
 
+    @pytest.mark.parametrize("mark", ["skip", "xfail"])
+    @asynctest
+    async def test_refuses_a_mark_that_is_not_a_reason_before_any_trial_starts(
+        self, mark: str
+    ) -> None:
+        # A row of data with `"xfail": false` must not turn a failing case into a known failure.
+        calls: list[str] = []
+
+        async def counting(text: str, ctx: TrialContext) -> str:
+            calls.append(text)
+            return "wrong"
+
+        cases = [
+            EvalCase(id="good", input="a", expected=RIGHT),
+            EvalCase(id="bad", input="b", expected=RIGHT, **{mark: False}),  # type: ignore[arg-type]
+        ]
+
+        with pytest.raises(TypeError) as raised:
+            await run_eval(single_case_eval(counting, dataset=Dataset(id="d", cases=cases)))
+
+        assert str(raised.value) == f"dataset.cases[1].{mark} must be a non-empty string, got false"
+        assert calls == []
+
 
 class TestATaskThatTakesTheInputOnly:
     def one_argument(self, text: str) -> str:
@@ -291,6 +331,7 @@ RUN_OPTIONS = (
     "concurrency",
     "trial_timeout_ms",
     "labels",
+    "config",
     "filter",
     "partial_checks",
     "token_budget",
@@ -360,6 +401,7 @@ class TestNoneIsTheDefault:
             concurrency=None,
             trial_timeout_ms=None,
             labels=None,
+            config=None,
             filter=None,
             partial_checks=None,
             token_budget=None,
@@ -377,6 +419,26 @@ class TestNoneIsTheDefault:
             None,
             None,
         )
+
+    @asynctest
+    async def test_a_case_whose_marks_are_none_runs_as_a_case_without_marks(self) -> None:
+        async def wrong(text: str, ctx: TrialContext) -> str:
+            return "wrong"
+
+        case = EvalCase(
+            id="only",
+            input="x",
+            expected=RIGHT,
+            skip=None,
+            xfail=None,
+            tags=None,  # type: ignore[arg-type]
+            metadata=None,  # type: ignore[arg-type]
+        )
+
+        result = await run_eval(single_case_eval(wrong, dataset=Dataset(id="d", cases=[case])))
+
+        # Not skipped and not a known failure: a failure that the gate sees.
+        assert (result.cases[0].outcome, result.summary.ok) == ("fail", False)
 
     @asynctest
     async def test_a_definition_that_gives_none_for_its_policy_and_checks_runs(self) -> None:

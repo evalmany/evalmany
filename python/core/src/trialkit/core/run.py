@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import json
 import math
 import time
 import uuid
@@ -29,6 +30,8 @@ from trialkit.core.events import (
     summary_event,
     trial_event_fields,
 )
+from trialkit.core.hashing import config_hash
+from trialkit.core.jsontext import json_text
 from trialkit.core.policy import TrialPolicy, decide, required_passes
 from trialkit.core.results import (
     CaseOutcome,
@@ -217,7 +220,7 @@ class Run(Generic[InputT, ExpectedT]):
                 # The trial has no result, but its model calls cost tokens, so they count toward
                 # the budget.
                 self._add_usage(trial.usage)
-                return _case_result(case, state, "skip", trial.reason, program)
+                return _skipped(case, state, trial, self._policy, program)
             self._record_trial(case, state, trial)
         return self._settle(case, state, program)
 
@@ -229,13 +232,14 @@ class Run(Generic[InputT, ExpectedT]):
         When the policy wanted another trial but the budget did not let it start, that is why the
         run stopped.
         """
-        stopped = self._should_continue(state) and self._budget_reached()
+        wanted = self._should_continue(state)
+        stopped = wanted and self._budget_reached()
         if stopped:
             self._stop("tokenBudget")
-        outcome, reason = _verdict(case, state, self._policy)
+        outcome, reason = _verdict(case, state, self._policy, wanted=wanted)
         # The budget stopped the trials before the verdict: the case did not finish. That is not
         # an error.
-        if outcome == "error" and stopped and state.errors <= self._policy.error_retries:
+        if outcome == "error" and stopped:
             reason = f"{self._budget_reason()} before the verdict"
             return _case_result(case, state, "skip", reason, program)
         return _case_result(case, state, outcome, reason, program)
@@ -304,14 +308,7 @@ class Run(Generic[InputT, ExpectedT]):
         partial = any(check.outcome == "skip" for check in checks) and any(
             result.outcome == "skip" and result.case_id not in skip_marked for result in cases
         )
-        summary = _summarize(
-            cases,
-            checks,
-            duration_ms=(time.perf_counter() - self._started) * 1000,
-            usage=TokenUsage(self._input_tokens, self._output_tokens),
-            stopped_by=self._stopped_by,
-            partial=partial,
-        )
+        summary = self._summarize(cases, checks, partial=partial)
         self._bus.emit({"type": "RunCompleted", "summary": summary_event(summary)})
         reporter_errors = await self._bus.close()
         return RunResult(
@@ -325,13 +322,62 @@ class Run(Generic[InputT, ExpectedT]):
             reporter_errors=reporter_errors,
         )
 
+    def _summarize(
+        self, cases: Sequence[CaseResult], checks: Sequence[CheckResult], *, partial: bool
+    ) -> RunSummary:
+        """The summary of a run. `ok` is false when:
 
-async def start_run(
+        - a case or a set check ended in `fail` or `error`,
+        - the run stopped early,
+        - cases ran, and none of them came to a verdict (`pass`, `fail`, `xfail` or `xpass`): every
+          case skipped, so the run checked nothing, or
+        - `partial` is true: a set check skipped because a case skipped while it ran, so the check
+          covered only some of the cases.
+
+        A gate that ran nothing, or only part of its cases, must not pass.
+        """
+        case_counts: dict[CaseOutcome, int] = {
+            "pass": 0,
+            "fail": 0,
+            "error": 0,
+            "skip": 0,
+            "xfail": 0,
+            "xpass": 0,
+        }
+        check_counts: dict[CheckOutcome, int] = {"pass": 0, "fail": 0, "error": 0, "skip": 0}
+        for case in cases:
+            case_counts[case.outcome] += 1
+        for check in checks:
+            check_counts[check.outcome] += 1
+        failed = (
+            case_counts["fail"]
+            + case_counts["error"]
+            + check_counts["fail"]
+            + check_counts["error"]
+        )
+        verdicts = (
+            case_counts["pass"] + case_counts["fail"] + case_counts["xfail"] + case_counts["xpass"]
+        )
+        return RunSummary(
+            cases=case_counts,
+            checks=check_counts,
+            ok=failed == 0
+            and self._stopped_by is None
+            and (len(cases) == 0 or verdicts > 0)
+            and not partial,
+            duration_ms=(time.perf_counter() - self._started) * 1000,
+            usage=TokenUsage(self._input_tokens, self._output_tokens),
+            stopped_by=self._stopped_by,
+        )
+
+
+async def start_run(  # noqa: PLR0913 - the options of a run: one keyword for each
     definition: EvalDefinition[InputT, OutputT, ExpectedT],
     *,
     reporters: Sequence[Reporter] | None = (),
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -345,6 +391,11 @@ async def start_run(
     - `trial_timeout_ms`: cancels a trial that takes longer; the trial ends in `error`. An integer
       from 1 to 2147483647. Default: 120000 (2 minutes).
     - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
+    - `config`: the settings that the run tests: a dict of JSON values, for example the model, the
+      effort, the system prompt and the response schema. `RunStarted` records a copy as `config`,
+      with `configHash`, the `sha256:` hash of its canonical JSON, so that a report groups runs by
+      config. trialkit does not store or change it. Default: none, and `RunStarted` has neither
+      field. A value that is not JSON raises a `TypeError`.
     - `filter`: a function of a case. A case that does not match gets the outcome `skip`. When
       `filter` raises, the case does not run, `run_case` raises the error, and the run ends with
       `stopped_by` set to `"error"` (`ok` is false).
@@ -362,6 +413,7 @@ async def start_run(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
@@ -375,34 +427,39 @@ async def begin_run(checked: CheckedDefinition, options: RunOptions) -> Run[Any,
     `start_run` checks its input and calls this. `create_suite` checks its input when the test
     module is collected, and calls this when the first test runs.
     """
+    definition = checked.definition
+    started: dict[str, Any] = {
+        "type": "RunStarted",
+        "evalName": definition.name,
+        "dataset": {
+            "id": checked.dataset_id,
+            "hash": checked.digest,
+            "size": len(definition.dataset.cases),
+        },
+        "library": {"name": "trialkit-core", "version": VERSION},
+        "policy": policy_event(checked.policy),
+        "labels": dict(options.labels),
+    }
+    if options.config is not None:
+        # A copy: a reporter that changes the dict of the event must not change the caller's dict.
+        config = json.loads(json_text(options.config))
+        started["config"] = config
+        started["configHash"] = config_hash(config)
     run_id = str(uuid.uuid4())
     bus = EventBus(run_id, options.reporters)
     run: Run[Any, Any] = Run(checked, options, run_id=run_id, bus=bus)
-    definition = checked.definition
-    bus.emit(
-        {
-            "type": "RunStarted",
-            "evalName": definition.name,
-            "dataset": {
-                "id": checked.dataset_id,
-                "hash": checked.digest,
-                "size": len(definition.dataset.cases),
-            },
-            "library": {"name": "trialkit-core", "version": VERSION},
-            "policy": policy_event(checked.policy),
-            "labels": dict(options.labels),
-        }
-    )
+    bus.emit(started)
     return run
 
 
-async def run_eval(
+async def run_eval(  # noqa: PLR0913 - the options of `start_run` and `concurrency`: one keyword for each
     definition: EvalDefinition[InputT, OutputT, ExpectedT],
     *,
     reporters: Sequence[Reporter] | None = (),
     concurrency: int | float | None = 1,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -428,6 +485,7 @@ async def run_eval(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
@@ -442,13 +500,12 @@ async def run_eval(
     workers = [asyncio.ensure_future(worker()) for _ in range(count)]
     try:
         await asyncio.gather(*workers)
-    except BaseException as error:
-        queue.clear()
+    except BaseException:
+        # A worker raised (`filter` did), or the task of `run_eval` was cancelled. Cancel the
+        # workers that still run: `run_case` records why each case that it cut short stopped, and
+        # a worker never takes a new case after it was cancelled.
         for task in workers:
             task.cancel()
-        if isinstance(error, asyncio.CancelledError):
-            run._stop("signal")
-        await asyncio.gather(*workers, return_exceptions=True)
         await run.finish()
         raise
     return await run.finish()
@@ -475,10 +532,47 @@ def _case_result(
     )
 
 
+def _skipped(
+    case: EvalCase[Any, Any],
+    state: _CaseState,
+    trial: Skipped,
+    policy: TrialPolicy,
+    program: CaseProgram,
+) -> CaseResult:
+    """The result of a case whose trial called `ctx.skip`.
+
+    A skip while the verdict is open ends the case in `skip`: the case cannot say how it turns out.
+    A skip after the counted trials decided the verdict keeps the verdict, as the early stop would
+    have: the trials after it could not change it, so a case does not become `skip` only because
+    `early_stop` is off. The skipped trial has no result, so it is not in `trials`.
+    """
+    if decide(state.passes, state.passes + state.failures, policy) is None:
+        return _case_result(case, state, "skip", trial.reason, program)
+    outcome, reason = _verdict(case, state, policy, wanted=False)
+    return _case_result(case, state, outcome, reason, program)
+
+
+def _reason_without_verdict(state: _CaseState, *, wanted: bool) -> str:
+    """Why a case that no trial decided ends in `error`.
+
+    The errors used up the retries: the reason is the error of the last trial, which erred. Or the
+    policy wanted another trial, and `finish()` did not let it start: the reason says so, and adds
+    the error of the last trial when that trial erred. An earlier error that a later trial
+    superseded is not the reason.
+    """
+    last = state.trials[-1] if state.trials else None
+    error = last.error if last is not None and last.outcome == "error" else None
+    shown = None if error is None else f"{error.name}: {error.message}"
+    if not wanted and shown is not None:
+        return shown
+    reason = "run finished before the verdict"
+    return reason if shown is None else f"{reason}; last error: {shown}"
+
+
 def _verdict(
-    case: EvalCase[Any, Any], state: _CaseState, policy: TrialPolicy
+    case: EvalCase[Any, Any], state: _CaseState, policy: TrialPolicy, *, wanted: bool
 ) -> tuple[CaseOutcome, str | None]:
-    """The case outcome and its reason.
+    """The case outcome and its reason. `wanted` says that the policy wanted another trial.
 
     When errors ended the trials before the verdict was decided, the outcome is `error`: an error
     trial never turns into a fail. A trial that failed because the task raised an error that is no
@@ -487,11 +581,7 @@ def _verdict(
     counted = state.passes + state.failures
     verdict = decide(state.passes, counted, policy)
     if verdict is None:
-        last_error = next(
-            (t.error for t in reversed(state.trials) if t.outcome == "error" and t.error), None
-        )
-        reason = f"{last_error.name}: {last_error.message}" if last_error else "no trial ran"
-        return "error", reason
+        return "error", _reason_without_verdict(state, wanted=wanted)
     if case.xfail is not None:
         if verdict == "fail":
             return "xfail", case.xfail
@@ -509,53 +599,4 @@ def _verdict(
     return (
         "fail",
         f"{state.passes} of {counted} trials passed, needs {required_passes(policy)}{detail}",
-    )
-
-
-def _summarize(
-    cases: Sequence[CaseResult],
-    checks: Sequence[CheckResult],
-    *,
-    duration_ms: float,
-    usage: TokenUsage,
-    stopped_by: StoppedBy | None,
-    partial: bool,
-) -> RunSummary:
-    """The summary of a run. `ok` is false when:
-
-    - a case or a set check ended in `fail` or `error`,
-    - the run stopped early,
-    - cases ran, and none of them came to a verdict (`pass`, `fail`, `xfail` or `xpass`): every
-      case skipped, so the run checked nothing, or
-    - `partial` is true: a set check skipped because a case skipped while it ran, so the check
-      covered only some of the cases.
-
-    A gate that ran nothing, or only part of its cases, must not pass.
-    """
-    case_counts: dict[CaseOutcome, int] = {
-        "pass": 0,
-        "fail": 0,
-        "error": 0,
-        "skip": 0,
-        "xfail": 0,
-        "xpass": 0,
-    }
-    check_counts: dict[CheckOutcome, int] = {"pass": 0, "fail": 0, "error": 0, "skip": 0}
-    for case in cases:
-        case_counts[case.outcome] += 1
-    for check in checks:
-        check_counts[check.outcome] += 1
-    failed = (
-        case_counts["fail"] + case_counts["error"] + check_counts["fail"] + check_counts["error"]
-    )
-    verdicts = (
-        case_counts["pass"] + case_counts["fail"] + case_counts["xfail"] + case_counts["xpass"]
-    )
-    return RunSummary(
-        cases=case_counts,
-        checks=check_counts,
-        ok=failed == 0 and stopped_by is None and (len(cases) == 0 or verdicts > 0) and not partial,
-        duration_ms=duration_ms,
-        usage=usage,
-        stopped_by=stopped_by,
     )

@@ -1,12 +1,13 @@
 // Turns one Markdown source of the repository into pages of the site. Most sources are one page.
 // A long source (the guide, the design) is cut at its `##` headings, one page for each, so a page
 // stays short and the sidebar shows the parts. The text of the source is kept as it is, except for
-// the heading that becomes the page title, the depth of the headings in a cut page, and the
-// address of each link.
+// the heading that becomes the page title, the depth of the headings in a cut page, the address of
+// each link, and the box and the frame of each report block (see `report-pages.mjs`).
 import GithubSlugger from 'github-slugger';
 import { linkEdits } from './links.mjs';
 import { applyEdits, describe, parse, span, toText, walk } from './markdown.mjs';
 import { BRANCH, GITHUB_URL, siteUrl } from './repo.mjs';
+import { blockEdits } from './report-pages.mjs';
 
 /**
  * Plans the pages of a source, without rewriting its links yet: the links need the plans of all
@@ -65,13 +66,16 @@ function anchorsOf(headings, pages) {
   return anchors;
 }
 
-/** The files `{ path, content }` of the pages of a plan, with the links rewritten. */
+/** The files `{ path, content }` of the pages of a plan, with the links rewritten and the report blocks made up. */
 export function renderPlan(plan, { resolve, problems }) {
   const { spec, source, tree, headings, pages } = plan;
-  const links = linkEdits({ file: spec.file, source, root: tree, resolve, problems });
+  const shared = [
+    ...linkEdits({ file: spec.file, source, root: tree, resolve, problems }),
+    ...blockEdits(source, spec.file),
+  ];
   const files = [];
   for (const [index, page] of pages.entries()) {
-    const edits = [...links, ...demotions(spec.file, source, headings, page)]
+    const edits = [...shared, ...demotions(spec.file, source, headings, page)]
       .filter((edit) => edit.start >= page.start && edit.end <= page.end)
       .map((edit) => ({ ...edit, start: edit.start - page.start, end: edit.end - page.start }));
     let body = applyEdits(source.slice(page.start, page.end), edits).trim();

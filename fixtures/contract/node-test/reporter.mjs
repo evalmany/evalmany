@@ -43,7 +43,7 @@ class Collector {
     const failure = data.details.error;
     const test = {
       name: [...this.#names.get(data.file).slice(0, data.nesting), data.name].join(' > '),
-      state: type === 'test:fail' ? 'failed' : data.skip === undefined ? 'passed' : 'skipped',
+      state: stateOf(type, data),
       errors: failure === undefined ? [] : [original(failure)],
       note: typeof data.skip === 'string' ? data.skip : undefined,
       annotations: [],
@@ -64,6 +64,12 @@ class Collector {
 /** The trial counts, which the adapter writes as a bare diagnostic, are the `trials` annotation. */
 function annotation(message) {
   return /^\d+\/\d+ trials passed/.test(message) ? `trials: ${message}` : message;
+}
+
+/** The state of a test that ended: `failed`, `skipped` or `passed`. */
+function stateOf(type, data) {
+  if (type === 'test:fail') return 'failed';
+  return data.skip === undefined ? 'passed' : 'skipped';
 }
 
 /** node:test wraps the error that a test or hook threw, and keeps it as the cause. */

@@ -254,7 +254,7 @@
       "error": {
         "name": "Error",
         "message": "upstream unavailable",
-        "stack": "Error: upstream unavailable\n    at Object.task (E:/git repos/evalkit/packages/report-mlflow/test/zz-generate.test.ts:425:37)\n    at runTrial (E:/git repos/evalkit/packages/core/dist/esm/trial.js:75:54)\n    at runTrials (E:/git repos/evalkit/packages/core/dist/esm/run.js:102:33)\n    at Object.runCase (E:/git repos/evalkit/packages/core/dist/esm/run.js:66:25)\n    at worker (E:/git repos/evalkit/packages/core/dist/esm/run.js:193:23)\n    at async Promise.all (index 0)\n    at runEval (E:/git repos/evalkit/packages/core/dist/esm/run.js:196:9)\n    at generate (E:/git repos/evalkit/packages/report-mlflow/test/zz-generate.test.ts:97:3)\n    at E:/git repos/evalkit/packages/report-mlflow/test/zz-generate.test.ts:400:3\n    at async file:///E:/git%20repos/evalkit/node_modules/.pnpm/vitest@5.0.5_@opentelemetry_19e48078448b7b91801b230bf3b77bb6/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20"
+        "stack": "Error: upstream unavailable\n    at task (evals/support.eval.ts:10:15)\n    at runTrial (node_modules/@trialkit/core/dist/esm/trial.js:75:54)\n    at runEval (node_modules/@trialkit/core/dist/esm/run.js:196:9)"
       },
       "usage": { "inputTokens": 10, "outputTokens": 5 }
     },

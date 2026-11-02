@@ -229,6 +229,50 @@ describe('readRuns', () => {
     expect(found?.runs[0]?.events).toHaveLength(6);
   });
 
+  it('keeps a character that the end of a chunk cuts in two', async () => {
+    const dir = await tempDir();
+    const { file } = await record(dir);
+    const [started, ...rest] = await lines(file);
+    const event = JSON.parse(started as string) as Record<string, unknown>;
+    // A file stream reads 65536 bytes at a time. The three bytes of `€` start at the last one.
+    const probe = JSON.stringify({ ...event, evalName: '€' });
+    const bytesBefore = Buffer.byteLength(probe.slice(0, probe.indexOf('€')));
+    const evalName = `${'x'.repeat(65535 - bytesBefore)}€é`;
+    await writeFile(file, [JSON.stringify({ ...event, evalName }), ...rest].join('\n'));
+
+    const [found] = await readAll([file]);
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs[0]?.events[0]).toMatchObject({ evalName });
+  });
+
+  it('keeps a byte order mark that is not at the start of the file', async () => {
+    // `JSON.stringify` writes U+FEFF as it is. Only the mark that starts the file is not JSON.
+    const dir = await tempDir();
+    const { file } = await record(dir);
+    const [started, ...rest] = await lines(file);
+    const event = { ...JSON.parse(started as string), evalName: 'a\uFEFFb' };
+    await writeFile(file, [JSON.stringify(event), ...rest].join('\n'));
+
+    const [found] = await readAll([file]);
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs[0]?.events[0]).toMatchObject({ evalName: 'a\uFEFFb' });
+  });
+
+  it('ends the last line at a lone carriage return that is the last character of the file', async () => {
+    const dir = await tempDir();
+    const { file, runId } = await record(dir);
+    // The `\r` could be half of `\r\n`, so the reader waits for the next chunk. None comes. The
+    // line before it is blank: a `\r` is a line end, not a space.
+    await writeFile(file, `${(await lines(file)).join('\n')}\n  \r`);
+
+    const [found] = await readAll([file]);
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs).toMatchObject([{ runId, complete: true }]);
+  });
+
   it('says that a run is not complete when its file stops before RunCompleted', async () => {
     const dir = await tempDir();
     const { file, runId } = await record(dir);
@@ -533,6 +577,7 @@ describe('readRuns arguments', () => {
       'readRuns: attachments must be an array of strings, got "run"',
     );
     expect(() => readRuns(['results'], names([1]))).toThrow(/got \[1\]/);
+    expect(() => readRuns(['results'], names(['run', 5]))).toThrow(/got \["run",5\]/);
     expect(() => readRuns(['results'], names(null))).toThrow(/got null/);
   });
 
@@ -578,7 +623,7 @@ describe('readRuns required fields', () => {
     const dir = await tempDir();
     const { file } = await recordAllKinds(dir);
     const events = (await lines(file)).map((text) => JSON.parse(text) as Record<string, unknown>);
-    expect(events.map((event) => event.type)).toEqual([
+    expect(events.map(({ type }) => type)).toEqual([
       'RunStarted',
       'CaseStarted',
       'TrialStarted',
@@ -591,8 +636,9 @@ describe('readRuns required fields', () => {
 
     for (const [index, event] of events.entries()) {
       // The reader skips an attachment, so it has no required fields to check.
-      if (event.type === 'Attachment') continue;
-      const type = event.type as ReadEvent['type'];
+      const { type: eventType } = event;
+      if (eventType === 'Attachment') continue;
+      const type = eventType as ReadEvent['type'];
       for (const field of REQUIRED_FIELDS[type]) {
         const { [field]: _removed, ...broken } = event;
         const path = join(dir, `${type}-${field}.txt`);
@@ -661,8 +707,8 @@ describe('readRuns required fields', () => {
   it('does not look a type up in Object.prototype, and leaves a type that it does not know alone', async () => {
     const file = join(await tempDir(), 'x.jsonl');
     const time = '2026-01-01T00:00:00Z';
-    const types = ['constructor', 'toString', '__proto__', 'FutureEvent'];
-    const events = types.map((type) =>
+    const eventTypes = ['constructor', 'toString', '__proto__', 'FutureEvent'];
+    const events = eventTypes.map((type) =>
       JSON.stringify({ schemaVersion: 1, type, runId: 'r', time }),
     );
     await writeFile(file, events.join('\n'));
@@ -683,10 +729,12 @@ describe('readRuns required fields', () => {
     );
 
     it('has one entry for each event type of the schema, except Attachment', () => {
-      const types = Object.values(schema.$defs).flatMap((def) => def.properties?.type?.const ?? []);
-      expect(types).toContain('Attachment');
+      const schemaTypes = Object.values(schema.$defs).flatMap(
+        (def) => def.properties?.type?.const ?? [],
+      );
+      expect(schemaTypes).toContain('Attachment');
       expect(Object.keys(REQUIRED_FIELDS).sort()).toEqual(
-        types.filter((type) => type !== 'Attachment').sort(),
+        schemaTypes.filter((type) => type !== 'Attachment').sort(),
       );
     });
 

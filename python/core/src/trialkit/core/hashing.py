@@ -3,9 +3,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from trialkit.core.definitions import InputlessDataset
+from trialkit.core.jsontext import CONFIG_LEVELS, json_problem
 from trialkit.core.util import canonical_json, sha256_hex
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from trialkit.core.definitions import Dataset, EvalCase
 
 # The fields of a case that the hash covers, in the order of the dataclass.
@@ -36,6 +39,26 @@ def input_hash(value: Any) -> str:
     return "sha256:" + sha256_hex(canonical_json(value))
 
 
+def config_hash(config: Mapping[str, Any]) -> str:
+    """`sha256:<hex>` of the canonical JSON of the config of a run: `RunStarted.configHash`.
+
+    TypeScript gives the same text for the same config (`spec/fixtures/config-hash.json`). The
+    event holds the config, so the config has at most 499 levels of lists and dicts (see
+    `CONFIG_LEVELS`). A value that is not JSON raises a `TypeError` that says why: `config must be
+    JSON: NaN is not valid JSON`. A lone surrogate is such a value, because the hash needs the
+    UTF-8 bytes of each string.
+    """
+    __tracebackhide__ = True
+    problem = json_problem(config, CONFIG_LEVELS)
+    if problem is not None:
+        raise TypeError(f"config must be JSON: {problem}")
+    try:
+        return "sha256:" + sha256_hex(canonical_json(config))
+    except TypeError as error:
+        reason = str(error).removeprefix("canonical_json: ")
+        raise TypeError(f"config must be JSON: {reason}") from None
+
+
 def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]:
     """The content of each case that the dataset hash covers.
 
@@ -47,10 +70,10 @@ def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]:
     (`InputlessDataset`) has no `input` and no `expected`: its cases are an `id` and marks.
     """
     with_input = not isinstance(dataset, InputlessDataset)
-    return [_case_content(case, with_input) for case in dataset.cases]
+    return [_case_content(case, with_input=with_input) for case in dataset.cases]
 
 
-def _case_content(case: EvalCase[Any, Any], with_input: bool = True) -> dict[str, Any]:
+def _case_content(case: EvalCase[Any, Any], *, with_input: bool = True) -> dict[str, Any]:
     content: dict[str, Any] = {"id": case.id}
     if with_input:
         content["input"] = case.input
@@ -67,7 +90,7 @@ def _where(dataset: Dataset[Any, Any], error: TypeError) -> str:
     """The text of the error, with the case and the field whose value is not JSON."""
     with_input = not isinstance(dataset, InputlessDataset)
     for index, case in enumerate(dataset.cases):
-        content = _case_content(case, with_input)
+        content = _case_content(case, with_input=with_input)
         for field in _FIELDS:
             if field not in content:
                 continue

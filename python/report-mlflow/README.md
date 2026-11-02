@@ -1,6 +1,6 @@
 # trialkit-report-mlflow
 
-A reporter and an uploader for MLflow. The reporter sends each run of an eval to an MLflow tracking server. It makes one MLflow run with tags, params and metrics, and it adds feedback assessments to the traces of the trials. The uploader sends finished JSON Lines files in the same way. It works with an open-source tracking server and with Databricks-managed MLflow. It is the Python twin of [`@trialkit/report-mlflow`](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md).
+A reporter and an uploader for MLflow. The reporter sends each run of an eval to an MLflow tracking server: one MLflow run with tags, params and metrics, and feedback assessments on the traces of the trials. The uploader sends finished JSON Lines files in the same way. Both work with an open-source tracking server and with Databricks-managed MLflow. `load_prompt` reads a prompt from the MLflow Prompt Registry, for the `config` of a run. It is the Python twin of [`@trialkit/report-mlflow`](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md).
 
 Pre-release: nothing is published yet.
 
@@ -106,7 +106,7 @@ A transport is a function from an `HttpRequest` to an `HttpResponse`. It may be 
 class HttpRequest:
     method: str  # "GET" or "POST"
     url: str  # the host, the path of the endpoint and, for a GET, the query
-    headers: Mapping[str, str]  # the names are in lower case
+    headers: Mapping[str, str]  # the names are in lower case; not in the repr
     body: bytes | None  # the JSON as UTF-8 bytes for a POST, None for a GET
     timeout: float  # seconds: request_timeout_ms / 1000
 
@@ -117,7 +117,7 @@ class HttpResponse:
     body: bytes = b""  # the whole body
 ```
 
-The header names are `accept`, and `authorization` and `content-type` when they apply. The transport returns the reply for any status. It raises when there is no reply (no connection, a time out). The reporter makes the error message from the raised error. The function must stop the request when `request.timeout` passes. The reporter stops waiting at that time, but it cannot stop your function.
+The header names are `accept`, and `authorization` and `content-type` when they apply. The `repr` of an `HttpRequest` leaves out the `headers`, because `authorization` has the token. A transport that logs `repr(request)`, or a failed `assert` that shows a request, does not print the token. The headers are still in the request, and `==` still compares them. The transport returns the reply for any status. It raises when there is no reply (no connection, a time out). The reporter makes the error message from the raised error. The function must stop the request when `request.timeout` passes. The reporter stops waiting at that time, but it cannot stop your function.
 
 This transport sends each request with a session of `requests` and retries a failed connection once:
 
@@ -213,7 +213,11 @@ MLflow accepts only some characters in the key of a metric, a param and a tag. T
 
 Two tags that become the same key share one set of metrics, and a case counts once in it.
 
-MLflow refuses a key of more than 250 characters. The real server also refuses a batch that has one param key twice. The reporter keeps both rules. The part of a key that comes from you is shortened when the whole key would be longer than 250 characters. When two label keys, or two scorer names, give the same safe key, the first keeps it, and the others get `_` and 8 hexadecimal digits at the end. A shortened name ends in the same `_` and 8 digits. The digits are a hash of the original name, so the same name gives the same key in every run. For example, the scorers `helpful/v1` and `helpful:v1` give the params `judge.helpful_v1.model` and `judge.helpful_v1_6bb5e138.model`.
+MLflow refuses a key of more than 250 characters. The real server also refuses a batch that has one param key twice. The reporter keeps both rules:
+
+- The part of a key that comes from you is shortened when the whole key would be longer than 250 characters.
+- When two label keys, or two scorer names, give the same safe key, the first keeps it, and the others get `_` and 8 hexadecimal digits at the end. A shortened name ends in the same `_` and 8 digits.
+- The digits are a hash of the original name, so the same name gives the same key in every run. For example, the scorers `helpful/v1` and `helpful:v1` give the params `judge.helpful_v1.model` and `judge.helpful_v1_6bb5e138.model`.
 
 The length, the hash and the order of these keys are those of JavaScript, in UTF-16 code units, so that the TypeScript package and this package give the same key for the same name. A cut never splits a character that is outside the basic plane.
 
@@ -268,7 +272,9 @@ def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValu
 
 The reporter sends the assessments after the run is finished, so that your tracing has had the whole run to send its traces. The trace must exist on the server when the reporter sends its assessment. Tracing exporters often work in the background. Flush the exporter before the task returns, or upload the JSON Lines file after the run.
 
-When the server answers an assessment with an error, for example `404` for a trace that it does not know, the reporter sends the other assessments anyway. At the end it raises one `InfrastructureError`: `mlflow: 11 of 13 assessments were not sent. The first error: ...`. Its `__cause__` is an `ExceptionGroup` with each failure. When there is no answer at all (the server is not reachable, or the request timed out), the reporter stops after the first such failure, because every other request would wait as long. The error then counts the assessments that it did not try as not sent. In both cases the MLflow run stays `FINISHED`, and its metrics are complete.
+When the server answers an assessment with an error, for example `404` for a trace that it does not know, the reporter sends the other assessments anyway. At the end it raises one `InfrastructureError`: `mlflow: 11 of 13 assessments were not sent. The first error: ...`. Its `__cause__` is an `ExceptionGroup` with each failure.
+
+When there is no answer at all (the server is not reachable, or the request timed out), the reporter stops after the first such failure, because every other request would wait as long. The error then counts the assessments that it did not try as not sent. In both cases the MLflow run stays `FINISHED`, and its metrics are complete.
 
 The endpoint is the one of MLflow 3 for a trace in an experiment (`/api/3.0/...`, a trace id such as `tr-4482fede...`). Databricks can also store traces in a Unity Catalog schema. The id of such a trace starts with `trace:/`, and MLflow uses another endpoint for it. The reporter does not support these traces.
 
@@ -316,6 +322,70 @@ A path that does not exist (`FileNotFoundError`), a wrong option and a failed re
 The upload does not check whether MLflow already has a run. If you send a file twice, MLflow has two runs. The `run_name` option applies to every run that the upload sends, so leave it out when you send more than one run.
 
 `upload_jsonl` reads the files with `read_runs` of `trialkit.core` (see the [core README](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#reading-json-lines-files)). It follows `readRuns` of `@trialkit/core/node` rule by rule: the same runs and the same reasons for the same file, so that two readers of one file format cannot disagree.
+
+## `load_prompt(...)`
+
+```python
+async def load_prompt(
+    *, host, name, alias=None, version=None, token=None,
+    request_timeout_ms=30_000, transport=None,
+) -> Prompt
+```
+
+Reads one version of a prompt from the MLflow Prompt Registry of an open-source tracking server, and returns a `Prompt`: a plain `dict` with `template`, `version` and `uri`. Put it in the `config` of a run, and the run records which prompt it ran. An alias such as `production` can move to another version. A version never changes, so `version` and `uri` say what the call loaded.
+
+```python
+import asyncio
+
+from trialkit.core import run_eval
+from trialkit.report_mlflow import load_prompt, mlflow_reporter
+
+from triage_eval import definition  # your EvalDefinition
+
+HOST = "http://localhost:5000"
+
+
+async def main() -> None:
+    prompt = await load_prompt(host=HOST, name="triage", alias="production")
+    # {"template": "Classify {{ticket}}.", "version": 2, "uri": "prompts:/triage/2"}
+    await run_eval(
+        definition,
+        config={"prompt": prompt},
+        reporters=[mlflow_reporter(host=HOST, experiment_name="triage-evals")],
+    )
+
+
+asyncio.run(main())
+```
+
+| Option                                             | Meaning                                                                                                                                      | Default                            |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `name`                                             | The name of the prompt in the registry.                                                                                                      | required                           |
+| `alias`                                            | The alias of a version, for example `production`. MLflow reserves `latest` for the highest version. Give this option or `version`, not both. | required when `version` is not set |
+| `version`                                          | The version number: an integer from 1, or a whole number such as `2.0`.                                                                      | required when `alias` is not set   |
+| `host`, `token`, `request_timeout_ms`, `transport` | The same as the options of `mlflow_reporter` (see [Options](#options)).                                                                      | as there                           |
+
+`load_prompt` checks every option before it sends a request. It needs `host` and `name` as keywords.
+
+The `Prompt` has these keys:
+
+| Key        | Value                                                                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `template` | The text of a text prompt. For a chat prompt, the list of its messages: dicts with a `role` and a `content`. The `{{variable}}` placeholders stay in it: nothing is filled. |
+| `version`  | The version number, an `int`. With `alias`, it is the version that the alias pointed to when the call ran.                                                                  |
+| `uri`      | `prompts:/<name>/<version>`: the URI that MLflow gives this version.                                                                                                        |
+
+The requests, the tags that make a model version a prompt, and the limits are those of [`loadPrompt`](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#loadpromptoptions) in the TypeScript package. The file [`spec/fixtures/mlflow-prompts.json`](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/mlflow-prompts.json) pins what both packages send and what they make of a reply.
+
+`load_prompt` raises:
+
+| Case                                                                                                                                                            | It raises                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A wrong option                                                                                                                                                  | A `TypeError` that names the option and the value, before any request. A `version` or a `request_timeout_ms` that is not an integer in its range gives a `ValueError`. |
+| A request that fails: a status that is not 2xx, a transport that raises, a request that takes too long, a reply that is not JSON or has no valid version number | An `InfrastructureError`, as for the reporter (see [Errors](#errors)). A version that does not exist gives 404. MLflow answers an alias that does not exist with 400.  |
+| A name that is a registered model and not a prompt, a version that has no template, and a chat prompt whose template is not a list of messages                  | A `RuntimeError`. It is no infrastructure error.                                                                                                                       |
+
+`load_prompt` never retries. A `transport` that retries is the hook (see [Transport](#transport)).
 
 ## Databricks
 
@@ -439,4 +509,4 @@ Run the tests with `uv run pytest python/report-mlflow`, and the type check with
 
 ## Sources
 
-The endpoints and the bodies are the ones that the [TypeScript package](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#sources) lists, with the documents of MLflow and of Databricks for each call.
+The endpoints and the bodies are the ones that the [TypeScript package](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#sources) lists, with the documents of MLflow and of Databricks for each call. `load_prompt` reads `GET /api/2.0/mlflow/model-versions/get` and `GET /api/2.0/mlflow/registered-models/alias`: see the sources in the TypeScript README.

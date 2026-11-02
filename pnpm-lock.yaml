@@ -199,6 +199,9 @@ importers:
       ajv-formats:
         specifier: ^3.0.1
         version: 3.0.1(ajv@8.20.0)
+      fast-check:
+        specifier: ^4.10.2
+        version: 4.10.2
       publint:
         specifier: ^0.3.25
         version: 0.3.25
@@ -208,6 +211,90 @@ importers:
       typescript-5.4:
         specifier: npm:typescript@5.4.5
         version: typescript@5.4.5
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
+
+  examples/compare-models:
+    dependencies:
+      openai:
+        specifier: ^7.47.0
+        version: 7.47.0(undici@7.30.1)(zod@4.6.7)
+    dependenciesMeta:
+      '@trialkit/core':
+        injected: true
+      '@trialkit/judge':
+        injected: true
+      '@trialkit/replay':
+        injected: true
+      '@trialkit/scorers':
+        injected: true
+      trialkit:
+        injected: true
+    devDependencies:
+      '@trialkit/core':
+        specifier: workspace:*
+        version: file:packages/core
+      '@trialkit/judge':
+        specifier: workspace:*
+        version: file:packages/judge(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))(openai@7.47.0(undici@7.30.1)(zod@4.6.7))
+      '@trialkit/replay':
+        specifier: workspace:*
+        version: file:packages/replay(@trialkit/core@file:packages/core)
+      '@trialkit/scorers':
+        specifier: workspace:*
+        version: file:packages/scorers(@trialkit/core@file:packages/core)
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      trialkit:
+        specifier: workspace:*
+        version: file:packages/cli(@trialkit/core@file:packages/core)
+      vite:
+        specifier: ^8.0.0
+        version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
+
+  examples/config-from-db:
+    dependencies:
+      openai:
+        specifier: ^7.47.0
+        version: 7.47.0(undici@7.30.1)(zod@4.6.7)
+    dependenciesMeta:
+      '@trialkit/core':
+        injected: true
+      '@trialkit/replay':
+        injected: true
+      '@trialkit/scorers':
+        injected: true
+      '@trialkit/vitest':
+        injected: true
+      trialkit:
+        injected: true
+    devDependencies:
+      '@trialkit/core':
+        specifier: workspace:*
+        version: file:packages/core
+      '@trialkit/replay':
+        specifier: workspace:*
+        version: file:packages/replay(@trialkit/core@file:packages/core)
+      '@trialkit/scorers':
+        specifier: workspace:*
+        version: file:packages/scorers(@trialkit/core@file:packages/core)
+      '@trialkit/vitest':
+        specifier: workspace:*
+        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)))
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      trialkit:
+        specifier: workspace:*
+        version: file:packages/cli(@trialkit/core@file:packages/core)
+      vite:
+        specifier: ^8.0.0
+        version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: ^5.0.5
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
@@ -3207,6 +3294,10 @@ packages:
   extend@3.0.2:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
 
+  fast-check@4.10.2:
+    resolution: {integrity: sha512-iK2f+YrcmoeGqk6fA0ea2bptcu/itMIm4NfEozq6N25+aG6h7s5HZbB/k1aV7b5w5sFLMCbbtRUsTVR+BgC3xw==}
+    engines: {node: '>=12.17.0'}
+
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
@@ -4463,6 +4554,9 @@ packages:
 
   pure-rand@7.0.1:
     resolution: {integrity: sha512-oTUZM/NAZS8p7ANR3SHh30kXB+zK2r2BPcEn/awJIbOvq82WoMN4p62AWWp3Hhw50G0xMsw1mhIBLqHw64EcNQ==}
+
+  pure-rand@8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
   radix3@1.1.2:
     resolution: {integrity: sha512-b484I/7b8rDEdSDKckSSBA8knMpcdsXudlE/LNL639wFoHKwLbEkQFZHWEYwDC0wa0FKUcCY+GAF73Z7wxNVFA==}
@@ -8013,6 +8107,10 @@ snapshots:
 
   extend@3.0.2: {}
 
+  fast-check@4.10.2:
+    dependencies:
+      pure-rand: 8.4.2
+
   fast-deep-equal@3.1.3: {}
 
   fast-json-stable-stringify@2.1.0: {}
@@ -9958,6 +10056,8 @@ snapshots:
   pure-rand@6.1.0: {}
 
   pure-rand@7.0.1: {}
+
+  pure-rand@8.4.2: {}
 
   radix3@1.1.2: {}
 

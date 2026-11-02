@@ -44,11 +44,20 @@ export interface NewRun {
   tags: readonly Entry[];
 }
 
+/** A version of a registered model: the part of it that `loadPrompt` needs. */
+export interface ModelVersion {
+  /** The version number, from 1. */
+  version: number;
+  /** The tags of the version. A tag that has no value is not in the map. */
+  tags: ReadonlyMap<string, string>;
+}
+
 const MAX_BODY_SHOWN = 300;
 
 /**
- * The part of the MLflow REST API that the reporter uses, over `fetch`. A reply that is not 2xx
- * throws an `InfrastructureError` with the method, the path, the status and the start of the body.
+ * The part of the MLflow REST API that the reporter and `loadPrompt` use, over `fetch`. A reply
+ * that is not 2xx throws an `InfrastructureError` with the method, the path, the status and the
+ * start of the body.
  */
 export class MlflowApi {
   readonly #base: string;
@@ -110,6 +119,25 @@ export class MlflowApi {
   }
 
   /**
+   * The version of a registered model that has this number. MLflow keeps a prompt as a registered
+   * model, so this reads a prompt too:
+   * https://mlflow.org/docs/latest/api_reference/rest-api.html#get-modelversion
+   */
+  async modelVersion(name: string, version: number): Promise<ModelVersion> {
+    const path = `/api/2.0/mlflow/model-versions/get?name=${encodeURIComponent(name)}&version=${version}`;
+    return modelVersionOf(await this.#send('GET', path), `GET ${path}`);
+  }
+
+  /**
+   * The version of a registered model that an alias points to:
+   * https://mlflow.org/docs/latest/api_reference/rest-api.html#get-model-version-by-alias
+   */
+  async modelVersionByAlias(name: string, alias: string): Promise<ModelVersion> {
+    const path = `/api/2.0/mlflow/registered-models/alias?name=${encodeURIComponent(name)}&alias=${encodeURIComponent(alias)}`;
+    return modelVersionOf(await this.#send('GET', path), `GET ${path}`);
+  }
+
+  /**
    * Sends the assessments one after the other. When the server answers an assessment with an error
    * (for example 404, because the trace belongs to another backend), the others still go out. When
    * there is no answer (the server is not reachable, or the request timed out), the rest would
@@ -158,10 +186,12 @@ export class MlflowApi {
   }
 
   async #send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-    const headers: Record<string, string> = { accept: 'application/json' };
     const authorization = await this.#authorization();
-    if (authorization !== undefined) headers.authorization = authorization;
-    if (body !== undefined) headers['content-type'] = 'application/json';
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      ...(authorization !== undefined && { authorization }),
+      ...(body !== undefined && { 'content-type': 'application/json' }),
+    };
 
     let reply: { ok: boolean; status: number; text: string };
     try {
@@ -301,4 +331,23 @@ function required(reply: unknown, path: readonly string[], call: string): string
   const value = pick(reply, path);
   if (typeof value === 'string' && value !== '') return value;
   throw infrastructureError(`mlflow: the reply of ${call} has no "${path.join('.')}"`);
+}
+
+/** The number and the tags of the `model_version` in a reply. Throws when it has no valid number. */
+function modelVersionOf(reply: unknown, call: string): ModelVersion {
+  const text = required(reply, ['model_version', 'version'], call);
+  const version = /^[1-9]\d*$/.test(text) ? Number(text) : Number.NaN;
+  if (!Number.isSafeInteger(version)) {
+    throw infrastructureError(
+      `mlflow: the reply of ${call} has the version ${describeValue(text)}, which is no version number`,
+    );
+  }
+  const listed = pick(reply, ['model_version', 'tags']);
+  const tags = new Map<string, string>();
+  for (const tag of Array.isArray(listed) ? listed : []) {
+    if (!isPlainObject(tag)) continue;
+    const { key, value } = tag;
+    if (typeof key === 'string' && typeof value === 'string') tags.set(key, value);
+  }
+  return { version, tags };
 }

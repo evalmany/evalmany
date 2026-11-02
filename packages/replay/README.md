@@ -1,14 +1,10 @@
 # @trialkit/replay
 
-Record and replay the HTTP calls of an eval. `recordingFetch` wraps a `fetch` function and keeps each response that the server gives in a cassette, which is a plain JSON value. `replayFetch` returns a `fetch` function that answers from the cassette and never calls the network. Give either one to the `fetch` option of your SDK client. The request builder, the SDK and the parser still run, and only the network is replaced. A whole eval then runs in CI with no model call and no fee.
+Record the HTTP replies of one real eval run, then replay them in CI with no model call and no fee.
+
+`recordingFetch` wraps a `fetch` function and keeps each response in a cassette, a plain JSON value. `replayFetch` returns a `fetch` function that answers from the cassette and never calls the network. Give either one to the `fetch` option of your SDK client. The request builder, the SDK and the parser still run; only the network is replaced.
 
 Pre-release: nothing is published yet.
-
-- No runtime dependencies. `@trialkit/core` is a peer: the package uses the helpers of `@trialkit/core/util` (`canonicalJson`, `describeValue`, `errorMessage` and `isPlainObject`), so that your app holds one copy of each.
-- The root entry is runtime-neutral: it uses only ECMAScript and web APIs (`fetch`, `Request`, `Response`, `Headers`, `URL`, `TextDecoder`). The `@trialkit/replay/node` subpath uses the file system to load and save cassette files.
-- No global state. The package never patches `fetch` and never reads the environment. The app chooses when to record and when to replay.
-- ESM and CommonJS builds, each with its own type declarations.
-- Design: [docs/design.md](https://github.com/lzehrung/trialkit/blob/main/docs/design.md), sections 5, 12 and 14.
 
 ## Install
 
@@ -16,11 +12,16 @@ Pre-release: nothing is published yet.
 npm install --save-dev @trialkit/replay @trialkit/core
 ```
 
-`@trialkit/core` is a peer dependency. Node.js 22.12 or later (`engines.node` is `>=22.12`). The root entry needs only a runtime that has `fetch`, `Request`, `Response`, `Headers`, `URL`, `TextDecoder` and the ES2024 string method `toWellFormed`.
+- `@trialkit/core` is a peer. The package has no runtime dependencies. It uses the helpers of `@trialkit/core/util` (`canonicalJson`, `describeValue`, `errorMessage` and `isPlainObject`), so that your app holds one copy of each.
+- Node.js 22.12 or later (`engines.node` is `>=22.12`).
+- The root entry is runtime-neutral. It needs only `fetch`, `Request`, `Response`, `Headers`, `URL`, `TextDecoder` and the ES2024 string method `toWellFormed`. The `@trialkit/replay/node` subpath uses the file system to load and save cassette files.
+- No global state. The package never patches `fetch` and never reads the environment: the app chooses when to record and when to replay.
+- ESM and CommonJS builds, each with its own type declarations.
+- Design: [docs/design.md](https://github.com/lzehrung/trialkit/blob/main/docs/design.md), sections 5, 12 and 14.
 
 ## Example
 
-A person records the cassette once, with the real server. This costs money. CI replays it on every change. Your code decides which of the two it does. This example reads one environment variable for it:
+A person records the cassette once, with the real server, and this costs money. CI replays it on every change. Your code decides which of the two it does. This example reads one environment variable for it:
 
 ```ts
 // model.ts
@@ -72,8 +73,9 @@ Label a replayed run, for example `labels: { model: 'replay:<model>' }`, so that
 
 ## How a replay answers
 
-- **A request that the cassette holds** gets the first response that was recorded for it. The next call of the same request gets the next response, in the order of the recording. When the calls pass the number of recorded responses, the answers start again from the first one. An eval with several trials therefore sees the different answers that the model gave when you recorded. Each `replayFetch` counts its own calls.
-- **A request that the cassette does not hold** gets a 404 response. Its body is JSON, `{ "error": { "message": "…" } }`, which is the shape that OpenAI-compatible clients read. The message names the method, the URL and the start of the body, tells how many recordings the cassette has for this method and URL, and says to record again. It ends with your `hint`. An SDK client throws on a 404, and its error has the status 404. An HTTP error status (400 to 599) is infrastructure, so the trial ends in `error`, as for any failed model call, and never in `fail`: a miss cannot pass or fail by accident. This holds in your own task and scorer too, not only in a judge. A plain `fetch` does not throw on a 404: check `response.ok` and throw `infrastructureError`.
+- **A request that the cassette holds** gets the first response that was recorded for it. The next call of the same request gets the next response, in the order of the recording. When the calls pass the number of recorded responses, the answers start again from the first one. So an eval with several trials sees the different answers that the model gave when you recorded. Each `replayFetch` counts its own calls.
+- **A request that the cassette does not hold** gets a 404 response. Its body is JSON, `{ "error": { "message": "…" } }`, the shape that OpenAI-compatible clients read. The message names the method, the URL and the start of the body. A query parameter that `redactQuery` names shows as `REDACTED`. It tells how many recordings the cassette has for this method and URL, says to record again, and ends with your `hint`.
+- **A miss ends the trial in `error`.** An SDK client throws on a 404, and its error has the status 404. An HTTP error status (400 to 599) is infrastructure, so the trial ends in `error`, never in `fail`: a miss cannot pass or fail by accident. This holds in your own task and scorer too, not only in a judge. A plain `fetch` does not throw on a 404: check `response.ok` and throw `infrastructureError`.
 - **A response** has the recorded status and body, and the header `content-type: application/json`. It has no other header, so a client that reads another header (for example `x-request-id`) finds none.
 - **The network** is never called. A call whose signal is already aborted rejects, as `fetch` does.
 
@@ -88,28 +90,28 @@ Label a replayed run, for example `labels: { model: 'replay:<model>' }`, so that
 
 It records nothing else, so the client retries as in a live run, and an error never replays. A response whose status is not 2xx, or whose content type is not JSON, is not read at all: a stream (`text/event-stream`) reaches its caller while it arrives. A later replay of a request that has only such responses answers 404.
 
-The cassette keeps the body as parsed JSON, and a replay writes it again. The white space of the body and the spelling of a number (`1.0`) therefore change. An integer above 9007199254740991 loses its low digits, because JSON.parse reads a number as a double. The same holds for the body of a request: two bodies that differ only in such digits count as one request.
+The cassette keeps the body as parsed JSON, and a replay writes it again with `JSON.stringify`. So the white space of the body and the spelling of a number (`1.0`) change. A number is a double, as `JSON.parse` reads it. An integer above 9007199254740991 loses its low digits. `-0` comes back as `0`. A number beyond the largest double (`1e400`) is `Infinity` in the cassette and comes back as `null`. The same holds for a cassette file: `saveCassette` writes what `JSON.stringify` writes. For the body of a request, two bodies that differ only in such digits count as one request.
 
 ## The same request
 
 A recorded response answers a request only when the request is the same one. The cassette compares these parts:
 
-| Part    | How it is compared                                                                                                                                                                                                                                                                                                |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Method  | In upper case: `post` and `POST` are the same.                                                                                                                                                                                                                                                                    |
-| URL     | The host in lower case, no default port, no fragment, no user name and no password, and the query sorted by name (a name that repeats keeps the order of its values). The scheme, the host, the port, the path and each query value count, so record and replay with the same base URL. The URL must be absolute. |
-| Body    | JSON: compared as canonical JSON (RFC 8785). The order of the keys, the white space and the spelling of a number (`2.0` and `2`) do not count. Text that is not JSON: compared as exact text. No body: the same only as no body.                                                                                  |
-| Headers | None, unless the `matchHeaders` option names them. Then the value of each named header counts.                                                                                                                                                                                                                    |
+| Part    | How it is compared                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Method  | In upper case: `post` and `POST` are the same.                                                                                                                                                                                                                                                                                                                                                                                      |
+| URL     | The host in lower case, no default port, no fragment, no user name and no password, and the query sorted by name (a name that repeats keeps the order of its values). The scheme, the host, the port, the path and each query value count, so record and replay with the same base URL. The URL must be absolute. A query parameter that `redactQuery` names has the value `REDACTED` in the cassette, so its value does not count. |
+| Body    | JSON: compared as canonical JSON (RFC 8785). The order of the keys, the white space and the spelling of a number (`2.0` and `2`) do not count. Text that is not JSON: compared as exact text. No body: the same only as no body.                                                                                                                                                                                                    |
+| Headers | None, unless the `matchHeaders` option names them. Then the value of each named header counts.                                                                                                                                                                                                                                                                                                                                      |
 
 Anything else in the body counts, so a timestamp or a random id in a prompt makes every replay a 404. Keep the prompts of an eval the same from run to run.
 
-The body of a call can be a string, a `URLSearchParams`, or bytes (an `ArrayBuffer` or a typed array) of UTF-8 text. The input of the call can be a string, a `URL` or a `Request`, with an `init` that overrides it, as `fetch` allows. The wrappers read a `Request` through a clone, so the real `fetch` still gets its body. A body that is a `FormData`, a `Blob`, a stream or an iterable, a multipart `Request`, and bytes that are not UTF-8 text make the call reject with a `TypeError` before the real `fetch` runs.
+The body of a call can be a string, a `URLSearchParams`, or bytes (an `ArrayBuffer` or a typed array) of UTF-8 text. The input of the call can be a string, a `URL` or a `Request`, with an `init` that overrides it, as `fetch` allows. The wrappers read a `Request` through a clone, so the real `fetch` still gets its body. Other bodies make the call reject with a `TypeError` before the real `fetch` runs: a `FormData`, a `Blob`, a stream or an iterable, a multipart `Request`, and bytes that are not UTF-8 text.
 
 The headers that an SDK sends change from run to run (`authorization`, `user-agent`, `x-stainless-retry-count`). That is why no header counts by default.
 
 ### A host that differs between machines
 
-The host counts. A host that is secret, or that differs between machines (for example the URL of a workspace), would make a cassette useless on another machine, and the cassette would keep the host. Give the client the same placeholder base URL in a recording and in a replay, and let the `fetch` that you give to `recordingFetch` send the call to the real host. The cassette then keeps the placeholder:
+The host counts. A host that differs between machines (for example the URL of a workspace) makes a cassette useless on another machine, and a secret host would stay in the cassette. So give the client the same placeholder base URL when you record and when you replay. The `fetch` that you give to `recordingFetch` sends the call to the real host, and the cassette keeps the placeholder:
 
 ```ts
 import { type Cassette, recordingFetch } from '@trialkit/replay';
@@ -137,13 +139,15 @@ In a replay, give the client the same `baseURL` and `replayFetch(cassette)`.
 Returns a `fetch` function that calls `fetch` and adds what it records to `cassette`. The return type is `typeof fetch`.
 
 - `fetch`: the function that makes the real call, for example `globalThis.fetch`. It is required: the package never reads the global one.
-- `cassette`: the `Cassette` to record into. Give `[]` to record from scratch. A request that the cassette already holds gets its new response after the responses that its entry has. Do not change the cassette while the wrapper is in use. Give one wrapper to every client that records into the same cassette: the wrapper indexes the cassette when you call `recordingFetch`, so two wrappers would add two entries for one request.
+- `cassette`: the `Cassette` to record into. Give `[]` to record from scratch. A request that the cassette already holds gets its new response after the responses of its entry. Do not change the cassette while the wrapper is in use.
+- Give one wrapper to every client that records into the same cassette. The wrapper indexes the cassette when you call `recordingFetch`, so two wrappers would add two entries for one request.
 - `options`: an object, see the table.
 
-| Option         | Meaning                                                                                                                                                                                                                                                                                                                                                                                        | Default                                             |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `matchHeaders` | An array of the names of the request headers that count as part of the request. Names are not case sensitive. The cassette keeps the values of these headers, so name no header that holds a secret. Use the same names when you replay.                                                                                                                                                       | `[]`: no header counts                              |
-| `save`         | A function, called with the cassette after each response that the cassette gets and before the caller gets the response. Write the cassette in it, for example with `saveCassette`. `recordingFetch` waits for a promise that it returns. A function that throws, or rejects, makes the call reject. It can run again before an earlier call ended, when the app makes calls at the same time. | none: nothing is called, the app saves the cassette |
+| Option         | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Default                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `matchHeaders` | An array of the names of the request headers that count as part of the request. Names are not case sensitive. The cassette keeps the values of these headers, so the option refuses a header that holds a credential (`authorization`, `proxy-authorization`, `x-api-key`, `api-key` and `cookie`, in any case) with a `TypeError`. Use the same names when you replay.                                                                                                | `[]`: no header counts                              |
+| `redactQuery`  | An array of query parameter names. The cassette keeps `REDACTED` instead of the value of each such parameter, and a replay with the same names finds the request whatever the value is. The real call still sends the real value. Without the option, a request whose URL has the parameter `key`, `api_key`, `token`, `access_token` or `sig` is refused before the call (case, `_` and `-` do not count: `apiKey` is `api_key`). Use the same names when you replay. | `[]`: no parameter                                  |
+| `save`         | A function, called with the cassette after each response that the cassette gets and before the caller gets the response. Write the cassette in it, for example with `saveCassette`. `recordingFetch` waits for a promise that it returns. A function that throws, or rejects, makes the call reject. It can run again before an earlier call ended, when the app makes calls at the same time.                                                                         | none: nothing is called, the app saves the cassette |
 
 `recordingFetch` checks its arguments and options when you call it. A wrong one throws a `TypeError` that names it and shows the value, for example `recordingFetch: save must be a function, got "file"`. The function that it returns reads the request before it calls `fetch`, so a request that the cassette cannot keep rejects before it costs money.
 
@@ -151,16 +155,17 @@ Returns a `fetch` function that calls `fetch` and adds what it records to `casse
 
 Returns a `fetch` function that answers from `cassette`. The return type is `typeof fetch`. The function reads the cassette when you call `replayFetch`: a change that you make to the cassette later does not reach it.
 
-| Option         | Meaning                                                                                                                                       | Default                       |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `matchHeaders` | An array of the names of the request headers that count as part of the request. Use the same names as when you recorded.                      | `[]`: no header counts        |
-| `hint`         | A non-empty string that ends the message of the 404 response. Say which cassette this is and how to record it again, for example the command. | none: the message has no hint |
+| Option         | Meaning                                                                                                                                                                                                                                          | Default                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
+| `matchHeaders` | An array of the names of the request headers that count as part of the request. Use the same names as when you recorded. It refuses the same headers as `recordingFetch`.                                                                        | `[]`: no header counts        |
+| `redactQuery`  | An array of query parameter names whose values are not part of the request. Use the same names as when you recorded. A request whose URL has `key`, `api_key`, `token`, `access_token` or `sig`, and that this option does not name, is refused. | `[]`: no parameter            |
+| `hint`         | A non-empty string that ends the message of the 404 response. Say which cassette this is and how to record it again, for example the command.                                                                                                    | none: the message has no hint |
 
 `replayFetch` checks the options and the cassette when you call it, with the same messages as `recordingFetch`.
 
 ## The cassette
 
-A `Cassette` is an array of entries, and each entry is the recording of one request. It is a plain JSON value: `JSON.stringify` writes it, and `JSON.parse` reads it. The file in a repository shows what each response answers. A cassette is easy to review, and you can edit it by hand.
+A `Cassette` is an array of entries, and each entry is the recording of one request. It is a plain JSON value: `JSON.stringify` writes it, and `JSON.parse` reads it. The file in a repository shows what each response answers, so a cassette is easy to review, and you can edit it by hand.
 
 ```json
 [
@@ -181,22 +186,25 @@ A `Cassette` is an array of entries, and each entry is the recording of one requ
 ]
 ```
 
-| Field                | Meaning                                                                                                                                                  |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `request.method`     | The HTTP method, in upper case.                                                                                                                          |
-| `request.url`        | The absolute URL, with the query sorted by name, and without a fragment, a user name and a password.                                                     |
-| `request.headers`    | The values of the headers that the `matchHeaders` option names, by header name in lower case. There is no such member when the request has none of them. |
-| `request.body`       | The parsed JSON body. A request has `body` or `text`, or neither when it has no body.                                                                    |
-| `request.text`       | The body of a request whose body is text but not JSON. A JSON body that has a lone surrogate or is nested deeper than 500 levels is also a text.         |
-| `responses`          | The responses of the server, in the order of the calls. At least one.                                                                                    |
-| `responses[].status` | An integer from 200 to 299, but not 204 or 205: those two statuses have no body.                                                                         |
-| `responses[].body`   | The JSON body of the response.                                                                                                                           |
+| Field                | Meaning                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request.method`     | The HTTP method, in upper case.                                                                                                                                                |
+| `request.url`        | The absolute URL, with the query sorted by name, and without a fragment, a user name and a password. The value of each query parameter that `redactQuery` names is `REDACTED`. |
+| `request.headers`    | The values of the headers that the `matchHeaders` option names, by header name in lower case. There is no such member when the request has none of them.                       |
+| `request.body`       | The parsed JSON body. A request has `body` or `text`, or neither when it has no body.                                                                                          |
+| `request.text`       | The body of a request whose body is text but not JSON. A JSON body that has a lone surrogate or is nested deeper than 500 levels is also a text.                               |
+| `responses`          | The responses of the server, in the order of the calls. At least one.                                                                                                          |
+| `responses[].status` | An integer from 200 to 299, but not 204 or 205: those two statuses have no body.                                                                                               |
+| `responses[].body`   | The JSON body of the response.                                                                                                                                                 |
 
-`replayFetch`, `recordingFetch`, `loadCassette` and `saveCassette` check a cassette and throw a `TypeError` that names the part that is wrong, for example `replayFetch: cassette[3].request.url must be an absolute URL, got "/v1/chat"`. They also refuse a cassette with two entries for the same request, also when the entries spell it in two ways that [The same request](#the-same-request) treats as one (`post` and `POST`, or a URL with and without a fragment), for example `cassette[5] has the same request as cassette[2]; keep one entry`. Merge such entries.
+`replayFetch`, `recordingFetch`, `loadCassette` and `saveCassette` check a cassette. They throw a `TypeError` that names the part that is wrong, for example `replayFetch: cassette[3].request.url must be an absolute URL, got "/v1/chat"`.
+
+They also refuse a cassette with two entries for the same request, for example `cassette[5] has the same request as cassette[2]; keep one entry`. This holds also when the entries spell the request in two ways that [The same request](#the-same-request) treats as one (`post` and `POST`, or a URL with and without a fragment). Merge such entries.
 
 A cassette keeps the URL, the body and the responses as they are. Treat it as a file that you commit:
 
-- Send keys in a header, not in the URL or in the body. The package keeps no header unless you name it.
+- Send keys in a header, not in the URL or in the body. The package keeps no header unless you name it, and `matchHeaders` refuses the headers that hold a credential.
+- If your SDK puts a key in the URL (`?key=...`), name the parameter in `redactQuery`: the cassette then keeps `REDACTED`. Without the option, the call is refused before it costs money. The message names the parameter, never its value.
 - Do not wrap a call that fetches a token. The response would hold the token.
 - Read the diff of a new recording before you commit it.
 
@@ -206,19 +214,25 @@ Cassette files. This subpath uses `node:fs`. Both functions are synchronous, so 
 
 ### `loadCassette(path)`
 
-Reads a JSON file and returns the `Cassette`. A byte order mark at the start of the file is fine. It throws when the file does not exist (`loadCassette: <path> does not exist`), when the file is not valid JSON (`loadCassette: <path> is not valid JSON: …`), and when the JSON is not a cassette (`loadCassette: <path>: cassette[1].request must be an object, got null`). A path that is a folder throws the error of the file system. There is no option: a missing file is an error, so that a wrong path never looks like an empty cassette.
+Reads a JSON file and returns the `Cassette`. A byte order mark at the start of the file is fine. It throws when:
+
+- the file does not exist (`loadCassette: <path> does not exist`);
+- the file is not valid JSON (`loadCassette: <path> is not valid JSON: …`);
+- the JSON is not a cassette (`loadCassette: <path>: cassette[1].request must be an object, got null`).
+
+A path that is a folder throws the error of the file system. There is no option: a missing file is an error, so that a wrong path never looks like an empty cassette.
 
 ### `saveCassette(path, cassette)`
 
-Writes the cassette as JSON with two spaces of indent and a line feed at the end, so that a file in a repository gives clear diffs. It makes the missing folders and replaces a file that exists. It checks the cassette first, so it never writes a file that `loadCassette` refuses, and a cassette that fails the check leaves the existing file as it was.
+Writes the cassette as JSON with two spaces of indent and a line feed at the end, so that a file in a repository gives clear diffs. It makes the missing folders, and it replaces a file that exists. It checks the cassette first. So it never writes a file that `loadCassette` refuses, and a cassette that fails the check leaves the existing file as it was.
 
-The text comes from `JSON.stringify`. A formatter that your repository runs on JSON files (Biome and Prettier print a short array of numbers or strings on one line) can change it. Run the formatter on the cassette after you record.
+The text comes from `JSON.stringify`. A formatter that your repository runs on JSON files can change it (Biome and Prettier print a short array of numbers or strings on one line). Run the formatter on the cassette after you record.
 
 ## Errors
 
-| Where                                     | What happens                                                                                                                                                                                                                                               |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `recordingFetch`, `replayFetch`           | Throw a `TypeError` for a wrong argument, a wrong option, or a value that is not a cassette. The message names it.                                                                                                                                         |
-| The `fetch` that `recordingFetch` returns | Rejects with a `TypeError` when it cannot read the request: a URL that is not absolute, or a body that the cassette cannot keep. It rejects with the error of your `fetch`, and with the error of `save`. A response that is not recorded is not an error. |
-| The `fetch` that `replayFetch` returns    | Rejects with a `TypeError` when it cannot read the request, and with the reason of a signal that is already aborted. A request that the cassette does not hold is not an error: it gets the 404 response.                                                  |
-| `loadCassette`, `saveCassette`            | Throw the errors in their sections. A failed read or write throws the error of the file system.                                                                                                                                                            |
+| Where                                     | What happens                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recordingFetch`, `replayFetch`           | Throw a `TypeError` for a wrong argument, a wrong option (also `matchHeaders` that names a credential header), or a value that is not a cassette. The message names it.                                                                                                                                                                 |
+| The `fetch` that `recordingFetch` returns | Rejects with a `TypeError` when it cannot read the request: a URL that is not absolute, a URL with a query parameter that can hold a credential (see `redactQuery`), or a body that the cassette cannot keep. It rejects with the error of your `fetch`, and with the error of `save`. A response that is not recorded is not an error. |
+| The `fetch` that `replayFetch` returns    | Rejects with a `TypeError` when it cannot read the request (the same cases), and with the reason of a signal that is already aborted. A request that the cassette does not hold is not an error: it gets the 404 response.                                                                                                              |
+| `loadCassette`, `saveCassette`            | Throw the errors in their sections. A failed read or write throws the error of the file system.                                                                                                                                                                                                                                         |

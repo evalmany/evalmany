@@ -1,15 +1,15 @@
 # @trialkit/judge
 
-Model-graded scorers for trialkit. A judge is a scorer that asks a model about an output.
+Model-graded scorers for trialkit. A judge asks a model whether an output meets a rubric, and each score records the template, a hash of the prompt and the judge model.
 
-- `rubricJudge`: does the output meet a rubric? Gives pass or fail, and a reason.
-- `classifierJudge`: which label from a fixed list fits the output? Gives the label, its score and a reason.
-- A `context` picker for both: the retrieved sources, or other background, that the output is checked against (see Judge against a context).
-- Versioned prompt templates. Each score records the template, a hash of the system prompt and the judge model, so you know when verdicts stop being comparable.
-- `calibrate`: runs a judge on outputs that people labeled, and reports agreement, Cohen's kappa and a confusion matrix.
-- `openaiModel` and `aiSdkModel`: model clients for an `openai` client and for the Vercel AI SDK, in the subpaths `@trialkit/judge/openai` and `@trialkit/judge/ai-sdk` (see Model clients).
+Use a judge only when a reader must decide: tone, faithfulness to a source, or whether a free-text answer covers the points that it must. A judge adds cost, latency and variance. For a class, an extracted field or a number, use a deterministic scorer of [`@trialkit/scorers`](https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md).
 
-A judge reads the reply of the model strictly. A reply that is not exactly the JSON that the template asks for ends the trial in `error`. It never counts as a pass or a fail.
+- `rubricJudge`: does the output meet a rubric? It gives pass or fail, and a reason.
+- `classifierJudge`: which label from a fixed list fits the output? It gives the label, its score and a reason.
+- `calibrate`: runs a judge on outputs that people labeled. It reports the agreement, Cohen's kappa and a confusion matrix.
+- `openaiModel` and `aiSdkModel`: model clients for an `openai` client and for the Vercel AI SDK, in the subpaths `@trialkit/judge/openai` and `@trialkit/judge/ai-sdk` (see [Model clients](#model-clients)).
+
+A judge reads the reply of the model strictly. A reply that is not exactly the JSON that the template asks for ends the trial in `error`, and so does a model call that fails. Neither ever counts as a pass or a fail.
 
 ## Install
 
@@ -17,15 +17,17 @@ A judge reads the reply of the model strictly. A reply that is not exactly the J
 npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
-Node.js 22.12 or later; the code also runs in Bun, Deno and other runtimes that have `crypto.subtle`. TypeScript 5.4 or later, because the types use `NoInfer`. The package has no dependencies; `@trialkit/core` is a peer. A judge needs a model client: `openaiModel` (for an `openai` client), `aiSdkModel` (for the Vercel AI SDK), or `fromFunction` from `@trialkit/core` for any other client. `openai` and `ai` are optional peers: install the one that you use. See Model clients.
-
-The package also exports the type `Scorer` of `@trialkit/core`. With it, `tsc` can write the declaration of a judge that your code exports, also when your code cannot import `@trialkit/core` (error TS2883 or TS2742). That happens with pnpm when `@trialkit/core` is not in your own `package.json`.
+- `@trialkit/core` is a peer. The package has no dependencies.
+- Node.js 22.12 or later. The code also runs in Bun, Deno and other runtimes that have `crypto.subtle`.
+- TypeScript 5.4 or later, because the types use `NoInfer`.
+- A judge needs a model client: `openaiModel` (for an `openai` client), `aiSdkModel` (for the Vercel AI SDK), or `fromFunction` from `@trialkit/core` for any other client. `openai` and `ai` are optional peers: install the one that you use.
+- The package also exports the type `Scorer` of `@trialkit/core`. With it, `tsc` can write the declaration of a judge that your code exports, also when your code cannot import `@trialkit/core` (error TS2883 or TS2742). That happens with pnpm when `@trialkit/core` is not in your own `package.json`.
 
 ## Rubric judge
 
 `rubricJudge` takes a model and a rubric in plain words. It passes an output that meets the whole rubric.
 
-With `fromFunction`, you wrap any client. This one needs no network, so it also works in a unit test:
+`fromFunction` wraps any client. This one needs no network, so it also works in a unit test:
 
 ```ts
 import { fromFunction } from '@trialkit/core';
@@ -81,6 +83,8 @@ export const supportEval = defineEval({
 });
 ```
 
+In the test form, run a judge with `await score(judge, output)`.
+
 You write no generic argument. A picker (`input`, `output` or `expected`) has one parameter. Write its type once, on the parameter, as `input` does above. TypeScript takes the type of the scorer from it, and checks it against the dataset and the task in `defineEval`. When the definition has its types already (`const definition: EvalDefinition<…> = { … }`), a picker needs no annotation.
 
 Each call does this:
@@ -89,6 +93,36 @@ Each call does this:
 2. It calls `model.generate({ messages, jsonSchema, temperature }, ctx.signal)`. The schema is the schema of the template, so a provider with structured output returns the right JSON. The request has a `temperature` only when you set the option.
 3. It adds the token usage of the reply to the trial (`ctx.addUsage`), also when the reply turns out to be unreadable.
 4. It reads the reply (see below) and returns the score. There is no cache: each trial calls the model again, so repeated trials also measure the variance of the judge.
+
+### Options
+
+| Option        | Default                                                                      | Meaning                                                                                                                                                                                                                                                                                                |
+| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `model`       | required                                                                     | The `ModelClient`.                                                                                                                                                                                                                                                                                     |
+| `rubric`      | required                                                                     | The criteria. A classifier uses it as the instructions for the labels.                                                                                                                                                                                                                                 |
+| `name`        | `rubric`, or `classifier`                                                    | The name of the scorer. The names of the scorers of one eval must differ, so use different names when an eval has more than one judge.                                                                                                                                                                 |
+| `template`    | `rubricV1`, or `classifierV1`; with `context`, `rubricV2`, or `classifierV2` | A `JudgeTemplate` (see [Templates](#templates)). It must have `{{context}}` exactly when you set `context`.                                                                                                                                                                                            |
+| `input`       | the case input; a non-string becomes JSON                                    | `(input) => string \| undefined`. What the judge sees as the input. It gets the `input` of the case. An `undefined` result throws.                                                                                                                                                                     |
+| `output`      | the output; a non-string becomes JSON                                        | `(output) => string \| undefined`. The text that the judge grades. An `undefined` result throws.                                                                                                                                                                                                       |
+| `context`     | none                                                                         | `(evalCase, output) => string \| undefined`. Background that the output is checked against, for example retrieved sources. It gets the case and the output of the task (not the result of the `output` picker). An `undefined` result throws. See [Judge against a context](#judge-against-a-context). |
+| `expected`    | the `expected` of the case, when it is a string                              | A string for every case, or `(expected) => string \| undefined`. The reference answer. The function gets the `expected` of the case, and is not called for a case without one. An `undefined` result throws. See below.                                                                                |
+| `temperature` | none                                                                         | A number from 0 to 2. Passed to the model. Without it, the request has no `temperature` field, and the model uses its own.                                                                                                                                                                             |
+| `choices`     | required (classifier)                                                        | `{ [label]: score }`. Each score is from 0 to 1.                                                                                                                                                                                                                                                       |
+| `pass`        | the score of the label is at least 0.5 (classifier)                          | `(label) => boolean`.                                                                                                                                                                                                                                                                                  |
+
+An invalid option throws a `TypeError` or a `RangeError` when you make the judge:
+
+- an empty rubric, or a `name` that is not a string;
+- a model that is not a `ModelClient`;
+- a picker or `pass` that is not a function, or an `expected` that is neither a string nor a function;
+- a score outside 0 to 1, or a temperature that is not a number from 0 to 2;
+- a template of the other kind, or a `context` that does not fit the template.
+
+A picker that returns `undefined` is a mistake in the dataset or in the option, not a wrong answer. It throws a `TypeError` that core knows, so the trial ends in `error`, and the case does not count in the pass rate. A picker or `pass` function that throws is an error of your code, not of the infrastructure. The score does not pass (a `fail`), with the message as the reason. The message names the judge and the picker.
+
+**The reference answer.** By default, the judge sends the `expected` of the case only when it is a string. Any other value (an object, an array, a number) is not sent, and the prompt shows `(none)`. A judge is a paid call, so it does not put data into the prompt that nobody chose to show it. To send a field of an object, name it: `expected: (expected: { answer: string }) => expected.answer`. To send an object as text, write the text: `expected: (expected) => JSON.stringify(expected)`.
+
+**Temperature.** The judge sends none by default, so the model runs at its own temperature. A fixed one, for example `temperature: 0`, lowers the variance of the verdicts but does not remove it. Some models reject it: the OpenAI reasoning models (the gpt-5 family) answer `temperature: 0` with HTTP 400, so leave the option out for them. Calibrate and compare with the same setting.
 
 ### The score
 
@@ -102,28 +136,6 @@ Each call does this:
 | `data`    | `{ judge: { model, replyModel, template, promptHash } }`, and `label` for a classifier. |
 
 `judge.model` is the `id` of your `ModelClient`. `judge.replyModel` is the model that answered, as the provider reports it. `judge.promptHash` is `sha256:` and the hex SHA-256 of the system prompt that the model got.
-
-### Options
-
-| Option        | Default                                                                      | Meaning                                                                                                                                                                                                                                                                    |
-| ------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`       | required                                                                     | The `ModelClient`.                                                                                                                                                                                                                                                         |
-| `rubric`      | required                                                                     | The criteria. A classifier uses it as the instructions for the labels.                                                                                                                                                                                                     |
-| `name`        | `rubric`, or `classifier`                                                    | The name of the scorer. The names of the scorers of one eval must differ, so use different names when an eval has more than one judge.                                                                                                                                     |
-| `template`    | `rubricV1`, or `classifierV1`; with `context`, `rubricV2`, or `classifierV2` | A `JudgeTemplate` (see Templates). It must have `{{context}}` exactly when you set `context`.                                                                                                                                                                              |
-| `input`       | the case input; a non-string becomes JSON                                    | `(input) => string \| undefined`. What the judge sees as the input. It gets the `input` of the case. An `undefined` result throws.                                                                                                                                         |
-| `output`      | the output; a non-string becomes JSON                                        | `(output) => string \| undefined`. The text that the judge grades. An `undefined` result throws.                                                                                                                                                                           |
-| `context`     | none                                                                         | `(evalCase, output) => string \| undefined`. Background that the output is checked against, for example retrieved sources. It gets the case and the output of the task (not the result of the `output` picker). An `undefined` result throws. See Judge against a context. |
-| `expected`    | the `expected` of the case, when it is a string                              | A string for every case, or `(expected) => string \| undefined`. The reference answer. The function gets the `expected` of the case, and is not called for a case without one. An `undefined` result throws. See below.                                                    |
-| `temperature` | none                                                                         | A number from 0 to 2. Passed to the model. Without it, the request has no `temperature` field and the model uses its own.                                                                                                                                                  |
-| `choices`     | required (classifier)                                                        | `{ [label]: score }`. Each score is from 0 to 1.                                                                                                                                                                                                                           |
-| `pass`        | the score of the label is at least 0.5 (classifier)                          | `(label) => boolean`.                                                                                                                                                                                                                                                      |
-
-An invalid option throws when you make the judge, as a `TypeError` or a `RangeError`: an empty rubric, a `name` that is not a string, a model that is not a `ModelClient`, a picker or `pass` that is not a function, an `expected` that is neither a string nor a function, a score outside 0 to 1, a temperature that is not a number from 0 to 2, a template of the other kind, or a `context` that does not fit the template. A picker that returns `undefined` is a mistake in the dataset or in the option, not a wrong answer: it throws a `TypeError` that core knows, so the trial ends in `error`, and the case does not count in the pass rate. A picker or `pass` function that throws is an error of your code, not of the infrastructure: the score does not pass (a `fail`), with the message as the reason. The message names the judge and the picker.
-
-**The reference answer.** By default the judge sends the `expected` of the case only when it is a string. Any other value (an object, an array, a number) is not sent, and the prompt shows `(none)`. A judge is a paid call, so it does not put structured data into the prompt that nobody chose to show it. To send a field of an object, name it: `expected: (expected: { answer: string }) => expected.answer`. To send an object as text, write the text: `expected: (expected) => JSON.stringify(expected)`.
-
-**Temperature.** The judge sends none by default, so the model runs at its own temperature. A fixed one, for example `temperature: 0`, lowers the variance of the verdicts but does not remove it. Some models reject it: the OpenAI reasoning models (the gpt-5 family) answer `temperature: 0` with HTTP 400, so leave the option out for them. Calibrate and compare with the same setting.
 
 ### Strict reading of the reply
 
@@ -139,7 +151,9 @@ Anything else throws `infrastructureError('judge reply unreadable: …')`. The m
 
 ### A failed model call
 
-The judge wraps every rejection of `model.generate` (an HTTP error, an abort, a timeout, and a plain `Error` that a custom `ModelClient` throws) as `infrastructureError('judge model call failed: <message>', { cause })`. The original error is the `cause`. So the trial ends in `error`, whatever shape the error of the client has, and a model that is down never lowers a pass rate. `errorRetries` retries it. Without the wrap, a client that throws a plain `Error` (no `status`, no `code`) would be sorted as a failure of quality (see the Errors section of the [`@trialkit/core` README](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors)).
+The judge wraps every rejection of `model.generate` as `infrastructureError('judge model call failed: <message>', { cause })`, with the original error as the `cause`. That covers an HTTP error, an abort, a timeout, and a plain `Error` that a custom `ModelClient` throws. So the trial ends in `error`, whatever shape the error of the client has, and a model that is down never lowers a pass rate. `errorRetries` retries it.
+
+Without the wrap, a client that throws a plain `Error` (no `status`, no `code`) would count as a failure of quality. See [Errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) in the `@trialkit/core` README.
 
 ## Classifier judge
 
@@ -160,7 +174,7 @@ The prompt lists the labels (as JSON strings, so the exact text is clear) and no
 
 ## Judge against a context
 
-A faithfulness judge must see the sources that the answer should rest on. Do not put them into the graded output: the judge then grades the sources too, and your rubric must explain a text with two parts. Give them to the `context` picker. It gets the case and the output of the task, so the task can return the answer and the sources, and each picker takes its own part:
+A faithfulness judge must see the sources that the answer should rest on. Do not put them into the graded output: the judge then grades the sources too, and your rubric must explain a text with two parts. Give them to the `context` picker instead. It gets the case and the output of the task, so the task can return the answer and the sources, and each picker takes its own part:
 
 ```ts
 import { rubricJudge } from '@trialkit/judge';
@@ -179,7 +193,7 @@ The prompt then shows a `<context>` tag between the reference answer and the out
 - With `context`, the default template is `rubricV2` or `classifierV2`. They are `rubricV1` and `classifierV1` plus the context: the system prompt describes the `<context>` tag, and the user prompt has `{{context}}`. Without `context`, the judge uses version 1, and its prompt and hash do not change.
 - The score records the version (`rubric@2`, `classifier@2`). The prompt hash covers the system prompt, which describes the context. It does not cover the text of the context of a case, as it does not cover the input or the output.
 - A template and the `context` option go together. A version 1 template with `context` throws when you make the judge (the text would be lost), and so does a template with `{{context}}` without `context`.
-- The judge sends the context as it is. A long context costs tokens in each call; cut it in the picker.
+- The judge sends the context as it is. A long context costs tokens in each call: cut it in the picker.
 
 ## Templates
 
@@ -209,7 +223,7 @@ A template has `id`, `version`, `description`, `system`, `user`, `output` (`verd
 
 An unknown placeholder, or a field with the wrong type, throws when the template loads. The built-in templates keep the rubric and the labels in `system`, and the case in `user`.
 
-**Comparability.** A prompt change gives different verdicts, so compare verdicts only when all of these are equal:
+**Comparability.** A prompt change gives different verdicts. Compare verdicts only when all of these are equal, and `trialkit compare` warns when one differs:
 
 - `data.judge.template` (and the scorer `version`): the template id and version;
 - `data.judge.promptHash`: the hash of the rendered system prompt. It changes when the rubric or the label list changes, also when the template version does not;
@@ -224,7 +238,7 @@ Rules for the files:
 
 ## Calibrate
 
-`calibrate(judge, labeled, options?)` runs a judge on outputs that people labeled. Use it before you trust a judge. A judge with no calibration result is advisory.
+`calibrate(judge, labeled, options?)` runs a judge on outputs that people labeled. Use it before you trust a judge: a judge with no calibration result is advisory.
 
 ```ts
 import { calibrate } from '@trialkit/judge';
@@ -273,9 +287,9 @@ for (const d of report.disagreements)
 | `errors`        | `{ caseId, message }` for each case where the judge gave no score: it threw (an unreadable reply, a network error), timed out or skipped. Not in `n`. |
 | `usage`         | The tokens that all calls used.                                                                                                                       |
 
-Read kappa with the agreement. When one label is common, a judge that always says it agrees often. With 90 passes in 100 cases, a judge that always says "pass" has an agreement of 0.9 and a kappa of 0. Kappa is not defined (`NaN`) when judge and human used one label for every case: such a set cannot tell a good judge from a constant one, so add cases of the other label.
+Read kappa with the agreement. When one label is common, a judge that always says it agrees often. With 90 passes in 100 cases, a judge that always says "pass" has an agreement of 0.9 and a kappa of 0. Kappa is not defined (`NaN`) when judge and human used one label for every case. Such a set cannot tell a good judge from a constant one, so add cases of the other label.
 
-Label real outputs, with the judge's verdict hidden, and include cases near the boundary. Keep some cases aside: do not tune the rubric on the cases that you report.
+Label real outputs with the verdict of the judge hidden, and include cases near the boundary. Keep some cases aside: do not tune the rubric on the cases that you report.
 
 ## Model clients
 
@@ -285,12 +299,13 @@ Both clients work the same way:
 
 - They send `temperature` only when the request sets it (`0` is a value), and `maxOutputTokens` only when it is set. A judge sets `temperature` only when you give it the option.
 - With a `jsonSchema` in the request, they ask the provider for structured output, and they set `json` when the reply text parses. When it does not, `json` stays unset and `text` keeps the raw reply: the judge decides what an unreadable reply means.
-- They do not retry and do not stream: the SDK owns transport retries. An error of the SDK (a timeout, a 429 or 5xx after its retries, an abort) is thrown as it is. A judge wraps it as an infrastructure error, so the trial ends in `error`, never in `fail`. The error of an HTTP reply has a `status`, so core also counts it as infrastructure in your own scorer (see the Errors section of the [`@trialkit/core` README](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors)).
+- They do not retry and do not stream: the SDK owns transport retries. An error of the SDK (a timeout, a 429 or 5xx after its retries, an abort) is thrown as it is. A judge wraps it as an infrastructure error, so the trial ends in `error`, never in `fail`.
+- The error of an HTTP reply has a `status`, so core also counts it as infrastructure in your own scorer (see [Errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) in the `@trialkit/core` README).
 - They throw a `TypeError` when you make them with an empty `model` or `id`, so a wrong option fails at once and not on the first request.
 
 ### `openaiModel`, from `@trialkit/judge/openai`
 
-`openaiModel` turns the `openai` client that your app already uses into a `ModelClient`. A judge then calls the same kind of server as your app: OpenAI, Databricks Unity Gateway, OpenRouter, vLLM, or any other server that implements the Chat Completions API. `openai` (`^6.0.0 || ^7.0.0`) is an optional peer, so your own copy of the SDK makes the requests. The types of the subpath do not import `openai`: the client is described by a small local interface, `OpenAIChatClient`.
+`openaiModel` turns the `openai` client that your app already uses into a `ModelClient`. A judge then calls the same kind of server as your app: OpenAI, Databricks Unity Gateway, OpenRouter, vLLM, or any other server that implements the Chat Completions API. `openai` (`^6.0.0 || ^7.0.0`) is an optional peer, so your own copy of the SDK makes the requests. The types of the subpath do not import `openai`: a small local interface, `OpenAIChatClient`, describes the client.
 
 ```sh
 npm install --save-dev @trialkit/judge @trialkit/core openai
@@ -330,7 +345,7 @@ judgeModel.id; // 'openai:gpt-5-mini'
 
 - A reply with no `choices` throws an error about infrastructure: the server sent no answer. Set `maxRetries` on the `OpenAI` client for transport retries.
 - `strict: true` asks the server to enforce the schema. OpenAI requires `additionalProperties: false` and every property in `required`. A server that does not support `json_schema` rejects the request with its own error.
-- Some models, for example the OpenAI reasoning models, reject a `temperature` other than their default, and the error of the server then ends the trial in `error`. A judge sends none unless you set one.
+- Some models, for example the OpenAI reasoning models, reject a `temperature` other than their default. The error of the server then ends the trial in `error`. A judge sends none unless you set one.
 - `max_completion_tokens` counts the visible output and the reasoning tokens together. A small `maxOutputTokens` on a reasoning model can return an empty `text`.
 
 Every server below speaks the Chat Completions API, so the same function reaches it: set `baseURL` on the client. The id then names the server.
@@ -392,7 +407,7 @@ const client = new OpenAI({
 
 ### `aiSdkModel`, from `@trialkit/judge/ai-sdk`
 
-`aiSdkModel` turns any AI SDK language model into a `ModelClient`, so a judge can use every provider that the AI SDK supports: Anthropic, Google, Amazon Bedrock, Mistral, the AI Gateway and more. `ai` (`^6.0.0 || ^7.0.0`) is an optional peer, so your own copy of the AI SDK makes the calls. `ai` has its own peer, `zod`, and you install the provider packages that you use. The types of the subpath do not import `ai`.
+`aiSdkModel` turns any AI SDK language model into a `ModelClient`. So a judge can use every provider that the AI SDK supports: Anthropic, Google, Amazon Bedrock, Mistral, the AI Gateway and more. `ai` (`^6.0.0 || ^7.0.0`) is an optional peer, so your own copy of the AI SDK makes the calls. `ai` has its own peer, `zod`, and you install the provider packages that you use. The types of the subpath do not import `ai`.
 
 ```sh
 npm install --save-dev @trialkit/judge @trialkit/core ai @ai-sdk/anthropic
@@ -408,7 +423,7 @@ judgeModel.id; // 'anthropic:claude-haiku-5.5'
 
 | Option  | Default                 | Meaning                                                                                                                                                                                                                                                                                                                                     |
 | ------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model` | required                | An AI SDK language model, such as `anthropic('claude-haiku-5.5')`, or a model id string that the AI SDK's default provider (the AI Gateway) serves, such as `'anthropic/claude-haiku-5.5'`. A string must not be empty, and a language model needs a `modelId`.                                                                             |
+| `model` | required                | An AI SDK language model, such as `anthropic('claude-haiku-5.5')`, or a model id string that the default provider of the AI SDK (the AI Gateway) serves, such as `'anthropic/claude-haiku-5.5'`. A string must not be empty, and a language model needs a `modelId`.                                                                        |
 | `id`    | `<provider>:<model id>` | The id that judge scores record. The provider is the part of the `provider` of the model before the first dot: `anthropic('claude-haiku-5.5')` has the provider `anthropic.messages` and gets `anthropic:claude-haiku-5.5`. A model that you give as a string gets `gateway:<model>`. Set `id` to name another route. It must not be empty. |
 
 Use one id per provider and model, so that a change of model shows in the scores. The adapter calls `generateText`:
@@ -429,7 +444,8 @@ Use one id per provider and model, so that a change of model shows in the scores
 | `usage`      | `result.totalUsage`: `inputTokens` and `outputTokens`, for the counts that the provider reports |
 
 - The AI SDK passes the schema to the provider as a JSON response format (`{ type: 'json', schema, name }`). How the provider enforces it depends on the provider and the model.
-- The adapter checks that the text is JSON. It does not validate the JSON against the schema: the judge does. When structured output is on but the text is not JSON, the AI SDK throws `NoObjectGeneratedError`. The adapter catches it and returns the raw `text`, the `model` and the `usage`, with no `json`. A reply with no content at all (for example after the token limit) gives `text` `''` and no `json`. The `usage` is kept because an unreadable reply cost tokens too.
+- The adapter checks that the text is JSON. It does not validate the JSON against the schema: the judge does.
+- When structured output is on but the text is not JSON, the AI SDK throws `NoObjectGeneratedError`. The adapter catches it and returns the raw `text`, the `model` and the `usage`, with no `json`. A reply with no content at all (for example after the token limit) gives `text` `''` and no `json`. The `usage` stays, because an unreadable reply cost tokens too.
 - The AI SDK retries a failed call (default: 2 retries) before it throws.
 - A provider can ignore a setting that its model does not support, for example `temperature`. The AI SDK then reports a warning.
 
@@ -442,14 +458,9 @@ One adapter covers `ai` 6 and `ai` 7, and it calls the same `generateText` optio
 
 The adapter always sets `allowSystemInMessages: true`. The messages come from your judge template, not from an end user, so the system message is trusted input. Nothing in the adapter depends on the version string of `ai`. The tests run the adapter on `ai` 6 and `ai` 7 with the mock models of `ai/test`, and call no model.
 
-## Use judges for free text only
-
-A judge adds cost, latency and variance. For a class, an extracted field or a number, use a deterministic scorer (`@trialkit/scorers`). Use a judge when only a reader can decide: tone, faithfulness to a source, whether a free-text answer covers the points that it must.
-
 ## Planned
 
-- A template that matches the verdict rules of promptfoo's `llm-rubric`, when the license terms for a copied prompt are clear.
+- A template that matches the verdict rules of the `llm-rubric` of promptfoo, when the license terms for a copied prompt are clear.
 - `trialkit-judge` for Python, reading the same templates.
-- `trialkit compare` warnings when the template, the prompt hash or the judge model differ between two runs.
 - The OpenAI Responses API, in `@trialkit/judge/openai`.
 - Support for the next `openai` and `ai` majors, after the tests of this package pass on them.

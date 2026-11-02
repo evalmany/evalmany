@@ -70,6 +70,7 @@ describe('failureReason', () => {
     expect(failureReason(new SyntaxError('Unexpected token'))).toBe('Unexpected token');
     expect(failureReason(new RangeError(''))).toBe('RangeError');
     expect(failureReason({ message: '' })).toBe('Error');
+    expect(failureReason({ message: '', name: '' })).toBe('Error');
     expect(failureReason('no answer')).toBe('"no answer"');
     expect(typeof failureReason(new Proxy({}, { get: boom }))).toBe('string');
   });
@@ -103,12 +104,35 @@ describe('toErrorInfo', () => {
   it('describes a thrown value with no message, and one that JSON cannot write', () => {
     expect(toErrorInfo(Object.create(null))).toEqual({ name: 'Error', message: '{}' });
     expect(toErrorInfo({ toJSON: () => undefined }).message).toBe('[object Object]');
-    const cycle: Record<string, unknown> = {};
+    const cycle: { self?: unknown } = {};
     cycle.self = cycle;
     expect(toErrorInfo(cycle).message).toBe('[object Object]');
   });
 
   it('keeps a thrown string as it is', () => {
     expect(toErrorInfo('plain text')).toEqual({ name: 'Error', message: 'plain text' });
+  });
+
+  it('records three levels of cause, the causes that a trial records, also of a chain that holds itself', () => {
+    const chain = new Error('0', {
+      cause: new Error('1', {
+        cause: new Error('2', { cause: new Error('3', { cause: new Error('4') }) }),
+      }),
+    });
+    const info = toErrorInfo(chain);
+    expect(info.cause?.cause?.cause?.message).toBe('3');
+    expect(info.cause?.cause?.cause?.cause).toBeUndefined();
+    const loop = new Error('loop');
+    loop.cause = loop;
+    const looped = toErrorInfo(loop);
+    expect(looped.cause?.cause?.cause?.message).toBe('loop');
+    expect(looped.cause?.cause?.cause?.cause).toBeUndefined();
+  });
+
+  it('gives the JSON of a thrown plain object as its message', () => {
+    expect(toErrorInfo({ code: 'x', detail: 5 })).toEqual({
+      name: 'Error',
+      message: '{"code":"x","detail":5}',
+    });
   });
 });

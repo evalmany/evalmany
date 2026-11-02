@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { type EvalDefinition, runEval, type TrialContext } from '../src/index.js';
+import { type EvalDefinition, type RunOptions, runEval, type TrialContext } from '../src/index.js';
 import { type FileRuns, jsonlFile, type ReadProblem, readRuns } from '../src/node/index.js';
 import { equals, nested, readSpec, scriptedEval } from './helpers.js';
 
@@ -43,9 +43,10 @@ interface KeptAttachments {
 }
 
 describe('the shared corpus of odd files', () => {
-  const { files, attachments } = readSpec<{
+  const { files, attachments, order } = readSpec<{
     files: Record<string, Found>;
     attachments: KeptAttachments;
+    order: { files: string[] };
   }>('fixtures/read-runs/expected.json');
 
   it('has an entry for each file of the folder, and a file for each entry', async () => {
@@ -58,6 +59,18 @@ describe('the shared corpus of odd files', () => {
     expect(await readFolder(folder)).toEqual(files);
   });
 
+  it('yields the files in the order that the file says: by UTF-16 code units of the path', async () => {
+    const yielded: string[] = [];
+    for await (const file of readRuns([folder])) yielded.push(basename(file.file));
+
+    expect(yielded).toEqual(order.files);
+    // U+1F600 is above U+FF01 as a code point, and below it as UTF-16 code units.
+    expect(order.files.indexOf('unicode-order-😀.jsonl')).toBeLessThan(
+      order.files.indexOf('unicode-order-！.jsonl'),
+    );
+    expect([...Object.keys(files)].sort()).toEqual(order.files);
+  });
+
   it('returns no attachment unless the option names it', async () => {
     for await (const { runs } of readRuns([folder])) {
       for (const run of runs) expect(run.attachments).toEqual([]);
@@ -67,10 +80,10 @@ describe('the shared corpus of odd files', () => {
   it('keeps the attachments that the option names, and changes neither the runs nor the problems', async () => {
     const kept: Record<string, Record<string, unknown[]>> = {};
     for await (const file of readRuns([folder], { attachments: attachments.names })) {
-      const name = basename(file.file);
-      expect(foundIn(file), name).toEqual(files[name]);
-      if (Object.hasOwn(attachments.files, name)) {
-        kept[name] = Object.fromEntries(
+      const fileName = basename(file.file);
+      expect(foundIn(file), fileName).toEqual(files[fileName]);
+      if (Object.hasOwn(attachments.files, fileName)) {
+        kept[fileName] = Object.fromEntries(
           file.runs.map((run) => [
             run.runId,
             run.attachments.map(({ caseId, trial, name, value }) => ({
@@ -219,32 +232,68 @@ describe('the depth of the lines that a run writes', () => {
     return 1 + Math.max(0, ...Object.values(value).map(levelsOf));
   }
 
+  /**
+   * Runs the eval into a new folder and reads the folder: the reader finds no problem, and the
+   * deepest line is of this type and has the 500 levels that the reader takes.
+   */
+  async function expectDeepestLine(
+    definition: EvalDefinition<string, string, string>,
+    options: RunOptions,
+    type: string,
+  ): Promise<void> {
+    const dir = await mkdtemp(join(tmpdir(), 'trialkit-depth-'));
+    tempDirs.push(dir);
+    const result = await runEval(definition, { ...options, reporters: [jsonlFile({ dir })] });
+    expect(result.reporterErrors).toEqual([]);
+
+    const [found] = Object.values(await readFolder(dir));
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs[0]?.complete).toBe(true);
+    const text = await readFile(join(dir, (await readdir(dir))[0] as string), 'utf8');
+    const deepest = text
+      .trimEnd()
+      .split('\n')
+      .map((line) => ({ line, levels: levelsOf(JSON.parse(line)) }))
+      .sort((a, b) => b.levels - a.levels)[0];
+    expect(deepest?.levels).toBe(500);
+    expect(deepest?.line).toContain(`"type":"${type}"`);
+  }
+
   it.each(places)(
     'reads the line of the deepest value of $place',
     async ({ place, levels, type }) => {
       for (const of of ['arrays', 'objects'] as const) {
-        const dir = await mkdtemp(join(tmpdir(), 'trialkit-depth-'));
-        tempDirs.push(dir);
-        const result = await runEval(evalWith(place, nested(levels, of)), {
-          reporters: [jsonlFile({ dir })],
-        });
-        expect(result.reporterErrors).toEqual([]);
-
-        const [found] = Object.values(await readFolder(dir));
-
-        expect(found?.problems).toEqual([]);
-        expect(found?.runs[0]?.complete).toBe(true);
-        const text = await readFile(join(dir, (await readdir(dir))[0] as string), 'utf8');
-        const deepest = text
-          .trimEnd()
-          .split('\n')
-          .map((line) => ({ line, levels: levelsOf(JSON.parse(line)) }))
-          .sort((a, b) => b.levels - a.levels)[0];
-        expect(deepest?.levels).toBe(500);
-        expect(deepest?.line).toContain(`"type":"${type}"`);
+        await expectDeepestLine(evalWith(place, nested(levels, of)), {}, type);
       }
     },
   );
+
+  // The config is an object, so a list of levels goes under a key. `RunStarted` is the first level.
+  const deepestConfigs = [nested(499, 'objects'), { k: nested(498, 'arrays') }] as const;
+  const tooDeepConfigs = [nested(500, 'objects'), { k: nested(499, 'arrays') }] as const;
+
+  it('reads the line of the deepest config of a run', async () => {
+    for (const config of deepestConfigs) {
+      await expectDeepestLine(
+        scriptedEval({ a: ['pass'] }),
+        { config: config as Record<string, unknown> },
+        'RunStarted',
+      );
+    }
+  });
+
+  it('refuses one level more of the config, where the user gives it', async () => {
+    for (const config of tooDeepConfigs) {
+      const thrown = runEval(scriptedEval({ a: ['pass'] }), {
+        config: config as Record<string, unknown>,
+      });
+
+      await expect(thrown).rejects.toThrow(
+        new TypeError('config must be JSON: nested deeper than 500 levels'),
+      );
+    }
+  });
 
   it.each(places)('refuses one level more of $place, where the user gives it', async (row) => {
     const result = await runEval(evalWith(row.place, nested(row.levels + 1, 'arrays')));

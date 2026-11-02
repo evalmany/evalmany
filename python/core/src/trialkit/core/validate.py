@@ -23,7 +23,7 @@ from trialkit.core.definitions import (
     PartialChecks,
 )
 from trialkit.core.events import Reporter
-from trialkit.core.hashing import dataset_hash
+from trialkit.core.hashing import config_hash, dataset_hash
 from trialkit.core.policy import TrialPolicy, resolve_policy
 from trialkit.core.util import describe_value, is_plain_object, whole_number
 
@@ -45,6 +45,8 @@ class RunOptions:
     reporters: tuple[Reporter, ...]
     trial_timeout_ms: int
     labels: dict[str, str]
+    # The config of the run, or `None` when it has none. A shallow copy: the run copies it again.
+    config: dict[str, Any] | None
     filter: CasePredicate | None
     partial_checks: PartialChecks
     token_budget: int | None
@@ -65,11 +67,12 @@ class CheckedDefinition:
     task_takes_context: bool
 
 
-def resolve_options(
+def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_run`, so no caller can forget one
     *,
     reporters: object,
     trial_timeout_ms: object,
     labels: object,
+    config: object,
     filter: object,
     partial_checks: object,
     token_budget: object,
@@ -85,6 +88,7 @@ def resolve_options(
         reporters=_reporters(reporters),
         trial_timeout_ms=_timeout_ms(trial_timeout_ms),
         labels=_labels(labels),
+        config=_config(config),
         filter=_filter(filter),
         partial_checks=_partial_checks(partial_checks),
         token_budget=_token_budget(token_budget),
@@ -130,26 +134,18 @@ def check_definition(definition: object) -> CheckedDefinition:
     )
 
 
-def check_eval(
-    name: object,
-    task: object,
-    trials: object,
-    verdict: object,
-    early_stop: object,
-    error_retries: object,
-    checks: object,
-) -> tuple[TrialPolicy, bool]:
+def check_eval(name: object, task: object, checks: object) -> bool:
     """Checks the parts of an eval of the test form that it declares before it has cases.
 
-    They are the name, the task, the set checks and the four fields of the trial policy, with the
-    checks of `check_definition`. Returns the policy with every default filled in, and whether the
-    task takes `(input, ctx)`.
+    They are the name, the task and the set checks, with the checks of `check_definition`. Returns
+    whether the task takes `(input, ctx)`. The four fields of the trial policy have their own check:
+    `resolve_policy`.
     """
     __tracebackhide__ = True
     require_text("name", name)
     takes_context = _takes_context(task)
     _check_checks(checks)
-    return resolve_policy(trials, verdict, early_stop, error_retries), takes_context
+    return takes_context
 
 
 def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:
@@ -169,7 +165,7 @@ def check_case_marks(
 
     `tags` is a list or tuple of strings, `metadata` is a dict whose keys are strings and whose
     values are JSON (the hash of the dataset checks the values), and `skip` and `xfail` are
-    reasons, so strings. A mark that is `None` is not given.
+    reasons, so non-empty strings. A mark that is `None` is not given.
     """
     __tracebackhide__ = True
     if tags is not None and not (
@@ -182,9 +178,22 @@ def check_case_marks(
         raise TypeError(
             f"{path}.metadata must be a dict with string keys, got {describe_value(metadata)}"
         )
+    _check_reasons(skip, xfail, path)
+
+
+def _check_reasons(skip: object, xfail: object, path: str) -> None:
+    """Checks the `skip` and the `xfail` of one case: each is `None` (not given), or a non-empty
+    string, the reason. `path` names the case in the message, as in `check_case_marks`.
+
+    A `False`, a `0` and an empty string are no reasons: a case from a row of data with `xfail:
+    false` must not become a case that is known to fail.
+    """
+    __tracebackhide__ = True
     for mark, reason in (("skip", skip), ("xfail", xfail)):
-        if reason is not None and not isinstance(reason, str):
-            raise TypeError(f"{path}.{mark} must be a string, got {describe_value(reason)}")
+        if reason is not None and not (isinstance(reason, str) and reason != ""):
+            raise TypeError(
+                f"{path}.{mark} must be a non-empty string, got {describe_value(reason)}"
+            )
 
 
 def require_text(path: str, value: object) -> None:
@@ -245,6 +254,19 @@ def _labels(value: object) -> dict[str, str]:
             raise TypeError(f"labels.{key} must be a string, got {describe_value(label)}")
         labels[key] = label
     return labels
+
+
+def _config(value: object) -> dict[str, Any] | None:
+    __tracebackhide__ = True
+    if value is None:
+        return None
+    if not is_plain_object(value):
+        raise TypeError(f"config must be a JSON object, got {describe_value(value)}")
+    config = dict(value)
+    # The hash covers the config, so `config_hash` also refuses a config that no event can hold.
+    # The run hashes the copy that it records when it starts.
+    config_hash(config)
+    return config
 
 
 def _filter(value: object) -> CasePredicate | None:
@@ -380,6 +402,7 @@ def _check_dataset(eval_name: str, dataset: object) -> str:
                 f"dataset.cases[{index}].tags must be a list or tuple of strings, "
                 f"got {describe_value(tags)}"
             )
+        _check_reasons(case.skip, case.xfail, f"dataset.cases[{index}]")
         if case.id in ids:
             raise TypeError(f'dataset "{dataset_id}" has two cases with id "{case.id}"')
         ids.add(case.id)

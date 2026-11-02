@@ -101,6 +101,13 @@ export interface HistoryRun {
   /** The time of `RunStarted`, ISO 8601. */
   time: string;
   labels: Record<string, string>;
+  /**
+   * The `config` of `RunStarted`: what the run was configured with (a JSON object). Absent when the
+   * run recorded none.
+   */
+  config?: Record<string, unknown>;
+  /** The `configHash` of `RunStarted`: `sha256:` and the hash of the canonical JSON of `config`. Absent when the run recorded none. */
+  configHash?: string;
   dataset: { id: string; hash: string; size: number };
   policy: RunPolicy;
   /** True when the run has `RunCompleted`. A run without it stopped before the end. */
@@ -146,7 +153,11 @@ export interface History {
 }
 
 export interface SummaryOptions {
-  /** The labels whose values split the runs of an eval into series. Default: `['model', 'prompt']`. */
+  /**
+   * The names whose values split the runs of an eval into series: labels, `config` (the hash of the
+   * config of a run) and `config.<path>` (a field of the config, `config.model`). Default:
+   * `['model', 'prompt']`.
+   */
   by?: readonly string[];
   /**
    * The labels whose changes inside a series are marked, for example the prompt version when the
@@ -162,7 +173,7 @@ export interface SummaryOptions {
 }
 
 export interface HistorySummary {
-  /** The labels that define the series. */
+  /** The names that define the series: labels, `config` and `config.<path>`. */
   by: string[];
   /** The labels whose changes inside a series are marked. */
   mark: string[];
@@ -181,7 +192,11 @@ export interface EvalSummary {
 }
 
 export interface SeriesSummary {
-  /** The values of the `by` labels, in order; `-` for a missing label. */
+  /**
+   * The values of the `by` names, in order, as the reports show them: `-` for a value that the run
+   * lacks. When two series of the eval would have the same name, each string that reads like
+   * another kind of value has JSON quotes (`"null"`, `"-"`), and each config hash is in full.
+   */
   key: string[];
   /** The key values joined with ` · `, or `all` when `by` is empty. */
   name: string;
@@ -234,9 +249,13 @@ export interface PolicyChange {
 
 export interface LabelChange {
   label: string;
-  /** The value in the previous completed run; `-` when the label was missing. */
+  /**
+   * The value in the previous completed run; `-` when the label was missing. An empty label is
+   * `""`. When the two values would show the same text, each shows in JSON quotes: `"-"` is the
+   * label `-`.
+   */
   previous: string;
-  /** The value in this run; `-` when the label is missing. */
+  /** The value in this run, as in `previous`. */
   value: string;
 }
 
@@ -270,9 +289,10 @@ export type SideState = 'completed' | 'incomplete' | 'none';
 
 export interface CompareOptions {
   /**
-   * The labels whose values pair the runs. The runs of an eval that have the same values of these
-   * labels are one series, and each series is compared on its own. A run without a label has the
-   * value `-`. An empty list makes one series per eval. Default: `['model']`.
+   * The names whose values pair the runs: labels, `config` (the hash of the config of a run) and
+   * `config.<path>` (a field of the config). The runs of an eval that have the same values of
+   * these names are one series, and each series is compared on its own. A run without a value has
+   * the value `-`. An empty list makes one series per eval. Default: `['model']`.
    */
   by?: readonly string[];
   /**
@@ -311,23 +331,31 @@ export interface RunRef {
   stoppedBy?: StoppedBy;
 }
 
-export type DifferenceKind = 'dataset' | 'policy' | 'scorer' | 'judge' | 'label';
+export type DifferenceKind = 'dataset' | 'policy' | 'scorer' | 'judge' | 'config' | 'label';
 
 /** One thing that differs between the base run and the head run. */
 export interface Difference {
   /**
-   * A `label` difference is information: labels such as `commit` differ in most comparisons. The
-   * other kinds are warnings: the outcomes and the pass rates of the two runs may not compare.
+   * A `label` or `config` difference is information: labels such as `commit` differ in most
+   * comparisons, and a config is what a comparison of two configs is about. The other kinds are
+   * warnings: the outcomes and the pass rates of the two runs may not compare.
    */
   kind: DifferenceKind;
   /**
-   * What differs: `hash`, a policy field, a label, `<scorer> version`, `<scorer> template`,
+   * What differs: `hash`, a policy field, a label, a field of the config (`model`, or `hash` when
+   * a run has no config to compare field by field), `<scorer> version`, `<scorer> template`,
    * `<scorer> model` or `<scorer> prompt hash`.
    */
   name: string;
-  /** The value in the base run, or `-` when the base run has none. Several values are joined with `, `. */
+  /**
+   * The value in the base run, or `-` when the base run has none. Several values are joined with
+   * `, `. A config value that is longer than 40 characters, or that has a line break, is its short
+   * hash. When `base` and `head` would show the same text, each shows as its exact text: a string
+   * that reads like another kind of value in JSON quotes (`"null"` and `null`), a list as JSON
+   * (`["a, b"]`), and a config hash in full.
+   */
   base: string;
-  /** The value in the head run, or `-` when the head run has none. */
+  /** The value in the head run, as in `base`. */
   head: string;
 }
 
@@ -396,11 +424,11 @@ export interface Regression {
 export interface EvalComparison {
   /** The name of the eval. */
   name: string;
-  /** The values of the `by` labels that the two runs share, in order; `-` for a missing label. Empty when `by` is empty. */
+  /** The values of the `by` names that the two runs share, in order, as in `SeriesSummary`; `-` for a missing value. Empty when `by` is empty. */
   key: string[];
   base: RunRef;
   head: RunRef;
-  /** What differs between the two runs: the dataset, the trial policy, the scorers, the judges and the labels. */
+  /** What differs between the two runs: the dataset, the trial policy, the scorers, the judges, the config and the labels. */
   differences: Difference[];
   cases: {
     /**
@@ -458,7 +486,7 @@ export interface NotCompared {
 }
 
 export interface Comparison {
-  /** The labels whose values paired the runs. */
+  /** The names whose values paired the runs: labels, `config` and `config.<path>`. */
   by: string[];
   /** The rule that decided which evals regressed. */
   gate: GateRule;

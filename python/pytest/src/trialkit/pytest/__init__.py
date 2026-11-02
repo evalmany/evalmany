@@ -53,7 +53,7 @@ def _recorded(reporters: Sequence[Reporter] | None) -> Sequence[Reporter]:
     return [jsonl_file(dir="eval-results")] if reporters is None else reporters
 
 
-def describe_eval(
+def describe_eval(  # noqa: PLR0913 - the options of the eval: one keyword for each
     name: str,
     *,
     task: Task[Any, Any],
@@ -65,6 +65,7 @@ def describe_eval(
     reporters: Sequence[Reporter] | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -96,14 +97,15 @@ def describe_eval(
     - `reporters`: receive the events of the run. Default: a JSON Lines file for each run in
       `eval-results/`, as `jsonl_file(dir="eval-results")` writes it. Reporters that you give
       replace that file, and `[]` records nothing.
-    - `trial_timeout_ms`, `labels`, `filter`, `partial_checks` and `token_budget`: the options of
-      `eval_suite` and `start_run`, with the same meaning and defaults.
+    - `trial_timeout_ms`, `labels`, `config`, `filter`, `partial_checks` and `token_budget`: the
+      options of `eval_suite` and `start_run`, with the same meaning and defaults.
 
     It checks its options when you call it, so that a wrong option fails the test module when
     pytest imports it, with the line of your code in the traceback. It raises a `TypeError` or a
     `ValueError` as `eval_suite` does. It builds no run state: the plugin makes a run in each pytest
     session. The plugin checks the tests when pytest collects them: the mark on a function, a
-    `pytest.mark.xfail` and a wrong mark of a case fail the collection of the module.
+    second `describe_eval` on one module or class, a `pytest.mark.xfail` and a wrong mark of a case
+    fail the collection of the module.
     """
     __tracebackhide__ = True
     # The file and line of this call: the location that pytest reports for the `set checks` test.
@@ -119,6 +121,7 @@ def describe_eval(
         reporters=_recorded(reporters),
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
@@ -148,14 +151,17 @@ def eval_case(
 
     - `tags`: a list or tuple of strings. A set check selects cases by tag.
     - `metadata`: a dict of JSON values.
-    - `skip`: a reason. The case does not run: its outcome is `skip`, and no set check covers it.
-    - `xfail`: a reason. The case is known to fail. A fail becomes `xfail`, and the test skips with
-      `xfail: <reason>`. A pass becomes `xpass`: the test passes with a warning that tells you to
-      remove the mark. Use it, and not `pytest.mark.xfail`: pytest would invert the result after
-      the verdict, which a test with trials cannot do.
+    - `skip`: a reason, a non-empty string. The case does not run: its outcome is `skip`, and no set
+      check covers it.
+    - `xfail`: a reason, a non-empty string. The case is known to fail. A fail becomes `xfail`, and
+      the test skips with `xfail: <reason>`. A pass becomes `xpass`: the test passes with a warning
+      that tells you to remove the mark. Use it, and not `pytest.mark.xfail`: pytest would invert
+      the result after the verdict, which a test with trials cannot do.
 
-    A parameter of the test that is an `EvalCase` gives its marks to its case too. A test gets its
-    marks from one of the two, and not from both. The mark checks its arguments when you call it.
+    On a class or a module the mark applies to each test in it, and the closest mark wins: it
+    replaces the marks that are farther away, and does not merge with them. A parameter of the test
+    that is an `EvalCase` gives its marks to its case too. A test gets its marks from one of the
+    two, and not from both. The mark checks its arguments when you call it.
     """
     __tracebackhide__ = True
     check_case_marks(tags, metadata, skip, xfail, "eval_case")
@@ -168,13 +174,14 @@ def eval_case(
     return case_mark(marks)
 
 
-def eval_suite(
+def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for each
     definition: EvalDefinition[Any, Any, Any],
     *,
     name: str | None = None,
     reporters: Sequence[Reporter] | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -199,6 +206,10 @@ def eval_suite(
       from 1 to 2147483647. Default: 120000 (2 minutes).
     - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
       Default: none.
+    - `config`: the settings that the run tests, for example the model, the effort, the system
+      prompt and the response schema: a dict of JSON values. The run records a copy and its
+      `sha256:` hash in `RunStarted`, so that `trialkit report` and `trialkit compare` group and
+      compare runs by config. Default: none.
     - `filter`: a case that does not match gets the outcome `skip`. Default: all cases run.
     - `partial_checks`: the outcome of a set check when some of its cases did not run: `"skip"`
       (default) or `"fail"`.
@@ -219,6 +230,7 @@ def eval_suite(
         name=name,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
@@ -233,7 +245,6 @@ def eval_suite(
 
     declaration = Declaration(
         name=names.name,
-        tests=tuple(test.name for test in names.tests),
         cases=tuple(case.id for case in definition.dataset.cases if case.skip is None),
         location=(caller.f_code.co_filename, caller.f_lineno),
         make_suite=make_suite,
@@ -250,5 +261,5 @@ def eval_suite(
     filename, lineno = declaration.location
     run_test.__code__ = run_test.__code__.replace(co_filename=filename, co_firstlineno=lineno)
     setattr(run_test, DECLARATION_ATTRIBUTE, declaration)
-    ids = [pytest.param(test, id=test) for test in declaration.tests]
+    ids = [pytest.param(test.name, id=test.name) for test in names.tests]
     return pytest.mark.parametrize(TEST_PARAMETER, ids)(run_test)

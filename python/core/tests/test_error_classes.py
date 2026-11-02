@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import builtins
 import errno
+import math
 import socket
 import ssl
 from collections.abc import Callable
@@ -117,8 +118,8 @@ def test_a_json_error_in_the_reply_of_the_model_fails() -> None:
     assert error_class(raised.value) == "fail"
 
 
-@pytest.mark.parametrize("status", [400, 401, 404, 429, 500, 503, 599])
-def test_an_error_with_an_http_error_status_ends_in_error(status: int) -> None:
+@pytest.mark.parametrize("status", [400, 401, 404, 429, 500, 503, 599, 400.0, 503.0, 599.0])
+def test_an_error_with_an_http_error_status_ends_in_error(status: float) -> None:
     class ApiError(Exception):
         status_code = status
 
@@ -132,7 +133,10 @@ def test_an_error_with_an_http_error_status_ends_in_error(status: int) -> None:
     assert error_class(plain) == "error"
 
 
-@pytest.mark.parametrize("status", [200, 204, 301, 399, 600, "503", 503.0, None, True])
+@pytest.mark.parametrize(
+    "status",
+    [200, 204, 301, 399, 600, "503", None, True, 503.5, 399.0, 600.0, math.nan, math.inf, -503.0],
+)
 def test_an_error_with_another_status_fails(status: object) -> None:
     class ApiError(Exception):
         pass
@@ -260,3 +264,42 @@ def test_an_error_with_a_non_hashable_errno_does_not_raise() -> None:
     error.errno = []  # type: ignore[assignment]
 
     assert error_class(error) == "fail"
+
+
+NETWORK_ERRNO_NAMES = [
+    f"{prefix}{name}"
+    for name in (
+        "ECONNABORTED",
+        "ECONNREFUSED",
+        "ECONNRESET",
+        "EHOSTDOWN",
+        "EHOSTUNREACH",
+        "ENETDOWN",
+        "ENETRESET",
+        "ENETUNREACH",
+        "EPIPE",
+        "ETIMEDOUT",
+    )
+    for prefix in ("", "WSA")
+    if hasattr(errno, f"{prefix}{name}")
+]
+
+
+@pytest.mark.parametrize("name", NETWORK_ERRNO_NAMES)
+def test_an_os_error_with_a_network_errno_ends_in_error_when_no_class_has_it(name: str) -> None:
+    # A plain OSError, with no ConnectionError or TimeoutError class: the errno decides.
+    error = OSError("odd")
+    error.errno = getattr(errno, name)
+
+    assert type(error) is OSError
+    assert error_class(error) == "error"
+
+
+@pytest.mark.parametrize("name", ["EHOSTDOWN", "ENETDOWN", "ENETRESET"])
+def test_an_os_error_made_with_an_errno_that_has_no_class_of_its_own_ends_in_error(
+    name: str,
+) -> None:
+    error = OSError(getattr(errno, name), "no route")
+
+    assert type(error) is OSError
+    assert error_class(error) == "error"

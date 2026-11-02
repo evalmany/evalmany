@@ -11,6 +11,7 @@ workspace dev group installs it, so CI runs them.
 
 from __future__ import annotations
 
+import textwrap
 from typing import Any
 
 import pytest
@@ -95,6 +96,42 @@ def test_a_mark_that_another_hook_adds_keeps_its_meaning(pytester: pytest.Pytest
     assert timeouts_of(items) == {"test_triage[a]": (30,), "test_plain": (30,)}
 
 
+# A plugin that `-p` loads before the entry point of trialkit, and limits all its tests as a team
+# does. Its hook runs after the hook of the trialkit plugin, so the trialkit plugin must run last.
+EARLY_LIMIT = """
+    import pytest
+
+    def pytest_collection_modifyitems(items):
+        for item in items:
+            item.add_marker(pytest.mark.timeout(30))
+"""
+
+
+def test_a_mark_that_an_earlier_plugin_adds_keeps_its_meaning(pytester: pytest.Pytester) -> None:
+    pytest.importorskip("pytest_timeout")
+    pytester.makepyfile(early_limit=textwrap.dedent(EARLY_LIMIT))
+    pytester.syspathinsert()
+    write_module(pytester, PLAIN)
+
+    items, _ = pytester.inline_genitems("-p", "early_limit")
+
+    assert timeouts_of(items) == {"test_triage[a]": (30,), "test_plain": (30,)}
+
+
+def test_plugins_that_are_loaded_by_name_work_too_when_autoload_is_off(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("pytest_timeout")
+    # pytest registers a plugin from `-p` under its module name, and one from an entry point under
+    # the name of the entry point (`timeout`).
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    write_module(pytester, PLAIN)
+
+    items, _ = pytester.inline_genitems("-p", "pytest_trialkit", "-p", "pytest_timeout")
+
+    assert timeouts_of(items) == {"test_triage[a]": (0,), "test_plain": None}
+
+
 def test_a_blocked_plugin_gets_no_mark_so_that_strict_markers_does_not_fail(
     pytester: pytest.Pytester,
 ) -> None:
@@ -104,6 +141,20 @@ def test_a_blocked_plugin_gets_no_mark_so_that_strict_markers_does_not_fail(
     items, _ = pytester.inline_genitems("-p", "no:timeout", "--strict-markers")
 
     assert timeouts_of(items) == {"test_triage[a]": None, "test_plain": None}
+
+
+def test_a_blocked_plugin_gets_no_mark_in_a_fresh_process_too(pytester: pytest.Pytester) -> None:
+    pytest.importorskip("pytest_timeout")
+    write_module(pytester, PLAIN)
+
+    # A new process: pytest remembers the marks that earlier sessions of this process saw, so
+    # `--strict-markers` in the run above would not notice a `timeout` mark that nobody registered.
+    result = pytester.runpytest_subprocess(
+        "-p", "no:timeout", "--strict-markers", "--collect-only", "-q", timeout=120
+    )
+
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.fnmatch_lines(["test_demo.py::test_triage[[]a]", "test_demo.py::test_plain"])
 
 
 def test_a_limit_of_the_plugin_that_the_eval_outlasts_does_not_end_the_process(

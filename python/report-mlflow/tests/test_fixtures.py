@@ -181,7 +181,7 @@ class TestDifferences:
         assert differences(1768469405123.0, 1768469405123) == []
 
     def test_does_not_take_true_for_one(self) -> None:
-        assert differences(True, 1) != []
-        assert differences(1, True) != []
-        assert differences(True, True) == []
+        assert differences(actual=True, expected=1) != []
+        assert differences(actual=1, expected=True) != []
+        assert differences(actual=True, expected=True) == []
         assert differences("1", 1) != []

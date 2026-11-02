@@ -1,6 +1,7 @@
 // Checks the options when `recordingFetch` or `replayFetch` is called, so that a mistake never waits
 // for the first request.
 import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { CREDENTIAL_HEADERS, queryKey } from './credentials.js';
 
 /** A header name, as RFC 9110 writes a token. */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
@@ -21,7 +22,11 @@ export function checkFunction(value: unknown, name: string, who: string): void {
   }
 }
 
-/** The names of the `matchHeaders` option in lower case, without a repeat. An absent option names none. */
+/**
+ * The names of the `matchHeaders` option in lower case, without a repeat. An absent option names
+ * none. A header that holds a credential is refused: the cassette keeps the value of each header
+ * that the option names.
+ */
 export function headerNames(value: unknown, who: string): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
@@ -36,7 +41,36 @@ export function headerNames(value: unknown, who: string): string[] {
         `${who}: matchHeaders must hold header names such as "x-tenant", got ${describeValue(name)}`,
       );
     }
-    names.add(name.toLowerCase());
+    const lower = name.toLowerCase();
+    if (CREDENTIAL_HEADERS.has(lower)) {
+      throw new TypeError(
+        `${who}: matchHeaders must not name a header that holds a credential, got ${describeValue(name)}. The cassette keeps the value of each header that it names.`,
+      );
+    }
+    names.add(lower);
   }
   return [...names];
+}
+
+/**
+ * The keys (see `queryKey`) of the query parameters that the `redactQuery` option names. An absent
+ * option names none.
+ */
+export function redactedNames(value: unknown, who: string): ReadonlySet<string> {
+  if (value === undefined) return new Set();
+  if (!Array.isArray(value)) {
+    throw new TypeError(
+      `${who}: redactQuery must be an array of query parameter names, got ${describeValue(value)}`,
+    );
+  }
+  const keys = new Set<string>();
+  for (const name of value as unknown[]) {
+    if (typeof name !== 'string' || queryKey(name) === '') {
+      throw new TypeError(
+        `${who}: redactQuery must hold query parameter names such as "key", got ${describeValue(name)}`,
+      );
+    }
+    keys.add(queryKey(name));
+  }
+  return keys;
 }

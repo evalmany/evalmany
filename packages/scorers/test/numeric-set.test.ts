@@ -39,10 +39,25 @@ describe('numeric', () => {
     await expect(scoreOf(numeric(), 1, Number.POSITIVE_INFINITY)).rejects.toThrow(TypeError);
   });
 
-  it('throws at creation for a bad tolerance or scale', () => {
-    expect(() => numeric({ tolerance: -1 })).toThrow(RangeError);
+  it('throws at creation for a bad tolerance or scale, and names the option and the value', () => {
+    expect(() => numeric({ tolerance: -1 })).toThrow(
+      new RangeError('numeric: tolerance must be a finite number of 0 or more, got -1'),
+    );
     expect(() => numeric({ tolerance: Number.NaN })).toThrow(RangeError);
-    expect(() => numeric({ scale: 0 })).toThrow(RangeError);
+    expect(() => numeric({ tolerance: Number.POSITIVE_INFINITY })).toThrow(RangeError);
+    expect(() => numeric({ scale: 0 })).toThrow(
+      new RangeError('numeric: scale must be a finite number above 0, got 0'),
+    );
+    expect(() => numeric({ scale: Number.POSITIVE_INFINITY })).toThrow(RangeError);
+    expect(() => numeric({ scale: Number.NaN })).toThrow(RangeError);
+    // Small values are valid: a scale of 0.5 is above 0.
+    expect(() => numeric({ scale: 0.5, tolerance: 0 })).not.toThrow();
+  });
+
+  it('says what it compared, with the tolerance and the difference', async () => {
+    expect((await scoreOf(numeric({ tolerance: 0.5 }), 4, 5)).reason).toBe(
+      'expected 5 (tolerance 0.5), got 4; off by 1',
+    );
   });
 
   it('throws at creation for an expected number that is not finite', () => {
@@ -85,11 +100,14 @@ describe('setMatch', () => {
     expect(await scoreOf(setMatch(), [], [])).toMatchObject({ value: 1, pass: true });
   });
 
-  it('gives 0 when one side is empty and the other is not', async () => {
-    expect(await scoreOf(setMatch(), [], ['a'])).toMatchObject({ value: 0, pass: false });
-    expect(await scoreOf(setMatch({ metric: 'precision' }), ['a'], [])).toMatchObject({
-      value: 0,
-    });
+  it('gives 0 when one side is empty and the other is not, for every metric', async () => {
+    // Without a hit, `precision` of an empty output and `recall` of an empty expected value would
+    // divide 0 by 0.
+    for (const metric of ['f1', 'jaccard', 'precision', 'recall'] as const) {
+      const scorer = setMatch({ metric });
+      expect(await scoreOf(scorer, [], ['a'])).toMatchObject({ value: 0, pass: false });
+      expect(await scoreOf(scorer, ['a'], [])).toMatchObject({ value: 0, pass: false });
+    }
   });
 
   it('counts duplicates once and handles mixed strings and numbers', async () => {
@@ -106,10 +124,63 @@ describe('setMatch', () => {
     expect(result.reason).not.toContain('"e10"');
   });
 
-  it('accepts any iterable but rejects a bare string', async () => {
+  it('says what it counted, and none when nothing is missing or extra', async () => {
+    expect((await scoreOf(setMatch(), ['b', 'a'], ['a', 'b'])).reason).toBe(
+      'f1 1.000; expected 2 items, got 2; missing none; extra none',
+    );
+    expect((await scoreOf(setMatch(), ['a', 'b', 'x'], ['a', 'b'])).reason).toBe(
+      'f1 0.800; expected 2 items, got 3; missing none; extra "x"',
+    );
+    expect((await scoreOf(setMatch({ metric: 'recall' }), [1], [1, 2.5])).reason).toBe(
+      'recall 0.500; expected 2 items, got 1; missing 2.5; extra none',
+    );
+  });
+
+  it('lists ten items in full, and names how many more there are from the eleventh', async () => {
+    const items = (count: number) => Array.from({ length: count }, (_, i) => `m${i}`);
+    const quoted = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
+    expect((await scoreOf(setMatch(), [], items(10))).reason).toBe(
+      `f1 0.000; expected 10 items, got 0; missing ${quoted(items(10))}; extra none`,
+    );
+    expect((await scoreOf(setMatch(), [], items(11))).reason).toBe(
+      `f1 0.000; expected 11 items, got 0; missing ${quoted(items(10))}, and 1 more; extra none`,
+    );
+  });
+
+  it('accepts any iterable but rejects a value that is no iterable, a bare string included', async () => {
     const set = new Set(['a', 'b']);
     expect((await scoreOf(setMatch(), set, ['b', 'a'])).pass).toBe(true);
-    await expect(scoreOf(setMatch(), 'abc' as never, ['a'])).rejects.toThrow(TypeError);
+    expect((await scoreOf(setMatch(), new Set(['a']).values(), ['a'])).pass).toBe(true);
+    for (const [value, text] of [
+      ['abc', '"abc"'],
+      [5, '5'],
+      [null, 'null'],
+      [undefined, 'undefined'],
+      [{}, '{}'],
+      [true, 'true'],
+    ] as const) {
+      await expect(scoreOf(setMatch(), value as never, ['a'])).rejects.toThrow(
+        new TypeError(`set-match: output must be an iterable of strings or numbers, got ${text}`),
+      );
+    }
+  });
+
+  it('accepts strings and finite numbers as items, and nothing else', async () => {
+    expect((await scoreOf(setMatch(), [1, 'a', -2.5, 0], [0, -2.5, 'a', 1])).pass).toBe(true);
+    for (const [item, text] of [
+      [null, 'null'],
+      [undefined, 'undefined'],
+      [{}, '{}'],
+      [['a'], '["a"]'],
+      [true, 'true'],
+      [Number.NaN, 'NaN'],
+      [Number.POSITIVE_INFINITY, 'Infinity'],
+      [2n, '2n'],
+    ] as const) {
+      await expect(scoreOf(setMatch(), ['a', item as never], ['a'])).rejects.toThrow(
+        new TypeError(`set-match: output items must be strings or finite numbers, got ${text}`),
+      );
+    }
   });
 
   it('reads the items from pickers, and the expected items as a literal', async () => {
@@ -129,8 +200,32 @@ describe('setMatch', () => {
   });
 
   it('throws at creation for a bad metric, a bad threshold or an expected value that is no set', () => {
-    expect(() => setMatch({ metric: 'mean' as never })).toThrow(TypeError);
-    expect(() => setMatch({ threshold: 2 })).toThrow(RangeError);
-    expect(() => setMatch({ expected: 'abc' as never })).toThrow(TypeError);
+    expect(() => setMatch({ metric: 'mean' as never })).toThrow(
+      new TypeError('set-match: metric must be one of f1, jaccard, precision, recall, got "mean"'),
+    );
+    // A name of `Object.prototype` is no metric.
+    expect(() => setMatch({ metric: 'constructor' as never })).toThrow(TypeError);
+    expect(() => setMatch({ metric: 'toString' as never })).toThrow(TypeError);
+    expect(() => setMatch({ threshold: 2 })).toThrow(
+      new RangeError('set-match: threshold must be from 0 to 1, got 2'),
+    );
+    expect(() => setMatch({ expected: 'abc' as never })).toThrow(
+      new TypeError('set-match: expected must be an iterable of strings or numbers, got "abc"'),
+    );
+  });
+
+  it('takes a threshold from 0 to 1 and refuses any other', async () => {
+    expect(() => setMatch({ threshold: -0.1 })).toThrow(RangeError);
+    expect(() => setMatch({ threshold: Number.NaN })).toThrow(RangeError);
+    expect(() => setMatch({ threshold: 1.1 })).toThrow(RangeError);
+    // At 0 every pair passes, also two sets with nothing in common.
+    expect(await scoreOf(setMatch({ threshold: 0 }), ['a'], ['b'])).toMatchObject({
+      value: 0,
+      pass: true,
+    });
+    expect(await scoreOf(setMatch({ threshold: 1 }), ['a'], ['a'])).toMatchObject({ pass: true });
+    expect(await scoreOf(setMatch({ threshold: 1 }), ['a', 'b'], ['a'])).toMatchObject({
+      pass: false,
+    });
   });
 });

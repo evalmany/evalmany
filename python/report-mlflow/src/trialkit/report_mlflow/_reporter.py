@@ -8,16 +8,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
-import urllib.parse
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TypeGuard, cast
 
 from trialkit.core import CaseResult, Event, Reporter, RunCompleted, RunStarted
-from trialkit.core.util import describe_value, whole_number
 
 from ._api import MlflowApi, Token
-from ._http import Transport, urllib_transport
+from ._connection import DEFAULT_REQUEST_TIMEOUT_MS, Connection, check_connection, check_text
+from ._http import Transport
 from ._mapping import (
     PendingAssessment,
     assessments_of,
@@ -32,18 +30,12 @@ from ._mapping import (
 
 # MLflow takes at most 100 tags when it creates a run. The others go in the first `log-batch`.
 _CREATE_TAGS = 100
-_DEFAULT_REQUEST_TIMEOUT_MS = 30_000
-# The same upper limit as `trial_timeout_ms` of the runner, and as `requestTimeoutMs` in TypeScript.
-_MAX_TIMEOUT_MS = 2**31 - 1
 
 
 @dataclass(frozen=True, slots=True)
 class _Settings:
-    base: str
-    token: Token | None
-    transport: Transport
+    connection: Connection
     run_name: str | None
-    timeout_ms: int
     # Exactly one of the two is set.
     experiment_id: str | None
     experiment_name: str | None
@@ -72,8 +64,9 @@ class MlflowReporter:
         on_run: Callable[[str, str], None] | None = None,
     ) -> None:
         self._settings = settings
+        connection = settings.connection
         self._api = MlflowApi(
-            settings.base, settings.token, settings.transport, settings.timeout_ms
+            connection.base, connection.token, connection.transport, connection.timeout_ms
         )
         # `on_run` gets the MLflow run id of each run that the reporter started, so that the
         # uploader can tell what it created.
@@ -212,43 +205,14 @@ class MlflowReporter:
         await self._api.create_assessments(run.assessments)
 
 
-def create_reporter(
-    who: str,
-    *,
-    host: str,
-    token: Token | None,
-    experiment_id: str | None,
-    experiment_name: str | None,
-    run_name: str | None,
-    request_timeout_ms: int | None,
-    transport: Transport | None,
-    on_run: Callable[[str, str], None] | None = None,
-) -> MlflowReporter:
-    """The reporter behind `mlflow_reporter` and `upload_jsonl`. It checks the options.
-
-    `who` is the name of the function that the caller used, for the messages.
-    """
-    settings = check_options(
-        who,
-        host=host,
-        token=token,
-        experiment_id=experiment_id,
-        experiment_name=experiment_name,
-        run_name=run_name,
-        request_timeout_ms=request_timeout_ms,
-        transport=transport,
-    )
-    return MlflowReporter(settings, on_run)
-
-
-def mlflow_reporter(
+def mlflow_reporter(  # noqa: PLR0913 - the options of the reporter: one keyword for each
     *,
     host: str,
     token: Token | None = None,
     experiment_id: str | None = None,
     experiment_name: str | None = None,
     run_name: str | None = None,
-    request_timeout_ms: int | None = _DEFAULT_REQUEST_TIMEOUT_MS,
+    request_timeout_ms: int | None = DEFAULT_REQUEST_TIMEOUT_MS,
     transport: Transport | None = None,
 ) -> Reporter:
     """Sends each run to MLflow: a reporter for the `reporters` option of `run_eval`.
@@ -280,19 +244,21 @@ def mlflow_reporter(
       `HttpResponse`, and it may be a coroutine function. Use it to add retries, a proxy, another
       header, or a fake in a test. Default: a function that uses `urllib.request`.
     """
-    return create_reporter(
-        "mlflow_reporter",
-        host=host,
-        token=token,
-        experiment_id=experiment_id,
-        experiment_name=experiment_name,
-        run_name=run_name,
-        request_timeout_ms=request_timeout_ms,
-        transport=transport,
+    return MlflowReporter(
+        check_options(
+            "mlflow_reporter",
+            host=host,
+            token=token,
+            experiment_id=experiment_id,
+            experiment_name=experiment_name,
+            run_name=run_name,
+            request_timeout_ms=request_timeout_ms,
+            transport=transport,
+        )
     )
 
 
-def check_options(
+def check_options(  # noqa: PLR0913 - the options of `mlflow_reporter`: one keyword for each
     who: str,
     *,
     host: object,
@@ -307,68 +273,20 @@ def check_options(
     if (experiment_id is None) == (experiment_name is None):
         raise TypeError(f"{who} needs exactly one of experiment_id or experiment_name")
     if experiment_id is None:
-        name = _check_text(experiment_name, "experiment_name", who)
+        name = check_text(experiment_name, "experiment_name", who)
         identifier = None
     else:
-        identifier = _check_text(experiment_id, "experiment_id", who)
+        identifier = check_text(experiment_id, "experiment_id", who)
         name = None
-    if token is not None and not callable(token) and not _is_text(token):
-        raise TypeError(
-            f"{who}: token must be a non-empty string or a function, got {describe_value(token)}"
-        )
-    if transport is not None and not callable(transport):
-        raise TypeError(f"{who}: transport must be a function, got {describe_value(transport)}")
-    if request_timeout_ms is None:
-        request_timeout_ms = _DEFAULT_REQUEST_TIMEOUT_MS
-    timeout = whole_number(request_timeout_ms)
-    if timeout is None or not 1 <= timeout <= _MAX_TIMEOUT_MS:
-        raise ValueError(
-            f"{who}: request_timeout_ms must be an integer from 1 to {_MAX_TIMEOUT_MS}, "
-            f"got {describe_value(request_timeout_ms)}"
-        )
     return _Settings(
-        base=_check_host(host, who),
-        token=cast("Token | None", token),
-        transport=cast("Transport", transport) if transport is not None else urllib_transport,
-        run_name=None if run_name is None else _check_text(run_name, "run_name", who),
-        timeout_ms=timeout,
+        connection=check_connection(
+            who,
+            host=host,
+            token=token,
+            request_timeout_ms=request_timeout_ms,
+            transport=transport,
+        ),
+        run_name=None if run_name is None else check_text(run_name, "run_name", who),
         experiment_id=identifier,
         experiment_name=name,
-    )
-
-
-def _is_text(value: object) -> TypeGuard[str]:
-    return isinstance(value, str) and value.strip() != ""
-
-
-def _check_text(value: object, option: str, who: str) -> str:
-    if _is_text(value):
-        return value
-    raise TypeError(f"{who}: {option} must be a non-empty string, got {describe_value(value)}")
-
-
-def _check_host(host: object, who: str) -> str:
-    """The server URL without the slashes at its end."""
-    if _is_text(host) and _is_http_url(host.strip()):
-        return host.strip().rstrip("/")
-    raise TypeError(
-        f"{who}: host must be the http(s) URL of the server, such as https://mlflow.example.com, "
-        f"got {describe_value(host)}"
-    )
-
-
-def _is_http_url(text: str) -> bool:
-    if any(char.isspace() for char in text):
-        return False
-    try:
-        url = urllib.parse.urlsplit(text)
-        # Reading the port checks it: a port that is no number, or too big, raises a `ValueError`.
-        _ = url.port
-    except ValueError:
-        return False
-    return (
-        url.scheme in ("http", "https")
-        and bool(url.hostname)
-        and not url.query
-        and not url.fragment
     )

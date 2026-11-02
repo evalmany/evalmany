@@ -109,7 +109,7 @@ async function answer(
       send(res, 200, { status: 'ok' });
     } else if (route === '/triage') {
       allow(req, 'POST');
-      await triage(req, res, target, onError, requestId);
+      await handleTriage(req, res, target, onError, requestId);
     } else {
       throw new HttpError(404, 'not found');
     }
@@ -123,7 +123,7 @@ function allow(req: IncomingMessage, method: string): void {
   if (req.method !== method) throw new HttpError(405, `use ${method}`, { allow: method });
 }
 
-async function triage(
+async function handleTriage(
   req: IncomingMessage,
   res: ServerResponse,
   target: ServiceTarget,

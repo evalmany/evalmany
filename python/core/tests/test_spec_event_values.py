@@ -69,7 +69,7 @@ async def test_the_data_of_a_scorer_gives_the_problem_of_the_fixture(row: dict[s
         version = "1"
 
         def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
-            return ScoreValue(1.0, True, data=revive(row["data"]))
+            return ScoreValue(1.0, passed=True, data=revive(row["data"]))
 
     async def task(_: str, ctx: TrialContext) -> str:
         return "right"
@@ -94,7 +94,7 @@ async def test_the_data_of_a_set_check_gives_the_problem_of_the_fixture(
         name = "rich"
 
         def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
-            return ScoreValue(1, True, data=revive(row["data"]))
+            return ScoreValue(1, passed=True, data=revive(row["data"]))
 
     definition, _ = scripted_eval({"a": ["pass"]}, checks=[Rich()])
 

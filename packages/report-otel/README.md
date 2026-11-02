@@ -1,6 +1,6 @@
 # @trialkit/report-otel
 
-OpenTelemetry reporter for trialkit. It writes one span per run, per case and per trial, through the tracer provider that the app already registered. It never registers a provider.
+A trialkit reporter for OpenTelemetry. It writes one span per run, per case and per trial, through the tracer provider that your app already registered. It never registers a provider.
 
 Pre-release: nothing is published yet.
 
@@ -10,13 +10,15 @@ Pre-release: nothing is published yet.
 npm install --save-dev @trialkit/report-otel @trialkit/core @opentelemetry/api
 ```
 
-`@trialkit/core` and `@opentelemetry/api` are peer dependencies. This package has no runtime dependencies. Node.js 22.12 or later (`engines.node` is `>=22.12`). The app must register its own tracer provider, or no spans are exported.
+- `@trialkit/core` and `@opentelemetry/api` are peer dependencies. This package has no runtime dependencies.
+- Node.js 22.12 or later (`engines.node` is `>=22.12`).
+- The app must register its own tracer provider, or no spans are exported.
 
 ## API
 
 ### `otelReporter(options?)`
 
-Returns a `Reporter` from `@trialkit/core`. Pass it to `reporters` of `runEval` or `startRun`.
+Returns a `Reporter` from `@trialkit/core`. Pass it to the `reporters` option of `runEval`, `startRun`, `describeEval` or `evalSuite`. In a suite, that option replaces the default file, so also keep `jsonlFile({ dir: 'eval-results' })` from `@trialkit/core/node` in the list.
 
 ```ts
 import { trace } from '@opentelemetry/api';
@@ -28,11 +30,12 @@ await runEval(definition, { reporters: [otelReporter()] });
 
 Options:
 
-| Option   | Type     | Default                                    | Meaning                                                              |
-| -------- | -------- | ------------------------------------------ | -------------------------------------------------------------------- |
-| `tracer` | `Tracer` | `trace.getTracer('@trialkit/report-otel')` | Tracer that creates the spans. Any object with a `startSpan` method. |
+| Option   | Type      | Default                                    | Meaning                                                                                                                                |
+| -------- | --------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `tracer` | `Tracer`  | `trace.getTracer('@trialkit/report-otel')` | Tracer that creates the spans. Any object with a `startSpan` method.                                                                   |
+| `genAi`  | `boolean` | `false`                                    | Adds the attributes that Datadog LLM Observability needs. See [Send to Datadog LLM Observability](#send-to-datadog-llm-observability). |
 
-The option is checked when the reporter is created. A value without `startSpan` throws a `TypeError`.
+The reporter checks the options when you create it. A `tracer` without `startSpan`, and a `genAi` that is not a boolean, throw a `TypeError`.
 
 ## Spans
 
@@ -74,9 +77,55 @@ Each `CheckCompleted` event adds a span event `trialkit.check` to the run span. 
 
 A trial that ends in `error` sets its span status to ERROR, with the error message. Its case span gets the same status, with the message of the first errored trial of that case.
 
-A task that calls `ctx.skip` ends its trial without `TrialCompleted`; the reporter ends that trial span at `CaseCompleted`, with `trialkit.outcome` `skip`. The reporter has no `close()`: every span ends at its own event.
+A task that calls `ctx.skip` ends its trial without `TrialCompleted`. The reporter ends that trial span at `CaseCompleted`, with `trialkit.outcome` `skip`. The reporter has no `close()`: every span ends at its own event.
 
 ## Notes
 
 - Span times come from the event `time` values, not from the clock.
 - The reporter does not catch errors from the tracer. Core records a reporter error and sends no more events to that reporter for the run.
+
+## Send to Datadog LLM Observability
+
+Datadog LLM Observability drops every span that has no `gen_ai.*` attribute, and the whole trace when no span has one. Set `genAi: true`, and the three span levels pass that check. The `trialkit.*` attributes stay.
+
+```ts
+import { trace } from '@opentelemetry/api';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
+import { BasicTracerProvider, BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { runEval } from '@trialkit/core';
+import { otelReporter } from '@trialkit/report-otel';
+
+const exporter = new OTLPTraceExporter({
+  url: 'https://otlp.datadoghq.com/v1/traces', // the endpoint of your Datadog site
+  headers: { 'dd-api-key': process.env.DD_API_KEY ?? '', 'dd-otlp-source': 'llmobs' },
+});
+const provider = new BasicTracerProvider({ spanProcessors: [new BatchSpanProcessor(exporter)] });
+trace.setGlobalTracerProvider(provider);
+
+await runEval(definition, { reporters: [otelReporter({ genAi: true })] });
+await provider.shutdown(); // flushes the spans that are still queued
+```
+
+- The exporter must send `http/protobuf` (`@opentelemetry/exporter-trace-otlp-proto`). Datadog does not accept `grpc`. With the environment variables of the OpenTelemetry SDK: `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=<endpoint>` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS=dd-api-key=<key>,dd-otlp-source=llmobs`.
+- `dd-otlp-source=llmobs` sends the spans to LLM Observability. `dd-api-key` must be an API key, not an application key.
+- The endpoint depends on the Datadog site. Take it from [OTLP Traces Intake Endpoint](https://docs.datadoghq.com/opentelemetry/setup/otlp_ingest/traces.md). The example is the US1 endpoint.
+- Datadog sets `ml_app` from the `service.name` of the resource of the root span. Set `service.name` in the resource of your tracer provider.
+
+With `genAi: true` the reporter adds:
+
+| Span             | Attributes                                                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run, case        | `gen_ai.operation.name` = `unknown` (Datadog shows a workflow)                                                                               |
+| Trial            | `gen_ai.operation.name` = `invoke_agent` (Datadog shows an agent)                                                                            |
+| Trial            | `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` when the trial has usage, the same values as `trialkit.tokens.*`                |
+| Trial            | `error.type`, the error name, when the trial ends in `error`                                                                                 |
+| Run, case, trial | `_dd.ml_obs.metadata`, a JSON object that Datadog merges into the span metadata, written when the span completes (a run: `ok`, `stopped_by`) |
+
+The metadata of every span has `eval`, `run_id` and `labels`. A case adds `case_id` and `outcome`. A trial adds `case_id`, `trial`, `outcome`, `scores` (`{ <name>: { value, pass } }`) and, when set, `task_trace_id`.
+
+Limits:
+
+- Checked against the Datadog documentation of 2026-11-01, not against a live account. Whether Datadog keeps token counts on an `agent` span, and how it shows `unknown`, is not stated there.
+- Scores are not read from span attributes. Datadog shows them as evaluations only when you send them with its external evaluations API.
+- Trial spans carry no input, output, model or cost, because trialkit events do not have them.
+- The reporter does not make the trial span active, so the spans of the model calls of the task are in another trace. When the task sets `ctx.traceId`, the trial span records it in `trialkit.task_trace_id`.

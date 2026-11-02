@@ -79,9 +79,8 @@ class BodyProgram:
         self.task = task
         self.task_takes_context = task_takes_context
         self.assertion_errors = assertion_errors
-        self._digest: str | None = None
-        # The trial whose first `run` call gave the input of the case.
-        self._digest_trial = 0
+        # The hash of the input of the case, and the trial whose first `run` call gave it.
+        self._input: tuple[str, int] | None = None
 
     async def execute(self, ctx: TrialContext) -> Executed:
         """Calls the body with a new context, and decides the outcome from what the body did.
@@ -124,18 +123,18 @@ class BodyProgram:
         return Executed(scores, thrown, "pass" if thrown is None else "fail")
 
     def input_hash(self) -> str | None:
-        return self._digest
+        return None if self._input is None else self._input[0]
 
     def claim_input(self, digest: str, trial: int) -> None:
         """Takes the input of the first `run` call of a trial, and checks it against the case."""
-        if self._digest is None:
-            self._digest = digest
-            self._digest_trial = trial
-        elif digest != self._digest:
+        __tracebackhide__ = True
+        if self._input is None:
+            self._input = (digest, trial)
+        elif digest != self._input[0]:
             raise misuse(
                 TypeError(
                     f"a case has one input: trial {trial} called run with another input than "
-                    f"trial {self._digest_trial}"
+                    f"trial {self._input[1]}"
                 )
             )
 
@@ -227,8 +226,6 @@ class EvalTestContext:
 
     async def _call(self, input: Any) -> Any:
         __tracebackhide__ = True
-        # A call that a task of its own starts can start after its trial ended: it calls nothing.
-        self._require_open("run")
         current = asyncio.current_task()
         apart = current if current is not self._body_task else None
         if apart is not None:
@@ -375,6 +372,7 @@ class EvalTestContext:
 
     def _claim(self, input: Any) -> None:
         """Checks the input of a `run` call, and gives the first one of the trial to the case."""
+        __tracebackhide__ = True
         digest = _input_hash(input)
         if self._first_run:
             self._program.claim_input(digest, self._ctx.trial)
@@ -385,6 +383,7 @@ class EvalTestContext:
             self._problem = error
 
     def _require_open(self, call: str) -> None:
+        __tracebackhide__ = True
         if self._ended:
             raise misuse(RuntimeError(f"{call}: the trial has ended"))
 
@@ -464,7 +463,8 @@ class EvalTestContext:
         for task in list(self._tasks):
             task.cancel()
         for call in self._calls:
-            # A call that never started: closing it keeps asyncio from warning about it later.
+            # A call that never started must not start later, for example in a task of its own
+            # that begins after the end. Closing it also keeps asyncio from warning about it.
             if inspect.getcoroutinestate(call.coroutine) == inspect.CORO_CREATED:
                 call.coroutine.close()
         with self._lock:

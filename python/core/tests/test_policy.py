@@ -15,7 +15,9 @@ def sequences(steps: Sequence[Step], length: int) -> Iterator[list[Step]]:
         yield list(combination)
 
 
-def scripts_for(all_steps: Sequence[list[Step]], transform: bool = False) -> dict[str, list[Step]]:
+def scripts_for(
+    all_steps: Sequence[list[Step]], *, transform: bool = False
+) -> dict[str, list[Step]]:
     """One script for each sequence, named after it. `transform` removes the `error` steps."""
     return {
         ",".join(steps): [step for step in steps if step != "error"] if transform else steps

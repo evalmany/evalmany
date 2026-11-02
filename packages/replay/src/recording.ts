@@ -1,18 +1,27 @@
 import { isPlainObject } from '@trialkit/core/util';
 import { type Cassette, type CassetteResponse, indexCassette } from './cassette.js';
-import { checkFunction, headerNames, optionsObject } from './options.js';
+import { checkFunction, headerNames, optionsObject, redactedNames } from './options.js';
 import { readRequest } from './request.js';
 
 export interface RecordingOptions {
   /**
    * The names of the request headers that make a request different: a recorded response answers
    * only a request that has the same value for each of them. The cassette keeps these values, so
-   * name no header that holds a secret. Use the same names when you replay. Default: no header.
+   * the option refuses a header that holds a credential: `authorization`, `proxy-authorization`,
+   * `x-api-key`, `api-key` and `cookie`. Use the same names when you replay. Default: no header.
    * Then a header that changes between the recording and the replay (`authorization`, `x-api-key`)
    * and a header that an SDK adds (`user-agent`, `x-stainless-retry-count`) do not change the
    * request.
    */
   matchHeaders?: readonly string[];
+  /**
+   * The names of the query parameters of the URL whose values the cassette must not keep. The
+   * cassette keeps `REDACTED` as the value, and a replay with the same names finds the request
+   * whatever the value is. A request whose URL has a parameter that can hold a credential (`key`,
+   * `api_key`, `token`, `access_token` or `sig`; case, `_` and `-` do not count) is refused, unless
+   * this option names the parameter. Use the same names when you replay. Default: no parameter.
+   */
+  redactQuery?: readonly string[];
   /**
    * Called with the cassette after each response that the cassette gets, before `recordingFetch`
    * gives the response to its caller. Write the cassette here, for example with `saveCassette` of
@@ -43,15 +52,16 @@ export function recordingFetch(
 ): typeof globalThis.fetch {
   const who = 'recordingFetch';
   checkFunction(fetch, 'fetch', who);
-  const settings = optionsObject(options, who);
-  const names = headerNames(settings.matchHeaders, who);
-  if (settings.save !== undefined) checkFunction(settings.save, 'save', who);
-  const save = settings.save as RecordingOptions['save'];
+  const { matchHeaders, redactQuery, save: saveOption } = optionsObject(options, who);
+  const names = headerNames(matchHeaders, who);
+  const redacted = redactedNames(redactQuery, who);
+  if (saveOption !== undefined) checkFunction(saveOption, 'save', who);
+  const save = saveOption as RecordingOptions['save'];
   const { entries } = indexCassette(cassette, who);
 
   return async (input, init) => {
     // Read the request first: a body that a cassette cannot keep fails before the call costs money.
-    const { request, key } = await readRequest(input, init, names, who);
+    const { request, key } = await readRequest(input, init, names, redacted, who);
     const response = await fetch(input, init);
     const recorded = await recordable(response);
     if (recorded !== undefined) {
@@ -74,7 +84,7 @@ export function recordingFetch(
  * does not touch a response that is not JSON: a stream reaches its caller while it arrives.
  */
 async function recordable(response: Response): Promise<CassetteResponse | undefined> {
-  if (!response.ok || !isJson(response.headers.get('content-type'))) return undefined;
+  if (!(response.ok && isJson(response.headers.get('content-type')))) return undefined;
   let body: unknown;
   try {
     body = JSON.parse(await response.clone().text());
@@ -83,8 +93,15 @@ async function recordable(response: Response): Promise<CassetteResponse | undefi
     return undefined;
   }
   // Some servers send an error with status 200. A recorded error would replay for ever.
-  if (isPlainObject(body) && body.error !== undefined && body.error !== null) return undefined;
+  if (carriesError(body)) return undefined;
   return { status: response.status, body };
+}
+
+/** True for a JSON object with an `error` member that is not `null`. */
+function carriesError(body: unknown): boolean {
+  if (!isPlainObject(body)) return false;
+  const { error } = body;
+  return error !== undefined && error !== null;
 }
 
 /** True for `application/json` and the types that end in `+json`, with or without parameters. */

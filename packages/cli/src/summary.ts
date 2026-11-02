@@ -1,5 +1,6 @@
 import { describeValue } from '@trialkit/core/util';
 import { labelChanges, policyChanges } from './changes.js';
+import { groupSeries } from './series.js';
 import type {
   Flip,
   Flips,
@@ -11,7 +12,7 @@ import type {
   SeriesSummary,
   SummaryOptions,
 } from './types.js';
-import { byStartTime, compareNames, label, MISSING } from './util.js';
+import { byStartTime, compareNames, SEPARATOR } from './util.js';
 
 /** The options with their defaults. */
 interface Settings {
@@ -69,16 +70,8 @@ function resolveOptions({ by = DEFAULT_BY, mark, since, last }: SummaryOptions):
 }
 
 function summarizeEval(runs: readonly HistoryRun[], settings: Settings): SeriesSummary[] {
-  const groups = new Map<string, { key: string[]; runs: HistoryRun[] }>();
-  for (const run of runs) {
-    const key = settings.by.map((name) => label(run.labels, name) || MISSING);
-    const id = JSON.stringify(key);
-    const group = groups.get(id);
-    if (group) group.runs.push(run);
-    else groups.set(id, { key, runs: [run] });
-  }
-  return [...groups.values()]
-    .map(({ key, runs: seriesRuns }) => summarizeSeries(key, seriesRuns, settings))
+  return groupSeries(runs, (run) => run, settings.by)
+    .map(({ key, items }) => summarizeSeries(key, items, settings))
     .filter((series) => series.runs.length > 0)
     .sort((a, b) => compareNames(a.name, b.name));
 }
@@ -95,7 +88,7 @@ function summarizeSeries(
   const completed = window.filter((run) => run.completed);
   return {
     key,
-    name: key.length === 0 ? 'all' : key.join(' · '),
+    name: key.length === 0 ? 'all' : key.join(SEPARATOR),
     runs: window,
     caseConsistency: caseConsistency(completed),
     scoreDistributions: scoreDistributions(completed),

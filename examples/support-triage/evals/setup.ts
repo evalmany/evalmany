@@ -21,7 +21,7 @@ export const DEFAULT_JUDGE = 'openrouter:anthropic/claude-haiku-5.5';
 export type CassetteMode = 'record' | 'replay';
 
 export function cassetteMode(env: NodeJS.ProcessEnv = process.env): CassetteMode | undefined {
-  const mode = env.TRIALKIT_CASSETTES;
+  const { TRIALKIT_CASSETTES: mode } = env;
   if (!mode) return undefined;
   if (mode !== 'record' && mode !== 'replay') {
     throw new Error(`TRIALKIT_CASSETTES is "${mode}": use "record" or "replay", or leave it unset`);
@@ -60,6 +60,11 @@ function connect(spec: string, { env, fetch, idPrefix }: Wiring): ModelTarget {
   return { ...target, id: `${idPrefix}${target.id}` };
 }
 
+/** The judge model: `TRIAGE_JUDGE_MODEL`, else `DEFAULT_JUDGE`. */
+function judgeSpec({ TRIAGE_JUDGE_MODEL }: NodeJS.ProcessEnv): string {
+  return TRIAGE_JUDGE_MODEL || DEFAULT_JUDGE;
+}
+
 /** The judge calls the same kind of server as the app: `openaiModel` wraps the OpenAI-compatible client. */
 function judgeModel(spec: string, wiring: Wiring): ModelClient {
   const { client, model, id } = connect(spec, wiring);
@@ -81,13 +86,13 @@ export function evalSetup(spec: string, env: NodeJS.ProcessEnv = process.env): E
   const wiring = wire(spec.replace(/[^\w.-]+/g, '-'), env);
   return {
     target: connect(spec, wiring),
-    judge: judgeModel(env.TRIAGE_JUDGE_MODEL || DEFAULT_JUDGE, wiring),
+    judge: judgeModel(judgeSpec(env), wiring),
   };
 }
 
 /** The judge for the calibration. Its calls have their own cassette, `evals/cassettes/calibration.json`. */
 export function calibrationJudge(env: NodeJS.ProcessEnv = process.env): ModelClient {
-  return judgeModel(env.TRIAGE_JUDGE_MODEL || DEFAULT_JUDGE, wire('calibration', env));
+  return judgeModel(judgeSpec(env), wire('calibration', env));
 }
 
 /**
@@ -95,7 +100,7 @@ export function calibrationJudge(env: NodeJS.ProcessEnv = process.env): ModelCli
  * live calls and has no cassette: the model calls of that service cannot be replayed from here.
  */
 export function liveJudge(env: NodeJS.ProcessEnv = process.env): ModelClient {
-  return judgeModel(env.TRIAGE_JUDGE_MODEL || DEFAULT_JUDGE, {
+  return judgeModel(judgeSpec(env), {
     env,
     fetch: undefined,
     idPrefix: '',

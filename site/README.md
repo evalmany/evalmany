@@ -4,7 +4,7 @@ The documentation site and home page of trialkit, made with [Astro](https://astr
 
 ## Run it
 
-Install once at the root of the repository (`pnpm install`). The site needs Node.js 22.23.4 or later, which is the minimum of Astro 7.
+Install and build once at the root of the repository (`pnpm install && pnpm build`): the site runs the built `trialkit` command to make its reports (see [The reports](#the-reports)). It needs Node.js 22.23.4 or later, which is the minimum of Astro 7.
 
 ```sh
 pnpm --filter site dev      # http://localhost:4321/trialkit/, with live reload
@@ -29,6 +29,7 @@ The pages of the docs are not written in `site/`. `scripts/` makes them from the
 | `CONTRIBUTING.md`                    | `/contributing/`                                   |
 | `packages/*/README.md`               | `/reference/typescript/<name>/`                    |
 | `python/*/README.md`                 | `/reference/python/<name>/`                        |
+| `examples/*/README.md`               | `/examples/<name>/`                                |
 | `README.md`, the `## Packages` table | `/reference/`, in the order of the table           |
 | `README.md`, its top                 | the home page (`src/pages/index.astro`), see below |
 
@@ -42,6 +43,15 @@ A page is its source with three changes: the `# Title` heading becomes the page 
 ### The home page
 
 The words of the home page come from the top of the root `README.md`, so the copy lives in one place: the tagline (the bold line under the title), the first paragraph, the block quote that starts with `Pre-release`, the first `sh` code block (the install command), the first `ts` code block (the example; a first line `// file.ts` names the file), the paragraph before the `text` block (the output), and the lists under `## Why trialkit` and `## Start here`. `scripts/landing.mjs` finds each part by its shape, and the build fails with a message that names the part when the README no longer has it.
+
+## The reports
+
+The history reports of the docs have two forms. A doc marks the place of a report with `<!-- report:start <name> -->` and `<!-- report:end -->`, and `scripts/reports.mjs` at the root (`pnpm docs:reports`) writes the Markdown report between them. The site shows that text as it is, because it is part of the source. The site adds the HTML report of the same history:
+
+- `scripts/report-pages.mjs` runs the built `trialkit report` on each history that `REPORTS` of `scripts/reports.mjs` lists, when `astro dev` or `astro build` starts. It writes one self-contained file to `public/reports/<name>.html` (`/reports/<name>.html` on the site: the dev server of Astro does not serve the `index.html` of a folder) and puts a link back to the docs at its top. Git ignores `public/reports/`.
+- After each block, `scripts/pages.mjs` adds a frame that shows the HTML report, and a link to it (`blockEdits` in `scripts/report-pages.mjs`). It also puts the text of the block in a box (`.report-text` in `src/styles/custom.css`), so that its wide table keeps its rows on one line and scrolls. `starlight-links-validator` checks the link to the file but not the frame, so `test/report-pages.test.mjs` checks that every frame has its file, and that the file links back to a page of the site.
+
+Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a block is out of date, and the site build fails when it cannot make a report (for example, when `pnpm build` has not run).
 
 ## Pages written in `site/`
 

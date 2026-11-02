@@ -1,0 +1,98 @@
+{
+  "description": "A ctx.skip after the counted trials decided the verdict keeps the verdict: a decided pass stays a pass, a decided failure stays a fail (an xfail with the mark), and the run is not ok. Early stop is off, so the trials go on after the verdict; with early stop on, the case stops at the verdict and ends the same. The skipped trial has no TrialCompleted event, and its tokens still count. A ctx.skip while the verdict is still open ends the case in skip, with the trials that ran.",
+  "dataset": {
+    "id": "skip-after-verdict",
+    "cases": [
+      {
+        "id": "pass-then-skip",
+        "input": "pass-then-skip",
+        "expected": "right",
+        "script": ["pass", "pass", "skip"]
+      },
+      {
+        "id": "fail-then-skip",
+        "input": "fail-then-skip",
+        "expected": "right",
+        "script": [
+          "fail",
+          "fail",
+          {
+            "step": "skip",
+            "reason": "quota exceeded",
+            "usage": { "inputTokens": 4, "outputTokens": 1 }
+          }
+        ]
+      },
+      {
+        "id": "open-then-skip",
+        "input": "open-then-skip",
+        "expected": "right",
+        "script": ["pass", { "step": "skip", "reason": "quota exceeded" }]
+      },
+      {
+        "id": "known-bug",
+        "input": "known-bug",
+        "expected": "right",
+        "xfail": "bug 9",
+        "script": ["fail", "fail", "skip"]
+      }
+    ]
+  },
+  "policy": { "trials": 3, "verdict": "majority", "earlyStop": false },
+  "expected": {
+    "policy": { "trials": 3, "verdict": "majority", "earlyStop": false, "errorRetries": 0 },
+    "datasetHash": "sha256:8fb18fd223ca90b14b1065638f765d75ab2f94f0d05bea31f4af6438ca8e8d90",
+    "cases": [
+      {
+        "caseId": "pass-then-skip",
+        "outcome": "pass",
+        "passes": 2,
+        "failures": 0,
+        "errors": 0,
+        "trials": 2
+      },
+      {
+        "caseId": "fail-then-skip",
+        "outcome": "fail",
+        "reason": "0 of 2 trials passed, needs 2; equals: expected right, got wrong",
+        "passes": 0,
+        "failures": 2,
+        "errors": 0,
+        "trials": 2
+      },
+      {
+        "caseId": "open-then-skip",
+        "outcome": "skip",
+        "reason": "quota exceeded",
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "trials": 1
+      },
+      {
+        "caseId": "known-bug",
+        "outcome": "xfail",
+        "reason": "bug 9",
+        "passes": 0,
+        "failures": 2,
+        "errors": 0,
+        "trials": 2
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 1, "fail": 1, "error": 0, "skip": 1, "xfail": 1, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 4, "outputTokens": 1 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

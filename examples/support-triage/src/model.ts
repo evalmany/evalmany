@@ -30,12 +30,12 @@ const PROVIDERS: Record<string, Provider> = {
   openai: { baseURL: () => undefined, apiKey: 'OPENAI_API_KEY' },
   openrouter: { baseURL: () => 'https://openrouter.ai/api/v1', apiKey: 'OPENROUTER_API_KEY' },
   databricks: {
-    baseURL: (env) =>
-      env.DATABRICKS_HOST && `${env.DATABRICKS_HOST.replace(/\/$/, '')}/ai-gateway/mlflow/v1`,
+    baseURL: ({ DATABRICKS_HOST }) =>
+      DATABRICKS_HOST && `${DATABRICKS_HOST.replace(/\/$/, '')}/ai-gateway/mlflow/v1`,
     apiKey: 'DATABRICKS_TOKEN',
   },
   // Any other OpenAI-compatible server: vLLM, Ollama (`http://localhost:11434/v1`), LM Studio.
-  compatible: { baseURL: (env) => env.OPENAI_BASE_URL, apiKey: 'OPENAI_API_KEY' },
+  compatible: { baseURL: ({ OPENAI_BASE_URL }) => OPENAI_BASE_URL, apiKey: 'OPENAI_API_KEY' },
 };
 
 /**

@@ -34,7 +34,7 @@ def same_length(case: EvalCase[str, str], output: str, ctx: TrialContext) -> Sco
 
 @scorer(name="slow", version="1")
 async def slow_length(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-    return ScoreValue(1.0, True)
+    return ScoreValue(1.0, passed=True)
 
 
 class AnyScorer:
@@ -111,7 +111,7 @@ def test_the_decorator_gives_a_scorer_with_the_types_of_the_function() -> None:
 def test_rejects_a_scorer_for_other_types() -> None:
     @scorer(name="numeric", version="1")
     def numeric(case: EvalCase[int, int], output: int, ctx: TrialContext) -> ScoreValue:
-        return ScoreValue(1.0, True)
+        return ScoreValue(1.0, passed=True)
 
     _: EvalDefinition[str, str, str] = EvalDefinition(
         name="capitals",

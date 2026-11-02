@@ -199,6 +199,8 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     evalName: started.evalName,
     time: started.time,
     labels: started.labels,
+    ...(started.config !== undefined && { config: started.config }),
+    ...(started.configHash !== undefined && { configHash: started.configHash }),
     dataset: started.dataset,
     policy: started.policy,
     completed: completion !== undefined,

@@ -95,7 +95,16 @@
             "errorRetries": { "$ref": "#/$defs/count" }
           }
         },
-        "labels": { "type": "object", "additionalProperties": { "type": "string" } }
+        "labels": { "type": "object", "additionalProperties": { "type": "string" } },
+        "config": {
+          "description": "The LLM configuration that the run was given (the option config): for example the model, the effort, the prompts and a response schema. A JSON object, in the key order of the caller. Absent when the run was given none.",
+          "type": "object"
+        },
+        "configHash": {
+          "description": "sha256 of the canonical JSON of config. Present when config is, and absent when it is.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
       }
     },
     "CaseStarted": {

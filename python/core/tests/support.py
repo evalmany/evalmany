@@ -214,7 +214,11 @@ class Schema:
         ]
 
     def _additional_properties(
-        self, instance: Any, rule: bool | Mapping[str, Any], schema: Mapping[str, Any], path: str
+        self,
+        instance: Any,
+        rule: bool | Mapping[str, Any],  # noqa: FBT001 - JSON Schema: `false`, `true` or a schema
+        schema: Mapping[str, Any],
+        path: str,
     ) -> list[str]:
         if not isinstance(instance, dict):
             return []
@@ -361,7 +365,7 @@ def equals(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreVal
     return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 
 
-Step = Literal["pass", "fail", "error", "throw"]
+Step = Literal["pass", "fail", "error", "throw", "skip"]
 
 
 class ScriptedError(InfrastructureError):
@@ -374,9 +378,10 @@ def scripted_eval(
     """An eval whose task follows a script for each case: trial n takes step n.
 
     A step is `pass` (the right output), `fail` (a wrong output), `error` (an infrastructure error,
-    so the trial ends in `error`) or `throw` (an error that is no infrastructure problem, so the
-    trial fails). Returns the definition and the number of trials that ran for each case. A trial
-    past the end of its script ends in `error`. `overrides` replaces fields of the definition.
+    so the trial ends in `error`), `throw` (an error that is no infrastructure problem, so the
+    trial fails) or `skip` (`ctx.skip`, so the trial has no result). Returns the definition and
+    the number of trials that ran for each case. A trial past the end of its script ends in
+    `error`. `overrides` replaces fields of the definition.
     """
     calls: dict[str, int] = {}
     cases = [EvalCase(id=case_id, input=case_id, expected="right") for case_id in scripts]
@@ -390,6 +395,8 @@ def scripted_eval(
             raise ScriptedError(f"scripted error in {case_id} trial {trial}")
         if step == "throw":
             raise TypeError(f"scripted throw in {case_id} trial {trial}")
+        if step == "skip":
+            ctx.skip(f"scripted skip in {case_id} trial {trial}")
         return "right" if step == "pass" else "wrong"
 
     definition = EvalDefinition(
@@ -417,7 +424,7 @@ def named_scorer(name: str, version: str = "1") -> Any:
 
     @scorer(name=name, version=version)
     def always(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-        return ScoreValue(1.0, True)
+        return ScoreValue(1.0, passed=True)
 
     return always
 
@@ -433,3 +440,16 @@ def asynctest(test: Callable[P, Coroutine[Any, Any, None]]) -> Callable[P, None]
         asyncio.run(test(*args, **kwargs))
 
     return run
+
+
+def loop_problems() -> list[dict[str, Any]]:
+    """Records what the running event loop reports: an error that nobody read, a failing callback.
+
+    Call it first in an async test. The loop gives such a problem to its exception handler, which
+    only logs it, so a test that does not look at the problems passes unseen.
+    """
+    problems: list[dict[str, Any]] = []
+    asyncio.get_running_loop().set_exception_handler(
+        lambda _loop, context: problems.append(context)
+    )
+    return problems

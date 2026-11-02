@@ -6,6 +6,8 @@ None of them is a dependency of this package, so each test skips when its plugin
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
+
 import pytest
 
 from python.pytest.tests.support import joined, read_run, read_runs, run_module, write_module
@@ -23,6 +25,17 @@ FOUR_CASES = """
         checks=[rate("all pass").at_least(1)],
     )
 """
+
+
+def test_the_plugin_loads_when_pytest_xdist_is_blocked(pytester: pytest.Pytester) -> None:
+    # `pytest_testnodedown` is a hook that pytest-xdist specifies. When that plugin is not there,
+    # pytest must not refuse ours for a hook that nobody specified. This test needs no xdist.
+    write_module(pytester, 'test_triage = eval_suite(define(case("a")), reporters=[RECORD])')
+
+    result = pytester.runpytest("-p", "no:xdist")
+
+    result.assert_outcomes(passed=1)
+    assert read_run(pytester).types[-1] == "RunCompleted"
 
 
 def test_xdist_gives_the_problems_of_each_worker_to_the_controller(
@@ -101,6 +114,108 @@ def test_xdist_without_loadfile_fails_the_session_and_names_the_option_that_fixe
         ]
     )
     result.stdout.fnmatch_lines(["*Run pytest with `--dist loadfile`*"])
+
+
+def test_xdist_without_loadfile_in_the_test_form_counts_the_cases_that_the_dataset_does_not_skip(
+    pytester: pytest.Pytester,
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval, eval_case
+
+        pytestmark = describe_eval(
+            "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
+        )
+
+        def test_a(run):
+            assert run("ok") == "ok"
+
+        def test_b(run):
+            assert run("ok") == "ok"
+
+        @eval_case(skip="later")
+        def test_c(run):
+            raise AssertionError("it must not run")
+
+        def test_d(run):
+            assert run("ok") == "ok"
+        """,
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", timeout=120)
+
+    # A case that the dataset skips never counts, in whichever worker the skipped test lands.
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(
+        [
+            "*= trialkit =*",
+            "[[]gw?] demo: set checks are partial: ? of 3 cases did not run in this pytest-xdist "
+            "worker: *",
+        ]
+    )
+    result.stdout.no_fnmatch_line("*test_c*")
+
+
+def test_xdist_a_worker_that_crashes_adds_no_line_to_the_trialkit_section(
+    pytester: pytest.Pytester,
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        """
+        import os
+
+        def test_crash():
+            os._exit(1)
+
+        test_ok = eval_suite(define(case("a")), reporters=[RECORD])
+        """,
+    )
+
+    result = pytester.runpytest_subprocess("-n", "1", "--max-worker-restart=1", timeout=120)
+
+    # The crashed worker never gave its problems, and it had none to give: xdist reports the crash.
+    # The eval ran in the worker that replaced it.
+    result.assert_outcomes(passed=1, failed=1)
+    result.stdout.fnmatch_lines(["*worker 'gw0' crashed while running*"])
+    result.stdout.no_fnmatch_line("*= trialkit =*")
+
+
+def test_a_plugin_that_runs_no_test_body_leaves_no_trial_counts_and_no_error(
+    pytester: pytest.Pytester,
+) -> None:
+    # A plugin for a dry run may answer `pytest_pyfunc_call` before the plugin of trialkit. No body
+    # runs and no run starts, so there is nothing to count, and the hook that counts must not fail.
+    result = run_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval
+
+        pytestmark = describe_eval(
+            "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
+        )
+
+        def test_a(run):
+            raise AssertionError("it must not run")
+        """,
+        "--junitxml=report.xml",
+        "-o",
+        "junit_family=xunit2",
+        conftest="""
+        import pytest
+
+        @pytest.hookimpl(tryfirst=True)
+        def pytest_pyfunc_call(pyfuncitem):
+            return True
+        """,
+    )
+
+    result.assert_outcomes(passed=2)
+    root = ET.parse(pytester.path / "report.xml").getroot()
+    assert [p.get("name") for p in root.findall(".//property")] == []
+    assert read_runs(pytester) == []
 
 
 def test_a_plugin_that_reruns_failed_tests_does_not_run_a_case_again(

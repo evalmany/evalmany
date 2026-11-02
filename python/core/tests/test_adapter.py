@@ -42,6 +42,7 @@ from trialkit.core.adapter import (
     create_suite,
 )
 from trialkit.core.errors import is_misuse
+from trialkit.core.hashing import config_hash
 
 RIGHT = "right"
 
@@ -256,6 +257,7 @@ class TestDeclaration:
             reporters=[],
             trial_timeout_ms=30_000,
             labels={"model": "a"},
+            config={"model": "a", "effort": "low"},
             partial_checks="fail",
             token_budget=1000,
             filter=lambda case: True,
@@ -321,6 +323,10 @@ class TestDeclaration:
             {"partial_checks": "maybe"},
             {"labels": {"model": 1}},
             {"labels": "model=a"},
+            {"config": "model=a"},
+            {"config": ["model"]},
+            {"config": {"temperature": float("nan")}},
+            {"config": {"prompt": "cut \ud83d"}},
         ],
         ids=str,
     )
@@ -449,7 +455,7 @@ class TestCaseTests:
 
         @scorer(name="length", version="1")
         def low(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-            return ScoreValue(0.25, False)
+            return ScoreValue(0.25, passed=False)
 
         # The first trial errors and is retried. The second fails, and `all` cannot pass any more.
         definition = EvalDefinition(
@@ -522,6 +528,45 @@ class TestCaseTests:
         assert isinstance(error, InfrastructureError)
         assert message_of(error).startswith("0/0 trials passed, 2 errors, needs 1; ")
         assert str(error.__cause__) == "refused in trial 2"
+
+    @pytest.mark.parametrize(
+        ("second", "verdict", "counts"),
+        [
+            ("pass", "all", "1/1 trials passed, 1 error, needs 3"),
+            ("fail by an error of the task", "majority", "0/1 trials passed, 1 error, needs 2"),
+        ],
+    )
+    @asynctest
+    async def test_has_no_cause_when_a_later_trial_superseded_the_error_and_the_run_finished(
+        self, second: str, verdict: str, counts: str
+    ) -> None:
+        closing: list[asyncio.Future[list[str]]] = []
+
+        async def flaky(text: str, ctx: TrialContext) -> str:
+            if ctx.trial == 1:
+                raise ConnectionError("refused in trial 1")
+            # The run finishes while the case still wants a third trial.
+            closing.append(asyncio.ensure_future(suite.close()))
+            if second != "pass":
+                raise TypeError("bad json")
+            return RIGHT
+
+        definition = replace(
+            define([EvalCase(id="case", input="x", expected="x")]),
+            task=flaky,
+            trials=3,
+            verdict=verdict,  # type: ignore[arg-type]
+            error_retries=1,
+        )
+        suite = create_suite(definition)
+
+        error = (await execute(suite, "case")).error
+        await closing[0]
+
+        assert isinstance(error, InfrastructureError)
+        assert message_of(error) == f"{counts}; run finished before the verdict"
+        # The error of trial 1 is no reason of the case: a later trial did not err.
+        assert error.__cause__ is None
 
     @asynctest
     async def test_skips_a_case_that_did_not_run_with_the_reason(self) -> None:
@@ -799,6 +844,7 @@ class TestStartingAndClosing:
             PASSING,
             reporters=[reporter],
             labels={"model": "a"},
+            config={"model": "a", "effort": "low"},
             trial_timeout_ms=30_000,
             token_budget=1000,
         )
@@ -807,6 +853,19 @@ class TestStartingAndClosing:
 
         started = reporter.events[0]
         assert started["labels"] == {"model": "a"}
+        assert started["config"] == {"model": "a", "effort": "low"}
+        assert started["configHash"] == config_hash({"model": "a", "effort": "low"})
+
+    @asynctest
+    async def test_gives_a_run_no_config_when_the_suite_has_none(self) -> None:
+        reporter = MemoryReporter()
+        suite = create_suite(PASSING, reporters=[reporter])
+
+        await execute(suite, "first")
+
+        started = reporter.events[0]
+        assert "config" not in started
+        assert "configHash" not in started
 
 
 class TestARunWithNoVerdict:
@@ -1257,7 +1316,14 @@ class TestTracebackOfADeclaration:
 
     @pytest.mark.parametrize(
         "options",
-        [{"trial_timeout_ms": 0}, {"labels": {"a": 1}}, {"filter": "x"}, {"reporters": 5}],
+        [
+            {"trial_timeout_ms": 0},
+            {"labels": {"a": 1}},
+            {"config": "x"},
+            {"config": {"a": float("nan")}},
+            {"filter": "x"},
+            {"reporters": 5},
+        ],
         ids=str,
     )
     def test_hides_the_frames_of_core_also_for_an_option(self, options: dict[str, Any]) -> None:

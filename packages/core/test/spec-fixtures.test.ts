@@ -266,12 +266,12 @@ describe('event-values.json', () => {
 
   it.each(fixture.attach.map((row) => [row.why, row] as const))('attach: %s', async (_, row) => {
     let thrown: unknown;
-    const name = 'name' in row ? row.name : 'reply';
+    const attachName = 'name' in row ? row.name : 'reply';
     const result = await runEval(
       oneCase({
         task: (_input, ctx) => {
           try {
-            ctx.attach(revive(name) as string, revive(row.value));
+            ctx.attach(revive(attachName) as string, revive(row.value));
           } catch (error) {
             thrown = error;
             throw error;
@@ -365,7 +365,12 @@ function assertion(message: string): Error {
 /** The events of one run of the test of a case of the test form, and what the test did. */
 async function runTestForm(
   task: (input: unknown) => unknown,
-  options: { trials?: number; verdict?: 'all' | 'majority'; errorRetries?: number },
+  options: {
+    trials?: number;
+    verdict?: 'all' | 'majority';
+    errorRetries?: number;
+    config?: Record<string, unknown>;
+  },
   declare: (it: EvalIt<unknown, unknown>) => void,
 ): Promise<{ events: TrialkitEvent[]; report: TestReport }> {
   const reporter = memoryReporter();
@@ -395,9 +400,48 @@ describe('input-hash.json', () => {
     const { events } = await runTestForm(
       () => 'right',
       {},
-      (it) => it('a', async ({ run }) => void (await run(row.input))),
+      (evalIt) => evalIt('a', async ({ run }) => void (await run(row.input))),
     );
     expect(inputHashOf(events)).toEqual([row.inputHash]);
+  });
+});
+
+describe('config-hash.json', () => {
+  const { cases } = readSpec<{
+    cases: {
+      why: string;
+      config: Record<string, unknown>;
+      canonical: string;
+      configHash: string;
+    }[];
+  }>('fixtures/config-hash.json');
+
+  /** The `config` and `configHash` that the `RunStarted` event records. */
+  function recordedBy(events: TrialkitEvent[]) {
+    const started = events.find((event) => event.type === 'RunStarted');
+    if (started?.type !== 'RunStarted') throw new Error('the run has no RunStarted event');
+    return { config: started.config, configHash: started.configHash };
+  }
+
+  it('has rows', () => {
+    expect(cases.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {
+    expect(canonicalJson(row.config)).toBe(row.canonical);
+    const expected = { config: row.config, configHash: row.configHash };
+    const reporter = memoryReporter();
+    await runEval(
+      { ...oneCaseOf('x'), task: () => 'right', scorers: [passingScorer] },
+      { reporters: [reporter], config: row.config },
+    );
+    expect(recordedBy(reporter.events)).toEqual(expected);
+    const { events } = await runTestForm(
+      () => 'right',
+      { config: row.config },
+      (evalIt) => evalIt('a', () => {}),
+    );
+    expect(recordedBy(events)).toEqual(expected);
   });
 });
 
@@ -464,7 +508,7 @@ describe('error-classes.json', () => {
     const { events } = await runTestForm(
       () => 'x',
       {},
-      (it) => it('a', throwing),
+      (evalIt) => evalIt('a', throwing),
     );
     const completed = events.find((event) => event.type === 'TrialCompleted');
     expect(completed?.type === 'TrialCompleted' && completed.outcome).toBe(row.class);
@@ -492,8 +536,8 @@ describe('run-attachment.json', () => {
       { reporters: [reporter] },
     );
     expect(runAttachments(reporter.events)).toEqual([row.value]);
-    const { events } = await runTestForm(task, {}, (it) =>
-      it('a', async ({ run }) => void (await run(row.input))),
+    const { events } = await runTestForm(task, {}, (evalIt) =>
+      evalIt('a', async ({ run }) => void (await run(row.input))),
     );
     expect(runAttachments(events)).toEqual([row.value]);
   });
@@ -538,13 +582,11 @@ describe('trial-outcomes.json', () => {
 
   /** The task of the fixture: it returns its input, or throws what the input asks for. */
   function task(input: unknown): unknown {
-    if (isPlainObject(input) && typeof input.throw === 'string') throw scripted(input.throw);
-    if (isPlainObject(input) && typeof input.assertion === 'string') {
-      throw assertion(input.assertion);
-    }
-    if (isPlainObject(input) && typeof input.infrastructure === 'string') {
-      throw infrastructureError(input.infrastructure);
-    }
+    if (!isPlainObject(input)) return input;
+    const { throw: thrown, assertion: assertionText, infrastructure } = input;
+    if (typeof thrown === 'string') throw scripted(thrown);
+    if (typeof assertionText === 'string') throw assertion(assertionText);
+    if (typeof infrastructure === 'string') throw infrastructureError(infrastructure);
     return input;
   }
 
@@ -608,9 +650,9 @@ describe('trial-outcomes.json', () => {
   });
 
   it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {
-    const { events, report } = await runTestForm(task, row.policy ?? {}, (it) => {
-      if (row.marks) it('case', row.marks, bodyOf(row));
-      else it('case', bodyOf(row));
+    const { events, report } = await runTestForm(task, row.policy ?? {}, (evalIt) => {
+      if (row.marks) evalIt('case', row.marks, bodyOf(row));
+      else evalIt('case', bodyOf(row));
     });
     const trials = events.flatMap((event) =>
       event.type === 'TrialCompleted'

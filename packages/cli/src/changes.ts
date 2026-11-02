@@ -1,6 +1,7 @@
 import { canonicalJson } from '@trialkit/core/util';
 import type { LabelChange, PolicyChange, RunPolicy } from './types.js';
-import { label, MISSING } from './util.js';
+import { label } from './util.js';
+import { apart, labelValue } from './value.js';
 
 const POLICY_FIELDS = ['trials', 'verdict', 'earlyStop', 'errorRetries'] as const;
 
@@ -13,15 +14,18 @@ export function policyChanges(before: RunPolicy, after: RunPolicy): PolicyChange
   });
 }
 
-/** The named labels whose values differ. A missing label is `-`. */
+/**
+ * The named labels whose values differ. A label is the same when its text is the same, so `-` and
+ * `""` are values, and a missing label is not. A missing label shows as `-`. When the two texts
+ * would be the same, each shows as its exact text: `-` and `"-"`.
+ */
 export function labelChanges(
   before: Record<string, string>,
   after: Record<string, string>,
   names: readonly string[],
 ): LabelChange[] {
   return names.flatMap((name): LabelChange[] => {
-    const old = label(before, name) || MISSING;
-    const value = label(after, name) || MISSING;
-    return old === value ? [] : [{ label: name, previous: old, value }];
+    const texts = apart(labelValue(label(before, name)), labelValue(label(after, name)));
+    return texts ? [{ label: name, previous: texts[0], value: texts[1] }] : [];
   });
 }

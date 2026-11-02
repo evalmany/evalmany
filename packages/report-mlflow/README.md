@@ -1,6 +1,6 @@
 # @trialkit/report-mlflow
 
-A reporter and an uploader for MLflow. The reporter sends each run of an eval to an MLflow tracking server. It makes one MLflow run with tags, params and metrics, and it adds feedback assessments to the traces of the trials. The uploader sends finished JSON Lines files in the same way. It works with an open-source tracking server and with Databricks-managed MLflow.
+A reporter and an uploader for MLflow. The reporter sends each run of an eval to an MLflow tracking server: one MLflow run with tags, params and metrics, and feedback assessments on the traces of the trials. The uploader sends finished JSON Lines files in the same way. Both work with an open-source tracking server and with Databricks-managed MLflow. `loadPrompt` reads a prompt from the MLflow Prompt Registry, for the `config` of a run.
 
 Pre-release: nothing is published yet.
 
@@ -15,7 +15,8 @@ Pre-release: nothing is published yet.
 npm install --save-dev @trialkit/report-mlflow @trialkit/core
 ```
 
-`@trialkit/core` is a peer dependency. Node.js 22.12 or later (`engines.node` is `>=22.12`). The root entry needs only a runtime that has `fetch`.
+- `@trialkit/core` is a peer dependency.
+- Node.js 22.12 or later (`engines.node` is `>=22.12`). The root entry needs only a runtime that has `fetch`.
 
 ## Example
 
@@ -71,7 +72,7 @@ tags.`trialkit.eval` = 'triage' and metrics.`cases.pass_rate` > 0.9
 | `requestTimeoutMs` | The time that one request may take, in milliseconds: an integer from 1 to 2147483647. It covers the call of `fetch` and the reading of the reply body. See [Errors](#errors).                                | 30000                                                                     |
 | `fetch`            | A `fetch` function. Use it to add retries, a proxy or another header, for example basic authentication. It gets the `signal` that the time limit aborts.                                                     | the global `fetch`                                                        |
 
-The reporter checks the options when you call it. An option that is wrong throws a `TypeError` that names the option and the value; a `requestTimeoutMs` that is not an integer from 1 to 2147483647 throws a `RangeError`. The type refuses an object that has both `experimentId` and `experimentName`, and an object that has neither. The check at run time does the same, for JavaScript.
+The reporter checks the options when you call it. A wrong option throws a `TypeError` that names the option and the value, and a `requestTimeoutMs` that is not an integer from 1 to 2147483647 throws a `RangeError`. The type refuses an object that has both `experimentId` and `experimentName`, and an object that has neither. The check at run time does the same, for JavaScript.
 
 The reporter reads the global `fetch` when it sends a request. A `fetch` that your app replaces later therefore gets the requests.
 
@@ -155,7 +156,11 @@ MLflow accepts only some characters in the key of a metric, a param and a tag. T
 
 Two tags that become the same key share one set of metrics, and a case counts once in it.
 
-MLflow refuses a key of more than 250 characters ([`mlflow/utils/validation.py`](https://github.com/mlflow/mlflow/blob/master/mlflow/utils/validation.py)). The real server also refuses a batch that has one param key twice (`_validate_param_keys_unique` in `SqlAlchemyStore.log_batch`). The reporter keeps both rules. The part of a key that comes from you (a label key, a scorer name, a case tag) is shortened when the whole key would be longer than 250 characters. When two label keys, or two scorer names, give the same safe key, the first keeps it, and the others get `_` and 8 hexadecimal digits at the end. A shortened name ends in the same `_` and 8 digits. The digits are a hash of the original name, so the same name gives the same key in every run. For example, the scorers `helpful/v1` and `helpful:v1` give the params `judge.helpful_v1.model` and `judge.helpful_v1_<hash>.model`.
+MLflow refuses a key of more than 250 characters ([`mlflow/utils/validation.py`](https://github.com/mlflow/mlflow/blob/master/mlflow/utils/validation.py)). The real server also refuses a batch that has one param key twice (`_validate_param_keys_unique` in `SqlAlchemyStore.log_batch`). The reporter keeps both rules:
+
+- The part of a key that comes from you (a label key, a scorer name, a case tag) is shortened when the whole key would be longer than 250 characters.
+- When two label keys, or two scorer names, give the same safe key, the first keeps it, and the others get `_` and 8 hexadecimal digits at the end. A shortened name ends in the same `_` and 8 digits.
+- The digits are a hash of the original name, so the same name gives the same key in every run. For example, the scorers `helpful/v1` and `helpful:v1` give the params `judge.helpful_v1.model` and `judge.helpful_v1_<hash>.model`.
 
 ### Assessments
 
@@ -197,13 +202,15 @@ task: async (input, ctx) => {
 
 The reporter sends the assessments after the run is finished, so that your tracing has had the whole run to send its traces. The trace must exist on the server when the reporter sends its assessment. Tracing exporters often work in the background. Flush the exporter before the task returns, or upload the JSON Lines file after the run.
 
-When the server answers an assessment with an error, for example `404` for a trace that it does not know, the reporter sends the other assessments anyway. At the end it throws one error: `mlflow: 11 of 13 assessments were not sent. The first error: ...`. The `cause` of that error is an `AggregateError` with each failure. When there is no answer at all (the server is not reachable, or the request timed out), the reporter stops after the first such failure, because every other request would wait as long. The error then counts the assessments that it did not try as not sent. In both cases the MLflow run stays `FINISHED`, and its metrics are complete.
+When the server answers an assessment with an error, for example `404` for a trace that it does not know, the reporter sends the other assessments anyway. At the end it throws one error: `mlflow: 11 of 13 assessments were not sent. The first error: ...`. The `cause` of that error is an `AggregateError` with each failure.
+
+When there is no answer at all (the server is not reachable, or the request timed out), the reporter stops after the first such failure, because every other request would wait as long. The error then counts the assessments that it did not try as not sent. In both cases the MLflow run stays `FINISHED`, and its metrics are complete.
 
 The endpoint is the one of MLflow 3 for a trace in an experiment (`/api/3.0/...`, a trace id such as `tr-4482fede...`). Databricks can also store traces in a Unity Catalog schema. The id of such a trace starts with `trace:/`, and MLflow uses another endpoint (`/api/4.0/...`) for it. The reporter does not support these traces.
 
 ## `uploadJsonl(paths, options)`
 
-From `@trialkit/report-mlflow/node`. It reads the files with `readRuns` of `@trialkit/core/node`. It sends the runs in finished JSON Lines files, for example the files that `jsonlFile` of `@trialkit/core/node` wrote. It uses the same code as the reporter, so a run from a file gives the same MLflow run as a live run.
+From `@trialkit/report-mlflow/node`. It sends the runs in finished JSON Lines files, for example the files that `jsonlFile` of `@trialkit/core/node` wrote. It reads them with `readRuns` of `@trialkit/core/node`, and it sends them with the code of the reporter, so a run from a file gives the same MLflow run as a live run.
 
 ```ts
 import { uploadJsonl } from '@trialkit/report-mlflow/node';
@@ -234,6 +241,66 @@ It resolves to:
 A path that does not exist, a wrong option and a failed request reject. The message of a failed request starts with `uploadJsonl: <file>:`. The runs that the upload sent before the error stay in MLflow.
 
 The upload does not check whether MLflow already has a run. If you send a file twice, MLflow has two runs. The `runName` option applies to every run that the upload sends, so leave it out when you send more than one run.
+
+## `loadPrompt(options)`
+
+Reads one version of a prompt from the MLflow Prompt Registry, and resolves to `{ template, version, uri }`. Put the result in the `config` of a run, and the run records which prompt it ran. An alias such as `production` can move to another version. A version never changes, so `version` and `uri` say what the call loaded.
+
+```ts
+import { runEval } from '@trialkit/core';
+import { loadPrompt, mlflowReporter } from '@trialkit/report-mlflow';
+import { triageEval } from './triage.eval';
+
+const host = 'http://localhost:5000';
+const prompt = await loadPrompt({ host, name: 'triage', alias: 'production' });
+// { template: 'Classify {{ticket}}.', version: 2, uri: 'prompts:/triage/2' }
+
+const result = await runEval(triageEval, {
+  config: { prompt },
+  reporters: [mlflowReporter({ host, experimentName: 'triage-evals' })],
+});
+```
+
+`loadPrompt` is in the root entry, and it uses only `fetch`, like the reporter. It reads the registry of an open-source tracking server. It does not read the prompts that Databricks keeps in Unity Catalog (see [What it does not do](#what-it-does-not-do)).
+
+| Option                                       | Meaning                                                                                                                                      | Default                            |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `name`                                       | The name of the prompt in the registry.                                                                                                      | required                           |
+| `alias`                                      | The alias of a version, for example `production`. MLflow reserves `latest` for the highest version. Give this option or `version`, not both. | required when `version` is not set |
+| `version`                                    | The version number: an integer from 1.                                                                                                       | required when `alias` is not set   |
+| `host`, `token`, `requestTimeoutMs`, `fetch` | The same as the options of `mlflowReporter` (see [Options](#options)).                                                                       | as there                           |
+
+The type `LoadPromptOptions` refuses an object that has both `alias` and `version`, and an object that has neither. The check at run time does the same, for JavaScript. `loadPrompt` checks every option before it sends a request.
+
+The result has the type `Prompt`. It is plain JSON, so it goes in `config` as it is:
+
+| Field      | Value                                                                                                                                                                               |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `template` | The text of a text prompt. For a chat prompt, the list of its messages: objects with a `role` and a `content`. The `{{variable}}` placeholders stay in it: `loadPrompt` fills none. |
+| `version`  | The version number. With `alias`, it is the version that the alias pointed to when the call ran.                                                                                    |
+| `uri`      | `prompts:/<name>/<version>`: the URI that MLflow gives this version.                                                                                                                |
+
+MLflow keeps a prompt as a registered model, and its REST API has no endpoints that are only for prompts. So `loadPrompt` reads a model version:
+
+| You give  | Request                                                                          |
+| --------- | -------------------------------------------------------------------------------- |
+| `version` | `GET /api/2.0/mlflow/model-versions/get`, with the query `name` and `version`    |
+| `alias`   | `GET /api/2.0/mlflow/registered-models/alias`, with the query `name` and `alias` |
+
+A model version is a version of a prompt when it has the tag `mlflow.prompt.is_prompt` with the value `true`. The tag `mlflow.prompt.text` holds the template. A chat prompt also has the tag `_mlflow_prompt_type` with the value `chat`, and its template is the JSON text of the list of messages. A version without the tag `_mlflow_prompt_type` is a text prompt.
+
+### Errors of `loadPrompt`
+
+`loadPrompt` rejects, and it never retries.
+
+| Case                                                                                                                                                          | It rejects with                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A wrong option                                                                                                                                                | A `TypeError` that names the option and the value, before any request. A `version` or a `requestTimeoutMs` that is not an integer in its range gives a `RangeError`.                                            |
+| A request that fails: a status that is not 2xx, a `fetch` that throws, a request that takes too long, a reply that is not JSON or has no valid version number | An `InfrastructureError`, as for the reporter (see [Errors](#errors)). A version that does not exist gives 404, and so does a prompt that does not exist. MLflow answers an alias that does not exist with 400. |
+| A name that is a registered model and not a prompt                                                                                                            | An `Error`: `mlflow: "my-model" is registered as a model, not as a prompt`.                                                                                                                                     |
+| A version that has no template, and a chat prompt whose template is not a list of messages                                                                    | An `Error`.                                                                                                                                                                                                     |
+
+The last two cases are no infrastructure errors: the name or the registry is wrong.
 
 ## Databricks
 
@@ -312,7 +379,7 @@ What the MLflow run shows after an error:
 
 The reporter does not retry a request. Give the `fetch` option a function that does, if your server needs it. A lookup of the experiment that failed is not kept: the next run tries again.
 
-Each request has a time limit, the option `requestTimeoutMs` (default 30 seconds). A finite default is needed here: the runner adapters close the reporters in a hook that has no time limit, and the reporter sends the metrics, the final status and the assessments in that hook. A server that accepts a connection and never answers would hang the end of every eval run, unless every caller wrapped `fetch` with a timer. The option lets a caller with a slow server or a large run raise the limit in one place. The limit starts when the reporter calls `fetch`, and it ends when the reply body is read. When it passes, the reporter aborts the `signal` that it gave to `fetch`, and the request fails with `mlflow: <method> <path> failed: no reply within <n> ms`, like any other failed request. The limit holds also for a `fetch` that ignores the signal. The timer is an ordinary `setTimeout`, so it keeps the process alive until the request ends or times out.
+Each request has a time limit, the option `requestTimeoutMs` (default 30 seconds). The runner adapters close the reporters in a hook that has no time limit, so without it a server that never answers would hang the end of every eval run. The limit starts when the reporter calls `fetch`, and it ends when the reply body is read. When it passes, the reporter aborts the `signal` that it gave to `fetch`, and the request fails with `mlflow: <method> <path> failed: no reply within <n> ms`, like any other failed request. The limit holds also for a `fetch` that ignores the signal. The timer is an ordinary `setTimeout`, so it keeps the process alive until the request ends or times out.
 
 ## Limits
 
@@ -327,12 +394,17 @@ MLflow limits a key to 250 characters. A key that comes from your data and is lo
 - It does not log the expected value of a case. The events do not have it.
 - It does not retry (see [Errors](#errors)).
 - It does not check whether a run is already in MLflow (see `uploadJsonl`).
+- It does not read the prompts that Databricks keeps in Unity Catalog. MLflow reads them through other endpoints (`/api/2.0/mlflow/unity-catalog/prompts/...`) that its API definition marks as undocumented, and the legacy Databricks workspace registry has no prompts.
+- `loadPrompt` does not return the commit message, the tags, the response format or the model config of a version.
+- `loadPrompt` does not cache. Each call sends one request.
 
 ## Status
 
 The tests of this package run against an in-memory fake of the REST API. The fake refuses what the real server refuses: a call over a limit of `log-batch`, a key with a bad character or more than 250 characters, a changed param, a param key twice in one batch, a request to a trace that does not exist. No test calls a real server.
 
 The reporter and the uploader also ran by hand against the open-source MLflow server 3.17.2 (`mlflow server`), with real traces from `mlflow.start_span`. The server accepted every request, and it showed the metrics, params, tags and assessments as this README describes. Nobody has run them against Databricks yet: that check needs a workspace and a token.
+
+`loadPrompt` also ran by hand against the open-source server MLflow 3.17.2, with prompts that `mlflow.genai.register_prompt` made: a text prompt, a chat prompt, two aliases, and a model that is no prompt. By version, by alias and by `latest`, the ESM build and the CommonJS build gave the same templates as `mlflow.genai.load_prompt`. The fake follows that server: the shape of a version, and the status 400 for an alias that does not exist. Nobody has run `loadPrompt` against Databricks.
 
 ## Sources
 
@@ -346,5 +418,9 @@ The endpoints and the bodies follow these documents.
 | `runs/log-batch` and its limits | [REST API: Log Batch](https://mlflow.org/docs/latest/api_reference/rest-api.html#log-batch)                                                                                                                                                                                                                                              | [Log a batch of metrics/params/tags](https://docs.databricks.com/api/experiments/v1/log-batch)                        |
 | `runs/update`                   | [REST API: Update Run](https://mlflow.org/docs/latest/api_reference/rest-api.html#update-run)                                                                                                                                                                                                                                            | [Update a run](https://docs.databricks.com/api/experiments/v1/update-run)                                             |
 | `traces/{trace_id}/assessments` | [Data structures: Assessment](https://mlflow.org/docs/latest/api_reference/rest-api.html#assessment), [`assessments.proto`](https://github.com/mlflow/mlflow/blob/master/mlflow/protos/assessments.proto) and [`create_assessment` in `rest_store.py`](https://github.com/mlflow/mlflow/blob/master/mlflow/store/tracking/rest_store.py) | [Create an assessment of a trace](https://docs.databricks.com/api/workspace/mlflowexperimenttrace/createassessmentv3) |
+| `model-versions/get`            | [REST API: Get ModelVersion](https://mlflow.org/docs/latest/api_reference/rest-api.html#get-modelversion)                                                                                                                                                                                                                                | -                                                                                                                     |
+| `registered-models/alias`       | [REST API: Get Model Version by Alias](https://mlflow.org/docs/latest/api_reference/rest-api.html#get-model-version-by-alias)                                                                                                                                                                                                            | -                                                                                                                     |
 
 The REST API page of MLflow lists the assessment data structures, but not the endpoint. The endpoint and its body come from the source of the MLflow client and server: `RestStore.create_assessment` posts `{"assessment": ...}` to `/api/3.0/mlflow/traces/{trace_id}/assessments`. The key rules for metrics, params and tags are in [`mlflow/utils/validation.py`](https://github.com/mlflow/mlflow/blob/master/mlflow/utils/validation.py).
+
+The REST API page of MLflow has no section for prompts. The tags that make a model version a prompt come from the source of MLflow: [`mlflow/prompt/constants.py`](https://github.com/mlflow/mlflow/blob/master/mlflow/prompt/constants.py) and `create_prompt_version` in [`abstract_store.py`](https://github.com/mlflow/mlflow/blob/master/mlflow/store/model_registry/abstract_store.py). The alias `latest` is in [Manage prompt lifecycles](https://mlflow.org/docs/latest/genai/prompt-registry/manage-prompt-lifecycles-with-aliases/), and the prompt URI `prompts:/<name>/<version>` is in the [Prompt Registry guide](https://mlflow.org/docs/latest/genai/prompt-registry/).

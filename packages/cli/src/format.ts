@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type {
   CaseRecord,
   HistorySummary,
@@ -6,7 +7,7 @@ import type {
   RateEstimate,
   SeriesRun,
 } from './types.js';
-import { label } from './util.js';
+import { label, SEPARATOR } from './util.js';
 
 /** True when the run does not compare with the previous completed run: its dataset or policy changed. */
 export function breaksComparison(run: SeriesRun): boolean {
@@ -75,6 +76,14 @@ export function shortHashes(text: string): string {
   return text.replace(/sha256:[0-9a-f]{64}/g, (hash) => `${hash.slice(0, 19)}…`);
 }
 
+/** `sha256:0123456789ab…`: the hash of a text, cut as `shortHashes` cuts it. */
+export function shortHash(text: string): string {
+  return shortHashes(`sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`);
+}
+
+/** A short hash as the reports show it: `sha256:`, 12 hex digits and `…`. */
+export const SHORT_HASH = /^sha256:[0-9a-f]{12}…$/;
+
 /** `+8.3` or `-8.3`: a change in percentage points, with one decimal. `0.0` for no change. */
 export function signedPoints(fraction: number): string {
   const points = (fraction * 100).toFixed(1);
@@ -94,7 +103,7 @@ export function plural(count: number, noun: string): string {
 
 /** `classify · openai:gpt-5.2`: an eval and the values of the `by` labels of its series. Just the eval when `by` is empty. */
 export function evalText(name: string, key: readonly string[]): string {
-  return key.length === 0 ? name : `${name} · ${key.join(' · ')}`;
+  return key.length === 0 ? name : `${name}${SEPARATOR}${key.join(SEPARATOR)}`;
 }
 
 /** One sentence each: what the report covers, how runs make series, and the window. */

@@ -1,6 +1,6 @@
 ---
 // biome-ignore-all lint/correctness/noUnusedImports: Biome reads the script, not the template that uses these.
-// biome-ignore-all lint/correctness/noUnusedVariables: Same: the template uses `examples`.
+// biome-ignore-all lint/correctness/noUnusedVariables: Same: the template uses `examples`, `title` and `description`.
 import { getEntry } from 'astro:content';
 import { Badge, Code, LinkButton } from '@astrojs/starlight/components';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
@@ -14,14 +14,27 @@ import landing from '../generated/landing.json';
 if (!(await getEntry('docs', 'guide'))) throw new Error('The home page links to a missing guide.');
 
 const examples = `${GITHUB_URL}/tree/${BRANCH}/examples/minimal`;
+
+// What search engines and link previews show: the tagline as the title, the first paragraph as text.
+const title = `trialkit: ${landing.tagline}`;
+const description = landing.intro
+  .replace(/<[^>]+>/g, '')
+  .replaceAll('&lt;', '<')
+  .replaceAll('&gt;', '>')
+  .replaceAll('&quot;', '"')
+  .replaceAll('&amp;', '&');
 ---
 
 <StarlightPage
   frontmatter={{
     title: landing.tagline,
+    description,
     template: 'splash',
     pagefind: false,
-    head: [{ tag: 'title', content: `trialkit: ${landing.tagline}` }],
+    head: [
+      { tag: 'title', content: title },
+      { tag: 'meta', attrs: { property: 'og:title', content: title } },
+    ],
   }}
 >
   <div class="landing">

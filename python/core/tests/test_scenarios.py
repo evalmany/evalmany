@@ -48,6 +48,23 @@ def _policy(spec: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def _grouped_by_case(events: list[dict[str, Any]], case_ids: list[str]) -> list[dict[str, Any]]:
+    """The events in the order that a scenario lists them: `RunStarted`, the events of each case in
+    the order of the dataset, and the rest (`CheckCompleted`, `RunCompleted`) in order.
+
+    Cases that run together interleave their events, and no scenario pins that mix.
+    """
+
+    def place(event: dict[str, Any]) -> int:
+        if event["type"] == "RunStarted":
+            return -1
+        if "caseId" in event:
+            return case_ids.index(event["caseId"])
+        return len(case_ids)
+
+    return sorted(events, key=place)
+
+
 async def run_scenario(
     name: str, scenario: dict[str, Any]
 ) -> tuple[dict[str, Any], list[str], RunResult]:
@@ -58,16 +75,17 @@ async def run_scenario(
             id=case["id"],
             input=case["input"],
             expected=case.get("expected"),
-            tags=tuple(case.get("tags", ())),
-            metadata=case.get("metadata", {}),
+            tags=tuple(case.get("tags") or ()),
+            metadata=case.get("metadata"),
             skip=case.get("skip"),
             xfail=case.get("xfail"),
         )
         for case in scenario["dataset"]["cases"]
     ]
     overruns: list[str] = []
+    running = peak = 0
 
-    async def task(_: str, ctx: TrialContext) -> str:
+    def act(ctx: TrialContext) -> str:
         steps = scripts[ctx.case_id]
         if ctx.trial > len(steps):
             overruns.append(f"{ctx.case_id} trial {ctx.trial}")
@@ -84,6 +102,17 @@ async def run_scenario(
         if step["step"] == "throw":
             raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.trial}")
         return "right" if step["step"] == "pass" else "wrong"
+
+    async def task(_: str, ctx: TrialContext) -> str:
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        try:
+            # One yield before the step: the trials of cases that run together overlap.
+            await asyncio.sleep(0)
+            return act(ctx)
+        finally:
+            running -= 1
 
     definition = EvalDefinition(
         name=name,
@@ -108,6 +137,9 @@ async def run_scenario(
         definition,
         reporters=[reporter],
         token_budget=options.get("tokenBudget"),
+        config=options.get("config"),
+        labels=options.get("labels"),
+        concurrency=options.get("concurrency", 1),
         partial_checks=options.get("partialChecks", "skip"),
         filter=tag(filter_tag) if filter_tag is not None else None,
     )
@@ -116,6 +148,7 @@ async def run_scenario(
     assert started["type"] == "RunStarted"
     observed: dict[str, Any] = {
         "datasetId": started["dataset"]["id"],
+        "labels": started["labels"],
         "policy": started["policy"],
         "datasetHash": result.dataset_hash,
         "cases": [
@@ -149,7 +182,11 @@ async def run_scenario(
                 "outputTokens": result.summary.usage.output_tokens,
             },
         },
-        "events": reporter.types(),
+        "events": [e["type"] for e in _grouped_by_case(reporter.events, [c.id for c in cases])],
+        # The most trials that ran at the same time.
+        "peak": peak,
+        # A run that is not given a config has neither field, and the scenario expects neither.
+        **{key: started[key] for key in ("config", "configHash") if key in started},
     }
     assert result.reporter_errors == ()
     # The result and the event record one id.
@@ -170,6 +207,7 @@ def test_scenario(path: Path) -> None:
     expected = scenario["expected"]
     # The file groups the event types in lines, for example one line for each case.
     expected["events"] = [word for line in expected["events"] for word in line.split(" ")]
-    # A scenario whose `expected` has no `datasetId` expects the `id` of its dataset.
-    expected = {"datasetId": scenario["dataset"].get("id"), **expected}
+    # A scenario whose `expected` has no `datasetId` expects the `id` of its dataset, no `labels`
+    # expects none, and no `peak` expects one trial at a time.
+    expected = {"datasetId": scenario["dataset"].get("id"), "labels": {}, "peak": 1, **expected}
     assert observed == expected

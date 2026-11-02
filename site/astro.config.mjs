@@ -45,6 +45,11 @@ export default defineConfig({
       components: { SiteTitle: './src/components/SiteTitle.astro' },
       sidebar: [
         { label: 'Guide', collapsed: true, items: [{ autogenerate: { directory: 'guide' } }] },
+        {
+          label: 'Examples',
+          collapsed: true,
+          items: [{ autogenerate: { directory: 'examples' } }],
+        },
         { slug: 'migrating', label: 'Migrating' },
         {
           label: 'Reference',
@@ -62,8 +67,9 @@ export default defineConfig({
         { slug: 'contributing', label: 'Contributing' },
       ],
       plugins: [
-        // Fails the build for a link to a page or a heading that does not exist. It cannot check a
-        // link to the home page (a page of its own, not a page of the docs), so it skips those.
+        // Fails the build for a link to a page or a heading that does not exist, and for a link to
+        // a file that the build did not make (the HTML reports). It cannot check a link to the home
+        // page (a page of its own, not a page of the docs), so it skips those.
         starlightLinksValidator({ exclude: [siteUrl('')] }),
         starlightBlog({ navigation: hasPublicPost ? 'header-end' : 'none', rss: hasPublicPost }),
       ],

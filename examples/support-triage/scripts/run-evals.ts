@@ -16,10 +16,8 @@ if (specs.length === 0) {
   process.exit(2);
 }
 
-const reporters = [
-  consoleReporter(),
-  jsonlFile({ dir: process.env.TRIALKIT_RESULTS_DIR ?? 'eval-results' }),
-];
+const { TRIALKIT_RESULTS_DIR } = process.env;
+const reporters = [consoleReporter(), jsonlFile({ dir: TRIALKIT_RESULTS_DIR ?? 'eval-results' })];
 const results = await Promise.all(
   specs.map((spec) => {
     const { target, judge } = evalSetup(spec);

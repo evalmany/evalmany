@@ -11,7 +11,13 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, Step, asynctest, scripted_eval
+from python.core.tests.support import (
+    MemoryReporter,
+    Step,
+    assert_frames_of_core_are_hidden,
+    asynctest,
+    scripted_eval,
+)
 from trialkit.core import (
     CaseResult,
     Dataset,
@@ -23,6 +29,7 @@ from trialkit.core import (
     start_run,
     tag,
 )
+from trialkit.core.checks import RateCheck
 
 
 def tagged_eval(
@@ -214,7 +221,7 @@ class TestSetChecks:
 
             def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
                 received.append([r.case_id for r in results])
-                return ScoreValue(1, True)
+                return ScoreValue(1, passed=True)
 
         definition, _ = scripted_eval(
             {"pass": ["pass"], "fail": ["fail"], "known": ["fail"], "fixed": ["pass"]},
@@ -244,11 +251,11 @@ class TestTheResultOfASetCheck:
     @pytest.mark.parametrize(
         ("result", "problem"),
         [
-            (ScoreValue(math.nan, True), "value NaN; it must be a finite number"),
-            (ScoreValue(math.inf, True), "value Infinity; it must be a finite number"),
-            (ScoreValue("1", True), 'value "1"; it must be a finite number'),  # type: ignore[arg-type]
+            (ScoreValue(math.nan, passed=True), "value NaN; it must be a finite number"),
+            (ScoreValue(math.inf, passed=True), "value Infinity; it must be a finite number"),
+            (ScoreValue("1", passed=True), 'value "1"; it must be a finite number'),  # type: ignore[arg-type]
             (ScoreValue(1, "yes"), 'passed "yes"; it must be a boolean'),  # type: ignore[arg-type]
-            (ScoreValue(1, True, 5), "reason 5; it must be a string"),  # type: ignore[arg-type]
+            (ScoreValue(1, passed=True, reason=5), "reason 5; it must be a string"),  # type: ignore[arg-type]
             (None, "null; it must be a ScoreValue"),
             (3, "3; it must be a ScoreValue"),
         ],
@@ -268,7 +275,7 @@ class TestTheResultOfASetCheck:
     async def test_accepts_a_value_outside_0_to_1_because_the_schema_asks_for_a_number(
         self,
     ) -> None:
-        run = await self.run_with(ScoreValue(450, True, "p95 in ms"))
+        run = await self.run_with(ScoreValue(450, passed=True, reason="p95 in ms"))
         assert (run.checks[0].outcome, run.checks[0].value, run.checks[0].reason) == (
             "pass",
             450,
@@ -279,7 +286,7 @@ class TestTheResultOfASetCheck:
     async def test_records_the_check_under_its_own_name_with_value_reason_and_data_only(
         self,
     ) -> None:
-        run = await self.run_with(ScoreValue(1, False, data={"n": 2}))
+        run = await self.run_with(ScoreValue(1, passed=False, data={"n": 2}))
         check = run.checks[0]
         assert (check.name, check.outcome, check.value, check.reason, check.data) == (
             "custom",
@@ -341,7 +348,7 @@ class TestTheResultOfASetCheck:
                 raise RuntimeError("bad where")
 
             def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
-                return ScoreValue(1, True)
+                return ScoreValue(1, passed=True)
 
         definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
         check = (await run_eval(definition)).checks[0]
@@ -359,7 +366,7 @@ class TestTheResultOfASetCheck:
 
             def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
                 seen.append([r.case_id for r in results])
-                return ScoreValue(1, True)
+                return ScoreValue(1, passed=True)
 
         definition = tagged_eval({"a": ["pass"], "b": ["pass"]}, {"a": ["x"]}, checks=[Covering()])
         await run_eval(definition)
@@ -395,3 +402,42 @@ class TestRateReason:
             assert check.evaluate([case_result("pass", 1, 15)]).reason == expected
         assert expected is not None
         assert expected.endswith("needs ≥ 6.3%")
+
+    def test_shows_a_rate_over_no_case_as_not_a_number_with_the_whole_interval(self) -> None:
+        result = rate("x", over="cases").at_least(0.9).evaluate([])
+
+        assert math.isnan(result.value)
+        assert result.passed is False
+        assert result.reason == "0/0 cases passed (NaN%, 95% CI 0.0%\u2013100.0%); needs ≥ 90.0%"
+
+    @pytest.mark.parametrize(
+        ("threshold", "shown"),
+        [
+            (-0.5, "-50.0%"),
+            (-0.0004, "-0.0%"),
+            (-0.0, "0.0%"),
+            (math.inf, "Infinity%"),
+            (-math.inf, "-Infinity%"),
+            (math.nan, "NaN%"),
+        ],
+    )
+    def test_shows_a_threshold_that_at_least_refuses_as_typescript_does(
+        self, threshold: float, shown: str
+    ) -> None:
+        # `toFixed` of ECMAScript writes the sign of a negative number (also of -0.04, which it
+        # rounds to -0.0), no sign for -0, and `NaN` and `Infinity` as words.
+        check = RateCheck(name="x", where=None, over="cases", threshold=threshold)
+
+        reason = check.evaluate([case_result("pass", 1, 0)]).reason
+
+        assert reason is not None
+        assert reason.endswith(f"needs ≥ {shown}")
+
+    def test_hides_its_frames_in_the_error_of_a_wrong_option(self) -> None:
+        with pytest.raises(ValueError, match="threshold must be from 0 to 1") as from_at_least:
+            rate("x").at_least(2)
+        with pytest.raises(ValueError, match="over must be") as from_rate:
+            rate("x", over="runs")  # type: ignore[arg-type]
+
+        assert_frames_of_core_are_hidden(from_at_least.value)
+        assert_frames_of_core_are_hidden(from_rate.value)

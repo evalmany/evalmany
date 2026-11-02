@@ -285,13 +285,13 @@ describe('assessmentsOf', () => {
 
     const [assessment] = assessmentsOf(trial({ outcome: 'error', error }), 'tr-1', run);
 
-    const feedback = assessment?.body.assessment.feedback;
+    const { feedback } = assessment?.body.assessment ?? {};
     expect(feedback).toMatchObject({
       value: null,
       error: { error_code: 'Error', error_message: 'boom' },
     });
     expect(JSON.stringify(feedback)).toContain('Error: boom');
-    expect(assessment?.body.assessment.feedback).toEqual({
+    expect(feedback).toEqual({
       value: null,
       error: expect.objectContaining({ stack_trace: expect.stringMatching(/^[\s\S]{1000}$/) }),
     });
@@ -302,7 +302,8 @@ describe('assessmentsOf', () => {
 
     const [assessment] = assessmentsOf(trial({ outcome: 'error', error }), 'tr-1', run);
 
-    expect(assessment?.body.assessment.feedback).toEqual({
+    const { feedback } = assessment?.body.assessment ?? {};
+    expect(feedback).toEqual({
       value: null,
       error: { error_code: 'TimeoutError', error_message: 'trial timed out after 5 ms' },
     });
@@ -311,7 +312,8 @@ describe('assessmentsOf', () => {
   it('still reports a trial in error when another writer left its error out', () => {
     const [assessment] = assessmentsOf(trial({ outcome: 'error' }), 'tr-1', run);
 
-    expect(assessment?.body.assessment.feedback).toEqual({
+    const { feedback } = assessment?.body.assessment ?? {};
+    expect(feedback).toEqual({
       value: null,
       error: { error_code: 'Error', error_message: 'the trial ended in error' },
     });
@@ -325,6 +327,7 @@ describe('assessmentsOf', () => {
     const [assessment] = assessmentsOf(trial({ scores: [score()] }), 'tr/with slash', run);
 
     expect(assessment?.traceId).toBe('tr/with slash');
-    expect(assessment?.body.assessment.trace_id).toBe('tr/with slash');
+    const { trace_id } = assessment?.body.assessment ?? {};
+    expect(trace_id).toBe('tr/with slash');
   });
 });

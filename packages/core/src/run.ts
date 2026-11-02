@@ -1,6 +1,6 @@
 import { evaluateCheck, skippedWhileRunning } from './checks.js';
 import { EventBus, type Reporter } from './events.js';
-import { datasetHash } from './hash.js';
+import { datasetHash, recordedConfig } from './hash.js';
 import { canonicalText } from './json.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
 import { failureDetail } from './report.js';
@@ -10,6 +10,7 @@ import {
   scoreTask,
   type TrialEnd,
   type TrialInput,
+  type TrialSkipped,
 } from './trial.js';
 import type {
   CaseOutcome,
@@ -52,6 +53,15 @@ export interface StartRunOptions {
    * a string. Default: none.
    */
   labels?: Record<string, string>;
+  /**
+   * The configuration under test, wherever the app keeps it: the model, the effort, the prompts, a
+   * response schema. A plain object of JSON values. `RunStarted` records a copy as `config`, with
+   * `configHash`, so that reports group and compare runs by configuration. Core does not store or
+   * apply it: the task reads its own settings. A value that is not JSON makes the call throw a
+   * `TypeError`: a `Map`, a class instance, a `bigint`, a `NaN`, a string with a lone surrogate, or
+   * more than 499 levels of arrays and objects. Default: none.
+   */
+  config?: Record<string, unknown>;
   /** The outcome of a set check when some of its cases did not run: `skip` or `fail`. Default: `skip`. */
   partialChecks?: 'skip' | 'fail';
   /**
@@ -147,6 +157,7 @@ export async function openRun<I, E>(
   const { policy, datasetId } = spec;
   const runId = crypto.randomUUID();
   const hash = await datasetHash({ cases: spec.cases });
+  const config = options.config === undefined ? undefined : await recordedConfig(options.config);
   const bus = new EventBus(runId, options.reporters ?? []);
   const runSignal = options.signal ?? new AbortController().signal;
   const timeoutMs = options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS;
@@ -174,14 +185,15 @@ export async function openRun<I, E>(
     library: { name: '@trialkit/core', version: VERSION },
     policy,
     labels: options.labels ?? {},
+    ...config,
   });
 
-  /** Why the case does not run, or undefined when it runs. */
+  /** Why the case does not run, or undefined when it runs. A mark that is `null` is not given. */
   function skipReasonFor(
     evalCase: EvalCase<I, E>,
     caseSignal: AbortSignal | undefined,
   ): string | undefined {
-    if (evalCase.skip !== undefined) return evalCase.skip;
+    if (evalCase.skip != null) return evalCase.skip;
     if (options.filter && !options.filter(evalCase)) return 'filtered out';
     if (runSignal.aborted) {
       stoppedBy ??= 'signal';
@@ -196,9 +208,9 @@ export async function openRun<I, E>(
   /** `sha256:` and the hash of the input of a case that started, when the form knows its input. */
   async function inputHashOf(
     evalCase: EvalCase<I, E>,
-    started: boolean,
+    caseStarted: boolean,
   ): Promise<string | undefined> {
-    const text = started ? form.inputText(evalCase) : undefined;
+    const text = caseStarted ? form.inputText(evalCase) : undefined;
     return text === undefined ? undefined : `sha256:${await sha256Hex(text)}`;
   }
 
@@ -271,39 +283,69 @@ export async function openRun<I, E>(
       const trial = result.trials.length + 1;
       bus.emit({ type: 'TrialStarted', caseId: evalCase.id, trial });
       const end = await startTrial(evalCase, trial, signal);
-      if ('skip' in end) {
-        // The trial has no result, but its model calls cost tokens, so they count toward the budget.
-        addUsage(end.usage);
-        return { ...result, outcome: 'skip', reason: end.skip };
-      }
+      if ('skip' in end) return skipped(evalCase, result, end);
       if ('stopped' in end) {
         // The runner refused what the trial did: the case ends in `error`, whatever the counted
         // trials decided, because the runner fails the test anyway.
         recordTrial(evalCase, result, end.stopped);
-        return { ...result, outcome: 'error', reason: errorReason(end.stopped) };
+        return erroredCase(result);
       }
       recordTrial(evalCase, result, end);
     }
-    return settle(evalCase, result);
+    return settle(evalCase, result, caseSignal);
+  }
+
+  /**
+   * The case result after a trial called `ctx.skip`. The trial has no result, but its model calls
+   * cost tokens, so they count toward the budget. A skip after the counted trials decided the
+   * verdict keeps the verdict: a decided failure must not become a skip. A skip while the verdict
+   * is open ends the case in `skip`.
+   */
+  function skipped(evalCase: EvalCase<I, E>, result: CaseResult, end: TrialSkipped): CaseResult {
+    addUsage(end.usage);
+    const verdict = decide(result.passes, result.passes + result.failures, policy);
+    return verdict === undefined
+      ? { ...result, outcome: 'skip', reason: end.skip }
+      : { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
   }
 
   /**
    * The case result once no more trials start. When the policy wanted another trial but the run
-   * signal or the budget did not let it start, that is why the run stopped.
+   * signal or the budget did not let it start, that is why the run stopped. When the counted
+   * trials did not decide the verdict, the case is an `error`, because an error never turns into
+   * a fail, and a `skip` when the budget stopped it.
    */
-  function settle(evalCase: EvalCase<I, E>, result: CaseResult): CaseResult {
-    const stop = shouldContinue(result, policy) ? stopCause() : undefined;
+  function settle(
+    evalCase: EvalCase<I, E>,
+    result: CaseResult,
+    caseSignal: AbortSignal | undefined,
+  ): CaseResult {
+    const wanted = shouldContinue(result, policy);
+    const stop = wanted ? stopCause() : undefined;
     if (stop !== undefined) stoppedBy ??= stop;
-    const verdict = caseVerdict(evalCase, result, policy);
+    const verdict = decide(result.passes, result.passes + result.failures, policy);
+    if (verdict !== undefined) {
+      return { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
+    }
     // The budget stopped the trials before the verdict: the case did not finish; it is not an error.
-    if (
-      verdict.outcome === 'error' &&
-      stop === 'tokenBudget' &&
-      result.errors <= policy.errorRetries
-    ) {
+    if (stop === 'tokenBudget' && result.errors <= policy.errorRetries) {
       return { ...result, outcome: 'skip', reason: `${budgetReason()} before the verdict` };
     }
-    return { ...result, ...verdict };
+    // The errors used up the retries: the error of the last trial is the reason.
+    if (!wanted) return erroredCase(result);
+    // The policy wanted another trial, and an abort or `finish()` kept it from starting.
+    return erroredCase(result, cutShort(caseSignal));
+  }
+
+  /**
+   * Why a wanted trial did not start, as the reason of the case says it: the signal of the run or
+   * of the case aborted, or `finish()` ended the run.
+   */
+  function cutShort(caseSignal: AbortSignal | undefined): string {
+    if (runSignal.aborted) return 'run aborted before the verdict';
+    return caseSignal?.aborted
+      ? 'case aborted before the verdict'
+      : 'run finished before the verdict';
   }
 
   /** What kept the next trial from starting. The signal of one case is no cause: it stops that case only. */
@@ -435,30 +477,30 @@ function shouldContinue(result: CaseResult, policy: ResolvedPolicy): boolean {
   return !(policy.earlyStop && decide(result.passes, counted, policy));
 }
 
-/** The reason of a case that ended in `error`: the error of its last trial that has one. */
-function errorReason(trial: TrialResult | undefined): string {
-  const error = trial?.error;
-  return error ? `${error.name}: ${error.message}` : 'no trial ran';
+/**
+ * The result of a case that ends in `error`. The reason is the error of the last trial, `<name>:
+ * <message>`, when that trial erred. `cut` says that an abort or `finish()` kept a wanted trial from
+ * starting: the reason is then `cut`, and `; last error: <name>: <message>` follows it when the last
+ * trial erred. A trial that passed or failed after an earlier error supersedes it, so that error is
+ * not in the reason.
+ */
+function erroredCase(result: CaseResult, cut?: string): CaseResult {
+  const last = result.trials.at(-1);
+  const error = last?.outcome === 'error' ? last.error : undefined;
+  const lastError = error && `${error.name}: ${error.message}`;
+  const detail = lastError === undefined ? '' : `; last error: ${lastError}`;
+  const reason = cut === undefined ? lastError : `${cut}${detail}`;
+  return { ...result, outcome: 'error', ...(reason !== undefined && { reason }) };
 }
 
-/**
- * The case outcome. When errors ended the trials before the verdict was decided, the outcome is
- * `error`: an error trial never turns into a fail.
- */
+/** The outcome and the reason of a case whose counted trials decided the verdict. */
 function caseVerdict(
   evalCase: EvalCase<unknown, unknown>,
   { passes, failures, trials }: CaseResult,
+  verdict: 'pass' | 'fail',
   policy: ResolvedPolicy,
 ): { outcome: CaseOutcome; reason?: string } {
-  const counted = passes + failures;
-  const verdict = decide(passes, counted, policy);
-  if (verdict === undefined) {
-    return {
-      outcome: 'error',
-      reason: errorReason(trials.findLast((trial) => trial.outcome === 'error')),
-    };
-  }
-  if (evalCase.xfail !== undefined) {
+  if (evalCase.xfail != null) {
     return verdict === 'fail'
       ? { outcome: 'xfail', reason: evalCase.xfail }
       : {
@@ -469,7 +511,7 @@ function caseVerdict(
   if (verdict === 'pass') return { outcome: 'pass' };
   const last = trials.findLast((trial) => trial.outcome === 'fail');
   const detail = last && failureDetail(last);
-  const head = `${passes} of ${counted} trials passed, needs ${requiredPasses(policy)}`;
+  const head = `${passes} of ${passes + failures} trials passed, needs ${requiredPasses(policy)}`;
   return { outcome: 'fail', reason: detail ? `${head}; ${detail}` : head };
 }
 

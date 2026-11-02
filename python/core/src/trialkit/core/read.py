@@ -9,7 +9,9 @@ files of `jsonl_file` uses this one.
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NoReturn, cast
@@ -25,7 +27,7 @@ from trialkit.core.events import (
     TrialCompleted,
     TrialStarted,
 )
-from trialkit.core.jsontext import TOO_DEEP, nests_too_deep
+from trialkit.core.jsontext import TOO_DEEP, nests_too_deep, utf16_order
 from trialkit.core.util import check_paths, describe_value, is_plain_object
 
 # An event that `read_runs` returns in `ReadRun.events`: every event except `Attachment`, which can
@@ -60,6 +62,10 @@ REQUIRED_FIELDS: Mapping[str, tuple[str, ...]] = {
 
 # What `value.get` gives for a field that is not there, as `undefined` is in JavaScript.
 _MISSING = object()
+
+# A line that may hold an integer of 16 digits or more. `JSON.parse` reads every integer as a
+# double, so such an integer is rounded to one, and one beyond the doubles is `Infinity`.
+_LONG_DIGITS = re.compile(r"\d{16}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,9 +120,12 @@ def read_runs(
     """Reads the runs from JSON Lines files, such as the files that `jsonl_file` writes.
 
     `paths` is a list or tuple of non-empty strings or paths. Each one is a file, or a directory.
-    For a directory, the reader takes the `.jsonl` files under it, at any depth. A file that you
-    name twice is read once. Any other value raises a `TypeError` when you call the function. A
-    path that does not exist raises `FileNotFoundError` when the iteration starts.
+    For a directory, the reader takes the `.jsonl` files under it, at any depth. A symbolic link to
+    a file is a file, and the reader does not follow a link to a directory. It reads each file
+    once, whatever its names are: it sorts the paths, and then skips a path whose real path (after
+    the links) it has read already. Any other value than a list or tuple of paths raises a
+    `TypeError` when you call the function. A path that does not exist raises `FileNotFoundError`
+    when the iteration starts.
 
     `attachments` is a list or tuple of strings: the names of the `Attachment` events to keep.
     An `Attachment` can be large, so the reader leaves it out unless you name it. `None` is the
@@ -126,18 +135,21 @@ def read_runs(
     never starts a run and never ends one. It does not check the fields of an `Attachment`. Any
     other value than a list or tuple of strings raises a `TypeError` when you call the function.
 
-    It returns an iterator with one `FileRuns` for each file, in the order of the file paths. It
-    reads one file at a time, so that a long history does not sit in memory.
+    It returns an iterator with one `FileRuns` for each file, in the order of the file paths, as
+    JavaScript sorts them: by UTF-16 code units, not by code points. It reads one file at a time,
+    so that a long history does not sit in memory.
 
     A line that is not a valid event of this schema version is left out, and so is an event that
     lacks a field that the schema requires. A line is not valid when it is not JSON (`NaN` and
     `Infinity` are not JSON), and when its lists and dicts nest deeper than 500 levels: that limit
-    is the same as in the TypeScript reader, and below what `json` can parse. The reader groups
-    the events by run id. It keeps a run only when its first event is `RunStarted`, and it leaves
-    out an event after `RunCompleted`. A run that is in more than one file comes from the first
-    file only, with its attachments. Each of these cases is a `ReadProblem`, except the `Attachment`
-    events that the reader leaves out. The problems of a file are the same with `attachments` and
-    without it. The reader never raises for a file that it cannot use.
+    is the same as in the TypeScript reader, and below what `json` can parse. A number is the one
+    that JavaScript reads: an integer of 16 digits or more is rounded to the double that holds it,
+    and one that no double holds is `math.inf` (`-math.inf`), whatever its length is. The reader
+    groups the events by run id. It keeps a run only when its first event is `RunStarted`, and it
+    leaves out an event after `RunCompleted`. A run that is in more than one file comes from the
+    first file only, with its attachments. Each of these cases is a `ReadProblem`, except the
+    `Attachment` events that the reader leaves out. The problems of a file are the same with
+    `attachments` and without it. The reader never raises for a file that it cannot use.
     """
     check_paths("read_runs", paths)
     _check_attachments(attachments)
@@ -170,24 +182,31 @@ def _read(paths: Sequence[str | os.PathLike[str]], names: frozenset[str]) -> Ite
 
 
 def _find_files(paths: Sequence[str | os.PathLike[str]]) -> list[str]:
-    """Each path that is a file, and the `.jsonl` files under each directory. Sorted, no repeats."""
-    files: dict[str, str] = {}
+    """Each path that is a file, and the `.jsonl` files under each directory, each file once.
+
+    The paths are in the order of UTF-16 code units, as TypeScript sorts them. A path with the real
+    path (after the symbolic links) of an earlier path is a repeat, and the earlier path stays.
+    """
+    found: list[str] = []
     for path in paths:
         text = os.fspath(path)
         if os.path.isfile(text):
-            found = [text]
+            found.append(text)
         else:
-            # `os.stat` raises for a path that does not exist, as `os.walk` would not.
+            # `os.stat` raises for a path that does not exist, as `os.walk` would not. The walk
+            # lists a symbolic link to a file as a file (also one that points nowhere), and it does
+            # not follow a link to a directory.
             os.stat(text)
-            found = [
+            found.extend(
                 os.path.join(directory, name)
                 for directory, _, names in os.walk(text, onerror=_raise)
                 for name in names
                 if name.endswith(".jsonl")
-            ]
-        for file in found:
-            files.setdefault(os.path.abspath(file), file)
-    return sorted(files.values())
+            )
+    files: dict[str, str] = {}
+    for file in sorted(found, key=utf16_order):
+        files.setdefault(os.path.realpath(file), file)
+    return list(files.values())
 
 
 def _raise(error: OSError) -> NoReturn:
@@ -273,9 +292,18 @@ def _parse_event(text: str) -> dict[str, Any] | str:
     if nests_too_deep(text):
         return LINE_TOO_DEEP
     try:
-        value = json.loads(text, parse_constant=_no_constant)
+        value = json.loads(
+            text,
+            parse_constant=_no_constant,
+            parse_int=_read_int if _LONG_DIGITS.search(text) else None,
+        )
     except (ValueError, RecursionError):
         return INVALID_JSON
+    return _event_of(value)
+
+
+def _event_of(value: object) -> dict[str, Any] | str:
+    """The parsed line as an event, or why it is not an event that this reader supports."""
     if not is_plain_object(value) or not isinstance(value.get("type"), str):
         return "not a trialkit event"
     version = value.get("schemaVersion", _MISSING)
@@ -300,6 +328,16 @@ def _parse_event(text: str) -> dict[str, Any] | str:
 def _no_constant(name: str) -> NoReturn:
     """JSON has no `NaN` or `Infinity`: Python reads them, JavaScript does not."""
     raise ValueError(name)
+
+
+def _read_int(text: str) -> int | float:
+    """An integer literal as `JSON.parse` reads it: as the double that is nearest to it.
+
+    `int` would read every digit, and refuses more than 4300 of them (a `ValueError`, so the line
+    would be invalid here and not in TypeScript). One that no double holds is `Infinity`.
+    """
+    number = float(text)
+    return number if math.isinf(number) else int(number)
 
 
 def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | None:

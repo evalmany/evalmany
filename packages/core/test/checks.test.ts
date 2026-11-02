@@ -40,18 +40,16 @@ describe('set checks', () => {
   });
 
   it('skips a check when some covered cases did not run, or fails it with partialChecks', async () => {
-    const definition = taggedEval(
-      { a: ['pass'], b: ['pass'] },
-      {},
-      { checks: [rate({ name: 'all' }).atLeast(1)] },
-    );
+    // A new definition for each run: one run uses up the script of each case.
+    const definition = () =>
+      taggedEval({ a: ['pass'], b: ['pass'] }, {}, { checks: [rate({ name: 'all' }).atLeast(1)] });
     const filter = (c: { id: string }) => c.id === 'a';
-    const skipped = await runEval(definition, { filter });
+    const skipped = await runEval(definition(), { filter });
     expect(skipped.checks[0]).toMatchObject({
       outcome: 'skip',
       reason: 'partial: 1 of 2 cases ran',
     });
-    const failed = await runEval(definition, { filter, partialChecks: 'fail' });
+    const failed = await runEval(definition(), { filter, partialChecks: 'fail' });
     expect(failed.checks[0]).toMatchObject({
       outcome: 'fail',
       reason: 'partial: 1 of 2 cases ran',
@@ -127,8 +125,51 @@ describe('set checks', () => {
     expect(checks[0]).toMatchObject({ outcome: 'pass', data: { passes: 2, n: 3 } });
   });
 
-  it('rejects a threshold outside 0..1', () => {
-    expect(() => rate({ name: 'x' }).atLeast(95)).toThrow(RangeError);
+  it('rejects a threshold outside 0..1, and accepts both ends', () => {
+    for (const threshold of [95, 1.1, -0.1, Number.NaN, '0.5']) {
+      // TypeScript refuses a string, so cast, as JavaScript would not.
+      expect(() => rate({ name: 'x' }).atLeast(threshold as number)).toThrow(RangeError);
+    }
+    for (const threshold of [0, 1]) {
+      expect(rate({ name: 'x' }).atLeast(threshold).name).toBe('x');
+    }
+  });
+
+  it('says partial before it looks at an errored case, for both values of partialChecks', async () => {
+    for (const partialChecks of ['skip', 'fail'] as const) {
+      // A new definition each time: the script of each case is used up by one run.
+      const definition = taggedEval(
+        { a: ['pass'], b: ['error'], c: ['pass'] },
+        {},
+        { checks: [rate({ name: 'all' }).atLeast(1)] },
+      );
+      const { checks } = await runEval(definition, {
+        partialChecks,
+        filter: ({ id }) => id !== 'c',
+      });
+      expect(checks[0]).toMatchObject({
+        outcome: partialChecks,
+        reason: 'partial: 2 of 3 cases ran',
+      });
+    }
+  });
+
+  it('never calls where for a case with a skip mark', async () => {
+    const asked: string[] = [];
+    const where: CasePredicate = ({ id }) => {
+      asked.push(id);
+      return true;
+    };
+    const definition = scriptedEval(
+      { ran: ['pass'], marked: ['pass'] },
+      { checks: [rate({ name: 'all', where }).atLeast(1)] },
+    );
+    const cases = definition.dataset.cases.map((c) =>
+      c.id === 'marked' ? { ...c, skip: 'later' } : c,
+    );
+    const { checks } = await runEval({ ...definition, dataset: { id: 'x', cases } });
+    expect(asked).toEqual(['ran']);
+    expect(checks[0]?.outcome).toBe('pass');
   });
 
   it.each([

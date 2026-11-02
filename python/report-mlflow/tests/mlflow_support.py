@@ -75,8 +75,8 @@ def event_of(events: list[Event], kind: str) -> Any:
 @scorer(name="exact", version="1")
 def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
     if output == case.expected:
-        return ScoreValue(1.0, True)
-    return ScoreValue(0.0, False, f"expected {case.expected}, got {output}")
+        return ScoreValue(1.0, passed=True)
+    return ScoreValue(0.0, passed=False, reason=f"expected {case.expected}, got {output}")
 
 
 @scorer(name="politeness", version="rubric@1")
@@ -88,7 +88,7 @@ def politeness(case: EvalCase[str, str], output: str, ctx: TrialContext) -> Scor
         "template": "rubric@1",
         "promptHash": "sha256:abc",
     }
-    return ScoreValue(1.0, True, "polite", {"judge": judge})
+    return ScoreValue(1.0, passed=True, reason="polite", data={"judge": judge})
 
 
 CAPITALS = {

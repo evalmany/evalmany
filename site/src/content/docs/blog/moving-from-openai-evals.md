@@ -1,18 +1,24 @@
 ---
 
 title: Moving from OpenAI Evals
+description: OpenAI Evals shuts down on 2026-11-30. Move each eval to a test in your own repository, decided from repeated trials, with the history in JSON Lines files.
 date: 2026-11-02T12:00:00Z
 draft: true
 excerpt: OpenAI Evals shuts down on 2026-11-30. Move each eval to a test in your own repository; here is the mapping, an example, and what has no equivalent.
 ---
 
-OpenAI is closing its Evals platform. Existing evals became read-only on 2026-10-31, and the dashboard and the API shut down on 2026-11-30; the graders of eval workflows go with them ([OpenAI deprecations](https://developers.openai.com/api/docs/deprecations#2026-06-03-evals-platform)). OpenAI's notice links a guide to promptfoo. This post moves an eval into the test runner that your app already uses: each item becomes a case, decided from repeated trials, and each run becomes a JSON Lines file in your repository.
+OpenAI is closing its Evals platform. Existing evals became read-only on 2026-10-31. The dashboard and the API shut down on 2026-11-30, and the graders of eval workflows go with them ([OpenAI deprecations](https://developers.openai.com/api/docs/deprecations#2026-06-03-evals-platform)). OpenAI's notice links a guide to promptfoo. This post moves an eval into the test runner that your app already uses. Each item becomes a case, decided from repeated trials, and each run becomes a JSON Lines file in your repository.
 
 > Pre-release: trialkit is not on npm or PyPI yet.
 
 ## Save your evals first
 
-Save what you want to keep before 2026-11-30. [`GET /v1/evals/{eval_id}`](https://developers.openai.com/api/reference/resources/evals/methods/retrieve) returns the data source config and the testing criteria, and [`GET /v1/evals/{eval_id}/runs/{run_id}/output_items`](https://developers.openai.com/api/reference/resources/evals/subresources/runs/subresources/output_items/methods/list) returns each item of a run with its data source item (`datasource_item`), the sample of the model and the grader results. trialkit cannot import these runs, so its history starts with your first trialkit run.
+Save what you want to keep before 2026-11-30:
+
+- [`GET /v1/evals/{eval_id}`](https://developers.openai.com/api/reference/resources/evals/methods/retrieve) returns the data source config and the testing criteria.
+- [`GET /v1/evals/{eval_id}/runs/{run_id}/output_items`](https://developers.openai.com/api/reference/resources/evals/subresources/runs/subresources/output_items/methods/list) returns each item of a run: its data source item (`datasource_item`), the sample of the model and the grader results.
+
+trialkit cannot import these runs, so its history starts with your first trialkit run.
 
 ## What maps to what
 
@@ -41,7 +47,7 @@ What changes in meaning:
 
 - An OpenAI run samples each item once. A trialkit case runs as up to `trials` trials, and `verdict` decides the case from them.
 - An OpenAI run sends its own copy of the prompt (`input_messages`). The trialkit task calls the app, so the eval also tests the request builder and the parser that production uses.
-- A timeout, an HTTP error status, a network failure, a failed judge call or a judge reply that does not parse ends a trial in `error`, and pass rates leave it out. Any other throw is a `fail`, with its message as the reason. `trialkit compare --fail-on-regression` fails when a case that had a verdict now ends in `error`. See [Errors and failures](/trialkit/guide/errors-and-failures/).
+- A timeout, an HTTP error status, a network failure, a failed judge call or an unreadable judge reply ends a trial in `error`. Pass rates leave `error` trials out. Any other throw is a `fail`, with its message as the reason. `trialkit compare --fail-on-regression` fails when a case that had a verdict now ends in `error`. See [Errors and failures](/trialkit/guide/errors-and-failures/).
 - A judge has its own versioned template, so its verdicts are not comparable with those of a model grader. Calibrate it on outputs that people labeled, and treat its first run as a new baseline (see [`llm-rubric` to `rubricJudge`](/trialkit/migrating/#llm-rubric-to-rubricjudge)).
 
 ## An example
@@ -164,7 +170,9 @@ describeEval(
 );
 ```
 
-Then `vitest run` replaces the run and writes it to `eval-results/`, and `trialkit report eval-results` replaces the dashboard. In Python, `describe_eval` from [`pytest-trialkit`](/trialkit/reference/python/pytest/) marks the module, `@pytest.mark.parametrize` gives the items, and an `assert` replaces a `string_check`. Python has no judges yet, so a model grader becomes a scorer of your own (`@scorer`) that calls your model.
+Then `vitest run` replaces the run, and it writes the run to `eval-results/`. `trialkit report eval-results` replaces the dashboard.
+
+In Python, `describe_eval` from [`pytest-trialkit`](/trialkit/reference/python/pytest/) marks the module, and `@pytest.mark.parametrize` gives the items. An `assert` replaces a `string_check`. Python has no judges yet, so a model grader becomes a scorer of your own (`@scorer`) that calls your model.
 
 ## What has no equivalent
 

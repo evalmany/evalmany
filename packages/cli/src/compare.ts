@@ -1,9 +1,11 @@
 import { rateDifference } from '@trialkit/core';
 import { labelChanges, policyChanges } from './changes.js';
+import { byText, configDifferences } from './config.js';
 import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { plural, policyValueText } from './format.js';
 import { caseFlipKind, changeKind, endedInError, regressionOf, resolveGate } from './gate.js';
 import { estimates } from './rates.js';
+import { groupSeries } from './series.js';
 import type {
   CaseFlip,
   CaseRecord,
@@ -25,14 +27,23 @@ import type {
   SideState,
   TagRates,
 } from './types.js';
-import { byStartTime, compareNames, label, MISSING } from './util.js';
+import { byStartTime, compareNames, SEPARATOR } from './util.js';
+import { ABSENT, difference, type Value } from './value.js';
 
-/** The runs of one eval that have the same values of the `by` labels, on each side. */
+/** The runs of one eval that are in one series (see `groupSeries`), on each side. */
 interface Pairing {
   name: string;
   key: string[];
+  /** True when no run of the series has a value for any `by` name. */
+  unlabeled: boolean;
   base: HistoryRun[];
   head: HistoryRun[];
+}
+
+/** A run, and the side that it came from. */
+interface SideRun {
+  side: 'base' | 'head';
+  run: HistoryRun;
 }
 
 /** The latest completed run of a series on one side, and how many runs the side has of the series. */
@@ -84,11 +95,13 @@ const MAX_LISTED_RUNS = 5;
 
 /**
  * Compares two sets of runs, for example the runs of the base branch and the runs of a pull
- * request. It pairs the runs by the eval and the values of the `by` labels (default: `model`). For
- * each pair of series, it takes the latest completed run of each side and compares the outcome of
- * each case and each set check, the pass rates (overall and per tag, over the cases that passed or
- * failed in both runs), and what differs between the runs: the dataset, the trial policy, the
- * scorers, the judges and the labels.
+ * request. It pairs the runs by the eval and the values of the `by` names (default: `model`; a
+ * label, `config` or `config.<path>`). For each pair of series, it takes the latest completed run
+ * of each side and compares the outcome of each case and each set check, the pass rates (overall
+ * and per tag, over the cases that passed or failed in both runs), and what differs between the
+ * runs: the dataset, the trial policy, the scorers, the judges, the config and the labels. A
+ * config that differs is information, not a warning: it is what a comparison of two configs is
+ * about.
  *
  * It compares a case only when both runs ran the same input: a case whose `inputHash` differs
  * between the two runs is listed in `cases.inputChanged`, with no flip and no rate. A run or a case
@@ -108,7 +121,7 @@ const MAX_LISTED_RUNS = 5;
  * it passed or failed).
  *
  * Throws an `Error` that names the runs when a side has several completed runs of a series and no
- * run has a value for any `by` label: nothing tells those runs apart, so the latest run would stand
+ * run has a value for any `by` name: nothing tells those runs apart, so the latest run would stand
  * for all of them. An empty `by` pairs the latest completed run of each eval and does not throw.
  */
 export function compareRuns(
@@ -136,28 +149,39 @@ export function compareRuns(
   };
 }
 
-/** The runs of both sides, grouped by eval and values of the `by` labels, sorted by eval, then key. */
+/** The runs of both sides, grouped by eval and series (see `groupSeries`), sorted by eval, then key. */
 function pairRuns(
   base: readonly HistoryRun[],
   head: readonly HistoryRun[],
   by: readonly string[],
 ): Pairing[] {
-  const pairings = new Map<string, Pairing>();
+  const evals = new Map<string, SideRun[]>();
   for (const [side, runs] of [
     ['base', base],
     ['head', head],
   ] as const) {
     for (const run of runs) {
-      const key = by.map((name) => label(run.labels, name) || MISSING);
-      const id = JSON.stringify([run.evalName, key]);
-      const pairing = pairings.get(id) ?? { name: run.evalName, key, base: [], head: [] };
-      pairing[side].push(run);
-      pairings.set(id, pairing);
+      const evalRuns = evals.get(run.evalName) ?? [];
+      evalRuns.push({ side, run });
+      evals.set(run.evalName, evalRuns);
     }
   }
-  return [...pairings.values()].sort(
-    (a, b) => compareNames(a.name, b.name) || compareNames(a.key.join(' · '), b.key.join(' · ')),
-  );
+  return [...evals]
+    .flatMap(([name, evalRuns]) =>
+      groupSeries(evalRuns, ({ run }) => run, by).map(
+        ({ key, unlabeled, items }): Pairing => ({
+          name,
+          key,
+          unlabeled,
+          base: items.filter(({ side }) => side === 'base').map(({ run }) => run),
+          head: items.filter(({ side }) => side === 'head').map(({ run }) => run),
+        }),
+      ),
+    )
+    .sort(
+      (a, b) =>
+        compareNames(a.name, b.name) || compareNames(a.key.join(SEPARATOR), b.key.join(SEPARATOR)),
+    );
 }
 
 /**
@@ -168,12 +192,11 @@ function pairRuns(
  */
 function rejectAmbiguousRuns(pairings: readonly Pairing[], by: readonly string[]): void {
   if (by.length === 0) return;
-  const found = pairings.flatMap(({ name, key, base, head }): AmbiguousRuns[] => {
+  const found = pairings.flatMap(({ name, unlabeled, base, head }): AmbiguousRuns[] => {
     const sides = [
       { side: 'base', runs: base.filter(({ completed }) => completed) },
       { side: 'head', runs: head.filter(({ completed }) => completed) },
     ] as const;
-    const unlabeled = key.every((value) => value === MISSING);
     if (!unlabeled || sides.some(({ runs }) => runs.length === 0)) return [];
     return sides
       .filter(({ runs }) => runs.length > 1)
@@ -183,7 +206,6 @@ function rejectAmbiguousRuns(pairings: readonly Pairing[], by: readonly string[]
 }
 
 function ambiguousRunsMessage(found: readonly AmbiguousRuns[], by: readonly string[]): string {
-  const labels = `${by.length === 1 ? 'label' : 'labels'} ${by.join(', ')}`;
   const lines = found.map(({ side, name, runs }) => {
     const listed = runs.slice(0, MAX_LISTED_RUNS).map(({ runId, file }) => `${runId} (${file})`);
     const more = runs.length - listed.length;
@@ -191,9 +213,9 @@ function ambiguousRunsMessage(found: readonly AmbiguousRuns[], by: readonly stri
     return `- ${side}, eval "${name}": ${plural(runs.length, 'completed run')}: ${listed.join(', ')}${rest}`;
   });
   return [
-    `cannot choose a run: a side has several completed runs of one eval, and no run has a value for the ${labels}. The runs may be one run for each model, and the comparison would use only the latest run.`,
+    `cannot choose a run: a side has several completed runs of one eval, and no run has a value for ${byText(by)}. The runs may be one run for each model, and the comparison would use only the latest run.`,
     ...lines,
-    "Give each run a label that tells it apart, for example labels: { model: '<model>' }, or choose other labels with --by. --by= pairs the latest completed run of each eval.",
+    "Give each run a label that tells it apart, for example labels: { model: '<model>' }, or choose other names with --by, for example config.model. --by= pairs the latest completed run of each eval.",
   ].join('\n');
 }
 
@@ -398,7 +420,13 @@ function differences(base: HistoryRun, head: HistoryRun): Difference[] {
       head: value,
     }),
   );
-  return [...dataset, ...policy, ...scorerDifferences(base.scorers, head.scorers), ...labels];
+  return [
+    ...dataset,
+    ...policy,
+    ...scorerDifferences(base.scorers, head.scorers),
+    ...configDifferences(base, head),
+    ...labels,
+  ];
 }
 
 /** The differences between the scorers of two runs: their versions and, for judges, `data.judge`. */
@@ -432,14 +460,23 @@ function scorerDifferences(
   });
 }
 
-/** One difference when the two sorted lists of values are not equal, else none. */
+/**
+ * One difference when the two sorted lists of values are not the same, else none. A list shows its
+ * values joined with `, `, and `-` when it is empty. When the two texts would be the same, each
+ * list shows as JSON: `["a, b"]` and `["a","b"]`.
+ */
 function valuesDifference(
   kind: DifferenceKind,
   name: string,
   base: readonly string[] = [],
   head: readonly string[] = [],
 ): Difference[] {
-  const baseText = base.join(', ') || MISSING;
-  const headText = head.join(', ') || MISSING;
-  return baseText === headText ? [] : [{ kind, name, base: baseText, head: headText }];
+  return difference(kind, name, listValue(base), listValue(head));
+}
+
+/** The values that a run recorded for a scorer. An empty list is no value. */
+function listValue(items: readonly string[]): Value {
+  if (items.length === 0) return ABSENT;
+  const json = JSON.stringify(items);
+  return { id: json, text: items.join(', '), exact: json };
 }
