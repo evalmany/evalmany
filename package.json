@@ -17,6 +17,7 @@
     "verify:packages": "node scripts/verify-packages.mjs",
     "smoke": "node scripts/smoke.mjs",
     "check:docs": "node scripts/check-docs.mjs",
+    "docs:reports": "node scripts/reports.mjs",
     "check:changed": "node scripts/changed-check.mjs",
     "site:dev": "pnpm --filter site dev",
     "site:build": "pnpm --filter site build"

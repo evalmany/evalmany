@@ -816,7 +816,65 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 - `trialkit compare <base> <head>` pairs the runs by eval name and `model` label. It shows the cases that changed outcome and the change of the pass rates with 95% intervals, and it leaves out a case whose input changed. It warns when the dataset, the policy, a scorer version, or the template, prompt hash or model of a judge differs. With `--fail-on-regression` it exits 1 when the trial pass rate fell beyond its 95% interval, a case tagged `regression` or a set check went from pass to fail or error, a case that passed or failed ended in error, or the head run stopped early. Tag the cases that must never break `regression`: the flip of another case from pass to fail is listed as `flipped`, and it does not fail the gate by itself. Label every run with `model`: when several runs of an eval have no label, the command stops, because it cannot tell which run stands for the eval. For the first pull request, which has no history, `--allow-missing-base` makes a missing or empty base pass with a notice.
 - Read trends per case. One red run is a data point. A repeated red is a finding.
 - [`.github/workflows/evals.yml`](../.github/workflows/evals.yml) keeps the history on an `eval-history` branch, and builds the report from the whole branch. It runs only by hand.
+- This repository gates its own pull requests the same way. [`.github/workflows/check.yml`](../.github/workflows/check.yml) replays the evals of the examples on the pull request and on its base commit, runs `trialkit compare --fail-on-regression --allow-missing-base` on the two sets of runs, and posts the comparison as one comment that each push updates. The replays use recorded replies, so they call no model.
 - Details of both commands: [`packages/cli/README.md`](../packages/cli/README.md).
+
+### Reports of this repository
+
+Two reports of real history show what these commands make. They are not screenshots. Each text below is the output of `trialkit report`, and `pnpm docs:reports` writes it from the history that an example commits: [`history-sample/`](../examples/support-triage/history-sample) of `support-triage` has 18 runs of three models and three prompt versions, and [`history/`](../examples/compare-models/history) of `compare-models` has runs of two models on one eval. `pnpm check` fails when a text is out of date. The docs site also makes the HTML report of each history, and shows it in a frame under the text.
+
+<!-- report:start support-triage -->
+
+<!-- Written by pnpm docs:reports from examples/support-triage/history-sample. Do not edit it: change the history. -->
+
+The output of `trialkit report examples/support-triage/history-sample --by model,prompt --format markdown`:
+
+#### trialkit report
+
+1 eval, 18 runs, from 2026-10-31 14:36 to 2026-10-31 14:42 UTC. Series by model · prompt.
+
+##### support-triage
+
+| Series                                                    | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
+| :-------------------------------------------------------- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
+| openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:39 |
+| openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:41 |
+| openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:42 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:39 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:41 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:42 |
+| openrouter:z-ai/glm-5.3-flash · triage@1+b590cb           |    2 |      87.5% (64.0–96.5%) |       87.5% (75.3–94.1%) | `▇▇`  |            0 | 2026-10-31 14:39 |
+| openrouter:z-ai/glm-5.3-flash · triage@2+1721e6           |    2 |      93.8% (71.7–98.9%) |       91.7% (80.4–96.7%) | `█▇`  |            0 | 2026-10-31 14:41 |
+| openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1           |    2 |    100.0% (80.6–100.0%) |       97.9% (89.1–99.6%) | `██`  |            0 | 2026-10-31 14:42 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+No flips since the previous completed run of each series.
+
+<!-- report:end -->
+
+<!-- report:start compare-models -->
+
+<!-- Written by pnpm docs:reports from examples/compare-models/history. Do not edit it: change the history. -->
+
+The output of `trialkit report examples/compare-models/history --by model --format markdown`:
+
+#### trialkit report
+
+1 eval, 4 runs, from 2026-11-02 03:28 to 2026-11-02 03:29 UTC. Series by model.
+
+##### classify
+
+| Series                     | prompt | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
+| :------------------------- | :----- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
+| inclusionai/ling-3.0-flash | -      |    2 |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 | 2026-11-02 03:29 |
+| z-ai/glm-5.3-flash         | -      |    2 |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 | 2026-11-02 03:29 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+No flips since the previous completed run of each series.
+
+<!-- report:end -->
 
 ## Python
 

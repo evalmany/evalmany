@@ -1,9 +1,22 @@
 name: check
 
+# `pnpm check` on Linux and Windows. On a pull request, the Linux leg at the current versions also
+# gates the change on the evals of the examples: it compares their replayed runs with those of the
+# base commit, and posts the comparison to the pull request (see the last steps).
 on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write # for the eval gate, which posts one comment on a pull request
+
+# A new push to a pull request cancels the run of the one before, so that an old run cannot post its
+# comparison over a new one. A push to main has a group of its own: every commit keeps its check.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -13,13 +26,17 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         # Lowest supported (Node.js 22.12 for Vitest 5, Python 3.11) and current (Node.js 26 LTS, Python 3.15).
         # The node:test fixture of the contract suite runs on the Node.js of the job.
+        # `gate` marks the runtime of the leg that gates a pull request on the evals (on Linux only).
         runtime:
           - { node: "22.12", python: "3.11" }
-          - { node: "26", python: "3.15" }
+          - { node: "26", python: "3.15", gate: true }
     runs-on: ${{ matrix.os }}
     # The adapters turn off the timeouts of their runners, and scripts/contract.mjs stops each runner
-    # call after 120 s; this stops anything else that hangs.
-    timeout-minutes: 20
+    # call after 120 s; this stops anything else that hangs. The leg that gates a pull request also
+    # installs, builds and replays the base commit, which adds a few minutes.
+    timeout-minutes: 30
+    env:
+      EVAL_GATE: ${{ github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.runtime.gate }}
     steps:
       - uses: actions/checkout@v5
       # pnpm first: setup-node caches the store and needs pnpm on PATH for it. The version comes
@@ -45,3 +62,69 @@ jobs:
       # one, which uv.lock names.
       - if: matrix.runtime.python == '3.11'
         run: uv run --with 'pytest==8.0.0' pytest python/pytest
+
+      # The gate on our own evals. `pnpm check` replayed the evals of the examples (`pnpm test`) and
+      # left their runs in examples/*/eval-results. These steps replay the same evals on the base
+      # commit, and compare the two sets of runs. A replay answers from recorded model replies, so the
+      # steps call no model and need no key.
+      - name: Replay the evals of the base commit
+        if: env.EVAL_GATE == 'true'
+        # A base that cannot replay is not the fault of the pull request. The comparison then has no
+        # base run (`--allow-missing-base`), and the log of this step says why.
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/base" FETCH_HEAD
+          cd "$RUNNER_TEMP/base"
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm --filter "./examples/*" test
+
+      # Fails for a regression (see "The regression rule" in packages/cli/README.md). Without a base
+      # run, it compares nothing and passes, with a notice. The comparison and the report of the runs
+      # go to the job summary.
+      - name: Compare the evals with those of the base commit
+        if: env.EVAL_GATE == 'true'
+        run: |
+          trialkit() { node packages/cli/dist/esm/bin.js "$@"; }
+          runs="$RUNNER_TEMP/runs"
+          mkdir -p "$runs/base" "$runs/head"
+          cp "$RUNNER_TEMP"/base/examples/*/eval-results/*.jsonl "$runs/base/" || true
+          cp examples/*/eval-results/*.jsonl "$runs/head/"
+          status=0
+          trialkit compare "$runs/base" "$runs/head" --fail-on-regression --allow-missing-base \
+            --format markdown --out "$RUNNER_TEMP/comparison.md" || status=$?
+          if [ -f "$RUNNER_TEMP/comparison.md" ]; then cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          trialkit report "$runs/head" --format markdown >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # One comment, which each run updates: it starts with a marker that the next run looks for. Not
+      # for a pull request from a fork, whose token cannot write. A comment that fails to post does
+      # not fail the check: the job summary has the same text.
+      - name: Post the comparison to the pull request
+        if: ${{ !cancelled() && env.EVAL_GATE == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [ -s "$RUNNER_TEMP/comparison.md" ] || exit 0
+          marker='<!-- trialkit-compare -->'
+          {
+            echo "$marker"
+            cat "$RUNNER_TEMP/comparison.md"
+            echo
+            echo "<sub>The evals of the examples, replayed from recorded model replies (no model call): this pull request (\`${HEAD_SHA:0:7}\`) against its base (\`${BASE_SHA:0:7}\`).</sub>"
+          } > "$RUNNER_TEMP/comment.md"
+          comments="repos/$GITHUB_REPOSITORY/issues"
+          id=$(gh api --paginate "$comments/$PR_NUMBER/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "$comments/comments/$id" --field body=@"$RUNNER_TEMP/comment.md"
+          else
+            gh api --method POST "$comments/$PR_NUMBER/comments" --field body=@"$RUNNER_TEMP/comment.md"
+          fi

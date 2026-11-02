@@ -1,11 +1,11 @@
 name: site
 
 # Builds the documentation site (site/) on every pull request and every push to main, so a broken
-# link, or a README that the home page cannot read, fails the check. A push to main also deploys the
-# site to GitHub Pages, but only when the repository is public: Pages on a private repository needs a
-# paid plan, and the API refuses it on a free one. `github.event.repository.private` is true until
-# the launch, so the deploy job skips itself. To publish the site, see "Publish the site" in
-# site/README.md.
+# link, a README that the home page cannot read, or a history that `trialkit report` cannot read
+# fails the check. A push to main also deploys the site to GitHub Pages, but only when the
+# repository is public: Pages on a private repository needs a paid plan, and the API refuses it on
+# a free one. `github.event.repository.private` is true until the launch, so the deploy job skips
+# itself. To publish the site, see "Publish the site" in site/README.md.
 on:
   push:
     branches: [main]
@@ -29,9 +29,11 @@ jobs:
           # Astro 7 needs Node.js 22.23.4 or later. This is not the matrix of check.yml.
           node-version: 24
           cache: pnpm
-      # The site and its dependencies only: it reads the Markdown of the repository, and it needs
-      # no build of the packages.
-      - run: pnpm install --frozen-lockfile --filter site
+      # The whole workspace, and a build of `trialkit` with what it needs: the site runs that command
+      # on the histories of the examples to make the HTML reports (site/scripts/report-pages.mjs).
+      # The build of a package needs the TypeScript of the root, so `--filter site` is not enough.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "trialkit..." build
       - run: pnpm --filter site test
       # Also fails for a link to a page or a heading that does not exist (starlight-links-validator).
       - run: pnpm --filter site build

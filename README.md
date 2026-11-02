@@ -121,6 +121,7 @@ trialkit is not the right choice when you want a hosted UI (LangSmith, Braintrus
 ## Start here
 
 - [`examples/minimal`](examples/minimal): the eval above. `pnpm test` replays its recording with no key and no network; `TRIALKIT_LIVE=1` with `OPENROUTER_API_KEY` calls the real models.
+- [`examples/compare-models`](examples/compare-models): the same eval on two similarly priced models. `pnpm report` and `pnpm compare` show the difference, or that there is none.
 - [Guide](docs/guide.md): unit tests, component evals, black-box evals, judges, trial policies, record and replay, and CI. [`examples/support-triage`](examples/support-triage) has them all: three models, a black-box eval of an HTTP service, a calibrated judge and a history of runs.
 - [Migrating](docs/migrating.md) from OpenAI Evals, which shuts down on 2026-11-30, or from vitest-evals, promptfoo or a hand-written judge · [Python and pytest](python/pytest/README.md) · [Design](docs/design.md) · [Contributing](CONTRIBUTING.md)
 
@@ -200,6 +201,7 @@ pnpm exec trialkit report eval-history --by model --format markdown --last 10 # 
 
 - The report shows the trial pass rate of each run with 95% intervals, histograms of case pass rates and of scores, and the cases that flipped. The start time of a run opens a page with its cases and trials: the input and the output, the scores with their reasons, and the errors.
 - [`.github/workflows/evals.yml`](.github/workflows/evals.yml) keeps such a history on an `eval-history` branch. A person starts it, and it runs the example eval on real models.
+- [History and reports](docs/guide.md#history-and-reports) shows two reports of this repository's own history, as Markdown and as a live HTML page. They are not screenshots: the docs site builds them with `trialkit report`.
 
 ### Compare two runs
 

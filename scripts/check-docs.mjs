@@ -1,8 +1,10 @@
 // Checks that the docs name what the repository contains. It catches a new package, fixture, event,
-// top-level directory or check step that nobody documented. It does not check prose; AGENTS.md lists
-// which docs to update when a file changes.
+// top-level directory or check step that nobody documented, and a report block (see reports.mjs)
+// that nobody refreshed after its history changed. It does not check prose; AGENTS.md lists which
+// docs to update when a file changes.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { reportProblems } from './reports.mjs';
 
 const read = (path) => readFileSync(path, 'utf8');
 const list = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
@@ -71,7 +73,12 @@ for (const [, step] of scripts.check.matchAll(/pnpm ([\w:-]+)/g)) {
   expect(contributing.includes(`| ${step} `), `CONTRIBUTING.md: check table has no ${step} step`);
 }
 
+// Each report block that a doc shows: the text that `trialkit report` writes now (needs `pnpm build`).
+problems.push(...reportProblems());
+
 for (const problem of problems) console.log(`✗ ${problem}`);
-if (problems.length === 0)
+if (problems.length === 0) {
   console.log('✓ docs name every package, spec file, event, directory and check step');
+  console.log('✓ every report block is current');
+}
 process.exitCode = problems.length > 0 ? 1 : 0;

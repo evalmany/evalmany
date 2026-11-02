@@ -14,3 +14,21 @@
   --sl-color-accent: hsl(170, 90%, 27%);
   --sl-color-accent-high: hsl(170, 80%, 18%);
 }
+
+/* The text of a report block (`blockEdits` in scripts/report-pages.mjs). Its table is wide: a row keeps its line, and the table scrolls. */
+.report-text table {
+  font-size: var(--sl-text-sm);
+}
+
+.report-text :is(th, td) {
+  white-space: nowrap;
+}
+
+/* The frame of an HTML report: as wide as the text, tall enough to read a chart, and it scrolls. */
+.report-frame {
+  display: block;
+  width: 100%;
+  height: min(80vh, 48rem);
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.5rem;
+}
