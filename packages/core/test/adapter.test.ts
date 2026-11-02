@@ -330,10 +330,10 @@ describe('createSuite: declaration', () => {
         startRun(definition as typeof outcomes, options as StartRunOptions),
       );
       expect(messageOf(expected)).toBe(message);
-      const thrown = thrownBy(() =>
+      const refused = thrownBy(() =>
         createSuite(definition as typeof outcomes, options as SuiteOptions),
       );
-      expect(thrown).toMatchObject({ name: (expected as Error).name, message });
+      expect(refused).toMatchObject({ name: (expected as Error).name, message });
     },
   );
 
@@ -369,9 +369,9 @@ describe('createSuite: declaration', () => {
     const signal = new AbortController().signal;
     // tsc checks this too: `signal` is not an option of a suite.
     // @ts-expect-error `signal` is not in `SuiteOptions`.
-    const thrown = thrownBy(() => createSuite(outcomes, { signal }));
-    expect(thrown).toBeInstanceOf(TypeError);
-    expect(messageOf(thrown)).toBe(
+    const refused = thrownBy(() => createSuite(outcomes, { signal }));
+    expect(refused).toBeInstanceOf(TypeError);
+    expect(messageOf(refused)).toBe(
       `evalSuite: "signal" is not an option; the adapter gives each case the abort signal of the runner's test`,
     );
   });
@@ -506,6 +506,7 @@ describe('createSuite: what a case test does', () => {
       dataset: { id: 'no stack', cases: [{ id: 'case', input: 'x' }] },
       task: async () => {
         // A thrown object with an HTTP status has no stack and no cause.
+        // biome-ignore lint/style/useThrowOnlyError: the test is about a thrown object that is not an Error
         throw { message: 'out of credit', status: 402 };
       },
       scorers: [right],
@@ -523,6 +524,7 @@ describe('createSuite: what a case test does', () => {
       dataset: { id: 'string', cases: [{ id: 'case', input: 'x' }] },
       task: async () => {
         // A thrown string has no stack and no cause.
+        // biome-ignore lint/style/useThrowOnlyError: the test is about a thrown string
         throw 'no answer';
       },
       scorers: [right],

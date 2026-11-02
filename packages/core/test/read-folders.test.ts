@@ -59,7 +59,7 @@ async function readFolder(row: Row) {
     await mkdir(dirname(join(folder, path)), { recursive: true });
     const to = join(folder, target);
     const isFolder = await stat(to).then(
-      (found) => found.isDirectory(),
+      (stats) => stats.isDirectory(),
       () => false,
     );
     await symlink(to, join(folder, path), isFolder ? 'dir' : 'file');

@@ -104,7 +104,7 @@ describe('toErrorInfo', () => {
   it('describes a thrown value with no message, and one that JSON cannot write', () => {
     expect(toErrorInfo(Object.create(null))).toEqual({ name: 'Error', message: '{}' });
     expect(toErrorInfo({ toJSON: () => undefined }).message).toBe('[object Object]');
-    const cycle: Record<string, unknown> = {};
+    const cycle: { self?: unknown } = {};
     cycle.self = cycle;
     expect(toErrorInfo(cycle).message).toBe('[object Object]');
   });

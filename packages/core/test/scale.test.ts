@@ -83,8 +83,8 @@ function runOf(size: number, mark: { skip: string } | undefined) {
 
 function declare(size: number) {
   const rows = Array.from({ length: size }, (_, i) => ({ id: `row ${i}` }));
-  const suite = createTestSuite('scale', { task: (input: number) => input }, (it) => {
-    it.for(rows)('$id', async ({ id }, { run }) => {
+  const suite = createTestSuite('scale', { task: (input: number) => input }, (evalIt) => {
+    evalIt.for(rows)('$id', async ({ id }, { run }) => {
       await run(id.length);
     });
   });

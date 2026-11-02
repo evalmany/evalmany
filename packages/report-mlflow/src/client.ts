@@ -186,10 +186,12 @@ export class MlflowApi {
   }
 
   async #send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-    const headers: Record<string, string> = { accept: 'application/json' };
     const authorization = await this.#authorization();
-    if (authorization !== undefined) headers.authorization = authorization;
-    if (body !== undefined) headers['content-type'] = 'application/json';
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      ...(authorization !== undefined && { authorization }),
+      ...(body !== undefined && { 'content-type': 'application/json' }),
+    };
 
     let reply: { ok: boolean; status: number; text: string };
     try {
@@ -343,9 +345,9 @@ function modelVersionOf(reply: unknown, call: string): ModelVersion {
   const listed = pick(reply, ['model_version', 'tags']);
   const tags = new Map<string, string>();
   for (const tag of Array.isArray(listed) ? listed : []) {
-    if (isPlainObject(tag) && typeof tag.key === 'string' && typeof tag.value === 'string') {
-      tags.set(tag.key, tag.value);
-    }
+    if (!isPlainObject(tag)) continue;
+    const { key, value } = tag;
+    if (typeof key === 'string' && typeof value === 'string') tags.set(key, value);
   }
   return { version, tags };
 }

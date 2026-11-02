@@ -80,10 +80,10 @@ describe('the shared corpus of odd files', () => {
   it('keeps the attachments that the option names, and changes neither the runs nor the problems', async () => {
     const kept: Record<string, Record<string, unknown[]>> = {};
     for await (const file of readRuns([folder], { attachments: attachments.names })) {
-      const name = basename(file.file);
-      expect(foundIn(file), name).toEqual(files[name]);
-      if (Object.hasOwn(attachments.files, name)) {
-        kept[name] = Object.fromEntries(
+      const fileName = basename(file.file);
+      expect(foundIn(file), fileName).toEqual(files[fileName]);
+      if (Object.hasOwn(attachments.files, fileName)) {
+        kept[fileName] = Object.fromEntries(
           file.runs.map((run) => [
             run.runId,
             run.attachments.map(({ caseId, trial, name, value }) => ({

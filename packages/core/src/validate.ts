@@ -149,8 +149,9 @@ export function suggestion(key: string, names: readonly string[]): string {
 
 /** The optimal string alignment distance: insertions, deletions, substitutions and adjacent swaps. */
 function editDistance(a: string, b: string): number {
-  const rows = Array.from({ length: a.length + 1 }, (_, i) =>
-    Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
+  // The first row and the first column hold the distance to the empty prefix.
+  const rows = Array.from({ length: a.length + 1 }, (_row, i) =>
+    Array.from({ length: b.length + 1 }, (_cell, j) => (i === 0 || j === 0 ? i + j : 0)),
   );
   const at = (i: number, j: number): number => rows[i]?.[j] ?? 0;
   for (let i = 1; i <= a.length; i++) {
@@ -221,15 +222,20 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Throws unless the signal, when there is one, is an `AbortSignal`, also one from another realm. */
+/** Whether the value has the shape of an `AbortSignal`, also one from another realm. */
+function isAbortSignal(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const { aborted, addEventListener } = value;
+  return typeof aborted === 'boolean' && typeof addEventListener === 'function';
+}
+
+/** Throws unless the signal, when there is one, is an `AbortSignal`. */
 export function validateSignal(signal: unknown): void {
   if (signal === undefined) return;
   // An `AbortController` is not one: it has no `aborted`, so nothing would ever stop the run.
-  const valid =
-    isObject(signal) &&
-    typeof signal.aborted === 'boolean' &&
-    typeof signal.addEventListener === 'function';
-  if (!valid) throw new TypeError(`signal must be an AbortSignal, got ${describeValue(signal)}`);
+  if (!isAbortSignal(signal)) {
+    throw new TypeError(`signal must be an AbortSignal, got ${describeValue(signal)}`);
+  }
 }
 
 function validateOptions({
@@ -341,8 +347,8 @@ function validateDataset(evalName: string, dataset: unknown): string {
   if (!isObject(dataset)) {
     throw new TypeError(`dataset must be a Dataset, got ${describeValue(dataset)}`);
   }
-  const { cases } = dataset;
-  const id = dataset.id ?? evalName;
+  const { cases, id: datasetId } = dataset;
+  const id = datasetId ?? evalName;
   requireText('dataset.id', id);
   if (!Array.isArray(cases)) {
     throw new TypeError(`dataset.cases must be an array of EvalCase, got ${describeValue(cases)}`);

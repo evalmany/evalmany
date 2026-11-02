@@ -264,6 +264,7 @@ describe('calibrate: errors', () => {
       ...fixed,
       async score(args) {
         if (args.evalCase.id === 'c1') throw new TypeError('async failure');
+        // biome-ignore lint/style/useThrowOnlyError: the test is about a thrown value that is not an Error
         if (args.evalCase.id === 'c2') throw 'plain text';
         return fixed.score(args);
       },

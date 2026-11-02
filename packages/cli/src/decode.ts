@@ -140,17 +140,24 @@ export function decodeRunAttachment(event: AttachmentAdded): RunCall | undefined
   const { caseId, trial, value } = event;
   if (!(isString(caseId) && isPositiveCount(trial) && isPlainObject(value))) return undefined;
   if (!Object.hasOwn(value, 'input')) return undefined;
+  const { input, output } = value;
   return {
     caseId,
     trial,
-    input: value.input,
-    ...(Object.hasOwn(value, 'output') && { output: value.output }),
+    input,
+    ...(Object.hasOwn(value, 'output') && { output }),
   };
 }
 
 function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
-  const dataset = object(event.dataset, 'dataset');
-  const config = optionalConfig(event.config);
+  const {
+    dataset: datasetValue,
+    config: configValue,
+    policy: policyValue,
+    labels: labelsValue,
+  } = event;
+  const dataset = object(datasetValue, 'dataset');
+  const config = optionalConfig(configValue);
   const configHash = optionalHash(event, 'configHash');
   return {
     time: field(event, 'time', isTime),
@@ -160,35 +167,36 @@ function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
       hash: field(dataset, 'hash', isString, 'dataset.hash'),
       size: field(dataset, 'size', isCount, 'dataset.size'),
     },
-    policy: policy(event.policy),
-    labels: labels(event.labels),
+    policy: policy(policyValue),
+    labels: labels(labelsValue),
     ...(config !== undefined && { config }),
     ...(configHash !== undefined && { configHash }),
   };
 }
 
 function policy(value: unknown): RunPolicy {
-  const policy = object(value, 'policy');
+  const fields = object(value, 'policy');
+  const { verdict: verdictValue } = fields;
   return {
-    trials: field(policy, 'trials', isPositiveCount, 'policy.trials'),
-    verdict: verdict(policy.verdict),
-    earlyStop: field(policy, 'earlyStop', isBoolean, 'policy.earlyStop'),
-    errorRetries: field(policy, 'errorRetries', isCount, 'policy.errorRetries'),
+    trials: field(fields, 'trials', isPositiveCount, 'policy.trials'),
+    verdict: verdict(verdictValue),
+    earlyStop: field(fields, 'earlyStop', isBoolean, 'policy.earlyStop'),
+    errorRetries: field(fields, 'errorRetries', isCount, 'policy.errorRetries'),
   };
 }
 
 function verdict(value: unknown): Verdict {
   if (value === 'all' || value === 'majority') return value;
-  const verdict = object(value, 'policy.verdict');
-  return { atLeast: field(verdict, 'atLeast', isPositiveCount, 'policy.verdict.atLeast') };
+  const fields = object(value, 'policy.verdict');
+  return { atLeast: field(fields, 'atLeast', isPositiveCount, 'policy.verdict.atLeast') };
 }
 
 function labels(value: unknown): Record<string, string> {
-  const labels = object(value, 'labels');
-  for (const [name, text] of Object.entries(labels)) {
+  const fields = object(value, 'labels');
+  for (const [name, text] of Object.entries(fields)) {
     if (typeof text !== 'string') throw new InvalidEvent(`invalid label ${JSON.stringify(name)}`);
   }
-  return labels as Record<string, string>;
+  return fields as Record<string, string>;
 }
 
 /**
@@ -207,13 +215,14 @@ function optionalConfig(value: unknown): Record<string, unknown> | undefined {
 }
 
 function trialCompleted(event: Json): Omit<TrialEvent, 'type' | 'runId'> {
-  const error = trialError(event.error);
+  const { error: errorValue, usage: usageValue } = event;
+  const error = trialError(errorValue);
   return {
     caseId: field(event, 'caseId', isString),
     trial: field(event, 'trial', isPositiveCount),
     outcome: field(event, 'outcome', isTrialOutcome),
     durationMs: field(event, 'durationMs', isDuration),
-    usage: usage(event.usage),
+    usage: usage(usageValue),
     scores: field(event, 'scores', isArray).map(trialScore),
     ...(error !== undefined && { error }),
   };
@@ -222,13 +231,14 @@ function trialCompleted(event: Json): Omit<TrialEvent, 'type' | 'runId'> {
 function trialScore(item: unknown): TrialScore {
   const score = object(item, 'score');
   const reason = optionalText(score, 'reason', 'score reason');
+  const { data } = score;
   return {
     name: field(score, 'name', isString, 'score name'),
     version: field(score, 'version', isString, 'score version'),
     value: field(score, 'value', isUnit, 'score value'),
     pass: field(score, 'pass', isBoolean, 'score pass'),
     ...(reason !== undefined && { reason }),
-    judge: judgeFields(score.data),
+    judge: judgeFields(data),
   };
 }
 
@@ -242,8 +252,9 @@ function trialError(value: unknown): string | undefined {
 
 /** The strings of `data.judge`. The data is free-form, so anything else is ignored. */
 function judgeFields(data: unknown): JudgeFields {
-  const judge = isPlainObject(data) ? data.judge : undefined;
   const fields: JudgeFields = {};
+  if (!isPlainObject(data)) return fields;
+  const { judge } = data;
   if (!isPlainObject(judge)) return fields;
   for (const name of JUDGE_FIELDS) {
     const value = judge[name];
@@ -254,9 +265,9 @@ function judgeFields(data: unknown): JudgeFields {
 
 function usage(value: unknown): { input: number; output: number } | null {
   if (value === undefined) return null;
-  const usage = object(value, 'usage');
-  const input = usage.inputTokens ?? 0;
-  const output = usage.outputTokens ?? 0;
+  const { inputTokens, outputTokens } = object(value, 'usage');
+  const input = inputTokens ?? 0;
+  const output = outputTokens ?? 0;
   if (!(isCount(input) && isCount(output))) throw new InvalidEvent('invalid usage');
   return { input, output };
 }
@@ -292,8 +303,8 @@ function checkRecord(event: Json): CheckRecord {
 }
 
 /** The text of a field that may be absent. A value that is not a string is not valid. */
-function optionalText(object: Json, name: string, path = name): string | undefined {
-  const value = object[name];
+function optionalText(json: Json, name: string, path = name): string | undefined {
+  const value = json[name];
   if (value !== undefined && typeof value !== 'string') throw new InvalidEvent(`invalid ${path}`);
   return value;
 }
@@ -302,15 +313,16 @@ function optionalText(object: Json, name: string, path = name): string | undefin
  * The text of a hash field that may be absent. A hash in another form from a later writer still
  * compares by equality, so any non-empty text goes.
  */
-function optionalHash(object: Json, name: string): string | undefined {
-  const value = object[name];
+function optionalHash(json: Json, name: string): string | undefined {
+  const value = json[name];
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || value === '') throw new InvalidEvent(`invalid ${name}`);
   return value;
 }
 
 function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
-  const summary = object(event.summary, 'summary');
+  const { summary: summaryValue } = event;
+  const summary = object(summaryValue, 'summary');
   const ok = field(summary, 'ok', isBoolean, 'summary.ok');
   const { stoppedBy } = summary;
   if (stoppedBy === undefined) return { ok };
@@ -318,13 +330,8 @@ function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
   return { ok, stoppedBy };
 }
 
-function field<T>(
-  object: Json,
-  name: string,
-  check: (value: unknown) => value is T,
-  path = name,
-): T {
-  const value = object[name];
+function field<T>(json: Json, name: string, check: (value: unknown) => value is T, path = name): T {
+  const value = json[name];
   if (!check(value)) throw new InvalidEvent(`invalid ${path}`);
   return value;
 }

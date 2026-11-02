@@ -129,9 +129,10 @@ export function runLabels(
 
 /** The commit and the branch of the code that ran, and whether CI ran it. */
 export function ciLabels(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const { GITHUB_SHA, GITHUB_REF_NAME, CI } = env;
   return {
-    ...(env.GITHUB_SHA && { commit: env.GITHUB_SHA.slice(0, 7) }),
-    ...(env.GITHUB_REF_NAME && { branch: env.GITHUB_REF_NAME }),
-    env: env.CI ? 'ci' : 'local',
+    ...(GITHUB_SHA && { commit: GITHUB_SHA.slice(0, 7) }),
+    ...(GITHUB_REF_NAME && { branch: GITHUB_REF_NAME }),
+    env: CI ? 'ci' : 'local',
   };
 }

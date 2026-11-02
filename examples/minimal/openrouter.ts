@@ -10,10 +10,11 @@ import { loadCassette, saveCassette } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 
 const CASSETTE = fileURLToPath(new URL('./cassette.json', import.meta.url));
-const record = process.env.TRIALKIT_RECORD === '1';
+const { TRIALKIT_RECORD, TRIALKIT_LIVE, OPENROUTER_API_KEY } = process.env;
+const record = TRIALKIT_RECORD === '1';
 
 /** True when the cassette answers, so no call leaves this machine. */
-export const replaying = !record && process.env.TRIALKIT_LIVE !== '1';
+export const replaying = !record && TRIALKIT_LIVE !== '1';
 
 function modelFetch(): typeof fetch {
   if (replaying) {
@@ -24,7 +25,7 @@ function modelFetch(): typeof fetch {
   return recordingFetch(fetch, cassette, { save: () => saveCassette(CASSETTE, cassette) });
 }
 
-const apiKey = replaying ? 'replay' : process.env.OPENROUTER_API_KEY;
+const apiKey = replaying ? 'replay' : OPENROUTER_API_KEY;
 if (!apiKey) throw new Error('A live or record run needs OPENROUTER_API_KEY.');
 
 export const client = new OpenAI({

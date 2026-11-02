@@ -28,7 +28,7 @@ export async function uploadJsonl(
   const reporter = createReporter(options, 'uploadJsonl', (runId, mlflowRunId) => {
     result.runs.push({ runId, mlflowRunId });
   });
-  if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && path !== '')) {
+  if (!(Array.isArray(paths) && paths.every((path) => typeof path === 'string' && path !== ''))) {
     throw new TypeError(
       `uploadJsonl: paths must be an array of non-empty strings, got ${describeValue(paths)}`,
     );

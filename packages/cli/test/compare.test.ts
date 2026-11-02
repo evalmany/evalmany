@@ -551,25 +551,26 @@ describe('compareRuns', () => {
   it('computes the pass rates per tag from the tags of CaseStarted', () => {
     const tags = Object.fromEntries(evalOf('classify').tags.map((t) => [t.tag, t]));
     expect(Object.keys(tags)).toEqual(['billing', 'general', 'refund', 'regression']);
-    expect(tags.billing?.trials).toEqual({
+    const { billing, general, refund, regression } = tags;
+    expect(billing?.trials).toEqual({
       base: rate(6, 6),
       head: rate(4, 6),
       change: change([4, 6], [6, 6]),
     });
-    expect(tags.billing?.cases).toEqual({
+    expect(billing?.cases).toEqual({
       base: rate(2, 2),
       head: rate(1, 2),
       change: change([1, 2], [2, 2]),
     });
     // Case c has two tags and counts for both, but it errored in head: no rate counts it.
-    expect(tags.refund?.trials).toEqual({
+    expect(refund?.trials).toEqual({
       base: rate(0, 3),
       head: rate(3, 3),
       change: change([3, 3], [0, 3]),
     });
-    expect(tags.general?.cases.change).toEqual(change([1, 2], [1, 2]));
+    expect(general?.cases.change).toEqual(change([1, 2], [1, 2]));
     // Case b has the tag `regression`: it passed 3 trials in base, and 1 trial in head.
-    expect(tags.regression?.trials).toEqual({
+    expect(regression?.trials).toEqual({
       base: rate(3, 3),
       head: rate(1, 3),
       change: change([1, 3], [3, 3]),
@@ -830,7 +831,8 @@ describe('series', () => {
     ]);
 
     // A label that no run has: one series, when each side has one run of the eval.
-    const modelA = (history: History) => history.runs.filter((r) => r.labels.model === 'model-a');
+    const modelA = (history: History) =>
+      history.runs.filter(({ labels: { model } }) => model === 'model-a');
     expect(
       compareRuns(modelA(matrixBase), modelA(matrixHead), { by: ['env'] }).evals.map((e) => e.key),
     ).toEqual([['-']]);
@@ -951,9 +953,9 @@ describe('a case whose input changed', () => {
 
   /** The run without the input hash of the listed cases, or of every case. */
   function withoutInputHash(run: HistoryRun, caseIds?: readonly string[]): HistoryRun {
-    const cases = run.cases.map((record) => {
-      if (caseIds && !caseIds.includes(record.caseId)) return record;
-      const { inputHash: _hash, ...rest } = record;
+    const cases = run.cases.map((caseRecord) => {
+      if (caseIds && !caseIds.includes(caseRecord.caseId)) return caseRecord;
+      const { inputHash: _hash, ...rest } = caseRecord;
       return rest;
     });
     return { ...run, cases };

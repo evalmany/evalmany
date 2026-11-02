@@ -55,9 +55,14 @@ const packageLoaders = {
     },
   }),
 };
-const runtime = globalThis.Deno ? 'deno' : globalThis.Bun ? 'bun' : 'node';
 // The version is in the log of each leg of CI, which installs an exact version of each runtime.
-const version = globalThis.Deno?.version.deno ?? globalThis.Bun?.version ?? process.versions.node;
+const { runtime, version } = runningRuntime();
+
+function runningRuntime() {
+  if (globalThis.Deno) return { runtime: 'deno', version: globalThis.Deno.version.deno };
+  if (globalThis.Bun) return { runtime: 'bun', version: globalThis.Bun.version };
+  return { runtime: 'node', version: process.versions.node };
+}
 
 // When a trial timer does not keep the process alive, Node.js exits while an eval waits for it.
 // This exit code makes that a failure, and the exit handler names the check that did not end.
@@ -313,7 +318,7 @@ async function replaysCalls({ replay }, label) {
       const headers = { 'content-type': 'application/json' };
       return new Response(JSON.stringify({ answer: 42 }), { status: 200, headers });
     };
-    const ask = (fetch, url) => fetch(url, { method: 'POST', body: '{"question":1}' });
+    const ask = (fetch, address) => fetch(address, { method: 'POST', body: '{"question":1}' });
     const url = 'https://example.test/v1/answer';
     const recording = replay.recordingFetch(live, [], {
       save: (cassette) => replay.saveCassette(path, cassette),

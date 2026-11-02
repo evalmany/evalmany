@@ -293,7 +293,7 @@ describe('a server that says no', () => {
 
     expect(error).toMatchObject({ status: 400 });
     expect(error.message).toContain("Names cannot contain '/' or ':'");
-    expect(server.calls.map((call) => call.query.name)).toEqual(['team/triage']);
+    expect(server.calls.map(({ query: { name } }) => name)).toEqual(['team/triage']);
   });
 
   it('is not retried when it fails with 500', async () => {
@@ -411,7 +411,7 @@ describe('the request', () => {
     await loadPrompt({ ...base, alias: 'staging' });
     await loadPrompt({ ...base, token: 'secret', alias: 'staging' });
 
-    expect(server.calls.map((call) => call.headers.authorization)).toEqual([
+    expect(server.calls.map(({ headers: { authorization } }) => authorization)).toEqual([
       'Bearer secret',
       'Bearer secret',
       'Bearer secret',
@@ -795,9 +795,10 @@ describe('the fake registry', () => {
     ],
   ])('refuses %s', async (_what, path, status, code, message) => {
     const { status: got, body } = await ask(path);
+    const { error_code: errorCode, message: reply } = body;
 
-    expect([got, body.error_code]).toEqual([status, code]);
-    expect(body.message).toContain(message);
+    expect([got, errorCode]).toEqual([status, code]);
+    expect(reply).toContain(message);
   });
 
   it('writes a version as the real server does: the number as text, and no empty list', async () => {
@@ -827,8 +828,9 @@ describe('the fake registry', () => {
 
   it('writes a model version that has no tags and no description without a list of tags', async () => {
     const { body } = await ask(`${BY_VERSION}?name=m&version=1`, [{ name: 'm', versions: [{}] }]);
+    const { model_version } = body;
 
-    expect(body.model_version).toEqual({
+    expect(model_version).toEqual({
       name: 'm',
       version: '1',
       creation_timestamp: 1_730_000_000_000,
@@ -844,7 +846,8 @@ describe('the fake registry', () => {
 
   it('lists the aliases of a version', async () => {
     const { body } = await ask(`${BY_ALIAS}?name=triage&alias=production`);
+    const { model_version } = body;
 
-    expect(body.model_version).toMatchObject({ version: '2', aliases: ['production'] });
+    expect(model_version).toMatchObject({ version: '2', aliases: ['production'] });
   });
 });

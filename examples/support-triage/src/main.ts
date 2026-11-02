@@ -8,14 +8,14 @@
 import { modelFromEnv } from './model.ts';
 import { startTriageServer } from './server.ts';
 
-const spec = process.env.TRIAGE_MODEL;
+const { TRIAGE_MODEL: spec, PORT } = process.env;
 if (!spec) {
   process.stderr.write('usage: TRIAGE_MODEL=<provider>:<model> node src/main.ts\n');
   process.exit(2);
 }
-const port = Number(process.env.PORT ?? '8787');
+const port = Number(PORT ?? '8787');
 if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-  process.stderr.write(`PORT is "${process.env.PORT}": use a whole number from 0 to 65535\n`);
+  process.stderr.write(`PORT is "${PORT}": use a whole number from 0 to 65535\n`);
   process.exit(2);
 }
 

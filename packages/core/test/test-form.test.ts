@@ -85,9 +85,9 @@ function eventsOf(events: TrialkitEvent[], type: TrialkitEvent['type']): Trialki
 describe('createTestSuite: declaration', () => {
   it('has one test for each it, in order, with the test name as the case id, and set checks last', () => {
     const suite = suiteOf(
-      (it) => {
-        it('double-charge', async ({ run }) => void (await run('I was charged twice.')));
-        it('crash', { tags: ['regression'] }, async ({ run }) => void (await run('crash')));
+      (evalIt) => {
+        evalIt('double-charge', async ({ run }) => void (await run('I was charged twice.')));
+        evalIt('crash', { tags: ['regression'] }, async ({ run }) => void (await run('crash')));
       },
       { checks: [rate({ name: 'all pass' }).atLeast(1)] },
     );
@@ -96,7 +96,7 @@ describe('createTestSuite: declaration', () => {
   });
 
   it('names the suite with the name option', () => {
-    const suite = suiteOf((it) => it('a', () => {}), { name: 'classify [model a]' });
+    const suite = suiteOf((evalIt) => evalIt('a', () => {}), { name: 'classify [model a]' });
     expect(suite.name).toBe('classify [model a]');
   });
 
@@ -114,8 +114,8 @@ describe('createTestSuite: declaration', () => {
       },
     ];
     const suite = suiteOf(
-      (it) => {
-        it.for(rows)(
+      (evalIt) => {
+        evalIt.for(rows)(
           '$id: $meta.n of $ (text)',
           async (row, { run }) => void (await run(row.input)),
         );
@@ -146,7 +146,7 @@ describe('createTestSuite: declaration', () => {
 
   it('throws when a row has no value for a $key of the name', () => {
     expect(
-      thrownBy(() => suiteOf((it) => it.for([{ id: 'a' }, {}])('$id', () => {}))),
+      thrownBy(() => suiteOf((evalIt) => evalIt.for([{ id: 'a' }, {}])('$id', () => {}))),
     ).toMatchObject({
       name: 'TypeError',
       message: 'it.for: row 1 has no value for $id in the name "$id"',
@@ -154,10 +154,10 @@ describe('createTestSuite: declaration', () => {
   });
 
   it('declares it.only and it.skip with the mode of the runner', () => {
-    const suite = suiteOf((it) => {
-      it('plain', () => {});
-      it.only('focused', () => {});
-      it.skip('skipped', { tags: ['x'] }, () => {});
+    const suite = suiteOf((evalIt) => {
+      evalIt('plain', () => {});
+      evalIt.only('focused', () => {});
+      evalIt.skip('skipped', { tags: ['x'] }, () => {});
     });
     expect(suite.tests.map(({ name, mode }) => [name, mode])).toEqual([
       ['plain', undefined],
@@ -168,95 +168,97 @@ describe('createTestSuite: declaration', () => {
 
   it('starts no run until the first test runs', () => {
     const reporter = memoryReporter();
-    suiteOf((it) => it('a', () => {}), { reporters: [reporter] });
+    suiteOf((evalIt) => evalIt('a', () => {}), { reporters: [reporter] });
     expect(reporter.events).toEqual([]);
   });
 
   it.each([
     [
       'a runner option as a mark, and names trialTimeoutMs for a timeout',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        it('a', { timeout: 5000 } as never, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt('a', { timeout: 5000 } as never, () => {}),
       'it("a"): "timeout" is not a case mark (tags, metadata, skip, xfail); limit each trial with trialTimeoutMs in the options of describeEval',
     ],
     [
       'another key that is not a mark',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        it('a', { retry: 2 } as never, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt('a', { retry: 2 } as never, () => {}),
       'it("a"): "retry" is not a case mark (tags, metadata, skip, xfail)',
     ],
     [
       'a runner timeout after the body',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        (it as unknown as (...args: unknown[]) => void)('a', () => {}, 5000),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        (evalIt as unknown as (...args: unknown[]) => void)('a', () => {}, 5000),
       'it("a"): a test of an eval takes no runner options; limit each trial with trialTimeoutMs in the options of describeEval',
     ],
     [
       'a runner timeout after the marks and the body',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        (it as unknown as (...args: unknown[]) => void)('a', { tags: ['x'] }, () => {}, 5000),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        (evalIt as unknown as (...args: unknown[]) => void)('a', { tags: ['x'] }, () => {}, 5000),
       'it("a"): a test of an eval takes no runner options; limit each trial with trialTimeoutMs in the options of describeEval',
     ],
     [
       'a second argument that is neither the marks nor the body',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', 'tags' as never, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt('a', 'tags' as never, () => {}),
       'it("a"): the second argument must be the marks of the case or the body, got "tags"',
     ],
     [
       'a body that is not a function',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', {}, 'body' as never),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) => evalIt('a', {}, 'body' as never),
       'it("a"): the body must be a function, got "body"',
     ],
     [
       'an empty name',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('', () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) => evalIt('', () => {}),
       'it: name must be a non-empty string, got ""',
     ],
     [
       'tags that are not strings',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        it('a', { tags: [1] as never }, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt('a', { tags: [1] as never }, () => {}),
       'it("a"): tags must be an array of strings, got [1]',
     ],
     [
       'metadata that is not JSON',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        it('a', { metadata: { n: Number.NaN } }, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt('a', { metadata: { n: Number.NaN } }, () => {}),
       'it("a"): metadata must be a JSON value: NaN is not valid JSON',
     ],
     [
       'metadata that is not an object',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        it('a', { metadata: 'text' as never }, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt('a', { metadata: 'text' as never }, () => {}),
       'it("a"): metadata must be an object, got "text"',
     ],
     [
       'a skip mark that is not a string',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', { skip: 5 as never }, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt('a', { skip: 5 as never }, () => {}),
       'it("a"): skip must be a non-empty string, got 5',
     ],
     [
       'a skip mark that is empty: it would skip the case',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', { skip: '' }, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) => evalIt('a', { skip: '' }, () => {}),
       'it("a"): skip must be a non-empty string, got ""',
     ],
     [
       'an xfail mark that is false: it would hide a failure',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        it('a', { xfail: false as never }, () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt('a', { xfail: false as never }, () => {}),
       'it("a"): xfail must be a non-empty string, got false',
     ],
     [
       'an xfail mark of a row that is empty',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-        it.for([{ id: 'a', xfail: '' }])('$id', () => {}),
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        evalIt.for([{ id: 'a', xfail: '' }])('$id', () => {}),
       'it("a"): xfail must be a non-empty string, got ""',
     ],
     [
       'two tests with one name',
-      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => {
-        it('a', () => {});
-        it('a', () => {});
+      (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) => {
+        evalIt('a', () => {});
+        evalIt('a', () => {});
       },
       'eval "classify" has two tests named "a"; give each test its own name',
     ],
@@ -265,8 +267,8 @@ describe('createTestSuite: declaration', () => {
   });
 
   it('throws for a test named like the set checks test when the eval has checks, and allows it otherwise', () => {
-    const declare = (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
-      it('set checks', () => {});
+    const declare = (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+      evalIt('set checks', () => {});
     expect(
       thrownBy(() => suiteOf(declare, { checks: [rate({ name: 'all' }).atLeast(1)] })),
     ).toMatchObject({
@@ -285,11 +287,11 @@ describe('createTestSuite: declaration', () => {
 
   it('throws when it or it.for is called after the callback returned', () => {
     const later: (() => void)[] = [];
-    suiteOf((it) => {
-      it('a', () => {});
+    suiteOf((evalIt) => {
+      evalIt('a', () => {});
       later.push(
-        () => it('b', () => {}),
-        () => it.for([{ id: 'c' }])('$id', () => {}),
+        () => evalIt('b', () => {}),
+        () => evalIt.for([{ id: 'c' }])('$id', () => {}),
       );
     });
     for (const call of later) {
@@ -303,8 +305,8 @@ describe('createTestSuite: declaration', () => {
   it('refuses it.for rows that are not an array, a name that is not text, and a body that is not a function', () => {
     // TypeScript refuses these values, so cast, as JavaScript would not.
     const declaring = (rows: unknown, name: unknown, body: unknown) => () =>
-      suiteOf((it) =>
-        (it.for as unknown as (rows: unknown) => (name: unknown, body: unknown) => void)(rows)(
+      suiteOf((evalIt) =>
+        (evalIt.for as unknown as (rows: unknown) => (name: unknown, body: unknown) => void)(rows)(
           name,
           body,
         ),
@@ -324,8 +326,8 @@ describe('createTestSuite: declaration', () => {
   });
 
   it('names a row by a nested field of any length, and by the JSON of a field that is not text', () => {
-    const suite = suiteOf((it) =>
-      it.for([
+    const suite = suiteOf((evalIt) =>
+      evalIt.for([
         { a: { bcd: 'x' }, o: { k: 1 }, n: 5 },
         { a: { bcd: 'y' }, o: [1, 'two'], n: null },
       ])('$a.bcd $o $n', () => {}),
@@ -336,11 +338,15 @@ describe('createTestSuite: declaration', () => {
   it('takes a mark that is null as not given, as in a row read from JSON', async () => {
     const reporter = memoryReporter();
     const suite = suiteOf(
-      (it) => {
-        it('null marks', { tags: null, metadata: null, skip: null, xfail: null } as never, () => {
-          throw assertion('wrong');
-        });
-        it.for([{ id: 'null row', skip: null, xfail: null }])('$id', () => {
+      (evalIt) => {
+        evalIt(
+          'null marks',
+          { tags: null, metadata: null, skip: null, xfail: null } as never,
+          () => {
+            throw assertion('wrong');
+          },
+        );
+        evalIt.for([{ id: 'null row', skip: null, xfail: null }])('$id', () => {
           throw assertion('wrong');
         });
       },
@@ -379,7 +385,7 @@ describe('createTestSuite: declaration', () => {
       'two checks are named "x"; give each a name',
     ],
   ])('validates the options when it is called: %j', (options, name, message) => {
-    const declare = (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', () => {});
+    const declare = (evalIt: Parameters<Parameters<typeof suiteOf>[0]>[0]) => evalIt('a', () => {});
     expect(
       thrownBy(() => createTestSuite('classify', { task: classify, ...options } as never, declare)),
     ).toMatchObject({ name, message });
@@ -387,7 +393,7 @@ describe('createTestSuite: declaration', () => {
 
   it('validates the eval name', () => {
     expect(
-      thrownBy(() => createTestSuite('', { task: classify }, (it) => it('a', () => {}))),
+      thrownBy(() => createTestSuite('', { task: classify }, (evalIt) => evalIt('a', () => {}))),
     ).toMatchObject({
       message: 'name must be a non-empty string, got ""',
     });
@@ -409,9 +415,9 @@ describe('createTestSuite: the run', () => {
         labels: { model: 'm' },
         reporters: [reporter],
       },
-      (it) => {
+      (evalIt) => {
         for (const { id, ...marks } of testForm.dataset.cases) {
-          it(id, marks as never, async ({ run }) => void (await run('I was charged twice.')));
+          evalIt(id, marks as never, async ({ run }) => void (await run('I was charged twice.')));
         }
       },
     );
@@ -430,8 +436,8 @@ describe('createTestSuite: the run', () => {
     const contexts: unknown[] = [];
     let calls = 0;
     const suite = suiteOf(
-      (it) => {
-        it('flaky', async (ctx) => {
+      (evalIt) => {
+        evalIt('flaky', async (ctx) => {
           contexts.push(ctx);
           calls += 1;
           expect(ctx.caseId).toBe('flaky');
@@ -457,8 +463,8 @@ describe('createTestSuite: the run', () => {
     ] as const) {
       let calls = 0;
       const suite = suiteOf(
-        (it) => {
-          it('a', () => {
+        (evalIt) => {
+          evalIt('a', () => {
             calls += 1;
           });
         },
@@ -482,8 +488,8 @@ describe('createTestSuite: the run', () => {
         },
         trialTimeoutMs: 20,
       },
-      (it) => {
-        it('hangs', async (ctx) => {
+      (evalIt) => {
+        evalIt('hangs', async (ctx) => {
           signal = ctx.signal;
           // It ignores the signal, and calls run and score after the trial ended.
           await aborted(ctx.signal);
@@ -511,8 +517,8 @@ describe('createTestSuite: the run', () => {
   it('gives the body the trial context: attach, addUsage, metric and traceId reach the trial', async () => {
     const reporter = memoryReporter();
     const suite = suiteOf(
-      (it) => {
-        it('a', async (ctx) => {
+      (evalIt) => {
+        evalIt('a', async (ctx) => {
           ctx.attach('note', { seen: true });
           ctx.addUsage({ inputTokens: 3 });
           ctx.metric('latencyMs', 12);
@@ -554,8 +560,8 @@ describe('createTestSuite: the run', () => {
     };
     const reporter = memoryReporter();
     const suite = suiteOf(
-      (it) => {
-        it('a', { tags: ['t'], metadata: { k: 1 } }, async ({ run, score }) => {
+      (evalIt) => {
+        evalIt('a', { tags: ['t'], metadata: { k: 1 } }, async ({ run, score }) => {
           await run('first turn');
           const output = await run('I was charged twice.');
           await score(judge, output, 'billing');
@@ -591,11 +597,11 @@ describe('createTestSuite: the run', () => {
 
   it('runs the set checks over the cases of the test form, and a case that it.skip left out makes a check partial', async () => {
     const suite = suiteOf(
-      (it) => {
-        it('billing', async ({ run }) => {
+      (evalIt) => {
+        evalIt('billing', async ({ run }) => {
           if ((await run('I was charged twice.')) !== 'billing') throw assertion('wrong');
         });
-        it.skip('later', () => {});
+        evalIt.skip('later', () => {});
       },
       { checks: [rate({ name: 'all pass' }).atLeast(1)] },
     );
@@ -609,13 +615,13 @@ describe('createTestSuite: the run', () => {
 
   it('applies filter and tokenBudget as in the definition form', async () => {
     const suite = suiteOf(
-      (it) => {
-        it('spends', async (ctx) => {
+      (evalIt) => {
+        evalIt('spends', async (ctx) => {
           ctx.addUsage({ inputTokens: 10 });
           await ctx.run('crash');
         });
-        it('dropped', () => {});
-        it('later', () => {});
+        evalIt('dropped', () => {});
+        evalIt('later', () => {});
       },
       { filter: ({ id }) => id !== 'dropped', tokenBudget: 10 },
     );
@@ -633,9 +639,9 @@ describe('createTestSuite: the run', () => {
 
   it('gives partialChecks to the run: with partialChecks: fail, a partial set check fails', async () => {
     const suite = suiteOf(
-      (it) => {
-        it('a', async ({ run }) => void (await run('I was charged twice.')));
-        it('b', async ({ run }) => void (await run('The app crashed.')));
+      (evalIt) => {
+        evalIt('a', async ({ run }) => void (await run('I was charged twice.')));
+        evalIt('b', async ({ run }) => void (await run('The app crashed.')));
       },
       { checks: [rate({ name: 'all pass' }).atLeast(1)], partialChecks: 'fail' },
     );
@@ -650,8 +656,8 @@ describe('createTestSuite: the run', () => {
     const reporters = [memoryReporter(), memoryReporter()];
     const suites = [
       suiteOf(
-        (it) =>
-          it('a', async ({ run }) => {
+        (evalIt) =>
+          evalIt('a', async ({ run }) => {
             if ((await run('I was charged twice.')) !== 'billing') throw assertion('wrong');
           }),
         {
@@ -663,8 +669,8 @@ describe('createTestSuite: the run', () => {
         },
       ),
       suiteOf(
-        (it) =>
-          it('a', async ({ run }) => {
+        (evalIt) =>
+          evalIt('a', async ({ run }) => {
             // The same case id with another input: each block has its own case.
             if ((await run('The app crashed.')) !== 'bug') throw assertion('wrong');
           }),
@@ -702,8 +708,8 @@ describe('createTestSuite: the run', () => {
 
   it('calls the body of it.for with the row and the trial context', async () => {
     const seen: unknown[] = [];
-    const suite = suiteOf((it) =>
-      it.for([{ id: 'a', n: 1 }])('$id', async (row, ctx) => {
+    const suite = suiteOf((evalIt) =>
+      evalIt.for([{ id: 'a', n: 1 }])('$id', async (row, ctx) => {
         seen.push(row, ctx.caseId, ctx.trial);
         await ctx.run('I was charged twice.');
       }),
@@ -714,8 +720,8 @@ describe('createTestSuite: the run', () => {
 
   it('lets the body read the traceId that it set, as a property of the context', async () => {
     const seen: unknown[] = [];
-    const suite = suiteOf((it) =>
-      it('a', async (ctx) => {
+    const suite = suiteOf((evalIt) =>
+      evalIt('a', async (ctx) => {
         ctx.traceId = 'trace-1';
         seen.push(ctx.traceId, Object.keys(ctx).includes('traceId'));
         await ctx.run('I was charged twice.');
@@ -727,8 +733,8 @@ describe('createTestSuite: the run', () => {
 
   it('gives the error of the last failing trial when a later trial passed', async () => {
     const suite = suiteOf(
-      (it) =>
-        it('a', async ({ run, trial }) => {
+      (evalIt) =>
+        evalIt('a', async ({ run, trial }) => {
           if (trial < 3) throw assertion(`assertion of trial ${trial}`);
           await run('I was charged twice.');
         }),
@@ -746,8 +752,8 @@ describe('createTestSuite: the run', () => {
       score: () => ({ value: 1, pass: true, reason: 'looks fine' }),
     };
     const suite = suiteOf(
-      (it) =>
-        it('a', async ({ run, score, trial }) => {
+      (evalIt) =>
+        evalIt('a', async ({ run, score, trial }) => {
           await score(fine, await run('I was charged twice.'));
           throw assertion(`the real reason ${trial}`);
         }),
@@ -759,8 +765,8 @@ describe('createTestSuite: the run', () => {
   });
 
   it('keeps the class of a mistake in the use of trialkit in the test error: a RangeError', async () => {
-    const suite = suiteOf((it) =>
-      it('a', (ctx) => {
+    const suite = suiteOf((evalIt) =>
+      evalIt('a', (ctx) => {
         ctx.metric('latency', Number.NaN);
       }),
     );
@@ -778,8 +784,8 @@ describe('createTestSuite: what a thrown value does to a trial', () => {
   async function outcomeOfThrowing(thrown: unknown): Promise<string | undefined> {
     const reporter = memoryReporter();
     const suite = suiteOf(
-      (it) => {
-        it('a', () => {
+      (evalIt) => {
+        evalIt('a', () => {
           throw thrown;
         });
       },
@@ -841,8 +847,8 @@ describe('createTestSuite: the test error of a failed case', () => {
   it('is the assertion error of the last failing trial, with the counts first and its stack and fields kept', async () => {
     const thrown: Error[] = [];
     const suite = suiteOf(
-      (it) => {
-        it('crash', async ({ run, trial }) => {
+      (evalIt) => {
+        evalIt('crash', async ({ run, trial }) => {
           const label = await run('crash');
           const error = Object.assign(
             assertion(`expected billing, got ${label} (trial ${trial})`),
@@ -870,8 +876,8 @@ describe('createTestSuite: the test error of a failed case', () => {
   });
 
   it('is a new error with the same frames when the assertion error does not take a new message', async () => {
-    const suite = suiteOf((it) => {
-      it('frozen', () => {
+    const suite = suiteOf((evalIt) => {
+      evalIt('frozen', () => {
         throw Object.freeze(assertion('frozen'));
       });
     });
@@ -886,8 +892,8 @@ describe('createTestSuite: the test error of a failed case', () => {
       version: '1',
       score: ({ output }) => ({ value: 0, pass: false, reason: `got ${output}` }),
     };
-    const suite = suiteOf((it) => {
-      it('scored', async ({ run, score }) => {
+    const suite = suiteOf((evalIt) => {
+      evalIt('scored', async ({ run, score }) => {
         await score(exact, await run('crash'));
       });
     });
@@ -902,8 +908,8 @@ describe('createTestSuite: runner features that do not combine with trials', () 
   it('ends the case in error when the adapter refuses what a trial did, and starts no other trial', async () => {
     let calls = 0;
     const suite = suiteOf(
-      (it) => {
-        it('soft', () => {
+      (evalIt) => {
+        evalIt('soft', () => {
           calls += 1;
         });
       },
@@ -923,7 +929,7 @@ describe('createTestSuite: runner features that do not combine with trials', () 
   });
 
   it('refuses a snapshot assertion of the runner', async () => {
-    const suite = suiteOf((it) => it('snapshot', () => {}));
+    const suite = suiteOf((evalIt) => evalIt('snapshot', () => {}));
     const report = await execute(suite, 'snapshot', { afterTrial: () => 'snapshot' });
     expect(errorOf(report)).toBeInstanceOf(TypeError);
     expect(errorOf(report).message).toBe(
@@ -932,7 +938,7 @@ describe('createTestSuite: runner features that do not combine with trials', () 
   });
 
   it('names the assertion counts of the runner', async () => {
-    const suite = suiteOf((it) => it('counted', () => {}));
+    const suite = suiteOf((evalIt) => evalIt('counted', () => {}));
     const report = await execute(suite, 'counted', { afterTrial: () => 'expect.assertions' });
     expect(errorOf(report).message).toBe(
       '0/0 trials passed, 1 error, needs 1; TypeError: expect.assertions and expect.hasAssertions do not work in an eval test: the runner counts the assertions of all the trials of the test',
@@ -941,8 +947,8 @@ describe('createTestSuite: runner features that do not combine with trials', () 
 
   it('passes the signal of the runner test to the case', async () => {
     const running = Promise.withResolvers<void>();
-    const suite = suiteOf((it) => {
-      it('hangs', async (ctx) => {
+    const suite = suiteOf((evalIt) => {
+      evalIt('hangs', async (ctx) => {
         running.resolve();
         await aborted(ctx.signal);
       });
@@ -960,7 +966,7 @@ describe('createTestSuite: runner features that do not combine with trials', () 
 describe('createTestSuite: a run or score call that the body did not await', () => {
   /** The test error of the one test of a suite with this body. */
   async function errorOfBody(body: EvalTestBody<string, string>): Promise<Error> {
-    const suite = suiteOf((it) => it('case', body));
+    const suite = suiteOf((evalIt) => evalIt('case', body));
     return errorOf(await execute(suite, 'case'));
   }
 
@@ -1013,13 +1019,13 @@ describe('createTestSuite: a run or score call that the body did not await', () 
   });
 
   it('passes when the body awaits each call in any way', async () => {
-    const suite = suiteOf((it) => {
-      it('await', async ({ run }) => void (await run('a')));
-      it('Promise.all', async ({ run }) => void (await Promise.all([run('a'), run('b')])));
-      it('then', async ({ run }) => run('a').then((output) => output.length));
+    const suite = suiteOf((evalIt) => {
+      evalIt('await', async ({ run }) => void (await run('a')));
+      evalIt('Promise.all', async ({ run }) => void (await Promise.all([run('a'), run('b')])));
+      evalIt('then', async ({ run }) => run('a').then((output) => output.length));
       // A body that returns the promise, without `async`: the runner awaits what it returns.
-      it('returned', ({ run }) => run('a'));
-      it('catch', async ({ run }) => void (await run('').catch(() => 'refused')));
+      evalIt('returned', ({ run }) => run('a'));
+      evalIt('catch', async ({ run }) => void (await run('').catch(() => 'refused')));
     });
     for (const name of ['await', 'Promise.all', 'then', 'returned', 'catch']) {
       expect(await execute(suite, name)).toMatchObject({ status: 'pass' });
@@ -1081,8 +1087,8 @@ describe('createTestSuite: a run or score call that the body did not await', () 
     );
     // The second trial calls run with another input than the first one.
     const suite = suiteOf(
-      (it) =>
-        it('case', async ({ run, trial }) => {
+      (evalIt) =>
+        evalIt('case', async ({ run, trial }) => {
           if (trial === 1) await run('I was charged twice.');
           else void run('The app crashed.');
         }),
@@ -1149,8 +1155,8 @@ describe('createTestSuite: a run or score call that the body did not await', () 
       version: '1',
       score: ({ ctx }) => ctx.skip('no account'),
     };
-    const suite = suiteOf((it) =>
-      it('case', async ({ run, score }) => {
+    const suite = suiteOf((evalIt) =>
+      evalIt('case', async ({ run, score }) => {
         const output = await run('I was charged twice.');
         try {
           await score(skipping, output);
@@ -1166,9 +1172,9 @@ describe('createTestSuite: a run or score call that the body did not await', () 
 describe('createTestSuite: declarations that would run less than they say', () => {
   it('throws for it.for with no row: a loader that returned nothing would make the eval smaller', () => {
     const thrown = thrownBy(() =>
-      suiteOf((it) => {
-        it('kept', () => {});
-        it.for([])('row $id', () => {});
+      suiteOf((evalIt) => {
+        evalIt('kept', () => {});
+        evalIt.for([])('row $id', () => {});
       }),
     );
     expect(thrown).toBeInstanceOf(TypeError);
@@ -1183,10 +1189,10 @@ describe('createTestSuite: declarations that would run less than they say', () =
     process.on('unhandledRejection', listener);
     try {
       const thrown = thrownBy(() =>
-        suiteOf(async (it) => {
+        suiteOf(async (evalIt) => {
           await Promise.resolve();
           // Too late: the callback returned at its first await.
-          it('late', () => {});
+          evalIt('late', () => {});
         }),
       );
       expect(thrown).toBeInstanceOf(TypeError);
@@ -1207,8 +1213,8 @@ describe('createTestSuite: fake timers', () => {
 
   it('ends the case in error, without running the body, when a trial starts with fake timers', async () => {
     let calls = 0;
-    const suite = suiteOf((it) =>
-      it('hangs', async () => {
+    const suite = suiteOf((evalIt) =>
+      evalIt('hangs', async () => {
         calls += 1;
         await Promise.withResolvers<void>().promise;
       }),
@@ -1234,8 +1240,8 @@ describe('createTestSuite: fake timers', () => {
     const cleared: unknown[] = [];
     let fakeClears = 0;
     const suite = suiteOf(
-      (it) =>
-        it('installs', async ({ run, trial }) => {
+      (evalIt) =>
+        evalIt('installs', async ({ run, trial }) => {
           await run('I was charged twice.');
           if (trial === 1) {
             // As @sinonjs/fake-timers marks its fakes.

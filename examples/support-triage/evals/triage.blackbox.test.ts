@@ -19,10 +19,10 @@ import { evalSetup, liveJudge } from './setup.ts';
 import { blackboxEval, connect } from './triage.blackbox.ts';
 import { ciLabels, runLabels } from './triage.eval.ts';
 
-const url = process.env.TRIAGE_URL;
-const models = (process.env.TRIAGE_EVAL_MODELS ?? '').split(',').filter(Boolean);
+const { TRIAGE_URL: url, TRIAGE_EVAL_MODELS, TRIALKIT_RESULTS_DIR } = process.env;
+const models = (TRIAGE_EVAL_MODELS ?? '').split(',').filter(Boolean);
 // One reporter for the file: it writes one file per run, `eval-results/support-triage-blackbox.<run id>.jsonl`.
-const results = jsonlFile({ dir: process.env.TRIALKIT_RESULTS_DIR ?? 'eval-results' });
+const results = jsonlFile({ dir: TRIALKIT_RESULTS_DIR ?? 'eval-results' });
 
 // A skipped case, because the service did not pass its setup, must fail the run.
 const options = { reporters: [results], trialTimeoutMs: 60_000, partialChecks: 'fail' } as const;

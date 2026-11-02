@@ -178,7 +178,7 @@ describe('dataset hash', () => {
   it('gives a value that holds itself the same reason, and does not run out of stack', () => {
     const array: unknown[] = [];
     array.push(array);
-    const object: Record<string, unknown> = {};
+    const object: { self?: unknown } = {};
     object.self = object;
     for (const cycle of [array, object]) {
       const thrown = thrownBy(() => canonicalJson(cycle));

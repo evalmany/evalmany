@@ -84,6 +84,7 @@ export async function compareModels(
   reporters: (model: string) => Reporter[] = () => [],
 ): Promise<Record<string, RunResult>> {
   const { models, run } = SETS[set];
+  const { CI } = process.env;
   const results = await Promise.all(
     models.map(async (model) => {
       const client = clientFor(mode, modelPath('cassettes', set, model, '.json'));
@@ -93,7 +94,7 @@ export async function compareModels(
         labels: {
           // A replayed run says so, so that a report never mixes it with a real run.
           model: mode === 'replay' ? `replay:${model}` : model,
-          env: process.env.CI ? 'ci' : 'local',
+          env: CI ? 'ci' : 'local',
         },
       });
       return [model, result] as const;

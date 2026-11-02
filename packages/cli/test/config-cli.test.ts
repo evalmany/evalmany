@@ -11,6 +11,7 @@ import {
   type ConfigSidesIds,
   configHashOf,
   PRODUCTION,
+  SYSTEM_PROMPT,
   shortHashOf,
   writeConfigHistory,
   writeConfigSides,
@@ -246,7 +247,7 @@ describe('trialkit compare: candidate against production in one history', () => 
     ['a number or a list as its JSON', 'stop=["###"]', 'maxOutputTokens=400'],
     [
       'a long text as the short hash that the output shows',
-      `systemPrompt=${shortHashOf(PRODUCTION.systemPrompt as string)}`,
+      `systemPrompt=${shortHashOf(SYSTEM_PROMPT)}`,
       `systemPrompt=${shortHashOf(CANDIDATE_PROMPT)}`,
     ],
   ])('chooses a side by %s', async (_name, baseSelector, headSelector) => {

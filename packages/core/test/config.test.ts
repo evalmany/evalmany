@@ -64,7 +64,7 @@ const calls = {
   evalSuite: (options: Record<string, unknown>) =>
     runSuite(createSuite(definition(), options as SuiteOptions)),
   describeEval: (options: Record<string, unknown>) =>
-    runSuite(createTestSuite('config', { task, ...options }, (it) => it('a', () => {}))),
+    runSuite(createTestSuite('config', { task, ...options }, (evalIt) => evalIt('a', () => {}))),
 };
 const names = Object.keys(calls) as (keyof typeof calls)[];
 
@@ -206,13 +206,13 @@ describe('the config of a run', () => {
     ['an object without a prototype', () => Object.assign(Object.create(null), { model: 'm' })],
   ])('takes %s as a plain object', async (_, make) => {
     const reporter = rawReporter();
-    const config = make() as Record<string, unknown>;
+    const made = make() as Record<string, unknown>;
 
-    await runEval(definition(), { config, reporters: [reporter] });
+    await runEval(definition(), { config: made, reporters: [reporter] });
 
     const started = onlyStartedIn(reporter.events);
-    expect(started.config).toEqual(JSON.parse(JSON.stringify(config)));
-    expect(started.configHash).toBe(hashOf(config));
+    expect(started.config).toEqual(JSON.parse(JSON.stringify(made)));
+    expect(started.configHash).toBe(hashOf(made));
   });
 
   it('is typed as an object: a string, a list and a number do not compile', () => {
@@ -234,7 +234,7 @@ describe('a config that is refused', () => {
   class Settings {
     model = 'm';
   }
-  const cycle: Record<string, unknown> = {};
+  const cycle: { self?: unknown } = {};
   cycle.self = cycle;
 
   it.each([
@@ -281,7 +281,7 @@ describe('a config that is refused', () => {
 
     expect(() => createSuite(definition(), options as SuiteOptions)).toThrow(message);
     expect(() =>
-      createTestSuite('config', { task, ...options }, (it) => it('a', () => {})),
+      createTestSuite('config', { task, ...options }, (evalIt) => evalIt('a', () => {})),
     ).toThrow(message);
   });
 

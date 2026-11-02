@@ -90,9 +90,8 @@ function isCount(value: number, min: number): boolean {
 
 /** The kinds of verdict. `resolvePolicy` checks the number of passes of `{ atLeast }` after this. */
 function isVerdict(value: unknown): value is Verdict {
-  return (
-    value === 'all' ||
-    value === 'majority' ||
-    (isPlainObject(value) && typeof value.atLeast === 'number')
-  );
+  if (value === 'all' || value === 'majority') return true;
+  if (!isPlainObject(value)) return false;
+  const { atLeast } = value;
+  return typeof atLeast === 'number';
 }

@@ -446,7 +446,7 @@ describe('names that are special in an object', () => {
     expect(Object.keys(request?.body as object)).toEqual(['__proto__', 'constructor']);
     expect(JSON.parse(JSON.stringify(cassette))).toEqual(cassette);
     expect((await replayFetch(cassette, options)(...call)).status).toBe(200);
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect('polluted' in {}).toBe(false);
     const other: Call = [CHAT, { method: 'POST', headers: [['__proto__', 'x']], body }];
     expect((await replayFetch(cassette, options)(...other)).status).toBe(404);
   });

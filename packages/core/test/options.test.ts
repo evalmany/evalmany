@@ -23,7 +23,7 @@ async function errorOf(call: () => unknown): Promise<unknown> {
 /** The options of each call, with keys that TypeScript would refuse: JavaScript or a cast. */
 const calls = {
   describeEval: (options: Record<string, unknown>) =>
-    createTestSuite('typos', { task, ...options }, (it) => it('a', () => {})),
+    createTestSuite('typos', { task, ...options }, (evalIt) => evalIt('a', () => {})),
   evalSuite: (options: Record<string, unknown>) => createSuite(definition, options as SuiteOptions),
   startRun: (options: Record<string, unknown>) => startRun(definition, options as StartRunOptions),
   runEval: (options: Record<string, unknown>) => runEval(definition, options as RunOptions),
@@ -145,7 +145,7 @@ describe('a key that the call does not take', () => {
           partialChecks: 'skip',
           tokenBudget: 10,
         },
-        (it) => it('a', () => {}),
+        (evalIt) => evalIt('a', () => {}),
       ).name,
     ).toBe('suite');
     const runOptions = {

@@ -62,6 +62,7 @@ export interface ReadRunsOptions {
 const INVALID_JSON = 'invalid JSON';
 const CUT_OFF = `${INVALID_JSON} (the line is cut off, or the file is not JSON Lines)`;
 const LINE_TOO_DEEP = `${INVALID_JSON}: ${TOO_DEEP}`;
+const NOT_AN_EVENT = 'not a trialkit event';
 
 /**
  * The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,
@@ -113,7 +114,7 @@ export function readRuns(
   paths: readonly string[],
   options: ReadRunsOptions = {},
 ): AsyncIterable<FileRuns> {
-  if (!Array.isArray(paths) || !paths.every((path) => typeof path === 'string' && path !== '')) {
+  if (!(Array.isArray(paths) && paths.every((path) => typeof path === 'string' && path !== ''))) {
     throw new TypeError(
       `readRuns: paths must be an array of non-empty strings, got ${describeValue(paths)}`,
     );
@@ -319,13 +320,15 @@ function parseEvent(text: string): TrialkitEvent | string {
   } catch {
     return INVALID_JSON;
   }
-  if (!isPlainObject(value) || typeof value.type !== 'string') return 'not a trialkit event';
-  if (value.schemaVersion !== SCHEMA_VERSION) {
-    return `schemaVersion ${describeValue(value.schemaVersion)} is not supported`;
+  if (!isPlainObject(value)) return NOT_AN_EVENT;
+  const { type, schemaVersion, runId } = value;
+  if (typeof type !== 'string') return NOT_AN_EVENT;
+  if (schemaVersion !== SCHEMA_VERSION) {
+    return `schemaVersion ${describeValue(schemaVersion)} is not supported`;
   }
-  if (typeof value.runId !== 'string' || value.runId === '') return 'no run id';
+  if (typeof runId !== 'string' || runId === '') return 'no run id';
   const missing = missingFields(value);
-  if (missing.length > 0) return `${value.type} has no ${missing.join(', ')}`;
+  if (missing.length > 0) return `${type} has no ${missing.join(', ')}`;
   return value as unknown as TrialkitEvent;
 }
 

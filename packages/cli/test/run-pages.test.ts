@@ -73,13 +73,16 @@ const EVERY_OUTCOME: EvalDefinition<string, string, string> = {
 
 /** Runs an eval at the given time, and writes its file to the directory. */
 function writeRun(
-  dir: string,
+  directory: string,
   time: string,
   { definition = EVERY_OUTCOME, labels = { model: 'model-x', prompt: 'p@1' } } = {},
 ): Promise<string> {
   return withClock(async () => {
     vi.setSystemTime(new Date(time));
-    const result = await runEval(definition, { reporters: [jsonlFile({ dir })], labels });
+    const result = await runEval(definition, {
+      reporters: [jsonlFile({ dir: directory })],
+      labels,
+    });
     return result.runId;
   });
 }

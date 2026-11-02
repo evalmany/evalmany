@@ -28,7 +28,8 @@ describe('fromStream', () => {
     });
     const [trial] = result.cases[0]?.trials ?? [];
     expect(trial?.outcome).toBe('pass');
-    expect(trial?.metrics?.firstChunkMs).toBeGreaterThanOrEqual(0);
+    const { firstChunkMs } = trial?.metrics ?? {};
+    expect(firstChunkMs).toBeGreaterThanOrEqual(0);
     expect(reporter.events.find((e) => e.type === 'TrialCompleted')).toHaveProperty('metrics');
   });
 

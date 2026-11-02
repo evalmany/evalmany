@@ -55,7 +55,7 @@ export function evalSuite<I, O, E>(
 function declareSuite(suite: Suite): void {
   describe(suite.name, () => {
     for (const { name, mode, run } of suite.tests) {
-      const declareTest = mode === 'only' ? test.only : mode === 'skip' ? test.skip : test;
+      const declareTest = mode === undefined ? test : test[mode];
       const testName = `${suite.name} > ${name}`;
       // A Jest test has no abort signal, so the case runs without one.
       declareTest(

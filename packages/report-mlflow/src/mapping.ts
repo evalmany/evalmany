@@ -137,7 +137,8 @@ export function completionTags({ summary }: RunCompleted): Entry[] {
 
 /** The `data.judge` fields of a score, or undefined when `data.judge` is not an object. */
 export function judgeOf({ data }: Score): Judge | undefined {
-  const judge = isPlainObject(data) ? data.judge : undefined;
+  if (!isPlainObject(data)) return undefined;
+  const { judge } = data;
   if (!isPlainObject(judge)) return undefined;
   const { model, template, promptHash } = judge;
   return {
@@ -229,8 +230,14 @@ function groupByTag(cases: readonly CaseRecord[]): [string, CaseRecord[]][] {
   }
   const taken = new Set<string>();
   return [...groups]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .sort(([a], [b]) => byCodeUnits(a, b))
     .map(([key, group]): [string, CaseRecord[]] => [keySegment(key, TAG_ROOM, taken), group]);
+}
+
+/** The order of `sort` without a comparator: by UTF-16 code units. */
+function byCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
 }
 
 /**

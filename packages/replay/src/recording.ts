@@ -52,11 +52,11 @@ export function recordingFetch(
 ): typeof globalThis.fetch {
   const who = 'recordingFetch';
   checkFunction(fetch, 'fetch', who);
-  const settings = optionsObject(options, who);
-  const names = headerNames(settings.matchHeaders, who);
-  const redacted = redactedNames(settings.redactQuery, who);
-  if (settings.save !== undefined) checkFunction(settings.save, 'save', who);
-  const save = settings.save as RecordingOptions['save'];
+  const { matchHeaders, redactQuery, save: saveOption } = optionsObject(options, who);
+  const names = headerNames(matchHeaders, who);
+  const redacted = redactedNames(redactQuery, who);
+  if (saveOption !== undefined) checkFunction(saveOption, 'save', who);
+  const save = saveOption as RecordingOptions['save'];
   const { entries } = indexCassette(cassette, who);
 
   return async (input, init) => {
@@ -84,7 +84,7 @@ export function recordingFetch(
  * does not touch a response that is not JSON: a stream reaches its caller while it arrives.
  */
 async function recordable(response: Response): Promise<CassetteResponse | undefined> {
-  if (!response.ok || !isJson(response.headers.get('content-type'))) return undefined;
+  if (!(response.ok && isJson(response.headers.get('content-type')))) return undefined;
   let body: unknown;
   try {
     body = JSON.parse(await response.clone().text());
@@ -93,8 +93,15 @@ async function recordable(response: Response): Promise<CassetteResponse | undefi
     return undefined;
   }
   // Some servers send an error with status 200. A recorded error would replay for ever.
-  if (isPlainObject(body) && body.error !== undefined && body.error !== null) return undefined;
+  if (carriesError(body)) return undefined;
   return { status: response.status, body };
+}
+
+/** True for a JSON object with an `error` member that is not `null`. */
+function carriesError(body: unknown): boolean {
+  if (!isPlainObject(body)) return false;
+  const { error } = body;
+  return error !== undefined && error !== null;
 }
 
 /** True for `application/json` and the types that end in `+json`, with or without parameters. */

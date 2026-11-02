@@ -23,7 +23,8 @@ function modelFetch(mode: Mode): typeof fetch {
 }
 
 export function clientFor(mode: Mode): OpenAI {
-  const apiKey = mode === 'replay' ? 'replay' : process.env.OPENROUTER_API_KEY;
+  const { OPENROUTER_API_KEY } = process.env;
+  const apiKey = mode === 'replay' ? 'replay' : OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('A live or record run needs OPENROUTER_API_KEY.');
   return new OpenAI({
     apiKey,

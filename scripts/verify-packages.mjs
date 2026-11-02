@@ -93,7 +93,7 @@ const pythonRules = [
       const lower = clauses.some((c) => /^(>=|>|~=)/.test(c) || /^==.*\*$/.test(c));
       const upper = clauses.some((c) => /^(<=|<|~=)/.test(c) || /^==.*\*$/.test(c));
       if (exact) problems.push(`requirement ${text} is an exact pin (use a range: >=1,<2)`);
-      else if (!lower || !upper) problems.push(`requirement ${text} is not bounded on both sides`);
+      else if (!(lower && upper)) problems.push(`requirement ${text} is not bounded on both sides`);
       return problems;
     }),
   // The distributions release with the npm packages, under one version. A requirement on another
@@ -296,7 +296,7 @@ function typesFileOf(conditions) {
   if (typeof conditions !== 'object' || conditions === null) return undefined;
   const typed = (value) => typeof value?.types === 'string' && typeof value?.default === 'string';
   if (typed(conditions.import) && typed(conditions.require)) return conditions.require.types;
-  const esmOnly = !('import' in conditions) && !('require' in conditions);
+  const esmOnly = !('import' in conditions || 'require' in conditions);
   return typed(conditions) && esmOnly ? conditions.types : undefined;
 }
 
@@ -316,7 +316,8 @@ function undeclaredImports(pkg, _dir, imports) {
     for (const name of PROVIDED_BY_PEER[peer] ?? []) declared.add(name);
   }
   const files = new Map();
-  for (const { name, file } of imports.filter(({ name }) => !declared.has(name))) {
+  for (const { name, file } of imports) {
+    if (declared.has(name)) continue;
     files.set(name, [...(files.get(name) ?? []), file]);
   }
   return [...files].map(
@@ -367,11 +368,8 @@ function moduleName(specifier) {
 
 /** A module that a package has to declare: not a relative path, not built into Node.js. */
 function isExternal(specifier) {
-  return (
-    !/^[./]/.test(specifier) &&
-    !specifier.startsWith('node:') &&
-    !builtinModules.includes(moduleName(specifier))
-  );
+  if (/^[./]/.test(specifier) || specifier.startsWith('node:')) return false;
+  return !builtinModules.includes(moduleName(specifier));
 }
 
 /**

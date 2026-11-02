@@ -64,7 +64,8 @@ it('records the served model and the price of every trial of the routing set', a
     for (const { caseId, trials } of result.cases) {
       for (const { trial, metrics, attachments } of trials) {
         const where = `${model}, ${caseId}, trial ${trial}`;
-        expect(metrics?.costUsd, `the price of ${where}`).toBeTypeOf('number');
+        const { costUsd } = metrics ?? {};
+        expect(costUsd, `the price of ${where}`).toBeTypeOf('number');
         expect(
           attachments.find(({ name }) => name === 'servedModel')?.value,
           `the served model of ${where}`,

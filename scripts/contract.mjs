@@ -113,14 +113,14 @@ for (const harness of harnesses) {
     });
     const runner = `${harness.name} ${harness.version(dir)}`;
     console.log(`${workspace.padEnd(11)} ${runner.padEnd(18)} ${marks.join('  ')}`);
-    const problems = [
+    const allProblems = [
       ...stale,
       ...results.flatMap((r) =>
         r.problems.map((p) => `${r.run.name}${r.run.detail ? ` (${r.run.detail})` : ''}: ${p}`),
       ),
     ];
-    for (const problem of problems) console.log(`  ✗ ${problem}`);
-    failed ||= problems.length > 0;
+    for (const problem of allProblems) console.log(`  ✗ ${problem}`);
+    failed ||= allProblems.length > 0;
   }
 }
 process.exitCode = failed ? 1 : 0;

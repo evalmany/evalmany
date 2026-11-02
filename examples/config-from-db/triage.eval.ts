@@ -17,7 +17,7 @@ export function triageEval(client: OpenAI, config: Config) {
     dataset: { cases: tickets },
     task: (ticket: string, { signal }) => classify(client, config, ticket, signal),
     // A category is a class, so no judge is needed.
-    scorers: [exact({ name: 'category', output: (reply: Reply) => reply.category })],
+    scorers: [exact({ name: 'category', output: ({ category }: Reply) => category })],
     trials: 3,
     verdict: 'majority',
     // Every case runs all 3 trials, so two configs count the same trials.

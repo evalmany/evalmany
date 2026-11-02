@@ -157,8 +157,9 @@ function checkEntry(value: unknown, path: string, who: string): void {
       `${path} must be an object with a request and responses, got ${describeValue(value)}`,
     );
   }
-  checkRequest(value.request, `${path}.request`, who);
-  checkResponses(value.responses, `${path}.responses`, who);
+  const { request, responses } = value;
+  checkRequest(request, `${path}.request`, who);
+  checkResponses(responses, `${path}.responses`, who);
 }
 
 function checkRequest(value: unknown, path: string, who: string): void {
@@ -222,13 +223,14 @@ function checkResponse(value: unknown, path: string, who: string): void {
       `${path} must be an object with a status and a body, got ${describeValue(value)}`,
     );
   }
-  if (!isReplayableStatus(value.status)) {
+  const { status, body } = value;
+  if (!isReplayableStatus(status)) {
     throw problem(
       who,
-      `${path}.status must be an integer from 200 to 299, but not 204 or 205, got ${describeValue(value.status)}`,
+      `${path}.status must be an integer from 200 to 299, but not 204 or 205, got ${describeValue(status)}`,
     );
   }
-  if (value.body === undefined) {
+  if (body === undefined) {
     throw problem(who, `${path}.body is missing: a response has a JSON body`);
   }
 }

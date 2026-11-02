@@ -32,13 +32,13 @@ describe('recordingFetch', () => {
       seen.push(input, init);
       return json({});
     };
-    const init = { method: 'POST', body: '{"a":1}' };
+    const sentInit = { method: 'POST', body: '{"a":1}' };
 
-    await recordingFetch(real, [])(CHAT, init);
+    await recordingFetch(real, [])(CHAT, sentInit);
 
     expect(seen).toHaveLength(2);
     expect(seen[0]).toBe(CHAT);
-    expect(seen[1]).toBe(init);
+    expect(seen[1]).toBe(sentInit);
   });
 
   it('adds the responses of one request to one entry, in the order of the calls', async () => {

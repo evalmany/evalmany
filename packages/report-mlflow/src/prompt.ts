@@ -56,12 +56,12 @@ const KIND = '_mlflow_prompt_type';
 export async function loadPrompt(options: LoadPromptOptions): Promise<Prompt> {
   const who = 'loadPrompt';
   const given = (options ?? {}) as Partial<Record<string, unknown>>;
-  const { alias, version } = given;
+  const { alias, version, name: nameOption } = given;
 
   if ((alias === undefined) === (version === undefined)) {
     throw new TypeError(`${who} needs exactly one of { alias } or { version }`);
   }
-  const name = checkText(given.name, 'name', who);
+  const name = checkText(nameOption, 'name', who);
   const lookup =
     alias === undefined
       ? { version: checkVersion(version, who) }

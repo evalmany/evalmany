@@ -84,8 +84,9 @@ describe('the templates in the package', () => {
       [classifierV1, 'label'],
       [classifierV2, 'label'],
     ] as const) {
-      expect(keysOf(t.schema.properties)).toEqual(['reason', verdict]);
-      expect(t.schema.required).toEqual(['reason', verdict]);
+      const { properties, required } = t.schema;
+      expect(keysOf(properties)).toEqual(['reason', verdict]);
+      expect(required).toEqual(['reason', verdict]);
       expect(t.schema).toMatchObject({ type: 'object', additionalProperties: false });
     }
   });

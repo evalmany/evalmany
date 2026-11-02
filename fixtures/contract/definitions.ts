@@ -53,7 +53,7 @@ const CONFIG = { model: 'contract', effort: 'low' };
  * The reporters that the suites of a test file share. scripts/contract.mjs reads the events of each
  * run from this directory: jsonlFile writes one file per run, also when suites share it.
  */
-const eventsDir = process.env.TRIALKIT_CONTRACT_EVENTS;
+const { TRIALKIT_CONTRACT_EVENTS: eventsDir } = process.env;
 export const reporters: Reporter[] = eventsDir ? [jsonlFile({ dir: eventsDir })] : [];
 
 /** A reporter that fails when the run starts, as a results file that cannot be created does. */
@@ -619,10 +619,10 @@ function formRefusals(
     // Each trial asserts on a new output. The snapshot matches, so the runner writes no file.
     if (inlineSnapshot) {
       it('snapshot', async ({ run }) => {
-        const matchers = expect(await run(['right'])) as Matchers & {
+        const assertion = expect(await run(['right'])) as Matchers & {
           toMatchInlineSnapshot(snapshot: string): void;
         };
-        matchers.toMatchInlineSnapshot('"right"');
+        assertion.toMatchInlineSnapshot('"right"');
       });
     }
   });

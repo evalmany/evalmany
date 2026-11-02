@@ -47,10 +47,10 @@ const JSON_HEADERS = { 'content-type': 'application/json' };
  */
 export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch {
   const who = 'replayFetch';
-  const settings = optionsObject(options, who);
-  const names = headerNames(settings.matchHeaders, who);
-  const redacted = redactedNames(settings.redactQuery, who);
-  const hint = checkHint(settings.hint, who);
+  const { matchHeaders, redactQuery, hint: hintOption } = optionsObject(options, who);
+  const names = headerNames(matchHeaders, who);
+  const redacted = redactedNames(redactQuery, who);
+  const hint = checkHint(hintOption, who);
   const index = indexCassette(cassette, who);
   const served = new Map<string, number>();
 

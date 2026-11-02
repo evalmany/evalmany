@@ -174,7 +174,8 @@ export function fakeMlflow(options: FakeOptions = {}): FakeMlflow {
 }
 
 function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
-  if (options.token !== undefined && call.headers.authorization !== `Bearer ${options.token}`) {
+  const { authorization } = call.headers;
+  if (options.token !== undefined && authorization !== `Bearer ${options.token}`) {
     throw new Refusal('UNAUTHENTICATED', 'the token is missing or wrong');
   }
   if (call.method === 'POST' && call.headers['content-type'] !== 'application/json') {
@@ -183,7 +184,7 @@ function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
   const body = (call.body ?? {}) as Json;
   switch (`${call.method} ${call.path}`) {
     case 'GET /api/2.0/mlflow/experiments/get-by-name':
-      return getExperimentByName(server, call.query.experiment_name);
+      return getExperimentByName(server, call.query);
     case 'POST /api/2.0/mlflow/experiments/create':
       return createExperiment(server, body);
     case 'POST /api/2.0/mlflow/runs/create':
@@ -205,7 +206,10 @@ function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
   throw new Refusal('ENDPOINT_NOT_FOUND', `no endpoint ${call.method} ${call.path}`);
 }
 
-function getExperimentByName(server: FakeMlflow, name: string | undefined) {
+function getExperimentByName(
+  server: FakeMlflow,
+  { experiment_name: name }: Record<string, string>,
+) {
   const found = [...server.experiments.values()].find((experiment) => experiment.name === name);
   if (!found) {
     throw new Refusal('RESOURCE_DOES_NOT_EXIST', `Could not find experiment with name '${name}'`);
@@ -232,9 +236,10 @@ function createExperiment(server: FakeMlflow, { name }: Json) {
 }
 
 function createRun(server: FakeMlflow, body: Json) {
-  const experiment = server.experiments.get(String(body.experiment_id));
+  const { experiment_id, run_name, start_time } = body;
+  const experiment = server.experiments.get(String(experiment_id));
   if (!experiment) {
-    throw new Refusal('RESOURCE_DOES_NOT_EXIST', `No experiment with id ${body.experiment_id}`);
+    throw new Refusal('RESOURCE_DOES_NOT_EXIST', `No experiment with id ${experiment_id}`);
   }
   if (experiment.lifecycle !== 'active') {
     throw new Refusal(
@@ -245,15 +250,15 @@ function createRun(server: FakeMlflow, body: Json) {
   const run: FakeRun = {
     id: `run-${server.runs.length + 1}`,
     experimentId: experiment.id,
-    name: typeof body.run_name === 'string' ? body.run_name : undefined,
+    name: typeof run_name === 'string' ? run_name : undefined,
     status: 'RUNNING',
-    startTime: typeof body.start_time === 'number' ? body.start_time : undefined,
+    startTime: typeof start_time === 'number' ? start_time : undefined,
     endTime: undefined,
     tags: new Map(),
     params: new Map(),
     metrics: [],
   };
-  const tags = array(body.tags, 'tags');
+  const tags = array(body, 'tags');
   if (tags.length > LIMITS.tags) {
     throw new Refusal('INVALID_PARAMETER_VALUE', `A run starts with at most ${LIMITS.tags} tags`);
   }
@@ -266,10 +271,11 @@ function createRun(server: FakeMlflow, body: Json) {
 }
 
 function logBatch(server: FakeMlflow, body: Json) {
-  const run = findRun(server, body.run_id);
-  const metrics = array(body.metrics, 'metrics');
-  const params = array(body.params, 'params');
-  const tags = array(body.tags, 'tags');
+  const { run_id } = body;
+  const run = findRun(server, run_id);
+  const metrics = array(body, 'metrics');
+  const params = array(body, 'params');
+  const tags = array(body, 'tags');
   const total = metrics.length + params.length + tags.length;
   const size = JSON.stringify(body).length;
   for (const [what, count, limit] of [
@@ -316,13 +322,13 @@ function logBatch(server: FakeMlflow, body: Json) {
   return {};
 }
 
-function updateRun(server: FakeMlflow, body: Json) {
-  const run = findRun(server, body.run_id);
-  if (!['RUNNING', 'SCHEDULED', 'FINISHED', 'FAILED', 'KILLED'].includes(String(body.status))) {
-    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid run status ${body.status}`);
+function updateRun(server: FakeMlflow, { run_id, status, end_time }: Json) {
+  const run = findRun(server, run_id);
+  if (!['RUNNING', 'SCHEDULED', 'FINISHED', 'FAILED', 'KILLED'].includes(String(status))) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid run status ${status}`);
   }
-  run.status = String(body.status);
-  if (typeof body.end_time === 'number') run.endTime = body.end_time;
+  run.status = String(status);
+  if (typeof end_time === 'number') run.endTime = end_time;
   return { run_info: { run_id: run.id, status: run.status } };
 }
 
@@ -436,7 +442,7 @@ function createAssessment(
   server: FakeMlflow,
   traces: Set<string> | undefined,
   traceId: string,
-  body: Json,
+  { assessment: sent }: Json,
 ) {
   if (traces && !traces.has(traceId)) {
     throw new Refusal(
@@ -444,35 +450,35 @@ function createAssessment(
       `Trace with ID '${traceId}' not found. It may have been deleted.`,
     );
   }
-  const assessment = object(body.assessment, 'assessment');
-  const name = assessment.assessment_name;
+  const assessment = object(sent, 'assessment');
+  const { assessment_name: name, source, feedback } = assessment;
   if (typeof name !== 'string' || name === '') {
     throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid assessment name ${JSON.stringify(name)}`);
   }
-  checkSource(object(assessment.source, 'assessment.source'));
-  checkFeedback(object(assessment.feedback, 'assessment.feedback'));
+  checkSource(object(source, 'assessment.source'));
+  checkFeedback(object(feedback, 'assessment.feedback'));
   checkMetadataAndTimes(assessment, traceId);
   server.assessments.push({ traceId, assessment });
   return { assessment: { ...assessment, assessment_id: `a-${server.assessments.length}` } };
 }
 
-function checkSource(source: Json): void {
-  if (!['HUMAN', 'LLM_JUDGE', 'CODE'].includes(String(source.source_type))) {
-    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid source type ${source.source_type}`);
+function checkSource({ source_type, source_id }: Json): void {
+  if (!['HUMAN', 'LLM_JUDGE', 'CODE'].includes(String(source_type))) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Invalid source type ${source_type}`);
   }
-  if (typeof source.source_id !== 'string' || source.source_id === '') {
+  if (typeof source_id !== 'string' || source_id === '') {
     throw new Refusal('INVALID_PARAMETER_VALUE', 'The source needs a source_id');
   }
 }
 
 /** A feedback has a value of a simple type, or no value and an error. */
-function checkFeedback(feedback: Json): void {
-  if (feedback.value === undefined || feedback.value === null) {
-    const error = object(feedback.error, 'assessment.feedback.error');
-    if (typeof error.error_code !== 'string') {
+function checkFeedback({ value, error }: Json): void {
+  if (value === undefined || value === null) {
+    const { error_code } = object(error, 'assessment.feedback.error');
+    if (typeof error_code !== 'string') {
       throw new Refusal('INVALID_PARAMETER_VALUE', 'A feedback without a value needs an error');
     }
-  } else if (!['number', 'string', 'boolean'].includes(typeof feedback.value)) {
+  } else if (!['number', 'string', 'boolean'].includes(typeof value)) {
     throw new Refusal(
       'INVALID_PARAMETER_VALUE',
       'The value of a feedback is a number, text or boolean',
@@ -481,7 +487,8 @@ function checkFeedback(feedback: Json): void {
 }
 
 function checkMetadataAndTimes(assessment: Json, traceId: string): void {
-  for (const [key, value] of Object.entries(object(assessment.metadata ?? {}, 'metadata'))) {
+  const { metadata, trace_id } = assessment;
+  for (const [key, value] of Object.entries(object(metadata ?? {}, 'metadata'))) {
     if (typeof value !== 'string') {
       throw new Refusal('INVALID_PARAMETER_VALUE', `The metadata ${key} is not a string`);
     }
@@ -492,7 +499,7 @@ function checkMetadataAndTimes(assessment: Json, traceId: string): void {
       throw new Refusal('INVALID_PARAMETER_VALUE', `${field} is no RFC 3339 time: ${time}`);
     }
   }
-  if (assessment.trace_id !== undefined && assessment.trace_id !== traceId) {
+  if (trace_id !== undefined && trace_id !== traceId) {
     throw new Refusal('INVALID_PARAMETER_VALUE', 'The trace id of the body and of the path differ');
   }
 }
@@ -503,10 +510,11 @@ function findRun(server: FakeMlflow, id: unknown): FakeRun {
   return run;
 }
 
-function array(value: unknown, path: string): unknown[] {
+function array(body: Json, name: string): unknown[] {
+  const value = body[name];
   if (value === undefined) return [];
   if (Array.isArray(value)) return value;
-  throw new Refusal('INVALID_PARAMETER_VALUE', `${path} is not a list`);
+  throw new Refusal('INVALID_PARAMETER_VALUE', `${name} is not a list`);
 }
 
 function object(value: unknown, path: string): Json {

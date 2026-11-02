@@ -272,13 +272,12 @@ describe('describeEval', () => {
   const upper = async (text: string) => text.toUpperCase();
 
   it('declares one test for each it, with the runner modes, and runs the body as the trials', async () => {
-    describeEval('classify', { task: upper, trials: 2 }, (it) => {
-      it('upper', async ({ run }) => {
+    describeEval('classify', { task: upper, trials: 2 }, (evalIt) => {
+      evalIt('upper', async ({ run }) => {
         if ((await run('a')) !== 'A') throw new Error('not upper case');
       });
-      // biome-ignore lint/suspicious/noFocusedTests: the `it` of describeEval, not the runner's
-      it.only('focused', () => {});
-      it.skip('later', () => {});
+      evalIt.only('focused', () => {});
+      evalIt.skip('later', () => {});
     });
     expect(declared.tests.map(({ name, mode }) => [name, mode])).toEqual([
       ['upper', undefined],
@@ -290,8 +289,8 @@ describe('describeEval', () => {
   });
 
   it('ends the case in error when a trial set an expected number of assertions, and resets it', async () => {
-    describeEval('counted', { task: upper }, (it) => {
-      it('a', () => {
+    describeEval('counted', { task: upper }, (evalIt) => {
+      evalIt('a', () => {
         declared.state.expectedAssertionsNumber = 1;
       });
     });
@@ -307,8 +306,8 @@ describe('describeEval', () => {
 
   it('ends the case in error when a trial made a snapshot assertion', async () => {
     declared.state.snapshotState = { added: 0, matched: 2, unmatched: 0, updated: 0 };
-    describeEval('snapshots', { task: upper }, (it) => {
-      it('a', () => {
+    describeEval('snapshots', { task: upper }, (evalIt) => {
+      evalIt('a', () => {
         // As `toMatchSnapshot()` does: the snapshot state of the file counts the assertion.
         if (declared.state.snapshotState) declared.state.snapshotState.added += 1;
       });
@@ -355,8 +354,8 @@ describe('the default reporter', () => {
   });
 
   it('writes the run of a describeEval with no reporters there too', async () => {
-    describeEval('upper', { task: upper }, (it) => {
-      it('a', async ({ run }) => {
+    describeEval('upper', { task: upper }, (evalIt) => {
+      evalIt('a', async ({ run }) => {
         if ((await run('a')) !== 'A') throw new Error('not upper case');
       });
     });
@@ -380,8 +379,8 @@ describe('the default reporter', () => {
     describeEval(
       'upper',
       { task: upper, reporters: [{ onEvent: ({ type }) => void types.push(type) }] },
-      (it) => {
-        it('a', async ({ run }) => {
+      (evalIt) => {
+        evalIt('a', async ({ run }) => {
           await run('a');
         });
       },

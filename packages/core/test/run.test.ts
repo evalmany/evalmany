@@ -2036,8 +2036,8 @@ describe('robustness', () => {
         },
       },
     );
-    const filter = (c: { id: string }) => {
-      if (c.id === 'c') throw new Error('bad filter');
+    const filter = (evalCase: { id: string }) => {
+      if (evalCase.id === 'c') throw new Error('bad filter');
       return true;
     };
     const run = await startRun(definition, { tokenBudget: 10, filter });

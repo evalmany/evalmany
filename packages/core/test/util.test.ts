@@ -111,7 +111,7 @@ describe('describeValue', () => {
     const boom = (): never => {
       throw new Error('boom');
     };
-    const cycle: Record<string, unknown> = {};
+    const cycle: { self?: unknown } = {};
     cycle.self = cycle;
     const revoked = Proxy.revocable({}, {});
     revoked.revoke();
@@ -137,7 +137,7 @@ describe('describeValue', () => {
     const boom = (): never => {
       throw new Error('boom');
     };
-    const cycle: Record<string, unknown> = {};
+    const cycle: { self?: unknown } = {};
     cycle.self = cycle;
     expect(describeValue(cycle)).toBe('[object Object]');
     expect(describeValue(new Proxy({}, { get: boom }))).toBe('[unprintable value]');

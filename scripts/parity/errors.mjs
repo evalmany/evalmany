@@ -40,7 +40,7 @@ const NAMES = [
   '',
 ];
 
-const status = fc.oneof(
+const statuses = fc.oneof(
   { weight: 4, arbitrary: fc.integer({ min: 350, max: 650 }) },
   { weight: 1, arbitrary: fc.integer({ min: -5, max: 1e6 }) },
   {
@@ -58,8 +58,8 @@ const shape = fc
           { weight: 1, arbitrary: text.filter((t) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(t)) },
         ),
         message: fc.oneof(fc.constantFrom('', 'fetch failed', 'boom', '503'), text),
-        status,
-        statusCode: status,
+        status: statuses,
+        statusCode: statuses,
         infrastructure: fc.constant(true),
         cause: fc.option(tie('shape'), { depthSize: 'small', maxDepth: 6, nil: undefined }),
       },

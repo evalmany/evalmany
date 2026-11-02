@@ -75,11 +75,11 @@ function title({ evalName, labels }: RunStarted): string {
   return pairs.length > 0 ? `${evalName} [${pairs.join(', ')}]` : evalName;
 }
 
-function header(title: string, { summary, runId }: RunCompleted): string {
+function header(runTitle: string, { summary, runId }: RunCompleted): string {
   const counts = Object.entries(summary.cases)
     .filter(([, count]) => count > 0)
     .map(([outcome, count]) => `${count} ${outcome}`);
-  return `${title}: ${counts.join(', ') || 'no cases'} (run ${runId})`;
+  return `${runTitle}: ${counts.join(', ') || 'no cases'} (run ${runId})`;
 }
 
 function line(event: CaseCompleted | CheckCompleted): string {

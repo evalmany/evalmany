@@ -91,8 +91,8 @@ describe('findBlocks', () => {
     ['<!-- report:start -->', 'doc.md:1: report:start needs a report name'],
     ['<!-- report: start support-triage -->', 'doc.md:1: this is not a valid report marker'],
     [`${START} trailing words`, 'doc.md:1: this is not a valid report marker'],
-  ])('throws for %j', (text, message) => {
-    expect(() => findBlocks(text, 'doc.md')).toThrow(new Error(message));
+  ])('throws for %j', (input, message) => {
+    expect(() => findBlocks(input, 'doc.md')).toThrow(new Error(message));
   });
 });
 

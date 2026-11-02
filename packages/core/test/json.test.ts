@@ -158,7 +158,7 @@ describe('eventProblem', () => {
   it('gives a value that holds itself the reason of a value that is too deep', () => {
     const array: unknown[] = [];
     array.push(array);
-    const object: Record<string, unknown> = {};
+    const object: { self?: unknown } = {};
     object.self = object;
     expect(eventProblem(array, 0)).toBe(TOO_DEEP);
     expect(eventProblem(object, ATTACHMENT_LEVELS)).toBe(TOO_DEEP);

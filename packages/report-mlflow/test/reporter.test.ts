@@ -106,7 +106,8 @@ describe('the MLflow run', () => {
     await runWith(reporter);
 
     const [, last] = callsTo(server, 'POST', LOG);
-    expect(bodyOf(last).params).toEqual([
+    const { params } = bodyOf(last);
+    expect(params).toEqual([
       { key: 'judge.politeness.model', value: 'fake:judge' },
       { key: 'judge.politeness.template', value: 'rubric@1' },
       { key: 'judge.politeness.promptHash', value: 'sha256:abc' },
@@ -354,7 +355,8 @@ describe('the labels', () => {
       120,
     );
     expect(run.tags.get('trialkit.label.l119')).toBe('v119');
-    expect(bodyOf(callsTo(server, 'POST', CREATE)[0]).tags).toHaveLength(100);
+    const { tags } = bodyOf(callsTo(server, 'POST', CREATE)[0]);
+    expect(tags).toHaveLength(100);
   });
 });
 
@@ -385,8 +387,8 @@ describe('the assessments', () => {
     if (trial?.type !== 'TrialCompleted') throw new Error('no trial of japan');
 
     const found = server.assessments.find(
-      ({ traceId, assessment }) =>
-        traceId === 'tr-japan-1' && assessment.assessment_name === 'exact',
+      ({ traceId, assessment: { assessment_name } }) =>
+        traceId === 'tr-japan-1' && assessment_name === 'exact',
     );
 
     expect(found?.assessment).toEqual({
@@ -412,8 +414,8 @@ describe('the assessments', () => {
     await runWith(reporter);
 
     const found = server.assessments.find(
-      ({ traceId, assessment }) =>
-        traceId === 'tr-france-1' && assessment.assessment_name === 'exact',
+      ({ traceId, assessment: { assessment_name } }) =>
+        traceId === 'tr-france-1' && assessment_name === 'exact',
     );
     expect(found?.assessment).toMatchObject({ feedback: { value: 1 } });
     expect(found?.assessment).not.toHaveProperty('rationale');
@@ -425,8 +427,8 @@ describe('the assessments', () => {
 
     const sourceOf = (name: string) =>
       server.assessments
-        .filter(({ assessment }) => assessment.assessment_name === name)
-        .map(({ assessment }) => assessment.source);
+        .filter(({ assessment: { assessment_name } }) => assessment_name === name)
+        .map(({ assessment: { source } }) => source);
     expect(new Set(sourceOf('exact').map((source) => JSON.stringify(source)))).toEqual(
       new Set([JSON.stringify({ source_type: 'CODE', source_id: 'exact@1' })]),
     );
@@ -434,7 +436,7 @@ describe('the assessments', () => {
       new Set([JSON.stringify({ source_type: 'LLM_JUDGE', source_id: 'politeness@rubric@1' })]),
     );
     const judged = server.assessments.find(
-      ({ assessment }) => assessment.assessment_name === 'politeness',
+      ({ assessment: { assessment_name } }) => assessment_name === 'politeness',
     );
     expect(judged?.assessment).toMatchObject({ rationale: 'polite', feedback: { value: 1 } });
   });
@@ -465,7 +467,8 @@ describe('the assessments', () => {
         'trialkit.trial': '1',
       },
     });
-    expect(errors[0]?.assessment.metadata).not.toHaveProperty('trialkit.pass');
+    const { metadata } = errors[0]?.assessment ?? {};
+    expect(metadata).not.toHaveProperty('trialkit.pass');
   });
 
   it('keep the dot in the name of a scorer: MLflow has no rule against it', async () => {

@@ -80,7 +80,7 @@ function declareSuite(suite: Suite): void {
   // Each suite gets its own copy: Vitest keeps a reference to the options object.
   describe(suite.name, { ...SUITE_OPTIONS }, () => {
     for (const { name, mode, run } of suite.tests) {
-      const declareTest = mode === 'only' ? test.only : mode === 'skip' ? test.skip : test;
+      const declareTest = mode === undefined ? test : test[mode];
       // Vitest aborts the signal when it cancels the run: the case then stops its work.
       declareTest(name, async (ctx) => {
         const report = await run(ctx.signal, trialHooks(ctx));

@@ -208,9 +208,9 @@ export async function openRun<I, E>(
   /** `sha256:` and the hash of the input of a case that started, when the form knows its input. */
   async function inputHashOf(
     evalCase: EvalCase<I, E>,
-    started: boolean,
+    caseStarted: boolean,
   ): Promise<string | undefined> {
-    const text = started ? form.inputText(evalCase) : undefined;
+    const text = caseStarted ? form.inputText(evalCase) : undefined;
     return text === undefined ? undefined : `sha256:${await sha256Hex(text)}`;
   }
 

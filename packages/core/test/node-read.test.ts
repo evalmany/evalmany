@@ -623,7 +623,7 @@ describe('readRuns required fields', () => {
     const dir = await tempDir();
     const { file } = await recordAllKinds(dir);
     const events = (await lines(file)).map((text) => JSON.parse(text) as Record<string, unknown>);
-    expect(events.map((event) => event.type)).toEqual([
+    expect(events.map(({ type }) => type)).toEqual([
       'RunStarted',
       'CaseStarted',
       'TrialStarted',
@@ -636,8 +636,9 @@ describe('readRuns required fields', () => {
 
     for (const [index, event] of events.entries()) {
       // The reader skips an attachment, so it has no required fields to check.
-      if (event.type === 'Attachment') continue;
-      const type = event.type as ReadEvent['type'];
+      const { type: eventType } = event;
+      if (eventType === 'Attachment') continue;
+      const type = eventType as ReadEvent['type'];
       for (const field of REQUIRED_FIELDS[type]) {
         const { [field]: _removed, ...broken } = event;
         const path = join(dir, `${type}-${field}.txt`);
@@ -706,8 +707,8 @@ describe('readRuns required fields', () => {
   it('does not look a type up in Object.prototype, and leaves a type that it does not know alone', async () => {
     const file = join(await tempDir(), 'x.jsonl');
     const time = '2026-01-01T00:00:00Z';
-    const types = ['constructor', 'toString', '__proto__', 'FutureEvent'];
-    const events = types.map((type) =>
+    const eventTypes = ['constructor', 'toString', '__proto__', 'FutureEvent'];
+    const events = eventTypes.map((type) =>
       JSON.stringify({ schemaVersion: 1, type, runId: 'r', time }),
     );
     await writeFile(file, events.join('\n'));
@@ -728,10 +729,12 @@ describe('readRuns required fields', () => {
     );
 
     it('has one entry for each event type of the schema, except Attachment', () => {
-      const types = Object.values(schema.$defs).flatMap((def) => def.properties?.type?.const ?? []);
-      expect(types).toContain('Attachment');
+      const schemaTypes = Object.values(schema.$defs).flatMap(
+        (def) => def.properties?.type?.const ?? [],
+      );
+      expect(schemaTypes).toContain('Attachment');
       expect(Object.keys(REQUIRED_FIELDS).sort()).toEqual(
-        types.filter((type) => type !== 'Attachment').sort(),
+        schemaTypes.filter((type) => type !== 'Attachment').sort(),
       );
     });
 

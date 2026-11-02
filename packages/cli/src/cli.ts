@@ -402,10 +402,8 @@ function rollsOver(text: string): boolean {
 
 function parseLast(text: string): number {
   const last = Number(text);
-  if (!/^\d+$/.test(text) || !Number.isSafeInteger(last) || last < 1) {
-    throw new UsageError(`--last must be an integer >= 1, got "${text}"`);
-  }
-  return last;
+  if (/^\d+$/.test(text) && Number.isSafeInteger(last) && last >= 1) return last;
+  throw new UsageError(`--last must be an integer >= 1, got "${text}"`);
 }
 
 async function report({ paths, options, format, out }: ReportArgs, io: Io): Promise<number> {

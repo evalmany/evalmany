@@ -51,6 +51,7 @@ Every change is judged on these, in this order:
 - **Clean and clear.** Names say what a thing is. One responsibility per function; split a function when it needs a comment to explain its parts. Biome's complexity limit is a ceiling, not a target.
 - **Decomposed for reuse.** Shared rules live in one place (one validator, one reader, one classifier) and every caller uses it.
 - **Tested.** See the test rule above. Coverage of a branch without an assertion on its result does not count.
+- **Lint rules.** Biome and `tsc` refuse a nested ternary, a shadowed name, a useless `else`, a thrown non-`Error`, `forEach`, `0 < x`, `n: number = 1`, a spread on an accumulator, a `!a || !b` that De Morgan shortens, an import cycle, a `switch` that misses a case or falls through, a missing `return`, and `value.key` on an index signature (destructure it). Rename or restructure. Write `// biome-ignore <rule>: <reason>` only where the rule is wrong for that line.
 
 ## Communication
 

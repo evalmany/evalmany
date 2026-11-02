@@ -10,29 +10,29 @@ export function fromWire(wire) {
   if (Array.isArray(wire)) return wire.map(fromWire);
   if ('$n' in wire) return { NaN: Number.NaN, Infinity, '-Infinity': -Infinity, '-0': -0 }[wire.$n];
   if ('$big' in wire) return Number(fromHex(wire.$big));
-  return Object.fromEntries(wire.$o.map(([key, value]) => [key, fromWire(value)]));
+  return Object.fromEntries(wire.$o.map(([name, member]) => [name, fromWire(member)]));
 }
 
 /** The tagged form of a number: `-0` and the numbers that JSON cannot write get a tag. */
-export function numberWire(value) {
-  if (Object.is(value, -0)) return { $n: '-0' };
-  if (Number.isNaN(value)) return { $n: 'NaN' };
-  if (value === Number.POSITIVE_INFINITY) return { $n: 'Infinity' };
-  if (value === Number.NEGATIVE_INFINITY) return { $n: '-Infinity' };
-  return value;
+export function numberWire(number) {
+  if (Object.is(number, -0)) return { $n: '-0' };
+  if (Number.isNaN(number)) return { $n: 'NaN' };
+  if (number === Number.POSITIVE_INFINITY) return { $n: 'Infinity' };
+  if (number === Number.NEGATIVE_INFINITY) return { $n: '-Infinity' };
+  return number;
 }
 
-const bigWire = (integer) => ({
-  $big: integer < 0n ? `-${(-integer).toString(16)}` : integer.toString(16),
+const bigWire = (big) => ({
+  $big: big < 0n ? `-${(-big).toString(16)}` : big.toString(16),
 });
 
-function fromHex(text) {
-  return text.startsWith('-') ? -BigInt(`0x${text.slice(1)}`) : BigInt(`0x${text}`);
+function fromHex(hex) {
+  return hex.startsWith('-') ? -BigInt(`0x${hex.slice(1)}`) : BigInt(`0x${hex}`);
 }
 
 /** A value as a person reads it in a failure. */
-export function show(value) {
-  return clip(fc.stringify(value), 600);
+export function show(data) {
+  return clip(fc.stringify(data), 600);
 }
 
 // --- text -----------------------------------------------------------------------------------
@@ -87,7 +87,7 @@ const piece = fc.oneof(
 export const text = fc.array(piece, { maxLength: 8 }).map((parts) => parts.join(''));
 
 /** Text with no lone surrogate. */
-export const wellFormedText = text.filter((value) => value.isWellFormed());
+export const wellFormedText = text.filter((string) => string.isWellFormed());
 
 // --- numbers --------------------------------------------------------------------------------
 
@@ -144,7 +144,7 @@ const POWERS = [53n, 63n, 64n, 70n, 1023n, 1024n, 1100n].flatMap((bits) => [
 const DECIMAL_POWERS = [21n, 22n, 23n, 308n, 309n, 400n, 4299n, 4300n, 4301n, 5000n].map(
   (digits) => 10n ** digits,
 );
-const EDGE_INTEGERS = [...POWERS, ...DECIMAL_POWERS].flatMap((integer) => [integer, -integer]);
+const EDGE_INTEGERS = [...POWERS, ...DECIMAL_POWERS].flatMap((big) => [big, -big]);
 
 /** An integer: a Python `int`, and the double that it rounds to in JavaScript. */
 export const integer = fc

@@ -531,10 +531,10 @@ async function runBody<I, O>(
       scores: [...scores, { name: ASSERT, version: '1', value: 1, pass: true }],
     };
   }
-  const { error } = thrown;
-  if (!isFailure(error)) throw error;
-  state.failures.set(ctx.trial, error);
-  const reason = failureReason(error);
+  const { error: bodyError } = thrown;
+  if (!isFailure(bodyError)) throw bodyError;
+  state.failures.set(ctx.trial, bodyError);
+  const reason = failureReason(bodyError);
   return {
     outcome: 'fail',
     scores: [...scores, { name: ASSERT, version: '1', value: 0, pass: false, reason }],

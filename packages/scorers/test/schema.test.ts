@@ -7,7 +7,7 @@ const person: StandardSchemaV1 = {
   '~standard': {
     validate(value) {
       const issues: { message: string; path?: PropertyKey[] }[] = [];
-      const record = value as Record<string, unknown>;
+      const record = value as { name?: unknown; age?: unknown } | null | undefined;
       if (typeof record?.name !== 'string')
         issues.push({ message: 'must be a string', path: ['name'] });
       if (typeof record?.age !== 'number')

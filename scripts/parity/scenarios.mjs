@@ -200,7 +200,7 @@ const options = fc
   .map((chosen) => Object.fromEntries(Object.entries(chosen).filter(([, v]) => v !== undefined)));
 
 /** A scenario: a policy, 1 to 4 cases with a script that has a step more than a case can use. */
-const scenario = policy.chain((chosen) => {
+const scenarios = policy.chain((chosen) => {
   const length = chosen.trials + (chosen.errorRetries ?? 0) + 1;
   const evalCase = fc.record(
     {
@@ -243,7 +243,7 @@ const scenario = policy.chain((chosen) => {
 /** A scenario in which every step reports tokens, and the run has a budget. */
 const budgeted = fc
   .tuple(
-    scenario,
+    scenarios,
     fc.integer({ min: 1, max: 40 }),
     fc.array(fc.tuple(fc.integer({ min: 0, max: 6 }), fc.integer({ min: 0, max: 6 })), {
       minLength: 50,
@@ -280,7 +280,7 @@ export function scenarioProperties(oracle) {
     },
   });
   return [
-    same(scenario, 'scenario: the same outcomes, counts, checks, summary and events', 500, 31),
+    same(scenarios, 'scenario: the same outcomes, counts, checks, summary and events', 500, 31),
     same(budgeted, 'scenario with a token budget: the same', 300, 57),
   ];
 }

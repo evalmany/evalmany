@@ -79,7 +79,7 @@ export function recordingFetch(path: string, realFetch: Fetch = fetch): Fetch {
           .json()
           .catch(() => undefined)
       : undefined;
-    const isError = isPlainObject(body) && body.error !== undefined && body.error !== null;
+    const isError = carriesError(body);
     if (body !== undefined && !isError) {
       const entry = cassette[key] ?? { model, lastUserMessage, responses: [] };
       entry.responses.push(body);
@@ -89,6 +89,13 @@ export function recordingFetch(path: string, realFetch: Fetch = fetch): Fetch {
     }
     return response;
   };
+}
+
+/** True for a JSON object with an `error` member that is not `null`. */
+function carriesError(body: unknown): boolean {
+  if (!isPlainObject(body)) return false;
+  const { error } = body;
+  return error !== undefined && error !== null;
 }
 
 /**

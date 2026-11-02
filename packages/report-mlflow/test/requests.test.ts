@@ -210,7 +210,8 @@ describe('the requests', () => {
     await runWith(reporter, tiny());
 
     for (const call of server.calls) {
-      expect(call.headers.accept).toBe('application/json');
+      const { accept } = call.headers;
+      expect(accept).toBe('application/json');
       expect(call.headers['content-type']).toBe('application/json');
     }
   });
@@ -227,7 +228,8 @@ describe('the requests', () => {
     expect(gets.length).toBeGreaterThan(0);
     expect(posts.length).toBeGreaterThan(0);
     for (const call of gets) {
-      expect(call.headers.accept).toBe('application/json');
+      const { accept } = call.headers;
+      expect(accept).toBe('application/json');
       expect(call.headers).not.toHaveProperty('content-type');
     }
     for (const call of posts) expect(call.headers['content-type']).toBe('application/json');
@@ -244,9 +246,9 @@ describe('the requests', () => {
     await runWith(mlflowReporter({ host, experimentId: '7', fetch: open.fetch }), tiny());
 
     expect(authorized.result.reporterErrors).toEqual([]);
-    expect(withToken.calls.every((call) => call.headers.authorization === 'Bearer secret')).toBe(
-      true,
-    );
+    expect(
+      withToken.calls.every(({ headers: { authorization } }) => authorization === 'Bearer secret'),
+    ).toBe(true);
     expect(open.calls.some((call) => 'authorization' in call.headers)).toBe(false);
   });
 
@@ -264,7 +266,7 @@ describe('the requests', () => {
 
     expect(server.calls.length).toBeGreaterThan(10);
     expect(issued).toBe(server.calls.length);
-    expect(server.calls.map((call) => call.headers.authorization)).toEqual(
+    expect(server.calls.map(({ headers: { authorization } }) => authorization)).toEqual(
       server.calls.map((_, index) => `Bearer token-${index + 1}`),
     );
   });
@@ -599,7 +601,7 @@ describe('a reporter that several runs share', () => {
     });
   }
 
-  function expectSeparate(server: FakeMlflow, runIds: Record<string, string>) {
+  function expectSeparate(server: FakeMlflow, runIds: { capitals: string; animals: string }) {
     expect(server.runs).toHaveLength(2);
     const run = (name: string) => {
       const found = server.runs.find((candidate) => candidate.tags.get('trialkit.eval') === name);

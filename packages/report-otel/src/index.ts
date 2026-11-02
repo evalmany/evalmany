@@ -142,7 +142,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
   function completeTrial(run: RunSpan, event: TrialCompleted): void {
     const evalCase = run.cases.get(event.caseId);
     const span = evalCase?.trials.get(event.trial);
-    if (!evalCase || !span) return;
+    if (evalCase === undefined || span === undefined) return;
     evalCase.trials.delete(event.trial);
     recordTrialResult(span, event);
     if (genAi) recordTrialGenAi(span, event, run.identity);
@@ -210,6 +210,34 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     endRun(run, new Date(event.time));
   }
 
+  /** Opens or ends the spans that an event of a started run says. */
+  function onRunEvent(run: RunSpan, event: TrialkitEvent): void {
+    switch (event.type) {
+      case 'CaseStarted':
+        startCase(run, event);
+        break;
+      case 'TrialStarted':
+        startTrial(run, event);
+        break;
+      case 'TrialCompleted':
+        completeTrial(run, event);
+        break;
+      case 'CaseCompleted':
+        completeCase(run, event);
+        break;
+      case 'CheckCompleted':
+        addCheck(run, event);
+        break;
+      case 'RunCompleted':
+        completeRun(run, event);
+        break;
+      // `onEvent` starts a run before it gets here, and an attachment has no span.
+      case 'RunStarted':
+      case 'Attachment':
+        break;
+    }
+  }
+
   // No close(): core emits RunCompleted before it closes a reporter, so every run's spans have
   // ended by then, and a reporter that several runs share gets one close() per run.
 
@@ -221,27 +249,7 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       }
       const run = runs.get(event.runId);
       // Events of a run that is unknown or has ended do nothing.
-      if (!run) return;
-      switch (event.type) {
-        case 'CaseStarted':
-          startCase(run, event);
-          break;
-        case 'TrialStarted':
-          startTrial(run, event);
-          break;
-        case 'TrialCompleted':
-          completeTrial(run, event);
-          break;
-        case 'CaseCompleted':
-          completeCase(run, event);
-          break;
-        case 'CheckCompleted':
-          addCheck(run, event);
-          break;
-        case 'RunCompleted':
-          completeRun(run, event);
-          break;
-      }
+      if (run) onRunEvent(run, event);
     },
   };
 }

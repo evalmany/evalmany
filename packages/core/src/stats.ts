@@ -20,7 +20,8 @@ const Z_95 = 1.959963984540054;
 
 /** The 95% Wilson score interval of a pass rate. With n = 0 the interval is [0, 1]. */
 export function wilson(passes: number, n: number): Interval {
-  if (!Number.isInteger(passes) || !Number.isInteger(n) || n < 0 || passes < 0 || passes > n) {
+  const valid = Number.isInteger(passes) && Number.isInteger(n) && passes >= 0 && passes <= n;
+  if (!valid) {
     throw new RangeError(
       `wilson: need integers 0 <= passes <= n, got passes=${describeValue(passes)}, n=${describeValue(n)}`,
     );

@@ -12,9 +12,10 @@ import { test } from 'vitest';
 import { evalSetup } from './setup.ts';
 import { runLabels, triageEval } from './triage.eval.ts';
 
-const models = (process.env.TRIAGE_EVAL_MODELS ?? '').split(',').filter(Boolean);
+const { TRIAGE_EVAL_MODELS, TRIALKIT_RESULTS_DIR } = process.env;
+const models = (TRIAGE_EVAL_MODELS ?? '').split(',').filter(Boolean);
 // One reporter for the file: it writes one file per run, `eval-results/support-triage.<run id>.jsonl`.
-const results = jsonlFile({ dir: process.env.TRIALKIT_RESULTS_DIR ?? 'eval-results' });
+const results = jsonlFile({ dir: TRIALKIT_RESULTS_DIR ?? 'eval-results' });
 
 if (models.length === 0) test.skip('support-triage: set TRIAGE_EVAL_MODELS to run the eval');
 

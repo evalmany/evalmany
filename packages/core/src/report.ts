@@ -116,16 +116,22 @@ export function testFormFailure(result: CaseResult, needs: number, error: unknow
   const head = trialCounts(result.passes, result.failures, result.errors, needs);
   const lines = result.trials.flatMap((trial) => {
     if (trial === last) return [];
-    const text =
-      trial.outcome === 'error'
-        ? trial.error && `${trial.error.name}: ${trial.error.message}`
-        : trial.outcome === 'fail'
-          ? (trial.scores.find((score) => score.name === 'assert')?.reason ?? '')
-          : undefined;
+    const text = otherTrialText(trial);
     // One line each: the first line of a message that has several, as Jest's matchers write them.
     return text === undefined ? [] : [`  trial ${trial.trial}: ${text.split('\n', 1)[0]}`];
   });
   return withMessage(error, [`${head}; ${failureReason(error)}`, ...lines].join('\n'));
+}
+
+/** What a trial other than the last failing one adds to the message of its case, if anything. */
+function otherTrialText(trial: TrialResult): string | undefined {
+  if (trial.outcome === 'error') {
+    return trial.error && `${trial.error.name}: ${trial.error.message}`;
+  }
+  if (trial.outcome === 'fail') {
+    return trial.scores.find((score) => score.name === 'assert')?.reason ?? '';
+  }
+  return undefined;
 }
 
 /**
@@ -266,9 +272,9 @@ function failedCaseError(result: CaseResult, { needs, declared }: ReportContext)
   const message = [head, ...lines.map((line) => `  ${line}`)].join('\n');
   const thrown = last?.error;
   if (thrown?.stack === undefined) return declaredError(message, declared);
-  const error = new Error(message, thrown.cause && { cause: errorFrom(thrown.cause) });
-  error.stack = withFrames(`Error: ${message}`, framesOf(thrown.stack) || declared);
-  return error;
+  const failure = new Error(message, thrown.cause && { cause: errorFrom(thrown.cause) });
+  failure.stack = withFrames(`Error: ${message}`, framesOf(thrown.stack) || declared);
+  return failure;
 }
 
 /**

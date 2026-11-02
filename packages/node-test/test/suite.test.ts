@@ -274,12 +274,12 @@ describe('describeEval', () => {
     describeEval(
       'classify',
       { task: async (text: string) => text.toUpperCase(), trials: 2 },
-      (it) => {
-        it('upper', async ({ run }) => {
+      (evalIt) => {
+        evalIt('upper', async ({ run }) => {
           if ((await run('a')) !== 'A') throw new Error('not upper case');
         });
-        it.only('focused', () => {});
-        it.skip('later', () => {});
+        evalIt.only('focused', () => {});
+        evalIt.skip('later', () => {});
       },
     );
     expect(declared.tests.map(({ name, options }) => [name, options])).toEqual([
@@ -330,8 +330,8 @@ describe('the default reporter', () => {
   });
 
   it('writes the run of a describeEval with no reporters there too', async () => {
-    describeEval('upper', { task: upper }, (it) => {
-      it('a', async ({ run }) => {
+    describeEval('upper', { task: upper }, (evalIt) => {
+      evalIt('a', async ({ run }) => {
         if ((await run('a')) !== 'A') throw new Error('not upper case');
       });
     });
@@ -355,8 +355,8 @@ describe('the default reporter', () => {
     describeEval(
       'upper',
       { task: upper, reporters: [{ onEvent: ({ type }) => void types.push(type) }] },
-      (it) => {
-        it('a', async ({ run }) => {
+      (evalIt) => {
+        evalIt('a', async ({ run }) => {
           await run('a');
         });
       },
