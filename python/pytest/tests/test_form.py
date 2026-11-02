@@ -889,6 +889,116 @@ def test_a_mark_that_is_set_on_a_function_by_hand_fails_the_collection_too(
     )
 
 
+@pytest.mark.parametrize(
+    ("source", "node"),
+    [
+        (
+            """
+            pytestmark = [
+                describe_eval("first", task=classify, reporters=[RECORD]),
+                describe_eval("second", task=classify, reporters=[RECORD]),
+            ]
+
+            def test_a(run):
+                assert run("I was charged twice.") == "billing"
+            """,
+            "test_demo.py",
+        ),
+        (
+            """
+            @describe_eval("first", task=classify, reporters=[RECORD])
+            @describe_eval("second", task=classify, reporters=[RECORD])
+            class TestTickets:
+                def test_a(self, run):
+                    assert run("I was charged twice.") == "billing"
+            """,
+            "test_demo.py::TestTickets",
+        ),
+        (
+            """
+            class TestTickets:
+                pytestmark = [
+                    describe_eval("first", task=classify, reporters=[RECORD]),
+                    describe_eval("second", task=classify, reporters=[RECORD]),
+                ]
+
+                def test_a(self, run):
+                    assert run("I was charged twice.") == "billing"
+            """,
+            "test_demo.py::TestTickets",
+        ),
+        (
+            """
+            @describe_eval("first", task=classify, reporters=[RECORD])
+            @describe_eval("second", task=classify, reporters=[RECORD])
+            class Base:
+                def test_a(self, run):
+                    assert run("I was charged twice.") == "billing"
+
+            class TestTickets(Base):
+                pass
+            """,
+            "test_demo.py::TestTickets",
+        ),
+        (
+            """
+            @describe_eval("first", task=classify, reporters=[RECORD])
+            @describe_eval("second", task=classify, reporters=[RECORD])
+            class Base:
+                def test_a(self, run):
+                    assert run("I was charged twice.") == "billing"
+
+            class TestTickets(Base):
+                pytestmark = [pytest.mark.filterwarnings("ignore")]
+            """,
+            "test_demo.py::TestTickets",
+        ),
+    ],
+    ids=[
+        "a module",
+        "a class with two decorators",
+        "a class with a list in its pytestmark",
+        "a class that inherits two",
+        "a class that sets other marks and inherits two",
+    ],
+)
+def test_two_describe_eval_marks_on_one_module_or_class_fail_the_collection(
+    pytester: pytest.Pytester, source: str, node: str
+) -> None:
+    # The last mark won without a word: the tests were the cases of the second eval, and the first
+    # eval did not exist.
+    result = run_form(pytester, source)
+
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(
+        [f"*describe_eval marks {node} 2 times. A module or a class is one eval*"]
+    )
+    assert not (pytester.path / "results").exists()
+
+
+def test_a_class_that_sets_one_describe_eval_beats_the_two_that_it_inherits(
+    pytester: pytest.Pytester,
+) -> None:
+    # The marks of a base class and the mark of its subclass do not add up: the closest one counts.
+    result = run_form(
+        pytester,
+        """
+        @describe_eval("first", task=classify, reporters=[RECORD])
+        @describe_eval("second", task=classify, reporters=[RECORD])
+        class Base:
+            def test_a(self, run):
+                assert run("I was charged twice.") == "billing"
+
+        @describe_eval("own", task=classify, reporters=[RECORD])
+        class TestTickets(Base):
+            pass
+        """,
+    )
+
+    result.assert_outcomes(passed=1)
+    assert read_run(pytester).started["evalName"] == "own"
+
+
 def test_a_module_without_a_test_fails_only_when_describe_eval_marks_it(
     pytester: pytest.Pytester,
 ) -> None:

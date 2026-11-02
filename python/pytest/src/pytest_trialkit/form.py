@@ -139,34 +139,62 @@ def read_marks(collector: pytest.Collector, name: str, obj: object, result: obje
 
 
 def check_collected(collector: pytest.Collector, report: pytest.CollectReport) -> None:
-    """Fails the collection of a module or class that `describe_eval` marks and that has no test.
+    """Fails the collection of a module or class that `describe_eval` marks wrongly.
 
-    An eval with no case ran nothing, so it must not pass. A class inside the module may hold the
+    A module or a class is one eval, so it takes one mark: with two, the tests would belong to the
+    last one, and the first eval would never run. An eval with no case ran nothing, so it must not
+    pass: a marked module or class with no test fails too. A class inside the module may hold the
     tests, so the check looks for a test function or a class, not for a case of the eval. It reads
     the collectors of Python modules and classes only: `--doctest-modules` collects the same file
     again, as a module of doctests, and that module has no test function.
     """
     if type(collector) not in (pytest.Module, pytest.Class) or report.outcome != "passed":
         return
-    if not any(mark.name == EVAL_MARK for mark in collector.own_markers):
-        return
-    if any(isinstance(node, pytest.Function | pytest.Class) for node in report.result):
-        return
+    marks = _eval_marks(cast("pytest.Module | pytest.Class", collector).obj)
+    if len(marks) > 1:
+        _fail(
+            report,
+            f"describe_eval marks {collector.nodeid} {len(marks)} times. A module or a class is "
+            "one eval, so it takes one mark. Put each other eval in a class of its own",
+        )
+    elif any(mark.name == EVAL_MARK for mark in collector.own_markers) and not any(
+        isinstance(node, pytest.Function | pytest.Class) for node in report.result
+    ):
+        _fail(
+            report,
+            f"describe_eval marks {collector.nodeid}, and it has no test function. An eval with "
+            "no case ran nothing, so it must not pass",
+        )
+
+
+def _fail(report: pytest.CollectReport, message: str) -> None:
     report.outcome = "failed"
-    report.longrepr = (
-        f"describe_eval marks {collector.nodeid}, and it has no test function. An eval with no "
-        "case ran nothing, so it must not pass"
-    )
+    report.longrepr = message
+
+
+def _eval_marks(obj: object) -> list[Any]:
+    """The `describe_eval` marks of the closest place that declares any.
+
+    A module or a function declares its marks in its own `pytestmark`: one mark, or a list. A class
+    declares its own, and has the marks of its base classes too. The closest class that declares a
+    mark is the one that counts, as in `closest_mark`: a base class with a mark of its own, and a
+    derived class that sets another, do not add up.
+    """
+    for declarer in obj.__mro__ if isinstance(obj, type) else [obj]:
+        declared = vars(declarer).get("pytestmark", [])
+        marks = [
+            mark
+            for mark in (declared if isinstance(declared, list) else [declared])
+            if getattr(mark, "name", None) == EVAL_MARK
+        ]
+        if marks:
+            return marks
+    return []
 
 
 def _refuse_on_function(collector: pytest.Collector, name: str, obj: object) -> None:
     """`describe_eval` marks a module or a class. A function that carries it is a mistake."""
-    if not isinstance(obj, types.FunctionType):
-        return
-    marks = getattr(obj, "pytestmark", [])
-    if not isinstance(marks, list):
-        marks = [marks]
-    if any(getattr(mark, "name", None) == EVAL_MARK for mark in marks):
+    if isinstance(obj, types.FunctionType) and _eval_marks(obj):
         raise collector.CollectError(
             f"describe_eval marks a module or a class, and {name} is a function. Put the mark in "
             "`pytestmark` of the module, or on the class that holds the tests"

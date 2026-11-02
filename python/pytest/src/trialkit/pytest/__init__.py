@@ -104,7 +104,8 @@ def describe_eval(  # noqa: PLR0913 - the options of the eval: one keyword for e
     pytest imports it, with the line of your code in the traceback. It raises a `TypeError` or a
     `ValueError` as `eval_suite` does. It builds no run state: the plugin makes a run in each pytest
     session. The plugin checks the tests when pytest collects them: the mark on a function, a
-    `pytest.mark.xfail` and a wrong mark of a case fail the collection of the module.
+    second `describe_eval` on one module or class, a `pytest.mark.xfail` and a wrong mark of a case
+    fail the collection of the module.
     """
     __tracebackhide__ = True
     # The file and line of this call: the location that pytest reports for the `set checks` test.
