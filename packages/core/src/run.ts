@@ -10,6 +10,7 @@ import {
   scoreTask,
   type TrialEnd,
   type TrialInput,
+  type TrialSkipped,
 } from './trial.js';
 import type {
   CaseOutcome,
@@ -187,12 +188,12 @@ export async function openRun<I, E>(
     ...config,
   });
 
-  /** Why the case does not run, or undefined when it runs. */
+  /** Why the case does not run, or undefined when it runs. A mark that is `null` is not given. */
   function skipReasonFor(
     evalCase: EvalCase<I, E>,
     caseSignal: AbortSignal | undefined,
   ): string | undefined {
-    if (evalCase.skip !== undefined) return evalCase.skip;
+    if (evalCase.skip != null) return evalCase.skip;
     if (options.filter && !options.filter(evalCase)) return 'filtered out';
     if (runSignal.aborted) {
       stoppedBy ??= 'signal';
@@ -282,11 +283,7 @@ export async function openRun<I, E>(
       const trial = result.trials.length + 1;
       bus.emit({ type: 'TrialStarted', caseId: evalCase.id, trial });
       const end = await startTrial(evalCase, trial, signal);
-      if ('skip' in end) {
-        // The trial has no result, but its model calls cost tokens, so they count toward the budget.
-        addUsage(end.usage);
-        return { ...result, outcome: 'skip', reason: end.skip };
-      }
+      if ('skip' in end) return skipped(evalCase, result, end);
       if ('stopped' in end) {
         // The runner refused what the trial did: the case ends in `error`, whatever the counted
         // trials decided, because the runner fails the test anyway.
@@ -296,6 +293,19 @@ export async function openRun<I, E>(
       recordTrial(evalCase, result, end);
     }
     return settle(evalCase, result);
+  }
+
+  /**
+   * The case result after a trial called `ctx.skip`. The trial has no result, but its model calls
+   * cost tokens, so they count toward the budget. A skip after the counted trials decided the
+   * verdict keeps the verdict: a decided failure must not become a skip. A skip while the verdict
+   * is open ends the case in `skip`.
+   */
+  function skipped(evalCase: EvalCase<I, E>, result: CaseResult, end: TrialSkipped): CaseResult {
+    addUsage(end.usage);
+    return decide(result.passes, result.passes + result.failures, policy) === undefined
+      ? { ...result, outcome: 'skip', reason: end.skip }
+      : { ...result, ...caseVerdict(evalCase, result, policy) };
   }
 
   /**
@@ -469,7 +479,7 @@ function caseVerdict(
       reason: errorReason(trials.findLast((trial) => trial.outcome === 'error')),
     };
   }
-  if (evalCase.xfail !== undefined) {
+  if (evalCase.xfail != null) {
     return verdict === 'fail'
       ? { outcome: 'xfail', reason: evalCase.xfail }
       : {

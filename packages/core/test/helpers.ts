@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { onTestFinished } from 'vitest';
 import type { EvalCase, EvalDefinition, Reporter, Scorer, TrialkitEvent } from '../src/index.js';
 
 /** Reads a file from the repository's spec/ directory. */
@@ -88,13 +89,15 @@ export const equals: Scorer<unknown, unknown, unknown> = {
 
 /**
  * A step of a scripted task: `error` throws an error with the HTTP status 503, which is about
- * infrastructure, and `throw` a plain `TypeError`, which is a failure.
+ * infrastructure, `throw` a plain `TypeError`, which is a failure, and `skip` calls `ctx.skip`.
  */
-export type Step = 'pass' | 'fail' | 'error' | 'throw';
+export type Step = 'pass' | 'fail' | 'error' | 'throw' | 'skip';
 
 /**
  * An eval whose task follows a script per case: each trial takes the next step. `calls` counts the
- * trials per case. It is not enumerable: core refuses a field that a definition does not have.
+ * trials per case. It is not enumerable: core refuses a field that a definition does not have. A
+ * trial after the last step of its script fails the test that runs it, so that no test passes on
+ * the outcome of a script that ran out.
  */
 export function scriptedEval(
   scripts: Record<string, Step[]>,
@@ -110,16 +113,24 @@ export function scriptedEval(
     name: 'scripted',
     dataset: { id: 'scripted', cases },
     scorers: [equals],
-    async task(input) {
+    async task(input, ctx) {
       const trial = (calls.get(input) ?? 0) + 1;
       calls.set(input, trial);
-      const step = scripts[input]?.[trial - 1] ?? 'error';
+      const step = scripts[input]?.[trial - 1];
+      if (step === undefined) {
+        const message = `scriptedEval: the script of ${input} has no step ${trial}`;
+        onTestFinished(() => {
+          throw new Error(message);
+        });
+        throw new Error(message);
+      }
       if (step === 'error') {
         throw Object.assign(new Error(`scripted error in ${input} trial ${trial}`), {
           status: 503,
         });
       }
       if (step === 'throw') throw new TypeError(`scripted throw in ${input} trial ${trial}`);
+      if (step === 'skip') ctx.skip(`scripted skip in ${input} trial ${trial}`);
       return step === 'pass' ? 'right' : 'wrong';
     },
     ...overrides,

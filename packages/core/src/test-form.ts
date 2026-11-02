@@ -47,14 +47,20 @@ export interface EvalOptions<I, O> extends SuiteOptions, TrialPolicy {
   checks?: readonly SetCheck[];
 }
 
-/** The marks of a case, as in `EvalCase`. */
+/** The marks of a case, as in `EvalCase`. A mark that is `null` is not given. */
 export interface CaseMarks {
   /** An array of strings. */
   tags?: readonly string[];
   metadata?: Metadata;
-  /** Do not run the case. Its outcome is `skip` with this reason, and no set check covers it. */
+  /**
+   * Do not run the case. Its outcome is `skip` with this reason, a non-empty string, and no set
+   * check covers it.
+   */
   skip?: string;
-  /** The case is known to fail, for this reason. A fail becomes `xfail`, a pass becomes `xpass`. */
+  /**
+   * The case is known to fail, for this reason, a non-empty string. A fail becomes `xfail`, a pass
+   * becomes `xpass`.
+   */
   xfail?: string;
 }
 
@@ -315,29 +321,23 @@ function marksOf(caseName: unknown, marks: unknown): CaseMarks {
   return marks;
 }
 
-/** The marks, checked with the rules of a dataset case: they are part of the dataset hash. */
+/**
+ * The marks, checked with the rules of a dataset case: they are part of the dataset hash. A mark
+ * that is `null` is not given.
+ */
 function checkedMarks(caseName: string, { tags, metadata, skip, xfail }: CaseMarks): CaseMarks {
   const at = `it(${describeValue(caseName)})`;
-  if (
-    tags !== undefined &&
-    !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))
-  ) {
+  if (tags != null && !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))) {
     throw new TypeError(`${at}: tags must be an array of strings, got ${describeValue(tags)}`);
   }
-  if (metadata !== undefined) checkMetadata(at, metadata);
-  for (const [key, text] of [
-    ['skip', skip],
-    ['xfail', xfail],
-  ] as const) {
-    if (text !== undefined && typeof text !== 'string') {
-      throw new TypeError(`${at}: ${key} must be a string, got ${describeValue(text)}`);
-    }
-  }
+  if (metadata != null) checkMetadata(at, metadata);
+  if (skip != null) requireText(`${at}: skip`, skip);
+  if (xfail != null) requireText(`${at}: xfail`, xfail);
   return {
-    ...(tags !== undefined && { tags }),
-    ...(metadata !== undefined && { metadata }),
-    ...(skip !== undefined && { skip }),
-    ...(xfail !== undefined && { xfail }),
+    ...(tags != null && { tags }),
+    ...(metadata != null && { metadata }),
+    ...(skip != null && { skip }),
+    ...(xfail != null && { xfail }),
   };
 }
 

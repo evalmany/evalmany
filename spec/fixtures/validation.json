@@ -305,6 +305,39 @@
       }
     },
     {
+      "title": "a config with two numbers that JSON cannot write: the first in the order of the sorted keys is the problem",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "put": "options.config",
+      "values": [
+        {
+          "\u0000": {
+            "$number": "Infinity"
+          },
+          "": {
+            "": {
+              "$number": "NaN"
+            }
+          }
+        }
+      ],
+      "error": {
+        "kind": "type",
+        "message": "config must be JSON: NaN is not valid JSON"
+      }
+    },
+    {
+      "title": "an input that is an integer of 397 digits, beyond the largest double: JavaScript reads it as Infinity",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "put": "definition.dataset.cases.0.input",
+      "values": [
+        1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+      ],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[0].input must be a JSON value: Infinity is not valid JSON"
+      }
+    },
+    {
       "title": "a config that has more than 500 levels, counting the event that holds it and the config",
       "calls": ["startRun", "createSuite", "runEval"],
       "options": {
@@ -670,6 +703,64 @@
       "error": {
         "kind": "type",
         "message": "dataset.cases[0].tags must be an array of strings, got {value}"
+      }
+    },
+    {
+      "title": "a skip mark that is not a non-empty string: it would skip the case",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.skip",
+      "values": [false, 0, "", true, 5, {}, []],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].skip must be a non-empty string, got {value}"
+      }
+    },
+    {
+      "title": "an xfail mark that is not a non-empty string: it would hide a failure",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x"
+            },
+            {
+              "id": "b",
+              "input": "y"
+            },
+            {
+              "id": "c",
+              "input": "z"
+            }
+          ]
+        }
+      },
+      "put": "definition.dataset.cases.2.xfail",
+      "values": [false, 0, "", true, 5, {}, []],
+      "error": {
+        "kind": "type",
+        "message": "dataset.cases[2].xfail must be a non-empty string, got {value}"
       }
     },
     {
@@ -1547,6 +1638,27 @@
               "id": "set checks",
               "input": "y",
               "tags": []
+            }
+          ]
+        }
+      },
+      "accepted": true
+    },
+    {
+      "title": "the optional fields of a case that are null: they are not given, as in JSON from another program",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "definition": {
+        "dataset": {
+          "id": "d",
+          "cases": [
+            {
+              "id": "a",
+              "input": "x",
+              "expected": null,
+              "tags": null,
+              "metadata": null,
+              "skip": null,
+              "xfail": null
             }
           ]
         }

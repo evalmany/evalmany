@@ -70,8 +70,11 @@ import vitest from '../fixtures/contract/vitest/harness.mjs';
 
 const root = join(import.meta.dirname, '..');
 const harnesses = [vitest, nodeTest, jest];
-/** The adapter turns off the runner timeouts, so a hang would last until the CI job times out. */
-const INVOCATION_TIMEOUT_MS = 120_000;
+/**
+ * The adapter turns off the runner timeouts, so a hang would last until the CI job times out. A
+ * loaded machine took more than 120 s for one invocation, so the limit is 600 s.
+ */
+const INVOCATION_TIMEOUT_MS = 600_000;
 /** Where the default reporter of the adapters writes, in the working directory of the runner. */
 const RESULTS_DIR = 'eval-results';
 
@@ -112,7 +115,9 @@ for (const harness of harnesses) {
     console.log(`${workspace.padEnd(11)} ${runner.padEnd(18)} ${marks.join('  ')}`);
     const problems = [
       ...stale,
-      ...results.flatMap((r) => r.problems.map((p) => `${r.run.name}: ${p}`)),
+      ...results.flatMap((r) =>
+        r.problems.map((p) => `${r.run.name}${r.run.detail ? ` (${r.run.detail})` : ''}: ${p}`),
+      ),
     ];
     for (const problem of problems) console.log(`  ✗ ${problem}`);
     failed ||= problems.length > 0;
@@ -136,7 +141,12 @@ function runsOf(harness) {
   return [
     { name: 'all', invocations: [[]], ...all },
     ...nameFilters.map((filter) => nameFilterRun(harness, can, filter)),
-    ...harness.extraRuns.map(({ name, args }) => ({ name, invocations: [args], ...all })),
+    ...harness.extraRuns.map(({ name, args, detail }) => ({
+      name,
+      detail,
+      invocations: [args],
+      ...all,
+    })),
     ...(can.abort ? [{ name: 'abort', check: (dir) => checkAbort(dir, harness) }] : []),
     ...(can.only ? [focusedRun(harness, can)] : []),
     // Each eval is in one test file, so it runs in one shard, and each test in exactly one.

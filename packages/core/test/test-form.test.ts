@@ -192,6 +192,17 @@ describe('createTestSuite: declaration', () => {
       'it("a"): a test of an eval takes no runner options; limit each trial with trialTimeoutMs in the options of describeEval',
     ],
     [
+      'a runner timeout after the marks and the body',
+      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        (it as unknown as (...args: unknown[]) => void)('a', { tags: ['x'] }, () => {}, 5000),
+      'it("a"): a test of an eval takes no runner options; limit each trial with trialTimeoutMs in the options of describeEval',
+    ],
+    [
+      'a second argument that is neither the marks nor the body',
+      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', 'tags' as never, () => {}),
+      'it("a"): the second argument must be the marks of the case or the body, got "tags"',
+    ],
+    [
       'a body that is not a function',
       (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', {}, 'body' as never),
       'it("a"): the body must be a function, got "body"',
@@ -214,9 +225,32 @@ describe('createTestSuite: declaration', () => {
       'it("a"): metadata must be a JSON value: NaN is not valid JSON',
     ],
     [
+      'metadata that is not an object',
+      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        it('a', { metadata: 'text' as never }, () => {}),
+      'it("a"): metadata must be an object, got "text"',
+    ],
+    [
       'a skip mark that is not a string',
       (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', { skip: 5 as never }, () => {}),
-      'it("a"): skip must be a string, got 5',
+      'it("a"): skip must be a non-empty string, got 5',
+    ],
+    [
+      'a skip mark that is empty: it would skip the case',
+      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) => it('a', { skip: '' }, () => {}),
+      'it("a"): skip must be a non-empty string, got ""',
+    ],
+    [
+      'an xfail mark that is false: it would hide a failure',
+      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        it('a', { xfail: false as never }, () => {}),
+      'it("a"): xfail must be a non-empty string, got false',
+    ],
+    [
+      'an xfail mark of a row that is empty',
+      (it: Parameters<Parameters<typeof suiteOf>[0]>[0]) =>
+        it.for([{ id: 'a', xfail: '' }])('$id', () => {}),
+      'it("a"): xfail must be a non-empty string, got ""',
     ],
     [
       'two tests with one name',
@@ -249,16 +283,75 @@ describe('createTestSuite: declaration', () => {
     });
   });
 
-  it('throws when it is called after the callback returned', () => {
-    let later: (() => void) | undefined;
+  it('throws when it or it.for is called after the callback returned', () => {
+    const later: (() => void)[] = [];
     suiteOf((it) => {
       it('a', () => {});
-      later = () => it('b', () => {});
+      later.push(
+        () => it('b', () => {}),
+        () => it.for([{ id: 'c' }])('$id', () => {}),
+      );
     });
-    expect(thrownBy(() => later?.())).toMatchObject({
-      message:
-        'it: called after the callback of describeEval returned; declare each test inside the callback',
+    for (const call of later) {
+      expect(thrownBy(call)).toMatchObject({
+        message:
+          'it: called after the callback of describeEval returned; declare each test inside the callback',
+      });
+    }
+  });
+
+  it('refuses it.for rows that are not an array, a name that is not text, and a body that is not a function', () => {
+    // TypeScript refuses these values, so cast, as JavaScript would not.
+    const declaring = (rows: unknown, name: unknown, body: unknown) => () =>
+      suiteOf((it) =>
+        (it.for as unknown as (rows: unknown) => (name: unknown, body: unknown) => void)(rows)(
+          name,
+          body,
+        ),
+      );
+    expect(thrownBy(declaring('abc', 'n', () => {}))).toMatchObject({
+      name: 'TypeError',
+      message: 'it.for: rows must be an array, got "abc"',
     });
+    expect(thrownBy(declaring([{}], '', () => {}))).toMatchObject({
+      name: 'TypeError',
+      message: 'it.for: name must be a non-empty string, got ""',
+    });
+    expect(thrownBy(declaring([{}], 'n', 'x'))).toMatchObject({
+      name: 'TypeError',
+      message: 'it.for: the body must be a function, got "x"',
+    });
+  });
+
+  it('names a row by a nested field of any length, and by the JSON of a field that is not text', () => {
+    const suite = suiteOf((it) =>
+      it.for([
+        { a: { bcd: 'x' }, o: { k: 1 }, n: 5 },
+        { a: { bcd: 'y' }, o: [1, 'two'], n: null },
+      ])('$a.bcd $o $n', () => {}),
+    );
+    expect(suite.tests.map(({ name }) => name)).toEqual(['x {"k":1} 5', 'y [1,"two"] null']);
+  });
+
+  it('takes a mark that is null as not given, as in a row read from JSON', async () => {
+    const reporter = memoryReporter();
+    const suite = suiteOf(
+      (it) => {
+        it('null marks', { tags: null, metadata: null, skip: null, xfail: null } as never, () => {
+          throw assertion('wrong');
+        });
+        it.for([{ id: 'null row', skip: null, xfail: null }])('$id', () => {
+          throw assertion('wrong');
+        });
+      },
+      { reporters: [reporter] },
+    );
+    // Neither case skips, and neither failure is an expected one: both tests fail.
+    expect((await execute(suite, 'null marks')).status).toBe('fail');
+    expect((await execute(suite, 'null row')).status).toBe('fail');
+    await suite.close();
+    const started = eventsOf(reporter.events, 'CaseStarted');
+    expect(started.map((event) => event.type === 'CaseStarted' && event.tags)).toEqual([[], []]);
   });
 
   it.each([
@@ -537,6 +630,147 @@ describe('createTestSuite: the run', () => {
     });
     await expect(suite.close()).rejects.toThrow('run stopped early by tokenBudget');
   });
+
+  it('gives partialChecks to the run: with partialChecks: fail, a partial set check fails', async () => {
+    const suite = suiteOf(
+      (it) => {
+        it('a', async ({ run }) => void (await run('I was charged twice.')));
+        it('b', async ({ run }) => void (await run('The app crashed.')));
+      },
+      { checks: [rate({ name: 'all pass' }).atLeast(1)], partialChecks: 'fail' },
+    );
+    // A name filter ran `a` only.
+    await execute(suite, 'a');
+    expect(errorOf(await execute(suite, 'set checks')).message).toBe(
+      '1 of 1 set checks failed\n✗ all pass: fail — partial: 1 of 2 cases ran',
+    );
+  });
+
+  it('runs two blocks of one file as two evals, each with its own policy, labels and reporters', async () => {
+    const reporters = [memoryReporter(), memoryReporter()];
+    const suites = [
+      suiteOf(
+        (it) =>
+          it('a', async ({ run }) => {
+            if ((await run('I was charged twice.')) !== 'billing') throw assertion('wrong');
+          }),
+        {
+          name: 'strict',
+          trials: 3,
+          verdict: 'majority',
+          labels: { model: 'a' },
+          reporters: reporters.slice(0, 1),
+        },
+      ),
+      suiteOf(
+        (it) =>
+          it('a', async ({ run }) => {
+            // The same case id with another input: each block has its own case.
+            if ((await run('The app crashed.')) !== 'bug') throw assertion('wrong');
+          }),
+        { name: 'lenient', labels: { model: 'b' }, reporters },
+      ),
+    ];
+    for (const suite of suites) {
+      expect(await execute(suite, 'a')).toMatchObject({ status: 'pass' });
+      await suite.close();
+    }
+    const runs = reporters.map(({ events }) => {
+      const byRun = Map.groupBy(events, (event) => event.runId);
+      return [...byRun.values()].map((run) => ({
+        started: run.find((event) => event.type === 'RunStarted'),
+        trials: eventsOf(run, 'TrialStarted').length,
+      }));
+    });
+    const strict = {
+      started: {
+        policy: { trials: 3, verdict: 'majority', earlyStop: true, errorRetries: 0 },
+        labels: { model: 'a' },
+      },
+      trials: 2,
+    };
+    const lenient = {
+      started: {
+        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        labels: { model: 'b' },
+      },
+      trials: 1,
+    };
+    // The first reporter is in both blocks, the second one only in `lenient`.
+    expect(runs).toMatchObject([[strict, lenient], [lenient]]);
+  });
+
+  it('calls the body of it.for with the row and the trial context', async () => {
+    const seen: unknown[] = [];
+    const suite = suiteOf((it) =>
+      it.for([{ id: 'a', n: 1 }])('$id', async (row, ctx) => {
+        seen.push(row, ctx.caseId, ctx.trial);
+        await ctx.run('I was charged twice.');
+      }),
+    );
+    expect(await execute(suite, 'a')).toMatchObject({ status: 'pass' });
+    expect(seen).toEqual([{ id: 'a', n: 1 }, 'a', 1]);
+  });
+
+  it('lets the body read the traceId that it set, as a property of the context', async () => {
+    const seen: unknown[] = [];
+    const suite = suiteOf((it) =>
+      it('a', async (ctx) => {
+        ctx.traceId = 'trace-1';
+        seen.push(ctx.traceId, Object.keys(ctx).includes('traceId'));
+        await ctx.run('I was charged twice.');
+      }),
+    );
+    expect(await execute(suite, 'a')).toMatchObject({ status: 'pass' });
+    expect(seen).toEqual(['trace-1', true]);
+  });
+
+  it('gives the error of the last failing trial when a later trial passed', async () => {
+    const suite = suiteOf(
+      (it) =>
+        it('a', async ({ run, trial }) => {
+          if (trial < 3) throw assertion(`assertion of trial ${trial}`);
+          await run('I was charged twice.');
+        }),
+      { trials: 3, verdict: 'majority', earlyStop: false },
+    );
+    expect(errorOf(await execute(suite, 'a')).message).toBe(
+      '1/3 trials passed, needs 2; assertion of trial 2\n  trial 1: assertion of trial 1',
+    );
+  });
+
+  it('lists the assertion of each other failing trial, not its first score', async () => {
+    const fine: Scorer<string, string> = {
+      name: 'fine',
+      version: '1',
+      score: () => ({ value: 1, pass: true, reason: 'looks fine' }),
+    };
+    const suite = suiteOf(
+      (it) =>
+        it('a', async ({ run, score, trial }) => {
+          await score(fine, await run('I was charged twice.'));
+          throw assertion(`the real reason ${trial}`);
+        }),
+      { trials: 2, earlyStop: false },
+    );
+    expect(errorOf(await execute(suite, 'a')).message).toBe(
+      '0/2 trials passed, needs 2; the real reason 2\n  trial 1: the real reason 1',
+    );
+  });
+
+  it('keeps the class of a mistake in the use of trialkit in the test error: a RangeError', async () => {
+    const suite = suiteOf((it) =>
+      it('a', (ctx) => {
+        ctx.metric('latency', Number.NaN);
+      }),
+    );
+    const error = errorOf(await execute(suite, 'a'));
+    expect(error).toBeInstanceOf(RangeError);
+    expect(isInfrastructureError(error)).toBe(false);
+    expect(error.message).toBe(
+      '0/0 trials passed, 1 error, needs 1; RangeError: metric "latency": NaN is not a finite number',
+    );
+  });
 });
 
 describe('createTestSuite: what a thrown value does to a trial', () => {
@@ -810,6 +1044,123 @@ describe('createTestSuite: a run or score call that the body did not await', () 
     }
     expect(unhandled).toEqual([]);
   });
+
+  it('ends the trial in error for a bare call that settled before the body ended', async () => {
+    const error = await errorOfBody(async ({ run }) => {
+      void run('I was charged twice.');
+      // The call settles while the body goes on, and nobody awaits it.
+      await nextTurn();
+    });
+    expect(error.message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited',
+    );
+  });
+
+  it('ends the trial in error for a call whose then the body used without waiting for it', async () => {
+    const error = await errorOfBody(({ run }) => {
+      void run('I was charged twice.').then(() => undefined);
+    });
+    expect(error.message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited',
+    );
+  });
+
+  it('names the call that the body did not await, also when core refused the call', async () => {
+    const refusedInput = await errorOfBody(({ run }) => {
+      void run(1n as unknown as string);
+    });
+    expect(refusedInput.message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited',
+    );
+    const refusedScorer = await errorOfBody(async ({ run, score }) => {
+      const scorer = { name: '', version: '1', score: () => 1 };
+      void score(scorer as unknown as Scorer<string, string>, await run('I was charged twice.'));
+    });
+    expect(refusedScorer.message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: score() was not awaited',
+    );
+    // The second trial calls run with another input than the first one.
+    const suite = suiteOf(
+      (it) =>
+        it('case', async ({ run, trial }) => {
+          if (trial === 1) await run('I was charged twice.');
+          else void run('The app crashed.');
+        }),
+      { trials: 2 },
+    );
+    expect(errorOf(await execute(suite, 'case')).message).toBe(
+      '1/1 trials passed, 1 error, needs 2; TypeError: run() was not awaited',
+    );
+  });
+
+  it('ends the trial in error for an input that is not JSON, also when the body catches the refusal', async () => {
+    const error = await errorOfBody(async ({ run }) => {
+      try {
+        await run(1n as unknown as string);
+      } catch {
+        // The body swallows the refusal.
+      }
+    });
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: run: the input must be JSON: a bigint is not a JSON value',
+    );
+  });
+
+  it.each<[string, unknown, string]>([
+    [
+      'an empty name',
+      { name: '', version: '1', score: () => 1 },
+      'name must be a non-empty string, got ""',
+    ],
+    [
+      'a name that is not text',
+      { name: 5, version: '1', score: () => 1 },
+      'name must be a non-empty string, got 5',
+    ],
+    [
+      'a version that is not text',
+      { name: 'n', version: 3, score: () => 1 },
+      'version must be a non-empty string, got 3',
+    ],
+    [
+      'an empty version',
+      { name: 'n', version: '', score: () => 1 },
+      'version must be a non-empty string, got ""',
+    ],
+    [
+      'a score that is not a function',
+      { name: 'n', version: '1', score: 'x' },
+      'score must be a function, got "x"',
+    ],
+  ])('ends the trial in error for a scorer with %s', async (_, scorer, problem) => {
+    const error = await errorOfBody(async ({ run, score }) => {
+      await score(scorer as Scorer<string, string>, await run('I was charged twice.'));
+    });
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(
+      `0/0 trials passed, 1 error, needs 1; TypeError: score: scorer.${problem}`,
+    );
+  });
+
+  it('lets the body go on when it catches the skip signal of a scorer: the trial passes', async () => {
+    const skipping: Scorer<string, string> = {
+      name: 'skipping',
+      version: '1',
+      score: ({ ctx }) => ctx.skip('no account'),
+    };
+    const suite = suiteOf((it) =>
+      it('case', async ({ run, score }) => {
+        const output = await run('I was charged twice.');
+        try {
+          await score(skipping, output);
+        } catch {
+          // The body goes on.
+        }
+      }),
+    );
+    expect(await execute(suite, 'case')).toMatchObject({ status: 'pass' });
+  });
 });
 
 describe('createTestSuite: declarations that would run less than they say', () => {
@@ -921,11 +1272,14 @@ describe('createTestSuite: fake timers', () => {
 });
 
 /**
- * Resolves after the current turn of the event loop. Node.js reports an unhandled rejection after
- * the microtasks of a turn, so a test that looks for one waits for this. No time passes.
+ * Resolves after two turns of the event loop. Node.js reports an unhandled rejection after the
+ * microtasks of a turn, so a test that looks for one waits for this; the second turn also covers a
+ * rejection that a callback of the first turn makes. No time passes.
  */
-function nextTurn(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  setImmediate(resolve);
-  return promise;
+async function nextTurn(): Promise<void> {
+  for (let turn = 0; turn < 2; turn++) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setImmediate(resolve);
+    await promise;
+  }
 }

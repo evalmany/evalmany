@@ -87,8 +87,9 @@ function decideCheck(
   partialChecks: 'skip' | 'fail',
 ): Omit<CheckResult, 'name'> {
   // Cases marked `skip` in the dataset are left out by design, so they never make a check partial.
+  // A mark that is `null` is not given.
   const covered = cases.filter(
-    (c) => c.skip === undefined && (check.where === undefined || Boolean(check.where(c))),
+    (c) => c.skip == null && (check.where === undefined || Boolean(check.where(c))),
   );
   if (covered.length === 0) return { outcome: 'error', reason: 'no cases match' };
 
@@ -133,7 +134,7 @@ export function skippedWhileRunning<C extends Pick<CaseResult, 'caseId' | 'outco
   dataset: readonly Pick<EvalCase<unknown, unknown>, 'id' | 'skip'>[],
 ): { skipped: C[]; counted: number } | undefined {
   if (!checks.some(({ outcome }) => outcome === 'skip')) return undefined;
-  const marked = new Set(dataset.flatMap(({ id, skip }) => (skip === undefined ? [] : [id])));
+  const marked = new Set(dataset.flatMap(({ id, skip }) => (skip == null ? [] : [id])));
   const counted = cases.filter(({ caseId }) => !marked.has(caseId));
   const skipped = counted.filter(({ outcome }) => outcome === 'skip');
   return skipped.length === 0 ? undefined : { skipped, counted: counted.length };

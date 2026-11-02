@@ -359,22 +359,25 @@ function validateDataset(evalName: string, dataset: unknown): string {
   return id;
 }
 
+/**
+ * A field of a case that is `undefined` or `null` (from JavaScript or JSON) is not given. A `skip`
+ * or `xfail` mark is a reason: `false`, `0` or `''` would skip the case or hide its failure.
+ */
 function validateCase(index: number, evalCase: unknown): void {
   if (!isObject(evalCase)) {
     throw new TypeError(
       `dataset.cases[${index}] must be an EvalCase, got ${describeValue(evalCase)}`,
     );
   }
-  const { id, tags } = evalCase;
+  const { id, tags, skip, xfail } = evalCase;
   requireText(`dataset.cases[${index}].id`, id);
-  if (
-    tags !== undefined &&
-    !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))
-  ) {
+  if (tags != null && !(Array.isArray(tags) && tags.every((tag) => typeof tag === 'string'))) {
     throw new TypeError(
       `dataset.cases[${index}].tags must be an array of strings, got ${describeValue(tags)}`,
     );
   }
+  if (skip != null) requireText(`dataset.cases[${index}].skip`, skip);
+  if (xfail != null) requireText(`dataset.cases[${index}].xfail`, xfail);
 }
 
 /** Throws when two items have one name: reports key scores and checks by name, so they would merge. */

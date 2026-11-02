@@ -1,5 +1,5 @@
 {
-  "description": "Which values that the task, a scorer, a set check or the test body throws end in error and which end in fail. error: the value is about infrastructure (isInfrastructureError, is_infrastructure_error). fail: anything else, with the message of the value as the reason. Each row has why, error (the shape of the thrown value), class (error or fail) and, for a shape that one language cannot build, only (typescript or python). A shape has these keys: name and message (TypeScript: an Error with this name; Python: an exception of the built-in class of that name when Python has one, else of a new subclass of Exception with that name), status (an attribute status), statusCode (TypeScript: statusCode; Python: status_code), code (TypeScript: the property code), errno (Python: an OSError with the errno of that name), infrastructure (true: the brand of infrastructureError, the attribute trialkit with the value infrastructure), cause (a shape: TypeScript cause, Python __cause__) and value (TypeScript: a thrown value that is not an error, a JSON value). The rule reads the value and up to three causes behind it, the causes that a trial records. A trial whose signal aborted ends in error whatever was thrown; no row here has an abort.",
+  "description": "Which values that the task, a scorer, a set check or the test body throws end in error and which end in fail. error: the value is about infrastructure (isInfrastructureError, is_infrastructure_error). fail: anything else, with the message of the value as the reason. Each row has why, error (the shape of the thrown value), class (error or fail) and, for a shape that one language cannot build, only (typescript or python). A shape has these keys: name and message (TypeScript: an Error with this name; Python: an exception of the built-in class of that name when Python has one, else of a new subclass of Exception with that name), status (an attribute status), statusCode (TypeScript: statusCode; Python: status_code), code (TypeScript: the property code), errno (Python: an OSError with the errno of that name), infrastructure (true: the brand of infrastructureError, the attribute trialkit with the value infrastructure), cause (a shape: TypeScript cause, Python __cause__) and value (TypeScript: a thrown value that is not an error, a JSON value). A status written as an integral float (503.0) is a float in Python and the integer in TypeScript; it counts as the integer in both. The rule reads the value and up to three causes behind it, the causes that a trial records. A trial whose signal aborted ends in error whatever was thrown; no row here has an abort.",
   "cases": [
     {
       "why": "an error of the app: a field that the output does not have",
@@ -112,6 +112,16 @@
     {
       "why": "an HTTP error status under the other name: statusCode",
       "error": { "name": "HTTPError", "message": "Bad Gateway", "statusCode": 502 },
+      "class": "error"
+    },
+    {
+      "why": "an HTTP error status that is an integral float: JSON and JavaScript do not tell 503.0 from 503",
+      "error": { "name": "APIError", "message": "503", "status": 503.0 },
+      "class": "error"
+    },
+    {
+      "why": "an HTTP error status under the other name that is an integral float",
+      "error": { "name": "HTTPError", "message": "Bad Gateway", "statusCode": 502.0 },
       "class": "error"
     },
     {
@@ -247,6 +257,93 @@
       "only": "typescript"
     },
     {
+      "why": "a connection that the other side aborted",
+      "error": { "name": "Error", "message": "read ECONNABORTED", "code": "ECONNABORTED" },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a DNS lookup that failed for now, behind the error of an SDK",
+      "error": {
+        "name": "Error",
+        "message": "Connection error.",
+        "cause": {
+          "name": "Error",
+          "message": "getaddrinfo EAI_AGAIN api.example.com",
+          "code": "EAI_AGAIN"
+        }
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a write to a socket whose other side closed",
+      "error": { "name": "Error", "message": "write EPIPE", "code": "EPIPE" },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a host that the network cannot reach",
+      "error": {
+        "name": "Error",
+        "message": "connect EHOSTUNREACH 10.0.0.1:443",
+        "code": "EHOSTUNREACH"
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a network that cannot be reached",
+      "error": {
+        "name": "Error",
+        "message": "connect ENETUNREACH 10.0.0.1:443",
+        "code": "ENETUNREACH"
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a socket of undici whose other side closed, without the error of fetch around it",
+      "error": { "name": "SocketError", "message": "other side closed", "code": "UND_ERR_SOCKET" },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a connection of undici that timed out",
+      "error": {
+        "name": "ConnectTimeoutError",
+        "message": "Connect Timeout Error",
+        "code": "UND_ERR_CONNECT_TIMEOUT"
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a reply of undici whose headers did not come in time",
+      "error": {
+        "name": "HeadersTimeoutError",
+        "message": "Headers Timeout Error",
+        "code": "UND_ERR_HEADERS_TIMEOUT"
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a reply of undici whose body did not come in time",
+      "error": {
+        "name": "BodyTimeoutError",
+        "message": "Body Timeout Error",
+        "code": "UND_ERR_BODY_TIMEOUT"
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "the message fetch failed on an error that is not a TypeError: an error of the app",
+      "error": { "name": "Error", "message": "fetch failed" },
+      "class": "fail"
+    },
+    {
       "why": "a code that is not about the network",
       "error": { "name": "Error", "message": "ENOENT: no such file", "code": "ENOENT" },
       "class": "fail",
@@ -291,6 +388,24 @@
     {
       "why": "a host that the network cannot reach",
       "error": { "name": "OSError", "message": "no route to host", "errno": "EHOSTUNREACH" },
+      "class": "error",
+      "only": "python"
+    },
+    {
+      "why": "a host that is down: an OSError of no class of its own, known by its errno",
+      "error": { "name": "OSError", "message": "host is down", "errno": "EHOSTDOWN" },
+      "class": "error",
+      "only": "python"
+    },
+    {
+      "why": "a network that is down",
+      "error": { "name": "OSError", "message": "network is down", "errno": "ENETDOWN" },
+      "class": "error",
+      "only": "python"
+    },
+    {
+      "why": "a connection that the network reset",
+      "error": { "name": "OSError", "message": "network dropped connection", "errno": "ENETRESET" },
       "class": "error",
       "only": "python"
     },

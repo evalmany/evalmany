@@ -23,7 +23,11 @@ const verdicts = (trials: number): Verdict[] => [
 
 /** The definition with fields that its type refuses, as JavaScript or a cast can give them. */
 function withFields(fields: Record<string, unknown>): EvalDefinition<string, string, string> {
-  return scriptedEval({ a: ['pass'] }, fields as Partial<EvalDefinition<string, string, string>>);
+  // Two steps: the policies of these tests run up to two trials.
+  return scriptedEval(
+    { a: ['pass', 'pass'] },
+    fields as Partial<EvalDefinition<string, string, string>>,
+  );
 }
 
 /** What the run threw, or `undefined`. */
@@ -35,31 +39,41 @@ async function thrownBy(definition: EvalDefinition<string, string, string>): Pro
 }
 
 describe('trial policy', () => {
-  it('gives the same verdict with early stop as with every trial', async () => {
-    for (let trials = 1; trials <= 5; trials++) {
-      const scripts = scriptsFor([...sequences(['pass', 'fail'], trials)]);
+  // The tests that run every sequence take one number of trials each, so that no test holds the
+  // whole enumeration.
+  it.each([1, 2, 3, 4, 5])(
+    'gives the same verdict with early stop as with every trial, also with skip steps (trials: %i)',
+    async (trials) => {
+      // A skip after the counted trials decided the verdict keeps the verdict, and a skip while
+      // the verdict is open ends the case in `skip`, so early stop changes no outcome.
+      const scripts = scriptsFor([...sequences(['pass', 'fail', 'skip'], trials)]);
       for (const verdict of verdicts(trials)) {
         const full = await runEval(scriptedEval(scripts, { trials, verdict, earlyStop: false }));
         const early = await runEval(scriptedEval(scripts, { trials, verdict, earlyStop: true }));
-        expect(early.cases.map((c) => c.outcome)).toEqual(full.cases.map((c) => c.outcome));
+        expect(early.cases.map((c) => [c.caseId, c.outcome])).toEqual(
+          full.cases.map((c) => [c.caseId, c.outcome]),
+        );
       }
-    }
-  });
+    },
+  );
 
-  it('never turns an error trial into a fail', async () => {
-    // Removing the error steps from a script may change the outcome only to or from `error`.
-    const policy: TrialPolicy = {
-      trials: 3,
-      verdict: 'majority',
-      earlyStop: false,
-      errorRetries: 2,
-    };
-    for (let length = 1; length <= 5; length++) {
+  it.each([1, 2, 3, 4, 5])(
+    'never turns an error trial into a fail (script length: %i)',
+    async (length) => {
+      // Removing the error steps from a script may change the outcome only to or from `error`. The
+      // trials after the last step of the script end in `error` too: each script ends with errors.
+      const policy: TrialPolicy = {
+        trials: 3,
+        verdict: 'majority',
+        earlyStop: false,
+        errorRetries: 2,
+      };
+      const padded = (steps: Step[]): Step[] => [...steps, ...Array<Step>(8).fill('error')];
       const all = [...sequences(['pass', 'fail', 'error'], length)];
-      const withErrors = await runEval(scriptedEval(scriptsFor(all), policy));
+      const withErrors = await runEval(scriptedEval(scriptsFor(all, padded), policy));
       const withoutErrors = await runEval(
         scriptedEval(
-          scriptsFor(all, (s) => s.filter((step) => step !== 'error')),
+          scriptsFor(all, (s) => padded(s.filter((step) => step !== 'error'))),
           policy,
         ),
       );
@@ -67,30 +81,31 @@ describe('trial policy', () => {
         expect([withoutErrors.cases[i]?.outcome, 'error']).toContain(result.outcome);
         expect(result.errors).toBeLessThanOrEqual(3);
       });
-    }
-  });
+    },
+  );
 
-  it('decides every pass/fail sequence as an independent rule says, up to 6 trials', async () => {
-    // The rule in other words than policy.ts: `all` needs every trial, `majority` more than half
-    // of them (2 of 2, 3 of 4, 4 of 6), and `{ atLeast: n }` n of them.
-    const passes = (verdict: Verdict, trials: number, passed: number): boolean => {
-      if (verdict === 'all') return passed === trials;
-      if (verdict === 'majority') return passed * 2 > trials;
-      return passed >= verdict.atLeast;
-    };
-    for (let trials = 1; trials <= 6; trials++) {
+  it.each([1, 2, 3, 4, 5, 6])(
+    'decides every pass/fail sequence as an independent rule says (trials: %i)',
+    async (trials) => {
+      // The rule in other words than policy.ts: `all` needs every trial, `majority` more than half
+      // of them (2 of 2, 3 of 4, 4 of 6), and `{ atLeast: n }` n of them.
+      const passes = (verdict: Verdict, passed: number): boolean => {
+        if (verdict === 'all') return passed === trials;
+        if (verdict === 'majority') return passed * 2 > trials;
+        return passed >= verdict.atLeast;
+      };
       const all = [...sequences(['pass', 'fail'], trials)];
       for (const verdict of verdicts(trials)) {
         const definition = scriptedEval(scriptsFor(all), { trials, verdict, earlyStop: false });
         const { cases } = await runEval(definition);
         const expected = all.map((steps) => {
           const passed = steps.filter((step) => step === 'pass').length;
-          return passes(verdict, trials, passed) ? 'pass' : 'fail';
+          return passes(verdict, passed) ? 'pass' : 'fail';
         });
         expect(cases.map((c) => c.outcome)).toEqual(expected);
       }
-    }
-  });
+    },
+  );
 
   it.each([
     [2, ['pass', 'fail'], 'fail', '1 of 2 trials passed, needs 2'],

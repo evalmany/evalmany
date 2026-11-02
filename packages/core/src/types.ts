@@ -1,5 +1,9 @@
 export type Metadata = Record<string, string | number | boolean>;
 
+/**
+ * One case of a dataset. A `tags`, `metadata`, `skip` or `xfail` that is `undefined` or `null`
+ * (from JavaScript or JSON) is not given.
+ */
 export interface EvalCase<I, E = unknown> {
   /** A non-empty string, unique within the dataset. */
   id: string;
@@ -8,9 +12,12 @@ export interface EvalCase<I, E = unknown> {
   /** An array of strings. */
   tags?: readonly string[];
   metadata?: Metadata;
-  /** Do not run the case. Its outcome is `skip`, with this reason. */
+  /** Do not run the case. Its outcome is `skip`, with this reason: a non-empty string. */
   skip?: string;
-  /** The case is known to fail, for this reason. A fail becomes `xfail`; a pass becomes `xpass`. */
+  /**
+   * The case is known to fail, for this reason: a non-empty string. A fail becomes `xfail`; a pass
+   * becomes `xpass`.
+   */
   xfail?: string;
 }
 
@@ -182,8 +189,9 @@ export interface TrialResult {
 
 /**
  * The result of one case. A case that ends in `skip` after some trials ran (the token budget stopped
- * it before its verdict, or the task called `ctx.skip` in a later trial) keeps the `trials`,
- * `passes`, `failures` and `errors` of the trials that ran.
+ * it before its verdict, or the task called `ctx.skip` in a later trial while the verdict was still
+ * open) keeps the `trials`, `passes`, `failures` and `errors` of the trials that ran. A `ctx.skip`
+ * after the counted trials decided the verdict keeps the verdict.
  */
 export interface CaseResult {
   caseId: string;
