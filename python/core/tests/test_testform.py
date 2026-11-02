@@ -321,8 +321,10 @@ BAD_CASES: list[tuple[list[Any], str]] = [
         [("a", wrong(metadata={"k": Missing()}))],
         "dataset.cases[0].metadata must be a JSON value: a Missing is not a JSON value",
     ),
-    ([("a", wrong(skip=5))], "dataset.cases[0].skip must be a string, got 5"),
-    ([("a", wrong(xfail=5))], "dataset.cases[0].xfail must be a string, got 5"),
+    ([("a", wrong(skip=5))], "dataset.cases[0].skip must be a non-empty string, got 5"),
+    ([("a", wrong(xfail=5))], "dataset.cases[0].xfail must be a non-empty string, got 5"),
+    ([("a", wrong(skip=""))], 'dataset.cases[0].skip must be a non-empty string, got ""'),
+    ([("a", wrong(xfail=False))], "dataset.cases[0].xfail must be a non-empty string, got false"),
     ([("a", {"tags": []})], "cases[0] must have a CaseMarks, got {'tags': []}"),
 ]
 
@@ -1150,9 +1152,10 @@ class TestTheEndOfATrial:
             body(test)
 
         reporter = MemoryReporter()
-        suite = suite_of("a", task=task, trial_timeout_ms=50, reporters=[reporter])
+        suite = suite_of("a", task=task, trial_timeout_ms=1000, reporters=[reporter])
 
-        # A real 50 ms timer: the trial must end while its thread waits.
+        # A real 1 s timer, long enough for the thread hops of the first call on a starved core: the
+        # trial must end while its thread waits.
         report = await run_all(suite, hangs_in_the_body)
         timed_out.set()
         assert await asyncio.to_thread(finished.wait, LOOP_LIMIT_S)
@@ -1160,7 +1163,7 @@ class TestTheEndOfATrial:
 
         error = report["a"]
         assert isinstance(error, InfrastructureError)
-        assert "TimeoutError: trial timed out after 50 ms" in str(error)
+        assert "TimeoutError: trial timed out after 1000 ms" in str(error)
         assert calls == ["before"]
         assert [str(e) for e in stale] == ["run: the trial has ended", "score: the trial has ended"]
         # Only the call that settled in its trial recorded an attachment.
@@ -1263,14 +1266,16 @@ class TestTheEndOfATrial:
             task=task,
             trials=1,
             error_retries=1,
-            trial_timeout_ms=100,
+            trial_timeout_ms=1000,
             reporters=[reporter],
         )
 
-        # A real 100 ms timer: trial 1 must time out while its thread waits for trial 2.
+        # A real 1 s timer: trial 1 must time out while its thread waits for trial 2. Trial 2 has
+        # the same limit, so it must have time for its thread hops on a starved core.
         await run_all(suite, body)
         await suite.close()
 
+        assert await asyncio.to_thread(done.wait, LOOP_LIMIT_S)
         assert calls == ["from trial 2"]
         assert [str(e) for e in late] == ["run: the trial has ended"]
 

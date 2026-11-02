@@ -39,6 +39,7 @@ class DifferenceCase(TypedDict):
 
 _WILSON: list[WilsonCase] = read_spec("fixtures/wilson.json")["cases"]
 _DIFFERENCE: list[DifferenceCase] = read_spec("fixtures/rate-difference.json")["cases"]
+_EXACT: list[DifferenceCase] = read_spec("fixtures/rate-difference.json")["exact"]
 
 
 @pytest.mark.parametrize("case", _WILSON, ids=lambda c: f"{c['passes']}of{c['n']}")
@@ -73,6 +74,18 @@ def test_rate_difference_matches_newcombe(case: DifferenceCase) -> None:
     assert result.difference == pytest.approx(case["difference"], abs=1e-4)
     assert result.low == pytest.approx(case["low"], abs=1e-4)
     assert result.high == pytest.approx(case["high"], abs=1e-4)
+
+
+@pytest.mark.parametrize("case", _EXACT, ids=lambda c: f"{c['a']}-{c['b']}")
+def test_rate_difference_has_the_same_bits_as_typescript(case: DifferenceCase) -> None:
+    # `math.hypot` and `Math.hypot` differ in the last bit for some rates: the fixture lists them.
+    result = rate_difference(Rate(**case["a"]), Rate(**case["b"]))
+
+    assert (result.difference, result.low, result.high) == (
+        case["difference"],
+        case["low"],
+        case["high"],
+    )
 
 
 def test_rate_difference_rejects_an_empty_rate() -> None:

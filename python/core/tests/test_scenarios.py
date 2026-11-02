@@ -58,8 +58,8 @@ async def run_scenario(
             id=case["id"],
             input=case["input"],
             expected=case.get("expected"),
-            tags=tuple(case.get("tags", ())),
-            metadata=case.get("metadata", {}),
+            tags=tuple(case.get("tags") or ()),
+            metadata=case.get("metadata"),
             skip=case.get("skip"),
             xfail=case.get("xfail"),
         )

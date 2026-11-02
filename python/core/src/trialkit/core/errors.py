@@ -16,7 +16,7 @@ import traceback
 from typing import ClassVar, Literal, TypeVar
 
 from trialkit.core.results import ErrorInfo
-from trialkit.core.util import describe_value
+from trialkit.core.util import describe_value, whole_number
 
 # The brand is a plain attribute, not a class check: it survives a second copy of this package, and
 # an error that another package defines can carry it as well.
@@ -97,8 +97,9 @@ def is_infrastructure_error(value: object) -> bool:
     - a failed network: a `ConnectionError`, a `socket.gaierror`, a `socket.herror`, an
       `ssl.SSLError`, or an `OSError` with a network `errno` (`ECONNRESET`, `ECONNREFUSED`,
       `ETIMEDOUT`, `EHOSTUNREACH`, `ENETUNREACH`, `EPIPE` and the like);
-    - an HTTP error: an integer from 400 to 599 in its `status_code` or `status`, or in those of
-      its `response`. An answer of the model is never an HTTP error, so a 401 (a bad key) and a 400
+    - an HTTP error: a whole number from 400 to 599 in its `status_code` or `status`, or in those
+      of its `response`. `503` and `503.0` count alike, as they do in TypeScript, which has one
+      kind of number. An answer of the model is never an HTTP error, so a 401 (a bad key) and a 400
       (a prompt that is too long) are no quality result either.
 
     The value and the errors behind it count, up to three levels (`raise ... from cause`, and the
@@ -186,8 +187,8 @@ def _is_infrastructure_link(error: object) -> bool:
 
 def _has_http_error_status(holder: object) -> bool:
     for attribute in _STATUS_ATTRIBUTES:
-        status = getattr(holder, attribute, None)
-        if isinstance(status, int) and not isinstance(status, bool) and 400 <= status <= 599:
+        status = whole_number(getattr(holder, attribute, None))
+        if status is not None and 400 <= status <= 599:
             return True
     return False
 

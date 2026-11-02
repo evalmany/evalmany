@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import math
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -28,6 +29,7 @@ from trialkit.core import (
     VERSION,
     AtLeast,
     Attachment,
+    CaseResult,
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -45,6 +47,8 @@ from trialkit.core.util import canonical_json, sha256_hex
 
 RIGHT = "right"
 ONE_CASE = [EvalCase(id="a", input="in", expected=RIGHT)]
+# The longest that a test waits for something that must happen. A test that passes never waits.
+LOOP_LIMIT_S = 5
 
 
 async def never(_: str, ctx: TrialContext) -> str:
@@ -390,6 +394,159 @@ class TestTimeouts:
         assert trial.outcome == "error"
         assert (trial.attachments, trial.usage, trial.metrics) == ((), None, None)
 
+    @asynctest
+    async def test_keeps_what_the_trial_recorded_before_its_end_and_drops_what_comes_after(
+        self,
+    ) -> None:
+        reporter = MemoryReporter()
+        late = asyncio.Event()
+        late_errors: list[Exception] = []
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=3, output_tokens=4)
+            ctx.metric("steps", 1)
+            ctx.attach("early", "kept")
+            ctx.trace_id = "early-trace"
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.Event().wait()  # A task that ignores the cancellation goes on.
+            # The trial ended before the cancellation. A late call does nothing, also a call with
+            # a wrong argument: it must not raise into a task that nobody waits for.
+            late_calls: list[Callable[[], object]] = [
+                lambda: ctx.add_usage(input_tokens=50, output_tokens=60),
+                lambda: ctx.add_usage(input_tokens=-1),
+                lambda: ctx.metric("steps", 2),
+                lambda: ctx.metric("more", math.nan),
+                lambda: ctx.attach("late", "dropped"),
+                lambda: ctx.attach("bad", object()),
+                lambda: setattr(ctx, "trace_id", "late-trace"),
+            ]
+            for call in late_calls:
+                try:
+                    call()
+                except Exception as error:
+                    late_errors.append(error)
+            late.set()
+            return RIGHT
+
+        # A real 10 ms wait: the trial must time out before the task goes on.
+        result = await run_eval(single_case_eval(task), trial_timeout_ms=10, reporters=[reporter])
+        await asyncio.wait_for(late.wait(), timeout=LOOP_LIMIT_S)
+
+        trial = result.cases[0].trials[0]
+        assert trial.outcome == "error"
+        assert trial.usage == TokenUsage(3, 4)
+        assert trial.metrics == {"steps": 1}
+        assert [attachment.name for attachment in trial.attachments] == ["early"]
+        assert trial.trace_id == "early-trace"
+        assert result.summary.usage == TokenUsage(3, 4)
+        written = next(e for e in reporter.events if e["type"] == "TrialCompleted")
+        assert (written["usage"], written["metrics"], written["traceId"]) == (
+            {"inputTokens": 3, "outputTokens": 4},
+            {"steps": 1},
+            "early-trace",
+        )
+        assert [e["name"] for e in reporter.events if e["type"] == "Attachment"] == ["early"]
+        assert late_errors == []
+
+
+class TestTheContextAfterTheEnd:
+    """`TrialContext` between the call of a task and the end of its trial, and after it."""
+
+    @staticmethod
+    def context() -> tuple[TrialContext, list[tuple[str, Any]]]:
+        sent: list[tuple[str, Any]] = []
+        return TrialContext("a", 1, lambda name, value: sent.append((name, value))), sent
+
+    @staticmethod
+    def state(ctx: TrialContext) -> tuple[Any, ...]:
+        return (ctx._input_tokens, ctx._output_tokens, ctx._metrics, ctx._attachments, ctx.trace_id)
+
+    def test_does_nothing_for_a_call_after_the_end_and_does_not_check_its_arguments(self) -> None:
+        ctx, sent = self.context()
+        ctx._end()
+
+        # Each argument is wrong. A call after the end is not an error: the task may be a thread
+        # that nobody waits for.
+        ctx.add_usage(input_tokens=-1)
+        ctx.metric("m", math.nan)
+        ctx.attach("a", object())
+        ctx.attach(5, 1)  # type: ignore[arg-type]
+        ctx.trace_id = 5  # type: ignore[assignment]
+
+        assert (self.state(ctx), sent) == ((0, 0, {}, [], None), [])
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda ctx: ctx.add_usage(input_tokens=5),
+            lambda ctx: ctx.metric("m", 1),
+            lambda ctx: ctx.attach("a", 1),
+            lambda ctx: setattr(ctx, "trace_id", "t"),
+        ],
+        ids=["add_usage", "metric", "attach", "trace_id"],
+    )
+    def test_does_nothing_when_the_trial_ends_between_the_check_of_a_call_and_its_lock(
+        self, call: Callable[[TrialContext], None]
+    ) -> None:
+        ctx, sent = self.context()
+        ctx._lock = EndsWhenLocked(ctx)  # type: ignore[assignment]
+
+        call(ctx)
+
+        assert (self.state(ctx), sent) == ((0, 0, {}, [], None), [])
+
+    def test_calls_an_end_callback_when_the_trial_ends_and_at_once_when_it_ended_already(
+        self,
+    ) -> None:
+        ctx, _ = self.context()
+        calls: list[str] = []
+
+        ctx._at_end(lambda: calls.append("first"))
+        assert calls == []
+        ctx._end()
+        assert calls == ["first"]
+        ctx._at_end(lambda: calls.append("late"))
+        assert calls == ["first", "late"]
+        ctx._end()
+
+        # A second end calls nothing again.
+        assert calls == ["first", "late"]
+
+    @pytest.mark.parametrize("value", [True, "1", None, [1], math.inf])
+    def test_refuses_a_metric_that_is_not_a_finite_number(self, value: Any) -> None:
+        ctx, _ = self.context()
+
+        with pytest.raises(ValueError, match=r'^metric "m": .* is not a finite number$'):
+            ctx.metric("m", value)
+
+        assert self.state(ctx) == (0, 0, {}, [], None)
+
+    @pytest.mark.parametrize("counts", [(True, 0), (0, True), ("5", 0), (0, [1]), (-1, 0)])
+    def test_refuses_token_counts_that_are_not_numbers_from_zero(
+        self, counts: tuple[Any, Any]
+    ) -> None:
+        ctx, _ = self.context()
+
+        with pytest.raises(ValueError, match=r"^add_usage: token counts must be finite and >= 0"):
+            ctx.add_usage(*counts)
+
+        assert self.state(ctx) == (0, 0, {}, [], None)
+
+
+class EndsWhenLocked:
+    """A lock that lets the trial end when a call takes it: the race of a thread that passed the
+    check of the call just before the end."""
+
+    def __init__(self, ctx: TrialContext) -> None:
+        self._ctx = ctx
+
+    def __enter__(self) -> EndsWhenLocked:
+        self._ctx._ended = True
+        return self
+
+    def __exit__(self, *error: object) -> None:
+        return None
+
 
 class TestCancellation:
     @asynctest
@@ -531,6 +688,40 @@ class TestCancellation:
         assert (result.cases[0].reason or "").startswith("CancelledError: ")
         # The cancellation came from inside the trial, not from outside: no one stopped the run.
         assert result.summary.stopped_by is None
+
+    @asynctest
+    async def test_cancelling_the_run_stops_each_running_case_and_starts_no_queued_one(
+        self,
+    ) -> None:
+        reporter = MemoryReporter()
+        started: list[str] = []
+        cancelled: list[str] = []
+        both_run = asyncio.Event()
+
+        async def task(case_id: str, ctx: TrialContext) -> str:
+            started.append(case_id)
+            if len(started) == 2:
+                both_run.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.append(case_id)
+                raise
+            return RIGHT
+
+        definition, _ = scripted_eval({case: ["pass"] for case in "abcd"}, task=task)
+        running = asyncio.ensure_future(run_eval(definition, concurrency=2, reporters=[reporter]))
+        await both_run.wait()
+
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+        assert sorted(cancelled) == ["a", "b"]
+        assert started == ["a", "b"]
+        completed = reporter.events[-1]
+        assert completed["type"] == "RunCompleted"
+        assert (completed["summary"]["ok"], completed["summary"]["stoppedBy"]) == (False, "signal")
 
 
 class TestConcurrency:
@@ -1055,6 +1246,231 @@ class TestSkipAfterUsage:
 
         result = await run_eval(single_case_eval(task))
         assert result.summary.usage == TokenUsage(0, 0)
+
+
+class TestSkipAfterAVerdict:
+    """A trial that ends in `ctx.skip` after the counted trials decided the verdict does not change
+    it, with the early stop on or off. While the verdict is open, the skip ends the case in
+    `skip`.
+    """
+
+    @staticmethod
+    async def case_of(script: list[Any], **policy: Any) -> CaseResult:
+        definition, _ = scripted_eval({"only": script}, **policy)
+        return (await run_eval(definition)).cases[0]
+
+    @pytest.mark.parametrize(
+        ("script", "policy", "outcome", "counts"),
+        [
+            (["fail", "skip"], {"trials": 2}, "fail", (0, 1)),
+            (["pass", "pass", "skip"], {"trials": 3, "verdict": "majority"}, "pass", (2, 0)),
+            (["fail", "fail", "skip"], {"trials": 3, "verdict": "majority"}, "fail", (0, 2)),
+            (["pass", "pass", "skip"], {"trials": 3, "verdict": AtLeast(2)}, "pass", (2, 0)),
+            (["fail", "error", "skip"], {"trials": 2, "error_retries": 1}, "fail", (0, 1)),
+            (["pass", "fail", "skip"], {"trials": 3, "verdict": "majority"}, "skip", (1, 1)),
+            (["pass", "skip"], {"trials": 3, "verdict": "majority"}, "skip", (1, 0)),
+            (["error", "skip"], {"trials": 2, "error_retries": 1}, "skip", (0, 0)),
+            (["skip"], {"trials": 2}, "skip", (0, 0)),
+        ],
+        ids=[
+            "a failure that makes `all` fail",
+            "two passes that make a majority of three",
+            "two failures that make a majority of three fail",
+            "two passes that make at least two of three",
+            "an error between the failure and the skip",
+            "a pass and a failure that leave the majority open",
+            "a pass that leaves the majority open",
+            "an error, which does not count, then the skip",
+            "a skip in the first trial",
+        ],
+    )
+    @asynctest
+    async def test_keeps_a_verdict_that_is_decided_and_skips_while_it_is_open(
+        self, script: list[Any], policy: dict[str, Any], outcome: str, counts: tuple[int, int]
+    ) -> None:
+        case = await self.case_of(script, early_stop=False, **policy)
+
+        assert (case.outcome, (case.passes, case.failures)) == (outcome, counts)
+
+    @asynctest
+    async def test_gives_a_decided_case_the_reason_of_its_verdict_and_no_trial_for_the_skip(
+        self,
+    ) -> None:
+        case = await self.case_of(["fail", "skip"], trials=2, early_stop=False)
+
+        assert case.reason == "0 of 1 trials passed, needs 2; equals: expected right, got wrong"
+        assert [trial.outcome for trial in case.trials] == ["fail"]
+
+    @asynctest
+    async def test_gives_an_open_case_the_reason_of_the_skip(self) -> None:
+        case = await self.case_of(["pass", "skip"], trials=3, verdict="majority", early_stop=False)
+
+        assert case.reason == "scripted skip in only trial 2"
+
+    @pytest.mark.parametrize(
+        ("script", "outcome", "reason"),
+        [
+            (["fail", "fail", "skip"], "xfail", "known bug"),
+            (
+                ["pass", "pass", "skip"],
+                "xpass",
+                "marked xfail (known bug) but passed; remove the mark",
+            ),
+        ],
+    )
+    @asynctest
+    async def test_keeps_the_xfail_or_the_xpass_of_a_decided_verdict(
+        self, script: list[Any], outcome: str, reason: str
+    ) -> None:
+        definition, _ = scripted_eval(
+            {"only": script}, trials=3, verdict="majority", early_stop=False
+        )
+        marked = Dataset(id="x", cases=[replace(definition.dataset.cases[0], xfail="known bug")])
+
+        result = await run_eval(replace(definition, dataset=marked))
+
+        assert (result.cases[0].outcome, result.cases[0].reason) == (outcome, reason)
+
+    @asynctest
+    async def test_is_ok_when_the_decided_verdict_is_a_pass_and_not_when_it_is_a_fail(self) -> None:
+        passing, _ = scripted_eval(
+            {"only": ["pass", "pass", "skip"]}, trials=3, verdict="majority", early_stop=False
+        )
+        failing, _ = scripted_eval({"only": ["fail", "skip"]}, trials=2, early_stop=False)
+
+        assert (await run_eval(passing)).summary.ok is True
+        assert (await run_eval(failing)).summary.ok is False
+
+    @asynctest
+    async def test_counts_the_tokens_of_the_skipped_trial_and_names_no_cause_for_a_stop(
+        self,
+    ) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
+            if ctx.trial == 1:
+                ctx.add_usage(input_tokens=4, output_tokens=1)
+                return "wrong"
+            ctx.add_usage(input_tokens=10, output_tokens=5)
+            ctx.skip("rate limit")
+
+        # The skipped trial uses the rest of the budget. It does not keep another trial from
+        # starting: the skip ends the case, so the budget is no cause.
+        result = await run_eval(single_case_eval(task, trials=2, early_stop=False), token_budget=20)
+
+        assert result.cases[0].outcome == "fail"
+        assert result.summary.usage == TokenUsage(14, 6)
+        assert result.summary.stopped_by is None
+
+    @asynctest
+    async def test_writes_no_result_for_the_skipped_trial_and_completes_the_case(self) -> None:
+        reporter = MemoryReporter()
+        definition, _ = scripted_eval({"only": ["fail", "skip"]}, trials=2, early_stop=False)
+
+        await run_eval(definition, reporters=[reporter])
+
+        assert reporter.types() == [
+            "RunStarted",
+            "CaseStarted",
+            "TrialStarted",
+            "Attachment",
+            "TrialCompleted",
+            "TrialStarted",
+            "CaseCompleted",
+            "RunCompleted",
+        ]
+        completed = reporter.events[-2]
+        assert (completed["outcome"], completed["failures"]) == ("fail", 1)
+        assert completed["inputHash"] == input_hash("only")
+
+    @asynctest
+    async def test_gives_every_script_the_outcome_that_the_early_stop_gives(self) -> None:
+        # With the early stop on, no trial starts after the verdict is decided, so a skip after it
+        # never happens. With the early stop off the skip happens, and the case must end as it ends
+        # without it. Every script of the four steps, for four policies.
+        policies: list[dict[str, Any]] = [
+            {"trials": 2},
+            {"trials": 3, "verdict": "majority"},
+            {"trials": 3, "verdict": AtLeast(2)},
+            {"trials": 3, "verdict": "majority", "error_retries": 1},
+        ]
+        steps = ["pass", "fail", "skip", "error"]
+        decided_then_skipped = 0
+        for policy in policies:
+            length = policy["trials"] + policy.get("error_retries", 0)
+            for script in itertools.product(steps, repeat=length):
+                stopped_early = await self.case_of(list(script), **policy)
+                every_trial = await self.case_of(list(script), early_stop=False, **policy)
+                assert every_trial.outcome == stopped_early.outcome, (policy, script)
+                if "skip" in script and every_trial.outcome != "skip":
+                    decided_then_skipped += 1
+
+        assert decided_then_skipped > 0
+
+
+class TestDurations:
+    @asynctest
+    async def test_measures_a_trial_and_a_run_with_the_clock_in_milliseconds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The readings, in the order in which core asks for them: the run starts, the trial
+        # starts, the trial ends, the run ends. A clock does not start at 0.
+        readings = iter([10.0, 11.0, 11.25, 12.5])
+        clock = SimpleNamespace(perf_counter=lambda: next(readings))
+        monkeypatch.setattr("trialkit.core.run.time", clock)
+        monkeypatch.setattr("trialkit.core.trial.time", clock)
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        result = await run_eval(single_case_eval(task))
+
+        assert result.cases[0].trials[0].duration_ms == 250.0
+        assert result.summary.duration_ms == 2500.0
+
+
+class TestACaseThatTheRunCutsShort:
+    @asynctest
+    async def test_ends_a_case_that_the_budget_stopped_before_its_verdict_in_skip(self) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=10)
+            return RIGHT
+
+        definition = single_case_eval(task, trials=3, early_stop=False)
+
+        result = await run_eval(definition, token_budget=10)
+
+        case = result.cases[0]
+        assert (case.outcome, case.reason) == (
+            "skip",
+            "token budget of 10 reached before the verdict",
+        )
+        assert (case.passes, len(case.trials)) == (1, 1)
+        assert result.summary.stopped_by == "tokenBudget"
+        assert result.summary.ok is False
+
+    @asynctest
+    async def test_ends_a_case_that_finish_cut_short_in_error_and_not_in_skip(self) -> None:
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            entered.set()
+            await release.wait()
+            return RIGHT
+
+        definition = single_case_eval(task, trials=2, early_stop=False)
+        run = await start_run(definition)
+        running = asyncio.ensure_future(run.run_case(definition.dataset.cases[0]))
+        await entered.wait()
+        finished = await run.finish()
+        release.set()
+
+        case = await running
+
+        # No budget stopped the case. The run did not record it, and it started no second trial.
+        assert case.outcome == "error"
+        assert (case.passes, len(case.trials)) == (1, 1)
+        assert finished.cases == ()
+        assert finished.summary.stopped_by is None
 
 
 class TestTraceId:
@@ -1817,6 +2233,38 @@ class TestRobustness:
         summary = reporter.events[-1]["summary"]
         assert (summary["ok"], summary["stoppedBy"]) == (False, "error")
         assert "d" not in calls
+
+    @asynctest
+    async def test_cancels_a_case_that_still_runs_when_a_filter_raises_and_finishes_the_run(
+        self,
+    ) -> None:
+        reporter = MemoryReporter()
+
+        async def task(case_id: str, ctx: TrialContext) -> str:
+            await asyncio.Event().wait()  # The case that never ends.
+            return RIGHT
+
+        definition, _ = scripted_eval({"stuck": ["pass"], "b": ["pass"]}, task=task)
+
+        # Without the cancel, `run_eval` would wait for ever for the case that is stuck. The
+        # limit is there to fail the test, not to pass it.
+        with pytest.raises(RuntimeError, match="bad filter"):
+            await asyncio.wait_for(
+                run_eval(
+                    definition,
+                    filter=filter_that_raises_for("b"),
+                    concurrency=2,
+                    reporters=[reporter],
+                ),
+                timeout=LOOP_LIMIT_S,
+            )
+
+        summary = reporter.events[-1]["summary"]
+        assert (reporter.events[-1]["type"], summary["ok"], summary["stoppedBy"]) == (
+            "RunCompleted",
+            False,
+            "error",
+        )
 
     @asynctest
     async def test_writes_no_event_for_the_case_whose_filter_raised_and_the_run_is_not_ok(

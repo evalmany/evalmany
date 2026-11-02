@@ -361,7 +361,7 @@ def equals(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreVal
     return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 
 
-Step = Literal["pass", "fail", "error", "throw"]
+Step = Literal["pass", "fail", "error", "throw", "skip"]
 
 
 class ScriptedError(InfrastructureError):
@@ -374,9 +374,10 @@ def scripted_eval(
     """An eval whose task follows a script for each case: trial n takes step n.
 
     A step is `pass` (the right output), `fail` (a wrong output), `error` (an infrastructure error,
-    so the trial ends in `error`) or `throw` (an error that is no infrastructure problem, so the
-    trial fails). Returns the definition and the number of trials that ran for each case. A trial
-    past the end of its script ends in `error`. `overrides` replaces fields of the definition.
+    so the trial ends in `error`), `throw` (an error that is no infrastructure problem, so the
+    trial fails) or `skip` (`ctx.skip`, so the trial has no result). Returns the definition and
+    the number of trials that ran for each case. A trial past the end of its script ends in
+    `error`. `overrides` replaces fields of the definition.
     """
     calls: dict[str, int] = {}
     cases = [EvalCase(id=case_id, input=case_id, expected="right") for case_id in scripts]
@@ -390,6 +391,8 @@ def scripted_eval(
             raise ScriptedError(f"scripted error in {case_id} trial {trial}")
         if step == "throw":
             raise TypeError(f"scripted throw in {case_id} trial {trial}")
+        if step == "skip":
+            ctx.skip(f"scripted skip in {case_id} trial {trial}")
         return "right" if step == "pass" else "wrong"
 
     definition = EvalDefinition(

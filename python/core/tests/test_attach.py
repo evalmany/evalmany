@@ -24,6 +24,7 @@ from python.core.tests.support import (
     asynctest,
     events_of_the_task,
     made_by_the_task,
+    named_scorer,
     nested,
     scripted_eval,
     single_case_eval,
@@ -31,6 +32,7 @@ from python.core.tests.support import (
 from trialkit.core import (
     Attachment,
     CaseResult,
+    Dataset,
     EvalCase,
     EvalDefinition,
     ScoreValue,
@@ -65,6 +67,7 @@ BAD_VALUES: dict[str, Any] = {
     "an infinity": math.inf,
     "a cycle": a_cycle(),
     "a Decimal": Decimal("1.5"),
+    "an int that no double holds": 10**4300,
     "a value inside a list": [1, [2, {"deep": Reply("hi")}]],
 }
 
@@ -133,6 +136,57 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
         assert (result.cases[0].reason or "").startswith(
             'TypeError: ctx.attach: the value of "raw response" must be JSON: '
         )
+
+    @asynctest
+    async def test_a_task_that_returns_an_int_that_no_double_holds_leaves_a_whole_file(
+        self, tmp_path: Path
+    ) -> None:
+        # `math.factorial(2000)` has 5736 digits, and `json.dumps` refuses to print more than 4300.
+        async def task(n: int, ctx: TrialContext) -> int:
+            return math.factorial(n)
+
+        definition = EvalDefinition(
+            name="big",
+            dataset=Dataset(id="big", cases=[EvalCase(id="a", input=2000)]),
+            task=task,
+            scorers=[named_scorer("ok")],
+        )
+
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+
+        assert (result.cases[0].outcome, result.reporter_errors) == ("pass", ())
+        (file,) = tmp_path.iterdir()
+        events = events_of(file)
+        assert events[-1]["type"] == "RunCompleted"
+        run = next(e for e in events if e["type"] == "Attachment" and e["name"] == "run")
+        # The output is not JSON, so the attachment has its text, as for any value that is not JSON.
+        assert run["value"] == {"input": 2000, "output": "Infinity"}
+        (found,) = read_runs([file])
+        assert (found.problems, found.runs[0].complete) == ([], True)
+
+    @asynctest
+    async def test_a_scorer_whose_data_is_an_int_that_no_double_holds_ends_the_trial_in_error(
+        self, tmp_path: Path
+    ) -> None:
+        class Big:
+            name = "big"
+            version = "1"
+
+            def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+                return ScoreValue(1.0, True, data={"n": 10**5000})
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        result = await run_eval(
+            single_case_eval(task, scorers=[Big()]), reporters=[jsonl_file(dir=tmp_path)]
+        )
+
+        assert result.cases[0].outcome == "error"
+        assert "Infinity is not valid JSON" in (result.cases[0].reason or "")
+        assert result.reporter_errors == ()
+        (file,) = tmp_path.iterdir()
+        assert events_of(file)[-1]["type"] == "RunCompleted"
 
     @asynctest
     async def test_lets_the_task_handle_the_error_and_record_the_converted_value(self) -> None:
@@ -211,8 +265,12 @@ class TestAttachAcceptsEveryJsonValue:
             for e in events_of_the_task(events_of(file))
             if e["type"] == "Attachment"
         }
+        # The file writes a number as ECMAScript does, so that TypeScript reads the same number:
+        # `10**30` is not a double, and the file holds the double that it becomes.
+        assert b"[0,-1,2.5,1e+300,1e+30]" in file.read_bytes()
         assert written == {
             **values,
+            "number": [0, -1, 2.5, 1e300, 1e30],
             "nested": {"list": values["nested"]["list"], "tuple": [1, "two"]},
         }
 

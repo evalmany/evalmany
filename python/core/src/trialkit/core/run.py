@@ -220,7 +220,7 @@ class Run(Generic[InputT, ExpectedT]):
                 # The trial has no result, but its model calls cost tokens, so they count toward
                 # the budget.
                 self._add_usage(trial.usage)
-                return _case_result(case, state, "skip", trial.reason, program)
+                return _skipped(case, state, trial, self._policy, program)
             self._record_trial(case, state, trial)
         return self._settle(case, state, program)
 
@@ -489,6 +489,26 @@ def _case_result(
         reason=reason,
         input_hash=program.input_hash() if program is not None and state.started > 0 else None,
     )
+
+
+def _skipped(
+    case: EvalCase[Any, Any],
+    state: _CaseState,
+    trial: Skipped,
+    policy: TrialPolicy,
+    program: CaseProgram,
+) -> CaseResult:
+    """The result of a case whose trial called `ctx.skip`.
+
+    A skip while the verdict is open ends the case in `skip`: the case cannot say how it turns out.
+    A skip after the counted trials decided the verdict keeps the verdict, as the early stop would
+    have: the trials after it could not change it, so a case does not become `skip` only because
+    `early_stop` is off. The skipped trial has no result, so it is not in `trials`.
+    """
+    if decide(state.passes, state.passes + state.failures, policy) is None:
+        return _case_result(case, state, "skip", trial.reason, program)
+    outcome, reason = _verdict(case, state, policy)
+    return _case_result(case, state, outcome, reason, program)
 
 
 def _verdict(

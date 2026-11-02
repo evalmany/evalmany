@@ -5,6 +5,8 @@ about depth in the reader. They mirror `packages/core/test/json.test.ts`.
 from __future__ import annotations
 
 import inspect
+import json
+import math
 import sys
 from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
@@ -12,11 +14,11 @@ from datetime import datetime
 from enum import IntEnum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, NamedTuple
+from typing import Any, ClassVar, NamedTuple
 
 import pytest
 
-from python.core.tests.support import nested
+from python.core.tests.support import nested, read_spec
 from trialkit.core.jsontext import (
     ATTACHMENT_LEVELS,
     CHECK_DATA_LEVELS,
@@ -24,10 +26,13 @@ from trialkit.core.jsontext import (
     MAX_DEPTH,
     SCORER_DATA_LEVELS,
     TOO_DEEP,
+    exceeds_doubles,
     json_problem,
     json_text,
     nests_too_deep,
     non_finite_text,
+    number_text,
+    utf16_order,
 )
 
 
@@ -209,3 +214,223 @@ class TestNonFiniteText:
     )
     def test_is_the_text_of_ecmascript(self, number: float, text: str) -> None:
         assert non_finite_text(number) == text
+
+
+# The largest int that a double holds. Halfway to the next double, which would be 2**1024, is
+# `HALFWAY`: a tie rounds to the even double, so JavaScript reads that int as `Infinity`.
+LARGEST = 2**1024 - 2**971
+HALFWAY = 2**1024 - 2**970
+
+
+class TestAnIntThatNoDoubleHolds:
+    @pytest.mark.parametrize(
+        ("number", "reason"),
+        [
+            (HALFWAY, "Infinity is not valid JSON"),
+            (2**1024, "Infinity is not valid JSON"),
+            (-HALFWAY, "-Infinity is not valid JSON"),
+            (10**400, "Infinity is not valid JSON"),
+            (10**4300, "Infinity is not valid JSON"),  # 4301 digits: `str` refuses to print it
+            (-(10**5000), "-Infinity is not valid JSON"),
+        ],
+        ids=["halfway", "2**1024", "-halfway", "10**400", "10**4300", "-(10**5000)"],
+    )
+    def test_is_a_problem_where_the_value_sits_and_the_writer_refuses_it(
+        self, number: int, reason: str
+    ) -> None:
+        assert json_problem(number) == reason
+        assert json_problem([1, {"n": number}], SCORER_DATA_LEVELS) == reason
+        with pytest.raises(ValueError, match=f"^{reason}$"):
+            json_text(number)
+
+    @pytest.mark.parametrize(
+        "number",
+        [LARGEST, -LARGEST, HALFWAY - 1, 2**53 + 1, 10**30, 2**63 - 1, -(2**63)],
+        ids=["largest", "-largest", "halfway-1", "2**53+1", "10**30", "2**63-1", "-(2**63)"],
+    )
+    def test_is_no_problem_when_a_double_holds_it_and_the_writer_writes_that_double(
+        self, number: int
+    ) -> None:
+        assert json_problem(number) is None
+        assert float(json_text(number)) == float(number)
+
+    def test_leaves_no_int_that_the_check_takes_for_the_writer_to_refuse(self) -> None:
+        # The sweep crosses each edge in both signs: what the check takes, the writer writes.
+        taken = refused = 0
+        for edge in (2**53, LARGEST, HALFWAY):
+            for offset in range(-3, 4):
+                for number in (edge + offset, -(edge + offset)):
+                    if json_problem(number) is None:
+                        taken += 1
+                        assert isinstance(json_text([number]), str), number
+                    else:
+                        refused += 1
+                        assert exceeds_doubles(number), number
+        assert taken > 0
+        assert refused > 0
+
+    @pytest.mark.parametrize("number", [0, -1, 2**53, -(2**53), 2**53 + 1, LARGEST])
+    def test_is_one_that_is_not_beyond_the_doubles(self, number: int) -> None:
+        assert exceeds_doubles(number) is False
+
+    def test_has_the_text_of_infinity_in_a_message(self) -> None:
+        assert non_finite_text(10**400) == "Infinity"
+        assert non_finite_text(-(10**5000)) == "-Infinity"
+
+
+_NUMBERS: list[dict[str, Any]] = read_spec("fixtures/numbers.json")["cases"]
+
+
+class TestNumberText:
+    @pytest.mark.parametrize("case", _NUMBERS, ids=lambda case: case["canonical"])
+    def test_is_the_canonical_text_of_the_shared_fixture_in_an_event(
+        self, case: dict[str, Any]
+    ) -> None:
+        # An event line writes a number as the canonical JSON of both languages does.
+        assert json_text([case["value"]]) == f"[{case['canonical']}]"
+
+    @pytest.mark.parametrize(
+        ("number", "text"),
+        [
+            (1.0, "1"),
+            (-0.0, "0"),
+            (0, "0"),
+            (-5.0, "-5"),
+            (0.5, "0.5"),
+            (-2.5, "-2.5"),
+            (123456789.125, "123456789.125"),
+            (1e15, "1000000000000000"),
+            (1e16, "10000000000000000"),
+            (1e21, "1e+21"),
+            (1e-6, "0.000001"),
+            (1e-7, "1e-7"),
+            (1.5e-10, "1.5e-10"),
+            (5e-324, "5e-324"),
+            (2**53, "9007199254740992"),
+            (2**53 + 1, "9007199254740992"),
+            (2**63 - 1, "9223372036854776000"),
+            (-(2**63), "-9223372036854776000"),
+            (10**21, "1e+21"),
+            (10**22, "1e+22"),
+            (LARGEST, "1.7976931348623157e+308"),
+        ],
+    )
+    def test_is_the_text_of_ecmascript_and_the_text_of_the_writer(
+        self, number: float, text: str
+    ) -> None:
+        assert number_text(number) == text
+        assert json_text([number]) == f"[{text}]"
+
+    @pytest.mark.parametrize(
+        ("number", "reason"),
+        [
+            (math.nan, "NaN"),
+            (math.inf, "Infinity"),
+            (-math.inf, "-Infinity"),
+            (10**400, "Infinity"),
+            (-(10**400), "-Infinity"),
+        ],
+        ids=["nan", "inf", "-inf", "10**400", "-(10**400)"],
+    )
+    def test_refuses_a_number_that_is_not_a_finite_double(self, number: float, reason: str) -> None:
+        with pytest.raises(ValueError, match="is not valid JSON") as raised:
+            number_text(number)
+        assert str(raised.value) == f"{reason} is not valid JSON"
+
+
+class TestOrderOfTheMembers:
+    def test_walks_an_object_by_the_utf16_code_units_of_its_keys(self) -> None:
+        # In UTF-16 the emoji (D83D DE00) sorts before the fullwidth mark (FF01), and by code
+        # point (1F600 and FF01) it sorts after it.
+        assert json_problem({"\uff01": math.inf, "😀": math.nan}) == "NaN is not valid JSON"
+        assert json_problem({"\u0000": math.inf, "": {"": math.nan}}) == "NaN is not valid JSON"
+
+    def test_goes_down_into_a_member_when_it_comes_to_it(self) -> None:
+        assert json_problem({"a": {"x": {1, 2}}, "b": math.nan}) == "a set is not a JSON value"
+        assert json_problem({"a": math.nan, "b": {"x": {1, 2}}}) == "NaN is not valid JSON"
+
+    def test_sorts_with_a_key_that_orders_by_utf16_and_never_raises(self) -> None:
+        names = ["\uff01", "😀", "a", "\ue000", "\U00010000", "\ud800"]
+        expected = ["a", "\ud800", "\U00010000", "😀", "\ue000", "\uff01"]
+        assert sorted(names, key=utf16_order) == expected
+
+    def test_keeps_the_order_of_insertion_in_the_text(self) -> None:
+        assert json_text({"b": 1, "a": 2, "10": 3, "2": 4}) == '{"b":1,"a":2,"10":3,"2":4}'
+        assert json_text(OrderedDict([("z", 1), ("a", [OrderedDict(y=1, b=2)])])) == (
+            '{"z":1,"a":[{"y":1,"b":2}]}'
+        )
+
+
+class TestJsonText:
+    # What `json.dumps` writes for these values, as the writer wrote them before it wrote numbers
+    # as ECMAScript does: the strings, the structure and the separators have not changed.
+    VALUES: ClassVar[list[Any]] = [
+        "text",
+        "",
+        'a "quoted" \\ backslash',
+        "line\nbreak\ttab\u0001control\u001f",
+        "café 日本 😀 \u2028 \u00a0",
+        {"é": "ü", "😀": ["😀"]},
+        [],
+        {},
+        [[]],
+        [{}, [[], {}]],
+        (1, "two", None),
+        {"a": [1, (2, 3), {"b": None, "c": True, "d": False}]},
+        [0, -1, 7, 2**53, -(2**53)],
+        Level.LOW,
+        Point(1, 2),
+        defaultdict(list, {"a": [1]}),
+        Name("name"),
+        {Name("key"): Name("value")},
+        None,
+        True,
+        False,
+    ]
+
+    @pytest.mark.parametrize("value", VALUES, ids=lambda value: repr(value)[:30])
+    def test_writes_the_text_that_json_dumps_writes(self, value: Any) -> None:
+        expected = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        assert json_text(value) == expected
+
+    def test_writes_a_lone_surrogate_as_an_escape_also_in_a_key(self) -> None:
+        assert json_text({"k\ud83d": "cut \ud800"}) == '{"k\\ud83d":"cut \\ud800"}'
+
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            (Reply("hi"), "a Reply is not a JSON value"),
+            ({1, 2}, "a set is not a JSON value"),
+            (b"ab", "a bytes is not a JSON value"),
+            ([1, [Path("x")]], "a PosixPath is not a JSON value"),
+            ({1: "a"}, "an object key must be a string, not a int"),
+            ({(1, 2): "a"}, "an object key must be a string, not a tuple"),
+        ],
+        ids=["dataclass", "set", "bytes", "path", "int key", "tuple key"],
+    )
+    def test_refuses_what_is_not_json_with_the_reason_of_the_check(
+        self, value: Any, message: str
+    ) -> None:
+        if "PosixPath" in message:
+            message = f"a {type(Path('x')).__name__} is not a JSON value"
+        with pytest.raises(TypeError) as raised:
+            json_text(value)
+        assert str(raised.value) == message
+        assert json_problem(value) == message
+
+    def test_refuses_a_value_that_is_too_deep_or_holds_itself(self) -> None:
+        array: list[Any] = []
+        array.append(array)
+        assert isinstance(json_text(nested(MAX_DEPTH, "objects")), str)
+        for value in (nested(MAX_DEPTH + 1, "arrays"), nested(MAX_DEPTH + 1, "objects"), array):
+            with pytest.raises(ValueError, match=TOO_DEEP):
+                json_text(value)
+
+    def test_does_not_use_the_stack_of_the_caller_for_each_level(self) -> None:
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(len(inspect.stack(0)) + 60)
+        try:
+            text = json_text(nested(MAX_DEPTH, "arrays"))
+        finally:
+            sys.setrecursionlimit(limit)
+        assert text == "[" * MAX_DEPTH + "]" * MAX_DEPTH

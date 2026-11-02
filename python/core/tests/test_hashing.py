@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import assert_frames_of_core_are_hidden, nested
+from python.core.tests.support import assert_frames_of_core_are_hidden, nested, revive
 from trialkit.core import Dataset, EvalCase, dataset_hash
 from trialkit.core.hashing import config_hash, hashed_cases
 from trialkit.core.jsontext import CONFIG_LEVELS, MAX_DEPTH, TOO_DEEP
@@ -22,21 +22,25 @@ def read_spec(path: str) -> Any:
 _HASH = read_spec("fixtures/dataset-hash.json")
 
 
-def _fixture_dataset() -> Dataset[Any, Any]:
-    """The dataset of the shared fixture. A JSON `null` and an absent field are both `None`."""
+def _dataset_of(block: dict[str, Any]) -> Dataset[Any, Any]:
+    """The dataset of a block of the fixture. A JSON `null` and an absent field are both `None`."""
     cases = [
         EvalCase(
             id=case["id"],
-            input=case["input"],
+            input=case.get("input"),
             expected=case.get("expected"),
-            tags=tuple(case.get("tags", ())),
-            metadata=case.get("metadata", {}),
+            tags=case.get("tags"),
+            metadata=case.get("metadata"),
             skip=case.get("skip"),
             xfail=case.get("xfail"),
         )
-        for case in _HASH["dataset"]["cases"]
+        for case in revive(block["cases"])
     ]
-    return Dataset(id=_HASH["dataset"]["id"], cases=cases)
+    return Dataset(id=block.get("id"), cases=cases)
+
+
+def _fixture_dataset() -> Dataset[Any, Any]:
+    return _dataset_of(_HASH["dataset"])
 
 
 def test_hash_of_the_dataset_of_the_shared_fixture() -> None:
@@ -45,6 +49,24 @@ def test_hash_of_the_dataset_of_the_shared_fixture() -> None:
     digest = hashlib.sha256(_HASH["canonical"].encode("utf-8")).hexdigest()
     assert f"sha256:{digest}" == _HASH["hash"]
     assert dataset_hash(dataset) == _HASH["hash"]
+
+
+def test_a_field_that_is_null_has_no_value_as_an_absent_field_has_none() -> None:
+    block = _HASH["nullFields"]
+    dataset = _dataset_of(block["dataset"])
+
+    assert canonical_json(hashed_cases(dataset)) == block["canonical"]
+    assert dataset_hash(dataset) == block["hash"]
+
+
+@pytest.mark.parametrize("row", _HASH["invalid"]["cases"], ids=lambda row: row["why"])
+def test_dataset_hash_refuses_what_the_fixture_refuses_with_the_place_and_the_reason(
+    row: dict[str, Any],
+) -> None:
+    with pytest.raises(TypeError) as raised:
+        dataset_hash(_dataset_of(row["dataset"]))
+
+    assert str(raised.value) == row["error"]
 
 
 def test_dataset_hash_is_the_prefixed_sha256_of_the_canonical_json() -> None:
@@ -240,13 +262,13 @@ def test_config_hash_refuses_a_value_that_is_not_json_and_says_why(
 
 
 def test_config_hash_refuses_a_number_that_javascript_cannot_hold() -> None:
-    # Python has integers of any size. TypeScript could not give the hash of such a config.
-    with pytest.raises(TypeError) as raised:
-        config_hash({"big": 10**400})
+    # Python has integers of any size, and JavaScript reads one that no double holds as `Infinity`.
+    # The reason is that text, not the digits of the int, also for an int that `str` cannot print.
+    for big, reason in ((10**400, "Infinity"), (-(10**400), "-Infinity"), (10**5000, "Infinity")):
+        with pytest.raises(TypeError) as raised:
+            config_hash({"big": big})
 
-    message = str(raised.value)
-    assert message.startswith("config must be JSON: 1000")
-    assert message.endswith(" is too large for a JSON number")
+        assert str(raised.value) == f"config must be JSON: {reason} is not valid JSON"
 
 
 def test_config_hash_takes_a_value_that_the_event_can_hold_and_refuses_one_more_level() -> None:

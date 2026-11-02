@@ -13,6 +13,7 @@ import decimal
 import gc
 import hashlib
 import inspect
+import json
 import math
 import re
 import sys
@@ -138,6 +139,36 @@ class TestCanonicalJson:
         with pytest.raises(TypeError, match="canonical_json"):
             canonical_json(value)
 
+    @pytest.mark.parametrize(
+        ("number", "reason"),
+        [
+            (10**400, "Infinity"),
+            (-(10**400), "-Infinity"),
+            (10**4300, "Infinity"),  # 4301 digits: `str` raises a ValueError for it
+            (-(10**5000), "-Infinity"),
+        ],
+        ids=["10**400", "-(10**400)", "10**4300", "-(10**5000)"],
+    )
+    def test_refuses_an_int_that_no_double_holds_with_a_type_error_that_has_no_digits(
+        self, number: int, reason: str
+    ) -> None:
+        with pytest.raises(TypeError) as raised:
+            canonical_json([number])
+        assert str(raised.value) == f"canonical_json: {reason} is not valid JSON"
+
+    def test_reports_the_first_problem_in_the_order_of_the_text(self) -> None:
+        # The members are in the order of the UTF-16 code units of their keys. A key that has a
+        # lone surrogate is refused when its member comes, and not before the other members.
+        with pytest.raises(TypeError) as raised:
+            canonical_json({"\udc00": [], "": math.nan})
+        assert str(raised.value) == "canonical_json: NaN is not valid JSON"
+        with pytest.raises(TypeError) as raised:
+            canonical_json({"😀": math.nan, "\ud800": 1})
+        assert str(raised.value) == "canonical_json: a string has a lone surrogate"
+        with pytest.raises(TypeError) as raised:
+            canonical_json({"\uff01": math.inf, "😀": math.nan})
+        assert str(raised.value) == "canonical_json: NaN is not valid JSON"
+
     def test_gives_equal_text_for_equal_values_whatever_their_key_order(self) -> None:
         assert (
             canonical_json({"b": 2, "a": [1, {"d": 4, "c": 3}]}) == '{"a":[1,{"c":3,"d":4}],"b":2}'
@@ -197,6 +228,10 @@ class TestDescribeValue:
             ({}, "{}"),
             ({"x": 1, "y": [True]}, '{"x":1,"y":[true]}'),
             ({1: "a"}, '{"1":"a"}'),
+            ({"b": 1, "1": 2}, '{"1":2,"b":1}'),
+            ({2: "a", 1: "b", "x": 3}, '{"1":"b","2":"a","x":3}'),
+            (10**400, "Infinity"),
+            pytest.param(-(10**5000), "-Infinity", id="a 5001 digit negative int"),
             (Point(1), "Point(x=1)"),
         ],
     )
@@ -227,8 +262,19 @@ class TestDescribeValue:
         assert describe_value(Hostile()) == "[unprintable value]"
         assert describe_value([Hostile()]) == "[unprintable value]"
 
+    def test_lists_the_keys_of_an_object_in_the_order_of_javascript(self) -> None:
+        # The keys that are array indices come first, in ascending order, and then the others in the
+        # order of insertion. An index is an integer from 0 to 2**32 - 2 in canonical text.
+        keys = ["b", "10", "2", "1", "4294967295", "01", "-1", "4294967294", "9007199254740993"]
+        keys += ["1.5", "0"]
+        text = describe_value(dict.fromkeys(keys, 0))
+        assert list(json.loads(text)) == [
+            *["0", "1", "2", "10", "4294967294"],
+            *["b", "4294967295", "01", "-1", "9007199254740993", "1.5"],
+        ]
+
     def test_does_not_raise_for_an_integer_that_is_too_long_to_print(self) -> None:
-        assert isinstance(describe_value(10**5000), str)
+        assert describe_value(10**5000) == "Infinity"
 
     def test_gives_the_same_text_in_any_decimal_context(self) -> None:
         with decimal.localcontext(decimal.Context(prec=2)):
@@ -245,6 +291,9 @@ class TestJsNumber:
             (0.1, "0.1"),
             (1e-7, "1e-7"),
             (123456789012345678, "123456789012345680"),
+            (2**63 - 1, "9223372036854776000"),
+            (10**400, "Infinity"),
+            (-(10**400), "-Infinity"),
             (math.nan, "NaN"),
             (math.inf, "Infinity"),
             (-math.inf, "-Infinity"),
@@ -449,6 +498,41 @@ class TestCallInThread:
             await call_in_thread(fails)
         with pytest.raises(Stop):
             await call_in_thread(stops)
+
+    @pytest.mark.parametrize("fails", [False, True], ids=["a result", "an error"])
+    @asynctest
+    async def test_a_late_answer_to_a_cancelled_waiter_raises_nothing_on_the_loop(
+        self, fails: bool
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        problems: list[dict[str, Any]] = []
+        loop.set_exception_handler(lambda _loop, context: problems.append(context))
+        gate = threading.Event()
+
+        def late() -> str:
+            gate.wait(10)
+            if fails:
+                raise ValueError("late")
+            return "late"
+
+        def workers() -> set[threading.Thread]:
+            return {thread for thread in threading.enumerate() if thread.name == "trialkit-worker"}
+
+        before = workers()
+        waiter = asyncio.ensure_future(call_in_thread(late))
+        await asyncio.sleep(0)
+        waiter.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        (worker,) = workers() - before
+        gate.set()
+        await asyncio.to_thread(worker.join, 10)
+        # The worker posted its answer before it ended. A future that is done refuses a second
+        # answer, and the loop would give the refusal to its exception handler.
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+        assert problems == []
 
     @asynctest
     async def test_turns_a_stop_iteration_into_a_runtime_error_that_keeps_it_as_the_cause(

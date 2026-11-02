@@ -401,6 +401,13 @@ def projected(attachment: AttachmentAdded) -> dict[str, Any]:
     return {key: fields[key] for key in ("caseId", "trial", "name", "value")}
 
 
+def test_the_corpus_of_odd_files_is_read_in_the_order_of_the_fixture() -> None:
+    folder = SPEC / "fixtures" / "read-runs"
+    order = json.loads((folder / "expected.json").read_text("utf-8"))["order"]["files"]
+
+    assert [Path(found.file).name for found in read_runs([folder])] == order
+
+
 def test_the_corpus_of_odd_files_gives_the_same_kept_attachments_as_typescript() -> None:
     folder = SPEC / "fixtures" / "read-runs"
     fixture = json.loads((folder / "expected.json").read_text("utf-8"))

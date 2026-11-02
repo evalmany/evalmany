@@ -7,6 +7,7 @@ They also compare its table of required fields with the event schema.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, cast
 
@@ -365,6 +366,209 @@ class TestReadRuns:
 
         assert str(raised.value) == (
             f"read_runs: paths must be a list of non-empty strings or paths, got {shown}"
+        )
+
+
+def link(target: Path, name: Path, *, to_directory: bool = False) -> Path:
+    """A symbolic link at `name` that points to `target`. A host that cannot make one skips the
+    test (Windows without the right to make links)."""
+    try:
+        name.symlink_to(target, target_is_directory=to_directory)
+    except (OSError, NotImplementedError) as error:
+        pytest.skip(f"this host cannot make a symbolic link: {error}")
+    return name
+
+
+def complete_run(path: Path, run_id: str = "r1") -> Path:
+    """A file with one run that started and completed."""
+    return write(path, *lines(event("RunStarted", run_id), event("RunCompleted", run_id)))
+
+
+class TestTheFilesOfAFolder:
+    """Which files `read_runs` reads, once each, and in which order: the same as `readRuns`."""
+
+    def test_reads_a_symbolic_link_to_a_file_that_is_outside_the_folder(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "elsewhere").mkdir()
+        (tmp_path / "results").mkdir()
+        target = complete_run(tmp_path / "elsewhere" / "run.jsonl")
+        latest = link(target, tmp_path / "results" / "latest.jsonl")
+
+        found = list(read_runs([tmp_path / "results"]))
+
+        assert [item.file for item in found] == [str(latest)]
+        assert [(run.run_id, run.complete) for run in found[0].runs] == [("r1", True)]
+        assert found[0].problems == []
+
+    def test_reads_a_symbolic_link_that_it_is_given_as_the_file(self, tmp_path: Path) -> None:
+        latest = link(complete_run(tmp_path / "run.jsonl"), tmp_path / "latest.txt")
+
+        (found,) = read(latest)
+
+        assert found.file == str(latest)
+        assert [run.run_id for run in found.runs] == ["r1"]
+
+    @pytest.mark.parametrize(
+        ("real", "other", "kept"),
+        [
+            ("b-real.jsonl", "a-link.jsonl", "a-link.jsonl"),
+            ("a-real.jsonl", "b-link.jsonl", "a-real.jsonl"),
+        ],
+        ids=["the link comes first", "the file comes first"],
+    )
+    def test_reads_a_file_once_when_a_link_is_another_name_for_it(
+        self, tmp_path: Path, real: str, other: str, kept: str
+    ) -> None:
+        link(complete_run(tmp_path / real), tmp_path / other)
+
+        found = list(read_runs([tmp_path]))
+
+        # The first path in the order of the paths stays, and the repeat is no problem.
+        assert [Path(item.file).name for item in found] == [kept]
+        assert [reasons(item) for item in found] == [[]]
+
+    def test_keeps_the_first_name_in_the_order_of_the_paths_and_not_in_the_order_given(
+        self, tmp_path: Path
+    ) -> None:
+        real = complete_run(tmp_path / "b-real.jsonl")
+        other = link(real, tmp_path / "a-link.jsonl")
+
+        found = read(real, other)
+
+        assert [Path(item.file).name for item in found] == ["a-link.jsonl"]
+
+    def test_does_not_follow_a_symbolic_link_to_a_directory(self, tmp_path: Path) -> None:
+        (tmp_path / "other").mkdir()
+        (tmp_path / "results").mkdir()
+        complete_run(tmp_path / "other" / "x.jsonl", "far")
+        link(tmp_path / "other", tmp_path / "results" / "dirlink", to_directory=True)
+        complete_run(tmp_path / "results" / "own.jsonl", "near")
+
+        found = list(read_runs([tmp_path / "results"]))
+
+        assert [Path(item.file).name for item in found] == ["own.jsonl"]
+
+    def test_reports_a_symbolic_link_that_points_nowhere_and_goes_on(self, tmp_path: Path) -> None:
+        link(tmp_path / "missing.jsonl", tmp_path / "a-broken.jsonl")
+        complete_run(tmp_path / "b.jsonl")
+
+        broken, good = list(read_runs([tmp_path]))
+
+        assert Path(broken.file).name == "a-broken.jsonl"
+        assert broken.runs == []
+        assert [p.reason.startswith("cannot read the file (") for p in broken.problems] == [True]
+        assert [run.run_id for run in good.runs] == ["r1"]
+
+    def test_reads_a_file_once_under_two_spellings_of_its_path(self, tmp_path: Path) -> None:
+        (tmp_path / "sub").mkdir()
+        file = complete_run(tmp_path / "a.jsonl")
+
+        found = read(file, tmp_path / "sub" / ".." / "a.jsonl")
+
+        assert [item.file for item in found] == [str(file)]
+
+    def test_orders_the_files_by_utf16_code_units_as_javascript_does(self, tmp_path: Path) -> None:
+        # U+1F600 is the pair U+D83D U+DE00 in UTF-16, so it comes before U+FF01. By code point it
+        # would come after it.
+        for name in ("\uff01", "😀", "a"):
+            complete_run(tmp_path / f"{name}.jsonl", f"run-{name}")
+
+        found = list(read_runs([tmp_path]))
+
+        assert [Path(item.file).name for item in found] == ["a.jsonl", "😀.jsonl", "\uff01.jsonl"]
+
+    def test_takes_a_run_that_two_files_hold_from_the_first_file_in_that_order(
+        self, tmp_path: Path
+    ) -> None:
+        complete_run(tmp_path / "😀.jsonl")
+        write(tmp_path / "\uff01.jsonl", *lines(event("RunStarted")))
+
+        first, second = list(read_runs([tmp_path]))
+
+        assert (Path(first.file).name, [run.complete for run in first.runs]) == ("😀.jsonl", [True])
+        assert second.runs == []
+        assert reasons(second) == [(None, f"run r1 is also in {first.file}")]
+
+
+def line_with_a_duration(digits: str) -> str:
+    """The line of a `TrialCompleted` event whose `durationMs` is the integer of these digits."""
+    return json.dumps(event("TrialCompleted", durationMs=0)).replace(
+        '"durationMs": 0', f'"durationMs": {digits}'
+    )
+
+
+def duration_read_from(tmp_path: Path, digits: str) -> Any:
+    """What `read_runs` makes of an integer on a line: the `durationMs` of the event it keeps."""
+    text = [json.dumps(event("RunStarted")), line_with_a_duration(digits)]
+    text.append(json.dumps(event("RunCompleted")))
+    (found,) = read(write(tmp_path / "x.jsonl", "".join(f"{line}\n" for line in text)))
+    assert found.problems == []
+    assert types_of(found) == ["RunStarted", "TrialCompleted", "RunCompleted"]
+    return cast("dict[str, Any]", found.runs[0].events[1])["durationMs"]
+
+
+class TestAnIntegerOnALine:
+    """`readRuns` gets every number from `JSON.parse`, which makes a double of it."""
+
+    @pytest.mark.parametrize(
+        ("digits", "number"),
+        [
+            ("1" + "0" * 4300, math.inf),
+            ("-1" + "0" * 4300, -math.inf),
+            ("9" * 5000, math.inf),
+            ("1" + "0" * 400, math.inf),
+            ("1" + "0" * 308, int(1e308)),
+        ],
+        ids=["4301 digits", "negative 4301 digits", "5000 digits", "401 digits", "309 digits"],
+    )
+    def test_beyond_the_doubles_is_infinity_and_the_event_is_kept(
+        self, tmp_path: Path, digits: str, number: float
+    ) -> None:
+        assert duration_read_from(tmp_path, digits) == number
+
+    @pytest.mark.parametrize(
+        ("digits", "number"),
+        [
+            ("123", 123),
+            ("1234567890123456", 1234567890123456),
+            ("9007199254740993", 9007199254740992),
+            ("-9007199254740993", -9007199254740992),
+            ("12345678901234567890", 12345678901234567168),
+        ],
+    )
+    def test_of_16_digits_or_more_is_the_double_that_javascript_reads(
+        self, tmp_path: Path, digits: str, number: int
+    ) -> None:
+        value = duration_read_from(tmp_path, digits)
+
+        assert value == number
+        assert isinstance(value, int)
+
+    def test_that_is_a_schema_version_beyond_the_doubles_is_not_supported(
+        self, tmp_path: Path
+    ) -> None:
+        text = json.dumps(event("RunStarted")).replace(
+            '"schemaVersion": 1', '"schemaVersion": 1' + "0" * 4300
+        )
+
+        (found,) = read(write(tmp_path / "x.jsonl", text + "\n"))
+
+        assert reasons(found) == [(1, "schemaVersion Infinity is not supported")]
+
+    def test_leaves_digits_in_a_string_and_the_digits_of_a_float_as_they_are(
+        self, tmp_path: Path
+    ) -> None:
+        text = json.dumps(event("TrialCompleted", caseId="12345678901234567890", durationMs=0))
+        text = text.replace('"durationMs": 0', '"durationMs": 0.30000000000000004')
+        lines_of_run = f"{json.dumps(event('RunStarted'))}\n{text}\n"
+
+        (found,) = read(write(tmp_path / "x.jsonl", lines_of_run))
+
+        trial = cast("dict[str, Any]", found.runs[0].events[1])
+        assert (trial["caseId"], trial["durationMs"]) == (
+            "12345678901234567890",
+            0.30000000000000004,
         )
 
 
