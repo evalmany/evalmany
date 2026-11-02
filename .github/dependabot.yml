@@ -1,0 +1,8 @@
+# Keeps the commit SHAs that the workflows pin up to date: Dependabot opens one pull request for each
+# new release of an action, and changes the version in the comment after the SHA.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

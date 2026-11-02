@@ -304,4 +304,15 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-`.github/workflows/evals.yml` keeps the history in Git: it runs the eval on the models you type in, commits the new files to the `eval-history` branch, builds the report from the whole branch, uploads it as an artifact and writes the markdown table to the job summary. It has no schedule: it runs, and costs money, only when someone starts it. It needs the `OPENROUTER_API_KEY` repository secret, and the judge uses the same key. Other stores work the same way: a bucket, CI artifacts, or a results backend that a reporter uploads to.
+`.github/workflows/evals.yml` keeps the history in Git: it runs the eval on the models you type in, commits the new files to the `eval-history` branch, builds the report from the whole branch, uploads it as an artifact and writes the markdown table to the job summary. It has no schedule: it runs, and costs money, only when someone starts it. It needs the `OPENROUTER_API_KEY` secret of the `evals` environment (see below), and the judge uses the same key. Other stores work the same way: a bucket, CI artifacts, or a results backend that a reporter uploads to.
+
+### The evals environment
+
+The workflow reads its key from the secret `OPENROUTER_API_KEY` of a GitHub environment named `evals`, not from a repository secret. A workflow on another branch cannot read the secret of an environment that allows only `main`. Set it up once:
+
+1. In OpenRouter, make a key for this workflow only, with a credit limit (for example USD 5). The limit is the most that a leaked key can spend.
+2. In the repository, open Settings, then Environments, then New environment. Name it `evals`.
+3. Set Deployment branches to `main` only. A required reviewer is optional: a person then approves each run before it can use the key.
+4. Add the secret `OPENROUTER_API_KEY` to the environment, with the key from step 1. Delete a repository secret of the same name.
+
+Only the `eval` job uses the environment. The `publish` job can push and has no key. The `report` job has neither.

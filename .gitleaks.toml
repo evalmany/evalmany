@@ -1,0 +1,13 @@
+# The settings of the secrets scan (.github/workflows/secrets.yml). It also finds the one paid key
+# that this repository handles: the default rules know an OpenRouter key only next to a name such
+# as `api_key`, not in a header or in JSON.
+title = "trialkit"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "openrouter-api-key"
+description = "An OpenRouter API key"
+regex = '''sk-or-v1-[a-f0-9]{64}'''
+keywords = ["sk-or-v1-"]

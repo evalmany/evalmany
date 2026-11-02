@@ -16,6 +16,12 @@ trialkit-report.html
 .DS_Store
 .codegraph/
 
+# Local secrets, for example OPENROUTER_API_KEY for `node --env-file=.env`. A file that names the
+# variables without values is `.env.example`.
+.env
+.env.*
+!.env.example
+
 # The site (site/): Astro's cache, the pages and the home page copy that site/scripts make from the
 # Markdown of the repository (docs/, the READMEs), and the HTML reports that it makes with trialkit.
 # Change the source, not the copy.
