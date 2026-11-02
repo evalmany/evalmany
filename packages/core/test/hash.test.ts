@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { datasetHash, hashedCases } from '../src/hash.js';
+import { canonicalCases, datasetHash, hashedCases } from '../src/hash.js';
 import type { Dataset, Metadata } from '../src/index.js';
 import { MAX_JSON_DEPTH } from '../src/json.js';
 import { canonicalJson } from '../src/util.js';
@@ -21,6 +21,8 @@ const fixture = readSpec<{
   canonical: string;
   hash: string;
   testForm: { dataset: Dataset<unknown>; canonical: string; hash: string };
+  nullFields: { dataset: Dataset<unknown>; canonical: string; hash: string };
+  invalid: { cases: { why: string; dataset: Dataset<unknown>; error: string }[] };
 }>('fixtures/dataset-hash.json');
 const numbers = readSpec<{ cases: { value: number; canonical: string }[] }>(
   'fixtures/numbers.json',
@@ -56,6 +58,24 @@ describe('dataset hash', () => {
     expect(undefinedFields).toBe(absent);
   });
 
+  it('hashes the fields that are null like the shared fixture does', async () => {
+    const { nullFields } = fixture;
+    expect(canonicalJson(hashedCases(nullFields.dataset))).toBe(nullFields.canonical);
+    expect(await datasetHash(nullFields.dataset)).toBe(nullFields.hash);
+  });
+
+  it.each(['expected', 'tags', 'metadata', 'skip', 'xfail'])(
+    'hashes a %s that is null like an absent field, so a JSON dataset has one hash',
+    async (field) => {
+      const absent = await datasetHash({ id: 'd', cases: [{ id: 'a', input: 'x' }] });
+      const given = await datasetHash({
+        id: 'd',
+        cases: [{ id: 'a', input: 'x', [field]: null }],
+      } as unknown as Dataset<unknown>);
+      expect(given).toBe(absent);
+    },
+  );
+
   it.each([
     ['an expected value that is 0', { expected: 0 }],
     ['an expected value that is false', { expected: false }],
@@ -90,6 +110,20 @@ describe('dataset hash', () => {
     'formats $value as $canonical, like the other implementations',
     ({ value, canonical }) => {
       expect(canonicalJson(value)).toBe(canonical);
+      // The line of an event writes a number the same way.
+      expect(JSON.stringify(value)).toBe(canonical);
+    },
+  );
+
+  it.each(fixture.invalid.cases.map((row) => [row.why, row] as const))(
+    'refuses a dataset with %s, and names the first value that is not JSON',
+    async (_, { dataset, error }) => {
+      const thrown = thrownBy(() => canonicalCases(revive(dataset) as Dataset<unknown>));
+      expect(thrown).toBeInstanceOf(TypeError);
+      expect((thrown as TypeError).message).toBe(error);
+      await expect(datasetHash(revive(dataset) as Dataset<unknown>)).rejects.toThrow(
+        new TypeError(error),
+      );
     },
   );
 

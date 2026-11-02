@@ -1,5 +1,5 @@
 {
-  "description": "Difference of two pass rates a - b with a 95% interval (Newcombe 1998, method 10: hybrid score from Wilson intervals). The cases are Newcombe's published examples, for example 56/70 vs 48/80: 0.2 (0.0524, 0.3339). Match low and high within 1e-4.",
+  "description": "Difference of two pass rates a - b with a 95% interval (Newcombe 1998, method 10: hybrid score from Wilson intervals). The cases are Newcombe's published examples, for example 56/70 vs 48/80: 0.2 (0.0524, 0.3339). Match low and high within 1e-4. The rows of exact are the same interval to the last bit: both implementations take the square root of the sum of two squares, with basic operations only (a hypot function rounds differently in each language, so it is not used), and a test compares the three numbers with ===.",
   "cases": [
     {
       "a": { "passes": 56, "n": 70 },
@@ -28,6 +28,36 @@
       "difference": 0.0893,
       "low": -0.0381,
       "high": 0.1926
+    }
+  ],
+  "exact": [
+    {
+      "a": { "passes": 0, "n": 1 },
+      "b": { "passes": 2, "n": 2 },
+      "difference": -1,
+      "low": -1,
+      "high": 0.030547308807040263
+    },
+    {
+      "a": { "passes": 0, "n": 4 },
+      "b": { "passes": 1, "n": 4 },
+      "difference": -0.25,
+      "low": -0.6993581574175981,
+      "high": 0.2808272784865774
+    },
+    {
+      "a": { "passes": 3, "n": 7 },
+      "b": { "passes": 5, "n": 9 },
+      "difference": -0.12698412698412703,
+      "low": -0.4990795953216743,
+      "high": 0.3048579116764056
+    },
+    {
+      "a": { "passes": 56, "n": 70 },
+      "b": { "passes": 48, "n": 80 },
+      "difference": 0.20000000000000007,
+      "low": 0.05243147240236498,
+      "high": 0.333872654036906
     }
   ]
 }

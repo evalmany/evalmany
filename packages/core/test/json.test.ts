@@ -94,6 +94,8 @@ describe('eventProblem', () => {
     ['a hole in an array, which JSON writes as null', withHole()],
     ['a Date, through toJSON', new Date(0)],
     ['an object that toJSON gives', { toJSON: () => ({ a: [1, 2] }) }],
+    ['a member that is a symbol, which JSON leaves out', { a: Symbol('s'), b: 1 }],
+    ['a toJSON that is not a function, which is a member', { toJSON: 5 }],
   ])('takes %s', (_, value) => {
     expect(eventProblem(value, 0)).toBeUndefined();
   });
@@ -117,6 +119,17 @@ describe('eventProblem', () => {
       'an object that is made from another object',
       Object.create({}),
       'a Object is not a JSON value',
+    ],
+    ['an instance of an anonymous class', new (class {})(), 'an object is not a JSON value'],
+    [
+      'an object whose constructor has a name that is not text',
+      Object.create({ constructor: { name: 5 } }),
+      'an object is not a JSON value',
+    ],
+    [
+      'two problems: the first is in the order of the sorted keys, not of the text',
+      { '\u0000': Number.POSITIVE_INFINITY, '': { '': Number.NaN } },
+      'NaN is not valid JSON',
     ],
   ])('refuses %s', (_, value, reason) => {
     expect(eventProblem(value, 0)).toBe(reason);
@@ -182,5 +195,21 @@ describe('canonicalText', () => {
   it('throws a TypeError that has the reason', () => {
     expect(() => canonicalText(Number.NaN)).toThrow(TypeError);
     expect(reasonOf(nested(MAX_JSON_DEPTH + 1, 'arrays'))).toBe(TOO_DEEP);
+  });
+
+  it('writes a member that is a symbol as JSON.stringify does: left out of an object, null in an array', () => {
+    expect(canonicalText({ a: Symbol('s'), b: 1 })).toBe('{"b":1}');
+    expect(canonicalText([Symbol('s')])).toBe('[null]');
+  });
+
+  it('takes a toJSON that is not a function for a member', () => {
+    expect(canonicalText({ toJSON: 5, a: 1 })).toBe('{"a":1,"toJSON":5}');
+  });
+
+  it('gives the first problem in the order of the text: sorted keys, a key before its value', () => {
+    // The same rows are in spec/fixtures/canonical-json.json, which the Python tests run too.
+    expect(reasonOf({ '\udc00': [], '': Number.NaN })).toBe('NaN is not valid JSON');
+    expect(reasonOf({ '😀': Number.NaN, '\ud800': 1 })).toBe('a string has a lone surrogate');
+    expect(reasonOf({ b: Number.NaN, a: ['\ud800'] })).toBe('a string has a lone surrogate');
   });
 });

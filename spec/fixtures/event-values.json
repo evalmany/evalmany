@@ -1,5 +1,5 @@
 {
-  "description": "What a value in an event may be: the value of ctx.attach, and the data of a score. attach: a call of ctx.attach(name, value) in a task, and the TypeError that it throws, as the whole message in error, or no error when the call is fine. The call that throws ends the trial in error: the reason of the case is TypeError, a colon, a space and the message. name is reply when the row has none. The call of the task records an attachment named run too (run-attachment.json): the attach rows are about the other attachments. data: the data of the score that a scorer returns (the scorer is named rich) and the data of the score that a set check returns (the check is named rich). A row with a problem is not valid: the trial or the check ends in error, with the message scorer \"rich\" returned, or check \"rich\" returned, and then the problem. A row without a problem is fine. A value in this file is JSON, except for the tags that spec/README.md names ($number, $nested). The rows about the depth of the data are in the tests of each implementation, because the text of a value that is nested deep is not the same in both languages.",
+  "description": "What a value in an event may be: the value of ctx.attach, and the data of a score. attach: a call of ctx.attach(name, value) in a task, and the TypeError that it throws, as the whole message in error, or no error when the call is fine. The call that throws ends the trial in error: the reason of the case is TypeError, a colon, a space and the message. name is reply when the row has none. The call of the task records an attachment named run too (run-attachment.json): the attach rows are about the other attachments. data: the data of the score that a scorer returns (the scorer is named rich) and the data of the score that a set check returns (the check is named rich). A row with a problem is not valid: the trial or the check ends in error, with the message scorer \"rich\" returned, or check \"rich\" returned, and then the problem. A row without a problem is fine. A value in this file is JSON, except for the tags that spec/README.md names ($number, $nested). The rows about the depth of the data are in the tests of each implementation, because the text of a value that is nested deep is not the same in both languages. A value with several problems gives the first one in the order of the text: the items of an array in order, the members of an object in the order of the sorted keys. An integer that is not a double (400 digits, or 2^1024 - 2^970) reads as Infinity in TypeScript and is an int in Python: both refuse it with the reason of Infinity or -Infinity.",
   "attach": [
     {
       "why": "a string",
@@ -115,6 +115,43 @@
         }
       },
       "error": "ctx.attach: the value of \"reply\" must be JSON: nested deeper than 500 levels"
+    },
+    {
+      "why": "the first problem is the first in the order of the sorted keys, not of the text",
+      "value": {
+        "\u0000": {
+          "$number": "Infinity"
+        },
+        "": {
+          "": {
+            "$number": "NaN"
+          }
+        }
+      },
+      "error": "ctx.attach: the value of \"reply\" must be JSON: NaN is not valid JSON"
+    },
+    {
+      "why": "an integer of 400 digits is not a double: it reads as Infinity",
+      "value": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "error": "ctx.attach: the value of \"reply\" must be JSON: Infinity is not valid JSON"
+    },
+    {
+      "why": "a negative integer of 400 digits reads as minus Infinity",
+      "value": -1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "error": "ctx.attach: the value of \"reply\" must be JSON: -Infinity is not valid JSON"
+    },
+    {
+      "why": "the smallest integer that is not a double (2^1024 - 2^970): it rounds to Infinity",
+      "value": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792,
+      "error": "ctx.attach: the value of \"reply\" must be JSON: Infinity is not valid JSON"
+    },
+    {
+      "why": "the largest integer that rounds to a double is fine",
+      "value": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791
+    },
+    {
+      "why": "an integer above 2^53 is a double that rounds, so it is fine",
+      "value": 9007199254740993
     },
     {
       "why": "the message shows the name as JSON text",
@@ -247,6 +284,34 @@
         }
       },
       "problem": "data {\"a\":{\"b\":Infinity}}; it must be JSON: Infinity is not valid JSON"
+    },
+    {
+      "why": "the first problem is the first in the order of the sorted keys, not of the text",
+      "data": {
+        "\u0000": {
+          "$number": "Infinity"
+        },
+        "": {
+          "": {
+            "$number": "NaN"
+          }
+        }
+      },
+      "problem": "data {\"\\u0000\":Infinity,\"\":{\"\":NaN}}; it must be JSON: NaN is not valid JSON"
+    },
+    {
+      "why": "an integer of 400 digits is not a double: it reads as Infinity",
+      "data": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "problem": "data Infinity; it must be JSON: Infinity is not valid JSON"
+    },
+    {
+      "why": "a negative integer of 400 digits reads as minus Infinity",
+      "data": -1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "problem": "data -Infinity; it must be JSON: -Infinity is not valid JSON"
+    },
+    {
+      "why": "an integer above 2^53 is a double that rounds, so it is fine",
+      "data": 9007199254740993
     }
   ]
 }

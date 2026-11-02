@@ -75,6 +75,38 @@ describe('describeValue', () => {
     expect(describeValue(['NaN', '-Infinity'])).toBe('["NaN","-Infinity"]');
   });
 
+  it.each([
+    [-0, '0'],
+    [1e21, '1e+21'],
+    [1.5, '1.5'],
+    [Number.POSITIVE_INFINITY, 'Infinity'],
+  ])('writes the number %s as ECMAScript does, alone and in an array', (value, text) => {
+    expect(describeValue(value)).toBe(text);
+    expect(describeValue([value])).toBe(`[${text}]`);
+  });
+
+  it('does not read a string or a key that starts with NUL as the mark of a number', () => {
+    // The replacer marks a number that is not finite with a NUL character in front of its text.
+    expect(describeValue('\u0000NaN')).toBe('"\\u0000NaN"');
+    expect(describeValue(['\u0000-Infinity'])).toBe('["\\u0000-Infinity"]');
+    expect(describeValue({ '\u0000Infinity': 1 })).toBe('{"\\u0000Infinity":1}');
+    expect(describeValue('\u0000')).toBe('"\\u0000"');
+    // A String object is a string for JSON, but the replacer sees an object.
+    expect(describeValue([new String('\u0000NaN'), Number.NaN])).toBe('["\\u0000NaN",NaN]');
+  });
+
+  it('tells the mark of a number from a string or a key that looks like it, in one value', () => {
+    const value = {
+      '\u0000NaN': Number.NaN,
+      a: '\u0000NaN',
+      // The quote in the first string is escaped: it does not start a string of its own.
+      b: ['x"\u0000Infinity', Number.NEGATIVE_INFINITY, '\u0000\u0000x'],
+    };
+    expect(describeValue(value)).toBe(
+      '{"\\u0000NaN":NaN,"a":"\\u0000NaN","b":["x\\"\\u0000Infinity",-Infinity,"\\u0000\\u0000x"]}',
+    );
+  });
+
   it('never throws, whatever the value is', () => {
     const boom = (): never => {
       throw new Error('boom');
@@ -99,6 +131,16 @@ describe('describeValue', () => {
       () => 1,
     ];
     for (const value of values) expect(typeof describeValue(value)).toBe('string');
+  });
+
+  it('falls back to the tag of the value, and then to a fixed text', () => {
+    const boom = (): never => {
+      throw new Error('boom');
+    };
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    expect(describeValue(cycle)).toBe('[object Object]');
+    expect(describeValue(new Proxy({}, { get: boom }))).toBe('[unprintable value]');
   });
 
   it('clips long text to 200 characters, and never splits a surrogate pair', () => {
@@ -161,6 +203,15 @@ describe('canonicalJson', () => {
 
   it('still refuses a Map from another realm', () => {
     expect(() => canonicalJson(foreign('new Map()'))).toThrow(TypeError);
+  });
+
+  it('lets an error of the caller pass: a getter that throws is not a value that is not JSON', () => {
+    const value = {
+      get a(): number {
+        throw new RangeError('boom');
+      },
+    };
+    expect(() => canonicalJson(value)).toThrow(new RangeError('boom'));
   });
 });
 

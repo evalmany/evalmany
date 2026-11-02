@@ -6,9 +6,9 @@ import { canonicalJson, errorMessage, isPlainObject, sha256Hex } from './util.js
 /**
  * What the hash covers for each case: `id`, `input`, `expected`, `tags`, `metadata`, `skip` and
  * `xfail`. A field with no value is left out, so an absent field and an empty one hash alike: an
- * `expected` that is `null`, and `tags` or `metadata` that are `[]` or `{}`. The Python
- * implementation leaves out the same fields, so a dataset has one hash in both languages.
- * `canonicalJson` leaves out a member that is `undefined`.
+ * optional field that is `null` (or `undefined`), and `tags` or `metadata` that are `[]` or `{}`.
+ * The Python implementation leaves out the same fields, so a dataset has one hash in both
+ * languages. `canonicalJson` leaves out a member that is `undefined`.
  */
 export function hashedCases(dataset: Dataset<unknown, unknown>) {
   return dataset.cases.map(({ id, input, expected, tags, metadata, skip, xfail }) => ({
@@ -17,8 +17,8 @@ export function hashedCases(dataset: Dataset<unknown, unknown>) {
     expected: expected ?? undefined,
     tags: isEmpty(tags) ? undefined : tags,
     metadata: isEmpty(metadata) ? undefined : metadata,
-    skip,
-    xfail,
+    skip: skip ?? undefined,
+    xfail: xfail ?? undefined,
   }));
 }
 
@@ -71,8 +71,9 @@ function notJson(dataset: Dataset<unknown, unknown>): TypeError | undefined {
   return undefined;
 }
 
-/** True for `[]` and `{}`. */
+/** True for `null`, `[]` and `{}`: a list or a map that has nothing in it has no value. */
 function isEmpty(value: unknown): boolean {
+  if (value === null) return true;
   if (Array.isArray(value)) return value.length === 0;
   return isPlainObject(value) && Object.keys(value).length === 0;
 }

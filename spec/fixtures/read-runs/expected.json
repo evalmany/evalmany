@@ -1,5 +1,5 @@
 {
-  "description": "What readRuns (TypeScript) and read_runs (Python) find in each file of this folder when they read the folder: the runs, with the types of their events in order, and the problems. The file has one entry for each .jsonl file. The block attachments is for a read with the option attachments.",
+  "description": "What readRuns (TypeScript) and read_runs (Python) find in each file of this folder when they read the folder: the runs, with the types of their events in order, and the problems. The file has one entry for each .jsonl file. The block attachments is for a read with the option attachments, and the block order lists the files in the order that the readers yield them.",
   "files": {
     "attachments.jsonl": {
       "runs": [
@@ -126,6 +126,25 @@
       "problems": [
         {
           "reason": "the file is empty"
+        }
+      ]
+    },
+    "huge-integer.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000033",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": [
+        {
+          "line": 5,
+          "reason": "schemaVersion Infinity is not supported"
+        },
+        {
+          "line": 6,
+          "reason": "schemaVersion -Infinity is not supported"
         }
       ]
     },
@@ -483,6 +502,26 @@
       ],
       "problems": []
     },
+    "unicode-order-😀.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000034",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
+    "unicode-order-！.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000035",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialStarted TrialCompleted CaseCompleted RunCompleted"
+        }
+      ],
+      "problems": []
+    },
     "whitespace-lines.jsonl": {
       "runs": [
         {
@@ -542,5 +581,38 @@
         ]
       }
     }
+  },
+  "order": {
+    "description": "The files in the order that readRuns and read_runs yield them when they read this folder: sorted by the UTF-16 code units of the path, so U+1F600 (the pair U+D83D U+DE00) comes before U+FF01, although its code point is higher. A reader that sorts by code point swaps unicode-order-😀.jsonl and unicode-order-！.jsonl.",
+    "files": [
+      "attachments.jsonl",
+      "blank-only.jsonl",
+      "bom-mid-file.jsonl",
+      "clean.jsonl",
+      "crlf-bom-blank.jsonl",
+      "cut-off.jsonl",
+      "duplicates.jsonl",
+      "empty.jsonl",
+      "huge-integer.jsonl",
+      "interleaved.jsonl",
+      "invalid-utf8.jsonl",
+      "kept-attachments.jsonl",
+      "lone-cr.jsonl",
+      "missing-fields.jsonl",
+      "nan-and-infinity.jsonl",
+      "nested-at-limit.jsonl",
+      "nested-too-deep.jsonl",
+      "no-run-started.jsonl",
+      "not-events.jsonl",
+      "odd-types.jsonl",
+      "padded-lines.jsonl",
+      "proto-run-ids.jsonl",
+      "schema-versions.jsonl",
+      "separators-in-strings.jsonl",
+      "ts-run.jsonl",
+      "unicode-order-😀.jsonl",
+      "unicode-order-！.jsonl",
+      "whitespace-lines.jsonl"
+    ]
   }
 }

@@ -80,23 +80,37 @@ export function misuseError(message: string, options?: { cause?: unknown }): Typ
   return error;
 }
 
-/** A number that is not finite, as the replacer of `jsonText` marks it in the text of JSON. */
-const MARKED_NON_FINITE = /"\\u0000(NaN|-?Infinity)"/g;
+/** The text of a JSON string, with its quotes: a backslash takes the next character with it. */
+const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
+
+const NUL = '\u0000';
+/** The start of a string that `jsonText` marked: the quote, and NUL as JSON writes it. */
+const MARKED = '"\\u0000';
 
 function jsonText(value: unknown): string {
   try {
     if (typeof value === 'bigint') return `${value}n`;
-    // JSON writes NaN and Infinity as null, which would hide the value that is wrong.
-    if (typeof value === 'number') return String(value);
     // JSON.stringify throws on a bigint inside the value, and writes a number that is not finite as
-    // null. The replacer writes a bigint as text, and marks such a number with a NUL character,
-    // which the last step removes with the quotes.
-    const json = JSON.stringify(value, (_key, member) => {
+    // `null`, which would hide the value that is wrong. The replacer writes a bigint as text, and
+    // such a number as a mark: NUL and the number. A string of the value that starts with NUL gets
+    // a second NUL, so that no string of the value looks like a mark. `marked` says that the last
+    // step has work to do.
+    let marked = false;
+    const json = JSON.stringify(value, (_key, member: unknown) => {
       if (typeof member === 'bigint') return `${member}n`;
-      if (typeof member === 'number' && !Number.isFinite(member)) return `\u0000${member}`;
+      if (typeof member === 'number' && !Number.isFinite(member)) {
+        marked = true;
+        return `${NUL}${member}`;
+      }
+      const text = member instanceof String ? member.valueOf() : member;
+      if (typeof text === 'string' && text.startsWith(NUL)) {
+        marked = true;
+        return `${NUL}${text}`;
+      }
       return member;
     });
-    return json?.replace(MARKED_NON_FINITE, '$1') ?? String(value);
+    if (json === undefined) return String(value);
+    return marked ? json.replace(JSON_STRING, unmarked) : json;
   } catch {
     try {
       return Object.prototype.toString.call(value);
@@ -104,4 +118,13 @@ function jsonText(value: unknown): string {
       return '[unprintable value]';
     }
   }
+}
+
+/** A string of the text that `jsonText` marked, as it must read: the number, or the string. */
+function unmarked(token: string, at: number, json: string): string {
+  // The replacer cannot change a key, and only a key has a colon after it.
+  if (!token.startsWith(MARKED) || json[at + token.length] === ':') return token;
+  const rest = token.slice(MARKED.length);
+  // `"\u0000\u0000x"` is the string `\u0000x` of the value, and `"\u0000NaN"` is the mark of `NaN`.
+  return rest.startsWith('\\u0000') ? `"${rest}` : rest.slice(0, -1);
 }

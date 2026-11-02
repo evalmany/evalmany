@@ -1,5 +1,5 @@
 {
-  "description": "The text of a value in a message: describeValue in @trialkit/core/util and describe_value in trialkit.core.util. It is the JSON text of the value, with the numbers that ECMAScript writes (NaN and Infinity as they are, also inside a value), clipped to 200 characters (code points), then an ellipsis. A value is JSON, except an object with the single key $number, which stands for a number that JSON cannot write: NaN, Infinity or -Infinity. why only names the case.",
+  "description": "The text of a value in a message: describeValue in @trialkit/core/util and describe_value in trialkit.core.util. It is the JSON text of the value, with the numbers that ECMAScript writes (NaN and Infinity as they are, also inside a value), clipped to 200 characters (code points), then an ellipsis. A value is JSON, except an object with the single key $number, which stands for a number that JSON cannot write: NaN, Infinity or -Infinity. why only names the case. The text of an object lists the keys that are array indices first, in numeric order, and the other keys after them in the order of the text, as JavaScript does. An integer is the double that it rounds to: an integer that is not a double shows as Infinity or -Infinity. A string or a key that starts with a NUL character is a string or a key, never a number that is not finite.",
   "cases": [
     {
       "why": "null",
@@ -258,6 +258,77 @@
       "why": "a string that looks like a number that is not finite",
       "value": ["NaN", "-Infinity"],
       "text": "[\"NaN\",\"-Infinity\"]"
+    },
+    {
+      "why": "a string that looks like the mark of NaN",
+      "value": "\u0000NaN",
+      "text": "\"\\u0000NaN\""
+    },
+    {
+      "why": "a string of one NUL character",
+      "value": "\u0000",
+      "text": "\"\\u0000\""
+    },
+    {
+      "why": "a string that looks like the mark of minus infinity, in an array",
+      "value": ["\u0000-Infinity"],
+      "text": "[\"\\u0000-Infinity\"]"
+    },
+    {
+      "why": "a key that looks like the mark of Infinity",
+      "value": {
+        "\u0000Infinity": 1
+      },
+      "text": "{\"\\u0000Infinity\":1}"
+    },
+    {
+      "why": "numbers that are not finite next to keys and strings that look like their marks",
+      "value": {
+        "\u0000NaN": {
+          "$number": "NaN"
+        },
+        "a": "\u0000NaN",
+        "b": [
+          "x\"\u0000Infinity",
+          {
+            "$number": "-Infinity"
+          }
+        ]
+      },
+      "text": "{\"\\u0000NaN\":NaN,\"a\":\"\\u0000NaN\",\"b\":[\"x\\\"\\u0000Infinity\",-Infinity]}"
+    },
+    {
+      "why": "an integer of 400 digits is not a double: it reads as Infinity",
+      "value": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "text": "Infinity"
+    },
+    {
+      "why": "a negative integer of 400 digits reads as minus Infinity",
+      "value": -1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      "text": "-Infinity"
+    },
+    {
+      "why": "an integer of 400 digits inside an array",
+      "value": [
+        1,
+        1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+      ],
+      "text": "[1,Infinity]"
+    },
+    {
+      "why": "the largest integer that rounds to a double (2^1024 - 2^970 - 1)",
+      "value": 179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791,
+      "text": "1.7976931348623157e+308"
+    },
+    {
+      "why": "keys that are array indices come first, in numeric order, as JavaScript has them",
+      "value": { "b": 1, "10": 2, "2": 3, "a": 4 },
+      "text": "{\"2\":3,\"10\":2,\"b\":1,\"a\":4}"
+    },
+    {
+      "why": "a key is an array index when it is the text of an integer from 0 to 4294967294",
+      "value": { "b": 1, "4294967295": 2, "4294967294": 3, "01": 4, "-1": 5, "1.5": 6, "0": 7 },
+      "text": "{\"0\":7,\"4294967294\":3,\"b\":1,\"4294967295\":2,\"01\":4,\"-1\":5,\"1.5\":6}"
     },
     {
       "why": "a text of 200 characters is not clipped",

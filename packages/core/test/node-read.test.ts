@@ -1,6 +1,15 @@
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { rate, runEval } from '../src/index.js';
@@ -227,6 +236,50 @@ describe('readRuns', () => {
 
     expect(found?.problems).toEqual([]);
     expect(found?.runs[0]?.events).toHaveLength(6);
+  });
+
+  it('keeps a character that the end of a chunk cuts in two', async () => {
+    const dir = await tempDir();
+    const { file } = await record(dir);
+    const [started, ...rest] = await lines(file);
+    const event = JSON.parse(started as string) as Record<string, unknown>;
+    // A file stream reads 65536 bytes at a time. The three bytes of `€` start at the last one.
+    const probe = JSON.stringify({ ...event, evalName: '€' });
+    const bytesBefore = Buffer.byteLength(probe.slice(0, probe.indexOf('€')));
+    const evalName = `${'x'.repeat(65535 - bytesBefore)}€é`;
+    await writeFile(file, [JSON.stringify({ ...event, evalName }), ...rest].join('\n'));
+
+    const [found] = await readAll([file]);
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs[0]?.events[0]).toMatchObject({ evalName });
+  });
+
+  it('keeps a byte order mark that is not at the start of the file', async () => {
+    // `JSON.stringify` writes U+FEFF as it is. Only the mark that starts the file is not JSON.
+    const dir = await tempDir();
+    const { file } = await record(dir);
+    const [started, ...rest] = await lines(file);
+    const event = { ...JSON.parse(started as string), evalName: 'a\uFEFFb' };
+    await writeFile(file, [JSON.stringify(event), ...rest].join('\n'));
+
+    const [found] = await readAll([file]);
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs[0]?.events[0]).toMatchObject({ evalName: 'a\uFEFFb' });
+  });
+
+  it('ends the last line at a lone carriage return that is the last character of the file', async () => {
+    const dir = await tempDir();
+    const { file, runId } = await record(dir);
+    // The `\r` could be half of `\r\n`, so the reader waits for the next chunk. None comes. The
+    // line before it is blank: a `\r` is a line end, not a space.
+    await writeFile(file, `${(await lines(file)).join('\n')}\n  \r`);
+
+    const [found] = await readAll([file]);
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs).toMatchObject([{ runId, complete: true }]);
   });
 
   it('says that a run is not complete when its file stops before RunCompleted', async () => {
@@ -533,6 +586,7 @@ describe('readRuns arguments', () => {
       'readRuns: attachments must be an array of strings, got "run"',
     );
     expect(() => readRuns(['results'], names([1]))).toThrow(/got \[1\]/);
+    expect(() => readRuns(['results'], names(['run', 5]))).toThrow(/got \["run",5\]/);
     expect(() => readRuns(['results'], names(null))).toThrow(/got null/);
   });
 
@@ -698,6 +752,131 @@ describe('readRuns required fields', () => {
         expect([...fields].sort(), type).toEqual([...everyEvent, ...own].sort());
       }
     });
+  });
+});
+
+/** True when this machine lets a test make a symlink: Windows asks for a privilege. */
+async function symlinksWork(): Promise<boolean> {
+  const dir = await tempDir();
+  try {
+    await symlink(dir, join(dir, 'link'), 'dir');
+    return true;
+  } catch {
+    return false;
+  }
+}
+const canSymlink = await symlinksWork();
+
+describe('the order of the files that readRuns takes', () => {
+  it('is the order of the paths by UTF-16 code units, as in the Python reader', async () => {
+    const dir = await tempDir();
+    // As a code point U+FF01 is below U+1F600. As UTF-16 code units it is above U+D83D U+DE00.
+    for (const name of ['！.jsonl', 'a.jsonl', '😀.jsonl']) await writeFile(join(dir, name), '');
+
+    const files = await readAll([dir]);
+
+    expect(files.map(({ file }) => basename(file))).toEqual(['a.jsonl', '😀.jsonl', '！.jsonl']);
+  });
+
+  it('decides which of two files holds a run that both have', async () => {
+    const dir = await tempDir();
+    const { file, runId } = await record(await tempDir());
+    const all = await lines(file);
+    await writeFile(join(dir, '😀.jsonl'), `${all.join('\n')}\n`);
+    // A copy that stops after three events.
+    await writeFile(join(dir, '！.jsonl'), `${all.slice(0, 3).join('\n')}\n`);
+
+    const [first, second] = await readAll([dir]);
+
+    expect(first?.file).toBe(join(dir, '😀.jsonl'));
+    expect(first?.runs).toMatchObject([{ runId, complete: true }]);
+    expect(second?.runs).toEqual([]);
+    expect(second?.problems).toEqual([
+      { reason: `run ${runId} is also in ${join(dir, '😀.jsonl')}` },
+    ]);
+  });
+});
+
+describe.skipIf(!canSymlink)('readRuns and symlinks', () => {
+  it('reads a symlink to a file, under a directory and as a path of its own', async () => {
+    const dir = await tempDir();
+    const { file, runId } = await record(await tempDir());
+    const link = join(dir, 'latest.jsonl');
+    await symlink(file, link);
+
+    const [underDirectory] = await readAll([dir]);
+    const [byPath] = await readAll([link]);
+
+    for (const found of [underDirectory, byPath]) {
+      expect(found?.file).toBe(link);
+      expect(found?.problems).toEqual([]);
+      expect(found?.runs.map((run) => run.runId)).toEqual([runId]);
+    }
+  });
+
+  it('reads a file once when a symlink and its target are in one directory, under the first', async () => {
+    const dir = await tempDir();
+    const { file } = await record(dir, 'scripted');
+    // The link `a-first` sorts before the target, and `z-last` after it.
+    await symlink(file, join(dir, 'a-first.jsonl'));
+    await symlink(file, join(dir, 'z-last.jsonl'));
+
+    const withBoth = await readAll([dir]);
+    await rm(join(dir, 'a-first.jsonl'));
+    const afterTarget = await readAll([dir]);
+
+    expect(withBoth.map((found) => basename(found.file))).toEqual(['a-first.jsonl']);
+    expect(withBoth[0]?.runs).toHaveLength(1);
+    expect(withBoth[0]?.problems).toEqual([]);
+    expect(afterTarget.map((found) => found.file)).toEqual([file]);
+  });
+
+  it('reads the files of a directory once when two paths reach it', async () => {
+    const dir = await tempDir();
+    const target = await tempDir();
+    await record(target);
+    const link = join(dir, 'link');
+    await symlink(target, link, 'dir');
+
+    const files = await readAll([link, target]);
+
+    expect(files).toHaveLength(1);
+    expect(dirname(files[0]?.file ?? '')).toBe([link, target].sort()[0]);
+  });
+
+  it('does not enter a symlink to a directory, so a link to a parent cannot loop', async () => {
+    const dir = await tempDir();
+    const elsewhere = await tempDir();
+    const kept = await record(join(dir, 'runs'), 'kept');
+    const behind = await record(elsewhere, 'behind');
+    await symlink(elsewhere, join(dir, 'runs', 'linked'), 'dir');
+    await symlink(dir, join(dir, 'runs', 'up'), 'dir');
+
+    const files = await readAll([dir]);
+    // A path that you name is followed.
+    const named = await readAll([join(dir, 'runs', 'linked')]);
+
+    expect(files.map((found) => found.file)).toEqual([kept.file]);
+    expect(named.map((found) => found.file)).toEqual([
+      join(dir, 'runs', 'linked', basename(behind.file)),
+    ]);
+  });
+
+  it('says that it cannot read a symlink that leads nowhere, and reads the other files', async () => {
+    const dir = await tempDir();
+    const good = await record(dir, 'good');
+    await symlink(join(dir, 'missing.jsonl'), join(dir, 'broken.jsonl'));
+
+    const files = await readAll([dir]);
+
+    expect(files.map((found) => basename(found.file))).toEqual([
+      'broken.jsonl',
+      basename(good.file),
+    ]);
+    expect(files[0]?.runs).toEqual([]);
+    expect(files[0]?.problems).toHaveLength(1);
+    expect(files[0]?.problems[0]?.reason).toMatch(/^cannot read the file \(/);
+    expect(files[1]?.runs.map((run) => run.runId)).toEqual([good.runId]);
   });
 });
 

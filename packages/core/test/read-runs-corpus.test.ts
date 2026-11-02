@@ -43,9 +43,10 @@ interface KeptAttachments {
 }
 
 describe('the shared corpus of odd files', () => {
-  const { files, attachments } = readSpec<{
+  const { files, attachments, order } = readSpec<{
     files: Record<string, Found>;
     attachments: KeptAttachments;
+    order: { files: string[] };
   }>('fixtures/read-runs/expected.json');
 
   it('has an entry for each file of the folder, and a file for each entry', async () => {
@@ -56,6 +57,18 @@ describe('the shared corpus of odd files', () => {
 
   it('is read as the file says', async () => {
     expect(await readFolder(folder)).toEqual(files);
+  });
+
+  it('yields the files in the order that the file says: by UTF-16 code units of the path', async () => {
+    const yielded: string[] = [];
+    for await (const file of readRuns([folder])) yielded.push(basename(file.file));
+
+    expect(yielded).toEqual(order.files);
+    // U+1F600 is above U+FF01 as a code point, and below it as UTF-16 code units.
+    expect(order.files.indexOf('unicode-order-😀.jsonl')).toBeLessThan(
+      order.files.indexOf('unicode-order-！.jsonl'),
+    );
+    expect([...Object.keys(files)].sort()).toEqual(order.files);
   });
 
   it('returns no attachment unless the option names it', async () => {
