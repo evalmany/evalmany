@@ -100,18 +100,44 @@ async function emit(reporter: Reporter, events: readonly TrialkitEvent[]): Promi
   for (const event of events) await reporter.onEvent(event);
 }
 
-function setup() {
+function setup(options: { genAi?: boolean | undefined } = {}) {
   const exporter = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({
     spanProcessors: [new SimpleSpanProcessor(exporter)],
   });
-  const reporter = otelReporter({ tracer: provider.getTracer('test') });
+  const reporter = otelReporter({ tracer: provider.getTracer('test'), ...options });
   // Spans are exported when they end; forceFlush waits for the export to finish.
   const finished = async (): Promise<ReadableSpan[]> => {
     await provider.forceFlush();
     return exporter.getFinishedSpans();
   };
   return { reporter, finished };
+}
+
+/** A run with one case and two trials: a pass with usage and scores, then an error. */
+function mixedRun(runId: string): TrialkitEvent[] {
+  return [
+    runStarted(runId, 0, 'qa', { model: 'gpt' }),
+    caseStarted(runId, 10, 'c1'),
+    trialStarted(runId, 20, 'c1', 1),
+    trialCompleted(runId, 30, {
+      caseId: 'c1',
+      trial: 1,
+      outcome: 'pass',
+      scores: [{ name: 'exact', version: '1', value: 1, pass: true }],
+      usage: { inputTokens: 5, outputTokens: 7 },
+      traceId: 'abc',
+    }),
+    trialStarted(runId, 40, 'c1', 2),
+    trialCompleted(runId, 50, {
+      caseId: 'c1',
+      trial: 2,
+      outcome: 'error',
+      error: { name: 'TimeoutError', message: 'too slow' },
+    }),
+    caseCompleted(runId, 60, 'c1', 'error'),
+    runCompleted(runId, 70, false),
+  ];
 }
 
 /** Converts an OpenTelemetry time (seconds, nanoseconds) to epoch milliseconds. */
@@ -394,6 +420,190 @@ describe('otelReporter', () => {
       expect(kase.parentSpanContext?.spanId).toBe(run.spanContext().spanId);
       expect(childrenOf(spans, kase)).toHaveLength(1);
     }
+  });
+
+  describe('genAi', () => {
+    function metadataOf(span: ReadableSpan): Record<string, unknown> {
+      return JSON.parse(String(span.attributes['_dd.ml_obs.metadata']));
+    }
+
+    it('adds no gen_ai, error.type or _dd attribute by default and when false', async () => {
+      for (const options of [{}, { genAi: false }, { genAi: undefined }]) {
+        const { reporter, finished } = setup(options);
+        await emit(reporter, mixedRun('r1'));
+        const spans = await finished();
+        expect(spans).toHaveLength(4);
+        for (const span of spans) {
+          const keys = Object.keys(span.attributes);
+          expect(keys.filter((key) => /^(gen_ai\.|_dd\.|error\.)/.test(key))).toEqual([]);
+        }
+      }
+    });
+
+    it('keeps the default attributes byte-identical: genAi only adds keys', async () => {
+      const plain = setup();
+      const rich = setup({ genAi: true });
+      await emit(plain.reporter, mixedRun('r1'));
+      await emit(rich.reporter, mixedRun('r1'));
+      const before = await plain.finished();
+      const after = await rich.finished();
+      expect(after.map((span) => span.name)).toEqual(before.map((span) => span.name));
+      for (const [index, span] of before.entries()) {
+        expect(after[index]?.attributes).toMatchObject(span.attributes);
+        expect(after[index]?.status).toEqual(span.status);
+      }
+    });
+
+    it('sets the operation name: unknown on run and case spans, invoke_agent on trial spans', async () => {
+      const { reporter, finished } = setup({ genAi: true });
+      await emit(reporter, mixedRun('r1'));
+      const spans = await finished();
+      expect(named(spans, 'trialkit.run qa').attributes['gen_ai.operation.name']).toBe('unknown');
+      expect(named(spans, 'trialkit.case c1').attributes['gen_ai.operation.name']).toBe('unknown');
+      for (const name of ['trialkit.trial c1 #1', 'trialkit.trial c1 #2']) {
+        expect(named(spans, name).attributes['gen_ai.operation.name']).toBe('invoke_agent');
+      }
+    });
+
+    it('copies the usage to gen_ai.usage.* and keeps trialkit.tokens.*', async () => {
+      const { reporter, finished } = setup({ genAi: true });
+      await emit(reporter, mixedRun('r1'));
+      const spans = await finished();
+      const first = named(spans, 'trialkit.trial c1 #1');
+      expect(first.attributes).toMatchObject({
+        'gen_ai.usage.input_tokens': 5,
+        'gen_ai.usage.output_tokens': 7,
+        'trialkit.tokens.input': 5,
+        'trialkit.tokens.output': 7,
+      });
+      const second = named(spans, 'trialkit.trial c1 #2');
+      expect(second.attributes).not.toHaveProperty('gen_ai.usage.input_tokens');
+      expect(second.attributes).not.toHaveProperty('gen_ai.usage.output_tokens');
+    });
+
+    it('sets error.type from the error name on an errored trial only', async () => {
+      const { reporter, finished } = setup({ genAi: true });
+      await emit(reporter, mixedRun('r1'));
+      const spans = await finished();
+      expect(named(spans, 'trialkit.trial c1 #2').attributes['error.type']).toBe('TimeoutError');
+      expect(named(spans, 'trialkit.trial c1 #1').attributes).not.toHaveProperty('error.type');
+      expect(named(spans, 'trialkit.case c1').attributes).not.toHaveProperty('error.type');
+    });
+
+    it('writes _dd.ml_obs.metadata as a JSON object on run, case and trial spans', async () => {
+      const { reporter, finished } = setup({ genAi: true });
+      await emit(reporter, mixedRun('r1'));
+      const spans = await finished();
+      const identity = { eval: 'qa', run_id: 'r1', labels: { model: 'gpt' } };
+      expect(metadataOf(named(spans, 'trialkit.run qa'))).toEqual({
+        ...identity,
+        ok: false,
+      });
+      expect(metadataOf(named(spans, 'trialkit.case c1'))).toEqual({
+        ...identity,
+        case_id: 'c1',
+        outcome: 'error',
+      });
+      expect(metadataOf(named(spans, 'trialkit.trial c1 #1'))).toEqual({
+        ...identity,
+        case_id: 'c1',
+        trial: 1,
+        outcome: 'pass',
+        scores: { exact: { value: 1, pass: true } },
+        task_trace_id: 'abc',
+      });
+      expect(metadataOf(named(spans, 'trialkit.trial c1 #2'))).toEqual({
+        ...identity,
+        case_id: 'c1',
+        trial: 2,
+        outcome: 'error',
+        scores: {},
+      });
+    });
+
+    it('writes stopped_by to the run metadata, and metadata for a trial that the task skipped', async () => {
+      const { reporter, finished } = setup({ genAi: true });
+      await emit(reporter, [
+        runStarted('r1', 0, 'qa'),
+        caseStarted('r1', 10, 'c1'),
+        trialStarted('r1', 20, 'c1'),
+        caseCompleted('r1', 30, 'c1', 'skip', 'login failed'),
+        ev('r1', 40, {
+          type: 'RunCompleted',
+          summary: { ...summary(false), stoppedBy: 'tokenBudget' },
+        }),
+      ]);
+      const spans = await finished();
+      expect(metadataOf(named(spans, 'trialkit.run qa'))).toMatchObject({
+        ok: false,
+        stopped_by: 'tokenBudget',
+      });
+      expect(metadataOf(named(spans, 'trialkit.trial c1 #1'))).toEqual({
+        eval: 'qa',
+        run_id: 'r1',
+        labels: {},
+        case_id: 'c1',
+        trial: 1,
+        outcome: 'skip',
+      });
+    });
+
+    it('keeps score names that are odd object keys', async () => {
+      const { reporter, finished } = setup({ genAi: true });
+      await emit(reporter, [
+        runStarted('r1', 0, 'qa'),
+        caseStarted('r1', 10, 'c1'),
+        trialStarted('r1', 20, 'c1'),
+        trialCompleted('r1', 30, {
+          caseId: 'c1',
+          outcome: 'pass',
+          scores: [
+            { name: '__proto__', version: '1', value: 1, pass: true },
+            { name: 'c++', version: '1', value: 0.5, pass: false },
+          ],
+        }),
+        caseCompleted('r1', 40, 'c1', 'pass'),
+        runCompleted('r1', 50, true),
+      ]);
+      const trial = named(await finished(), 'trialkit.trial c1 #1');
+      // JSON.parse makes __proto__ an own key; match the text to test the keys themselves.
+      expect(String(trial.attributes['_dd.ml_obs.metadata'])).toContain(
+        '"scores":{"__proto__":{"value":1,"pass":true},"c++":{"value":0.5,"pass":false}}',
+      );
+    });
+
+    it('adds the attributes in a real run from runEval', async () => {
+      const { reporter, finished } = setup({ genAi: true });
+      await runEval(
+        defineEval({
+          name: 'echo',
+          dataset: { id: 'd', cases: [{ id: 'a', input: 'x' }] },
+          task: async (input: string) => input,
+          scorers: [{ name: 'exact', version: '1', score: () => ({ value: 1, pass: true }) }],
+        }),
+        { reporters: [reporter] },
+      );
+      const spans = await finished();
+      expect(spans).toHaveLength(3);
+      expect(spans.map((span) => span.attributes['gen_ai.operation.name']).sort()).toEqual([
+        'invoke_agent',
+        'unknown',
+        'unknown',
+      ]);
+      expect(metadataOf(named(spans, 'trialkit.trial a #1'))).toMatchObject({
+        eval: 'echo',
+        case_id: 'a',
+        outcome: 'pass',
+        scores: { exact: { value: 1, pass: true } },
+      });
+    });
+
+    it('rejects a genAi value that is not a boolean', () => {
+      expect(() => otelReporter({ genAi: 'yes' as never })).toThrow(
+        /^otelReporter: genAi must be a boolean, got "yes"$/,
+      );
+      expect(() => otelReporter({ genAi: 1 as never })).toThrow(TypeError);
+    });
   });
 
   it('works with no tracer option, and rejects an object that is not a tracer', () => {
