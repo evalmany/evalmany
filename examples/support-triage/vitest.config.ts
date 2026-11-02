@@ -31,6 +31,9 @@ const noNetwork = ['./test/no-network.ts'];
 
 export default defineConfig({
   test: {
+    // Vitest's default pool, written down so that a change of the default cannot change how the
+    // tests of this repository run. The projects below inherit it.
+    pool: 'forks',
     projects: [
       { test: { name: 'unit', include: ['test/**/*.test.ts'], setupFiles: noNetwork } },
       {

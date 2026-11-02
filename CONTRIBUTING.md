@@ -21,7 +21,7 @@ This page is for people who change trialkit itself. To use trialkit, start with 
 
 ## Development
 
-Prerequisites: Node.js 22.12 or later with Corepack (`corepack enable pnpm`), and [uv](https://docs.astral.sh/uv/). Bun and Deno are optional: `pnpm smoke` uses them when they are installed. The `node scripts/*.ts` commands of the examples need Node.js 22.18 or later.
+Prerequisites: Node.js 22.12 or later with Corepack (`corepack enable pnpm`), and [uv](https://docs.astral.sh/uv/). Bun and Deno are optional on your machine: `pnpm smoke` uses them when they are installed, and skips them when they are not. In CI (the variable `CI` is set) a missing Bun or Deno fails the smoke step. The `node scripts/*.ts` commands of the examples need Node.js 22.18 or later.
 
 ```sh
 pnpm install && uv sync
@@ -30,7 +30,7 @@ pnpm format    # Biome and ruff fixes and formatting; run it after you edit a do
 pnpm docs:reports   # write the report blocks of the docs from the histories of the examples (after pnpm build)
 ```
 
-Run `pnpm check` before you commit. CI (`.github/workflows/check.yml`) runs the same command on Linux and Windows, at the lowest supported versions (Node.js 22.12, Python 3.11) and at the current ones (Node.js 26, Python 3.15).
+Run `pnpm check` before you commit. CI (`.github/workflows/check.yml`) runs the same command on Linux and Windows, at the lowest supported versions (Node.js 22.12, Python 3.11) and at the current ones (Node.js 26, Python 3.15). Every tool in the workflows has an exact version (Node.js, Python, uv, Bun and Deno), so that a release cannot change a run that nobody touched. Dependabot bumps the actions only: change a tool version by hand, and keep the uv version inside the `uv_build` range of each `pyproject.toml` (`scripts/test/ci-pins.test.mjs` checks both). The runner images (`-latest`) still float.
 
 On a pull request, the Linux leg at Node.js 26 also gates the change on the evals of the examples:
 

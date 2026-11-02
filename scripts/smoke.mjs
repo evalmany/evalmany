@@ -6,14 +6,14 @@
 // trialTimeoutMs must end in `error`. It does the same with the other packages that run in every
 // runtime: it runs the scorers and the judges in an eval, a model adapter, a record and a replay
 // of a call, and loads the MLflow reporter. `pnpm smoke` runs this file in Node.js, and also in Bun
-// and Deno when they are installed: each as a plain script, with no test runner that keeps the
-// process alive.
-import { spawnSync } from 'node:child_process';
+// and Deno, each as a plain script with no test runner that keeps the process alive. A runtime
+// that is not installed is skipped, except in CI (the variable `CI`), where it fails the check.
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInOtherRuntimes } from './smoke-runtimes.mjs';
 
 const requireModule = createRequire(import.meta.url);
 const loaders = {
@@ -56,9 +56,8 @@ const packageLoaders = {
   }),
 };
 const runtime = globalThis.Deno ? 'deno' : globalThis.Bun ? 'bun' : 'node';
-// A healthy run takes about a second. Bun 1.3 does not exit while a top-level await waits for a
-// timer that does not keep the process alive: it hangs until this timeout.
-const CHILD_TIMEOUT_MS = 30_000;
+// The version is in the log of each leg of CI, which installs an exact version of each runtime.
+const version = globalThis.Deno?.version.deno ?? globalThis.Bun?.version ?? process.versions.node;
 
 // When a trial timer does not keep the process alive, Node.js exits while an eval waits for it.
 // This exit code makes that a failure, and the exit handler names the check that did not end.
@@ -80,30 +79,16 @@ for (const [how, load] of Object.entries(loaders)) {
   await replaysCalls(packages, running);
   await loadsMlflow(packages, running);
   running = undefined;
-  console.log(`✓ ${runtime}: @trialkit/core, /node, /util and /adapter through ${how}`);
+  console.log(`✓ ${runtime} ${version}: @trialkit/core, /node, /util and /adapter through ${how}`);
   console.log(
-    `✓ ${runtime}: @trialkit/scorers, judge, judge/openai, replay and report-mlflow through ${how}`,
+    `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/openai, replay and report-mlflow through ${how}`,
   );
 }
 process.exitCode = 0;
 
-// From Node.js, run the same file in the other runtimes that are installed.
-if (runtime === 'node') {
-  const file = fileURLToPath(import.meta.url);
-  for (const [command, args] of [
-    ['bun', [file]],
-    ['deno', ['run', '-A', file]],
-  ]) {
-    const { error, status } = spawnSync(command, args, {
-      stdio: 'inherit',
-      timeout: CHILD_TIMEOUT_MS,
-    });
-    if (error?.code === 'ENOENT') console.log(`- ${command}: not installed, skipped`);
-    else if (error?.code === 'ETIMEDOUT') {
-      console.log(`✗ ${command}: did not finish in ${CHILD_TIMEOUT_MS / 1000} s`);
-    }
-    if (error?.code !== 'ENOENT' && (error || status !== 0)) process.exitCode = 1;
-  }
+// From Node.js, run the same file in the other runtimes.
+if (runtime === 'node' && !runInOtherRuntimes(fileURLToPath(import.meta.url))) {
+  process.exitCode = 1;
 }
 
 /**

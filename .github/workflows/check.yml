@@ -27,10 +27,20 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         # Lowest supported (Node.js 22.12 for Vitest 5, Python 3.11) and current (Node.js 26 LTS, Python 3.15).
         # The node:test fixture of the contract suite runs on the Node.js of the job.
+        # `lowest` marks the runtime that also runs the tests of the plugin on the oldest pytest.
         # `gate` marks the runtime of the leg that gates a pull request on the evals (on Linux only).
+        #
+        # Every tool of this job has an exact version: the release of a tool cannot change a run that
+        # nobody touched (a new uv made every leg warn, and a new Python or Bun can break a test). To
+        # update one, change the number and let the run say whether it works. `ci-pins.test.mjs`
+        # fails for a number that is not exact. Dependabot bumps the actions, not these numbers: a
+        # `# renovate:` comment above a number names its source, for a Renovate regex manager or a
+        # person. Node.js versions are those of the manifest of `actions/setup-node`
+        # (actions/node-versions), Python versions those that `uv python list` shows. The runner
+        # images (`-latest`) still float: the log of each job names its image.
         runtime:
-          - { node: "22.12", python: "3.11" }
-          - { node: "26", python: "3.15", gate: true }
+          - { node: "22.12.0", python: "3.11.18", lowest: true }
+          - { node: "26.13.0", python: "3.15.2", gate: true }
     runs-on: ${{ matrix.os }}
     # The adapters turn off the timeouts of their runners, and scripts/contract.mjs stops each runner
     # call after 120 s; this stops anything else that hangs. The leg that gates a pull request also
@@ -51,12 +61,23 @@ jobs:
         with:
           node-version: ${{ matrix.runtime.node }}
           cache: pnpm
+      # The version of uv must be one that `uv_build` in each pyproject.toml allows, or every uv
+      # command warns (`ci-pins.test.mjs` checks it).
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.6"
           python-version: ${{ matrix.runtime.python }}
-      # For `pnpm smoke`, which also loads the packages in Bun and Deno.
+      # For `pnpm smoke`, which also loads the packages in Bun and Deno. CI sets `CI`, so a runtime
+      # that is missing fails the smoke step, and the step prints the version of each runtime.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
+          bun-version: "1.4.4"
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          # renovate: datasource=github-releases depName=denoland/deno extractVersion=^v(?<version>.+)$
+          deno-version: "2.9.8"
       - run: pnpm install --frozen-lockfile
       - run: uv sync --locked
       # Includes `pnpm verify:packages`: it packs every package, installs the tarballs into a scratch
@@ -65,7 +86,7 @@ jobs:
       - run: pnpm check
       # The lowest pytest that pytest-trialkit supports (`pytest>=8`). The step above ran the newest
       # one, which uv.lock names.
-      - if: matrix.runtime.python == '3.11'
+      - if: matrix.runtime.lowest
         run: uv run --with 'pytest==8.0.0' pytest python/pytest
 
       # The gate on our own evals. `pnpm check` replayed the evals of the examples (`pnpm test`) and
