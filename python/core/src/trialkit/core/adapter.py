@@ -367,6 +367,7 @@ def create_suite(
     reporters: Sequence[Reporter] | None = (),
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -389,11 +390,12 @@ def create_suite(
     else the name of the eval), for a part of the wrong kind (a `task` that is not a function,
     `scorers` that are not a list, a scorer without `score`, a set check without `evaluate`, for
     example `rate(...)` without `.at_least(...)`, a case that is not an `EvalCase`), for a dataset
-    with no case, for a value of `input`, `expected` or `metadata` that is not JSON, for a case id
-    that is not a non-empty string or that another case has, and, when the eval has set checks, for
-    a case with the id `set checks`. A suite with no case has no test that could report the
-    problem, and a runner needs each case id as the name of a test. It raises a `ValueError` for a
-    number or a word that is out of range, as `start_run` does.
+    with no case, for a value of `input`, `expected` or `metadata` that is not JSON, for a `config`
+    that is not a dict of JSON values, for a case id that is not a non-empty string or that another
+    case has, and, when the eval has set checks, for a case with the id `set checks`. A suite with
+    no case has no test that could report the problem, and a runner needs each case id as the name
+    of a test. It raises a `ValueError` for a number or a word that is out of range, as `start_run`
+    does.
     """
     __tracebackhide__ = True
     if name is not None:
@@ -402,6 +404,7 @@ def create_suite(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
@@ -451,6 +454,7 @@ def eval_settings(
     reporters: Sequence[Reporter] | None = (),
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -486,6 +490,7 @@ def eval_settings(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
@@ -563,6 +568,7 @@ def create_eval_suite(
         reporters=[*settings.options.reporters, *reporters],
         trial_timeout_ms=settings.options.trial_timeout_ms,
         labels=settings.options.labels,
+        config=settings.options.config,
         filter=settings.options.filter,
         partial_checks=settings.options.partial_checks,
         token_budget=settings.options.token_budget,

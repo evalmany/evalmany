@@ -3,9 +3,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from trialkit.core.definitions import InputlessDataset
+from trialkit.core.jsontext import CONFIG_LEVELS, json_problem
 from trialkit.core.util import canonical_json, sha256_hex
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from trialkit.core.definitions import Dataset, EvalCase
 
 # The fields of a case that the hash covers, in the order of the dataclass.
@@ -34,6 +37,26 @@ def input_hash(value: Any) -> str:
     that is not JSON raises the `TypeError` of `canonical_json`.
     """
     return "sha256:" + sha256_hex(canonical_json(value))
+
+
+def config_hash(config: Mapping[str, Any]) -> str:
+    """`sha256:<hex>` of the canonical JSON of the config of a run: `RunStarted.configHash`.
+
+    TypeScript gives the same text for the same config (`spec/fixtures/config-hash.json`). The
+    event holds the config, so the config has at most 499 levels of lists and dicts (see
+    `CONFIG_LEVELS`). A value that is not JSON raises a `TypeError` that says why: `config must be
+    JSON: NaN is not valid JSON`. A lone surrogate is such a value, because the hash needs the
+    UTF-8 bytes of each string.
+    """
+    __tracebackhide__ = True
+    problem = json_problem(config, CONFIG_LEVELS)
+    if problem is not None:
+        raise TypeError(f"config must be JSON: {problem}")
+    try:
+        return "sha256:" + sha256_hex(canonical_json(config))
+    except TypeError as error:
+        reason = str(error).removeprefix("canonical_json: ")
+        raise TypeError(f"config must be JSON: {reason}") from None
 
 
 def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]:

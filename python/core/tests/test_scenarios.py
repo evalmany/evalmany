@@ -108,6 +108,7 @@ async def run_scenario(
         definition,
         reporters=[reporter],
         token_budget=options.get("tokenBudget"),
+        config=options.get("config"),
         partial_checks=options.get("partialChecks", "skip"),
         filter=tag(filter_tag) if filter_tag is not None else None,
     )
@@ -150,6 +151,8 @@ async def run_scenario(
             },
         },
         "events": reporter.types(),
+        # A run that is not given a config has neither field, and the scenario expects neither.
+        **{key: started[key] for key in ("config", "configHash") if key in started},
     }
     assert result.reporter_errors == ()
     # The result and the event record one id.

@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from python.pytest.tests.support import read_run, read_runs, verbose
+from trialkit.core import AtLeast
 from trialkit.core.adapter import eval_settings
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.pytest import describe_eval, eval_case
@@ -607,6 +608,77 @@ def test_a_class_is_one_eval_with_its_own_run_and_ids_that_start_at_the_class(
     ]
 
 
+def test_two_classes_of_one_module_run_with_their_own_policy_and_record_their_own_run(
+    pytester: pytest.Pytester,
+) -> None:
+    # The bar of a case belongs to its eval: there is no bar for one case alone. The same body
+    # pattern, one failing trial in the middle, is decided by the policy of the class it is in.
+    result = run_form(
+        pytester,
+        """
+        from trialkit.core import AtLeast
+
+        TRIALS = {}
+
+        def passes_in(test, *failing):
+            \"\"\"True unless the trial that runs now, 1, 2, 3 and so on, is one of `failing`.\"\"\"
+            TRIALS[test] = TRIALS.get(test, 0) + 1
+            return TRIALS[test] not in failing
+
+        def classified(passes):
+            return "billing" if passes else "other"
+
+        @describe_eval("strict", task=classify, trials=20, verdict=AtLeast(16), reporters=[RECORD])
+        class TestStrict:
+            def test_every_trial_passes(self, run):
+                assert run("I was charged twice.") == classified(True)
+
+            def test_fifteen_of_twenty(self, run):
+                assert run("I was charged twice.") == classified(
+                    passes_in("fifteen", 4, 8, 12, 16, 20)
+                )
+
+        @describe_eval("loose", task=classify, trials=3, verdict="majority", reporters=[RECORD])
+        class TestLoose:
+            def test_two_of_three(self, run):
+                assert run("I was charged twice.") == classified(passes_in("two", 2))
+
+            def test_one_of_three(self, run):
+                assert run("I was charged twice.") == classified(passes_in("one", 1, 3))
+        """,
+        "-v",
+    )
+
+    result.assert_outcomes(passed=2, failed=2)
+    result.stdout.re_match_lines(
+        [
+            verbose("TestStrict::test_every_trial_passes", "PASSED (16/16 trials passed)"),
+            verbose("TestStrict::test_fifteen_of_twenty", "FAILED"),
+            verbose("TestLoose::test_two_of_three", "PASSED (2/3 trials passed)"),
+            verbose("TestLoose::test_one_of_three", "FAILED"),
+        ]
+    )
+    loose, strict = read_runs(pytester)
+    assert (loose.started["evalName"], loose.started["policy"]) == (
+        "loose",
+        {"trials": 3, "verdict": "majority", "earlyStop": True, "errorRetries": 0},
+    )
+    assert (strict.started["evalName"], strict.started["policy"]) == (
+        "strict",
+        {"trials": 20, "verdict": {"atLeast": 16}, "earlyStop": True, "errorRetries": 0},
+    )
+    assert loose.started["runId"] != strict.started["runId"]
+    for run, expected in [
+        (strict, [("test_every_trial_passes", "pass", 16), ("test_fifteen_of_twenty", "fail", 20)]),
+        (loose, [("test_two_of_three", "pass", 3), ("test_one_of_three", "fail", 3)]),
+    ]:
+        started = [e["caseId"] for e in run.of_type("TrialStarted")]
+        assert [
+            (e["caseId"], e["outcome"], started.count(e["caseId"]))
+            for e in run.of_type("CaseCompleted")
+        ] == expected
+
+
 LOCATIONS = """
     def pytest_collection_finish(session):
         with open("locations.txt", "w") as file:
@@ -1074,13 +1146,19 @@ def test_describe_eval_takes_the_options_of_the_eval_with_the_same_types_and_def
 
 
 def test_describe_eval_checks_its_options_when_it_is_called_and_returns_a_mark() -> None:
-    mark = describe_eval("classify", task=lambda text: text, trials=2)
+    mark = describe_eval("classify", task=lambda text: text, trials=2, config={"model": "m"})
 
     assert mark.name == "trialkit_eval"
     with pytest.raises(ValueError, match=r"trials must be an integer >= 1, got 0"):
         describe_eval("classify", task=lambda text: text, trials=0)
+    with pytest.raises(ValueError, match=r"verdict needs 17 passes, but there are 16 trials"):
+        describe_eval("classify", task=lambda text: text, trials=16, verdict=AtLeast(17))
     with pytest.raises(TypeError, match=r"name must be a non-empty string"):
         describe_eval("", task=lambda text: text)
+    with pytest.raises(TypeError, match=r'config must be a JSON object, got "model=m"'):
+        describe_eval("classify", task=lambda text: text, config="model=m")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match=r"config must be JSON: NaN is not valid JSON"):
+        describe_eval("classify", task=lambda text: text, config={"t": float("nan")})
 
 
 def test_eval_case_checks_its_arguments_when_it_is_called() -> None:

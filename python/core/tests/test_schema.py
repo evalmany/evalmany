@@ -30,6 +30,11 @@ RUN_STARTED: dict[str, Any] = {
     "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
     "labels": {"model": "m"},
 }
+RUN_STARTED_WITH_CONFIG: dict[str, Any] = {
+    **RUN_STARTED,
+    "config": {"model": "m", "tools": [{"name": "search"}], "stop": None},
+    "configHash": HASH,
+}
 TRIAL_COMPLETED: dict[str, Any] = {
     **BASE,
     "type": "TrialCompleted",
@@ -91,6 +96,8 @@ def test_accepts_every_kind_of_event() -> None:
             "errors": 0,
         },
         {**BASE, "type": "CheckCompleted", "name": "c", "outcome": "skip", "reason": "partial"},
+        RUN_STARTED_WITH_CONFIG,
+        {**RUN_STARTED_WITH_CONFIG, "config": {}},
         {**RUN_COMPLETED, "summary": {**RUN_COMPLETED["summary"], "stoppedBy": "tokenBudget"}},
         {**RUN_COMPLETED, "summary": {**RUN_COMPLETED["summary"], "stoppedBy": "signal"}},
         {**RUN_COMPLETED, "summary": {**RUN_COMPLETED["summary"], "stoppedBy": "error"}},
@@ -121,6 +128,10 @@ def test_accepts_every_kind_of_event() -> None:
         (changed(RUN_STARTED, "policy", "verdict", to="mostly"), "matches none"),
         (changed(RUN_STARTED, "policy", "verdict", to={"atLeast": 0}), "must be >= 1"),
         (changed(RUN_STARTED, "policy", "earlyStop", to="yes"), "must be boolean"),
+        (changed(RUN_STARTED_WITH_CONFIG, "config", to="model=m"), "must be object"),
+        (changed(RUN_STARTED_WITH_CONFIG, "config", to=["m"]), "must be object"),
+        (changed(RUN_STARTED_WITH_CONFIG, "configHash", to="sha256:abc"), "must match"),
+        (changed(RUN_STARTED_WITH_CONFIG, "configHash", to=3), "must be string"),
         (changed(RUN_STARTED, "labels", "model", to=3), "must be string"),
         (changed(TRIAL_COMPLETED, "outcome", to="skip"), "one of"),
         (changed(TRIAL_COMPLETED, "scores", 0, "value", to=2), "must be <= 1"),

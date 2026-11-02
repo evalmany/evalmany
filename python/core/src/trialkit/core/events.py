@@ -97,6 +97,10 @@ class RunStarted(_EventBase):
     library: LibraryEvent
     policy: PolicyEvent
     labels: dict[str, str]
+    # The config that the run was given, and `sha256:<hex>` of its canonical JSON. Both are there
+    # or neither is: a run with no config has neither.
+    config: NotRequired[dict[str, Any]]
+    configHash: NotRequired[str]
 
 
 class CaseStarted(_EventBase):

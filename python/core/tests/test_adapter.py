@@ -42,6 +42,7 @@ from trialkit.core.adapter import (
     create_suite,
 )
 from trialkit.core.errors import is_misuse
+from trialkit.core.hashing import config_hash
 
 RIGHT = "right"
 
@@ -256,6 +257,7 @@ class TestDeclaration:
             reporters=[],
             trial_timeout_ms=30_000,
             labels={"model": "a"},
+            config={"model": "a", "effort": "low"},
             partial_checks="fail",
             token_budget=1000,
             filter=lambda case: True,
@@ -321,6 +323,10 @@ class TestDeclaration:
             {"partial_checks": "maybe"},
             {"labels": {"model": 1}},
             {"labels": "model=a"},
+            {"config": "model=a"},
+            {"config": ["model"]},
+            {"config": {"temperature": float("nan")}},
+            {"config": {"prompt": "cut \ud83d"}},
         ],
         ids=str,
     )
@@ -799,6 +805,7 @@ class TestStartingAndClosing:
             PASSING,
             reporters=[reporter],
             labels={"model": "a"},
+            config={"model": "a", "effort": "low"},
             trial_timeout_ms=30_000,
             token_budget=1000,
         )
@@ -807,6 +814,19 @@ class TestStartingAndClosing:
 
         started = reporter.events[0]
         assert started["labels"] == {"model": "a"}
+        assert started["config"] == {"model": "a", "effort": "low"}
+        assert started["configHash"] == config_hash({"model": "a", "effort": "low"})
+
+    @asynctest
+    async def test_gives_a_run_no_config_when_the_suite_has_none(self) -> None:
+        reporter = MemoryReporter()
+        suite = create_suite(PASSING, reporters=[reporter])
+
+        await execute(suite, "first")
+
+        started = reporter.events[0]
+        assert "config" not in started
+        assert "configHash" not in started
 
 
 class TestARunWithNoVerdict:
@@ -1257,7 +1277,14 @@ class TestTracebackOfADeclaration:
 
     @pytest.mark.parametrize(
         "options",
-        [{"trial_timeout_ms": 0}, {"labels": {"a": 1}}, {"filter": "x"}, {"reporters": 5}],
+        [
+            {"trial_timeout_ms": 0},
+            {"labels": {"a": 1}},
+            {"config": "x"},
+            {"config": {"a": float("nan")}},
+            {"filter": "x"},
+            {"reporters": 5},
+        ],
         ids=str,
     )
     def test_hides_the_frames_of_core_also_for_an_option(self, options: dict[str, Any]) -> None:

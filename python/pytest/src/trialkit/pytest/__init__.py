@@ -65,6 +65,7 @@ def describe_eval(
     reporters: Sequence[Reporter] | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -96,8 +97,8 @@ def describe_eval(
     - `reporters`: receive the events of the run. Default: a JSON Lines file for each run in
       `eval-results/`, as `jsonl_file(dir="eval-results")` writes it. Reporters that you give
       replace that file, and `[]` records nothing.
-    - `trial_timeout_ms`, `labels`, `filter`, `partial_checks` and `token_budget`: the options of
-      `eval_suite` and `start_run`, with the same meaning and defaults.
+    - `trial_timeout_ms`, `labels`, `config`, `filter`, `partial_checks` and `token_budget`: the
+      options of `eval_suite` and `start_run`, with the same meaning and defaults.
 
     It checks its options when you call it, so that a wrong option fails the test module when
     pytest imports it, with the line of your code in the traceback. It raises a `TypeError` or a
@@ -119,6 +120,7 @@ def describe_eval(
         reporters=_recorded(reporters),
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
@@ -175,6 +177,7 @@ def eval_suite(
     reporters: Sequence[Reporter] | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -199,6 +202,10 @@ def eval_suite(
       from 1 to 2147483647. Default: 120000 (2 minutes).
     - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
       Default: none.
+    - `config`: the settings that the run tests, for example the model, the effort, the system
+      prompt and the response schema: a dict of JSON values. The run records a copy and its
+      `sha256:` hash in `RunStarted`, so that `trialkit report` and `trialkit compare` group and
+      compare runs by config. Default: none.
     - `filter`: a case that does not match gets the outcome `skip`. Default: all cases run.
     - `partial_checks`: the outcome of a set check when some of its cases did not run: `"skip"`
       (default) or `"fail"`.
@@ -219,6 +226,7 @@ def eval_suite(
         name=name,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,

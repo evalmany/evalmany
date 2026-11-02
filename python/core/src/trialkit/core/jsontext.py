@@ -1,10 +1,11 @@
 """The JSON text of an event: the settings of the JSON Lines writer, and the checks that guard it.
 
-`jsonl_file` writes each event with `json_text`. `ctx.attach` and the `data` of a score call
-`json_problem`, so a value that the writer cannot write fails where the task or the scorer made
-it, not later in a reporter that then has a file without `RunCompleted`. `read_runs` calls
-`nests_too_deep` before it parses a line. This module imports nothing from core, so every other
-module can import it. TypeScript has the same rules (`json.ts`) and the same texts.
+`jsonl_file` writes each event with `json_text`. `ctx.attach`, the `data` of a score and the
+`config` of a run call `json_problem`, so a value that the writer cannot write fails where the
+task, the scorer or the run declaration made it, not later in a reporter that then has a file
+without `RunCompleted`. `read_runs` calls `nests_too_deep` before it parses a line. This module
+imports nothing from core, so every other module can import it. TypeScript has the same rules
+(`json.ts`) and the same texts.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ TOO_DEEP = f"nested deeper than {MAX_DEPTH} levels"
 ATTACHMENT_LEVELS = 1  # the `Attachment` event holds the value of `ctx.attach`
 SCORER_DATA_LEVELS = 3  # the `TrialCompleted` event, its `scores` list and the score hold `data`
 CHECK_DATA_LEVELS = 1  # the `CheckCompleted` event holds the `data` of a set check
+CONFIG_LEVELS = 1  # the `RunStarted` event holds the `config` of a run
 # The `Attachment` event and its `{input, output}` value hold the input and the output of `run`.
 RUN_VALUE_LEVELS = 2
 

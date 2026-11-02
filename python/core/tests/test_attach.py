@@ -477,3 +477,49 @@ class TestTheDepthOfTheLinesThatARunWrites:
         refused = result.checks[0] if kind == "CheckCompleted" else result.cases[0]
         assert refused.outcome == "error"
         assert " must be JSON: nested deeper than 500 levels" in (refused.reason or "")
+
+    @pytest.mark.parametrize(
+        "config",
+        [nested(499, "objects"), {"k": nested(498, "arrays")}],
+        ids=["objects", "an array in an object"],
+    )
+    @asynctest
+    async def test_reads_the_line_of_the_deepest_config(self, config: Any, tmp_path: Path) -> None:
+        # The event holds the config, so the config has 499 levels, and the line has 500.
+        async def task(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        result = await run_eval(
+            single_case_eval(task), reporters=[jsonl_file(dir=tmp_path)], config=config
+        )
+
+        assert result.reporter_errors == ()
+        (file,) = tmp_path.iterdir()
+        (found,) = read_runs([file])
+        assert found.problems == []
+        assert found.runs[0].complete is True
+        started = json.loads(file.read_text("utf-8").splitlines()[0])
+        assert started["type"] == "RunStarted"
+        assert started["config"] == config
+        assert levels_of(started) == 500
+
+    @pytest.mark.parametrize(
+        "config",
+        [nested(500, "objects"), {"k": nested(499, "arrays")}],
+        ids=["objects", "an array in an object"],
+    )
+    @asynctest
+    async def test_refuses_one_level_more_of_a_config_where_the_user_gives_it(
+        self, config: Any
+    ) -> None:
+        calls: list[str] = []
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            calls.append("called")
+            return RIGHT
+
+        with pytest.raises(TypeError) as raised:
+            await run_eval(single_case_eval(task), config=config)
+
+        assert str(raised.value) == "config must be JSON: nested deeper than 500 levels"
+        assert calls == []

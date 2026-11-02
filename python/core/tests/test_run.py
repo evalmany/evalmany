@@ -7,16 +7,20 @@ import contextlib
 import math
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from datetime import datetime
+from types import MappingProxyType
 from typing import Any, cast
 
 import pytest
 
 from python.core.tests.support import (
     MemoryReporter,
+    assert_frames_of_core_are_hidden,
     asynctest,
     equals,
     named_scorer,
+    nested,
     scripted_eval,
     single_case_eval,
 )
@@ -36,7 +40,7 @@ from trialkit.core import (
     run_eval,
     start_run,
 )
-from trialkit.core.hashing import input_hash
+from trialkit.core.hashing import config_hash, input_hash
 from trialkit.core.util import canonical_json, sha256_hex
 
 RIGHT = "right"
@@ -1457,6 +1461,214 @@ class TestInputHash:
 
         hashes = [e["inputHash"] for e in reporter.events if e["type"] == "CaseCompleted"]
         assert hashes[0] == hashes[1]
+
+
+@dataclass
+class Settings:
+    model: str
+
+
+CONFIG = {"model": "openai:gpt-5", "effort": "low", "systemPrompt": "Label the ticket."}
+
+
+class TestConfig:
+    """`RunStarted.config` and `RunStarted.configHash`: the settings that a run tests."""
+
+    @staticmethod
+    async def started(**options: Any) -> dict[str, Any]:
+        """The `RunStarted` event of a run of one case that passes, as JSON."""
+        reporter = MemoryReporter()
+        definition, _ = scripted_eval({"a": ["pass"]})
+        await run_eval(definition, reporters=[reporter], **options)
+        return reporter.events[0]
+
+    @staticmethod
+    async def refused(config: Any) -> TypeError:
+        """The error of a run that gets this config. The run emits no event and calls no task."""
+        reporter = MemoryReporter()
+        definition, calls = scripted_eval({"a": ["pass"]})
+
+        with pytest.raises(TypeError) as raised:
+            await run_eval(definition, reporters=[reporter], config=config)
+
+        assert reporter.events == []
+        assert calls == {}
+        assert_frames_of_core_are_hidden(raised.value)
+        return raised.value
+
+    @asynctest
+    async def test_records_the_config_and_the_hash_of_its_canonical_json(self) -> None:
+        started = await self.started(config=CONFIG)
+
+        assert started["config"] == CONFIG
+        assert started["configHash"] == "sha256:" + sha256_hex(canonical_json(CONFIG))
+        assert started["configHash"] == config_hash(CONFIG)
+
+    @pytest.mark.parametrize("options", [{}, {"config": None}], ids=["omitted", "None"])
+    @asynctest
+    async def test_has_neither_field_when_the_run_has_no_config(
+        self, options: dict[str, Any]
+    ) -> None:
+        started = await self.started(**options)
+
+        assert "config" not in started
+        assert "configHash" not in started
+
+    @asynctest
+    async def test_records_an_empty_config_as_a_config(self) -> None:
+        started = await self.started(config={})
+
+        assert started["config"] == {}
+        assert started["configHash"] == config_hash({})
+
+    @asynctest
+    async def test_gives_equal_configs_one_hash_whatever_the_order_of_the_keys(self) -> None:
+        one = await self.started(config={"model": "m", "options": {"effort": "low", "n": 1}})
+        again = await self.started(config={"options": {"n": 1, "effort": "low"}, "model": "m"})
+        other = await self.started(config={"model": "m", "options": {"effort": "high", "n": 1}})
+
+        assert one["runId"] != again["runId"]
+        assert one["configHash"] == again["configHash"]
+        assert one["configHash"] != other["configHash"]
+
+    @asynctest
+    async def test_records_the_keys_in_the_order_of_the_caller(self) -> None:
+        started = await self.started(config={"z": 1, "a": {"y": 2, "b": 3}})
+
+        assert list(started["config"]) == ["z", "a"]
+        assert list(started["config"]["a"]) == ["y", "b"]
+
+    @asynctest
+    async def test_takes_any_mapping_and_records_a_dict(self) -> None:
+        started = await self.started(config=MappingProxyType({"model": "m"}))
+
+        assert started["config"] == {"model": "m"}
+        assert started["configHash"] == config_hash({"model": "m"})
+
+    @asynctest
+    async def test_records_the_json_that_a_reader_reads_back_and_not_the_types_of_python(
+        self,
+    ) -> None:
+        recorded: list[dict[str, Any]] = []
+
+        class Keeping:
+            def on_event(self, event: Event) -> None:
+                if event["type"] == "RunStarted":
+                    recorded.append(event["config"])
+
+        definition, _ = scripted_eval({"a": ["pass"]})
+
+        await run_eval(definition, reporters=[Keeping()], config={"tools": ("a", "b")})
+
+        assert recorded == [{"tools": ["a", "b"]}]
+        assert type(recorded[0]["tools"]) is list
+
+    @asynctest
+    async def test_records_a_copy_that_the_caller_cannot_change_after_the_call(self) -> None:
+        recorded: list[dict[str, Any]] = []
+
+        class Keeping:
+            def on_event(self, event: Event) -> None:
+                if event["type"] == "RunStarted":
+                    recorded.append(event["config"])
+
+        config: dict[str, Any] = {"model": "m", "tools": ["search"]}
+        definition, _ = scripted_eval({"a": ["pass"]})
+
+        run = await start_run(definition, reporters=[Keeping()], config=config)
+        # No reporter has the event yet: the loop has not run since `start_run` emitted it.
+        config["model"] = "changed"
+        config["tools"].append("calc")
+        for case in definition.dataset.cases:
+            await run.run_case(case)
+        await run.finish()
+
+        assert recorded == [{"model": "m", "tools": ["search"]}]
+
+    @asynctest
+    async def test_records_a_copy_that_a_reporter_cannot_use_to_change_the_dict_of_the_caller(
+        self,
+    ) -> None:
+        class Altering:
+            def on_event(self, event: Event) -> None:
+                if event["type"] == "RunStarted":
+                    event["config"]["model"] = "changed"
+                    event["config"]["tools"].append("calc")
+
+        config: dict[str, Any] = {"model": "m", "tools": ["search"]}
+        definition, _ = scripted_eval({"a": ["pass"]})
+
+        await run_eval(definition, reporters=[Altering()], config=config)
+        second = await self.started(config=config)
+
+        assert config == {"model": "m", "tools": ["search"]}
+        assert second["config"] == {"model": "m", "tools": ["search"]}
+
+    @pytest.mark.parametrize(
+        ("config", "message"),
+        [
+            ("", 'config must be a JSON object, got ""'),
+            ("model=gpt-5", 'config must be a JSON object, got "model=gpt-5"'),
+            (0, "config must be a JSON object, got 0"),
+            (1.5, "config must be a JSON object, got 1.5"),
+            (math.nan, "config must be a JSON object, got NaN"),
+            (False, "config must be a JSON object, got false"),
+            ([], "config must be a JSON object, got []"),
+            (["model"], 'config must be a JSON object, got ["model"]'),
+            ({1: "a"}, 'config must be a JSON object, got {"1":"a"}'),
+            (Settings("m"), "config must be a JSON object, got Settings(model='m')"),
+        ],
+        ids=[
+            "an empty string",
+            "a string",
+            "zero",
+            "a number",
+            "NaN",
+            "false",
+            "an empty list",
+            "a list",
+            "a dict with a key that is not a string",
+            "a dataclass",
+        ],
+    )
+    @asynctest
+    async def test_refuses_a_config_that_is_not_an_object_also_when_it_is_empty_or_false(
+        self, config: Any, message: str
+    ) -> None:
+        assert str(await self.refused(config)) == message
+
+    @pytest.mark.parametrize(
+        ("config", "reason"),
+        [
+            ({"t": math.nan}, "NaN is not valid JSON"),
+            ({"t": [1, {"u": math.inf}]}, "Infinity is not valid JSON"),
+            ({"t": -math.inf}, "-Infinity is not valid JSON"),
+            ({"s": {1, 2}}, "a set is not a JSON value"),
+            ({"d": datetime(2026, 11, 1)}, "a datetime is not a JSON value"),
+            ({"s": Settings("m")}, "a Settings is not a JSON value"),
+            ({"k": {1: "a"}}, "an object key must be a string, not a int"),
+            ({"s": "cut \ud83d"}, "a string has a lone surrogate"),
+            ({"\ud83d": 1}, "a string has a lone surrogate"),
+            ({"deep": nested(500, "arrays")}, "nested deeper than 500 levels"),
+        ],
+        ids=[
+            "NaN",
+            "Infinity in a list",
+            "-Infinity",
+            "a set",
+            "a datetime",
+            "a dataclass",
+            "a key that is not a string",
+            "a lone surrogate in a text",
+            "a lone surrogate in a key",
+            "too many levels",
+        ],
+    )
+    @asynctest
+    async def test_refuses_a_config_that_holds_what_json_cannot_write(
+        self, config: Any, reason: str
+    ) -> None:
+        assert str(await self.refused(config)) == f"config must be JSON: {reason}"
 
 
 class TestReporters:

@@ -47,6 +47,7 @@ from trialkit.core.adapter import (
     eval_settings,
 )
 from trialkit.core.errors import is_misuse
+from trialkit.core.hashing import config_hash
 from trialkit.core.policy import TrialPolicy, resolve_policy
 
 LOOP_LIMIT_S = 5
@@ -171,6 +172,7 @@ class TestEvalSettings:
             reporters=None,
             trial_timeout_ms=None,
             labels=None,
+            config=None,
             filter=None,
             partial_checks=None,
             token_budget=None,
@@ -180,6 +182,7 @@ class TestEvalSettings:
         assert resolved.checks == ()
         assert resolved.options.trial_timeout_ms == 120_000
         assert resolved.options.partial_checks == "skip"
+        assert resolved.options.config is None
 
     def test_reads_whether_the_task_takes_the_context(self) -> None:
         assert settings(task=lambda text, ctx: text).task_takes_context is True
@@ -227,6 +230,8 @@ class TestEvalSettings:
             ({"token_budget": 0}, ValueError, "token_budget must be a positive integer, got 0"),
             ({"partial_checks": "maybe"}, ValueError, "partial_checks must be 'skip' or 'fail'"),
             ({"labels": {"model": 1}}, TypeError, "labels.model must be a string, got 1"),
+            ({"config": "model=a"}, TypeError, 'config must be a JSON object, got "model=a"'),
+            ({"config": {"t": float("nan")}}, TypeError, "config must be JSON: NaN is not valid"),
             ({"reporters": [object()]}, TypeError, "reporters[0].on_event must be a function"),
             ({"filter": 5}, TypeError, "filter must be a function, got 5"),
         ],
@@ -265,6 +270,27 @@ class TestEvalSettings:
 
         assert calls == ["x", "x"]
         assert await first.close() == await second.close() == []
+
+    @asynctest
+    async def test_gives_each_suite_a_run_with_its_own_copy_of_the_config(self) -> None:
+        config = {"model": "a", "tools": ["search"]}
+        declared = settings(config=config)
+        first, second = MemoryReporter(), MemoryReporter()
+
+        class Altering:
+            def on_event(self, event: Any) -> None:
+                if event["type"] == "RunStarted":
+                    event["config"]["tools"].append("calc")
+
+        for reporter in (Altering(), first, second):
+            suite = create_eval_suite(declared, [("a", CaseMarks())], reporters=[reporter])
+            await run_all(suite, passes)
+            await suite.close()
+
+        assert config == {"model": "a", "tools": ["search"]}
+        for reporter in (first, second):
+            assert reporter.events[0]["config"] == config
+            assert reporter.events[0]["configHash"] == config_hash(config)
 
 
 def wrong(**marks: Any) -> CaseMarks:

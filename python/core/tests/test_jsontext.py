@@ -20,6 +20,7 @@ from python.core.tests.support import nested
 from trialkit.core.jsontext import (
     ATTACHMENT_LEVELS,
     CHECK_DATA_LEVELS,
+    CONFIG_LEVELS,
     MAX_DEPTH,
     SCORER_DATA_LEVELS,
     TOO_DEEP,
@@ -158,14 +159,21 @@ class TestJsonProblem:
                 json_text(value)
 
     @pytest.mark.parametrize("of", ["arrays", "objects"])
-    @pytest.mark.parametrize("levels", [ATTACHMENT_LEVELS, CHECK_DATA_LEVELS, SCORER_DATA_LEVELS])
+    @pytest.mark.parametrize(
+        "levels", [ATTACHMENT_LEVELS, CHECK_DATA_LEVELS, CONFIG_LEVELS, SCORER_DATA_LEVELS]
+    )
     def test_counts_the_levels_of_the_event_that_hold_the_value(self, levels: int, of: Any) -> None:
         deepest = MAX_DEPTH - levels
         assert json_problem(nested(deepest, of), levels) is None
         assert json_problem(nested(deepest + 1, of), levels) == TOO_DEEP
 
     def test_has_the_levels_of_each_event(self) -> None:
-        assert (ATTACHMENT_LEVELS, SCORER_DATA_LEVELS, CHECK_DATA_LEVELS) == (1, 3, 1)
+        assert (ATTACHMENT_LEVELS, SCORER_DATA_LEVELS, CHECK_DATA_LEVELS, CONFIG_LEVELS) == (
+            1,
+            3,
+            1,
+            1,
+        )
 
     def test_gives_a_value_that_holds_itself_the_reason_of_a_value_that_is_too_deep(self) -> None:
         array: list[Any] = []

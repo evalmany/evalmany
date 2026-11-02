@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import json
 import math
 import time
 import uuid
@@ -29,6 +30,8 @@ from trialkit.core.events import (
     summary_event,
     trial_event_fields,
 )
+from trialkit.core.hashing import config_hash
+from trialkit.core.jsontext import json_text
 from trialkit.core.policy import TrialPolicy, decide, required_passes
 from trialkit.core.results import (
     CaseOutcome,
@@ -332,6 +335,7 @@ async def start_run(
     reporters: Sequence[Reporter] | None = (),
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -345,6 +349,11 @@ async def start_run(
     - `trial_timeout_ms`: cancels a trial that takes longer; the trial ends in `error`. An integer
       from 1 to 2147483647. Default: 120000 (2 minutes).
     - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
+    - `config`: the settings that the run tests: a dict of JSON values, for example the model, the
+      effort, the system prompt and the response schema. `RunStarted` records a copy as `config`,
+      with `configHash`, the `sha256:` hash of its canonical JSON, so that a report groups runs by
+      config. trialkit does not store or change it. Default: none, and `RunStarted` has neither
+      field. A value that is not JSON raises a `TypeError`.
     - `filter`: a function of a case. A case that does not match gets the outcome `skip`. When
       `filter` raises, the case does not run, `run_case` raises the error, and the run ends with
       `stopped_by` set to `"error"` (`ok` is false).
@@ -362,6 +371,7 @@ async def start_run(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,
@@ -375,24 +385,28 @@ async def begin_run(checked: CheckedDefinition, options: RunOptions) -> Run[Any,
     `start_run` checks its input and calls this. `create_suite` checks its input when the test
     module is collected, and calls this when the first test runs.
     """
+    definition = checked.definition
+    started: dict[str, Any] = {
+        "type": "RunStarted",
+        "evalName": definition.name,
+        "dataset": {
+            "id": checked.dataset_id,
+            "hash": checked.digest,
+            "size": len(definition.dataset.cases),
+        },
+        "library": {"name": "trialkit-core", "version": VERSION},
+        "policy": policy_event(checked.policy),
+        "labels": dict(options.labels),
+    }
+    if options.config is not None:
+        # A copy: a reporter that changes the dict of the event must not change the caller's dict.
+        config = json.loads(json_text(options.config))
+        started["config"] = config
+        started["configHash"] = config_hash(config)
     run_id = str(uuid.uuid4())
     bus = EventBus(run_id, options.reporters)
     run: Run[Any, Any] = Run(checked, options, run_id=run_id, bus=bus)
-    definition = checked.definition
-    bus.emit(
-        {
-            "type": "RunStarted",
-            "evalName": definition.name,
-            "dataset": {
-                "id": checked.dataset_id,
-                "hash": checked.digest,
-                "size": len(definition.dataset.cases),
-            },
-            "library": {"name": "trialkit-core", "version": VERSION},
-            "policy": policy_event(checked.policy),
-            "labels": dict(options.labels),
-        }
-    )
+    bus.emit(started)
     return run
 
 
@@ -403,6 +417,7 @@ async def run_eval(
     concurrency: int | float | None = 1,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
     partial_checks: PartialChecks | None = "skip",
     token_budget: int | None = None,
@@ -428,6 +443,7 @@ async def run_eval(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
+        config=config,
         filter=filter,
         partial_checks=partial_checks,
         token_budget=token_budget,

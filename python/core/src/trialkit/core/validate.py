@@ -23,7 +23,7 @@ from trialkit.core.definitions import (
     PartialChecks,
 )
 from trialkit.core.events import Reporter
-from trialkit.core.hashing import dataset_hash
+from trialkit.core.hashing import config_hash, dataset_hash
 from trialkit.core.policy import TrialPolicy, resolve_policy
 from trialkit.core.util import describe_value, is_plain_object, whole_number
 
@@ -45,6 +45,8 @@ class RunOptions:
     reporters: tuple[Reporter, ...]
     trial_timeout_ms: int
     labels: dict[str, str]
+    # The config of the run, or `None` when it has none. A shallow copy: the run copies it again.
+    config: dict[str, Any] | None
     filter: CasePredicate | None
     partial_checks: PartialChecks
     token_budget: int | None
@@ -70,6 +72,7 @@ def resolve_options(
     reporters: object,
     trial_timeout_ms: object,
     labels: object,
+    config: object,
     filter: object,
     partial_checks: object,
     token_budget: object,
@@ -85,6 +88,7 @@ def resolve_options(
         reporters=_reporters(reporters),
         trial_timeout_ms=_timeout_ms(trial_timeout_ms),
         labels=_labels(labels),
+        config=_config(config),
         filter=_filter(filter),
         partial_checks=_partial_checks(partial_checks),
         token_budget=_token_budget(token_budget),
@@ -245,6 +249,19 @@ def _labels(value: object) -> dict[str, str]:
             raise TypeError(f"labels.{key} must be a string, got {describe_value(label)}")
         labels[key] = label
     return labels
+
+
+def _config(value: object) -> dict[str, Any] | None:
+    __tracebackhide__ = True
+    if value is None:
+        return None
+    if not is_plain_object(value):
+        raise TypeError(f"config must be a JSON object, got {describe_value(value)}")
+    config = dict(value)
+    # The hash covers the config, so `config_hash` also refuses a config that no event can hold.
+    # The run hashes the copy that it records when it starts.
+    config_hash(config)
+    return config
 
 
 def _filter(value: object) -> CasePredicate | None:

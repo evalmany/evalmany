@@ -83,6 +83,7 @@ def test_it_takes_every_option_and_infers_the_types_from_the_definition() -> Non
         reporters=[recorder, jsonl_file(dir="results")],
         trial_timeout_ms=30_000,
         labels={"model": "a"},
+        config={"model": "a", "effort": "low"},
         filter=lambda case: case.id != "b",
         partial_checks="fail",
         token_budget=1000,
@@ -140,6 +141,9 @@ def test_it_checks_the_name_of_the_eval_also_when_the_name_option_replaces_it(
         {"partial_checks": "maybe"},
         {"labels": {"model": 1}},
         {"labels": "model=a"},
+        {"config": "model=a"},
+        {"config": {"temperature": math.nan}},
+        {"config": {"prompt": "cut \ud83d"}},
     ],
     ids=str,
 )
