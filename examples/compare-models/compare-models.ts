@@ -1,6 +1,12 @@
 // Runs an eval on each of its models. The script (`scripts/compare.ts`) and the test use it.
 import { fileURLToPath } from 'node:url';
-import { type Reporter, type RunOptions, type RunResult, runEval } from '@trialkit/core';
+import {
+  type Reporter,
+  type RunOptions,
+  type RunResult,
+  runEval,
+  type TrialCompleted,
+} from '@trialkit/core';
 import type OpenAI from 'openai';
 import { classifyEval } from './classify.eval.ts';
 import { clientFor, type Mode } from './openrouter.ts';
@@ -47,6 +53,29 @@ function modelPath(
 
 /** The JSON Lines file of each recorded run of a model, in `history/<set>/<model>/`. */
 export const historyDir = (set: SetName, model: string) => modelPath('history', set, model);
+
+type TrialError = NonNullable<TrialCompleted['error']>;
+
+/** An error as the history keeps it: the name, the message and the cause, not the stack. */
+function withoutStack({ name, message, cause }: TrialError): TrialError {
+  return { name, message, ...(cause && { cause: withoutStack(cause) }) };
+}
+
+/**
+ * Wraps the reporter of a history that goes into git. The stack of an error lists the folders of the
+ * machine that ran the eval, with the name of its user, so the copy has no stack, in a cause too.
+ */
+export function withoutStacks(reporter: Reporter): Reporter {
+  return {
+    onEvent: (event) =>
+      reporter.onEvent(
+        event.type === 'TrialCompleted' && event.error
+          ? { ...event, error: withoutStack(event.error) }
+          : event,
+      ),
+    close: () => reporter.close?.(),
+  };
+}
 
 /** Runs the eval of a set for each of its models, four cases at a time, and returns each result. */
 export async function compareModels(

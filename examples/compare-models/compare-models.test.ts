@@ -2,9 +2,17 @@
 // the models, because a case that a model gets wrong is a result of the comparison. It checks that
 // the replay gives every case a verdict, and that it gives the outcomes of the latest recorded run.
 // A cassette that no longer fits the prompt, the tickets, the questions or the checks fails here.
+import type { TrialCompleted, TrialkitEvent } from '@trialkit/core';
 import { readRuns } from '@trialkit/core/node';
 import { expect, it } from 'vitest';
-import { compareModels, historyDir, SETS, type SetName, withoutVerdict } from './compare-models.ts';
+import {
+  compareModels,
+  historyDir,
+  SETS,
+  type SetName,
+  withoutStacks,
+  withoutVerdict,
+} from './compare-models.ts';
 
 /** The outcome and the trial counts of each case, and the outcome of each set check, of a run. */
 function verdicts(
@@ -64,4 +72,75 @@ it('records the served model and the price of every trial of the routing set', a
       }
     }
   }
+});
+
+const erroredTrial: TrialCompleted = {
+  schemaVersion: 1,
+  runId: 'run',
+  time: '2026-01-01T00:00:00.000Z',
+  type: 'TrialCompleted',
+  caseId: 'case',
+  trial: 1,
+  outcome: 'error',
+  scores: [],
+  durationMs: 1,
+  error: {
+    name: 'TypeError',
+    message: 'fetch failed',
+    stack:
+      'TypeError: fetch failed\n    at file:///C:/Users/ada/app/node_modules/openai/index.js:1:1',
+    cause: {
+      name: 'Error',
+      message: 'read ECONNRESET',
+      stack: 'Error: read ECONNRESET\n    at /home/ada/app/net.js:2:2',
+      cause: {
+        name: 'Error',
+        message: 'socket hang up',
+        stack: 'Error: socket hang up\n    at /Users/ada/x.js:3:3',
+      },
+    },
+  },
+};
+
+it('writes no stack to a history, not even the stack of a cause', async () => {
+  const written: TrialkitEvent[] = [];
+  await withoutStacks({ onEvent: (event) => void written.push(event) }).onEvent(erroredTrial);
+  expect(written).toStrictEqual([
+    {
+      ...erroredTrial,
+      error: {
+        name: 'TypeError',
+        message: 'fetch failed',
+        cause: {
+          name: 'Error',
+          message: 'read ECONNRESET',
+          cause: { name: 'Error', message: 'socket hang up' },
+        },
+      },
+    },
+  ]);
+});
+
+it('passes an event without an error on as it is, and closes the reporter that it wraps', async () => {
+  const written: TrialkitEvent[] = [];
+  let closed = 0;
+  const reporter = withoutStacks({
+    onEvent: (event) => void written.push(event),
+    close: () => void closed++,
+  });
+  const started: TrialkitEvent = {
+    schemaVersion: 1,
+    runId: 'run',
+    time: '2026-01-01T00:00:00.000Z',
+    type: 'TrialStarted',
+    caseId: 'case',
+    trial: 1,
+  };
+  const passed: TrialCompleted = { ...erroredTrial, outcome: 'pass' };
+  delete passed.error;
+  await reporter.onEvent(started);
+  await reporter.onEvent(passed);
+  await reporter.close?.();
+  expect(written).toStrictEqual([started, passed]);
+  expect(closed).toBe(1);
 });

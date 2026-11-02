@@ -5,7 +5,8 @@
 //   node scripts/compare.ts            replay: the cassettes answer. No network, no key, no fee.
 //   node scripts/compare.ts --live     live: real calls. Needs OPENROUTER_API_KEY. Costs money.
 //   node scripts/compare.ts --record   live, and each reply goes into `cassettes/<set>/`. The record
-//                                      of each run goes into `history/<set>/<model>/`. Costs money.
+//                                      of each run goes into `history/<set>/<model>/`, without the
+//                                      stacks of errors. Costs money.
 //
 // Each command takes `--set <name>`: `compare-classify` (the default) or `routing`.
 //
@@ -19,6 +20,7 @@ import {
   historyDir,
   isSetName,
   SETS,
+  withoutStacks,
   withoutVerdict,
 } from '../compare-models.ts';
 import type { Mode } from '../openrouter.ts';
@@ -53,7 +55,7 @@ if (record) mode = 'record';
 
 const results = await compareModels(set, mode, (model) =>
   mode === 'record'
-    ? [consoleReporter(), jsonlFile({ dir: historyDir(set, model) })]
+    ? [consoleReporter(), withoutStacks(jsonlFile({ dir: historyDir(set, model) }))]
     : [consoleReporter()],
 );
 

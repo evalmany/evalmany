@@ -160,7 +160,7 @@ Jev met both bars in both runs, and the test does not show that it pays off. Bot
 
 A replay answers only the exact request that was recorded. A change to the prompt, the schema, a ticket, a question, the rubric, the judge or a model makes a new request, and `pnpm test` fails with a case in `error` (`404 No recording matches POST …`). Then:
 
-1. Run `pnpm record` (or `pnpm record --set routing`) with `OPENROUTER_API_KEY` set. A recording replaces both cassettes of the set and adds one run to each folder of `history/<set>/`. Record twice to have two runs of each model, as here: both runs are in `history/<set>/`, and the cassettes hold the second. When the eval changed, delete the old runs first, so that a report does not mix two evals.
+1. Run `pnpm record` (or `pnpm record --set routing`) with `OPENROUTER_API_KEY` set. A recording replaces both cassettes of the set and adds one run to each folder of `history/<set>/`. The history has no error stacks: `withoutStacks` in `compare-models.ts` drops them, because their frames name the folders of your machine. Record twice to have two runs of each model, as here: both runs are in `history/<set>/`, and the cassettes hold the second. When the eval changed, delete the old runs first, so that a report does not mix two evals.
 2. Run `pnpm format` and `pnpm docs:reports` in the repository root (`pnpm build` first). `saveCassette` writes short arrays on many lines, and the formatter puts them on one line. `docs:reports` writes the reports above again.
 3. Update the tables of costs and flaky cases by hand, read the diff, and commit.
 
