@@ -12,10 +12,13 @@ import copy
 import functools
 import json
 import os
+import re
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+
+import pytest
 
 from python.core.tests.support import SPEC, read_spec, revive
 from trialkit.core import (
@@ -441,3 +444,61 @@ def test_the_corpus_of_odd_files_has_no_attachment_in_a_run_unless_the_names_are
     kept = [run.run_id for found in read_runs([folder]) for run in found.runs if run.attachments]
 
     assert kept == []
+
+
+# --- read-folders.json -------------------------------------------------------------------------
+
+_FOLDERS: list[dict[str, Any]] = read_spec("fixtures/read-folders.json")["cases"]
+_CLEAN = (SPEC / "fixtures" / "read-runs" / "clean.jsonl").read_bytes()
+_CLEAN_RUN_ID = b"00000000-0000-4000-8000-000000000001"
+
+
+def make_folder(folder: Path, case: dict[str, Any]) -> None:
+    """Writes the files of the case, then makes its symbolic links. A host that cannot make a
+    link skips the case."""
+    for name, run_id in case["files"].items():
+        file = folder.joinpath(*name.split("/"))
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(_CLEAN.replace(_CLEAN_RUN_ID, run_id.encode()))
+    for name, target in case.get("links", {}).items():
+        link = folder.joinpath(*name.split("/"))
+        link.parent.mkdir(parents=True, exist_ok=True)
+        goal = folder.joinpath(*target.split("/")) if target else folder
+        try:
+            os.symlink(goal, link, target_is_directory=goal.is_dir())
+        except OSError as error:
+            pytest.skip(f"this host cannot make a symbolic link: {error}")
+
+
+def test_the_fixture_of_folders_has_its_cases() -> None:
+    assert len(_FOLDERS) >= 12
+
+
+@pytest.mark.parametrize("case", _FOLDERS, ids=lambda case: case["why"][:60])
+def test_a_folder_of_the_fixture_gives_the_files_that_typescript_gives(
+    case: dict[str, Any], tmp_path: Path
+) -> None:
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    make_folder(folder, case)
+    paths = [
+        str(folder.joinpath(*name.split("/"))) if name else str(folder) for name in case["paths"]
+    ]
+
+    found = list(read_runs(paths))
+
+    def reason_of(want: dict[str, str]) -> str:
+        text = want.get("reason", want.get("reasonStartsWith", ""))
+        return re.sub(r"\{file:([^}]*)\}", lambda m: os.path.join(str(folder), m[1]), text)
+
+    assert [Path(item.file).relative_to(folder).as_posix() for item in found] == [
+        item["file"] for item in case["expected"]
+    ]
+    for item, want in zip(found, case["expected"], strict=True):
+        assert [run.run_id for run in item.runs] == want["runs"]
+        assert len(item.problems) == len(want["problems"])
+        for problem, expected in zip(item.problems, want["problems"], strict=True):
+            if "reason" in expected:
+                assert problem.reason == reason_of(expected)
+            else:
+                assert problem.reason.startswith(reason_of(expected))
