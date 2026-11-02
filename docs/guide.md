@@ -727,7 +727,7 @@ export default defineConfig({
 });
 ```
 
-The required job runs `vitest run --project unit --project replay`. It needs no secret. The job that runs real models runs only when a person starts it, and only its eval step gets the model key.
+The required job runs `vitest run --project unit --project replay`. It needs no secret. The job that runs real models runs only when a person starts it, and only its eval step gets the model key. The key is a secret of a GitHub environment that allows only the `main` branch, so a workflow on another branch cannot read it. The job can read the repository and nothing more: it has no token that can push.
 
 ```yaml
 # .github/workflows/evals.yml (shortened)
@@ -737,20 +737,27 @@ on:
       models:
         description: Comma-separated <provider>:<model> list (each call is billed)
         required: true
+permissions:
+  contents: read
 jobs:
   eval:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: evals # the key is a secret of this environment
     env:
-      TRIAGE_EVAL_MODELS: ${{ inputs.models }}
+      TRIAGE_EVAL_MODELS: ${{ inputs.models }} # an input goes in env, never in a run: script
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - run: pnpm install --frozen-lockfile && pnpm build
       - run: pnpm eval
         working-directory: examples/support-triage
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }} # only this step has the key
 ```
+
+Pin each action to a full commit SHA, as the checkout step does. A tag can move to other code, and that code would run in a job that has the key. The real [`evals.yml`](../.github/workflows/evals.yml) also keeps the push of the history in a job of its own, which has no key.
 
 - **Give each run a token budget.** `tokenBudget` is a positive integer. When the trials of a run have used that many tokens (input plus output, from `ctx.addUsage`, judges included), no new trial starts. The cases without a verdict end in `skip`. The closing hook fails the suite, because a run that did not run everything is not a pass.
 
