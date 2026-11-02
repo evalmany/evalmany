@@ -66,9 +66,10 @@ jobs:
       # The gate on our own evals. `pnpm check` replayed the evals of the examples (`pnpm test`) and
       # left their runs in examples/*/eval-results. These steps replay the same evals on the base
       # commit, and compare the two sets of runs. A replay answers from recorded model replies, so the
-      # steps call no model and need no key.
+      # steps call no model and need no key. They also run when `pnpm check` failed, so that the
+      # comment of the pull request never shows the result of an older push.
       - name: Replay the evals of the base commit
-        if: env.EVAL_GATE == 'true'
+        if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
         # A base that cannot replay is not the fault of the pull request. The comparison then has no
         # base run (`--allow-missing-base`), and the log of this step says why.
         continue-on-error: true
@@ -86,8 +87,13 @@ jobs:
       # run, it compares nothing and passes, with a notice. The comparison and the report of the runs
       # go to the job summary.
       - name: Compare the evals with those of the base commit
-        if: env.EVAL_GATE == 'true'
+        if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
         run: |
+          if [ ! -f packages/cli/dist/esm/bin.js ] || ! ls examples/*/eval-results/*.jsonl >/dev/null 2>&1; then
+            printf '## trialkit compare\n\nNot compared: the checks failed before the evals of this pull request ran. See the log of the check step.\n' > "$RUNNER_TEMP/comparison.md"
+            cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           trialkit() { node packages/cli/dist/esm/bin.js "$@"; }
           runs="$RUNNER_TEMP/runs"
           mkdir -p "$runs/base" "$runs/head"
