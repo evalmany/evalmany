@@ -1,7 +1,7 @@
 [project]
 name = "trialkit-report-mlflow"
 version = "0.1.0"
-description = "trialkit reporter and uploader for MLflow (open-source and Databricks) over the MLflow REST API: a reporter for a live run, and an uploader for JSON Lines files."
+description = "Send trialkit eval runs to MLflow (open source or Databricks) with the standard library only."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["trialkit-core>=0.1.0,<0.2"]

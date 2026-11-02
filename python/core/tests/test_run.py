@@ -183,10 +183,10 @@ class TestOutcomes:
         seen: list[tuple[str, int]] = []
 
         async def task(_: str, ctx: TrialContext) -> str:
-            seen.append((ctx.case_id, ctx.attempt))
+            seen.append((ctx.case_id, ctx.trial))
             return "wrong"
 
-        await run_eval(single_case_eval(task, attempts=2, early_stop=False))
+        await run_eval(single_case_eval(task, trials=2, early_stop=False))
         assert seen == [("only", 1), ("only", 2)]
 
     @pytest.mark.parametrize(
@@ -725,40 +725,40 @@ class TestValidation:
     @pytest.mark.parametrize(
         ("policy", "message"),
         [
-            ({"attempts": 0}, "attempts must be an integer >= 1, got 0"),
-            ({"attempts": "3"}, 'attempts must be an integer >= 1, got "3"'),
-            ({"attempts": True}, "attempts must be an integer >= 1, got true"),
+            ({"trials": 0}, "trials must be an integer >= 1, got 0"),
+            ({"trials": "3"}, 'trials must be an integer >= 1, got "3"'),
+            ({"trials": True}, "trials must be an integer >= 1, got true"),
             ({"error_retries": -1}, "error_retries must be an integer >= 0, got -1"),
             (
-                {"attempts": 3, "verdict": AtLeast(4)},
-                "verdict needs 4 passes, but there are 3 attempts",
+                {"trials": 3, "verdict": AtLeast(4)},
+                "verdict needs 4 passes, but there are 3 trials",
             ),
             (
-                {"attempts": 3, "verdict": AtLeast(0)},
+                {"trials": 3, "verdict": AtLeast(0)},
                 "verdict.n must be an integer >= 1, got 0",
             ),
             (
-                {"attempts": 3, "verdict": AtLeast(-1)},
+                {"trials": 3, "verdict": AtLeast(-1)},
                 "verdict.n must be an integer >= 1, got -1",
             ),
             (
-                {"attempts": 3, "verdict": AtLeast(1.5)},  # type: ignore[arg-type]
+                {"trials": 3, "verdict": AtLeast(1.5)},  # type: ignore[arg-type]
                 "verdict.n must be an integer >= 1, got 1.5",
             ),
             (
-                {"attempts": 3, "verdict": AtLeast(math.nan)},  # type: ignore[arg-type]
+                {"trials": 3, "verdict": AtLeast(math.nan)},  # type: ignore[arg-type]
                 "verdict.n must be an integer >= 1, got NaN",
             ),
             (
-                {"attempts": 3, "verdict": AtLeast(math.inf)},  # type: ignore[arg-type]
+                {"trials": 3, "verdict": AtLeast(math.inf)},  # type: ignore[arg-type]
                 "verdict.n must be an integer >= 1, got Infinity",
             ),
             (
-                {"attempts": 3, "verdict": "mostly"},
+                {"trials": 3, "verdict": "mostly"},
                 "verdict must be 'all', 'majority' or AtLeast(n), got \"mostly\"",
             ),
             (
-                {"attempts": 3, "verdict": AtLeast("2")},  # type: ignore[arg-type]
+                {"trials": 3, "verdict": AtLeast("2")},  # type: ignore[arg-type]
                 "verdict must be 'all', 'majority' or AtLeast(n), got AtLeast(n='2')",
             ),
         ],
@@ -793,7 +793,7 @@ class TestValidation:
         self, n: Any
     ) -> None:
         reporter = MemoryReporter()
-        definition, _ = scripted_eval({"a": ["pass"]}, attempts=3, verdict=AtLeast(n))
+        definition, _ = scripted_eval({"a": ["pass"]}, trials=3, verdict=AtLeast(n))
         with pytest.raises(ValueError, match=r"verdict\.n must be an integer >= 1"):
             await run_eval(definition, reporters=[reporter])
         assert reporter.events == []
@@ -804,7 +804,7 @@ class TestValidation:
         definition, _ = scripted_eval({"a": ["pass"]})
         await run_eval(definition, reporters=[reporter])
         assert reporter.events[0]["policy"] == {
-            "attempts": 1,
+            "trials": 1,
             "verdict": "all",
             "earlyStop": True,
             "errorRetries": 0,
@@ -814,11 +814,11 @@ class TestValidation:
     async def test_records_the_policy_with_every_field(self) -> None:
         reporter = MemoryReporter()
         definition, _ = scripted_eval(
-            {"a": ["pass"]}, attempts=3, verdict=AtLeast(2), early_stop=False, error_retries=1
+            {"a": ["pass"]}, trials=3, verdict=AtLeast(2), early_stop=False, error_retries=1
         )
         await run_eval(definition, reporters=[reporter])
         assert reporter.events[0]["policy"] == {
-            "attempts": 3,
+            "trials": 3,
             "verdict": {"atLeast": 2},
             "earlyStop": False,
             "errorRetries": 1,
@@ -931,7 +931,7 @@ class TestStartRun:
             await release.wait()
             return RIGHT
 
-        definition = single_case_eval(task, attempts=5, early_stop=False)
+        definition = single_case_eval(task, trials=5, early_stop=False)
         run = await start_run(definition)
         running = asyncio.ensure_future(run.run_case(definition.dataset.cases[0]))
         await entered.wait()
@@ -1246,7 +1246,7 @@ class TestEvents:
     @asynctest
     async def test_emits_schema_valid_events_in_order(self) -> None:
         reporter = MemoryReporter()
-        definition, _ = scripted_eval({"a": ["fail", "pass"]}, attempts=2, verdict=AtLeast(1))
+        definition, _ = scripted_eval({"a": ["fail", "pass"]}, trials=2, verdict=AtLeast(1))
         await run_eval(definition, reporters=[reporter], labels={"commit": "abc"})
         assert reporter.types() == [
             "RunStarted",
@@ -1449,7 +1449,7 @@ class TestInputHash:
             ),
             task=lambda _, ctx: RIGHT,
             scorers=[equals],
-            attempts=3,
+            trials=3,
             early_stop=False,
         )
 

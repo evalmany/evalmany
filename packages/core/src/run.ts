@@ -247,11 +247,11 @@ export async function openRun<I, E>(
   /** Runs one trial. In a suite of a runner adapter, fake timers would stop its time limit. */
   function startTrial(
     evalCase: EvalCase<I, E>,
-    attempt: number,
+    trial: number,
     signal: AbortSignal,
   ): TrialEnd | Promise<TrialEnd> {
-    const refused = refuseFakeTimers ? refusedForFakeTimers(attempt) : undefined;
-    return refused ?? form.trial({ evalCase, attempt, signal, timeoutMs, bus });
+    const refused = refuseFakeTimers ? refusedForFakeTimers(trial) : undefined;
+    return refused ?? form.trial({ evalCase, trial, signal, timeoutMs, bus });
   }
 
   async function runTrials(
@@ -268,21 +268,21 @@ export async function openRun<I, E>(
       !budgetReached() &&
       shouldContinue(result, policy)
     ) {
-      const attempt = result.trials.length + 1;
-      bus.emit({ type: 'TrialStarted', caseId: evalCase.id, attempt });
-      const trial = await startTrial(evalCase, attempt, signal);
-      if ('skip' in trial) {
+      const trial = result.trials.length + 1;
+      bus.emit({ type: 'TrialStarted', caseId: evalCase.id, trial });
+      const end = await startTrial(evalCase, trial, signal);
+      if ('skip' in end) {
         // The trial has no result, but its model calls cost tokens, so they count toward the budget.
-        addUsage(trial.usage);
-        return { ...result, outcome: 'skip', reason: trial.skip };
+        addUsage(end.usage);
+        return { ...result, outcome: 'skip', reason: end.skip };
       }
-      if ('stopped' in trial) {
+      if ('stopped' in end) {
         // The runner refused what the trial did: the case ends in `error`, whatever the counted
         // trials decided, because the runner fails the test anyway.
-        recordTrial(evalCase, result, trial.stopped);
-        return { ...result, outcome: 'error', reason: errorReason(trial.stopped) };
+        recordTrial(evalCase, result, end.stopped);
+        return { ...result, outcome: 'error', reason: errorReason(end.stopped) };
       }
-      recordTrial(evalCase, result, trial);
+      recordTrial(evalCase, result, end);
     }
     return settle(evalCase, result);
   }
@@ -431,7 +431,7 @@ function emptyResult(evalCase: EvalCase<unknown, unknown>): CaseResult {
 /** True while the policy needs another trial: the verdict is open, and the errors did not use up the retries. */
 function shouldContinue(result: CaseResult, policy: ResolvedPolicy): boolean {
   const counted = result.passes + result.failures;
-  if (counted >= policy.attempts || result.errors > policy.errorRetries) return false;
+  if (counted >= policy.trials || result.errors > policy.errorRetries) return false;
   return !(policy.earlyStop && decide(result.passes, counted, policy));
 }
 

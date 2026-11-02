@@ -39,7 +39,7 @@ def started(**overrides: Any) -> RunStarted:
         "evalName": "demo",
         "dataset": {"id": "d1", "hash": f"sha256:{'0' * 64}", "size": 2},
         "library": {"name": "trialkit-core", "version": "1.2.3"},
-        "policy": {"attempts": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
+        "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
         "labels": {},
         **overrides,
     }
@@ -67,7 +67,7 @@ def trial(**overrides: Any) -> TrialCompleted:
         **BASE,
         "type": "TrialCompleted",
         "caseId": "c",
-        "attempt": 1,
+        "trial": 1,
         "outcome": "pass",
         "scores": [],
         "durationMs": 1,
@@ -287,17 +287,17 @@ class TestRunTagsAndParams:
         [("all", "all"), ("majority", "majority"), ({"atLeast": 3}, "atLeast:3")],
     )
     def test_writes_the_verdict_as_text(self, verdict: Any, text: str) -> None:
-        policy = {"attempts": 5, "verdict": verdict, "earlyStop": False, "errorRetries": 2}
+        policy = {"trials": 5, "verdict": verdict, "earlyStop": False, "errorRetries": 2}
 
         params = {p["key"]: p["value"] for p in run_params(started(policy=policy))}
 
         assert params["policy.verdict"] == text
-        assert params["policy.attempts"] == "5"
+        assert params["policy.trials"] == "5"
         assert params["policy.earlyStop"] == "false"
         assert params["policy.errorRetries"] == "2"
 
     def test_writes_a_flag_as_true_or_false_like_javascript_and_not_as_python(self) -> None:
-        policy = {"attempts": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0}
+        policy = {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0}
         params = {p["key"]: p["value"] for p in run_params(started(policy=policy))}
         assert params["policy.earlyStop"] == "true"
         assert {t["key"]: t["value"] for t in completion_tags(completed(ok=True))} == {
@@ -548,7 +548,7 @@ class TestAssessmentsOf:
             "mlflow.assessment.sourceRunId": "m1",
             "trialkit.run_id": "run-a",
             "trialkit.case_id": "c",
-            "trialkit.attempt": "1",
+            "trialkit.trial": "1",
         }
 
     def test_makes_none_for_a_trial_that_has_no_score(self) -> None:

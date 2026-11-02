@@ -6,10 +6,17 @@ import { errorMessage } from '@trialkit/core/util';
 import { compareRuns } from './compare.js';
 import { notComparedText, regressionText, renderComparison } from './compare-render.js';
 import { evalText, plural } from './format.js';
-import { readHistory } from './history.js';
+import { readHistory, readTrials } from './history.js';
 import { renderReport } from './report-render.js';
 import { summarizeHistory } from './summary.js';
-import type { CompareOptions, Comparison, History, HistoryRun, SummaryOptions } from './types.js';
+import type {
+  CompareOptions,
+  Comparison,
+  History,
+  HistoryRun,
+  HistorySummary,
+  SummaryOptions,
+} from './types.js';
 import { compareNames } from './util.js';
 import { VERSION } from './version.js';
 
@@ -60,7 +67,8 @@ trialkit report <paths...> [options]
 
   Reads the JSON Lines files of eval runs (each file path, and the .jsonl files under each
   directory) and writes a report: per eval and series, the pass rate over time, histograms of case
-  consistency and scores, the latest run, and the cases that changed outcome.
+  consistency and scores, the latest run, and the cases that changed outcome. In the HTML report,
+  the start time of a run opens its cases and their trials.
 
   --by <labels>      The labels whose values make a series, comma-separated. Default: model,prompt.
                      An empty value (--by=) gives one series per eval.
@@ -339,8 +347,15 @@ async function report({ paths, options, format, out }: ReportArgs, io: Io): Prom
     io.stderr(`trialkit: ${nothingToReport(runs, paths, options)}\n`);
     return 1;
   }
-  await writeOutput(out, format === 'json' ? toJson(summary) : renderReport(summary, format), io);
+  await writeOutput(out, await reportText(summary, format), io);
   return 0;
+}
+
+/** The report in its format. The HTML page gets the trials of its runs, which it lists per run. */
+async function reportText(summary: HistorySummary, format: ReportFormat): Promise<string> {
+  if (format === 'json') return toJson(summary);
+  if (format === 'markdown') return renderReport(summary, 'markdown');
+  return renderReport(summary, 'html', await readTrials(summary));
 }
 
 function nothingToReport(

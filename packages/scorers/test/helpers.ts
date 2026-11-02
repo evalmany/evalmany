@@ -2,7 +2,7 @@ import type { EvalCase, Scorer, ScoreValue, TrialContext } from '@trialkit/core'
 
 export const ctx: TrialContext = {
   caseId: 'case-1',
-  attempt: 1,
+  trial: 1,
   signal: new AbortController().signal,
   attach() {},
   addUsage() {},

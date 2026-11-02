@@ -108,7 +108,7 @@ class TestTheMlflowRun:
             "run_id": "run-1",
             "params": [
                 {"key": "dataset.id", "value": "capitals-v1"},
-                {"key": "policy.attempts", "value": "2"},
+                {"key": "policy.trials", "value": "2"},
                 {"key": "policy.verdict", "value": "atLeast:1"},
                 {"key": "policy.earlyStop", "value": "false"},
                 {"key": "policy.errorRetries", "value": "0"},
@@ -402,9 +402,9 @@ class TestTheAssessments:
 
         # france, japan and brazil: 2 trials x 2 scorers. peru: 1 trial in error. rome has no trace.
         expected = [
-            f"tr-{case}-{attempt}"
+            f"tr-{case}-{trial}"
             for case in ("france", "japan", "brazil")
-            for attempt in (1, 2)
+            for trial in (1, 2)
             for _ in range(2)
         ] + ["tr-peru-1"]
         assert traces == sorted(expected)
@@ -419,7 +419,7 @@ class TestTheAssessments:
         trial = next(
             e
             for e in events
-            if e["type"] == "TrialCompleted" and e["caseId"] == "japan" and e["attempt"] == 1
+            if e["type"] == "TrialCompleted" and e["caseId"] == "japan" and e["trial"] == 1
         )
 
         found = next(
@@ -440,7 +440,7 @@ class TestTheAssessments:
                 "mlflow.assessment.sourceRunId": "run-1",
                 "trialkit.run_id": run_id,
                 "trialkit.case_id": "japan",
-                "trialkit.attempt": "1",
+                "trialkit.trial": "1",
                 "trialkit.pass": "false",
             },
         }
@@ -507,7 +507,7 @@ class TestTheAssessments:
             "mlflow.assessment.sourceRunId": "run-1",
             "trialkit.run_id": run_id,
             "trialkit.case_id": "peru",
-            "trialkit.attempt": "1",
+            "trialkit.trial": "1",
         }
 
     @asynctest

@@ -41,7 +41,7 @@ def _policy(spec: dict[str, Any] | None) -> dict[str, Any]:
         return {}
     verdict = spec.get("verdict", "all")
     return {
-        "attempts": spec.get("attempts", 1),
+        "trials": spec.get("trials", 1),
         "verdict": AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
         "early_stop": spec.get("earlyStop", True),
         "error_retries": spec.get("errorRetries", 0),
@@ -69,10 +69,10 @@ async def run_scenario(
 
     async def task(_: str, ctx: TrialContext) -> str:
         steps = scripts[ctx.case_id]
-        if ctx.attempt > len(steps):
-            overruns.append(f"{ctx.case_id} trial {ctx.attempt}")
-            raise RuntimeError(f"the script of {ctx.case_id} has no step {ctx.attempt}")
-        step = steps[ctx.attempt - 1]
+        if ctx.trial > len(steps):
+            overruns.append(f"{ctx.case_id} trial {ctx.trial}")
+            raise RuntimeError(f"the script of {ctx.case_id} has no step {ctx.trial}")
+        step = steps[ctx.trial - 1]
         step = {"step": step} if isinstance(step, str) else step
         usage = step.get("usage")
         if usage:
@@ -80,9 +80,9 @@ async def run_scenario(
         if step["step"] == "skip":
             ctx.skip(step.get("reason", "scripted skip"))
         if step["step"] == "error":
-            raise ScriptedError(f"scripted error in {ctx.case_id} trial {ctx.attempt}")
+            raise ScriptedError(f"scripted error in {ctx.case_id} trial {ctx.trial}")
         if step["step"] == "throw":
-            raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.attempt}")
+            raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.trial}")
         return "right" if step["step"] == "pass" else "wrong"
 
     definition = EvalDefinition(

@@ -3,7 +3,7 @@
 This example teaches one thing: an eval as tests, with exact checks and a judge.
 
 - `src/classify.ts` is the production code: one model call that returns the category of a support ticket and a one-sentence summary. It takes the OpenAI client as an argument, so an eval can give it a client that replays.
-- `classify.eval.test.ts` is the eval. It is a normal Vitest file. `describeEval` makes each `it` one case, and the body of an `it` runs as up to three trials (`attempts: 3`). A case passes when most of its trials pass (`verdict: 'majority'`).
+- `classify.eval.test.ts` is the eval. It is a normal Vitest file. `describeEval` makes each `it` one case, and the body of an `it` runs as up to three trials (`trials: 3`). A case passes when most of its trials pass (`verdict: 'majority'`).
   - Three cases check the category with `expect`, because a category is a class. One of them has the tag `regression`.
   - Two cases grade the summary with a judge, because a summary is free text. `score(summary, output)` runs a `rubricJudge` from `@trialkit/judge`: a second model call that reads the ticket and the summary, and decides whether the summary meets the rubric.
 - `openrouter.ts` makes the OpenAI client for [OpenRouter](https://openrouter.ai) and decides where its HTTP calls go: to the cassette, or to the network. The app step and the judge use this one client.
@@ -32,9 +32,9 @@ Each case is one Vitest test, named by the case id, so `pnpm test -t crash` runs
      ↳ 2/2 trials passed
 ```
 
-- `attempts: 3` is the most trials that count. A case ends as soon as its verdict is certain, so a steady case shows `2/2`: two passes already decide a majority of three. A case that passed 2 trials of 3 shows `2/3`, so you can tell it from a steady case.
+- `trials: 3` is the most trials that count. A case ends as soon as its verdict is certain, so a steady case shows `2/2`: two passes already decide a majority of three. A case that passed 2 trials of 3 shows `2/3`, so you can tell it from a steady case.
 - A case that fails shows its counts and the verdict, for example `0/2 trials passed, needs 2`, and the failed assertion of each trial. A trial in which `classify` threw on a reply that is not a classification also fails, with the message of the error as its reason. A trial that ends in `error` (a timeout, an HTTP error status such as a 503, a 404 from the replay) is counted apart: `1 error`. An error never counts as a fail.
-- The `jsonlFile` reporter writes one file for each run, `eval-results/classify.<run id>.jsonl`, and Git ignores that folder. A file records every trial with its scores. A judge score has the template (`rubric@1`), a hash of the system prompt that the judge got, and the judge model, so a report can tell when verdicts stop being comparable.
+- The suite has no `reporters` option, so it writes one file for each run, `eval-results/classify.<run id>.jsonl`, and Git ignores that folder. A file records every trial with its scores. A judge score has the template (`rubric@1`), a hash of the system prompt that the judge got, and the judge model, so a report can tell when verdicts stop being comparable.
 - The `model` label of a run is `deepseek/deepseek-v4.1-flash`, or `replay:deepseek/deepseek-v4.1-flash` for a replay. `pnpm report` shows them as two series, so a replay never mixes with a real run.
 
 ## Record again

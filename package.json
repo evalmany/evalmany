@@ -26,7 +26,6 @@
     "@biomejs/biome": "^2.6.4",
     "@trialkit/core": "workspace:*",
     "@trialkit/judge": "workspace:*",
-    "@trialkit/model-openai": "workspace:*",
     "@trialkit/replay": "workspace:*",
     "@trialkit/report-mlflow": "workspace:*",
     "@trialkit/scorers": "workspace:*",

@@ -3,8 +3,8 @@ import { createSuite, createTestSuite, type SuiteOptions } from '../src/adapter.
 import { type RunOptions, runEval, type StartRunOptions, startRun } from '../src/index.js';
 import { scriptedEval } from './helpers.js';
 
-// A key that a call does not take was ignored: `attempt: 3` (a typo) ran one attempt, and
-// `evalSuite(definition, { attempts: 3 })` ran one trial. Each call refuses such a key when it is
+// A key that a call does not take was ignored: `trial: 3` (a typo) ran one trial, and
+// `evalSuite(definition, { trials: 3 })` ran one trial. Each call refuses such a key when it is
 // called, names it, and says where the option belongs or which option the key is close to.
 
 const definition = scriptedEval({ a: ['pass'] });
@@ -31,7 +31,7 @@ const calls = {
 
 describe('a key that the call does not take', () => {
   it.each([
-    ['describeEval', { attempt: 3 }, '"attempt" is not an option; did you mean "attempts"?'],
+    ['describeEval', { trial: 3 }, '"trial" is not an option; did you mean "trials"?'],
     ['describeEval', { verdicts: 'all' }, '"verdicts" is not an option; did you mean "verdict"?'],
     [
       'describeEval',
@@ -61,8 +61,8 @@ describe('a key that the call does not take', () => {
     ],
     [
       'describeEval',
-      { policy: { attempts: 3 } },
-      '"policy" is not an option; give attempts, verdict, earlyStop and errorRetries as options of describeEval',
+      { policy: { trials: 3 } },
+      '"policy" is not an option; give trials, verdict, earlyStop and errorRetries as options of describeEval',
     ],
     [
       'describeEval',
@@ -70,11 +70,7 @@ describe('a key that the call does not take', () => {
       `"signal" is not an option; the adapter gives each case the abort signal of the runner's test`,
     ],
     ['describeEval', { budget: 10 }, '"budget" is not an option'],
-    [
-      'evalSuite',
-      { attempts: 3 },
-      '"attempts" is not an option; attempts is a field of the definition',
-    ],
+    ['evalSuite', { trials: 3 }, '"trials" is not an option; trials is a field of the definition'],
     [
       'evalSuite',
       { verdict: 'majority' },
@@ -114,8 +110,8 @@ describe('a key that the call does not take', () => {
   it.each(Object.keys(calls) as (keyof typeof calls)[])(
     '%s refuses the key also when its value is undefined',
     async (call) => {
-      const thrown = await errorOf(() => calls[call]({ attempt: undefined }));
-      expect((thrown as Error).message).toMatch(new RegExp(`^${call}: "attempt" is not an option`));
+      const thrown = await errorOf(() => calls[call]({ trial: undefined }));
+      expect((thrown as Error).message).toMatch(new RegExp(`^${call}: "trial" is not an option`));
     },
   );
 
@@ -135,7 +131,7 @@ describe('a key that the call does not take', () => {
         'all options',
         {
           task,
-          attempts: 1,
+          trials: 1,
           verdict: 'all',
           earlyStop: true,
           errorRetries: 0,

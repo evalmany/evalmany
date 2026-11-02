@@ -123,7 +123,7 @@ def check_definition(definition: object) -> CheckedDefinition:
     _check_checks(definition.checks)
     dataset_id = _check_dataset(definition.name, definition.dataset)
     policy = resolve_policy(
-        definition.attempts, definition.verdict, definition.early_stop, definition.error_retries
+        definition.trials, definition.verdict, definition.early_stop, definition.error_retries
     )
     return CheckedDefinition(
         definition, policy, dataset_hash(definition.dataset), dataset_id, takes_context
@@ -133,7 +133,7 @@ def check_definition(definition: object) -> CheckedDefinition:
 def check_eval(
     name: object,
     task: object,
-    attempts: object,
+    trials: object,
     verdict: object,
     early_stop: object,
     error_retries: object,
@@ -149,7 +149,7 @@ def check_eval(
     require_text("name", name)
     takes_context = _takes_context(task)
     _check_checks(checks)
-    return resolve_policy(attempts, verdict, early_stop, error_retries), takes_context
+    return resolve_policy(trials, verdict, early_stop, error_retries), takes_context
 
 
 def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:

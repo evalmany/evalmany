@@ -312,9 +312,9 @@ describe('createSuite: declaration', () => {
     ],
     [
       'a policy that is out of range',
-      { ...outcomes, attempts: 0, verdict: 'all' },
+      { ...outcomes, trials: 0, verdict: 'all' },
       {},
-      'attempts must be an integer >= 1, got 0',
+      'trials must be an integer >= 1, got 0',
     ],
     [
       'labels that are not strings',
@@ -440,11 +440,11 @@ describe('createSuite: what a case test does', () => {
       name: 'flaky',
       dataset: { id: 'flaky', cases: [{ id: 'case', input: 'x' }] },
       // The first trial errors and is retried. The second fails, and `all` cannot pass any more.
-      attempts: 2,
+      trials: 2,
       verdict: 'all',
       errorRetries: 1,
       task: async (input, ctx) => {
-        if (ctx.attempt === 1) throw Object.assign(new Error('bad gateway'), { status: 502 });
+        if (ctx.trial === 1) throw Object.assign(new Error('bad gateway'), { status: 502 });
         return input;
       },
       scorers: [{ name: 'length', version: '1', score: () => ({ value: 0.25, pass: false }) }],

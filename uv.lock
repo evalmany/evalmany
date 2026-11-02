@@ -8,8 +8,8 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "pytest-trialkit",
     "trialkit-core",
-    "trialkit-pytest",
     "trialkit-report-mlflow",
 ]
 
@@ -21,10 +21,10 @@ dev = [
     { name = "pytest-random-order", specifier = ">=1.2.0" },
     { name = "pytest-rerunfailures", specifier = ">=16.7" },
     { name = "pytest-timeout", specifier = ">=2.3" },
+    { name = "pytest-trialkit", editable = "python/pytest" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff", specifier = ">=0.9" },
     { name = "trialkit-core", editable = "python/core" },
-    { name = "trialkit-pytest", editable = "python/pytest" },
     { name = "trialkit-report-mlflow", editable = "python/report-mlflow" },
 ]
 
@@ -407,6 +407,21 @@ wheels = [
 ]
 
 [[package]]
+name = "pytest-trialkit"
+version = "0.1.0"
+source = { editable = "python/pytest" }
+dependencies = [
+    { name = "pytest" },
+    { name = "trialkit-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "trialkit-core", editable = "python/core" },
+]
+
+[[package]]
 name = "pytest-xdist"
 version = "3.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -448,21 +463,6 @@ wheels = [
 name = "trialkit-core"
 version = "0.1.0"
 source = { editable = "python/core" }
-
-[[package]]
-name = "trialkit-pytest"
-version = "0.1.0"
-source = { editable = "python/pytest" }
-dependencies = [
-    { name = "pytest" },
-    { name = "trialkit-core" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "pytest", specifier = ">=8,<10" },
-    { name = "trialkit-core", editable = "python/core" },
-]
 
 [[package]]
 name = "trialkit-report-mlflow"

@@ -12,12 +12,14 @@ import {
   timeText,
 } from './format.js';
 import { type Html, html, raw } from './markup.js';
+import { CASES_STYLE, caseList } from './run-cases.js';
 import type {
   EvalSummary,
   HistorySummary,
   RateEstimate,
   SeriesRun,
   SeriesSummary,
+  Trials,
 } from './types.js';
 import { compareNames, label } from './util.js';
 
@@ -27,16 +29,29 @@ const OUTCOMES = ['pass', 'fail', 'error', 'skip', 'xfail', 'xpass'] as const;
 /** Up to this many runs, the list of runs is open when the page loads. */
 const OPEN_RUN_LIST = 30;
 
+/** The anchor of the page of each run. */
+type Anchors = ReadonlyMap<SeriesRun, string>;
+
 /**
  * One self-contained HTML page: inline CSS and SVG, no script. Light and dark color schemes
- * follow the system setting. Every text from the history is escaped.
+ * follow the system setting. Every text from the history is escaped. With `trials`, each run has
+ * a page in the same file, which the start time of the run links to: its cases with their trials.
+ * A page shows when its link targets it (CSS `:target`), so the file needs no script and no other file.
  */
-export function renderHtml(summary: HistorySummary): string {
+export function renderHtml(summary: HistorySummary, trials?: Trials): string {
   // A series has the same color in each eval.
   const names = [
     ...new Set(summary.evals.flatMap((e) => e.series.map((series) => series.name))),
   ].sort(compareNames);
   const colors = new Map(names.map((name, index) => [name, index]));
+  const evals = summary.evals.map((evalSummary) => ({
+    evalSummary,
+    items: evalSummary.series.map((series) => ({
+      series,
+      colorIndex: colors.get(series.name) ?? 0,
+    })),
+  }));
+  const anchors = pageAnchors(summary, trials);
   const page = html`<!doctype html>
 <html lang="en">
 <head>
@@ -44,10 +59,11 @@ export function renderHtml(summary: HistorySummary): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>trialkit report</title>
-<style>${raw(STYLE)}</style>
+<style>${raw(STYLE)}${raw(CASES_STYLE)}</style>
 </head>
 <body>
 <main>
+<div class="report">
 <header>
 <h1>trialkit report</h1>
 ${overviewText(summary).map((sentence) => html`<p class="muted">${sentence}</p>`)}
@@ -57,14 +73,9 @@ ${
 }
 </header>
 ${summary.evals.length === 0 && html`<p>No runs to report.</p>`}
-${summary.evals.map((evalSummary, index) =>
-  evalSection(
-    evalSummary,
-    index,
-    evalSummary.series.map((series) => ({ series, colorIndex: colors.get(series.name) ?? 0 })),
-    summary.mark,
-  ),
-)}
+${evals.map(({ evalSummary, items }, index) => evalSection(evalSummary, index, items, summary.mark, anchors))}
+</div>
+${trials && evals.map(({ evalSummary, items }, index) => runPages(index, evalSummary.name, items, anchors, trials))}
 </main>
 </body>
 </html>
@@ -72,11 +83,23 @@ ${summary.evals.map((evalSummary, index) =>
   return page.text;
 }
 
+/**
+ * The anchors of the pages, `run-0`, `run-1` and so on, in the order of the page. A run has a page
+ * when `trials` has its trials.
+ */
+function pageAnchors(summary: HistorySummary, trials: Trials | undefined): Anchors {
+  const runs = summary.evals
+    .flatMap((e) => e.series.flatMap((series) => series.runs))
+    .filter((run) => trials?.has(run.runId));
+  return new Map(runs.map((run, index) => [run, `run-${index}`]));
+}
+
 function evalSection(
   evalSummary: EvalSummary,
   index: number,
   items: ChartSeries[],
   mark: readonly string[],
+  anchors: Anchors,
 ): Html {
   return html`<section id="eval-${index}">
 <h2>${evalSummary.name}</h2>
@@ -91,8 +114,9 @@ ${trendChart(items, `Trial pass rate over time, eval ${evalSummary.name}`)}
 <figcaption class="muted">X: start time of the run (UTC). Y: passed / (passed + failed) trials of the run. Whisker: 95% Wilson interval. Hollow diamond, dashed line and a break in the line: the dataset or the trial policy differs from the previous run of the series, so the rates do not compare.${mark.length > 0 && ` Dotted line with a value: the run where ${mark.join(' or ')} changed to that value.`}</figcaption>
 </figure>
 <h3>Latest completed run per series</h3>
-${latestTable(items, mark)}
-${runList(items, mark)}
+${anchors.size > 0 && html`<p class="muted">Select the start time of a run to see its cases and trials.</p>`}
+${latestTable(items, mark, anchors)}
+${runList(items, mark, anchors)}
 <h3>Case consistency</h3>
 <p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the task gives the same result each time; the bins between hold the cases where it is not consistent.</p>
 ${consistencyPanels(items)}
@@ -101,8 +125,44 @@ ${consistencyPanels(items)}
 ${scorePanels(items)}
 <h3>Flips</h3>
 ${flipsTable(items)}
-${incompleteTable(items)}
+${incompleteTable(items, anchors)}
 </section>`;
+}
+
+/** A page for each run of the eval that has one: where it came from, and its cases with their trials. */
+function runPages(
+  evalIndex: number,
+  evalName: string,
+  items: readonly ChartSeries[],
+  anchors: Anchors,
+  trials: Trials,
+): Html {
+  return html`${items.flatMap((item) =>
+    item.series.runs.map((run) => {
+      const anchor = anchors.get(run);
+      return (
+        anchor !== undefined &&
+        html`<section class="run-page" id="${anchor}">
+<p><a href="#eval-${evalIndex}">← Back to the report</a></p>
+${runHeader(evalName, item, run)}
+<h3>Cases</h3>
+${caseList(run.cases, trials.get(run.runId))}
+</section>`
+      );
+    }),
+  )}`;
+}
+
+/** What the page says about the run: eval, series, start, id, outcomes, flags and labels. */
+function runHeader(evalName: string, { series, colorIndex }: ChartSeries, run: SeriesRun): Html {
+  const labels = Object.entries(run.labels);
+  const flags = notes(run);
+  return html`<h2>${evalName}</h2>
+<p>${seriesLabel(series, colorIndex)}</p>
+<p class="muted">Started ${timeText(run.time)} UTC · run <code>${run.runId}</code></p>
+<p>${outcomes(run)}</p>
+${flags.text !== '' && html`<p>${flags}</p>`}
+<p class="muted">${labels.length === 0 ? 'No labels.' : html`Labels: ${labels.map(([name, value], i) => html`${i > 0 && ' '}<code>${name}=${value}</code>`)}`}</p>`;
 }
 
 /** The series' line key and name, kept on one line. */
@@ -127,7 +187,11 @@ function datasets(items: readonly ChartSeries[]): Html {
   return html`<p class="muted">${list.length === 1 ? 'Dataset' : 'Datasets'}: ${list.map((item, i) => html`${i > 0 && ', '}${item}`)}.</p>`;
 }
 
-function latestTable(items: readonly ChartSeries[], mark: readonly string[]): Html {
+function latestTable(
+  items: readonly ChartSeries[],
+  mark: readonly string[],
+  anchors: Anchors,
+): Html {
   const rows = items.map(({ series, colorIndex }) => {
     const name = seriesLabel(series, colorIndex);
     const run = series.runs.findLast((r) => r.completed);
@@ -136,7 +200,7 @@ function latestTable(items: readonly ChartSeries[], mark: readonly string[]): Ht
     }
     // The changes go under the series name, the widest cell of the row.
     return html`<tr><td>${name}${changeTexts(run).length > 0 && html`<br>${notes(run)}`}</td>${labelCells(run, mark)}
-<td>${timeCell(run)}</td>
+<td>${timeCell(run, anchors.get(run))}</td>
 <td>${outcomes(run)}</td>
 <td class="num">${rateCell(run.casePassRate, 'cases')}</td>
 <td class="num">${rateCell(run.trialPassRate, 'trials')}</td>
@@ -153,7 +217,7 @@ function latestTable(items: readonly ChartSeries[], mark: readonly string[]): Ht
 }
 
 /** Each run in the window, per series and oldest first, with the values of the marked labels. */
-function runList(items: readonly ChartSeries[], mark: readonly string[]): Html {
+function runList(items: readonly ChartSeries[], mark: readonly string[], anchors: Anchors): Html {
   const total = items.reduce((sum, { series }) => sum + series.runs.length, 0);
   const rows = items.flatMap(({ series, colorIndex }) =>
     series.runs.map(
@@ -161,7 +225,7 @@ function runList(items: readonly ChartSeries[], mark: readonly string[]): Html {
         run,
         index,
       ) => html`<tr>${index === 0 && html`<td rowspan="${series.runs.length}">${seriesLabel(series, colorIndex)}</td>`}${labelCells(run, mark)}
-<td>${timeCell(run)}</td>
+<td>${timeCell(run, anchors.get(run))}</td>
 <td class="num">${rateCell(run.trialPassRate, 'trials')}</td>
 <td class="num">${rateCell(run.casePassRate, 'cases')}</td>
 <td class="num">${run.errors}</td>
@@ -212,10 +276,11 @@ function rateCell(rate: RateEstimate | null, unit: string): Html {
     : html`–`;
 }
 
-/** The start time of the run. The line breaks only between the date and the time. */
-function timeCell(run: SeriesRun): Html {
+/** The start time of the run, a link to its page when it has one. The line breaks only between the date and the time. */
+function timeCell(run: SeriesRun, anchor: string | undefined): Html {
   const [date, time] = timeText(run.time).split(' ');
-  return html`<span title="run ${run.runId}"><span class="nowrap">${date}</span> ${time}</span>`;
+  const text = html`<span class="nowrap">${date}</span> ${time}`;
+  return html`<span title="run ${run.runId}">${anchor ? html`<a href="#${anchor}">${text}</a>` : text}</span>`;
 }
 
 function consistencyPanels(items: readonly ChartSeries[]): Html {
@@ -304,13 +369,13 @@ function flipsTable(items: readonly ChartSeries[]): Html {
 </table></div>`;
 }
 
-function incompleteTable(items: readonly ChartSeries[]): Html {
+function incompleteTable(items: readonly ChartSeries[], anchors: Anchors): Html {
   const rows = items.flatMap(({ series, colorIndex }) =>
     series.runs
       .filter((run) => !run.completed)
       .map(
         (run) =>
-          html`<tr><td>${seriesLabel(series, colorIndex)}</td><td>${timeCell(run)}</td><td><code>${run.runId}</code></td><td class="num">${run.cases.length} of ${run.dataset.size}</td><td><code>${run.file}</code></td></tr>`,
+          html`<tr><td>${seriesLabel(series, colorIndex)}</td><td>${timeCell(run, anchors.get(run))}</td><td><code>${run.runId}</code></td><td class="num">${run.cases.length} of ${run.dataset.size}</td><td><code>${run.file}</code></td></tr>`,
       ),
   );
   if (rows.length === 0) return html``;
@@ -398,4 +463,8 @@ svg.key { display: inline-block; flex: none; width: 24px; height: 8px; margin-ri
 .panel-title { font-weight: 600; overflow-wrap: anywhere; }
 details { margin: 12px 0; }
 summary { cursor: pointer; color: var(--muted); }
+/* A run page is hidden until a link targets it. Then it replaces the report. */
+.run-page { display: none; }
+.run-page:target { display: block; }
+main:has(.run-page:target) > .report { display: none; }
 `;

@@ -3,7 +3,8 @@
 The test form: `describe_eval` marks a module or a class, each test function in it is one case, and
 its body runs as the trials of the case. The tests call the task through the fixture `run` and
 score its output with the fixture `score`. The definition form: `eval_suite` makes one test for each
-case of an `EvalDefinition`, and a last test for its set checks.
+case of an `EvalDefinition`, and a last test for its set checks. A suite that gets no `reporters`
+writes one JSON Lines file for each run to `eval-results/`.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from trialkit.core import (
     SetCheck,
     Task,
     Verdict,
+    jsonl_file,
 )
 from trialkit.core.adapter import (
     DEFAULT_TRIAL_TIMEOUT_MS,
@@ -44,16 +46,23 @@ from trialkit.core.validate import check_case_marks
 __all__ = ["describe_eval", "eval_case", "eval_suite"]
 
 
+def _recorded(reporters: Sequence[Reporter] | None) -> Sequence[Reporter]:
+    """The reporters of a suite: those given, or a JSON Lines file for each run in `eval-results/`
+    when none are given (`None`). `[]` records nothing.
+    """
+    return [jsonl_file(dir="eval-results")] if reporters is None else reporters
+
+
 def describe_eval(
     name: str,
     *,
     task: Task[Any, Any],
-    attempts: int | None = 1,
+    trials: int | None = 1,
     verdict: Verdict | None = "all",
     early_stop: bool | None = True,
     error_retries: int | None = 0,
     checks: Sequence[SetCheck] | None = (),
-    reporters: Sequence[Reporter] | None = (),
+    reporters: Sequence[Reporter] | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
     filter: CasePredicate | None = None,
@@ -67,7 +76,7 @@ def describe_eval(
     the trials of its case. The test calls the task with the fixture `run`:
 
     ```python
-    pytestmark = describe_eval("classify", task=classify, attempts=3, verdict="majority")
+    pytestmark = describe_eval("classify", task=classify, trials=3, verdict="majority")
 
 
     def test_double_charge(run):
@@ -79,13 +88,16 @@ def describe_eval(
 
     - `task`: the function that `run(input)` calls: `(input)` or `(input, ctx)`, a plain function
       or a coroutine function. It is the entry of your app, so it needs no wrapper.
-    - `attempts`, `verdict`, `early_stop` and `error_retries`: the trial policy, with the names and
-      the defaults of the fields of `EvalDefinition`: one attempt, verdict `"all"`, early stop, no
+    - `trials`, `verdict`, `early_stop` and `error_retries`: the trial policy, with the names and
+      the defaults of the fields of `EvalDefinition`: one trial, verdict `"all"`, early stop, no
       retry of an error. `error_retries` retries only trials that ended in `error`.
     - `checks`: set checks over the cases, for example `rate("pass rate").at_least(0.9)`. Each name
       is unique. They give the eval a last test, `set checks`.
-    - `reporters`, `trial_timeout_ms`, `labels`, `filter`, `partial_checks` and `token_budget`: the
-      options of `eval_suite` and `start_run`, with the same meaning and defaults.
+    - `reporters`: receive the events of the run. Default: a JSON Lines file for each run in
+      `eval-results/`, as `jsonl_file(dir="eval-results")` writes it. Reporters that you give
+      replace that file, and `[]` records nothing.
+    - `trial_timeout_ms`, `labels`, `filter`, `partial_checks` and `token_budget`: the options of
+      `eval_suite` and `start_run`, with the same meaning and defaults.
 
     It checks its options when you call it, so that a wrong option fails the test module when
     pytest imports it, with the line of your code in the traceback. It raises a `TypeError` or a
@@ -99,12 +111,12 @@ def describe_eval(
     settings = eval_settings(
         name,
         task=task,
-        attempts=attempts,
+        trials=trials,
         verdict=verdict,
         early_stop=early_stop,
         error_retries=error_retries,
         checks=checks,
-        reporters=reporters,
+        reporters=_recorded(reporters),
         trial_timeout_ms=trial_timeout_ms,
         labels=labels,
         filter=filter,
@@ -160,7 +172,7 @@ def eval_suite(
     definition: EvalDefinition[Any, Any, Any],
     *,
     name: str | None = None,
-    reporters: Sequence[Reporter] | None = (),
+    reporters: Sequence[Reporter] | None = None,
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
     labels: Mapping[str, str] | None = None,
     filter: CasePredicate | None = None,
@@ -180,7 +192,9 @@ def eval_suite(
     Each option may be `None`: that is its default.
 
     - `name`: the suite name, in the messages of the adapter. Default: the eval name.
-    - `reporters`: receive the events of the run. Default: none.
+    - `reporters`: receive the events of the run. Default: a JSON Lines file for each run in
+      `eval-results/`, as `jsonl_file(dir="eval-results")` writes it. Reporters that you give
+      replace that file, and `[]` records nothing.
     - `trial_timeout_ms`: cancels a trial that takes longer; the trial ends in `error`. An integer
       from 1 to 2147483647. Default: 120000 (2 minutes).
     - `labels`: free-form labels for the run, for example the git commit. Each value is a string.
@@ -198,6 +212,7 @@ def eval_suite(
     __tracebackhide__ = True
     # The file and line of this call: the location that pytest reports for each test.
     caller = sys._getframe(1)
+    recording = _recorded(reporters)
     build = functools.partial(
         create_suite,
         definition,
@@ -211,10 +226,10 @@ def eval_suite(
     # This call checks the definition and the options, so that a wrong declaration fails the test
     # module when pytest collects it. Its suite only gives the names of the tests, and nothing keeps
     # it: the declaration has no run state, and each pytest session makes its own suite.
-    names = build(reporters=reporters)
+    names = build(reporters=recording)
 
     def make_suite(outcomes: Reporter) -> Suite:
-        return build(reporters=[*(reporters or ()), outcomes])
+        return build(reporters=[*recording, outcomes])
 
     declaration = Declaration(
         name=names.name,

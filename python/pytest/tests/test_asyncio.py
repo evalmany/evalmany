@@ -51,7 +51,7 @@ AUTO_MODE = "[pytest]\nasyncio_mode = auto\nasyncio_default_fixture_loop_scope =
 STRICT_MODE = "[pytest]\nasyncio_mode = strict\nasyncio_default_fixture_loop_scope = function\n"
 
 MODULE = """
-    pytestmark = describe_eval("upper", task=upper, attempts=2, reporters=[RECORD])
+    pytestmark = describe_eval("upper", task=upper, trials=2, reporters=[RECORD])
 
     async def test_async(run, score):
         output = await run("a")
@@ -95,8 +95,8 @@ def test_an_async_test_is_a_case_in_strict_mode_with_the_asyncio_mark_on_the_mod
     pytester: pytest.Pytester,
 ) -> None:
     source = MODULE.replace(
-        'pytestmark = describe_eval("upper", task=upper, attempts=2, reporters=[RECORD])',
-        'pytestmark = [describe_eval("upper", task=upper, attempts=2, reporters=[RECORD]),'
+        'pytestmark = describe_eval("upper", task=upper, trials=2, reporters=[RECORD])',
+        'pytestmark = [describe_eval("upper", task=upper, trials=2, reporters=[RECORD]),'
         " pytest.mark.asyncio]",
     )
 
@@ -172,7 +172,7 @@ def test_a_failed_async_test_fails_with_the_counts_and_its_body_runs_once_for_ea
         AUTO_MODE,
         """
         pytestmark = describe_eval(
-            "upper", task=upper, attempts=3, early_stop=False, reporters=[RECORD]
+            "upper", task=upper, trials=3, early_stop=False, reporters=[RECORD]
         )
 
         async def test_wrong(run):

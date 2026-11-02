@@ -4,14 +4,25 @@ import {
   type CompletedEvent,
   type DecodedEvent,
   decodeEvent,
+  decodeRunAttachment,
   InvalidEvent,
   JUDGE_FIELDS,
+  RUN_ATTACHMENT,
   type StartedEvent,
   type TrialEvent,
-  type TrialScore,
 } from './decode.js';
 import { estimates } from './rates.js';
-import type { CaseRecord, CheckRecord, History, HistoryRun, ScorerRecord } from './types.js';
+import type {
+  CaseRecord,
+  CheckRecord,
+  History,
+  HistoryRun,
+  HistorySummary,
+  ScorerRecord,
+  TrialRecord,
+  TrialScore,
+  Trials,
+} from './types.js';
 import { compareNames, sum } from './util.js';
 
 /** Per file, the invalid lines that get their own warning; one more warning counts the rest. */
@@ -45,6 +56,46 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
     for (const run of read) runs.push(readRun(run, file));
   }
   return { runs, warnings };
+}
+
+/**
+ * Reads the trials of the runs in the summary, for the drill-down of the HTML report. It reads the
+ * files of these runs again, with the checks of `readHistory`, and keeps for each trial its
+ * outcome, scores and error, and the input and output of its `run` attachment. It keeps the runs
+ * of the summary only, so `since` and `last` bound the memory.
+ */
+export async function readTrials({ evals }: HistorySummary): Promise<Trials> {
+  const runs = evals.flatMap((evalSummary) => evalSummary.series.flatMap((series) => series.runs));
+  const wanted = new Set(runs.map((run) => run.runId));
+  const files = [...new Set(runs.map((run) => run.file))];
+  const trials = new Map<string, Map<string, TrialRecord[]>>();
+  const options = { check: invalidFields, attachments: [RUN_ATTACHMENT] };
+  for await (const { runs: read } of readRuns(files, options)) {
+    for (const run of read) if (wanted.has(run.runId)) trials.set(run.runId, caseTrials(run));
+  }
+  return trials;
+}
+
+/** The trials of one run per case id: each `TrialCompleted` event, with the `run` attachment of its trial. */
+function caseTrials({ events, attachments }: ReadRun): Map<string, TrialRecord[]> {
+  const cases = new Map<string, TrialRecord[]>();
+  for (const event of events) {
+    const decoded = decodeEvent(event);
+    if (decoded?.type !== 'TrialCompleted') continue;
+    const { caseId, trial, outcome, scores, error } = decoded;
+    const record: TrialRecord = { trial, outcome, scores, ...(error !== undefined && { error }) };
+    const trials = cases.get(caseId);
+    if (trials) trials.push(record);
+    else cases.set(caseId, [record]);
+  }
+  for (const attachment of attachments) {
+    const call = decodeRunAttachment(attachment);
+    if (!call) continue;
+    const { caseId, trial, ...run } = call;
+    const record = cases.get(caseId)?.find((candidate) => candidate.trial === trial);
+    if (record) record.run = run;
+  }
+  return cases;
 }
 
 /** Why the reports cannot use the event, or undefined: the fields that they read must be valid. */

@@ -126,7 +126,7 @@ async def test_pass_rates_gives_the_counts_that_a_rate_check_uses() -> None:
             "b": ["fail", "fail", "pass"],
             "c": ["pass", "pass", "pass"],
         },
-        attempts=3,
+        trials=3,
         verdict="majority",
         early_stop=False,
         checks=[rate("cases").at_least(0), rate("trials", over="trials").at_least(0)],

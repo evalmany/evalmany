@@ -2,14 +2,14 @@ import { isInfrastructureError, type ModelMessage, type ModelRequest } from '@tr
 import OpenAI7 from 'openai';
 import OpenAI6 from 'openai6';
 import { describe, expect, it, vi } from 'vitest';
-import { type OpenAIChatClient, type OpenAIModelOptions, openaiModel } from '../src/index.js';
+import { type OpenAIChatClient, type OpenAIModelOptions, openaiModel } from '../src/openai.js';
 import {
   chatCompletion,
   completionWithContent,
   fakeFetch,
   jsonResponse,
   onlyRequest,
-} from './helpers.js';
+} from './fake-fetch.js';
 
 interface Connection {
   apiKey?: string;
@@ -319,14 +319,45 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
     expect(requests).toHaveLength(0);
   });
 
-  it('names the client openai:<model> unless the options give an id', () => {
-    const { fetch } = fakeFetch();
-    const client = connect({ fetch });
+  describe('the id', () => {
+    it('is openai:<model> for the default server of the SDK', () => {
+      const { fetch } = fakeFetch();
 
-    expect(openaiModel({ client, model: 'gpt-5-mini' }).id).toBe('openai:gpt-5-mini');
-    expect(openaiModel({ client, model: 'gpt-5-mini', id: 'judge:gpt-5-mini' }).id).toBe(
-      'judge:gpt-5-mini',
-    );
+      expect(openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' }).id).toBe(
+        'openai:gpt-5-mini',
+      );
+    });
+
+    // The server is the host of the baseURL: a known server by its name, else the first label.
+    it.each([
+      ['https://api.openai.com/v1', 'openai'],
+      ['https://eu.api.openai.com/v1', 'openai'],
+      ['https://openrouter.ai/api/v1', 'openrouter'],
+      ['https://OpenRouter.AI/api/v1', 'openrouter'],
+      ['https://adb-1234567890123456.7.azuredatabricks.net/ai-gateway/mlflow/v1', 'databricks'],
+      ['https://dbc-a1b2c3d4-e5f6.cloud.databricks.com/ai-gateway/mlflow/v1', 'databricks'],
+      ['https://my-workspace.gcp.databricks.com/ai-gateway/mlflow/v1', 'databricks'],
+      ['http://localhost:8000/v1', 'localhost'],
+      ['https://llm.internal.example.com/v1', 'llm'],
+      // A name that only ends like a known domain is another server.
+      ['https://notopenrouter.ai/v1', 'notopenrouter'],
+      ['https://mydatabricks.com/v1', 'mydatabricks'],
+    ])('names a model on %s after the server %s', (baseURL, server) => {
+      const { fetch } = fakeFetch();
+
+      const model = openaiModel({ client: connect({ baseURL, fetch }), model: 'm' });
+
+      expect(model.id).toBe(`${server}:m`);
+    });
+
+    it('is the id of the options when they have one, whatever the server is', () => {
+      const { fetch } = fakeFetch();
+      const client = connect({ baseURL: 'https://openrouter.ai/api/v1', fetch });
+
+      expect(openaiModel({ client, model: 'gpt-5-mini', id: 'judge:gpt-5-mini' }).id).toBe(
+        'judge:gpt-5-mini',
+      );
+    });
   });
 
   describe('servers with a base URL', () => {
@@ -340,7 +371,6 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
           fetch,
         }),
         model: 'system.ai.claude-sonnet-4-5',
-        id: 'databricks:system.ai.claude-sonnet-4-5',
         maxOutputTokensParam: 'max_tokens',
       });
 
@@ -363,7 +393,6 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
       const model = openaiModel({
         client: connect({ apiKey: 'sk-or-test', baseURL: 'https://openrouter.ai/api/v1', fetch }),
         model: 'deepseek/deepseek-v4.1-flash',
-        id: 'openrouter:deepseek/deepseek-v4.1-flash',
       });
 
       await model.generate({ messages, jsonSchema: verdictSchema });
@@ -371,6 +400,7 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
       const request = onlyRequest(requests);
       expect(request.url).toBe('https://openrouter.ai/api/v1/chat/completions');
       expect(request.body).toMatchObject({ model: 'deepseek/deepseek-v4.1-flash' });
+      expect(model.id).toBe('openrouter:deepseek/deepseek-v4.1-flash');
     });
 
     it('sends to a vLLM server at http://localhost:8000/v1/chat/completions', async () => {
@@ -384,14 +414,14 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
       await model.generate({ messages });
 
       expect(onlyRequest(requests).url).toBe('http://localhost:8000/v1/chat/completions');
+      expect(model.id).toBe('vllm:NousResearch/Meta-Llama-3-8B-Instruct');
     });
   });
 });
 
 describe('openaiModel with a hand-written client', () => {
-  it('calls chat.completions.create with the body and the signal', async () => {
-    const calls: { body: unknown; signal: AbortSignal | undefined }[] = [];
-    const client: OpenAIChatClient = {
+  const double = (calls: { body: unknown; signal: AbortSignal | undefined }[] = []) =>
+    ({
       chat: {
         completions: {
           async create(body, options) {
@@ -400,8 +430,11 @@ describe('openaiModel with a hand-written client', () => {
           },
         },
       },
-    };
-    const model = openaiModel({ client, model: 'double' });
+    }) satisfies OpenAIChatClient;
+
+  it('calls chat.completions.create with the body and the signal', async () => {
+    const calls: { body: unknown; signal: AbortSignal | undefined }[] = [];
+    const model = openaiModel({ client: double(calls), model: 'double' });
     const controller = new AbortController();
     const request: ModelRequest = { messages, temperature: 0 };
 
@@ -411,6 +444,33 @@ describe('openaiModel with a hand-written client', () => {
       { body: { model: 'double', messages, temperature: 0 }, signal: controller.signal },
     ]);
     expect(reply).toStrictEqual({ text: 'hello', model: 'double-1' });
+  });
+
+  it('is named openai:<model> when the client has no baseURL', () => {
+    expect(openaiModel({ client: double(), model: 'double' }).id).toBe('openai:double');
+  });
+
+  it('is named after the baseURL that the client has', () => {
+    const client = { ...double(), baseURL: 'https://openrouter.ai/api/v1' };
+
+    expect(openaiModel({ client, model: 'double' }).id).toBe('openrouter:double');
+  });
+
+  // A string with no host would give an id such as `:double`. The error says to fix it or to set id.
+  it.each(['', 'localhost:8000/v1', 'not a url'])('rejects the baseURL %j', (baseURL) => {
+    const client = { ...double(), baseURL };
+    const make = () => openaiModel({ client, model: 'double' });
+
+    expect(make).toThrow(TypeError);
+    expect(make).toThrow(
+      `openaiModel: the baseURL of the client must be a URL with a host, got ${JSON.stringify(baseURL)}. Fix it, or set id`,
+    );
+  });
+
+  it('does not read the baseURL when the options have an id', () => {
+    const client = { ...double(), baseURL: 'not a url' };
+
+    expect(openaiModel({ client, model: 'double', id: 'mine:double' }).id).toBe('mine:double');
   });
 });
 

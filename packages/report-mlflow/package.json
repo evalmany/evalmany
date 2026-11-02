@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/report-mlflow",
   "version": "0.1.0",
-  "description": "trialkit reporter and uploader for MLflow (open-source and Databricks): runs, metrics, and assessments on traces, over the MLflow REST API.",
+  "description": "Send trialkit eval runs to MLflow (open source or Databricks): metrics, params and trace assessments.",
   "keywords": [
     "trialkit",
     "eval",

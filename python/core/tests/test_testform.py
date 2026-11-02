@@ -134,7 +134,7 @@ class TestEvalSettings:
         # that mean a failure.
         assert set(mine) - set(suite) == {
             "task",
-            "attempts",
+            "trials",
             "verdict",
             "early_stop",
             "error_retries",
@@ -142,7 +142,7 @@ class TestEvalSettings:
             "assertion_errors",
         }
         default = resolve_policy(None, None, None, None)
-        assert (mine["attempts"][0], mine["verdict"][0]) == (default.attempts, default.verdict)
+        assert (mine["trials"][0], mine["verdict"][0]) == (default.trials, default.verdict)
         assert (mine["early_stop"][0], mine["error_retries"][0]) == (
             default.early_stop,
             default.error_retries,
@@ -151,10 +151,10 @@ class TestEvalSettings:
     def test_resolves_the_policy_and_keeps_the_task_and_the_checks(self) -> None:
         check = rate("all pass").at_least(1)
 
-        resolved = settings(attempts=3.0, verdict="majority", checks=[check])
+        resolved = settings(trials=3.0, verdict="majority", checks=[check])
 
         assert resolved.policy == TrialPolicy(
-            attempts=3, verdict="majority", early_stop=True, error_retries=0
+            trials=3, verdict="majority", early_stop=True, error_retries=0
         )
         assert resolved.checks == (check,)
         assert resolved.name == "classify"
@@ -163,7 +163,7 @@ class TestEvalSettings:
 
     def test_takes_none_as_the_default_of_each_option(self) -> None:
         resolved = settings(
-            attempts=None,
+            trials=None,
             verdict=None,
             early_stop=None,
             error_retries=None,
@@ -194,14 +194,14 @@ class TestEvalSettings:
         [
             ({"task": 5}, TypeError, "task must be a function, got 5"),
             ({"task": lambda: 1}, TypeError, "task must take (input) or (input, ctx)"),
-            ({"attempts": 0}, ValueError, "attempts must be an integer >= 1, got 0"),
-            ({"attempts": 1.5}, ValueError, "attempts must be an integer >= 1, got 1.5"),
+            ({"trials": 0}, ValueError, "trials must be an integer >= 1, got 0"),
+            ({"trials": 1.5}, ValueError, "trials must be an integer >= 1, got 1.5"),
             ({"error_retries": -1}, ValueError, "error_retries must be an integer >= 0"),
             ({"verdict": "most"}, ValueError, "verdict must be 'all', 'majority' or"),
             (
-                {"verdict": AtLeast(4), "attempts": 3},
+                {"verdict": AtLeast(4), "trials": 3},
                 ValueError,
-                "verdict needs 4 passes, but there are 3 attempts",
+                "verdict needs 4 passes, but there are 3 trials",
             ),
             ({"early_stop": "no"}, TypeError, 'early_stop must be a boolean, got "no"'),
             (
@@ -383,7 +383,7 @@ class TestTheBodyIsTheTrials:
             await test.run("x")
             assert len(calls) != 2, "the second trial fails"
 
-        suite = suite_of("a", attempts=3, verdict="majority", early_stop=False)
+        suite = suite_of("a", trials=3, verdict="majority", early_stop=False)
 
         report = await run_all(suite, body)
 
@@ -564,13 +564,13 @@ class TestRunAndScore:
         reporter = MemoryReporter()
 
         def task(text: str, ctx: TrialContext) -> str:
-            seen.append((ctx.case_id, ctx.attempt))
+            seen.append((ctx.case_id, ctx.trial))
             ctx.attach("request", {"text": text})
             ctx.add_usage(input_tokens=4, output_tokens=1)
             ctx.metric("latencyMs", 12)
             return text
 
-        suite = suite_of("a", "b", task=task, attempts=2, early_stop=False, reporters=[reporter])
+        suite = suite_of("a", "b", task=task, trials=2, early_stop=False, reporters=[reporter])
 
         await run_all(suite, passes)
         await suite.close()
@@ -1235,7 +1235,7 @@ class TestTheEndOfATrial:
         suite = suite_of(
             "a",
             task=task,
-            attempts=1,
+            trials=1,
             error_retries=1,
             trial_timeout_ms=100,
             reporters=[reporter],
@@ -1413,7 +1413,7 @@ class TestACallThatTheBodyDoesNotAwait:
             else:
                 await test.run("x")
 
-        suite = suite_of("a", attempts=1, error_retries=1, reporters=[reporter])
+        suite = suite_of("a", trials=1, error_retries=1, reporters=[reporter])
         report = await run_all(suite, body)
         await suite.close()
 

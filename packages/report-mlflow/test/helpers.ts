@@ -95,7 +95,7 @@ export const politeness: Scorer<string, string, string> = {
  * | rome   | europe           | pass, pass     | pass         | no    |
  * | chad   |                  | (dataset skip) | skip         | no    |
  *
- * Each trial uses 10 input and 5 output tokens, and each trace id is `tr-<case>-<attempt>`. The
+ * Each trial uses 10 input and 5 output tokens, and each trace id is `tr-<case>-<trial>`. The
  * check `europe` passes, and the check `americas` ends in `error`, because `peru` did.
  */
 export function capitals(): EvalDefinition<string, string, string> {
@@ -113,9 +113,9 @@ export function capitals(): EvalDefinition<string, string, string> {
       ],
     },
     task: async (country, ctx) => {
-      if (ctx.caseId !== 'rome') ctx.traceId = `tr-${ctx.caseId}-${ctx.attempt}`;
+      if (ctx.caseId !== 'rome') ctx.traceId = `tr-${ctx.caseId}-${ctx.trial}`;
       ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
-      const step = PLAN[ctx.caseId]?.[ctx.attempt - 1] ?? 'pass';
+      const step = PLAN[ctx.caseId]?.[ctx.trial - 1] ?? 'pass';
       if (step === 'throw') {
         // An HTTP error: it is about infrastructure, so the trial ends in `error`.
         throw Object.assign(new Error('upstream unavailable'), { status: 503 });
@@ -123,7 +123,7 @@ export function capitals(): EvalDefinition<string, string, string> {
       return step === 'pass' ? (CAPITALS[country] ?? '') : 'wrong';
     },
     scorers: [exact, politeness],
-    attempts: 2,
+    trials: 2,
     verdict: { atLeast: 1 },
     earlyStop: false,
     checks: [

@@ -123,7 +123,7 @@ export function testFormFailure(result: CaseResult, needs: number, error: unknow
           ? (trial.scores.find((score) => score.name === 'assert')?.reason ?? '')
           : undefined;
     // One line each: the first line of a message that has several, as Jest's matchers write them.
-    return text === undefined ? [] : [`  trial ${trial.attempt}: ${text.split('\n', 1)[0]}`];
+    return text === undefined ? [] : [`  trial ${trial.trial}: ${text.split('\n', 1)[0]}`];
   });
   return withMessage(error, [`${head}; ${failureReason(error)}`, ...lines].join('\n'));
 }
@@ -256,11 +256,11 @@ function failedCaseError(result: CaseResult, { needs, declared }: ReportContext)
   const { passes, failures, errors, trials } = result;
   const last = trials.findLast((trial) => trial.outcome === 'fail');
   const detail = last && failureDetail(last);
-  const lines = trials.flatMap(({ attempt, scores, error }) => [
+  const lines = trials.flatMap(({ trial, scores, error }) => [
     ...scores
       .filter((score) => !score.pass)
-      .map((score) => `trial ${attempt}: ${score.name}: ${score.reason ?? `value ${score.value}`}`),
-    ...(error ? [`trial ${attempt}: ${error.name}: ${error.message}`] : []),
+      .map((score) => `trial ${trial}: ${score.name}: ${score.reason ?? `value ${score.value}`}`),
+    ...(error ? [`trial ${trial}: ${error.name}: ${error.message}`] : []),
   ]);
   const head = `${trialCounts(passes, failures, errors, needs)}${detail ? `; ${detail}` : ''}`;
   const message = [head, ...lines.map((line) => `  ${line}`)].join('\n');

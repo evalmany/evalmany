@@ -10,6 +10,7 @@ import {
   type TestReport,
   type TrialHooks,
 } from '@trialkit/core/adapter';
+import { withDefaultReporters } from '@trialkit/core/node';
 import { afterAll, describe, expect, test } from 'vitest';
 
 /** The parts of the Vitest test context that the adapter uses. Vitest 4 and 5 have all of them. */
@@ -27,7 +28,7 @@ interface TestContext {
 
 /**
  * A timeout of 0 turns off the Vitest timeout, for a test and for a hook, in Vitest 4 and 5. A case
- * runs up to `attempts + errorRetries` trials, and a reporter may upload when it closes, so the
+ * runs up to `trials + errorRetries` trials, and a reporter may upload when it closes, so the
  * default `testTimeout` (5 s) and `hookTimeout` (10 s) would stop a model call or a slow reporter.
  * Bound each trial with `trialTimeoutMs` instead.
  */
@@ -51,24 +52,28 @@ const SUITE_OPTIONS = {
  * named by the test name, and its body runs as the trials of the case. A last test, `set checks`,
  * follows when the eval has set checks. Call it at the top level of a test file. It calls `declare`
  * once, when it is called, and throws for a wrong option or test, and for an eval with no test.
+ * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
+ * (`withDefaultReporters`); `reporters: []` records nothing.
  */
 export function describeEval<I, O>(
   name: string,
   options: EvalOptions<I, O>,
   declare: (it: EvalIt<I, O>) => void,
 ): void {
-  declareSuite(createTestSuite(name, options, declare, describeEval));
+  declareSuite(createTestSuite(name, withDefaultReporters(options), declare, describeEval));
 }
 
 /**
  * Declares a Vitest suite for an eval definition: one test per case, named by the case id, and a
  * last test, `set checks`, when the eval has set checks. Call it at the top level of a test file.
+ * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
+ * (`withDefaultReporters`); `reporters: []` records nothing.
  */
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  options?: SuiteOptions,
+  options: SuiteOptions = {},
 ): void {
-  declareSuite(createSuite(definition, options, evalSuite));
+  declareSuite(createSuite(definition, withDefaultReporters(options), evalSuite));
 }
 
 function declareSuite(suite: Suite): void {

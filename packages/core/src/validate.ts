@@ -12,7 +12,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 /** The calls whose options `rejectUnknownOptions` checks. `evalSuite` is `createSuite`. */
 export type OptionsOf = 'describeEval' | 'evalSuite' | 'startRun' | 'runEval';
 
-const POLICY_FIELDS: readonly string[] = ['attempts', 'verdict', 'earlyStop', 'errorRetries'];
+const POLICY_FIELDS: readonly string[] = ['trials', 'verdict', 'earlyStop', 'errorRetries'];
 const RUN_OPTIONS: readonly string[] = [
   'reporters',
   'trialTimeoutMs',
@@ -71,15 +71,15 @@ export function validate<I, O, E>(
   // The fields of the policy were once in `policy`. A field that a definition does not have, for
   // example a typo, would be ignored, and the policy that the user meant would not apply.
   if ('policy' in definition)
-    throw new TypeError('policy was removed: put attempts at the top level');
+    throw new TypeError('policy was removed: put trials at the top level');
   const unknown = Object.keys(definition).find((key) => !DEFINITION_FIELDS.includes(key));
   if (unknown !== undefined) {
     throw new TypeError(
       `definition: ${describeValue(unknown)} is not a field of an eval definition${suggestion(unknown, DEFINITION_FIELDS)}`,
     );
   }
-  const { attempts, verdict, earlyStop, errorRetries } = definition;
-  return { policy: resolvePolicy({ attempts, verdict, earlyStop, errorRetries }), datasetId };
+  const { trials, verdict, earlyStop, errorRetries } = definition;
+  return { policy: resolvePolicy({ trials, verdict, earlyStop, errorRetries }), datasetId };
 }
 
 /**
@@ -118,7 +118,7 @@ function hintFor(call: OptionsOf, key: string): string {
   if (key === 'signal')
     return "; the adapter gives each case the abort signal of the runner's test";
   if (key === 'policy') {
-    return '; give attempts, verdict, earlyStop and errorRetries as options of describeEval';
+    return '; give trials, verdict, earlyStop and errorRetries as options of describeEval';
   }
   return suggestion(key, OPTIONS[call]);
 }
@@ -181,7 +181,7 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
     throw new TypeError(`options must be an object, got ${describeValue(options)}`);
   }
   rejectUnknownOptions('describeEval', options);
-  const { task, attempts, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
+  const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
   const { reporters, trialTimeoutMs, labels, filter, partialChecks, tokenBudget } = options;
   if (suiteName !== undefined) requireText('name', suiteName);
   const run = {
@@ -196,7 +196,7 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
   requireText('name', name);
   requireFunction('task', task);
   validateChecks(checks);
-  const policy = resolvePolicy({ attempts, verdict, earlyStop, errorRetries } as TrialPolicy);
+  const policy = resolvePolicy({ trials, verdict, earlyStop, errorRetries } as TrialPolicy);
   return { policy, run };
 }
 

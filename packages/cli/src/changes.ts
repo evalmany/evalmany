@@ -2,7 +2,7 @@ import { canonicalJson } from '@trialkit/core/util';
 import type { LabelChange, PolicyChange, RunPolicy } from './types.js';
 import { label, MISSING } from './util.js';
 
-const POLICY_FIELDS = ['attempts', 'verdict', 'earlyStop', 'errorRetries'] as const;
+const POLICY_FIELDS = ['trials', 'verdict', 'earlyStop', 'errorRetries'] as const;
 
 /** The fields of the trial policy whose values differ, compared as canonical JSON. */
 export function policyChanges(before: RunPolicy, after: RunPolicy): PolicyChange[] {

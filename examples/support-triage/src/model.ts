@@ -61,7 +61,7 @@ export function modelFromEnv(
   if (!apiKey) throw new Error(`model "${spec}": set ${provider.apiKey}`);
   if (providerName !== 'openai' && !baseURL)
     throw new Error(`model "${spec}": set the base URL variable for ${providerName}`);
-  // The SDK retries 429 and 5xx itself. Those are transport retries, not eval attempts.
+  // The SDK retries 429 and 5xx itself. Those are transport retries, not eval trials.
   const client = new OpenAI({ apiKey, baseURL, maxRetries: 2, ...(fetch && { fetch }) });
   return { id: spec, model, client };
 }

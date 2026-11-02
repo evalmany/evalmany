@@ -63,6 +63,7 @@ export function summaryJudge(model: ModelClient) {
     model,
     rubric: SUMMARY_RUBRIC,
     output: (triage: Pick<Triage, 'summary'>) => triage.summary,
+    temperature: 0, // a model that rejects 0 (the gpt-5 models) needs this line removed
   });
 }
 
@@ -82,7 +83,7 @@ export function triageScorers(judge?: ModelClient) {
 
 /** A fixed number of trials, so pass rates compare across runs and models. */
 export const trialPolicy: TrialPolicy = {
-  attempts: 3,
+  trials: 3,
   verdict: 'majority',
   earlyStop: false,
   errorRetries: 1,

@@ -68,7 +68,7 @@ async def run_trial(
     *,
     case_id: str,
     program: CaseProgram,
-    attempt: int,
+    trial: int,
     timeout_ms: int,
     bus: EventBus,
 ) -> TrialResult | Skipped:
@@ -87,13 +87,13 @@ async def run_trial(
             {
                 "type": "Attachment",
                 "caseId": case_id,
-                "attempt": attempt,
+                "trial": trial,
                 "name": name,
                 "value": value,
             }
         )
 
-    ctx = TrialContext(case_id, attempt, attach)
+    ctx = TrialContext(case_id, trial, attach)
     started = time.perf_counter()
     task: asyncio.Future[Executed] = asyncio.ensure_future(program.execute(ctx))
     task.add_done_callback(_retrieve)
@@ -134,7 +134,7 @@ async def run_trial(
 
     has_usage = ctx._input_tokens > 0 or ctx._output_tokens > 0
     return TrialResult(
-        attempt=attempt,
+        trial=trial,
         outcome=outcome,
         scores=scores,
         duration_ms=duration_ms,

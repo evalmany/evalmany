@@ -382,14 +382,14 @@ def scripted_eval(
     cases = [EvalCase(id=case_id, input=case_id, expected="right") for case_id in scripts]
 
     async def task(case_id: str, ctx: TrialContext) -> str:
-        attempt = calls.get(case_id, 0) + 1
-        calls[case_id] = attempt
+        trial = calls.get(case_id, 0) + 1
+        calls[case_id] = trial
         steps = scripts[case_id]
-        step = steps[attempt - 1] if attempt <= len(steps) else "error"
+        step = steps[trial - 1] if trial <= len(steps) else "error"
         if step == "error":
-            raise ScriptedError(f"scripted error in {case_id} trial {attempt}")
+            raise ScriptedError(f"scripted error in {case_id} trial {trial}")
         if step == "throw":
-            raise TypeError(f"scripted throw in {case_id} trial {attempt}")
+            raise TypeError(f"scripted throw in {case_id} trial {trial}")
         return "right" if step == "pass" else "wrong"
 
     definition = EvalDefinition(

@@ -262,13 +262,13 @@ describe('createTestSuite: declaration', () => {
   });
 
   it.each([
-    [{ attempts: 0 }, 'RangeError', 'attempts must be an integer >= 1, got 0'],
+    [{ trials: 0 }, 'RangeError', 'trials must be an integer >= 1, got 0'],
     [{ errorRetries: -1 }, 'RangeError', 'errorRetries must be an integer >= 0, got -1'],
     [{ earlyStop: 'yes' }, 'TypeError', 'earlyStop must be a boolean, got "yes"'],
     [
-      { attempts: 3, verdict: { atLeast: 4 } },
+      { trials: 3, verdict: { atLeast: 4 } },
       'RangeError',
-      'verdict needs 4 passes, but there are 3 attempts',
+      'verdict needs 4 passes, but there are 3 trials',
     ],
     [
       { trialTimeoutMs: 0 },
@@ -309,7 +309,7 @@ describe('createTestSuite: the run', () => {
       'classify',
       {
         task: classify,
-        attempts: 3,
+        trials: 3,
         verdict: 'majority',
         labels: { model: 'm' },
         reporters: [reporter],
@@ -326,7 +326,7 @@ describe('createTestSuite: the run', () => {
       type: 'RunStarted',
       evalName: 'classify',
       dataset: { id: 'classify', hash: testForm.hash, size: 4 },
-      policy: { attempts: 3, verdict: 'majority', earlyStop: true, errorRetries: 0 },
+      policy: { trials: 3, verdict: 'majority', earlyStop: true, errorRetries: 0 },
       labels: { model: 'm' },
     });
   });
@@ -341,10 +341,10 @@ describe('createTestSuite: the run', () => {
           calls += 1;
           expect(ctx.caseId).toBe('flaky');
           const label = await ctx.run('I was charged twice.');
-          if (ctx.attempt === 1) throw assertion(`expected bug, got ${label}`);
+          if (ctx.trial === 1) throw assertion(`expected bug, got ${label}`);
         });
       },
-      { attempts: 3, verdict: 'majority' },
+      { trials: 3, verdict: 'majority' },
     );
     const report = await execute(suite, 'flaky');
     expect(report).toMatchObject({
@@ -355,7 +355,7 @@ describe('createTestSuite: the run', () => {
     expect(new Set(contexts).size).toBe(3);
   });
 
-  it('stops early when the verdict is decided, and runs every attempt with earlyStop: false', async () => {
+  it('stops early when the verdict is decided, and runs every trial with earlyStop: false', async () => {
     for (const [earlyStop, expected] of [
       [true, 2],
       [false, 3],
@@ -367,7 +367,7 @@ describe('createTestSuite: the run', () => {
             calls += 1;
           });
         },
-        { attempts: 3, verdict: 'majority', earlyStop },
+        { trials: 3, verdict: 'majority', earlyStop },
       );
       await execute(suite, 'a');
       expect(calls).toBe(expected);
@@ -453,7 +453,7 @@ describe('createTestSuite: the run', () => {
       name: 'judge',
       version: '2',
       score: ({ evalCase, output, ctx }) => {
-        seen.push({ evalCase, output, attempt: ctx.attempt });
+        seen.push({ evalCase, output, trial: ctx.trial });
         return { value: 1, pass: true, data: { judge: { template: 'rubric@1', model: 'm:x' } } };
       },
     };
@@ -480,7 +480,7 @@ describe('createTestSuite: the run', () => {
           metadata: { k: 1 },
         },
         output: 'billing',
-        attempt: 1,
+        trial: 1,
       },
     ]);
     // A judge keeps its template and model in data.judge, under its own name and version.
@@ -606,10 +606,10 @@ describe('createTestSuite: the test error of a failed case', () => {
     const thrown: Error[] = [];
     const suite = suiteOf(
       (it) => {
-        it('crash', async ({ run, attempt }) => {
+        it('crash', async ({ run, trial }) => {
           const label = await run('crash');
           const error = Object.assign(
-            assertion(`expected billing, got ${label} (trial ${attempt})`),
+            assertion(`expected billing, got ${label} (trial ${trial})`),
             {
               expected: 'billing',
               actual: label,
@@ -619,7 +619,7 @@ describe('createTestSuite: the test error of a failed case', () => {
           throw error;
         });
       },
-      { attempts: 2, earlyStop: false },
+      { trials: 2, earlyStop: false },
     );
     const report = await execute(suite, 'crash');
     const error = errorOf(report);
@@ -671,7 +671,7 @@ describe('createTestSuite: runner features that do not combine with trials', () 
           calls += 1;
         });
       },
-      { attempts: 3, verdict: 'majority', earlyStop: false, errorRetries: 2 },
+      { trials: 3, verdict: 'majority', earlyStop: false, errorRetries: 2 },
     );
     const afterTrial = () => (calls === 3 ? ('expect.soft' as const) : undefined);
     const report = await execute(suite, 'soft', { afterTrial });
@@ -882,9 +882,9 @@ describe('createTestSuite: fake timers', () => {
     let fakeClears = 0;
     const suite = suiteOf(
       (it) =>
-        it('installs', async ({ run, attempt }) => {
+        it('installs', async ({ run, trial }) => {
           await run('I was charged twice.');
-          if (attempt === 1) {
+          if (trial === 1) {
             // As @sinonjs/fake-timers marks its fakes.
             const fakeSet = Object.assign(() => 0, { clock: {} });
             globalThis.setTimeout = fakeSet as unknown as typeof setTimeout;
@@ -893,7 +893,7 @@ describe('createTestSuite: fake timers', () => {
             }) as typeof clearTimeout;
           }
         }),
-      { attempts: 2 },
+      { trials: 2 },
     );
     globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
       const timer = realSet(...args);

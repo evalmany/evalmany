@@ -90,7 +90,7 @@ describe('the MLflow run', () => {
       run_id: 'run-1',
       params: [
         { key: 'dataset.id', value: 'capitals-v1' },
-        { key: 'policy.attempts', value: '2' },
+        { key: 'policy.trials', value: '2' },
         { key: 'policy.verdict', value: 'atLeast:1' },
         { key: 'policy.earlyStop', value: 'false' },
         { key: 'policy.errorRetries', value: '0' },
@@ -368,7 +368,7 @@ describe('the assessments', () => {
     expect(traces).toEqual(
       [
         ...['france', 'japan', 'brazil'].flatMap((id) =>
-          [1, 2].flatMap((attempt) => Array(2).fill(`tr-${id}-${attempt}`)),
+          [1, 2].flatMap((trial) => Array(2).fill(`tr-${id}-${trial}`)),
         ),
         'tr-peru-1',
       ].sort(),
@@ -380,7 +380,7 @@ describe('the assessments', () => {
     const { events } = await runWith(reporter);
     const runId = eventOf(events, 'RunStarted').runId;
     const trial = events.find(
-      (event) => event.type === 'TrialCompleted' && event.caseId === 'japan' && event.attempt === 1,
+      (event) => event.type === 'TrialCompleted' && event.caseId === 'japan' && event.trial === 1,
     );
     if (trial?.type !== 'TrialCompleted') throw new Error('no trial of japan');
 
@@ -401,7 +401,7 @@ describe('the assessments', () => {
         'mlflow.assessment.sourceRunId': 'run-1',
         'trialkit.run_id': runId,
         'trialkit.case_id': 'japan',
-        'trialkit.attempt': '1',
+        'trialkit.trial': '1',
         'trialkit.pass': 'false',
       },
     });
@@ -462,7 +462,7 @@ describe('the assessments', () => {
         'mlflow.assessment.sourceRunId': 'run-1',
         'trialkit.run_id': runId,
         'trialkit.case_id': 'peru',
-        'trialkit.attempt': '1',
+        'trialkit.trial': '1',
       },
     });
     expect(errors[0]?.assessment.metadata).not.toHaveProperty('trialkit.pass');

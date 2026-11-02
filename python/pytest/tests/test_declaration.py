@@ -101,8 +101,12 @@ def test_it_takes_the_options_of_create_suite_with_the_same_types_and_defaults()
             if parameter.kind is inspect.Parameter.KEYWORD_ONLY
         }
 
+    mine, core = options(eval_suite), options(create_suite)
     # The adapter reuses the options of core. A new option of `create_suite` must reach the users.
-    assert options(eval_suite) == options(create_suite)
+    # One default differs: a suite of the adapter records when it gets no `reporters` (`None`), and
+    # core records nothing.
+    assert mine.pop("reporters") == (None, core.pop("reporters")[1])
+    assert mine == core
 
 
 @pytest.mark.parametrize("name", ["", 5, ["a"]])

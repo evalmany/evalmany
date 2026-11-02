@@ -1,4 +1,4 @@
-# trialkit-pytest
+# pytest-trialkit
 
 The pytest adapter for trialkit. You write an eval as ordinary pytest tests. `describe_eval(...)` marks a module or a class, each test function in it is one case, and the body of the test runs as the trials of its case. The test calls your app through the fixture `run`, and scores the output with the fixture `score`. A person reads the result in the pytest output. Reporters from [`trialkit-core`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md) write the record of the run.
 
@@ -12,10 +12,10 @@ Pre-release: nothing is published yet.
 ## Install
 
 ```sh
-pip install trialkit-pytest
+pip install pytest-trialkit
 ```
 
-The distribution is `trialkit-pytest`. You import it as `trialkit.pytest`. `trialkit` is a PEP 420 namespace package, so it works next to `trialkit.core`. The distribution also has the plugin, `pytest_trialkit`. You do not import it.
+The distribution is `pytest-trialkit`. You import it as `trialkit.pytest`. `trialkit` is a PEP 420 namespace package, so it works next to `trialkit.core`. The distribution also has the plugin, `pytest_trialkit`. You do not import it.
 
 pytest loads the plugin of the package, `pytest_trialkit`, by itself: it is the entry point `trialkit` of the group `pytest11`. The plugin reads the marks of the test form, gives the tests the fixtures `run` and `score`, runs the bodies as trials, shows the trial counts, finishes the runs at the end of the session, keeps `set checks` last, and turns `pytest-timeout` off for the tests of an eval (see [The closing step](#the-closing-step), [Select tests, order and retries](#select-tests-order-and-retries) and [pytest-timeout](#pytest-timeout)). Do not block it with `-p no:trialkit`. When the environment variable `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, load the plugin with `-p pytest_trialkit`. Without the plugin, the test form has no `run` fixture, and each test of the definition form fails with a message that says why. The plugin is a package at the top level on purpose (see [Package layout](#package-layout)).
 
@@ -23,7 +23,7 @@ pytest loads the plugin of the package, `pytest_trialkit`, by itself: it is the 
 
 ```python
 # test_capital_cities.py
-from trialkit.core import ScoreValue, jsonl_file, rate, scorer
+from trialkit.core import rate
 from trialkit.pytest import describe_eval, eval_case
 
 CAPITALS = {"France": "Paris", "Japan": "Tokyo"}
@@ -36,9 +36,8 @@ def capital(country: str) -> str:  # your app's own function
 pytestmark = describe_eval(
     "capital-cities",
     task=capital,
-    attempts=3,
+    trials=3,
     checks=[rate("pass rate").at_least(0.9)],
-    reporters=[jsonl_file(dir="eval-results")],
 )
 
 
@@ -59,14 +58,14 @@ test_capital_cities.py::test_japan PASSED (3/3 trials passed)
 test_capital_cities.py::set checks PASSED
 ```
 
-The reporter writes one JSON Lines file for each run to `eval-results/`. `run` is a fixture of the plugin: it calls `capital` with the input, and gives back its output. A test that is a `def` function calls it as a normal function, and a test that is an `async def` function awaits it. The task `capital` needs no wrapper, and no `asyncio` plugin is needed: a plain function and a coroutine function both work, as task and as test.
+With no `reporters` option, the run writes one JSON Lines file to `eval-results/` (`capital-cities.<run id>.jsonl`). `reporters=[]` records nothing. `run` is a fixture of the plugin: it calls `capital` with the input, and gives back its output. A test that is a `def` function calls it as a normal function, and a test that is an `async def` function awaits it. The task `capital` needs no wrapper, and no `asyncio` plugin is needed: a plain function and a coroutine function both work, as task and as test.
 
 ## The test form: `describe_eval`
 
 ```python
 def describe_eval(
-    name, *, task, attempts=1, verdict="all", early_stop=True, error_retries=0, checks=(),
-    reporters=(), trial_timeout_ms=120_000, labels=None, filter=None, partial_checks="skip",
+    name, *, task, trials=1, verdict="all", early_stop=True, error_retries=0, checks=(),
+    reporters=None, trial_timeout_ms=120_000, labels=None, filter=None, partial_checks="skip",
     token_budget=None,
 ) -> pytest.MarkDecorator
 ```
@@ -75,23 +74,23 @@ def describe_eval(
 
 All options except `name` and `task` are optional and keyword-only. Each of them may be `None`: that is its default.
 
-| Option             | Meaning                                                                                                                                                                                                                                              | Default               |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| `name`             | The eval name, which is also the id of its dataset. The first argument.                                                                                                                                                                              | Required.             |
-| `task`             | The function that `run(input)` calls: `(input)` or `(input, ctx)`. A plain function or a coroutine function. It is your app's own entry, so it needs no wrapper. The trial context `ctx` has `attach`, `add_usage`, `metric`, `trace_id` and `skip`. | Required.             |
-| `attempts`         | The most trials that count toward the verdict of a case. An integer of at least 1.                                                                                                                                                                   | `1`                   |
-| `verdict`          | `"all"`, `"majority"` or `AtLeast(n)`: how many of the attempts must pass.                                                                                                                                                                           | `"all"`               |
-| `early_stop`       | Stop a case when the remaining attempts cannot change its verdict.                                                                                                                                                                                   | `True`                |
-| `error_retries`    | Extra trials for trials that end in `error`. They are not attempts.                                                                                                                                                                                  | `0`                   |
-| `checks`           | Set checks over the cases, for example `rate("pass rate").at_least(0.9)`. The names are unique. They give the eval a last test, `set checks`.                                                                                                        | None.                 |
-| `reporters`        | A sequence of reporters. They receive the events of the run.                                                                                                                                                                                         | None.                 |
-| `trial_timeout_ms` | Ends a trial that takes longer, in `error`. An integer from 1 to 2147483647.                                                                                                                                                                         | `120000` (2 minutes). |
-| `labels`           | Free-form labels for the run, for example the git commit or the model. A dict of strings.                                                                                                                                                            | None.                 |
-| `filter`           | `(case) -> bool`. A case that does not match skips, with the reason `filtered out`. The case has its id and marks, and no input.                                                                                                                     | All cases run.        |
-| `partial_checks`   | `"skip"` or `"fail"`: the outcome of a set check when some of its cases did not run.                                                                                                                                                                 | `"skip"`              |
-| `token_budget`     | Stops the run when its trials have used this many tokens. A positive integer.                                                                                                                                                                        | No budget.            |
+| Option             | Meaning                                                                                                                                                                                                                                              | Default                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `name`             | The eval name, which is also the id of its dataset. The first argument.                                                                                                                                                                              | Required.                                          |
+| `task`             | The function that `run(input)` calls: `(input)` or `(input, ctx)`. A plain function or a coroutine function. It is your app's own entry, so it needs no wrapper. The trial context `ctx` has `attach`, `add_usage`, `metric`, `trace_id` and `skip`. | Required.                                          |
+| `trials`           | The most trials that count toward the verdict of a case. An integer of at least 1.                                                                                                                                                                   | `1`                                                |
+| `verdict`          | `"all"`, `"majority"` or `AtLeast(n)`: how many of the trials must pass.                                                                                                                                                                             | `"all"`                                            |
+| `early_stop`       | Stop a case when the remaining trials cannot change its verdict.                                                                                                                                                                                     | `True`                                             |
+| `error_retries`    | Extra trials for trials that end in `error`. They do not count toward `trials`.                                                                                                                                                                      | `0`                                                |
+| `checks`           | Set checks over the cases, for example `rate("pass rate").at_least(0.9)`. The names are unique. They give the eval a last test, `set checks`.                                                                                                        | None.                                              |
+| `reporters`        | A sequence of reporters. They receive the events of the run. `[]` records nothing. Reporters that you give replace the default file: add `jsonl_file(dir="eval-results")` to keep it.                                                                | A JSON Lines file for each run in `eval-results/`. |
+| `trial_timeout_ms` | Ends a trial that takes longer, in `error`. An integer from 1 to 2147483647.                                                                                                                                                                         | `120000` (2 minutes).                              |
+| `labels`           | Free-form labels for the run, for example the git commit or the model. A dict of strings.                                                                                                                                                            | None.                                              |
+| `filter`           | `(case) -> bool`. A case that does not match skips, with the reason `filtered out`. The case has its id and marks, and no input.                                                                                                                     | All cases run.                                     |
+| `partial_checks`   | `"skip"` or `"fail"`: the outcome of a set check when some of its cases did not run.                                                                                                                                                                 | `"skip"`                                           |
+| `token_budget`     | Stops the run when its trials have used this many tokens. A positive integer.                                                                                                                                                                        | No budget.                                         |
 
-The options are the four fields of the trial policy (`attempts`, `verdict`, `early_stop`, `error_retries`) and the options of `eval_suite` and `start_run` of `trialkit.core`, with the same meaning and defaults, and a test checks that. There is no suite name option: the eval name is the name in the messages (`<name>: reporter error: ...`), and pytest names the tests by module and class. There is no `concurrency`: the cases of an eval run one after another.
+The options are the four fields of the trial policy (`trials`, `verdict`, `early_stop`, `error_retries`) and the options of `eval_suite` and `start_run` of `trialkit.core`, with the same meaning and defaults, and a test checks that. The one default that differs is `reporters`: `start_run` records nothing, and a suite of the adapter records to `eval-results/`. There is no suite name option: the eval name is the name in the messages (`<name>: reporter error: ...`), and pytest names the tests by module and class. There is no `concurrency`: the cases of an eval run one after another.
 
 ### Cases
 
@@ -123,7 +122,7 @@ You can annotate the fixtures with `Callable`: `run: Callable[[str], str]` in a 
 
 ### What a body does
 
-The plugin runs the body as the trials of its case (`pytest_pyfunc_call`): up to `attempts` counted trials plus `error_retries`, one at a time, with early stop and the verdict rule of `verdict`. `error_retries` retries only trials that ended in `error`, so only infrastructure problems. Each trial calls the test function again, with the same fixture values.
+The plugin runs the body as the trials of its case (`pytest_pyfunc_call`): up to `trials` counted trials plus `error_retries`, one at a time, with early stop and the verdict rule of `verdict`. `error_retries` retries only trials that ended in `error`, so only infrastructure problems. Each trial calls the test function again, with the same fixture values.
 
 | The body                                                                                                                      | The trial                                                                |
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -174,7 +173,6 @@ from trialkit.core import (
     EvalDefinition,
     ScoreValue,
     TrialContext,
-    jsonl_file,
     rate,
     scorer,
 )
@@ -201,12 +199,12 @@ definition = EvalDefinition(
     checks=[rate("pass rate").at_least(0.9)],
 )
 
-test_capital_cities = eval_suite(definition, reporters=[jsonl_file(dir="eval-results")])
+test_capital_cities = eval_suite(definition)
 ```
 
 ```python
 def eval_suite(
-    definition, *, name=None, reporters=(), trial_timeout_ms=120_000,
+    definition, *, name=None, reporters=None, trial_timeout_ms=120_000,
     labels=None, filter=None, partial_checks="skip", token_budget=None,
 ) -> Callable[[str, pytest.Config], None]
 ```
@@ -228,17 +226,17 @@ pytest stops the session when it cannot collect a module (`Interrupted: 1 error 
 
 All options are optional. They are keyword-only. Each of them may be `None`: that is its default.
 
-| Option             | Meaning                                                                                                                                                                                                                                                                           | Default               |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| `name`             | The suite name, in the messages of the adapter: `<name>: reporter error: ...` and `<name> > <case id> ran after "set checks"`.                                                                                                                                                    | The eval name.        |
-| `reporters`        | A sequence of reporters. They receive the events of the run.                                                                                                                                                                                                                      | None.                 |
-| `trial_timeout_ms` | Cancels a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                                                                                                                                                    | `120000` (2 minutes). |
-| `labels`           | Free-form labels for the run, for example the git commit or the model. A dict of strings.                                                                                                                                                                                         | None.                 |
-| `filter`           | `(case) -> bool`. A case that does not match skips, with the reason `filtered out`. A set check over that case is then partial, and the closing step fails the session (see [The closing step](#the-closing-step)). To run some of the cases, select them with `-k` or a node id. | All cases.            |
-| `partial_checks`   | `"skip"` or `"fail"`: the outcome of a set check when some of its cases did not run. With `"skip"`, a check that is partial because of your selection with pytest only skips. A check that is partial for another reason skips, and the closing step fails the session.           | `"skip"`.             |
-| `token_budget`     | Stops the run when its trials have used this many tokens. A positive integer. When it keeps a case from starting, the closing step fails the session.                                                                                                                             | No budget.            |
+| Option             | Meaning                                                                                                                                                                                                                                                                           | Default                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `name`             | The suite name, in the messages of the adapter: `<name>: reporter error: ...` and `<name> > <case id> ran after "set checks"`.                                                                                                                                                    | The eval name.                                     |
+| `reporters`        | A sequence of reporters. They receive the events of the run. `[]` records nothing. Reporters that you give replace the default file: add `jsonl_file(dir="eval-results")` to keep it.                                                                                             | A JSON Lines file for each run in `eval-results/`. |
+| `trial_timeout_ms` | Cancels a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                                                                                                                                                    | `120000` (2 minutes).                              |
+| `labels`           | Free-form labels for the run, for example the git commit or the model. A dict of strings.                                                                                                                                                                                         | None.                                              |
+| `filter`           | `(case) -> bool`. A case that does not match skips, with the reason `filtered out`. A set check over that case is then partial, and the closing step fails the session (see [The closing step](#the-closing-step)). To run some of the cases, select them with `-k` or a node id. | All cases.                                         |
+| `partial_checks`   | `"skip"` or `"fail"`: the outcome of a set check when some of its cases did not run. With `"skip"`, a check that is partial because of your selection with pytest only skips. A check that is partial for another reason skips, and the closing step fails the session.           | `"skip"`.                                          |
+| `token_budget`     | Stops the run when its trials have used this many tokens. A positive integer. When it keeps a case from starting, the closing step fails the session.                                                                                                                             | No budget.                                         |
 
-These are the options of the same name of `start_run` in `trialkit.core`, and `name`. The adapter takes them from `create_suite` of `trialkit.core.adapter`, the code that the Python runner adapters share, and a test checks that both have the same options. There is no `concurrency` option: the cases of a suite run one after another, and so do the suites of one session. For a wide comparison of many models, call `run_eval` with `concurrency`, and let pytest gate only the model that you ship.
+These are the options of the same name of `start_run` in `trialkit.core`, and `name`. The adapter takes them from `create_suite` of `trialkit.core.adapter`, the code that the Python runner adapters share, and a test checks that both have the same options. The one default that differs is `reporters`: `create_suite` and `start_run` record nothing, and a suite of the adapter records to `eval-results/`. There is no `concurrency` option: the cases of a suite run one after another, and so do the suites of one session. For a wide comparison of many models, call `run_eval` with `concurrency`, and let pytest gate only the model that you ship.
 
 ### What a test does
 
@@ -267,39 +265,34 @@ The last test of an eval that has `checks` calls `finish()`, which evaluates the
 
 - **Select tests.** `pytest -k france` runs one case. The other cases do not run, so a check that covers one of them ends in `skip` with the reason `partial: <k> of <n> cases ran`. With `partial_checks="fail"`, a partial check fails instead. pytest reports the tests that the filter drops as deselected. You chose this, so the session passes. That holds for each way to select with pytest: `-k`, a node id, `--deselect`, `--lf` and a `skip` mark. A case that skips while it runs (`pytest.skip` in a body, `ctx.skip` in a task), or that `filter` drops, is no selection (see [The closing step](#the-closing-step)). To run only `set checks`, use its node id, or `-k checks`. `-k "set checks"` is a usage error: pytest reads the two words as two names. No case runs then, so every check that covers cases is partial.
 - **Order.** `set checks` ends the run, so it must run after the cases. The plugin keeps it there. Other plugins change the order of the tests: `--ff` and `--lf` of pytest, and the plugins for a random order (for example `pytest-random-order` and `pytest-randomly`). After they did, the plugin moves each `set checks` test to just after the last case of its eval. It moves no other test, so the cases and the other tests keep the order that those plugins gave them. When cases are deselected, `set checks` still runs after the cases that remain. pytest is the one runner of trialkit where the adapter can do this. As a guard, a case that still runs after `set checks` (a plugin that changes the order after the adapter did) fails with `<name> > <case id> ran after "set checks"`, and the message says not to randomize or reorder the tests.
-- **Retries.** A case runs once. When a plugin runs a test again (`pytest-rerunfailures`, or any plugin that repeats a failed test), the test reports the first result and runs nothing. A retry therefore never turns a failed case into a pass. The trial policy of the eval owns the repeats: set `attempts` and `error_retries`.
+- **Retries.** A case runs once. When a plugin runs a test again (`pytest-rerunfailures`, or any plugin that repeats a failed test), the test reports the first result and runs nothing. A retry therefore never turns a failed case into a pass. The trial policy of the eval owns the repeats: set `trials` and `error_retries`.
 
 ### One suite per model
 
 `name` and `labels` tell the suites apart. One module can run the same definition for each model:
 
 ```python
-from trialkit.core import jsonl_file
 from trialkit.pytest import eval_suite
 
 from triage_eval import triage  # a function that makes the eval for a model
-
-results = jsonl_file(dir="eval-results")
 
 test_triage_mini = eval_suite(
     triage("openai:gpt-5-mini"),
     name="triage [gpt-5-mini]",
     labels={"model": "openai:gpt-5-mini"},
-    reporters=[results],
 )
 test_triage_full = eval_suite(
     triage("openai:gpt-5"),
     name="triage [gpt-5]",
     labels={"model": "openai:gpt-5"},
-    reporters=[results],
 )
 ```
 
-pytest names the tests by the names of the variables, `test_triage_mini[...]` and `test_triage_full[...]`. One `jsonl_file` reporter can serve both suites: it writes one file for each run. In the test form, use one class for each model, each with its own `describe_eval(..., labels={"model": ...})`.
+pytest names the tests by the names of the variables, `test_triage_mini[...]` and `test_triage_full[...]`. Each suite writes its own file for each run to `eval-results/`, and the label `model` of the run tells the files apart. In the test form, use one class for each model, each with its own `describe_eval(..., labels={"model": ...})`.
 
 ## The closing step
 
-The adapter sends the events to your `reporters`. A hook of the plugin ends each run at the end of the session. It runs when every test is done, also after `-x` and after Ctrl+C. It finishes every run that started, also a run whose `set checks` test did not run (a name filter dropped it), runs the set checks that no test ran, emits `RunCompleted` and closes the reporters. A reporter may upload when it closes, so nothing limits the time of this step. The hook fails the session in the cases below. No test fails; the tests keep their outcomes.
+The adapter sends the events to your `reporters`, or to a JSON Lines file when you give none. A hook of the plugin ends each run at the end of the session. It runs when every test is done, also after `-x` and after Ctrl+C. It finishes every run that started, also a run whose `set checks` test did not run (a name filter dropped it), runs the set checks that no test ran, emits `RunCompleted` and closes the reporters. A reporter may upload when it closes, so nothing limits the time of this step. The hook fails the session in the cases below. No test fails; the tests keep their outcomes.
 
 - **A reporter raised.** One line for each error: `<name>: reporter error: <name>: <message>`. A missing record must not go unnoticed in CI.
 - **The run stopped early.** The token budget kept a case or a trial from starting, the `filter` function raised, or Ctrl+C cancelled a case (`summary.stopped_by` is set). The cases without a verdict skipped, and a skipped test does not fail. So the line is `<name>: run stopped early by tokenBudget: not every case ran to a verdict`: a run that did not run everything is not a pass.
@@ -322,15 +315,15 @@ Ctrl+C cancels the case that runs: its task gets an `asyncio.CancelledError`, an
 
 ## Output and reporters
 
-pytest captures what a test prints. `console_reporter` prints when the run finishes. That is in the `set checks` test when the eval has set checks, so pytest shows it only with `-s` or `-rP`. An eval without set checks finishes in the closing step, which is not a test, so its output is always visible. The files of `jsonl_file` do not depend on this.
+pytest captures what a test prints. `console_reporter` prints when the run finishes. That is in the `set checks` test when the eval has set checks, so pytest shows it only with `-s` or `-rP`. An eval without set checks finishes in the closing step, which is not a test, so its output is always visible. The files of `jsonl_file` do not depend on this. A `console_reporter` that you give replaces the default file: write `reporters=[console_reporter(), jsonl_file(dir="eval-results")]` to get both.
 
 ## pytest-xdist
 
-Each worker of `pytest-xdist` is a pytest session, and it runs the tests that it gets. Each worker therefore starts its own run of an eval, and each run has its own file when you use `jsonl_file(dir=...)`. With the default `--dist load`, a worker gets only some of the tests of a module, so the `set checks` test of a worker sees only the cases that its worker ran. Its checks are partial (they skip, or fail with `partial_checks="fail"`). A gate that checked some of the cases must not pass in CI, so the session fails: the closing step of the worker names the cases that another worker has, and it names the fix, `--dist loadfile`: `[gw0] <name>: set checks are partial: <k> of <n> cases did not run in this pytest-xdist worker: ...`. Use `--dist loadfile` to keep the tests of one module in one worker (for the test form of a class, `--dist loadscope`): the module then has one run, and `set checks` sees every case. A selection with `-k` or a node id works with it, as it does without xdist. A worker cannot fail the session of the controller by itself, so each worker gives the lines of its closing step to the controller. The controller prints them with the id of the worker (`[gw0] <name>: reporter error: ...`), and fails the session.
+Each worker of `pytest-xdist` is a pytest session, and it runs the tests that it gets. Each worker therefore starts its own run of an eval, and each run has its own file in `eval-results/`, or in the `dir` of your `jsonl_file`. With the default `--dist load`, a worker gets only some of the tests of a module, so the `set checks` test of a worker sees only the cases that its worker ran. Its checks are partial (they skip, or fail with `partial_checks="fail"`). A gate that checked some of the cases must not pass in CI, so the session fails: the closing step of the worker names the cases that another worker has, and it names the fix, `--dist loadfile`: `[gw0] <name>: set checks are partial: <k> of <n> cases did not run in this pytest-xdist worker: ...`. Use `--dist loadfile` to keep the tests of one module in one worker (for the test form of a class, `--dist loadscope`): the module then has one run, and `set checks` sees every case. A selection with `-k` or a node id works with it, as it does without xdist. A worker cannot fail the session of the controller by itself, so each worker gives the lines of its closing step to the controller. The controller prints them with the id of the worker (`[gw0] <name>: reporter error: ...`), and fails the session.
 
 ## pytest-timeout
 
-`pytest-timeout` limits the time of a whole test. A case can take several trials (`attempts`, `error_retries`), so that limit can end a case in the middle. Its default method is `signal` where the system has `SIGALRM`, and `thread` where it has not (Windows). The `thread` method ends the whole process with exit status 1, after it prints the stacks of the threads. No closing step runs then, and the record of the run has no `RunCompleted`.
+`pytest-timeout` limits the time of a whole test. A case can take several trials (`trials`, `error_retries`), so that limit can end a case in the middle. Its default method is `signal` where the system has `SIGALRM`, and `thread` where it has not (Windows). The `thread` method ends the whole process with exit status 1, after it prints the stacks of the threads. No closing step runs then, and the record of the run has no `RunCompleted`.
 
 So the plugin of trialkit marks each test of an eval `timeout(0)`, which turns the limit off for that test. Core already ends each trial after `trial_timeout_ms`. A `timeout` mark that you set stays. It can be on the test, on the module (`pytestmark = pytest.mark.timeout(600)`), or added by a hook in your `conftest.py`. The limit of `pytest-timeout` applies to that test then, with the effects above. When `pytest-timeout` is not installed, or you block it with `-p no:timeout`, nothing changes.
 
@@ -338,7 +331,7 @@ So the plugin of trialkit marks each test of an eval `timeout(0)`, which turns t
 
 The adapters map the outcomes in the same way, and both forms exist in each. The [Runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) section of the `@trialkit/core` README describes what they share. The pytest adapter differs in these points:
 
-| Topic                               | `@trialkit/vitest`, `@trialkit/jest`, `@trialkit/node-test`                     | `trialkit-pytest`                                                                                                                                                                                                                                     |
+| Topic                               | `@trialkit/vitest`, `@trialkit/jest`, `@trialkit/node-test`                     | `pytest-trialkit`                                                                                                                                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Declare an eval (test form)         | `describeEval(name, options, (it) => { ... })`. The tests are `it(...)` calls.  | `pytestmark = describe_eval(name, task=..., ...)` on a module or a class. The tests are test functions, and `run` and `score` are fixtures. The case id is the node id, counted from the module or the class.                                         |
 | Marks of a case                     | `it(name, { tags, metadata, skip, xfail }, body)` and the fields of a row.      | `@eval_case(...)` and an `EvalCase` parameter of `@pytest.mark.parametrize`.                                                                                                                                                                          |

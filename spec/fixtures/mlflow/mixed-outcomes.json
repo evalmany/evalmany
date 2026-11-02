@@ -16,7 +16,7 @@
       },
       "library": { "name": "@trialkit/core", "version": "0.0.0" },
       "policy": {
-        "attempts": 2,
+        "trials": 2,
         "verdict": { "atLeast": 1 },
         "earlyStop": false,
         "errorRetries": 0
@@ -37,7 +37,7 @@
       "time": "2026-01-15T09:30:05.623Z",
       "type": "TrialStarted",
       "caseId": "pass",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -45,7 +45,7 @@
       "time": "2026-01-15T09:30:05.873Z",
       "type": "TrialCompleted",
       "caseId": "pass",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "pass",
       "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
       "durationMs": 12.5,
@@ -57,7 +57,7 @@
       "time": "2026-01-15T09:30:06.123Z",
       "type": "TrialStarted",
       "caseId": "pass",
-      "attempt": 2
+      "trial": 2
     },
     {
       "schemaVersion": 1,
@@ -65,7 +65,7 @@
       "time": "2026-01-15T09:30:06.373Z",
       "type": "TrialCompleted",
       "caseId": "pass",
-      "attempt": 2,
+      "trial": 2,
       "outcome": "pass",
       "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
       "durationMs": 12.5,
@@ -96,7 +96,7 @@
       "time": "2026-01-15T09:30:07.123Z",
       "type": "TrialStarted",
       "caseId": "fail",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -104,7 +104,7 @@
       "time": "2026-01-15T09:30:07.373Z",
       "type": "TrialCompleted",
       "caseId": "fail",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "fail",
       "scores": [
         {
@@ -124,7 +124,7 @@
       "time": "2026-01-15T09:30:07.623Z",
       "type": "TrialStarted",
       "caseId": "fail",
-      "attempt": 2
+      "trial": 2
     },
     {
       "schemaVersion": 1,
@@ -132,7 +132,7 @@
       "time": "2026-01-15T09:30:07.873Z",
       "type": "TrialCompleted",
       "caseId": "fail",
-      "attempt": 2,
+      "trial": 2,
       "outcome": "fail",
       "scores": [
         {
@@ -172,7 +172,7 @@
       "time": "2026-01-15T09:30:08.623Z",
       "type": "TrialStarted",
       "caseId": "flaky",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -180,7 +180,7 @@
       "time": "2026-01-15T09:30:08.873Z",
       "type": "TrialCompleted",
       "caseId": "flaky",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "fail",
       "scores": [
         {
@@ -200,7 +200,7 @@
       "time": "2026-01-15T09:30:09.123Z",
       "type": "TrialStarted",
       "caseId": "flaky",
-      "attempt": 2
+      "trial": 2
     },
     {
       "schemaVersion": 1,
@@ -208,7 +208,7 @@
       "time": "2026-01-15T09:30:09.373Z",
       "type": "TrialCompleted",
       "caseId": "flaky",
-      "attempt": 2,
+      "trial": 2,
       "outcome": "pass",
       "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
       "durationMs": 12.5,
@@ -239,7 +239,7 @@
       "time": "2026-01-15T09:30:10.123Z",
       "type": "TrialStarted",
       "caseId": "error",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -247,7 +247,7 @@
       "time": "2026-01-15T09:30:10.373Z",
       "type": "TrialCompleted",
       "caseId": "error",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "error",
       "scores": [],
       "durationMs": 12.5,
@@ -296,7 +296,7 @@
       "time": "2026-01-15T09:30:11.373Z",
       "type": "TrialStarted",
       "caseId": "xfail",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -304,7 +304,7 @@
       "time": "2026-01-15T09:30:11.623Z",
       "type": "TrialCompleted",
       "caseId": "xfail",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "fail",
       "scores": [
         {
@@ -324,7 +324,7 @@
       "time": "2026-01-15T09:30:11.873Z",
       "type": "TrialStarted",
       "caseId": "xfail",
-      "attempt": 2
+      "trial": 2
     },
     {
       "schemaVersion": 1,
@@ -332,7 +332,7 @@
       "time": "2026-01-15T09:30:12.123Z",
       "type": "TrialCompleted",
       "caseId": "xfail",
-      "attempt": 2,
+      "trial": 2,
       "outcome": "fail",
       "scores": [
         {
@@ -372,7 +372,7 @@
       "time": "2026-01-15T09:30:12.873Z",
       "type": "TrialStarted",
       "caseId": "xpass",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -380,7 +380,7 @@
       "time": "2026-01-15T09:30:13.123Z",
       "type": "TrialCompleted",
       "caseId": "xpass",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "pass",
       "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
       "durationMs": 12.5,
@@ -392,7 +392,7 @@
       "time": "2026-01-15T09:30:13.373Z",
       "type": "TrialStarted",
       "caseId": "xpass",
-      "attempt": 2
+      "trial": 2
     },
     {
       "schemaVersion": 1,
@@ -400,7 +400,7 @@
       "time": "2026-01-15T09:30:13.623Z",
       "type": "TrialCompleted",
       "caseId": "xpass",
-      "attempt": 2,
+      "trial": 2,
       "outcome": "pass",
       "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
       "durationMs": 12.5,
@@ -478,7 +478,7 @@
         "run_id": "{{mlflowRunId}}",
         "params": [
           { "key": "dataset.id", "value": "mixed-v1" },
-          { "key": "policy.attempts", "value": "2" },
+          { "key": "policy.trials", "value": "2" },
           { "key": "policy.verdict", "value": "atLeast:1" },
           { "key": "policy.earlyStop", "value": "false" },
           { "key": "policy.errorRetries", "value": "0" },

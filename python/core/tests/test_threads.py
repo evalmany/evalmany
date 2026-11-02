@@ -365,7 +365,7 @@ class TestTheEventBusFromThreads:
         bus = EventBus("run", [reporter])
 
         bus.emit({"type": "CaseStarted", "caseId": "a", "tags": []})
-        await asyncio.to_thread(bus.emit, {"type": "TrialStarted", "caseId": "a", "attempt": 1})
+        await asyncio.to_thread(bus.emit, {"type": "TrialStarted", "caseId": "a", "trial": 1})
         bus.emit({"type": "CaseCompleted", "caseId": "a", "outcome": "pass"})
         await bus.close()
 

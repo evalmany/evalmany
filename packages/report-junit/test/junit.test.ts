@@ -124,12 +124,12 @@ describe('junitFile', () => {
       '<failure message="0 of 1 trials passed, needs 1; equals: expected ok, got wrong &lt;b&gt; &amp; &quot;x&quot;">',
     );
     expect(fail).toContain(
-      'attempt 1: fail\n  equals: value 0, expected ok, got wrong &lt;b&gt; &amp; "x"',
+      'trial 1: fail\n  equals: value 0, expected ok, got wrong &lt;b&gt; &amp; "x"',
     );
 
     const error = testcase(xml, 'error &lt;&amp;&gt; &quot;case&quot;');
     expect(error).toContain('<error message="Error: boom">');
-    expect(error).toContain('attempt 1: error\nError: boom');
+    expect(error).toContain('trial 1: error\nError: boom');
 
     expect(testcase(xml, 'skip-case')).toContain('<skipped message="not ready"/>');
     expect(testcase(xml, 'xfail-case')).toContain('<skipped message="known failure: known bug"/>');
@@ -169,7 +169,7 @@ describe('junitFile', () => {
     expect(parse).toContain(
       '<failure message="0 of 1 trials passed, needs 1; SyntaxError: Unexpected token &lt; in JSON">',
     );
-    expect(parse).toContain('attempt 1: fail\nSyntaxError: Unexpected token &lt; in JSON');
+    expect(parse).toContain('trial 1: fail\nSyntaxError: Unexpected token &lt; in JSON');
     expect(parse).not.toContain('<error');
   });
 

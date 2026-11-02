@@ -68,10 +68,10 @@ export const slowReporter: Reporter = {
 };
 
 async function task(script: Script, ctx: TrialContext): Promise<string> {
-  const step = script[Math.min(ctx.attempt, script.length) - 1] ?? 'wrong';
+  const step = script[Math.min(ctx.trial, script.length) - 1] ?? 'wrong';
   if (step === 'throw') {
     const cause = Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
-    throw new Error(`task failed in trial ${ctx.attempt}`, { cause });
+    throw new Error(`task failed in trial ${ctx.trial}`, { cause });
   }
   if (step === 'invariant') throw new Error('invariant broken');
   if (step === 'skip') ctx.skip('no test account');
@@ -98,7 +98,7 @@ const exact: Scorer<Script, string> = {
 function scripted(
   name: string,
   cases: EvalCase<Script>[],
-  extra: Pick<EvalDefinition<Script, string>, 'attempts' | 'verdict' | 'checks'>,
+  extra: Pick<EvalDefinition<Script, string>, 'trials' | 'verdict' | 'checks'>,
 ): EvalDefinition<Script, string> {
   return defineEval({ name, dataset: { id: name, cases }, task, scorers: [exact], ...extra });
 }
@@ -123,7 +123,7 @@ export const outcomes = scripted(
     { id: 'no-account', input: ['skip'] },
   ],
   {
-    attempts: 3,
+    trials: 3,
     verdict: 'majority',
     checks: [check('core cases pass', 'core'), check('stable cases pass', 'stable')],
   },
@@ -219,6 +219,19 @@ export const allSkipped = scripted(
   ],
   {},
 );
+
+/**
+ * For a suite with no `reporters` option: the adapter writes its run to `eval-results/` in the
+ * working directory, where scripts/contract.mjs reads it.
+ */
+export const defaultReporter = scripted(
+  'default reporter',
+  [{ id: 'first', input: ['right'] }],
+  {},
+);
+
+/** For a suite with `reporters: []`: it records nothing. */
+export const noReporters = scripted('no reporters', [{ id: 'first', input: ['right'] }], {});
 
 /**
  * Declares the suite of `refused`, which must throw `message`, and returns an eval named `name`
@@ -387,7 +400,7 @@ function formOutcomes(describeEval: DescribeEval, expect: Expect): void {
     'form outcomes',
     {
       task,
-      attempts: 3,
+      trials: 3,
       verdict: 'majority',
       checks: [check('core cases pass', 'core'), check('stable cases pass', 'stable')],
       reporters,
@@ -449,10 +462,10 @@ function formChecks(describeEval: DescribeEval, expect: Expect): void {
 
 /** What only the test form has: each test ends in `error`. */
 function formErrors(describeEval: DescribeEval, expect: Expect): void {
-  describeEval('form errors', { task, attempts: 3, verdict: 'majority', reporters }, (it) => {
+  describeEval('form errors', { task, trials: 3, verdict: 'majority', reporters }, (it) => {
     // A case has one input: the second trial calls `run` with another one.
-    it('another input', async ({ run, attempt }) => {
-      expect(await run(attempt === 1 ? ['right'] : ['right', 'right'])).toBe('right');
+    it('another input', async ({ run, trial }) => {
+      expect(await run(trial === 1 ? ['right'] : ['right', 'right'])).toBe('right');
     });
     // The body returns before the score settles.
     it('unawaited score', async ({ run, score }) => {
@@ -518,10 +531,10 @@ function formRefusals(
   // Fake timers would stop the time limit of each trial. The first trial installs them, as a test
   // file that calls the runner's useFakeTimers does, so the second one starts with them.
   if (fakeTimers) {
-    describeEval('form fake timers', { task, attempts: 2, reporters }, (it) => {
-      it('fake timers', async ({ run, attempt }) => {
+    describeEval('form fake timers', { task, trials: 2, reporters }, (it) => {
+      it('fake timers', async ({ run, trial }) => {
         expect(await run(['right'])).toBe('right');
-        if (attempt === 1) fakeTimers();
+        if (trial === 1) fakeTimers();
       });
     });
   }
@@ -586,13 +599,18 @@ export const suites = {
 
   /**
    * The test form: `describeEval` declares the same outcomes as `outcomes` and `partial checks`,
-   * and the errors that only the test form has. `expect` is the runner's (see `Expect`).
+   * the errors that only the test form has, and a suite with no `reporters` option. `expect` is the
+   * runner's (see `Expect`).
    */
   form(describeEval: DescribeEval, expect: Expect): void {
     formOutcomes(describeEval, expect);
     formRows(describeEval);
     formChecks(describeEval, expect);
     formErrors(describeEval, expect);
+    // No `reporters` option: the adapter writes the run to eval-results/.
+    describeEval('form default reporter', { task }, (it) => {
+      it('first', rightAnswer(expect, ['right']));
+    });
   },
 
   /**
@@ -630,8 +648,9 @@ export const suites = {
 
   /**
    * What a suite does at the edges of a run: it rejects an eval with no case when it is declared,
-   * fails when it closes after the token budget stopped the run, and accepts the values of another
-   * realm.
+   * fails when it closes after the token budget stopped the run, accepts the values of another
+   * realm, writes its run to `eval-results/` when it has no `reporters` option, and records nothing
+   * with `reporters: []`.
    */
   edges(evalSuite: EvalSuite): void {
     evalSuite(declaring(evalSuite, 'empty dataset', noCases, 'dataset "no cases" has no cases'), {
@@ -639,6 +658,8 @@ export const suites = {
     });
     evalSuite(overBudget, { reporters, tokenBudget: TOKEN_BUDGET });
     evalSuite(foreignRealm, { reporters });
+    evalSuite(defaultReporter);
+    evalSuite(noReporters, { reporters: [] });
   },
 
   /**

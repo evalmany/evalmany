@@ -37,7 +37,6 @@ class TrialContext:
     __slots__ = (
         "_attach",
         "_attachments",
-        "_attempt",
         "_case_id",
         "_end_callbacks",
         "_ended",
@@ -46,11 +45,12 @@ class TrialContext:
         "_metrics",
         "_output_tokens",
         "_trace_id",
+        "_trial",
     )
 
-    def __init__(self, case_id: str, attempt: int, attach: Callable[[str, Any], None]) -> None:
+    def __init__(self, case_id: str, trial: int, attach: Callable[[str, Any], None]) -> None:
         self._case_id = case_id
-        self._attempt = attempt
+        self._trial = trial
         self._attach = attach
         self._attachments: list[Attachment] = []
         self._input_tokens = 0
@@ -68,9 +68,9 @@ class TrialContext:
         return self._case_id
 
     @property
-    def attempt(self) -> int:
+    def trial(self) -> int:
         """The number of the trial, from 1. A trial that ends in `error` also gets a number."""
-        return self._attempt
+        return self._trial
 
     @property
     def trace_id(self) -> str | None:

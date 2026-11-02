@@ -88,7 +88,7 @@ export function fakeContext(caseId = 'case'): TrialContext & { usage: TokenUsage
   const usage: TokenUsage[] = [];
   return {
     caseId,
-    attempt: 1,
+    trial: 1,
     signal: new AbortController().signal,
     attach() {
       // The tests do not read attachments.

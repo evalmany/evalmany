@@ -11,11 +11,12 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, NoReturn, cast
 
 from trialkit.core.events import (
     SCHEMA_VERSION,
+    AttachmentAdded,
     CaseCompleted,
     CaseStarted,
     CheckCompleted,
@@ -27,7 +28,8 @@ from trialkit.core.events import (
 from trialkit.core.jsontext import TOO_DEEP, nests_too_deep
 from trialkit.core.util import check_paths, describe_value, is_plain_object
 
-# An event that `read_runs` returns: every event except `Attachment`, which can be large.
+# An event that `read_runs` returns in `ReadRun.events`: every event except `Attachment`, which can
+# be large. The ones that you ask for are in `ReadRun.attachments`.
 ReadEvent = (
     RunStarted
     | CaseStarted
@@ -49,8 +51,8 @@ LINE_TOO_DEEP = f"{INVALID_JSON}: {TOO_DEEP}"
 REQUIRED_FIELDS: Mapping[str, tuple[str, ...]] = {
     "RunStarted": ("time", "evalName", "dataset", "library", "policy", "labels"),
     "CaseStarted": ("time", "caseId", "tags"),
-    "TrialStarted": ("time", "caseId", "attempt"),
-    "TrialCompleted": ("time", "caseId", "attempt", "outcome", "scores", "durationMs"),
+    "TrialStarted": ("time", "caseId", "trial"),
+    "TrialCompleted": ("time", "caseId", "trial", "outcome", "scores", "durationMs"),
     "CaseCompleted": ("time", "caseId", "outcome", "passes", "failures", "errors"),
     "CheckCompleted": ("time", "name", "outcome"),
     "RunCompleted": ("time", "summary"),
@@ -68,6 +70,9 @@ class ReadRun:
     # The events of the run in file order. The first one is `RunStarted`. There is no `Attachment`
     # event in the list.
     events: list[ReadEvent]
+    # The `Attachment` events that the reader was asked to keep (`attachments`), as parsed, in file
+    # order. The list is empty when it was not asked.
+    attachments: list[AttachmentAdded]
     # `True` when the run has its `RunCompleted` event. `False` when the writer stopped before it.
     complete: bool
 
@@ -95,6 +100,7 @@ class FileRuns:
 @dataclass(slots=True)
 class _Collected:
     events: list[ReadEvent]
+    attachments: list[AttachmentAdded] = field(default_factory=list)
     complete: bool = False
 
 
@@ -102,13 +108,23 @@ class _Unreadable(Exception):
     """The file system refused the file."""
 
 
-def read_runs(paths: Sequence[str | os.PathLike[str]]) -> Iterator[FileRuns]:
+def read_runs(
+    paths: Sequence[str | os.PathLike[str]], *, attachments: Sequence[str] | None = None
+) -> Iterator[FileRuns]:
     """Reads the runs from JSON Lines files, such as the files that `jsonl_file` writes.
 
     `paths` is a list or tuple of non-empty strings or paths. Each one is a file, or a directory.
     For a directory, the reader takes the `.jsonl` files under it, at any depth. A file that you
     name twice is read once. Any other value raises a `TypeError` when you call the function. A
     path that does not exist raises `FileNotFoundError` when the iteration starts.
+
+    `attachments` is a list or tuple of strings: the names of the `Attachment` events to keep.
+    An `Attachment` can be large, so the reader leaves it out unless you name it. `None` is the
+    default: it keeps none. A kept event is in `ReadRun.attachments`, as parsed, in file order. The
+    reader keeps an `Attachment` only when its run has an earlier event in the same file and has no
+    `RunCompleted` yet. It leaves out any other `Attachment`, with no problem, so an `Attachment`
+    never starts a run and never ends one. It does not check the fields of an `Attachment`. Any
+    other value than a list or tuple of strings raises a `TypeError` when you call the function.
 
     It returns an iterator with one `FileRuns` for each file, in the order of the file paths. It
     reads one file at a time, so that a long history does not sit in memory.
@@ -119,18 +135,29 @@ def read_runs(paths: Sequence[str | os.PathLike[str]]) -> Iterator[FileRuns]:
     is the same as in the TypeScript reader, and below what `json` can parse. The reader groups
     the events by run id. It keeps a run only when its first event is `RunStarted`, and it leaves
     out an event after `RunCompleted`. A run that is in more than one file comes from the first
-    file only. It leaves out `Attachment` events, because they can be large. Each of these cases
-    is a `ReadProblem`, except the `Attachment` events. The reader never raises for a file that it
-    cannot use.
+    file only, with its attachments. Each of these cases is a `ReadProblem`, except the `Attachment`
+    events that the reader leaves out. The problems of a file are the same with `attachments` and
+    without it. The reader never raises for a file that it cannot use.
     """
     check_paths("read_runs", paths)
-    return _read(paths)
+    _check_attachments(attachments)
+    return _read(paths, frozenset(attachments or ()))
 
 
-def _read(paths: Sequence[str | os.PathLike[str]]) -> Iterator[FileRuns]:
+def _check_attachments(attachments: object) -> None:
+    """Raises a `TypeError` unless `attachments` is `None`, or a list or tuple of strings."""
+    if attachments is not None and not (
+        isinstance(attachments, list | tuple) and all(isinstance(name, str) for name in attachments)
+    ):
+        raise TypeError(
+            f"read_runs: attachments must be a list of strings, got {describe_value(attachments)}"
+        )
+
+
+def _read(paths: Sequence[str | os.PathLike[str]], names: frozenset[str]) -> Iterator[FileRuns]:
     first_file_of: dict[str, str] = {}
     for file in _find_files(paths):
-        runs, problems = _read_file_runs(file)
+        runs, problems = _read_file_runs(file, names)
         fresh: list[ReadRun] = []
         for run in runs:
             first = first_file_of.get(run.run_id)
@@ -167,7 +194,7 @@ def _raise(error: OSError) -> NoReturn:
     raise error
 
 
-def _read_file_runs(file: str) -> tuple[list[ReadRun], list[ReadProblem]]:
+def _read_file_runs(file: str, names: frozenset[str]) -> tuple[list[ReadRun], list[ReadProblem]]:
     """The runs of one file, and what is wrong with the file."""
     collected: dict[str, _Collected] = {}
     problems: list[ReadProblem] = []
@@ -175,7 +202,7 @@ def _read_file_runs(file: str) -> tuple[list[ReadRun], list[ReadProblem]]:
     try:
         for number, text in _content_lines(file):
             last = number
-            reason = _add_line(collected, text)
+            reason = _add_line(collected, text, names)
             if reason is not None:
                 problems.append(ReadProblem(reason, number))
     except _Unreadable as error:
@@ -190,7 +217,7 @@ def _read_file_runs(file: str) -> tuple[list[ReadRun], list[ReadProblem]]:
     runs: list[ReadRun] = []
     for run_id, run in collected.items():
         if run.events[0]["type"] == "RunStarted":
-            runs.append(ReadRun(run_id, run.events, run.complete))
+            runs.append(ReadRun(run_id, run.events, run.attachments, run.complete))
         else:
             problems.append(ReadProblem(f"run {run_id} has no RunStarted event"))
     return runs, problems
@@ -214,15 +241,30 @@ def _content_lines(file: str) -> Iterator[tuple[int, str]]:
         raise _Unreadable(str(error)) from error
 
 
-def _add_line(runs: dict[str, _Collected], text: str) -> str | None:
+def _add_line(runs: dict[str, _Collected], text: str, names: frozenset[str]) -> str | None:
     """Adds the event on the line to its run. Returns why the line cannot be used, or `None`."""
     event = _parse_event(text)
     if isinstance(event, str):
         return event
     if event["type"] == "Attachment":
+        _keep_attachment(runs, cast("AttachmentAdded", event), names)
         return None
     # The reader checks that the required fields are there, not their values, as in TypeScript.
     return _add_event(runs, cast("ReadEvent", event))
+
+
+def _keep_attachment(
+    runs: dict[str, _Collected], event: AttachmentAdded, names: frozenset[str]
+) -> None:
+    """Keeps the `Attachment` event when its name is wanted and its run is open in this file.
+
+    Any other `Attachment` is left out, and it is no problem. It never starts a run, never ends
+    one, and its fields are not checked, so its name may be any value.
+    """
+    run = runs.get(event["runId"])
+    name = event.get("name")
+    if run is not None and not run.complete and isinstance(name, str) and name in names:
+        run.attachments.append(event)
 
 
 def _parse_event(text: str) -> dict[str, Any] | str:

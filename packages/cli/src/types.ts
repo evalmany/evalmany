@@ -3,6 +3,7 @@ import type {
   CheckOutcome,
   RateDifference,
   RunSummary,
+  TrialOutcome,
   TrialPolicy,
 } from '@trialkit/core';
 
@@ -50,6 +51,37 @@ export interface CheckRecord {
 
 /** The fields of `data.judge` that decide whether two judges compare. */
 export type JudgeField = 'template' | 'model' | 'promptHash';
+
+/** The values of `data.judge` that a score carries. A field is set only when it is a string. */
+export type JudgeFields = Partial<Record<JudgeField, string>>;
+
+/** One score of a trial, from its `TrialCompleted` event. */
+export interface TrialScore {
+  name: string;
+  version: string;
+  value: number;
+  pass: boolean;
+  reason?: string;
+  judge: JudgeFields;
+}
+
+/** One trial of a case, from its `TrialCompleted` event and the `run` attachment before it. */
+export interface TrialRecord {
+  /** The number of the trial in its case, from 1. */
+  trial: number;
+  outcome: TrialOutcome;
+  scores: TrialScore[];
+  /** `<name>: <message>` of the error that ended the trial. In a `fail`: of what the task threw. */
+  error?: string;
+  /**
+   * The `run` attachment: the input of the task call and, when the task returned, its output. Absent
+   * when the trial has none: it ended before the call settled, or its writer did not record it.
+   */
+  run?: { input: unknown; output?: unknown };
+}
+
+/** The trials of the runs, per run id and then per case id, in trial order. `readTrials` makes it. */
+export type Trials = ReadonlyMap<string, ReadonlyMap<string, readonly TrialRecord[]>>;
 
 /**
  * What a run recorded about one scorer: the values that the scores of its trials carry. A list has

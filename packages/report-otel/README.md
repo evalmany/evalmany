@@ -60,7 +60,7 @@ Case span:
 
 Trial span:
 
-- `trialkit.case_id`, `trialkit.attempt`
+- `trialkit.case_id`, `trialkit.trial`
 - `trialkit.outcome` when the trial completes
 - `trialkit.score.<name>.value` and `trialkit.score.<name>.pass` for each score
 - `trialkit.tokens.input` and `trialkit.tokens.output` when the trial has usage

@@ -60,7 +60,7 @@ class Score:
 
 @dataclass(frozen=True, slots=True)
 class TrialResult:
-    attempt: int
+    trial: int
     outcome: TrialOutcome
     scores: tuple[Score, ...]
     duration_ms: float

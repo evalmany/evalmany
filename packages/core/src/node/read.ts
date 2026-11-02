@@ -10,7 +10,7 @@ import {
 import { nestsTooDeep, TOO_DEEP } from '../json.js';
 import { describeValue, errorMessage, isPlainObject } from '../util.js';
 
-/** An event that `readRuns` returns: every event except `Attachment`, which can be large. */
+/** An event in `ReadRun.events`: every event except `Attachment`, which can be large. */
 export type ReadEvent = Exclude<TrialkitEvent, AttachmentAdded>;
 
 /** One run, as one file holds it. */
@@ -18,6 +18,11 @@ export interface ReadRun {
   runId: string;
   /** The events of the run in file order. The first one is `RunStarted`. */
   events: [RunStarted, ...ReadEvent[]];
+  /**
+   * The `Attachment` events of the run whose names are in `ReadRunsOptions.attachments`, in file
+   * order. The reader does not check their fields. Empty without that option.
+   */
+  attachments: AttachmentAdded[];
   /** `true` when the run has its `RunCompleted` event. `false` when the writer stopped before the end. */
   complete: boolean;
 }
@@ -45,6 +50,13 @@ export interface ReadRunsOptions {
    * `Attachment`, after its own checks.
    */
   check?: (event: ReadEvent) => string | undefined;
+  /**
+   * The names of the `Attachment` events to return in `ReadRun.attachments`, for example `['run']`:
+   * the input and output of each task call. Default: none, because an attachment can be large. An
+   * attachment of a run that has not started, or has completed, is left out as it is without this
+   * option, so the problems of a file do not depend on it.
+   */
+  attachments?: readonly string[];
 }
 
 const INVALID_JSON = 'invalid JSON';
@@ -54,14 +66,14 @@ const LINE_TOO_DEEP = `${INVALID_JSON}: ${TOO_DEEP}`;
 /**
  * The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,
  * which the reader checks first (the `required` lists of `spec/schemas/events.schema.json`). It
- * checks that they are there, not their values. `Attachment` has no entry, because the reader skips
- * it. This is internal: a test compares it with the schema.
+ * checks that they are there, not their values. `Attachment` has no entry, because the reader does
+ * not check its fields. This is internal: a test compares it with the schema.
  */
 export const REQUIRED_FIELDS: Readonly<Record<ReadEvent['type'], readonly string[]>> = {
   RunStarted: ['time', 'evalName', 'dataset', 'library', 'policy', 'labels'],
   CaseStarted: ['time', 'caseId', 'tags'],
-  TrialStarted: ['time', 'caseId', 'attempt'],
-  TrialCompleted: ['time', 'caseId', 'attempt', 'outcome', 'scores', 'durationMs'],
+  TrialStarted: ['time', 'caseId', 'trial'],
+  TrialCompleted: ['time', 'caseId', 'trial', 'outcome', 'scores', 'durationMs'],
   CaseCompleted: ['time', 'caseId', 'outcome', 'passes', 'failures', 'errors'],
   CheckCompleted: ['time', 'name', 'outcome'],
   RunCompleted: ['time', 'summary'],
@@ -70,6 +82,7 @@ export const REQUIRED_FIELDS: Readonly<Record<ReadEvent['type'], readonly string
 /** The events of a run while the reader collects them. */
 interface Collected {
   events: ReadEvent[];
+  attachments: AttachmentAdded[];
   complete: boolean;
 }
 
@@ -89,6 +102,9 @@ class Unreadable extends Error {}
  * events by run id. It keeps a run only when its first event is `RunStarted`, and it leaves out an
  * event after `RunCompleted`. A run that is in more than one file comes from the first file only.
  * Each of these cases is a `ReadProblem`.
+ *
+ * An `Attachment` event is not in `events`. `options.attachments` names the ones to return in
+ * `ReadRun.attachments`.
  */
 export function readRuns(
   paths: readonly string[],
@@ -99,16 +115,22 @@ export function readRuns(
       `readRuns: paths must be an array of non-empty strings, got ${describeValue(paths)}`,
     );
   }
-  return read(paths, options.check);
+  const { attachments } = options;
+  if (
+    attachments !== undefined &&
+    !(Array.isArray(attachments) && attachments.every((name) => typeof name === 'string'))
+  ) {
+    throw new TypeError(
+      `readRuns: attachments must be an array of strings, got ${describeValue(attachments)}`,
+    );
+  }
+  return read(paths, options);
 }
 
-async function* read(
-  paths: readonly string[],
-  check: ReadRunsOptions['check'],
-): AsyncGenerator<FileRuns> {
+async function* read(paths: readonly string[], options: ReadRunsOptions): AsyncGenerator<FileRuns> {
   const firstFileOf = new Map<string, string>();
   for (const file of await findFiles(paths)) {
-    const { runs, problems } = await readFileRuns(file, check);
+    const { runs, problems } = await readFileRuns(file, options);
     const fresh: ReadRun[] = [];
     for (const run of runs) {
       const first = firstFileOf.get(run.runId);
@@ -140,7 +162,7 @@ async function findFiles(paths: readonly string[]): Promise<string[]> {
 /** The runs of one file, and what is wrong with the file. */
 async function readFileRuns(
   file: string,
-  check: ReadRunsOptions['check'],
+  options: ReadRunsOptions,
 ): Promise<Omit<FileRuns, 'file'>> {
   const collected = new Map<string, Collected>();
   const problems: ReadProblem[] = [];
@@ -148,7 +170,7 @@ async function readFileRuns(
   try {
     for await (const { number, text } of contentLines(file)) {
       last = number;
-      const reason = addLine(collected, text, check);
+      const reason = addLine(collected, text, options);
       if (reason !== undefined) problems.push({ line: number, reason });
     }
   } catch (error) {
@@ -163,8 +185,8 @@ async function readFileRuns(
     lastProblem.reason = CUT_OFF;
 
   const runs: ReadRun[] = [];
-  for (const [runId, { events, complete }] of collected) {
-    if (startsRun(events)) runs.push({ runId, events, complete });
+  for (const [runId, { events, attachments, complete }] of collected) {
+    if (startsRun(events)) runs.push({ runId, events, attachments, complete });
     else problems.push({ reason: `run ${runId} has no RunStarted event` });
   }
   return { runs, problems };
@@ -227,12 +249,25 @@ async function* contentLines(file: string): AsyncGenerator<{ number: number; tex
 function addLine(
   runs: Map<string, Collected>,
   text: string,
-  check: ReadRunsOptions['check'],
+  { check, attachments }: ReadRunsOptions,
 ): string | undefined {
   const event = parseEvent(text);
   if (typeof event === 'string') return event;
-  if (event.type === 'Attachment') return undefined;
+  if (event.type === 'Attachment') {
+    keepAttachment(runs, event, attachments);
+    return undefined;
+  }
   return check?.(event) ?? addEvent(runs, event);
+}
+
+/** Keeps the attachment of a run that has started and not completed, when its name was asked for. */
+function keepAttachment(
+  runs: Map<string, Collected>,
+  event: AttachmentAdded,
+  names: ReadRunsOptions['attachments'],
+): void {
+  const run = runs.get(event.runId);
+  if (run && !run.complete && names?.includes(event.name)) run.attachments.push(event);
 }
 
 /** The event on the line, or why the line is not an event that this reader supports. */
@@ -266,7 +301,7 @@ function missingFields(event: Record<string, unknown>): string[] {
 function addEvent(runs: Map<string, Collected>, event: ReadEvent): string | undefined {
   let run = runs.get(event.runId);
   if (run === undefined) {
-    run = { events: [], complete: false };
+    run = { events: [], attachments: [], complete: false };
     runs.set(event.runId, run);
   }
   // RunCompleted is the last event of a run, so a later event is from a second copy of the run.

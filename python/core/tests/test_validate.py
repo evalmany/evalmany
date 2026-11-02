@@ -199,14 +199,14 @@ class TestAWrongDefinitionOrOption:
 
         assert str(raised.value) == 'definition must be an EvalDefinition, got "evals/capitals.py"'
 
-    @pytest.mark.parametrize("policy", [{"attempts": 2}, None, "once", 3])
+    @pytest.mark.parametrize("policy", [{"trials": 2}, None, "once", 3])
     def test_a_definition_that_gives_policy_is_told_where_its_fields_went(
         self, policy: Any
     ) -> None:
         with pytest.raises(TypeError) as raised:
             definition(policy=policy)
 
-        assert str(raised.value) == "policy was removed: put attempts at the top level"
+        assert str(raised.value) == "policy was removed: put trials at the top level"
         assert_frames_of_core_are_hidden(raised.value)
 
     @asynctest
@@ -381,22 +381,20 @@ class TestNoneIsTheDefault:
     @asynctest
     async def test_a_definition_that_gives_none_for_its_policy_and_checks_runs(self) -> None:
         result = await run_eval(
-            definition(
-                attempts=None, verdict=None, early_stop=None, error_retries=None, checks=None
-            )
+            definition(trials=None, verdict=None, early_stop=None, error_retries=None, checks=None)
         )
 
         assert result.cases[0].outcome == "pass"
         assert result.checks == ()
 
     def test_the_list_of_policy_fields_is_complete(self) -> None:
-        names = {"attempts", "verdict", "early_stop", "error_retries"}
+        names = {"trials", "verdict", "early_stop", "error_retries"}
 
         assert {field.name for field in dataclasses.fields(TrialPolicy)} == names
         assert names <= {field.name for field in dataclasses.fields(EvalDefinition)}
         assert names <= keyword_options(eval_settings)
 
-    @pytest.mark.parametrize("field", ["attempts", "verdict", "early_stop", "error_retries"])
+    @pytest.mark.parametrize("field", ["trials", "verdict", "early_stop", "error_retries"])
     @asynctest
     async def test_a_policy_field_that_is_none_is_the_default(self, field: str) -> None:
         events: list[Any] = []
@@ -409,7 +407,7 @@ class TestNoneIsTheDefault:
         await run_eval(eval_, reporters=[Raw()])
 
         assert events[0]["policy"] == {
-            "attempts": 1,
+            "trials": 1,
             "verdict": "all",
             "earlyStop": True,
             "errorRetries": 0,
@@ -501,7 +499,7 @@ class TestWholeFloatsForIntegerOptions:
 
         eval_, _ = scripted_eval(
             {"a": ["pass", "pass"]},
-            attempts=3.0,
+            trials=3.0,
             verdict=AtLeast(2.0),  # type: ignore[arg-type]
             error_retries=1.0,
         )
@@ -510,12 +508,12 @@ class TestWholeFloatsForIntegerOptions:
 
         shown = events[0]["policy"]
         assert shown == {
-            "attempts": 3,
+            "trials": 3,
             "verdict": {"atLeast": 2},
             "earlyStop": True,
             "errorRetries": 1,
         }
-        assert type(shown["attempts"]) is int
+        assert type(shown["trials"]) is int
         assert type(shown["verdict"]["atLeast"]) is int
         assert type(shown["errorRetries"]) is int
 

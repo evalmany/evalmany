@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { type EvalDefinition, runEval, type TrialContext } from '../src/index.js';
-import { jsonlFile, type ReadProblem, readRuns } from '../src/node/index.js';
+import { type FileRuns, jsonlFile, type ReadProblem, readRuns } from '../src/node/index.js';
 import { equals, nested, readSpec, scriptedEval } from './helpers.js';
 
 // The files in spec/fixtures/read-runs are odd JSON Lines files. The Python tests read the same
@@ -18,23 +18,35 @@ interface Found {
   problems: ReadProblem[];
 }
 
+/** What the reader found in one file. */
+function foundIn({ runs, problems }: FileRuns): Found {
+  return {
+    runs: runs.map(({ runId, complete, events }) => ({
+      runId,
+      complete,
+      events: events.map(({ type }) => type).join(' '),
+    })),
+    problems,
+  };
+}
+
 async function readFolder(path: string): Promise<Record<string, Found>> {
   const found: Record<string, Found> = {};
-  for await (const file of readRuns([path])) {
-    found[basename(file.file)] = {
-      runs: file.runs.map(({ runId, complete, events }) => ({
-        runId,
-        complete,
-        events: events.map(({ type }) => type).join(' '),
-      })),
-      problems: file.problems,
-    };
-  }
+  for await (const file of readRuns([path])) found[basename(file.file)] = foundIn(file);
   return found;
 }
 
+/** The attachments that the corpus expects, per file and run id: `caseId`, `trial`, `name` and `value`. */
+interface KeptAttachments {
+  names: string[];
+  files: Record<string, Record<string, unknown[]>>;
+}
+
 describe('the shared corpus of odd files', () => {
-  const { files } = readSpec<{ files: Record<string, Found> }>('fixtures/read-runs/expected.json');
+  const { files, attachments } = readSpec<{
+    files: Record<string, Found>;
+    attachments: KeptAttachments;
+  }>('fixtures/read-runs/expected.json');
 
   it('has an entry for each file of the folder, and a file for each entry', async () => {
     const names = (await readdir(folder)).filter((name) => name.endsWith('.jsonl'));
@@ -44,6 +56,34 @@ describe('the shared corpus of odd files', () => {
 
   it('is read as the file says', async () => {
     expect(await readFolder(folder)).toEqual(files);
+  });
+
+  it('returns no attachment unless the option names it', async () => {
+    for await (const { runs } of readRuns([folder])) {
+      for (const run of runs) expect(run.attachments).toEqual([]);
+    }
+  });
+
+  it('keeps the attachments that the option names, and changes neither the runs nor the problems', async () => {
+    const kept: Record<string, Record<string, unknown[]>> = {};
+    for await (const file of readRuns([folder], { attachments: attachments.names })) {
+      const name = basename(file.file);
+      expect(foundIn(file), name).toEqual(files[name]);
+      if (Object.hasOwn(attachments.files, name)) {
+        kept[name] = Object.fromEntries(
+          file.runs.map((run) => [
+            run.runId,
+            run.attachments.map(({ caseId, trial, name, value }) => ({
+              caseId,
+              trial,
+              name,
+              value,
+            })),
+          ]),
+        );
+      }
+    }
+    expect(kept).toEqual(attachments.files);
   });
 
   it('keeps the bytes that a text filter would change', async () => {

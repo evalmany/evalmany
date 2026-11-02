@@ -15,10 +15,10 @@ function scriptsFor(all: Step[][], transform: (s: Step[]) => Step[] = (s) => s) 
   return Object.fromEntries(all.map((s) => [s.join(','), transform(s)]));
 }
 
-const verdicts = (attempts: number): Verdict[] => [
+const verdicts = (trials: number): Verdict[] => [
   'all',
   'majority',
-  ...Array.from({ length: attempts }, (_, i) => ({ atLeast: i + 1 })),
+  ...Array.from({ length: trials }, (_, i) => ({ atLeast: i + 1 })),
 ];
 
 /** The definition with fields that its type refuses, as JavaScript or a cast can give them. */
@@ -35,12 +35,12 @@ async function thrownBy(definition: EvalDefinition<string, string, string>): Pro
 }
 
 describe('trial policy', () => {
-  it('gives the same verdict with early stop as with every attempt', async () => {
-    for (let attempts = 1; attempts <= 5; attempts++) {
-      const scripts = scriptsFor([...sequences(['pass', 'fail'], attempts)]);
-      for (const verdict of verdicts(attempts)) {
-        const full = await runEval(scriptedEval(scripts, { attempts, verdict, earlyStop: false }));
-        const early = await runEval(scriptedEval(scripts, { attempts, verdict, earlyStop: true }));
+  it('gives the same verdict with early stop as with every trial', async () => {
+    for (let trials = 1; trials <= 5; trials++) {
+      const scripts = scriptsFor([...sequences(['pass', 'fail'], trials)]);
+      for (const verdict of verdicts(trials)) {
+        const full = await runEval(scriptedEval(scripts, { trials, verdict, earlyStop: false }));
+        const early = await runEval(scriptedEval(scripts, { trials, verdict, earlyStop: true }));
         expect(early.cases.map((c) => c.outcome)).toEqual(full.cases.map((c) => c.outcome));
       }
     }
@@ -49,7 +49,7 @@ describe('trial policy', () => {
   it('never turns an error trial into a fail', async () => {
     // Removing the error steps from a script may change the outcome only to or from `error`.
     const policy: TrialPolicy = {
-      attempts: 3,
+      trials: 3,
       verdict: 'majority',
       earlyStop: false,
       errorRetries: 2,
@@ -70,22 +70,22 @@ describe('trial policy', () => {
     }
   });
 
-  it('decides every pass/fail sequence as an independent rule says, up to 6 attempts', async () => {
-    // The rule in other words than policy.ts: `all` needs every attempt, `majority` more than half
+  it('decides every pass/fail sequence as an independent rule says, up to 6 trials', async () => {
+    // The rule in other words than policy.ts: `all` needs every trial, `majority` more than half
     // of them (2 of 2, 3 of 4, 4 of 6), and `{ atLeast: n }` n of them.
-    const passes = (verdict: Verdict, attempts: number, passed: number): boolean => {
-      if (verdict === 'all') return passed === attempts;
-      if (verdict === 'majority') return passed * 2 > attempts;
+    const passes = (verdict: Verdict, trials: number, passed: number): boolean => {
+      if (verdict === 'all') return passed === trials;
+      if (verdict === 'majority') return passed * 2 > trials;
       return passed >= verdict.atLeast;
     };
-    for (let attempts = 1; attempts <= 6; attempts++) {
-      const all = [...sequences(['pass', 'fail'], attempts)];
-      for (const verdict of verdicts(attempts)) {
-        const definition = scriptedEval(scriptsFor(all), { attempts, verdict, earlyStop: false });
+    for (let trials = 1; trials <= 6; trials++) {
+      const all = [...sequences(['pass', 'fail'], trials)];
+      for (const verdict of verdicts(trials)) {
+        const definition = scriptedEval(scriptsFor(all), { trials, verdict, earlyStop: false });
         const { cases } = await runEval(definition);
         const expected = all.map((steps) => {
           const passed = steps.filter((step) => step === 'pass').length;
-          return passes(verdict, attempts, passed) ? 'pass' : 'fail';
+          return passes(verdict, trials, passed) ? 'pass' : 'fail';
         });
         expect(cases.map((c) => c.outcome)).toEqual(expected);
       }
@@ -98,9 +98,9 @@ describe('trial policy', () => {
     [4, ['pass', 'fail', 'pass', 'pass'], 'pass', undefined],
     [6, ['pass', 'pass', 'pass', 'fail', 'fail', 'fail'], 'fail', '3 of 6 trials passed, needs 4'],
   ] as const)(
-    'needs more than half of %i attempts for a majority: %j',
-    async (attempts, steps, outcome, reason) => {
-      const definition = scriptedEval({ even: [...steps] }, { attempts, verdict: 'majority' });
+    'needs more than half of %i trials for a majority: %j',
+    async (trials, steps, outcome, reason) => {
+      const definition = scriptedEval({ even: [...steps] }, { trials, verdict: 'majority' });
       const [result] = (await runEval(definition)).cases;
       expect(result?.outcome).toBe(outcome);
       expect(result?.reason?.split(';')[0]).toBe(reason);
@@ -110,26 +110,26 @@ describe('trial policy', () => {
   it('stops early once the verdict is decided', async () => {
     const definition = scriptedEval(
       { flaky: ['pass', 'pass', 'fail'] },
-      { attempts: 3, verdict: 'majority' },
+      { trials: 3, verdict: 'majority' },
     );
     const result = await runEval(definition);
     expect(result.cases[0]?.outcome).toBe('pass');
     expect(definition.calls.get('flaky')).toBe(2);
   });
 
-  it('runs every attempt without early stop', async () => {
+  it('runs every trial without early stop', async () => {
     const definition = scriptedEval(
       { flaky: ['pass', 'pass', 'fail'] },
-      { attempts: 3, verdict: 'majority', earlyStop: false },
+      { trials: 3, verdict: 'majority', earlyStop: false },
     );
     await runEval(definition);
     expect(definition.calls.get('flaky')).toBe(3);
   });
 
-  it('retries errors without counting them as attempts', async () => {
+  it('retries errors without counting them toward trials', async () => {
     const definition = scriptedEval(
       { unstable: ['error', 'pass'] },
-      { attempts: 1, verdict: 'all', errorRetries: 1 },
+      { trials: 1, verdict: 'all', errorRetries: 1 },
     );
     const [result] = (await runEval(definition)).cases;
     expect(result).toMatchObject({ outcome: 'pass', passes: 1, errors: 1 });
@@ -138,7 +138,7 @@ describe('trial policy', () => {
   it('does not retry a value that the task throws and that is not about infrastructure: it is a fail', async () => {
     const definition = scriptedEval(
       { parse: ['throw', 'pass'] },
-      { attempts: 1, verdict: 'all', errorRetries: 1 },
+      { trials: 1, verdict: 'all', errorRetries: 1 },
     );
     const [result] = (await runEval(definition)).cases;
     expect(result).toMatchObject({
@@ -155,44 +155,38 @@ describe('trial policy', () => {
     // With 'all', one failure decides the case; a later error cannot change that.
     const definition = scriptedEval(
       { broken: ['fail', 'error'], unknown: ['pass', 'error'] },
-      { attempts: 3, verdict: 'all', earlyStop: false },
+      { trials: 3, verdict: 'all', earlyStop: false },
     );
     const { cases } = await runEval(definition);
     expect(cases.map((c) => c.outcome)).toEqual(['fail', 'error']);
   });
 
   it.each<[Record<string, unknown>, RegExp]>([
-    [{ attempts: 0, verdict: 'all' }, /^attempts must be an integer >= 1, got 0$/],
-    [{ attempts: '3', verdict: 'all' }, /^attempts must be an integer >= 1, got "3"$/],
+    [{ trials: 0, verdict: 'all' }, /^trials must be an integer >= 1, got 0$/],
+    [{ trials: '3', verdict: 'all' }, /^trials must be an integer >= 1, got "3"$/],
+    [{ trials: 3, verdict: { atLeast: 4 } }, /^verdict needs 4 passes, but there are 3 trials$/],
+    [{ trials: 3, verdict: { atLeast: 0 } }, /^verdict\.atLeast must be an integer >= 1, got 0$/],
+    [{ trials: 3, verdict: { atLeast: -1 } }, /^verdict\.atLeast must be an integer >= 1, got -1$/],
     [
-      { attempts: 3, verdict: { atLeast: 4 } },
-      /^verdict needs 4 passes, but there are 3 attempts$/,
-    ],
-    [{ attempts: 3, verdict: { atLeast: 0 } }, /^verdict\.atLeast must be an integer >= 1, got 0$/],
-    [
-      { attempts: 3, verdict: { atLeast: -1 } },
-      /^verdict\.atLeast must be an integer >= 1, got -1$/,
-    ],
-    [
-      { attempts: 3, verdict: { atLeast: 1.5 } },
+      { trials: 3, verdict: { atLeast: 1.5 } },
       /^verdict\.atLeast must be an integer >= 1, got 1\.5$/,
     ],
     [
-      { attempts: 3, verdict: { atLeast: Number.NaN } },
+      { trials: 3, verdict: { atLeast: Number.NaN } },
       /^verdict\.atLeast must be an integer >= 1, got NaN$/,
     ],
     [
-      { attempts: 3, verdict: { atLeast: Number.POSITIVE_INFINITY } },
+      { trials: 3, verdict: { atLeast: Number.POSITIVE_INFINITY } },
       /^verdict\.atLeast must be an integer >= 1, got Infinity$/,
     ],
-    [{ attempts: 1, verdict: 'all', errorRetries: -1 }, /^errorRetries must be an integer >= 0/],
+    [{ trials: 1, verdict: 'all', errorRetries: -1 }, /^errorRetries must be an integer >= 0/],
     // A verdict that is not one of the three kinds says so. It is not "needs undefined passes".
     [
-      { attempts: 3, verdict: 'mostly' },
+      { trials: 3, verdict: 'mostly' },
       /^verdict must be 'all', 'majority' or \{ atLeast: n \}, got "mostly"$/,
     ],
-    [{ attempts: 3, verdict: {} }, /^verdict must be .*got \{\}$/],
-    [{ attempts: 3, verdict: { atLeast: '2' } }, /^verdict must be .*got \{"atLeast":"2"\}$/],
+    [{ trials: 3, verdict: {} }, /^verdict must be .*got \{\}$/],
+    [{ trials: 3, verdict: { atLeast: '2' } }, /^verdict must be .*got \{"atLeast":"2"\}$/],
   ])('rejects %j', async (fields, message) => {
     await expect(runEval(withFields(fields))).rejects.toThrow(message);
   });
@@ -200,7 +194,7 @@ describe('trial policy', () => {
   it('throws a RangeError for an atLeast that is not a positive integer, and writes no event', async () => {
     for (const atLeast of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       const reporter = memoryReporter();
-      const definition = scriptedEval({ a: ['pass'] }, { attempts: 3, verdict: { atLeast } });
+      const definition = scriptedEval({ a: ['pass'] }, { trials: 3, verdict: { atLeast } });
       await expect(runEval(definition, { reporters: [reporter] })).rejects.toThrow(RangeError);
       expect(reporter.events).toEqual([]);
     }
@@ -217,7 +211,7 @@ describe('trial policy', () => {
     async (earlyStop, text) => {
       const reporter = memoryReporter();
       const definition = scriptedEval({ a: ['pass'] }, {
-        attempts: 1,
+        trials: 1,
         verdict: 'all',
         earlyStop,
       } as Partial<EvalDefinition<string, string, string>>);
@@ -234,13 +228,13 @@ describe('a policy field that is undefined', () => {
   // TypeScript with `exactOptionalPropertyTypes` (this repository sets it) forbids `undefined` for
   // an optional field. A JavaScript caller and most TypeScript projects can write it, so cast.
   const given: Required<TrialPolicy> = {
-    attempts: 2,
+    trials: 2,
     verdict: { atLeast: 1 },
     earlyStop: false,
     errorRetries: 1,
   };
   const defaults: Required<TrialPolicy> = {
-    attempts: 1,
+    trials: 1,
     verdict: 'all',
     earlyStop: true,
     errorRetries: 0,
@@ -266,8 +260,8 @@ describe('a policy field that is undefined', () => {
 
   it.each([
     ['missing', {}],
-    ['all undefined', { attempts: undefined, verdict: undefined, errorRetries: undefined }],
-    ['all null', { attempts: null, verdict: null, earlyStop: null, errorRetries: null }],
+    ['all undefined', { trials: undefined, verdict: undefined, errorRetries: undefined }],
+    ['all null', { trials: null, verdict: null, earlyStop: null, errorRetries: null }],
   ])('takes every default when the fields are %s', async (_, fields) => {
     expect(await startedPolicy(fields)).toHaveProperty('policy', defaults);
   });
@@ -281,7 +275,7 @@ describe('a policy field that is undefined', () => {
   });
 
   it('keeps early stop on when earlyStop is undefined, so a failing case runs once', async () => {
-    const fields = { attempts: 3, verdict: 'all', earlyStop: undefined };
+    const fields = { trials: 3, verdict: 'all', earlyStop: undefined };
     const definition = scriptedEval(
       { bad: ['fail', 'fail', 'fail'] },
       fields as unknown as Partial<EvalDefinition<string, string, string>>,
@@ -293,7 +287,7 @@ describe('a policy field that is undefined', () => {
 
 describe('the fields of a definition', () => {
   it.each([
-    ['an object', { attempts: 3 }],
+    ['an object', { trials: 3 }],
     ['an empty object', {}],
     ['undefined', undefined],
     ['null', null],
@@ -302,14 +296,14 @@ describe('the fields of a definition', () => {
     async (_, policy) => {
       const thrown = await thrownBy(withFields({ policy }));
       expect(thrown).toBeInstanceOf(TypeError);
-      expect((thrown as Error).message).toBe('policy was removed: put attempts at the top level');
+      expect((thrown as Error).message).toBe('policy was removed: put trials at the top level');
     },
   );
 
   it.each([
     [{ note: 'x' }, '"note"', ''],
     [{ earlystop: false }, '"earlystop"', 'earlyStop'],
-    [{ attempt: 3 }, '"attempt"', 'attempts'],
+    [{ trial: 3 }, '"trial"', 'trials'],
     [{ errorRetry: 1 }, '"errorRetry"', 'errorRetries'],
   ])('refuses a key that is not a field of a definition: %j', async (fields, key, near) => {
     const hint = near === '' ? '' : `; did you mean "${near}"?`;

@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/report-otel",
   "version": "0.1.0",
-  "description": "trialkit reporter for OpenTelemetry: one span per trial, through the app's own tracer provider.",
+  "description": "Send trialkit eval runs as OpenTelemetry spans through your app's own tracer provider.",
   "keywords": [
     "trialkit",
     "eval",

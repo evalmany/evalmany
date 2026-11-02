@@ -1,7 +1,6 @@
 // `pnpm test` replays cassette.json: no network, no key, no fee. README.md shows the other modes.
-import { jsonlFile } from '@trialkit/core/node';
 import { rubricJudge } from '@trialkit/judge';
-import { openaiModel } from '@trialkit/model-openai';
+import { openaiModel } from '@trialkit/judge/openai';
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 import { client, replaying } from './openrouter.ts';
@@ -13,19 +12,19 @@ const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';
 // Only a reader can grade a free-text summary, so a second model does it.
 const summary = rubricJudge({
   name: 'summary',
-  model: openaiModel({ client, model: JUDGE_MODEL, id: `openrouter:${JUDGE_MODEL}` }),
+  model: openaiModel({ client, model: JUDGE_MODEL }),
   rubric:
     'One sentence. States the problem of the customer. Invents no fact: it adds nothing that the ticket does not say.',
   output: (classification: Classification) => classification.summary,
+  temperature: 0,
 });
 
 describeEval(
   'classify',
   {
     task: (ticket: string, { signal }) => classify(client, TASK_MODEL, ticket, signal),
-    attempts: 3,
+    trials: 3,
     verdict: 'majority',
-    reporters: [jsonlFile({ dir: 'eval-results' })],
     labels: { model: replaying ? `replay:${TASK_MODEL}` : TASK_MODEL },
   },
   (it) => {

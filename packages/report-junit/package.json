@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/report-junit",
   "version": "0.1.0",
-  "description": "trialkit reporter that writes JUnit XML, for CI test reports.",
+  "description": "Write trialkit eval runs as JUnit XML for the test reports of your CI.",
   "keywords": [
     "trialkit",
     "eval",

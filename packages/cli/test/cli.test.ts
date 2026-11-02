@@ -198,6 +198,23 @@ describe('trialkit', () => {
     expect(await readFile(out, 'utf8')).toContain('<svg');
   });
 
+  it('gives each run in the window a page in the HTML file, and none in Markdown', async () => {
+    const pages = (page: string) => page.match(/<section class="run-page"/g)?.length ?? 0;
+    const { runs } = await readHistory([join(dir, 'history')]);
+    const all = summarizeHistory(runs, { by: ['model'] });
+    const inWindow = (summary: typeof all) =>
+      summary.evals.flatMap((e) => e.series.flatMap((series) => series.runs)).length;
+
+    const html = (...flags: string[]) =>
+      cli('report', join(dir, 'history'), '--by', 'model', ...flags).then(({ stdout }) => stdout);
+    expect(pages(await html('--out', '-'))).toBe(inWindow(all));
+    // `--last` bounds the pages as it bounds the report.
+    const last = summarizeHistory(runs, { by: ['model'], last: 1 });
+    expect(pages(await html('--out', '-', '--last', '1'))).toBe(inWindow(last));
+    expect(inWindow(last)).toBeLessThan(inWindow(all));
+    expect(await html('--format', 'markdown')).not.toContain('run-page');
+  });
+
   it('exits 1 when no run matches', async () => {
     const { code, stderr } = await cli('report', join(dir, 'history'), '--eval', 'nope');
     expect(code).toBe(1);

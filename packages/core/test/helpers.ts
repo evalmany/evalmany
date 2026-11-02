@@ -111,15 +111,15 @@ export function scriptedEval(
     dataset: { id: 'scripted', cases },
     scorers: [equals],
     async task(input) {
-      const attempt = (calls.get(input) ?? 0) + 1;
-      calls.set(input, attempt);
-      const step = scripts[input]?.[attempt - 1] ?? 'error';
+      const trial = (calls.get(input) ?? 0) + 1;
+      calls.set(input, trial);
+      const step = scripts[input]?.[trial - 1] ?? 'error';
       if (step === 'error') {
-        throw Object.assign(new Error(`scripted error in ${input} trial ${attempt}`), {
+        throw Object.assign(new Error(`scripted error in ${input} trial ${trial}`), {
           status: 503,
         });
       }
-      if (step === 'throw') throw new TypeError(`scripted throw in ${input} trial ${attempt}`);
+      if (step === 'throw') throw new TypeError(`scripted throw in ${input} trial ${trial}`);
       return step === 'pass' ? 'right' : 'wrong';
     },
     ...overrides,

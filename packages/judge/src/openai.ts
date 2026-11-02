@@ -9,7 +9,7 @@ import {
 import { describeValue } from '@trialkit/core/util';
 
 /**
- * The request body that `openaiModel` sends. It is a local type, so the declarations of this package
+ * The request body that `openaiModel` sends. It is a local type, so the declarations of this module
  * do not import `openai`.
  */
 export interface OpenAIChatBody {
@@ -42,6 +42,8 @@ export interface OpenAIRequestOptions {
  * it, and so does a hand-written test double.
  */
 export interface OpenAIChatClient {
+  /** The server that the client calls, for example `https://openrouter.ai/api/v1`. */
+  baseURL?: string;
   chat: {
     completions: {
       create(body: OpenAIChatBody, options?: OpenAIRequestOptions): Promise<OpenAIChatReply>;
@@ -60,8 +62,10 @@ export interface OpenAIModelOptions {
   /** The model name that the server expects, for example `gpt-5-mini`. */
   model: string;
   /**
-   * The id that judge scores record. Default: `openai:<model>`. For another server, name the server:
-   * `databricks:<model service>` or `openrouter:<model>`.
+   * The id that judge scores record. Default: `<server>:<model>`, where the server comes from the
+   * host of the `baseURL` of the client: `openai` (api.openai.com), `openrouter` (openrouter.ai),
+   * `databricks` (a Databricks workspace), or else the first label of the host, for example
+   * `localhost`. A client without a `baseURL` gives `openai`. Set `id` to name the server yourself.
    */
   id?: string;
   /**
@@ -71,13 +75,21 @@ export interface OpenAIModelOptions {
   maxOutputTokensParam?: MaxOutputTokensParam;
 }
 
+/** A domain, which also covers its subdomains, and the name that ids give to its servers. */
+const SERVERS: readonly (readonly [domain: string, name: string])[] = [
+  ['api.openai.com', 'openai'],
+  ['openrouter.ai', 'openrouter'],
+  ['databricks.com', 'databricks'],
+  ['azuredatabricks.net', 'databricks'],
+];
+
 /**
  * Makes a `ModelClient` that calls Chat Completions through the app's `openai` client.
  * It does not retry and does not stream: the SDK owns transport retries.
  */
 export function openaiModel(options: OpenAIModelOptions): ModelClient {
   const { client, model, maxOutputTokensParam = 'max_completion_tokens' } = options;
-  const id = options.id ?? `openai:${model}`;
+  const id = options.id ?? `${serverName(client.baseURL)}:${model}`;
   for (const [option, value] of [
     ['model', model],
     ['id', id],
@@ -96,6 +108,20 @@ export function openaiModel(options: OpenAIModelOptions): ModelClient {
       return toReply(id, completion, request.jsonSchema !== undefined);
     },
   };
+}
+
+/** The name of the server in an id, from the host of the `baseURL` of the client. */
+function serverName(baseURL: string | undefined): string {
+  if (baseURL === undefined) return 'openai';
+  const host = URL.canParse(baseURL) ? new URL(baseURL).hostname : '';
+  if (host === '') {
+    throw new TypeError(
+      `openaiModel: the baseURL of the client must be a URL with a host, got ${describeValue(baseURL)}. Fix it, or set id`,
+    );
+  }
+  const known = SERVERS.find(([domain]) => host === domain || host.endsWith(`.${domain}`));
+  const [firstLabel = host] = host.split('.');
+  return known ? known[1] : firstLabel;
 }
 
 function toBody(

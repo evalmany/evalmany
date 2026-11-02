@@ -1,7 +1,22 @@
-import type { CaseOutcome, CheckOutcome, RunStarted, Verdict } from '@trialkit/core';
+import type {
+  AttachmentAdded,
+  CaseOutcome,
+  CheckOutcome,
+  RunStarted,
+  TrialOutcome,
+  Verdict,
+} from '@trialkit/core';
 import type { ReadEvent } from '@trialkit/core/node';
 import { isPlainObject } from '@trialkit/core/util';
-import type { CaseRecord, CheckRecord, JudgeField, RunPolicy, StoppedBy } from './types.js';
+import type {
+  CaseRecord,
+  CheckRecord,
+  JudgeField,
+  JudgeFields,
+  RunPolicy,
+  StoppedBy,
+  TrialScore,
+} from './types.js';
 
 const CASE_OUTCOMES: readonly unknown[] = [
   'pass',
@@ -19,6 +34,8 @@ const CHECK_OUTCOMES: readonly unknown[] = [
   'skip',
 ] satisfies CheckOutcome[];
 
+const TRIAL_OUTCOMES: readonly unknown[] = ['pass', 'fail', 'error'] satisfies TrialOutcome[];
+
 export interface StartedEvent {
   type: 'RunStarted';
   runId: string;
@@ -29,25 +46,27 @@ export interface StartedEvent {
   labels: Record<string, string>;
 }
 
-/** The values of `data.judge` that a score carries. A field is set only when it is a string. */
-export type JudgeFields = Partial<Record<JudgeField, string>>;
-
 /** The fields of `data.judge` that decide whether two judges compare (spec/judge-templates). */
 export const JUDGE_FIELDS: readonly JudgeField[] = ['template', 'model', 'promptHash'];
 
-export interface TrialScore {
-  name: string;
-  version: string;
-  value: number;
-  judge: JudgeFields;
-}
+/** What the reports call each of them. */
+export const JUDGE_NAMES: Record<JudgeField, string> = {
+  template: 'template',
+  model: 'model',
+  promptHash: 'prompt hash',
+};
 
 export interface TrialEvent {
   type: 'TrialCompleted';
   runId: string;
+  caseId: string;
+  trial: number;
+  outcome: TrialOutcome;
   durationMs: number;
   usage: { input: number; output: number } | null;
   scores: TrialScore[];
+  /** `<name>: <message>` of `error`, when the trial has one. */
+  error?: string;
 }
 
 export interface CompletedEvent {
@@ -57,6 +76,17 @@ export interface CompletedEvent {
   ok: boolean;
   /** `summary.stoppedBy`, when the run stopped early. */
   stoppedBy?: StoppedBy;
+}
+
+/** The name of the attachment that records the input and output of each call of the task. */
+export const RUN_ATTACHMENT = 'run';
+
+/** What a `run` attachment records: the input of a task call and, when it returned, its output. */
+export interface RunCall {
+  caseId: string;
+  trial: number;
+  input: unknown;
+  output?: unknown;
 }
 
 /** The fields of the events that the reports use. */
@@ -97,6 +127,23 @@ export function decodeEvent(event: ReadEvent): DecodedEvent | undefined {
   }
 }
 
+/**
+ * The call that a `run` attachment records, or undefined when the event is not a valid one. The
+ * reader does not check the fields of an `Attachment` event, and a report shows less rather than
+ * fail.
+ */
+export function decodeRunAttachment(event: AttachmentAdded): RunCall | undefined {
+  const { caseId, trial, value } = event;
+  if (!(isString(caseId) && isPositiveCount(trial) && isPlainObject(value))) return undefined;
+  if (!Object.hasOwn(value, 'input')) return undefined;
+  return {
+    caseId,
+    trial,
+    input: value.input,
+    ...(Object.hasOwn(value, 'output') && { output: value.output }),
+  };
+}
+
 function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
   const dataset = object(event.dataset, 'dataset');
   return {
@@ -115,7 +162,7 @@ function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
 function policy(value: unknown): RunPolicy {
   const policy = object(value, 'policy');
   return {
-    attempts: field(policy, 'attempts', isPositiveCount, 'policy.attempts'),
+    trials: field(policy, 'trials', isPositiveCount, 'policy.trials'),
     verdict: verdict(policy.verdict),
     earlyStop: field(policy, 'earlyStop', isBoolean, 'policy.earlyStop'),
     errorRetries: field(policy, 'errorRetries', isCount, 'policy.errorRetries'),
@@ -137,16 +184,37 @@ function labels(value: unknown): Record<string, string> {
 }
 
 function trialCompleted(event: Json): Omit<TrialEvent, 'type' | 'runId'> {
-  const scores = field(event, 'scores', isArray).map((item): TrialScore => {
-    const score = object(item, 'score');
-    return {
-      name: field(score, 'name', isString, 'score name'),
-      version: field(score, 'version', isString, 'score version'),
-      value: field(score, 'value', isUnit, 'score value'),
-      judge: judgeFields(score.data),
-    };
-  });
-  return { durationMs: field(event, 'durationMs', isDuration), usage: usage(event.usage), scores };
+  const error = trialError(event.error);
+  return {
+    caseId: field(event, 'caseId', isString),
+    trial: field(event, 'trial', isPositiveCount),
+    outcome: field(event, 'outcome', isTrialOutcome),
+    durationMs: field(event, 'durationMs', isDuration),
+    usage: usage(event.usage),
+    scores: field(event, 'scores', isArray).map(trialScore),
+    ...(error !== undefined && { error }),
+  };
+}
+
+function trialScore(item: unknown): TrialScore {
+  const score = object(item, 'score');
+  const reason = optionalText(score, 'reason', 'score reason');
+  return {
+    name: field(score, 'name', isString, 'score name'),
+    version: field(score, 'version', isString, 'score version'),
+    value: field(score, 'value', isUnit, 'score value'),
+    pass: field(score, 'pass', isBoolean, 'score pass'),
+    ...(reason !== undefined && { reason }),
+    judge: judgeFields(score.data),
+  };
+}
+
+/** `<name>: <message>` of the `error` of a trial, as core words the reason of a case. */
+function trialError(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const error = object(value, 'error');
+  const name = field(error, 'name', isString, 'error.name');
+  return `${name}: ${field(error, 'message', isString, 'error.message')}`;
 }
 
 /** The strings of `data.judge`. The data is free-form, so anything else is ignored. */
@@ -178,8 +246,8 @@ function caseStarted(event: Json): { caseId: string; tags: string[] } {
 }
 
 function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
-  const { reason, inputHash } = event;
-  if (reason !== undefined && typeof reason !== 'string') throw new InvalidEvent('invalid reason');
+  const reason = optionalText(event, 'reason');
+  const { inputHash } = event;
   // A hash in another form from a later writer still compares by equality, so any non-empty text goes.
   if (inputHash !== undefined && (typeof inputHash !== 'string' || inputHash === '')) {
     throw new InvalidEvent('invalid inputHash');
@@ -196,13 +264,19 @@ function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
 }
 
 function checkRecord(event: Json): CheckRecord {
-  const { reason } = event;
-  if (reason !== undefined && typeof reason !== 'string') throw new InvalidEvent('invalid reason');
+  const reason = optionalText(event, 'reason');
   return {
     name: field(event, 'name', isString),
     outcome: field(event, 'outcome', isCheckOutcome),
     ...(reason !== undefined && { reason }),
   };
+}
+
+/** The text of a field that may be absent. A value that is not a string is not valid. */
+function optionalText(object: Json, name: string, path = name): string | undefined {
+  const value = object[name];
+  if (value !== undefined && typeof value !== 'string') throw new InvalidEvent(`invalid ${path}`);
+  return value;
 }
 
 function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
@@ -246,6 +320,7 @@ const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isString);
 const isCaseOutcome = (value: unknown): value is CaseOutcome => CASE_OUTCOMES.includes(value);
 const isCheckOutcome = (value: unknown): value is CheckOutcome => CHECK_OUTCOMES.includes(value);
+const isTrialOutcome = (value: unknown): value is TrialOutcome => TRIAL_OUTCOMES.includes(value);
 // Any non-empty string: a newer writer may add a reason, and the report only shows it.
 const isStoppedBy = (value: unknown): value is StoppedBy =>
   typeof value === 'string' && value !== '';

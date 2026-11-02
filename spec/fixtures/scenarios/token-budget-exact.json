@@ -23,11 +23,11 @@
       }
     ]
   },
-  "policy": { "attempts": 2, "verdict": "all", "earlyStop": false },
+  "policy": { "trials": 2, "verdict": "all", "earlyStop": false },
   "options": { "tokenBudget": 20 },
   "checks": [{ "name": "all cases", "atLeast": 1 }],
   "expected": {
-    "policy": { "attempts": 2, "verdict": "all", "earlyStop": false, "errorRetries": 0 },
+    "policy": { "trials": 2, "verdict": "all", "earlyStop": false, "errorRetries": 0 },
     "datasetHash": "sha256:dffe476dda78243af74c944feeda7e2d0a21ff6fcf4a828c4f3b8733ce38ba03",
     "cases": [
       { "caseId": "a", "outcome": "pass", "passes": 2, "failures": 0, "errors": 0, "trials": 2 },

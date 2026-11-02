@@ -1,12 +1,17 @@
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   defineEval,
   isInfrastructureError,
   type Reporter,
+  type RunStarted,
   rate,
   type Scorer,
   type TrialContext,
 } from '@trialkit/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeEval, evalSuite } from '../src/index.js';
 
 // A fake node:test. It records what the adapter declares, and the tests below run the callbacks
@@ -38,10 +43,24 @@ vi.mock('node:test', () => ({
   },
 }));
 
-beforeEach(() => {
+// A suite with no `reporters` option writes its run to eval-results/ in the working directory, so
+// each test runs in a new temporary directory.
+const startDir = process.cwd();
+let workDir = startDir;
+
+beforeEach(async () => {
   declared.suites.length = 0;
   declared.tests.length = 0;
   declared.hooks.length = 0;
+  workDir = await mkdtemp(join(tmpdir(), 'trialkit-node-test-'));
+  process.chdir(workDir);
+});
+
+afterEach(async () => {
+  // As node:test does after the tests of a suite: each closing hook ends its run, and its file closes.
+  await Promise.allSettled(declared.hooks.map(({ fn }) => fn()));
+  process.chdir(startDir);
+  await rm(workDir, { recursive: true, force: true });
 });
 
 /**
@@ -254,7 +273,7 @@ describe('describeEval', () => {
   it('declares one test for each it, with only and skip as test options, and shows the trial counts', async () => {
     describeEval(
       'classify',
-      { task: async (text: string) => text.toUpperCase(), attempts: 2 },
+      { task: async (text: string) => text.toUpperCase(), trials: 2 },
       (it) => {
         it('upper', async ({ run }) => {
           if ((await run('a')) !== 'A') throw new Error('not upper case');
@@ -273,5 +292,77 @@ describe('describeEval', () => {
       skipped: [],
       diagnostics: ['2/2 trials passed'],
     });
+  });
+});
+
+describe('the default reporter', () => {
+  const single = defineEval({
+    name: 'single',
+    dataset: { id: 'single', cases: [{ id: 'a', input: 'right' as Step }] },
+    task,
+    scorers: [exact],
+  });
+  const upper = async (text: string) => text.toUpperCase();
+
+  /** Runs every declared test with a fake context, then every closing hook, as node:test does. */
+  async function runAll(): Promise<void> {
+    const t = { signal: new AbortController().signal, skip: () => {}, diagnostic: () => {} };
+    for (const test of declared.tests) await test.fn(t);
+    for (const hook of declared.hooks) await hook.fn();
+  }
+
+  /** Each file in eval-results/ of the working directory, with the run id of its RunStarted. */
+  async function recorded(): Promise<{ file: string; runId: string }[]> {
+    const files = existsSync('eval-results') ? (await readdir('eval-results')).sort() : [];
+    return Promise.all(
+      files.map(async (file) => {
+        const [first = ''] = (await readFile(join('eval-results', file), 'utf8')).split('\n');
+        return { file, runId: (JSON.parse(first) as RunStarted).runId };
+      }),
+    );
+  }
+
+  it('writes the run of an evalSuite with no reporters to eval-results/<eval name>.<run id>.jsonl', async () => {
+    evalSuite(single);
+    await runAll();
+    const runs = await recorded();
+    expect(runs.map(({ file, runId }) => file === `single.${runId}.jsonl`)).toEqual([true]);
+  });
+
+  it('writes the run of a describeEval with no reporters there too', async () => {
+    describeEval('upper', { task: upper }, (it) => {
+      it('a', async ({ run }) => {
+        if ((await run('a')) !== 'A') throw new Error('not upper case');
+      });
+    });
+    await runAll();
+    const runs = await recorded();
+    expect(runs.map(({ file, runId }) => file === `upper.${runId}.jsonl`)).toEqual([true]);
+  });
+
+  it('writes one file for each run: two suites of one eval write two files', async () => {
+    evalSuite(single, { name: 'single [model a]' });
+    evalSuite(single, { name: 'single [model b]' });
+    await runAll();
+    const runs = await recorded();
+    expect(runs.map(({ file, runId }) => file === `single.${runId}.jsonl`)).toEqual([true, true]);
+    expect(runs[0]?.runId).not.toBe(runs[1]?.runId);
+  });
+
+  it('writes nothing with reporters: [], and only to the reporters that the options name', async () => {
+    const types: string[] = [];
+    evalSuite(single, { reporters: [] });
+    describeEval(
+      'upper',
+      { task: upper, reporters: [{ onEvent: ({ type }) => void types.push(type) }] },
+      (it) => {
+        it('a', async ({ run }) => {
+          await run('a');
+        });
+      },
+    );
+    await runAll();
+    expect(existsSync('eval-results')).toBe(false);
+    expect([types[0], types.at(-1)]).toEqual(['RunStarted', 'RunCompleted']);
   });
 });

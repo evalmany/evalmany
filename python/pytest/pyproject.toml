@@ -1,7 +1,7 @@
 [project]
-name = "trialkit-pytest"
+name = "pytest-trialkit"
 version = "0.1.0"
-description = "pytest adapter for trialkit: one test per eval case, and one test for the set checks."
+description = "Run trialkit LLM evals as pytest tests: one test per case, a verdict from repeated trials."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["trialkit-core>=0.1.0,<0.2", "pytest>=8,<10"]

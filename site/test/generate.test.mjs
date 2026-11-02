@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
+
 import { test } from 'node:test';
 import { generate } from '../scripts/generate.mjs';
 import { parse, walk } from '../scripts/markdown.mjs';
@@ -35,9 +47,15 @@ test('the Markdown of this repository makes the pages of the site', () => {
     assert.ok(paths.includes(path), `${path} is a page`);
     assert.match(pages.get(path), /^---\ntitle: ".+"\n/);
   }
-  // One page for each `##` section of the guide, and one for each package.
+  // One page for each `##` section of the guide, and one for each package README.
   assert.ok(paths.filter((path) => path.startsWith('guide/')).length > 5);
-  assert.ok(paths.filter((path) => /^reference\/(typescript|python)\//.test(path)).length >= 16);
+  const readmes = ['packages', 'python'].flatMap((root) =>
+    readdirSync(join(REPO, root)).filter((name) => existsSync(join(REPO, root, name, 'README.md'))),
+  );
+  assert.equal(
+    paths.filter((path) => /^reference\/(typescript|python)\//.test(path)).length,
+    readmes.length,
+  );
 });
 
 test('no link of a page points into the repository: each is a link of the site or an address', () => {
@@ -54,7 +72,12 @@ test('no link of a page points into the repository: each is a link of the site o
 test('the home page has the words of the README', () => {
   const { landing } = generateHere();
   assert.ok(landing.tagline.length > 0);
-  assert.equal(landing.why.length, 5);
+  // Each bullet of the README's "Why trialkit" list is one point of the home page.
+  const why =
+    readFileSync(join(REPO, 'README.md'), 'utf8').split('## Why trialkit')[1]?.split('\n## ')[0] ??
+    '';
+  assert.equal(landing.why.length, why.split('\n').filter((line) => line.startsWith('- ')).length);
+  assert.ok(landing.why.length > 0);
   assert.ok(landing.install.startsWith('npm install'));
   assert.ok(landing.example.code.includes('describeEval'));
 });

@@ -177,7 +177,7 @@ def scorer(
 class AtLeast:
     """A verdict: at least `n` of the counted trials must pass.
 
-    `n` is an integer from 1 to `attempts`.
+    `n` is an integer from 1 to `trials`.
     """
 
     n: int
@@ -255,13 +255,14 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
     scorers: Sequence[Scorer[InputT, OutputT, ExpectedT]]
     _: KW_ONLY
     # The most trials per case that count toward the verdict. An integer >= 1.
-    attempts: int | None = 1
-    # How many of the attempts must pass. `"all"` needs `attempts` passes, `"majority"` needs
-    # `attempts // 2 + 1`, `AtLeast(n)` needs `n`.
+    trials: int | None = 1
+    # How many of the trials must pass. `"all"` needs `trials` passes, `"majority"` needs
+    # `trials // 2 + 1`, `AtLeast(n)` needs `n`.
     verdict: Verdict | None = "all"
-    # Stop when the remaining attempts cannot change the verdict. A `bool`.
+    # Stop when the remaining trials cannot change the verdict. A `bool`.
     early_stop: bool | None = True
-    # Extra trials for trials that end in `error`. They do not count as attempts. An integer >= 0.
+    # Extra trials for trials that end in `error`. They do not count toward `trials`. An integer
+    # >= 0.
     error_retries: int | None = 0
     checks: Sequence[SetCheck] = ()
     # Not a field. The old argument, kept only to say where its fields went.
@@ -270,7 +271,7 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
     def __post_init__(self, policy: object) -> None:
         __tracebackhide__ = True
         if policy is not _REMOVED:
-            raise TypeError("policy was removed: put attempts at the top level")
+            raise TypeError("policy was removed: put trials at the top level")
         # The `where` of a check and the code that reads `checks` never see `None`.
         if self.checks is None:
             object.__setattr__(self, "checks", ())

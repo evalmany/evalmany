@@ -1,5 +1,5 @@
 {
-  "description": "What readRuns (TypeScript) and read_runs (Python) find in each file of this folder when they read the folder: the runs, with the types of their events in order, and the problems. The file has one entry for each .jsonl file.",
+  "description": "What readRuns (TypeScript) and read_runs (Python) find in each file of this folder when they read the folder: the runs, with the types of their events in order, and the problems. The file has one entry for each .jsonl file. The block attachments is for a read with the option attachments.",
   "files": {
     "attachments.jsonl": {
       "runs": [
@@ -159,6 +159,21 @@
         }
       ]
     },
+    "kept-attachments.jsonl": {
+      "runs": [
+        {
+          "runId": "00000000-0000-4000-8000-000000000031",
+          "complete": true,
+          "events": "RunStarted CaseStarted TrialCompleted CaseCompleted RunCompleted"
+        },
+        {
+          "runId": "00000000-0000-4000-8000-000000000032",
+          "complete": false,
+          "events": "RunStarted"
+        }
+      ],
+      "problems": []
+    },
     "lone-cr.jsonl": {
       "runs": [
         {
@@ -184,7 +199,7 @@
         },
         {
           "line": 3,
-          "reason": "TrialStarted has no attempt"
+          "reason": "TrialStarted has no trial"
         },
         {
           "line": 4,
@@ -510,6 +525,22 @@
           "reason": "invalid JSON"
         }
       ]
+    }
+  },
+  "attachments": {
+    "description": "What readRuns({ attachments }) and read_runs(attachments=...) keep in the runs of the files named here, when they read this folder with these names: the Attachment events with one of the names, in file order, as caseId, trial, name and value. The runs and the problems are as in files, so the option changes neither. Without the option, no run has an attachment. An attachment of a run that has not started, and one after RunCompleted, is left out without a problem.",
+    "names": ["run"],
+    "files": {
+      "kept-attachments.jsonl": {
+        "00000000-0000-4000-8000-000000000031": [
+          { "caseId": "a", "trial": 1, "name": "run", "value": { "input": "x", "output": "y" } },
+          { "caseId": "a", "trial": 2, "name": "run", "value": { "input": "x", "output": null } }
+        ],
+        "00000000-0000-4000-8000-000000000032": [
+          { "caseId": "b", "trial": 1, "name": "run", "value": { "input": "z" } },
+          { "caseId": "b", "trial": 2, "name": "run", "value": { "input": "w", "output": "v" } }
+        ]
+      }
     }
   }
 }

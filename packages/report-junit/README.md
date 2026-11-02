@@ -35,15 +35,15 @@ One `<testsuite>` per run, named after the eval. Its `tests`, `failures`, `error
 
 One `<testcase>` per case, with `classname` set to the eval name and `name` set to the case id. Each set check is one `<testcase>` named `set checks > <check name>`.
 
-| Outcome                           | JUnit element                                                                                                                            |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `pass`                            | none                                                                                                                                     |
-| `fail` (case)                     | `<failure message="<reason>">`: the attempts that did not pass, with each failing score and its reason, and the error when there is one. |
-| `error` (case)                    | `<error message="<reason>">`: the same details.                                                                                          |
-| `skip`                            | `<skipped message="<reason>"/>`                                                                                                          |
-| `xfail`                           | `<skipped message="known failure: <reason>"/>`                                                                                           |
-| `xpass`                           | passes, with `<system-out>` that repeats the reason, so the mark can be removed.                                                         |
-| set check `fail`, `error`, `skip` | the same as the case outcomes, with the value in the element text.                                                                       |
+| Outcome                           | JUnit element                                                                                                                          |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `pass`                            | none                                                                                                                                   |
+| `fail` (case)                     | `<failure message="<reason>">`: the trials that did not pass, with each failing score and its reason, and the error when there is one. |
+| `error` (case)                    | `<error message="<reason>">`: the same details.                                                                                        |
+| `skip`                            | `<skipped message="<reason>"/>`                                                                                                        |
+| `xfail`                           | `<skipped message="known failure: <reason>"/>`                                                                                         |
+| `xpass`                           | passes, with `<system-out>` that repeats the reason, so the mark can be removed.                                                       |
+| set check `fail`, `error`, `skip` | the same as the case outcomes, with the value in the element text.                                                                     |
 
 `time` is in seconds with three decimals. It is the sum of the trial durations of a case. Set checks have no time.
 

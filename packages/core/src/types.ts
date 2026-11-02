@@ -30,8 +30,8 @@ export interface TokenUsage {
 
 export interface TrialContext {
   readonly caseId: string;
-  /** 1-based. Trials that end in `error` also get a number. */
-  readonly attempt: number;
+  /** The number of the trial, from 1. Trials that end in `error` also get a number. */
+  readonly trial: number;
   /** Aborts when the run aborts, the trial times out, or the trial ends. */
   readonly signal: AbortSignal;
   /**
@@ -100,17 +100,17 @@ export type Verdict = 'all' | 'majority' | { atLeast: number };
  */
 export interface TrialPolicy {
   /** The most trials that count toward the verdict. An integer >= 1. Default: 1. */
-  attempts?: number;
+  trials?: number;
   /**
-   * How many of the attempts must pass. `{ atLeast: n }` needs an integer `n` from 1 to `attempts`.
+   * How many of the trials must pass. `{ atLeast: n }` needs an integer `n` from 1 to `trials`.
    * Default: `'all'`.
    */
   verdict?: Verdict;
-  /** Stop when the remaining attempts cannot change the verdict. A boolean. Default: true. */
+  /** Stop when the remaining trials cannot change the verdict. A boolean. Default: true. */
   earlyStop?: boolean;
   /**
    * Extra trials for trials that end in `error` (a timeout, an HTTP error, a network error). They
-   * do not count as attempts. Default: 0.
+   * do not count toward `trials`. Default: 0.
    */
   errorRetries?: number;
 }
@@ -132,7 +132,7 @@ export interface SetCheck {
   evaluate(results: readonly CaseResult[]): ScoreValue;
 }
 
-/** An eval as data. The four fields of `TrialPolicy` are at its top level; the default is one attempt. */
+/** An eval as data. The four fields of `TrialPolicy` are at its top level; the default is one trial. */
 export interface EvalDefinition<I, O, E = unknown> extends TrialPolicy {
   /** A non-empty string. */
   name: string;
@@ -164,7 +164,7 @@ export interface Attachment {
 }
 
 export interface TrialResult {
-  attempt: number;
+  trial: number;
   outcome: TrialOutcome;
   scores: Score[];
   durationMs: number;

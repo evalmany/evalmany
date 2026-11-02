@@ -11,7 +11,7 @@ import {
 
 /**
  * An AI SDK language model, or the id of a model that the AI SDK's default provider serves.
- * It is a local type, so the declarations of this package do not import `ai`. A `LanguageModel`
+ * It is a local type, so the declarations of this module do not import `ai`. A `LanguageModel`
  * from `ai` 6 or 7 fits it, for example `anthropic('claude-haiku-5.5')` from `@ai-sdk/anthropic`.
  */
 export type AiSdkLanguageModel =

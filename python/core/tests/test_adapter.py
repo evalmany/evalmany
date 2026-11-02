@@ -443,7 +443,7 @@ class TestCaseTests:
         self,
     ) -> None:
         async def flaky(text: str, ctx: TrialContext) -> str:
-            if ctx.attempt == 1:
+            if ctx.trial == 1:
                 raise ConnectionError("connection refused")
             return text
 
@@ -457,7 +457,7 @@ class TestCaseTests:
             dataset=Dataset(id="flaky", cases=[EvalCase(id="case", input="x")]),
             task=flaky,
             scorers=[low],
-            attempts=2,
+            trials=2,
             error_retries=1,
         )
 
@@ -508,12 +508,12 @@ class TestCaseTests:
     @asynctest
     async def test_takes_the_cause_of_the_last_trial_that_ended_in_error(self) -> None:
         async def flaky(text: str, ctx: TrialContext) -> str:
-            raise ConnectionError(f"refused in trial {ctx.attempt}")
+            raise ConnectionError(f"refused in trial {ctx.trial}")
 
         definition = replace(
             define([EvalCase(id="case", input="x")]),
             task=flaky,
-            attempts=1,
+            trials=1,
             error_retries=1,
         )
 
@@ -1241,7 +1241,7 @@ class TestTracebackOfADeclaration:
             {"name": ""},
             {"checks": [rate("no threshold")]},
             {"dataset": Dataset(id="bad", cases=[EvalCase(id="a", input=object())])},
-            {"attempts": 0},
+            {"trials": 0},
             {"verdict": "once"},
             {"policy": "once"},
         ],

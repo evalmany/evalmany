@@ -2,8 +2,14 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { runEval } from '../src/index.js';
-import { jsonlFile, type RunFileOptions, runFileOpener } from '../src/node/index.js';
+import { createSuite, type SuiteOptions } from '../src/adapter.js';
+import { runEval, type TrialkitEvent } from '../src/index.js';
+import {
+  jsonlFile,
+  type RunFileOptions,
+  runFileOpener,
+  withDefaultReporters,
+} from '../src/node/index.js';
 import { scriptedEval } from './helpers.js';
 
 const tempDirs: string[] = [];
@@ -95,5 +101,97 @@ describe('file reporter options', () => {
     expect(result.reporterErrors).toEqual([]);
     // The 7 events of one run: the attachment of the task call is one of them.
     expect((await readFile(path, 'utf8')).trim().split('\n')).toHaveLength(7);
+  });
+});
+
+describe('withDefaultReporters', () => {
+  /** Declares the suite of the eval `cities` with the options, runs its tests and closes it, as a runner does. */
+  async function runSuite(options: SuiteOptions): Promise<void> {
+    const suite = createSuite({ ...scriptedEval({ a: ['pass'] }), name: 'cities' }, options);
+    for (const test of suite.tests) await test.run();
+    await suite.close();
+  }
+
+  /** Runs `work` in a new temporary directory, the working directory meanwhile, and returns it. */
+  async function inNewDirectory(work: () => Promise<void>): Promise<string> {
+    const dir = await tempDir();
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      await work();
+    } finally {
+      process.chdir(cwd);
+    }
+    return dir;
+  }
+
+  /** Each file in eval-results/ of the directory, with the run id and the event types of its run. */
+  async function recorded(
+    dir: string,
+  ): Promise<{ file: string; runId: string; types: string[] }[]> {
+    const results = join(dir, 'eval-results');
+    const files = (await readdir(results)).sort();
+    return Promise.all(
+      files.map(async (file) => {
+        const text = await readFile(join(results, file), 'utf8');
+        const events = text
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line) as TrialkitEvent);
+        return { file, runId: events[0]?.runId ?? '', types: events.map(({ type }) => type) };
+      }),
+    );
+  }
+
+  it.each<[string, SuiteOptions]>([
+    ['no reporters', {}],
+    ['reporters: undefined', { reporters: undefined } as unknown as SuiteOptions],
+  ])(
+    'gives options with %s one jsonlFile that writes eval-results/<eval name>.<run id>.jsonl in the working directory',
+    async (_, options) => {
+      const dir = await inNewDirectory(() => runSuite(withDefaultReporters(options)));
+      const [run, ...others] = await recorded(dir);
+      expect(others).toEqual([]);
+      expect(run?.file).toBe(`cities.${run?.runId}.jsonl`);
+      expect([run?.types[0], run?.types.at(-1)]).toEqual(['RunStarted', 'RunCompleted']);
+    },
+  );
+
+  it('writes each run to a file of its own, named by its run id', async () => {
+    const options = withDefaultReporters({});
+    const dir = await inNewDirectory(async () => {
+      await runSuite(options);
+      await runSuite(options);
+    });
+    const runs = await recorded(dir);
+    expect(runs.map(({ file, runId }) => file === `cities.${runId}.jsonl`)).toEqual([true, true]);
+    expect(new Set(runs.map(({ runId }) => runId)).size).toBe(2);
+  });
+
+  it('records nothing for reporters: [], and leaves the options as they are', async () => {
+    const options: SuiteOptions = { reporters: [] };
+    expect(withDefaultReporters(options)).toBe(options);
+    const dir = await inNewDirectory(() => runSuite(withDefaultReporters(options)));
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('keeps the reporters of the options, and writes no file of its own', async () => {
+    const types: string[] = [];
+    const options: SuiteOptions = { reporters: [{ onEvent: ({ type }) => void types.push(type) }] };
+    expect(withDefaultReporters(options)).toBe(options);
+    const dir = await inNewDirectory(() => runSuite(withDefaultReporters(options)));
+    expect(await readdir(dir)).toEqual([]);
+    expect([types[0], types.at(-1)]).toEqual(['RunStarted', 'RunCompleted']);
+  });
+
+  it.each<[unknown, string]>([
+    [null, 'null'],
+    [[], '[]'],
+    ['reporters', '"reporters"'],
+  ])('leaves %j as it is, so that the suite refuses it', (options, shown) => {
+    expect(withDefaultReporters(options)).toBe(options);
+    expect(() =>
+      createSuite(scriptedEval({ a: ['pass'] }), withDefaultReporters(options) as SuiteOptions),
+    ).toThrow(`options must be an object, got ${shown}`);
   });
 });

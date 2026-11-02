@@ -46,7 +46,7 @@ interface CaseSpan {
   ctx: Context;
   /** The message of the first trial that ended in `error`. */
   error?: string;
-  /** The trial spans that have not ended yet, by attempt. */
+  /** The trial spans that have not ended yet, by trial number. */
   trials: Map<number, OtelSpan>;
 }
 
@@ -100,21 +100,21 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     const evalCase = run.cases.get(event.caseId);
     if (!evalCase) return;
     const span = tracer.startSpan(
-      `trialkit.trial ${event.caseId} #${event.attempt}`,
+      `trialkit.trial ${event.caseId} #${event.trial}`,
       {
         startTime: new Date(event.time),
-        attributes: { 'trialkit.case_id': event.caseId, 'trialkit.attempt': event.attempt },
+        attributes: { 'trialkit.case_id': event.caseId, 'trialkit.trial': event.trial },
       },
       evalCase.ctx,
     );
-    evalCase.trials.set(event.attempt, span);
+    evalCase.trials.set(event.trial, span);
   }
 
   function completeTrial(run: RunSpan, event: TrialCompleted): void {
     const evalCase = run.cases.get(event.caseId);
-    const span = evalCase?.trials.get(event.attempt);
+    const span = evalCase?.trials.get(event.trial);
     if (!evalCase || !span) return;
-    evalCase.trials.delete(event.attempt);
+    evalCase.trials.delete(event.trial);
     recordTrialResult(span, event);
     let message: string | undefined;
     if (event.outcome === 'error') {

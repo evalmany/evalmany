@@ -1,7 +1,7 @@
 {
-  "name": "@trialkit/cli",
+  "name": "trialkit",
   "version": "0.1.0",
-  "description": "Command line for trialkit: trend reports over a history of JSON Lines results, and a comparison of two runs.",
+  "description": "Pass-rate trends with 95% intervals, per-run drill-down and a noise-aware pull request gate, from trialkit JSON Lines results.",
   "keywords": [
     "trialkit",
     "eval",

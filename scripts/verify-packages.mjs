@@ -9,7 +9,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, posix } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { publint } from 'publint';
 import { formatMessage } from 'publint/utils';
@@ -22,7 +22,7 @@ const FORBIDDEN_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 // What a Python distribution may require besides the trialkit distributions: the technology that
 // it integrates. The TypeScript packages list the same as peers.
-const PYTHON_INTEGRATIONS = { 'trialkit-pytest': ['pytest'] };
+const PYTHON_INTEGRATIONS = { 'pytest-trialkit': ['pytest'] };
 // A peer can supply modules under other package names: Jest provides `@jest/globals` to the test
 // files, and to the packages that they import.
 const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
@@ -156,10 +156,8 @@ async function verify(scratchDir) {
   const needsPeer = new Set();
   for (const { dir, pkg } of packages) {
     const imports = scanImports(dir);
-    // A package that imports a peer needs it installed to load. (The test of its types does not.)
-    if (imports.some((i) => !i.declaration && !i.name.startsWith('@trialkit/'))) {
-      needsPeer.add(pkg.name);
-    }
+    // An entry that imports a peer needs it installed to load. (The test of its types does not.)
+    for (const specifier of entriesImportingPeer(dir, pkg)) needsPeer.add(specifier);
     const problems = rules.flatMap((rule) => rule(pkg, dir, imports));
     const { messages } = await publint({ pkgDir: dir, level: 'suggestion', strict: true });
     problems.push(...messages.map((m) => `publint: ${formatMessage(m, pkg)}`));
@@ -350,16 +348,9 @@ function scanImports(dir) {
       ...typeReferenceDirectives.map((i) => `@types/${i.fileName}`),
     ];
     for (const specifier of specifiers) {
-      const name = moduleName(specifier);
-      if (
-        /^[./]/.test(specifier) ||
-        specifier.startsWith('node:') ||
-        builtinModules.includes(name)
-      ) {
-        continue;
-      }
+      if (!isExternal(specifier)) continue;
       found.push({
-        name,
+        name: moduleName(specifier),
         file: file.replaceAll('\\', '/'),
         declaration: /\.d\.[cm]?ts$/.test(file),
       });
@@ -372,6 +363,47 @@ function scanImports(dir) {
 function moduleName(specifier) {
   const [first, second] = specifier.split('/');
   return first.startsWith('@') ? `${first}/${second}` : first;
+}
+
+/** A module that a package has to declare: not a relative path, not built into Node.js. */
+function isExternal(specifier) {
+  return (
+    !/^[./]/.test(specifier) &&
+    !specifier.startsWith('node:') &&
+    !builtinModules.includes(moduleName(specifier))
+  );
+}
+
+/**
+ * The specifiers of the entries that Node.js cannot load without a peer, for example
+ * `@trialkit/judge/ai-sdk`. A package can have entries that need no peer.
+ */
+function entriesImportingPeer(dir, pkg) {
+  return Object.entries(pkg.exports)
+    .filter(([subpath]) => subpath !== './package.json')
+    .filter(([, conditions]) =>
+      [conditions.default, conditions.import?.default, conditions.require?.default]
+        .filter((file) => typeof file === 'string')
+        .some((file) => importsPeer(dir, file.replace(/^\.\/dist\//, ''), new Set())),
+    )
+    .map(([subpath]) => pkg.name + subpath.slice(1));
+}
+
+/**
+ * True when the file of `dist`, or a file that it imports, imports a module that is not a
+ * trialkit package: the peer supplies it. `seen` keeps the walk out of an import cycle. A file that
+ * is missing imports nothing here: publint reports it.
+ */
+function importsPeer(dir, file, seen) {
+  const path = join(dir, 'dist', file);
+  if (seen.has(file) || !existsSync(path)) return false;
+  seen.add(file);
+  const { importedFiles } = typescript.preProcessFile(readFileSync(path, 'utf8'), true, true);
+  return importedFiles.some(({ fileName }) =>
+    fileName.startsWith('.')
+      ? importsPeer(dir, posix.join(posix.dirname(file), fileName), seen)
+      : isExternal(fileName) && !moduleName(fileName).startsWith('@trialkit/'),
+  );
 }
 
 /**

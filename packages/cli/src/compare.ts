@@ -1,6 +1,6 @@
 import { rateDifference } from '@trialkit/core';
 import { labelChanges, policyChanges } from './changes.js';
-import { JUDGE_FIELDS } from './decode.js';
+import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { plural, policyValueText } from './format.js';
 import { caseFlipKind, changeKind, endedInError, regressionOf, resolveGate } from './gate.js';
 import { estimates } from './rates.js';
@@ -16,7 +16,6 @@ import type {
   FlipKind,
   GateRule,
   HistoryRun,
-  JudgeField,
   NotCompared,
   PassRates,
   RateChange,
@@ -82,11 +81,6 @@ const FLIP_ORDER: Record<FlipKind, number> = {
 };
 /** The runs that the message of an ambiguous series lists; one more word counts the rest. */
 const MAX_LISTED_RUNS = 5;
-const JUDGE_NAMES: Record<JudgeField, string> = {
-  template: 'template',
-  model: 'model',
-  promptHash: 'prompt hash',
-};
 
 /**
  * Compares two sets of runs, for example the runs of the base branch and the runs of a pull

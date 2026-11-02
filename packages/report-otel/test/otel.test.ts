@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { otelReporter } from '../src/index.js';
 
 const T0 = Date.UTC(2026, 9, 31, 12);
-const POLICY = { attempts: 1, verdict: 'all', earlyStop: true, errorRetries: 0 } as const;
+const POLICY = { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 } as const;
 const DATASET = { id: 'd', hash: 'h1', size: 1 };
 const LIBRARY = { name: 'trialkit', version: '0.0.0' };
 
@@ -56,8 +56,8 @@ function caseStarted(runId: string, ms: number, caseId: string): TrialkitEvent {
   return ev(runId, ms, { type: 'CaseStarted', caseId, tags: [] });
 }
 
-function trialStarted(runId: string, ms: number, caseId: string, attempt = 1): TrialkitEvent {
-  return ev(runId, ms, { type: 'TrialStarted', caseId, attempt });
+function trialStarted(runId: string, ms: number, caseId: string, trial = 1): TrialkitEvent {
+  return ev(runId, ms, { type: 'TrialStarted', caseId, trial });
 }
 
 function trialCompleted(
@@ -67,7 +67,7 @@ function trialCompleted(
 ): TrialkitEvent {
   return ev(runId, ms, {
     type: 'TrialCompleted',
-    attempt: 1,
+    trial: 1,
     scores: [],
     durationMs: 0,
     ...fields,
@@ -175,7 +175,7 @@ describe('otelReporter', () => {
     });
     expect(trial.attributes).toMatchObject({
       'trialkit.case_id': 'c1',
-      'trialkit.attempt': 1,
+      'trialkit.trial': 1,
       'trialkit.outcome': 'pass',
       'trialkit.score.exact.value': 1,
       'trialkit.score.exact.pass': true,
@@ -263,7 +263,7 @@ describe('otelReporter', () => {
     await emit(reporter, [
       runStarted('a', 0, 'alpha'),
       runStarted('b', 5, 'beta'),
-      // Both runs use the case id c1 and attempt 1: the reporter must keep them apart.
+      // Both runs use the case id c1 and trial 1: the reporter must keep them apart.
       caseStarted('a', 10, 'c1'),
       caseStarted('b', 15, 'c1'),
       trialStarted('a', 20, 'c1'),
@@ -311,17 +311,17 @@ describe('otelReporter', () => {
     expect(beta.status.code).toBe(SpanStatusCode.UNSET);
   });
 
-  it('nests each attempt of a case under the case span, and ends each at its own event', async () => {
+  it('nests each trial of a case under the case span, and ends each at its own event', async () => {
     const { reporter, finished } = setup();
     await emit(reporter, [
       runStarted('r1', 0, 'qa'),
       caseStarted('r1', 10, 'c1'),
       trialStarted('r1', 20, 'c1', 1),
-      trialCompleted('r1', 30, { caseId: 'c1', attempt: 1, outcome: 'fail' }),
+      trialCompleted('r1', 30, { caseId: 'c1', trial: 1, outcome: 'fail' }),
       trialStarted('r1', 40, 'c1', 2),
       trialCompleted('r1', 60, {
         caseId: 'c1',
-        attempt: 2,
+        trial: 2,
         outcome: 'error',
         error: { name: 'Error', message: 'retry boom' },
       }),
@@ -337,9 +337,9 @@ describe('otelReporter', () => {
       'trialkit.run qa',
     ]);
     const kase = named(spans, 'trialkit.case c1');
-    const attempts = childrenOf(spans, kase);
-    expect(attempts.map((span) => span.attributes['trialkit.attempt'])).toEqual([1, 2]);
-    const [first, second] = attempts;
+    const trials = childrenOf(spans, kase);
+    expect(trials.map((span) => span.attributes['trialkit.trial'])).toEqual([1, 2]);
+    const [first, second] = trials;
     expect(msOf(first?.endTime ?? [0, 0])).toBe(T0 + 30);
     expect(msOf(second?.endTime ?? [0, 0])).toBe(T0 + 60);
     expect(second?.status).toEqual({ code: SpanStatusCode.ERROR, message: 'retry boom' });

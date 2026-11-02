@@ -32,10 +32,10 @@
       }
     ]
   },
-  "policy": { "attempts": 2, "verdict": "all", "earlyStop": false, "errorRetries": 1 },
+  "policy": { "trials": 2, "verdict": "all", "earlyStop": false, "errorRetries": 1 },
   "checks": [{ "name": "quality", "where": { "tag": "quality" }, "atLeast": 0.5 }],
   "expected": {
-    "policy": { "attempts": 2, "verdict": "all", "earlyStop": false, "errorRetries": 1 },
+    "policy": { "trials": 2, "verdict": "all", "earlyStop": false, "errorRetries": 1 },
     "datasetHash": "sha256:cb367ec35502cec0d92be77e818dcc198974eab68133b0e516a694e8489070c9",
     "cases": [
       {

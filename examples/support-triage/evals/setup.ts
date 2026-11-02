@@ -8,7 +8,7 @@
 // `TRIAGE_JUDGE_MODEL` picks the judge model (default: `DEFAULT_JUDGE`).
 import { fileURLToPath } from 'node:url';
 import type { ModelClient } from '@trialkit/core';
-import { openaiModel } from '@trialkit/model-openai';
+import { openaiModel } from '@trialkit/judge/openai';
 import { type Fetch, type ModelTarget, modelFromEnv } from '../src/model.ts';
 import { recordingFetch, replayFetch } from './cassette.ts';
 

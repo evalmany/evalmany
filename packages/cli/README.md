@@ -1,4 +1,4 @@
-# @trialkit/cli
+# trialkit
 
 Command line for trialkit. It has two commands.
 
@@ -8,7 +8,7 @@ Command line for trialkit. It has two commands.
 - a histogram of case consistency and a histogram of the values of each scorer;
 - the latest run, the cases that changed outcome since the run before it, and the runs that did not complete.
 
-Formats: one self-contained HTML file, Markdown (for `$GITHUB_STEP_SUMMARY` or a pull request comment), or JSON.
+Formats: one self-contained HTML file (the start time of each run opens a page with its cases and trials), Markdown (for `$GITHUB_STEP_SUMMARY` or a pull request comment), or JSON.
 
 `trialkit compare` compares two sets of results, for example the results of your main branch and of a pull request. It pairs the runs of an eval by their `model` label. For each pair, it shows the cases and the set checks that changed outcome, the change of the pass rates (overall and per tag) with 95% intervals, and what differs between the two runs: the dataset, the trial policy, the scorers, the judges and the labels. It compares a case only when both runs ran the same input: a case whose input hash changed is listed as `input changed`, not as a flip. Formats: text, Markdown (for a pull request comment), or JSON. It can fail a CI job when an eval regressed. The rule does not fail for one case that flips by chance, but it does fail for a case that ends in `error` (see [The regression rule](#the-regression-rule)).
 
@@ -17,7 +17,7 @@ Formats: one self-contained HTML file, Markdown (for `$GITHUB_STEP_SUMMARY` or a
 Pre-release: nothing is published yet, so this command works after the first release.
 
 ```sh
-npm install --save-dev @trialkit/cli @trialkit/core
+npm install --save-dev trialkit @trialkit/core
 ```
 
 Node.js 22.12 or later. ESM only. The package has no dependencies; `@trialkit/core` is a peer.
@@ -38,7 +38,7 @@ describeEval(
   'classify',
   {
     task: classify,
-    attempts: 3,
+    trials: 3,
     verdict: 'majority',
     reporters: [jsonlFile({ dir: 'eval-results' })],
     labels: {
@@ -118,13 +118,25 @@ Exit codes: 0 when the report is written, 1 when no run matches or an error occu
 - **Case pass rate**: `pass / (pass + fail)` over the cases of a run; `error`, `skip`, `xfail` and `xpass` cases are not in it. **Trial pass rate**: passed trials / (passed + failed trials), over the trials of the cases that passed or failed; the trials of the other cases are not in it. Each rate has its 95% Wilson interval.
 - **Error trials**: the trials that ended in `error` (a timeout, an HTTP error status such as a 503, a network failure). They tell you about infrastructure, not quality. A trial that threw anything else is a `fail`, and it is in the pass rates.
 - **Incomplete run**: a run without `RunCompleted` (the process stopped, or the file is cut off). The report lists it, but it is not in the trend, the histograms or the flips.
-- **Dataset or policy change**: the dataset hash, or the trial policy (`attempts`, `verdict`, `earlyStop`, `errorRetries`, compared as canonical JSON), differs from the previous completed run of the series. The rates do not compare, so the HTML trend marks the run with a hollow diamond and a dashed line and breaks the series line there. The tables and the Markdown flag it, for example `policy changed: attempts 3 → 5`.
+- **Dataset or policy change**: the dataset hash, or the trial policy (`trials`, `verdict`, `earlyStop`, `errorRetries`, compared as canonical JSON), differs from the previous completed run of the series. The rates do not compare, so the HTML trend marks the run with a hollow diamond and a dashed line and breaks the series line there. The tables and the Markdown flag it, for example `policy changed: trials 3 → 5`.
 - **Label change**: a `--mark` label differs from the previous completed run of the series. The trend shows a dotted line with the new value. Use it to see how one model does as the prompt changes.
 - **Case consistency**: per case, the trial pass rate over all completed runs in the window, in 6 bins: 0%, (0, 25%], (25%, 50%], (50%, 75%], (75%, 100%), 100%. At 0% and 100% the task gives the same result each time.
 - **Score distribution**: per scorer (`name@version`), the values of all trials of the completed runs in the window, in 10 bins: [0, 0.1), …, [0.9, 1].
 - **Flips**: the cases in the latest completed run and in the completed run before it whose outcome is different.
 
 Dataset, policy and label changes, and flips, compare with the run before, also when that run is outside the window. The Markdown table lists the changes in the window per series. The HTML trend starts its y axis 10% below the lowest interval bound (rounded down to 10%), and says so on the axis. The Markdown sparkline uses a fixed scale from `▁` (0%) to `█` (100%), so rows compare.
+
+### Run pages
+
+In the HTML report, select the start time of a run to open its page. The page lists the cases of the run by id, and the trials of each case:
+
+- the input and the output of the task call (the `run` attachment). A text of more than 300 characters shows its start; select `Show all` to read the rest;
+- each score with its value and its reason and, for a judge, its template, model and prompt hash;
+- the error of a trial, as `<name>: <message>`.
+
+A trial shows `Not recorded` when it has no `run` attachment: its file comes from a version that did not write one, or the trial ended before the task call settled. The attachments that a task adds with `ctx.attach` are not in the report. Select `← Back to the report` to return.
+
+The pages are in the same file. They need no script, no other file and no network, so the report works offline and as one CI artifact. Each trial in the window adds its texts to the file, so use `--last` or `--since` for a long history. Markdown and JSON have no run pages.
 
 ## Compare
 
@@ -183,7 +195,7 @@ Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, n
 | Kind    | What it compares                                                                                | Output                                                                                   |
 | ------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Dataset | The dataset hash                                                                                | `dataset hash: sha256:0123456789ab… → sha256:ba9876543210…`                              |
-| Policy  | `attempts`, `verdict`, `earlyStop` and `errorRetries`, as canonical JSON                        | `policy attempts: 3 → 5`                                                                 |
+| Policy  | `trials`, `verdict`, `earlyStop` and `errorRetries`, as canonical JSON                          | `policy trials: 3 → 5`                                                                   |
 | Scorer  | The version of each scorer, found by its name. A scorer that only one run has shows as `-`.     | `scorer tone version: classifier@1 → classifier@2`                                       |
 | Judge   | `data.judge.template`, `data.judge.model` and `data.judge.promptHash` of the scores of a scorer | `judge tone prompt hash: sha256:15163b3a5520… → sha256:30498effa1fe…`                    |
 | Label   | Every label of either run. A missing label shows as `-`.                                        | `Labels that differ: commit 879b9a0 → 1c2d3e4; prompt triage@4+879b9a → triage@5+1c2d3e` |
@@ -352,14 +364,15 @@ import { writeFile } from 'node:fs/promises';
 import {
   compareRuns,
   readHistory,
+  readTrials,
   renderComparison,
   renderReport,
   summarizeHistory,
-} from '@trialkit/cli';
+} from 'trialkit';
 
 const { runs, warnings } = await readHistory(['eval-history']);
 const summary = summarizeHistory(runs, { by: ['model'], last: 30 });
-await writeFile('report.html', renderReport(summary, 'html'));
+await writeFile('report.html', renderReport(summary, 'html', await readTrials(summary)));
 await writeFile('summary.md', renderReport(summary, 'markdown'));
 
 const head = await readHistory(['eval-results']);
@@ -389,6 +402,8 @@ The result of `compareRuns` has `by`, `gate`, `evals`, `notCompared` and `regres
 
 `cases` of a comparison has `compared` (the cases in both runs that were compared), `uncounted` (the ids of the compared cases that did not pass or fail in both runs), `inputChanged` (the ids of the cases in both runs whose `inputHash` differs, sorted: they have no flip, no rate and no tag), `onlyBase` and `onlyHead`. A case of a `HistoryRun` has the optional `inputHash`. A series in `notCompared` that has two completed runs but no case to compare has `cases` with the same four lists. Its `uncounted` has the cases that both runs have with the same input, and that did not pass or fail in both runs.
 
-`renderReport(summary, format)` writes `'html'` (default) or `'markdown'`. `renderComparison(comparison, format)` writes `'text'` (default) or `'markdown'`. Any other format throws a `RangeError`. For JSON, use `JSON.stringify`.
+`renderReport(summary, format, trials)` writes `'html'` (default) or `'markdown'`. With the `trials` that `readTrials` returns, the HTML report has a page for each run. Without them, it has none, and Markdown never has them. `renderComparison(comparison, format)` writes `'text'` (default) or `'markdown'`. Any other format throws a `RangeError`. For JSON, use `JSON.stringify`.
 
 `readHistory(paths)` reads files and directories as the commands do. It reads them with `readRuns` of `@trialkit/core/node`, and it also checks the fields that the reports read. It returns the `runs` and the `warnings`. A warning names the file, and the line when it is about one line. A file gets a warning for each of its first 3 invalid lines (a line that is not a valid event, or an event after `RunCompleted`, as in a file that holds its run twice) and one count for the others. Other warnings tell about an empty or unreadable file, a run without its `RunStarted` event, and a run that an earlier file has too. It throws for a path that does not exist; the commands check the paths first and exit with code 2. The package is ESM only: use `import`.
+
+`readTrials(summary)` reads the trials of the runs in the summary, for the run pages. It reads the files of these runs again, with the checks of `readHistory`, and it asks `readRuns` for the `run` attachments, which `readHistory` leaves out. It returns a `Map` by run id, of a `Map` by case id, of the trials of the case. A trial has its `trial` number, `outcome`, `scores`, an `error` (`<name>: <message>`) when it has one, and its `run` (`input`, and `output` when the task returned) when the file has the attachment. It keeps the runs of the summary only, so `since` and `last` bound the memory. A trial that `readHistory` skipped is not in the result. It throws when a file is gone since `readHistory` read it.

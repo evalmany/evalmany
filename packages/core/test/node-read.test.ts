@@ -104,6 +104,89 @@ describe('readRuns', () => {
     expect(found?.runs[0]?.events).toHaveLength(6);
   });
 
+  it('returns the attachments that options.attachments names, in file order', async () => {
+    const dir = await tempDir();
+    const result = await runEval(
+      {
+        ...scriptedEval({ a: ['pass'] }),
+        task: async (_input, ctx) => {
+          ctx.attach('raw', { reply: 'x' });
+          ctx.attach('note', 'not asked for');
+          return 'right';
+        },
+      },
+      { reporters: [jsonlFile({ dir })] },
+    );
+    const file = join(dir, `scripted.${result.runId}.jsonl`);
+
+    const [without] = await readAll([file]);
+    const [named] = await readAll([file], { attachments: ['run', 'raw'] });
+
+    expect(without?.runs[0]?.attachments).toEqual([]);
+    // The task's own attachments come first, and the one of the task call before TrialCompleted.
+    expect(
+      named?.runs[0]?.attachments.map(({ caseId, trial, name, value }) => ({
+        caseId,
+        trial,
+        name,
+        value,
+      })),
+    ).toEqual([
+      { caseId: 'a', trial: 1, name: 'raw', value: { reply: 'x' } },
+      { caseId: 'a', trial: 1, name: 'run', value: { input: 'a', output: 'right' } },
+    ]);
+    expect(named?.problems).toEqual([]);
+    expect(types(named?.runs[0]?.events ?? [])).toEqual(types(without?.runs[0]?.events ?? []));
+  });
+
+  it('leaves out an attachment before RunStarted and after RunCompleted, without a problem', async () => {
+    const dir = await tempDir();
+    const { file, runId } = await record(dir);
+    const attachment = (trial: number) =>
+      JSON.stringify({
+        schemaVersion: 1,
+        runId,
+        time: '2026-01-01T00:00:00.000Z',
+        type: 'Attachment',
+        caseId: 'a',
+        trial,
+        name: 'run',
+        value: { input: 'a', output: 'x' },
+      });
+    const edited = join(dir, 'edited.txt');
+    await writeFile(
+      edited,
+      `${[attachment(8), ...(await lines(file)), attachment(9)].join('\n')}\n`,
+    );
+
+    const [without] = await readAll([edited]);
+    const [named] = await readAll([edited], { attachments: ['run'] });
+
+    // Only the attachment that the run wrote itself, which is the one of trial 1.
+    expect(named?.runs[0]?.attachments.map(({ trial }) => trial)).toEqual([1]);
+    expect(named?.problems).toEqual(without?.problems);
+    expect(named?.problems).toEqual([]);
+  });
+
+  it('does not check the fields of an attachment that it returns', async () => {
+    const dir = await tempDir();
+    const { file, runId } = await record(dir);
+    const bare = JSON.stringify({ schemaVersion: 1, runId, type: 'Attachment', name: 'run' });
+    const [start, ...rest] = await lines(file);
+    const edited = join(dir, 'edited.txt');
+    await writeFile(edited, `${[start, bare, ...rest].join('\n')}\n`);
+
+    const [found] = await readAll([edited], { attachments: ['run'] });
+
+    expect(found?.problems).toEqual([]);
+    expect(found?.runs[0]?.attachments[0]).toEqual({
+      schemaVersion: 1,
+      runId,
+      type: 'Attachment',
+      name: 'run',
+    });
+  });
+
   it('takes each file that it is given, and the .jsonl files under a directory at any depth', async () => {
     const dir = await tempDir();
     const direct = await record(join(dir, 'direct'));
@@ -292,6 +375,17 @@ describe('readRuns problems', () => {
     });
   });
 
+  it('does not return the attachments of a run that an earlier file has', async () => {
+    const dir = await tempDir();
+    const { file } = await record(dir, 'a');
+    await copyFile(file, join(dir, 'b.jsonl'));
+
+    const [first, second] = await readAll([dir], { attachments: ['run'] });
+
+    expect(first?.runs[0]?.attachments).toHaveLength(1);
+    expect(second?.runs).toEqual([]);
+  });
+
   it('keeps the runs of a file that a copy only partly repeats', async () => {
     const dir = await tempDir();
     const one = await record(dir, 'a');
@@ -430,6 +524,16 @@ describe('readRuns arguments', () => {
     );
     expect(() => readRuns([''])).toThrow(/paths must be an array of non-empty strings/);
     expect(() => readRuns([3 as unknown as string])).toThrow(/got \[3\]/);
+  });
+
+  it('rejects attachments that is not a list of strings, when it is called', () => {
+    const names = (value: unknown) => ({ attachments: value as string[] });
+    expect(() => readRuns(['results'], names('run'))).toThrow(TypeError);
+    expect(() => readRuns(['results'], names('run'))).toThrow(
+      'readRuns: attachments must be an array of strings, got "run"',
+    );
+    expect(() => readRuns(['results'], names([1]))).toThrow(/got \[1\]/);
+    expect(() => readRuns(['results'], names(null))).toThrow(/got null/);
   });
 
   it('rejects a path that does not exist, when the iteration starts', async () => {

@@ -64,7 +64,7 @@ describe('triageEval', () => {
     await runEval(triageEval(target, passingJudge(prompts)), {
       filter: (evalCase) => evalCase.id === 'double-charge',
     });
-    expect(prompts).toHaveLength(3); // one call for each of the 3 attempts
+    expect(prompts).toHaveLength(3); // one call for each of the 3 trials
     expect(prompts[0]).toContain('I was charged twice for my March invoice');
     expect(prompts[0]).toContain('Charged twice in March.');
     // The dataset's expected category is "billing". The judge grades a summary, so it never sees it.

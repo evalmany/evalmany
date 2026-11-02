@@ -43,7 +43,10 @@
 //   output  ['<line>']: the lines that the tests printed (the abort run reads them; a runner with
 //             no abort run may leave them out)
 // The workspace's test files write the events of each run, one JSON Lines file for each run, in the
-// directory in TRIALKIT_CONTRACT_EVENTS.
+// directory in TRIALKIT_CONTRACT_EVENTS. A suite with no `reporters` option writes its run to
+// eval-results/ in the workspace instead, with the default reporter of the adapters: the driver
+// reads that directory too, and deletes it before and after each invocation. Each file must have
+// the name that jsonlFile gives to the file of a run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -56,6 +59,7 @@ import {
   events,
   focused,
   nameFilters,
+  recordedByDefault,
   refusalTables,
   suiteErrors,
   tests,
@@ -68,6 +72,8 @@ const root = join(import.meta.dirname, '..');
 const harnesses = [vitest, nodeTest, jest];
 /** The adapter turns off the runner timeouts, so a hang would last until the CI job times out. */
 const INVOCATION_TIMEOUT_MS = 120_000;
+/** Where the default reporter of the adapters writes, in the working directory of the runner. */
+const RESULTS_DIR = 'eval-results';
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
@@ -227,6 +233,8 @@ function check(dir, harness, run) {
  */
 function runSuite(dir, harness, args, command = harness.command) {
   const out = mkdtempSync(join(tmpdir(), 'trialkit-contract-'));
+  const results = join(dir, RESULTS_DIR);
+  rmSync(results, { recursive: true, force: true });
   try {
     const report = join(out, 'report.json');
     const eventsDir = join(out, 'events');
@@ -254,9 +262,10 @@ function runSuite(dir, harness, args, command = harness.command) {
       errors,
       output: printed = [],
     } = JSON.parse(readFileSync(report, 'utf8'));
-    return { records, errors, printed, ...readEvents(eventsDir) };
+    return { records, errors, printed, ...collectEvents(eventsDir, results) };
   } finally {
     rmSync(out, { recursive: true, force: true });
+    rmSync(results, { recursive: true, force: true });
   }
 }
 
@@ -400,9 +409,30 @@ function withoutEmptyKeys({ state, errors, note, annotations }) {
 }
 
 /**
- * The trialkit runs in the events directory (one JSON Lines file per run), by eval name, and the
- * problems with the files: a line that is not JSON or does not match the schema, or a file that
- * does not start with RunStarted.
+ * The trialkit runs of an invocation, by eval name: those of the contract reporters, in the events
+ * directory, and those of the suites with no `reporters` option, which the adapter writes to
+ * eval-results/ in the workspace. Only the evals of `recordedByDefault` may write there.
+ */
+function collectEvents(eventsDir, results) {
+  const reported = readEvents(eventsDir);
+  const recorded = readEvents(results);
+  const strays = Object.keys(recorded.events).filter((name) => !recordedByDefault.includes(name));
+  return {
+    events: mergeLists([reported.events, recorded.events]),
+    eventProblems: [
+      ...reported.eventProblems,
+      ...recorded.eventProblems,
+      ...strays.map(
+        (name) => `"${name}" wrote to ${RESULTS_DIR}/, which only a suite with no reporters does`,
+      ),
+    ],
+  };
+}
+
+/**
+ * The trialkit runs in a directory of jsonlFile (one JSON Lines file per run), by eval name, and
+ * the problems with the files: a line that is not JSON or does not match the schema, a file that
+ * does not start with RunStarted, or a file that does not have the name of its run.
  */
 function readEvents(dir) {
   const runsByEval = {};
@@ -414,7 +444,11 @@ function readEvents(dir) {
       problems.push(`${file}: ${runEvents.length ? 'the first event is not RunStarted' : 'empty'}`);
       continue;
     }
-    const { evalName } = runEvents[0];
+    const { evalName, runId } = runEvents[0];
+    // `<eval name>.<run id>.jsonl`, with each run of characters other than letters, digits, `_`,
+    // `.` and `-` in the eval name as one `-`.
+    const name = `${evalName.replace(/[^\p{L}\p{N}_.-]+/gu, '-')}.${runId}.jsonl`;
+    if (file !== name) problems.push(`${file}: the file of the run must be named ${name}`);
     runsByEval[evalName] = [...(runsByEval[evalName] ?? []), summarizeRun(runEvents)];
   }
   return { events: runsByEval, eventProblems: problems };

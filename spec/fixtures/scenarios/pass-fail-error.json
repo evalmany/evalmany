@@ -16,7 +16,7 @@
     ]
   },
   "expected": {
-    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:b9ae2ed95268486f6715bae39a65ea8874d517eef02bc22a0e177c7d9126ca17",
     "cases": [
       { "caseId": "good", "outcome": "pass", "passes": 1, "failures": 0, "errors": 0, "trials": 1 },

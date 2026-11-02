@@ -52,12 +52,12 @@ def build_wheel(out: Path) -> Path:
     uv = shutil.which("uv")
     if uv is None:
         pytest.skip("uv is not installed, and it builds the wheel")
-    command = [uv, "build", "--package", "trialkit-pytest", "--wheel", "--out-dir", str(out)]
+    command = [uv, "build", "--package", "pytest-trialkit", "--wheel", "--out-dir", str(out)]
     try:
         subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=180)
     except subprocess.CalledProcessError as error:
         pytest.fail(f"{' '.join(command)} failed:\n{error.stdout}\n{error.stderr}")
-    (wheel,) = out.glob("trialkit_pytest-*.whl")
+    (wheel,) = out.glob("pytest_trialkit-*.whl")
     return wheel
 
 
@@ -134,7 +134,7 @@ def test_the_layout_of_a_namespace_package_alone_would_give_the_name_pytest() ->
     namespace_only = [
         "trialkit/pytest/__init__.py",
         "trialkit/pytest/plugin.py",
-        "trialkit_pytest-0.1.0.dist-info/METADATA",
+        "pytest_trialkit-0.1.0.dist-info/METADATA",
     ]
 
     names = set(rewritable_modules()(namespace_only))

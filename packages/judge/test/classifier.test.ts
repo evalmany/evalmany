@@ -104,16 +104,16 @@ describe('classifierJudge', () => {
     expect(judge.name).toBe('tone');
   });
 
-  it('sends temperature 0 by default, passes the option on, and leaves it out for null', async () => {
-    const sent = async (options: { temperature?: number | null }) => {
+  it('sends no temperature by default, and passes the option on, also when it is 0', async () => {
+    const sent = async (options: { temperature?: number }) => {
       const model = fakeModel([choiceText('polite')]);
       const judge = classifierJudge({ model, rubric: 'r', choices: CHOICES, ...options });
       await judge.score({ evalCase: refund, output: 'x', ctx: fakeContext() });
       return model.requests[0];
     };
-    expect(await sent({})).toHaveProperty('temperature', 0);
+    expect(await sent({})).not.toHaveProperty('temperature');
     expect(await sent({ temperature: 0.3 })).toHaveProperty('temperature', 0.3);
-    expect(await sent({ temperature: null })).not.toHaveProperty('temperature');
+    expect(await sent({ temperature: 0 })).toHaveProperty('temperature', 0);
   });
 
   it('reads fenced JSON and structured output like a rubric judge', async () => {
@@ -181,7 +181,7 @@ describe('judge options', () => {
   });
 
   // The cast feeds a value that a JavaScript caller could pass.
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 2.5, '1'])(
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 2.5, '1', null])(
     'reject the temperature %j of a classifier',
     (temperature) => {
       const options = { model, choices: CHOICES, rubric: 'r', temperature: temperature as number };

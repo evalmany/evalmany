@@ -203,13 +203,13 @@ class Run(Generic[InputT, ExpectedT]):
         while (
             self._finished is None and not self._budget_reached() and self._should_continue(state)
         ):
-            attempt = len(state.trials) + 1
-            self._bus.emit({"type": "TrialStarted", "caseId": case.id, "attempt": attempt})
+            number = len(state.trials) + 1
+            self._bus.emit({"type": "TrialStarted", "caseId": case.id, "trial": number})
             state.started += 1
             trial = await run_trial(
                 case_id=case.id,
                 program=program,
-                attempt=attempt,
+                trial=number,
                 timeout_ms=self._timeout_ms,
                 bus=self._bus,
             )
@@ -246,7 +246,7 @@ class Run(Generic[InputT, ExpectedT]):
         That is when the verdict is open, and the errors did not use up the retries.
         """
         counted = state.passes + state.failures
-        if counted >= self._policy.attempts or state.errors > self._policy.error_retries:
+        if counted >= self._policy.trials or state.errors > self._policy.error_retries:
             return False
         return not (self._policy.early_stop and decide(state.passes, counted, self._policy))
 

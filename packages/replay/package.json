@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/replay",
   "version": "0.1.0",
-  "description": "Record and replay HTTP calls for trialkit evals: a cassette of requests and responses behind a fetch function, so a whole eval runs in CI with no model call.",
+  "description": "Record and replay HTTP model calls, so LLM evals run in CI with no key, no network and no fees.",
   "keywords": [
     "trialkit",
     "eval",

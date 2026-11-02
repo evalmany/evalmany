@@ -33,7 +33,7 @@
     { "name": "fixed bugs", "where": { "tag": "fixed-bugs" }, "atLeast": 1 }
   ],
   "expected": {
-    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:21921e2ba99404a329b1d444b75a2f73329bc6811553dd85364394685a3f297c",
     "cases": [
       {

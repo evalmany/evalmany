@@ -107,7 +107,7 @@
         "outcome": "fail",
         "trials": [
           {
-            "attempt": 1,
+            "trial": 1,
             "outcome": "fail",
             "scores": [
               {
@@ -141,7 +141,7 @@
         "outcome": "fail",
         "trials": [
           {
-            "attempt": 1,
+            "trial": 1,
             "outcome": "fail",
             "scores": [
               {
@@ -174,7 +174,7 @@
         "outcome": "fail",
         "trials": [
           {
-            "attempt": 1,
+            "trial": 1,
             "outcome": "fail",
             "scores": [
               {
@@ -215,7 +215,7 @@
         "outcome": "fail",
         "trials": [
           {
-            "attempt": 1,
+            "trial": 1,
             "outcome": "error",
             "scores": [],
             "durationMs": 1,
@@ -225,7 +225,7 @@
             }
           },
           {
-            "attempt": 2,
+            "trial": 2,
             "outcome": "fail",
             "scores": [
               {
@@ -265,7 +265,7 @@
         "outcome": "error",
         "trials": [
           {
-            "attempt": 1,
+            "trial": 1,
             "outcome": "error",
             "scores": [],
             "durationMs": 1,
@@ -314,7 +314,7 @@
         "outcome": "error",
         "trials": [
           {
-            "attempt": 1,
+            "trial": 1,
             "outcome": "error",
             "scores": [],
             "durationMs": 1,
@@ -345,7 +345,7 @@
         "outcome": "error",
         "trials": [
           {
-            "attempt": 1,
+            "trial": 1,
             "outcome": "error",
             "scores": [],
             "durationMs": 1,
@@ -383,7 +383,7 @@
         "outcome": "error",
         "trials": [
           {
-            "attempt": 1,
+            "trial": 1,
             "outcome": "error",
             "scores": [],
             "durationMs": 1,
@@ -394,7 +394,7 @@
             }
           },
           {
-            "attempt": 2,
+            "trial": 2,
             "outcome": "error",
             "scores": [],
             "durationMs": 1,

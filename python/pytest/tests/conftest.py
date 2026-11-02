@@ -7,6 +7,8 @@ The tests import their helpers as `python.pytest.tests.support`. In `importlib` 
 makes `python`, `python.pytest` and `python.pytest.tests` empty modules unless Python can import
 them, and then that import fails. The root of the repository on `sys.path` lets Python import them.
 The CI job for the oldest supported pytest runs these tests.
+
+Each test runs in an empty directory of its own (`working_directory`).
 """
 
 from __future__ import annotations
@@ -23,6 +25,16 @@ if str(ROOT) not in sys.path:
 
 def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.import_plugin("pytester")
+
+
+@pytest.fixture(autouse=True)
+def working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs the test in an empty directory.
+
+    A suite that gets no `reporters` writes `eval-results/` to the working directory. A test that
+    runs a suite in its own process (`test_runs.py`) must not leave that folder in the repository.
+    """
+    monkeypatch.chdir(tmp_path)
 
 
 @pytest.fixture

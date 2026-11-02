@@ -126,15 +126,15 @@ class BodyProgram:
     def input_hash(self) -> str | None:
         return self._digest
 
-    def claim_input(self, digest: str, attempt: int) -> None:
+    def claim_input(self, digest: str, trial: int) -> None:
         """Takes the input of the first `run` call of a trial, and checks it against the case."""
         if self._digest is None:
             self._digest = digest
-            self._digest_trial = attempt
+            self._digest_trial = trial
         elif digest != self._digest:
             raise misuse(
                 TypeError(
-                    f"a case has one input: trial {attempt} called run with another input than "
+                    f"a case has one input: trial {trial} called run with another input than "
                     f"trial {self._digest_trial}"
                 )
             )
@@ -377,7 +377,7 @@ class EvalTestContext:
         """Checks the input of a `run` call, and gives the first one of the trial to the case."""
         digest = _input_hash(input)
         if self._first_run:
-            self._program.claim_input(digest, self._ctx.attempt)
+            self._program.claim_input(digest, self._ctx.trial)
             self._first_run = False
 
     def _refuse(self, error: BaseException) -> None:

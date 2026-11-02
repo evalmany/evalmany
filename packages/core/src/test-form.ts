@@ -123,7 +123,7 @@ interface DeclaredTest<I, O> {
 
 /** What the trials of one case share: the input of the case and the error of each failing trial. */
 interface CaseState {
-  input?: { text: string; attempt: number };
+  input?: { text: string; trial: number };
   failures: Map<number, unknown>;
 }
 
@@ -184,7 +184,7 @@ export function createTestSuite<I, O>(
       hooks.set(evalCase.id, trialHooks);
       const result = await run.runCase(evalCase, signal && { signal });
       const last = result.trials.findLast((trial) => trial.outcome === 'fail');
-      const failed = last && stateOf(evalCase.id).failures.get(last.attempt);
+      const failed = last && stateOf(evalCase.id).failures.get(last.trial);
       const failure =
         result.outcome === 'fail' && failed !== undefined
           ? testFormFailure(result, context.needs, failed)
@@ -438,9 +438,9 @@ async function runBody<I, O>(
     }
     if (!tookInput) {
       tookInput = true;
-      if (state.input === undefined) state.input = { text, attempt: ctx.attempt };
+      if (state.input === undefined) state.input = { text, trial: ctx.trial };
       else if (state.input.text !== text) {
-        const message = `a case has one input: trial ${ctx.attempt} called run with another input than trial ${state.input.attempt}`;
+        const message = `a case has one input: trial ${ctx.trial} called run with another input than trial ${state.input.trial}`;
         return tracked('run', site, refuse(misuse(new TypeError(message), site)));
       }
     }
@@ -487,7 +487,7 @@ async function runBody<I, O>(
 
   const testCtx = {
     caseId: ctx.caseId,
-    attempt: ctx.attempt,
+    trial: ctx.trial,
     signal: ctx.signal,
     attach: ctx.attach,
     addUsage: ctx.addUsage,
@@ -533,7 +533,7 @@ async function runBody<I, O>(
   }
   const { error } = thrown;
   if (!isFailure(error)) throw error;
-  state.failures.set(ctx.attempt, error);
+  state.failures.set(ctx.trial, error);
   const reason = failureReason(error);
   return {
     outcome: 'fail',

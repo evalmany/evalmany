@@ -36,7 +36,7 @@ export interface CaseStarted extends EventBase {
 export interface TrialStarted extends EventBase {
   type: 'TrialStarted';
   caseId: string;
-  attempt: number;
+  trial: number;
 }
 
 export interface TrialCompleted extends EventBase, Omit<TrialResult, 'attachments'> {
@@ -47,7 +47,7 @@ export interface TrialCompleted extends EventBase, Omit<TrialResult, 'attachment
 export interface AttachmentAdded extends EventBase {
   type: 'Attachment';
   caseId: string;
-  attempt: number;
+  trial: number;
   name: string;
   value: unknown;
 }

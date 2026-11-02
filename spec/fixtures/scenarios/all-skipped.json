@@ -30,7 +30,7 @@
   "options": { "filterTag": "kept" },
   "checks": [{ "name": "all cases", "atLeast": 1 }],
   "expected": {
-    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:4b49e95742a95dee50bdab99c3783f6babfc705fd53ab78a749fb2f4ed332708",
     "cases": [
       {

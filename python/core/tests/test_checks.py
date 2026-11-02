@@ -152,7 +152,7 @@ class TestSetChecks:
     async def test_can_rate_trials_instead_of_cases(self) -> None:
         definition, _ = scripted_eval(
             {"a": ["pass", "fail", "pass"]},
-            attempts=3,
+            trials=3,
             verdict="majority",
             early_stop=False,
             checks=[rate("trials", over="trials").at_least(0.6)],

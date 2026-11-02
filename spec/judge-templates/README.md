@@ -39,7 +39,7 @@ A placeholder is `{{name}}`, with no spaces inside the braces.
 
 ## Request
 
-A judge sends two messages, `system` and then `user`, and the `schema` of the template as the structured-output schema. The name of that schema is the template `id`. The temperature is 0 by default. An app can leave the temperature out of the request, for a model that does not accept one.
+A judge sends two messages, `system` and then `user`, and the `schema` of the template as the structured-output schema. The name of that schema is the template `id`. The request has no temperature unless the app sets one, because some models reject a temperature other than their default.
 
 ## Reply
 

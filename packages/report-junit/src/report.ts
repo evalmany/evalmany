@@ -11,7 +11,7 @@ import { attributes, escapeText, seconds } from './xml.js';
 
 /** What the reporter keeps of a trial: enough for the report, without the score data. */
 export interface TrialRecord {
-  attempt: number;
+  trial: number;
   outcome: TrialOutcome;
   durationMs: number;
   /** The scores that did not pass. */
@@ -29,14 +29,14 @@ export interface RunRecord {
 }
 
 export function trialRecord({
-  attempt,
+  trial,
   outcome,
   durationMs,
   scores,
   error,
 }: TrialCompleted): TrialRecord {
   return {
-    attempt,
+    trial,
     outcome,
     durationMs,
     failing: scores
@@ -145,7 +145,7 @@ function trialDetails(trials: TrialRecord[]): string {
   return trials
     .filter((trial) => trial.outcome !== 'pass')
     .map((trial) => {
-      const lines = [`attempt ${trial.attempt}: ${trial.outcome}`];
+      const lines = [`trial ${trial.trial}: ${trial.outcome}`];
       for (const { name, value, reason } of trial.failing) {
         lines.push(`  ${name}: value ${value}${reason ? `, ${reason}` : ''}`);
       }

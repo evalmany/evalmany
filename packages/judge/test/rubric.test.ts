@@ -37,12 +37,11 @@ describe('rubricJudge: the prompt', () => {
     expect(model.systemPrompt() + model.userPrompt()).not.toMatch(/\{\{/);
   });
 
-  it('asks for structured output with the schema of the template, at temperature 0', async () => {
+  it('asks for structured output with the schema of the template', async () => {
     const model = fakeModel([verdictText(true)]);
     const judge = rubricJudge({ model, rubric: RUBRIC });
     await judge.score({ evalCase: refund, output: 'x', ctx: fakeContext() });
     expect(model.requests[0]?.jsonSchema).toEqual({ name: 'rubric', schema: rubricV1.schema });
-    expect(model.requests[0]).toHaveProperty('temperature', 0);
   });
 
   it('passes the temperature option on, also when it is 0', async () => {
@@ -54,17 +53,21 @@ describe('rubricJudge: the prompt', () => {
     }
   });
 
-  it('leaves the temperature out of the request when the option is null', async () => {
-    const model = fakeModel([verdictText(true)]);
-    const judge = rubricJudge({ model, rubric: RUBRIC, temperature: null });
-    await judge.score({ evalCase: refund, output: 'x', ctx: fakeContext() });
-    // The key is absent, not set to undefined.
-    expect(model.requests[0]).not.toHaveProperty('temperature');
-    expect(model.requests[0]).toMatchObject({
-      messages: [{ role: 'system' }, { role: 'user' }],
-      jsonSchema: { name: 'rubric', schema: rubricV1.schema },
-    });
-  });
+  // The cast feeds the explicit `undefined` that a JavaScript caller could pass.
+  it.each([{}, { temperature: undefined as unknown as number }])(
+    'sends no temperature unless the option sets one: %j',
+    async (options) => {
+      const model = fakeModel([verdictText(true)]);
+      const judge = rubricJudge({ model, rubric: RUBRIC, ...options });
+      await judge.score({ evalCase: refund, output: 'x', ctx: fakeContext() });
+      // The key is absent, not set to undefined.
+      expect(model.requests[0]).not.toHaveProperty('temperature');
+      expect(model.requests[0]).toMatchObject({
+        messages: [{ role: 'system' }, { role: 'user' }],
+        jsonSchema: { name: 'rubric', schema: rubricV1.schema },
+      });
+    },
+  );
 
   it('shows (none) when the case has no reference answer, and only then', async () => {
     const without = fakeModel([verdictText(true)]);
@@ -317,8 +320,9 @@ describe('rubricJudge: options', () => {
     expect(() => rubricJudge(options)).toThrow('rubric');
   });
 
-  // The cast feeds a value that a JavaScript caller could pass.
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0.1, 2.1, '0.5'])(
+  // The cast feeds a value that a JavaScript caller could pass. To send no temperature, leave the
+  // option out: `null` is a mistake.
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0.1, 2.1, '0.5', null])(
     'rejects the temperature %j',
     (temperature) => {
       const options = { model: fakeModel([]), rubric: RUBRIC, temperature: temperature as number };
@@ -327,7 +331,14 @@ describe('rubricJudge: options', () => {
     },
   );
 
-  it.each([0, 0.7, 2, null])('accepts the temperature %j', (temperature) => {
+  it('names the option and the value when it rejects the temperature', () => {
+    const options = { model: fakeModel([]), rubric: RUBRIC, temperature: 3 };
+    expect(() => rubricJudge(options)).toThrow(
+      'rubricJudge: temperature must be a number from 0 to 2, got 3',
+    );
+  });
+
+  it.each([0, 0.7, 2])('accepts the temperature %j', (temperature) => {
     const options = { model: fakeModel([]), rubric: RUBRIC, temperature };
     expect(() => rubricJudge(options)).not.toThrow();
   });

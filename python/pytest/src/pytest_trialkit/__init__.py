@@ -1,4 +1,4 @@
-"""The pytest plugin of trialkit-pytest.
+"""The pytest plugin of pytest-trialkit.
 
 pytest loads this module through the `pytest11` entry point `trialkit`. It keeps the runs of the
 evals of one session: the suites of `eval_suite`, and the modules and classes that `describe_eval`

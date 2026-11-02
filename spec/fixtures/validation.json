@@ -1025,15 +1025,15 @@
     {
       "title": "policy, which was removed: the four fields are at the top level of the definition",
       "put": "definition.policy",
-      "values": [null, {}, { "attempts": 3 }, 5],
+      "values": [null, {}, { "trials": 3 }, 5],
       "error": {
         "kind": "type",
-        "message": "policy was removed: put attempts at the top level"
+        "message": "policy was removed: put trials at the top level"
       }
     },
     {
-      "title": "attempts",
-      "put": "definition.attempts",
+      "title": "trials",
+      "put": "definition.trials",
       "values": [
         0,
         -1,
@@ -1051,7 +1051,7 @@
       ],
       "error": {
         "kind": "range",
-        "message": "attempts must be an integer >= 1, got {value}"
+        "message": "trials must be an integer >= 1, got {value}"
       }
     },
     {
@@ -1088,7 +1088,7 @@
     {
       "title": "verdict",
       "definition": {
-        "attempts": 2
+        "trials": 2
       },
       "put": "definition.verdict",
       "values": ["most", "", "ALL", 5, true, [], {}],
@@ -1100,7 +1100,7 @@
     {
       "title": "verdict.atLeast",
       "definition": {
-        "attempts": 2,
+        "trials": 2,
         "verdict": {
           "atLeast": 1
         }
@@ -1123,16 +1123,16 @@
       }
     },
     {
-      "title": "a verdict that needs more passes than there are attempts",
+      "title": "a verdict that needs more passes than there are trials",
       "definition": {
-        "attempts": 2,
+        "trials": 2,
         "verdict": {
           "atLeast": 3
         }
       },
       "error": {
         "kind": "range",
-        "message": "verdict needs 3 passes, but there are 2 attempts"
+        "message": "verdict needs 3 passes, but there are 2 trials"
       }
     },
     {
@@ -1337,7 +1337,7 @@
     {
       "title": "the four fields of the policy",
       "definition": {
-        "attempts": 3,
+        "trials": 3,
         "verdict": "majority",
         "earlyStop": false,
         "errorRetries": 2
@@ -1345,9 +1345,9 @@
       "accepted": true
     },
     {
-      "title": "a verdict that needs every attempt",
+      "title": "a verdict that needs every trial",
       "definition": {
-        "attempts": 2,
+        "trials": 2,
         "verdict": {
           "atLeast": 2
         }
@@ -1357,7 +1357,7 @@
     {
       "title": "the fields of the policy, not given",
       "definition": {
-        "attempts": null,
+        "trials": null,
         "verdict": null,
         "earlyStop": null,
         "errorRetries": null

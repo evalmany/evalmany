@@ -27,14 +27,14 @@ RUN_STARTED: dict[str, Any] = {
     "evalName": "capitals",
     "dataset": {"id": "d", "hash": HASH, "size": 2},
     "library": {"name": "trialkit-core", "version": "0.0.0"},
-    "policy": {"attempts": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
+    "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
     "labels": {"model": "m"},
 }
 TRIAL_COMPLETED: dict[str, Any] = {
     **BASE,
     "type": "TrialCompleted",
     "caseId": "a",
-    "attempt": 1,
+    "trial": 1,
     "outcome": "pass",
     "scores": [{"name": "equals", "version": "1", "value": 1, "pass": True}],
     "durationMs": 1.5,
@@ -78,8 +78,8 @@ def test_accepts_events_that_match_the_schema() -> None:
 def test_accepts_every_kind_of_event() -> None:
     events: list[dict[str, Any]] = [
         {**BASE, "type": "CaseStarted", "caseId": "a", "tags": ["x"]},
-        {**BASE, "type": "TrialStarted", "caseId": "a", "attempt": 1},
-        {**BASE, "type": "Attachment", "caseId": "a", "attempt": 1, "name": "n", "value": None},
+        {**BASE, "type": "TrialStarted", "caseId": "a", "trial": 1},
+        {**BASE, "type": "Attachment", "caseId": "a", "trial": 1, "name": "n", "value": None},
         {
             **BASE,
             "type": "CaseCompleted",
@@ -117,7 +117,7 @@ def test_accepts_every_kind_of_event() -> None:
         (changed(RUN_STARTED, "dataset", "hash", to="sha256:abc"), "must match"),
         (changed(RUN_STARTED, "dataset", "size", to=-1), "must be >= 0"),
         (changed(RUN_STARTED, "dataset", "size", to=1.5), "must be integer"),
-        (changed(RUN_STARTED, "policy", "attempts", to=0), "must be >= 1"),
+        (changed(RUN_STARTED, "policy", "trials", to=0), "must be >= 1"),
         (changed(RUN_STARTED, "policy", "verdict", to="mostly"), "matches none"),
         (changed(RUN_STARTED, "policy", "verdict", to={"atLeast": 0}), "must be >= 1"),
         (changed(RUN_STARTED, "policy", "earlyStop", to="yes"), "must be boolean"),
@@ -156,12 +156,12 @@ def test_names_the_problems_of_the_kind_of_event_that_the_type_selects() -> None
 
 
 def test_a_boolean_is_not_a_number_or_an_integer() -> None:
-    assert event_problems(changed(TRIAL_COMPLETED, "attempt", to=True))
+    assert event_problems(changed(TRIAL_COMPLETED, "trial", to=True))
     assert event_problems(changed(TRIAL_COMPLETED, "durationMs", to=True))
 
 
 def test_a_float_with_no_fraction_is_an_integer() -> None:
-    assert event_problems(changed(TRIAL_COMPLETED, "attempt", to=1.0)) == []
+    assert event_problems(changed(TRIAL_COMPLETED, "trial", to=1.0)) == []
 
 
 def test_does_not_accept_a_number_that_json_cannot_write() -> None:
