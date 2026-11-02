@@ -123,7 +123,7 @@ The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach
 - A body that throws is sorted by the rule of [Errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) in the `@trialkit/core` README. A value about infrastructure is an `error`: a timeout, an abort, an HTTP error status from 400 to 599, a network failure, or the brand of `infrastructureError`, on the value or on one of its causes.
 - Any other thrown value fails the trial: a failed `expect` (also an `expect.extend` matcher), the error of a score that does not pass, a `SyntaxError` of a parser, a `TypeError` in the app.
 - What the task throws follows the same rule, also an assertion error (an invariant check in the app). A body can catch it, for example `await expect(run('')).rejects.toThrow('empty ticket')`. An error about infrastructure still ends the trial in `error`.
-- `ctx.skip(reason)` skips the case.
+- `ctx.skip(reason)` skips the case. When the counted trials already decided the verdict, the verdict stays: a later trial runs only with `earlyStop: false`, and a skip in it changes nothing.
 
 Each trial that passes or fails also records the score `assert@1`: 1 when the body passed, and 0 with the message of what the body threw when it failed. Each case records `inputHash`, the hash of its input, and `trialkit compare` leaves out a case whose input changed.
 

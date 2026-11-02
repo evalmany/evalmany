@@ -6,6 +6,7 @@ import {
   type CasePredicate,
   type EvalDefinition,
   type Reporter,
+  type Run,
   type RunOptions,
   type RunResult,
   rate,
@@ -1273,6 +1274,149 @@ describe('runCase with a signal', () => {
     expect(result.outcome).toBe('error');
     // The run signal also kept the retry from starting.
     expect((await run.finish()).summary.stoppedBy).toBe('signal');
+  });
+});
+
+describe('a case that ended before its verdict with no error to show', () => {
+  const only = { id: 'only', input: 'in', expected: 'right' };
+  // The signal of a trial aborts when the trial ends, so `abort` runs between two trials: the
+  // first trial passed, and the policy wants two more.
+  const abortingWhenTheTrialEnds = (abort: () => void, overrides = {}) =>
+    single(
+      async (_, ctx) => {
+        ctx.signal.addEventListener('abort', abort, { once: true });
+        return 'right';
+      },
+      { trials: 3, ...overrides },
+    );
+
+  it('names the run when its signal aborted after a trial that passed', async () => {
+    const controller = new AbortController();
+    const result = await runEval(
+      abortingWhenTheTrialEnds(() => controller.abort()),
+      {
+        signal: controller.signal,
+      },
+    );
+    expect(result.cases[0]).toMatchObject({
+      outcome: 'error',
+      reason: 'run aborted before the verdict',
+      passes: 1,
+      failures: 0,
+      errors: 0,
+    });
+    expect(result.cases[0]?.trials).toHaveLength(1);
+    expect(result.summary).toMatchObject({ ok: false, stoppedBy: 'signal' });
+  });
+
+  it('names the run when its signal aborted after a trial that failed', async () => {
+    const controller = new AbortController();
+    const result = await runEval(
+      single(
+        async (_, ctx) => {
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          return 'wrong';
+        },
+        // `majority` of 3 needs a second failure to decide: one failure leaves the verdict open.
+        { trials: 3, verdict: 'majority' },
+      ),
+      { signal: controller.signal },
+    );
+    expect(result.cases[0]).toMatchObject({
+      outcome: 'error',
+      reason: 'run aborted before the verdict',
+      passes: 0,
+      failures: 1,
+    });
+  });
+
+  it('names the case, and not the run, when only its own signal aborted', async () => {
+    const controller = new AbortController();
+    const run = await startRun(abortingWhenTheTrialEnds(() => controller.abort()));
+    const result = await run.runCase(only, { signal: controller.signal });
+    expect(result).toMatchObject({
+      outcome: 'error',
+      reason: 'case aborted before the verdict',
+      passes: 1,
+    });
+    // The signal of one case is no cause of the run: it stops that case only.
+    const { summary } = await run.finish();
+    expect(summary.stoppedBy).toBeUndefined();
+    expect(summary.ok).toBe(false);
+  });
+
+  it('names the run when its signal and the signal of the case both aborted', async () => {
+    const runController = new AbortController();
+    const caseController = new AbortController();
+    const run = await startRun(
+      abortingWhenTheTrialEnds(() => {
+        caseController.abort();
+        runController.abort();
+      }),
+      { signal: runController.signal },
+    );
+    const result = await run.runCase(only, { signal: caseController.signal });
+    expect(result).toMatchObject({ outcome: 'error', reason: 'run aborted before the verdict' });
+    expect((await run.finish()).summary.stoppedBy).toBe('signal');
+  });
+
+  it('names finish() when it ended the run while the case ran, and does not record the case', async () => {
+    const reporter = memoryReporter();
+    let run: Run<string, string> | undefined;
+    run = await startRun(
+      abortingWhenTheTrialEnds(() => {
+        void run?.finish();
+      }),
+      { reporters: [reporter] },
+    );
+    const result = await run.runCase(only);
+    expect(result).toMatchObject({
+      outcome: 'error',
+      reason: 'run finished before the verdict',
+      passes: 1,
+    });
+    const finished = await run.finish();
+    expect(finished.cases).toEqual([]);
+    expect(reporter.events.map((event) => event.type)).not.toContain('CaseCompleted');
+  });
+
+  it('shows the error of an earlier trial when no later trial erred', async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const result = await runEval(
+      single(
+        async (_, ctx) => {
+          if (++calls === 1) throw Object.assign(new Error('boom'), { status: 503 });
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          return 'right';
+        },
+        { trials: 3, errorRetries: 1 },
+      ),
+      { signal: controller.signal },
+    );
+    expect(result.cases[0]).toMatchObject({
+      outcome: 'error',
+      reason: 'Error: boom',
+      passes: 1,
+      errors: 1,
+    });
+  });
+
+  it('puts the error of the last trial before the abort, when that trial erred', async () => {
+    const controller = new AbortController();
+    const result = await runEval(
+      single(
+        async (_, ctx) => {
+          controller.abort();
+          ctx.signal.throwIfAborted();
+          return 'right';
+        },
+        { trials: 3 },
+      ),
+      { signal: controller.signal },
+    );
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', passes: 0, errors: 1 });
+    expect(result.cases[0]?.reason).toMatch(/^AbortError/);
   });
 });
 

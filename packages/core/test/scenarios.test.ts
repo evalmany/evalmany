@@ -10,6 +10,7 @@ import {
   rate,
   runEval,
   type TokenUsage,
+  type TrialkitEvent,
   type TrialPolicy,
   tag,
 } from '../src/index.js';
@@ -36,6 +37,8 @@ interface ScenarioCase extends EvalCase<string, string> {
 interface Observed {
   /** The dataset id of the `RunStarted` event. */
   datasetId: string;
+  /** The labels of the `RunStarted` event: `{}` for a run that was given none. */
+  labels: Record<string, string>;
   /** The policy of the `RunStarted` event: every field, after the defaults. */
   policy: Required<TrialPolicy>;
   /** The `config` and `configHash` of the `RunStarted` event. A run with no config has neither. */
@@ -61,11 +64,14 @@ interface Observed {
     usage: { inputTokens: number; outputTokens: number };
   };
   /**
-   * The type of each event, in order. The scenarios run one case at a time. The file groups the
-   * types in lines of words, for example one line for each case; the words of all lines together
-   * are the events.
+   * The type of each event, in order, with the events of each case together and the cases in the
+   * order of the dataset: cases that run at the same time interleave their events, and the order
+   * of that mix is not part of the contract. The file groups the types in lines of words, for
+   * example one line for each case; the words of all lines together are the events.
    */
   events: string[];
+  /** The most trials that ran at the same time. */
+  peak: number;
 }
 
 interface Scenario {
@@ -73,17 +79,26 @@ interface Scenario {
   /** `id` is optional: a dataset with no id takes the name of the eval, the name of the file. */
   dataset: { id?: string; cases: ScenarioCase[] };
   policy?: TrialPolicy;
-  /** `filterTag`: only the cases with this tag run; the others are filtered out. */
+  /**
+   * `filterTag`: only the cases with this tag run; the others are filtered out. `concurrency` is
+   * the number of cases that run at the same time. `labels` are the labels of the run.
+   */
   options?: {
     tokenBudget?: number;
     partialChecks?: 'skip' | 'fail';
     filterTag?: string;
     config?: Record<string, unknown>;
+    concurrency?: number;
+    labels?: Record<string, string>;
   };
   /** Each check is `rate({ name, where: tag(where.tag), over }).atLeast(atLeast)`. */
   checks?: { name: string; where?: { tag: string }; over?: 'cases' | 'trials'; atLeast: number }[];
-  /** A scenario whose `expected` has no `datasetId` expects the `id` of its dataset. */
-  expected: Omit<Observed, 'datasetId'> & { datasetId?: string };
+  /**
+   * A scenario whose `expected` has no `datasetId` expects the `id` of its dataset, no `labels`
+   * expects `{}`, and no `peak` expects 1: the cases run one at a time.
+   */
+  expected: Omit<Observed, 'datasetId' | 'labels' | 'peak'> &
+    Partial<Pick<Observed, 'datasetId' | 'labels' | 'peak'>>;
 }
 
 const SCENARIO_DIR = new URL('../../../spec/fixtures/scenarios/', import.meta.url);
@@ -105,6 +120,19 @@ class ScriptedError extends Error {
   readonly trialkit = 'infrastructure';
 }
 
+/**
+ * The events with those of each case together: `RunStarted`, then each case in the order of the
+ * dataset, then the rest in order (`CheckCompleted`, `RunCompleted`). The order of events of cases
+ * that run at the same time depends on the scheduler, so a scenario pins the events of each case.
+ */
+function groupedByCase(events: TrialkitEvent[], caseIds: string[]): TrialkitEvent[] {
+  const place = (event: TrialkitEvent) => {
+    if (event.type === 'RunStarted') return -1;
+    return 'caseId' in event ? caseIds.indexOf(event.caseId) : caseIds.length;
+  };
+  return events.toSorted((a, b) => place(a) - place(b));
+}
+
 async function runScenario(name: string, scenario: Scenario) {
   const scripts = new Map(scenario.dataset.cases.map((c) => [c.id, c.script]));
   const cases: EvalCase<string, string>[] = scenario.dataset.cases.map(
@@ -112,30 +140,40 @@ async function runScenario(name: string, scenario: Scenario) {
   );
   // Trials that ran out of script. A scenario is wrong when this is not empty.
   const overruns: string[] = [];
+  // The trials that run at the same time, and the most that ran at the same time.
+  let running = 0;
+  let peak = 0;
   const definition: EvalDefinition<string, string, string> = {
     name,
     dataset: { ...(scenario.dataset.id !== undefined && { id: scenario.dataset.id }), cases },
     task: async (_input, ctx) => {
-      const scripted = scripts.get(ctx.caseId)?.[ctx.trial - 1];
-      if (scripted === undefined) {
-        overruns.push(`${ctx.caseId} trial ${ctx.trial}`);
-        throw new Error(`the script of ${ctx.caseId} has no step ${ctx.trial}`);
+      peak = Math.max(peak, ++running);
+      try {
+        // One turn of the event loop: the trials of the cases that run together overlap.
+        await Promise.resolve();
+        const scripted = scripts.get(ctx.caseId)?.[ctx.trial - 1];
+        if (scripted === undefined) {
+          overruns.push(`${ctx.caseId} trial ${ctx.trial}`);
+          throw new Error(`the script of ${ctx.caseId} has no step ${ctx.trial}`);
+        }
+        const {
+          step,
+          reason = 'scripted skip',
+          usage,
+        } = typeof scripted === 'string' ? ({ step: scripted } as StepObject) : scripted;
+        if (usage) ctx.addUsage(usage);
+        if (step === 'skip') ctx.skip(reason);
+        if (step === 'error') {
+          throw new ScriptedError(`scripted error in ${ctx.caseId} trial ${ctx.trial}`);
+        }
+        // A value that is not about infrastructure, as a parser of the reply throws: a `fail`.
+        if (step === 'throw') {
+          throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.trial}`);
+        }
+        return step === 'pass' ? 'right' : 'wrong';
+      } finally {
+        running--;
       }
-      const {
-        step,
-        reason = 'scripted skip',
-        usage,
-      } = typeof scripted === 'string' ? ({ step: scripted } as StepObject) : scripted;
-      if (usage) ctx.addUsage(usage);
-      if (step === 'skip') ctx.skip(reason);
-      if (step === 'error') {
-        throw new ScriptedError(`scripted error in ${ctx.caseId} trial ${ctx.trial}`);
-      }
-      // A value that is not about infrastructure, as a parser of the reply throws: a `fail`.
-      if (step === 'throw') {
-        throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.trial}`);
-      }
-      return step === 'pass' ? 'right' : 'wrong';
     },
     scorers: [equals],
     checks: (scenario.checks ?? []).map(({ name: checkName, where, over, atLeast }) =>
@@ -160,6 +198,7 @@ async function runScenario(name: string, scenario: Scenario) {
   if (started?.type !== 'RunStarted') throw new Error('the first event is not RunStarted');
   const observed: Observed = {
     datasetId: started.dataset.id,
+    labels: started.labels,
     policy: started.policy,
     ...(started.config !== undefined && { config: started.config }),
     ...(started.configHash !== undefined && { configHash: started.configHash }),
@@ -186,7 +225,11 @@ async function runScenario(name: string, scenario: Scenario) {
       ...(result.summary.stoppedBy !== undefined && { stoppedBy: result.summary.stoppedBy }),
       usage: result.summary.usage,
     },
-    events: reporter.events.map((event) => event.type),
+    events: groupedByCase(
+      reporter.events,
+      cases.map((c) => c.id),
+    ).map((event) => event.type),
+    peak,
   };
   return {
     observed,
@@ -213,6 +256,8 @@ describe('shared scenarios', () => {
     const { events, ...expected } = scenario.expected;
     expect(observed).toEqual({
       datasetId: scenario.dataset.id,
+      labels: {},
+      peak: 1,
       ...expected,
       events: events.flatMap((line) => line.split(' ')),
     });

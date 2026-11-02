@@ -711,6 +711,27 @@ describe('createSuite: the abort signal of a test', () => {
       message: partialLine('1 of 2', '"first" (case aborted)'),
     });
   });
+
+  it('fails the test with the abort as its reason when the test aborts between two trials', async () => {
+    const controller = new AbortController();
+    const suite = createSuite(
+      defineEval({
+        name: 'between trials',
+        dataset: { id: 'between trials', cases: [{ id: 'trials', input: 'right' }] },
+        trials: 3,
+        task: async (input, ctx) => {
+          // The signal of a trial aborts when the trial ends: the test aborts after its first trial.
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          return input;
+        },
+        scorers: [right],
+      }),
+    );
+    const { error, shown } = await execute(suite, 'trials', controller.signal);
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(messageOf(error)).toBe('1/1 trials passed, needs 3; case aborted before the verdict');
+    expect(shown).toEqual({ outcome: 'error', trials: '1/1 trials passed' });
+  });
 });
 
 describe('createSuite: starting and closing the run', () => {

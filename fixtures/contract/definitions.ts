@@ -182,6 +182,16 @@ export const invalid: EvalDefinition<Script, string> = {
   scorers: [],
 };
 
+/**
+ * A definition whose case has `skip: false`, as a user writes it by mistake: a mark is a reason,
+ * a non-empty string. Core refuses it, so declaring its suite throws, and no run starts.
+ */
+export const falseSkipMark: EvalDefinition<Script, string> = scripted(
+  'false skip mark',
+  [{ id: 'case', input: ['right'], skip: false as never }],
+  {},
+);
+
 /** For a suite with failingReporter: its tests pass, and the suite reports the reporter error. */
 export const reporterErrors = scripted('reporter errors', [{ id: 'first', input: ['right'] }], {
   checks: [check('all cases pass')],
@@ -515,6 +525,57 @@ function formErrors(describeEval: DescribeEval, expect: Expect): void {
   });
 }
 
+/**
+ * A trial that calls `ctx.skip` after the counted trials decided the verdict keeps the verdict. A
+ * majority of 3 trials decides at the 2nd, and early stop is off, so the 3rd trial runs after the
+ * verdict: `passes then skips` still passes, and `fails then skips` still fails, so its test
+ * fails. A skip while the verdict is open (`skips while open`, in the 2nd trial) ends the case in
+ * `skip`, with the trial that passed.
+ */
+function formSkipAfterVerdict(describeEval: DescribeEval, expect: Expect): void {
+  const skippingIn =
+    (skippingTrial: number, script: Script): EvalTestBody<Script, string> =>
+    async ({ run, trial, skip }) => {
+      if (trial === skippingTrial) skip('quota exceeded');
+      expect(await run(script)).toBe('right');
+    };
+  describeEval(
+    'form skip after verdict',
+    { task, trials: 3, verdict: 'majority', earlyStop: false, reporters },
+    (it) => {
+      it('passes then skips', skippingIn(3, ['right']));
+      it('fails then skips', skippingIn(3, ['wrong']));
+      it('skips while open', skippingIn(2, ['right']));
+    },
+  );
+}
+
+/** The message of the error that `it` throws for an empty `xfail`. */
+const EMPTY_XFAIL = 'it("empty mark"): xfail must be a non-empty string, got ""';
+
+/**
+ * A mark is a non-empty string, so `it(name, { xfail: '' }, body)` throws when the block is
+ * declared, and the block registers no test. The test of `form marks` reports what the call
+ * threw, as `declaring` does for a definition.
+ */
+function formMarks(describeEval: DescribeEval, expect: Expect): void {
+  let thrown = 'the call did not throw';
+  try {
+    describeEval('form empty xfail', { task, reporters }, (it) => {
+      it('empty mark', { xfail: '' }, rightAnswer(expect, ['right']));
+    });
+  } catch (error) {
+    thrown = errorMessage(error);
+  }
+  describeEval(
+    'form marks',
+    { task: async (_script: Script) => (thrown === EMPTY_XFAIL ? 'right' : thrown), reporters },
+    (it) => {
+      it('declaring the test throws', rightAnswer(expect, ['right']));
+    },
+  );
+}
+
 /** What a runner gives to the evals of its refused features, besides its `expect`. */
 export interface RunnerFeatures {
   /** The runner's `expect(actual)` has `toMatchInlineSnapshot`. */
@@ -637,8 +698,9 @@ export const suites = {
 
   /**
    * The test form: `describeEval` declares the same outcomes as `outcomes` and `partial checks`,
-   * the errors that only the test form has, two blocks with their own trial policies, and a suite
-   * with no `reporters` option. `expect` is the runner's (see `Expect`).
+   * the errors that only the test form has, two blocks with their own trial policies, a skip after
+   * the verdict, a mark that core refuses, and a suite with no `reporters` option. `expect` is the
+   * runner's (see `Expect`).
    */
   form(describeEval: DescribeEval, expect: Expect): void {
     formOutcomes(describeEval, expect);
@@ -646,6 +708,8 @@ export const suites = {
     formChecks(describeEval, expect);
     formErrors(describeEval, expect);
     formPolicies(describeEval, expect);
+    formSkipAfterVerdict(describeEval, expect);
+    formMarks(describeEval, expect);
     // No `reporters` option: the adapter writes the run to eval-results/.
     describeEval('form default reporter', { task }, (it) => {
       it('first', rightAnswer(expect, ['right']));
@@ -670,6 +734,16 @@ export const suites = {
         'invalid definition',
         invalid,
         'eval "invalid" needs at least one scorer',
+      ),
+      { reporters },
+    );
+    // A mark is a reason: `skip: false` is refused when the suite is declared.
+    evalSuite(
+      declaring(
+        evalSuite,
+        'false skip mark',
+        falseSkipMark,
+        'dataset.cases[0].skip must be a non-empty string, got false',
       ),
       { reporters },
     );

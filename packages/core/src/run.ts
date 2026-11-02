@@ -288,11 +288,11 @@ export async function openRun<I, E>(
         // The runner refused what the trial did: the case ends in `error`, whatever the counted
         // trials decided, because the runner fails the test anyway.
         recordTrial(evalCase, result, end.stopped);
-        return { ...result, outcome: 'error', reason: errorReason(end.stopped) };
+        return { ...result, outcome: 'error', reason: errorReason(result, caseSignal) };
       }
       recordTrial(evalCase, result, end);
     }
-    return settle(evalCase, result);
+    return settle(evalCase, result, caseSignal);
   }
 
   /**
@@ -303,28 +303,48 @@ export async function openRun<I, E>(
    */
   function skipped(evalCase: EvalCase<I, E>, result: CaseResult, end: TrialSkipped): CaseResult {
     addUsage(end.usage);
-    return decide(result.passes, result.passes + result.failures, policy) === undefined
+    const verdict = decide(result.passes, result.passes + result.failures, policy);
+    return verdict === undefined
       ? { ...result, outcome: 'skip', reason: end.skip }
-      : { ...result, ...caseVerdict(evalCase, result, policy) };
+      : { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
   }
 
   /**
    * The case result once no more trials start. When the policy wanted another trial but the run
-   * signal or the budget did not let it start, that is why the run stopped.
+   * signal or the budget did not let it start, that is why the run stopped. When the counted
+   * trials did not decide the verdict, the case is an `error`, because an error never turns into
+   * a fail, and a `skip` when the budget stopped it.
    */
-  function settle(evalCase: EvalCase<I, E>, result: CaseResult): CaseResult {
+  function settle(
+    evalCase: EvalCase<I, E>,
+    result: CaseResult,
+    caseSignal: AbortSignal | undefined,
+  ): CaseResult {
     const stop = shouldContinue(result, policy) ? stopCause() : undefined;
     if (stop !== undefined) stoppedBy ??= stop;
-    const verdict = caseVerdict(evalCase, result, policy);
+    const verdict = decide(result.passes, result.passes + result.failures, policy);
+    if (verdict !== undefined) {
+      return { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
+    }
     // The budget stopped the trials before the verdict: the case did not finish; it is not an error.
-    if (
-      verdict.outcome === 'error' &&
-      stop === 'tokenBudget' &&
-      result.errors <= policy.errorRetries
-    ) {
+    if (stop === 'tokenBudget' && result.errors <= policy.errorRetries) {
       return { ...result, outcome: 'skip', reason: `${budgetReason()} before the verdict` };
     }
-    return { ...result, ...verdict };
+    return { ...result, outcome: 'error', reason: errorReason(result, caseSignal) };
+  }
+
+  /**
+   * The reason of a case that ended in `error`: the error of its last trial that has one. When no
+   * trial erred, the trials passed or failed but did not decide, and the reason says what kept the
+   * next one from starting: the run was aborted, the case was aborted, or `finish()` was called.
+   */
+  function errorReason({ trials }: CaseResult, caseSignal: AbortSignal | undefined): string {
+    const error = trials.findLast((trial) => trial.outcome === 'error')?.error;
+    if (error) return `${error.name}: ${error.message}`;
+    if (runSignal.aborted) return 'run aborted before the verdict';
+    return caseSignal?.aborted
+      ? 'case aborted before the verdict'
+      : 'run finished before the verdict';
   }
 
   /** What kept the next trial from starting. The signal of one case is no cause: it stops that case only. */
@@ -456,29 +476,13 @@ function shouldContinue(result: CaseResult, policy: ResolvedPolicy): boolean {
   return !(policy.earlyStop && decide(result.passes, counted, policy));
 }
 
-/** The reason of a case that ended in `error`: the error of its last trial that has one. */
-function errorReason(trial: TrialResult | undefined): string {
-  const error = trial?.error;
-  return error ? `${error.name}: ${error.message}` : 'no trial ran';
-}
-
-/**
- * The case outcome. When errors ended the trials before the verdict was decided, the outcome is
- * `error`: an error trial never turns into a fail.
- */
+/** The outcome and the reason of a case whose counted trials decided the verdict. */
 function caseVerdict(
   evalCase: EvalCase<unknown, unknown>,
   { passes, failures, trials }: CaseResult,
+  verdict: 'pass' | 'fail',
   policy: ResolvedPolicy,
 ): { outcome: CaseOutcome; reason?: string } {
-  const counted = passes + failures;
-  const verdict = decide(passes, counted, policy);
-  if (verdict === undefined) {
-    return {
-      outcome: 'error',
-      reason: errorReason(trials.findLast((trial) => trial.outcome === 'error')),
-    };
-  }
   if (evalCase.xfail != null) {
     return verdict === 'fail'
       ? { outcome: 'xfail', reason: evalCase.xfail }
@@ -490,7 +494,7 @@ function caseVerdict(
   if (verdict === 'pass') return { outcome: 'pass' };
   const last = trials.findLast((trial) => trial.outcome === 'fail');
   const detail = last && failureDetail(last);
-  const head = `${passes} of ${counted} trials passed, needs ${requiredPasses(policy)}`;
+  const head = `${passes} of ${passes + failures} trials passed, needs ${requiredPasses(policy)}`;
   return { outcome: 'fail', reason: detail ? `${head}; ${detail}` : head };
 }
 

@@ -202,6 +202,11 @@ export const tests = {
     state: 'passed',
     annotations: counts('1/1 trials passed'),
   },
+  // A mark is a reason, a non-empty string: declaring a suite for a case with `skip: false` throws.
+  'false skip mark > declaring the suite throws': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed'),
+  },
   // Every case skips, so no test fails. The suite fails when it closes: no case ran to a verdict.
   'all skipped > first': {
     state: 'skipped',
@@ -348,6 +353,25 @@ export const tests = {
     'definitions.ts',
     'TypeError',
   ),
+  // A trial that calls `ctx.skip` after the counted trials decided the verdict keeps the verdict:
+  // a majority of 3 decides at the 2nd trial, and early stop is off, so the 3rd trial runs and
+  // skips. The skip does not turn a failure into a skipped test. A skip while the verdict is open
+  // ends the case in `skip`, with the trial that passed.
+  'form skip after verdict > passes then skips': {
+    state: 'passed',
+    annotations: counts('2/2 trials passed'),
+  },
+  'form skip after verdict > fails then skips': assertionFailed,
+  'form skip after verdict > skips while open': {
+    state: 'skipped',
+    note: 'quota exceeded',
+    annotations: counts('1/1 trials passed'),
+  },
+  // `it(name, { xfail: '' })` throws when the block is declared, as core refuses an empty mark.
+  'form marks > declaring the test throws': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed'),
+  },
   'form default reporter > first': { state: 'passed', annotations: counts('1/1 trials passed') },
 };
 
@@ -489,6 +513,7 @@ export const events = {
   'trial timeout': { cases: { hangs: 'error 0/1' }, checks: {} },
   'empty dataset': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
   'invalid definition': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
+  'false skip mark': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
   'all skipped': { cases: { first: 'skip 0/0', second: 'skip 0/0' }, checks: {} },
   'token budget': { cases: { first: 'pass 1/1', second: 'skip 0/0' }, checks: {} },
   'foreign realm': { cases: { object: 'pass 1/1' }, checks: {} },
@@ -530,6 +555,17 @@ export const events = {
     cases: { 'all right': 'pass 2/2', 'all wrong': 'fail 0/2', 'fifteen right': 'pass 2/2' },
     checks: {},
   },
+  // The 3rd trial of a case skips after the 2nd decided its verdict, and the verdict stays.
+  'form skip after verdict': {
+    policy: { trials: 3, verdict: 'majority', earlyStop: false, errorRetries: 0 },
+    cases: {
+      'passes then skips': 'pass 2/2',
+      'fails then skips': 'fail 0/2',
+      'skips while open': 'skip 1/1',
+    },
+    checks: {},
+  },
+  'form marks': { cases: { 'declaring the test throws': 'pass 1/1' }, checks: {} },
 };
 
 /**

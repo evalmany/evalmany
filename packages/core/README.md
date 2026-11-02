@@ -312,7 +312,7 @@ Each trial has an outcome. Each case has an outcome. Each set check has an outco
 
 - `pass`: the verdict of the trial fields (`trials`, `verdict`) is `pass`. A case passes when the required number of counted trials pass. A trial that ends in `error` does not count.
 - `fail`: the verdict is `fail`. The reason gives the pass count and the failing score of the last failed trial, or `<name>: <message>` of the error that the task threw.
-- `error`: the `error` trials ended the case before the counted trials decided the verdict (more `error` trials than `errorRetries`, or an aborted run). The reason is the last trial error (`name: message`). An error trial never turns into a fail. When the counted trials already decided the verdict, the verdict stands. A case with `xfail` that ends in `error` is also `error`.
+- `error`: the `error` trials ended the case before the counted trials decided the verdict (more `error` trials than `errorRetries`, or an aborted run). The reason is the last trial error (`name: message`). When no trial erred, an abort or `finish()` came between two trials, and the reason says what stopped the case: `run aborted before the verdict` (the run signal), `case aborted before the verdict` (the signal of the `runCase` option), or `run finished before the verdict` (`finish()` ended the run while the case ran, and nobody records that result). An error trial never turns into a fail. When the counted trials already decided the verdict, the verdict stands. A case with `xfail` that ends in `error` is also `error`.
 - `skip`: the case did not run to a verdict. This happens for:
   - a case with `skip` in the dataset (the reason is its text);
   - a case that did not match `filter` (`filtered out`);

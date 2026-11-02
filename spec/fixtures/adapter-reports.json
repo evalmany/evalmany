@@ -288,7 +288,7 @@
       }
     },
     {
-      "title": "a case that ended in error and has no trial",
+      "title": "a case that ended in error before any trial ran, because finish() ended the run first",
       "result": {
         "caseId": "a",
         "tags": [],
@@ -297,13 +297,46 @@
         "passes": 0,
         "failures": 0,
         "errors": 0,
-        "reason": "no trial ran"
+        "reason": "run finished before the verdict"
       },
       "needs": 1,
       "trials": "0/0 trials passed",
       "error": {
         "kind": "infrastructure",
-        "message": "0/0 trials passed, needs 1; no trial ran"
+        "message": "0/0 trials passed, needs 1; run finished before the verdict"
+      }
+    },
+    {
+      "title": "a case that ended in error after a trial that passed, because the run was aborted before the next trial: the reason names the abort, not an error",
+      "result": {
+        "caseId": "a",
+        "tags": [],
+        "outcome": "error",
+        "trials": [
+          {
+            "trial": 1,
+            "outcome": "pass",
+            "scores": [
+              {
+                "name": "exact",
+                "version": "1",
+                "value": 1,
+                "pass": true
+              }
+            ],
+            "durationMs": 1
+          }
+        ],
+        "passes": 1,
+        "failures": 0,
+        "errors": 0,
+        "reason": "run aborted before the verdict"
+      },
+      "needs": 3,
+      "trials": "1/1 trials passed",
+      "error": {
+        "kind": "infrastructure",
+        "message": "1/1 trials passed, needs 3; run aborted before the verdict"
       }
     },
     {
@@ -788,6 +821,47 @@
           "fail": 1
         },
         "ok": false
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a case in error and a check that failed: both count as failures, so the run adds no line about a missing verdict",
+      "summary": {
+        "cases": {
+          "error": 1
+        },
+        "checks": {
+          "fail": 1
+        },
+        "ok": false
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a check that failed, a check in error and a skipped case: the failures are added",
+      "summary": {
+        "cases": {
+          "skip": 1
+        },
+        "checks": {
+          "fail": 1,
+          "error": 1
+        },
+        "ok": false
+      },
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a case that is known to fail and a case that was known to fail and passed: both have a verdict, and the counts are added",
+      "summary": {
+        "cases": {
+          "xfail": 1,
+          "xpass": 1
+        },
+        "ok": true
       },
       "reporterErrors": [],
       "lines": []
