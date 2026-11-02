@@ -7,7 +7,7 @@ This is the Python twin of `connection.ts` in `@trialkit/report-mlflow`.
 from __future__ import annotations
 
 import urllib.parse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TypeGuard, cast
 
 from trialkit.core.util import describe_value, whole_number
@@ -25,7 +25,9 @@ class Connection:
     """The connection options after the check, in the form that `MlflowApi` takes."""
 
     base: str
-    token: Token | None
+    # `repr` leaves the token out. It is a secret, and the `repr` of a function can show what the
+    # function holds (`functools.partial` shows its arguments).
+    token: Token | None = field(repr=False)
     transport: Transport
     timeout_ms: int
 

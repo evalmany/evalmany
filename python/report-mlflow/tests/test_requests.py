@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import dataclasses
 import threading
 from typing import Any
 
@@ -242,6 +243,61 @@ class TestTheRequests:
         assert authorized.reporter_errors == ()
         assert all(call.headers["authorization"] == "Bearer secret" for call in with_token.calls)
         assert not any("authorization" in call.headers for call in open_server.calls)
+
+    def test_show_no_header_in_their_repr_so_that_a_log_of_a_request_has_no_token(self) -> None:
+        request = HttpRequest(
+            method="POST",
+            url=f"{HOST}/api/2.0/mlflow/runs/create",
+            headers={
+                "accept": "application/json",
+                "authorization": "Bearer s3cr3t",
+                "content-type": "application/json",
+            },
+            body=b'{"run_id":"1"}',
+            timeout=30.0,
+        )
+
+        text = repr(request)
+
+        assert "s3cr3t" not in text
+        assert "authorization" not in text
+        # What finds a request in a log is still there.
+        assert "method='POST'" in text
+        assert f"url={request.url!r}" in text
+        assert f"body={request.body!r}" in text
+        assert "timeout=30.0" in text
+
+    def test_keep_the_headers_in_the_request_and_in_its_comparison(self) -> None:
+        request = HttpRequest("GET", f"{HOST}/x", {"authorization": "Bearer s3cr3t"}, None, 5.0)
+        other = dataclasses.replace(request, headers={"authorization": "Bearer other"})
+
+        assert request.headers["authorization"] == "Bearer s3cr3t"
+        # `repr` leaves a field out of the text only: two requests that differ in a header differ.
+        assert request != other
+        assert request == dataclasses.replace(request)
+
+    @asynctest
+    async def test_show_no_token_in_the_repr_that_a_transport_that_logs_the_request_prints(
+        self,
+    ) -> None:
+        fake = FakeMlflow(experiments=EXPERIMENTS, token="s3cr3t")
+        seen: list[tuple[str, str | None]] = []
+
+        def transport(request: HttpRequest) -> HttpResponse:
+            seen.append((repr(request), request.headers.get("authorization")))
+            return fake.transport(request)
+
+        reporter = mlflow_reporter(
+            host=HOST, experiment_id="7", token="s3cr3t", transport=transport
+        )
+
+        _, result = await run_with(reporter, tiny())
+
+        # The fake needs the token: the run went through because each request carried it.
+        assert result.reporter_errors == ()
+        assert len(seen) > 3
+        assert {header for _, header in seen} == {"Bearer s3cr3t"}
+        assert not any("s3cr3t" in text for text, _ in seen)
 
     @pytest.mark.parametrize("kind", ["function", "coroutine function"])
     @asynctest
