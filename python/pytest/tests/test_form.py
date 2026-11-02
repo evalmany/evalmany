@@ -198,6 +198,40 @@ def test_the_counts_of_a_case_tell_passes_failures_and_errors_apart_also_when_tw
     )
 
 
+def test_the_counts_are_a_property_next_to_those_that_the_test_records_and_a_skipped_case_has_none(
+    pytester: pytest.Pytester,
+) -> None:
+    run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_double_charge(run, record_property):
+            record_property("model", "mini")
+            assert run("I was charged twice.") == "billing"
+
+        @eval_case(skip="not ready")
+        def test_later(run):
+            raise AssertionError("it must not run")
+        """,
+        "--junitxml=report.xml",
+        "-o",
+        "junit_family=xunit2",
+    )
+
+    root = ET.parse(pytester.path / "report.xml").getroot()
+    properties = {
+        case.get("name"): [
+            (p.get("name"), p.get("value")) for p in case.findall("./properties/property")
+        ]
+        for case in root.iter("testcase")
+    }
+    assert properties == {
+        "test_double_charge": [("model", "mini"), ("trials", "1/1 trials passed")],
+        "test_later": [],
+    }
+
+
 def test_a_failed_body_fails_its_test_with_the_counts_the_assertion_and_the_line_of_the_body(
     pytester: pytest.Pytester,
 ) -> None:

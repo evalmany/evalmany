@@ -98,6 +98,26 @@ def test_a_reporter_error_fails_the_session_and_none_of_the_tests(
     assert read_run(pytester).types[-1] == "RunCompleted"
 
 
+def test_the_problems_of_a_session_show_in_red_on_a_terminal_with_colors(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        joined(
+            FAILING_REPORTER,
+            'test_reporter = eval_suite(define(case("a")), reporters=[Failing()])',
+        ),
+        "--color=yes",
+    )
+
+    # A problem that fails the session must not hide in the output: the title is red and bold, and
+    # each line is red.
+    title = next(line for line in result.outlines if "= trialkit =" in line)
+    problem = next(line for line in result.outlines if "reporter error" in line)
+    assert title.startswith("\x1b[31m\x1b[1m=")
+    assert problem == "\x1b[31mdemo: reporter error: OSError: disk full\x1b[0m"
+
+
 def test_the_problems_of_a_suite_name_it_with_the_name_option(pytester: pytest.Pytester) -> None:
     result = run_module(
         pytester,

@@ -15,7 +15,7 @@ import os
 import warnings
 from collections.abc import Callable, Collection, Coroutine, Iterable
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 import pytest
 
@@ -86,27 +86,21 @@ class Binding:
 BINDING = pytest.StashKey[Binding]()
 
 
-def declaration_of(item: pytest.Item) -> Declaration | None:
-    """The declaration that the test item belongs to, or `None` for a test of anything else."""
+def test_of(item: pytest.Item) -> tuple[Declaration, str] | None:
+    """The declaration of the eval and the name of the test that the item is, or `None` for a test
+    of anything else. The name is a case id, or `set checks`.
+    """
     binding = item.stash.get(BINDING, None)
     if binding is not None:
-        return binding.declaration
+        return binding.declaration, binding.name
     if not isinstance(item, pytest.Function):
         return None
-    # Only `eval_suite` sets this attribute, and it sets a `Declaration`.
+    # Only `eval_suite` sets this attribute, and it sets a `Declaration`. It also parametrizes the
+    # function by the name of the test.
     declaration: Declaration | None = getattr(item.function, DECLARATION_ATTRIBUTE, None)
-    return declaration
-
-
-def name_of(item: pytest.Item) -> str | None:
-    """The name of the test of the item (a case id, or `set checks`), or `None` for any other."""
-    binding = item.stash.get(BINDING, None)
-    if binding is not None:
-        return binding.name
-    callspec = getattr(item, "callspec", None)
-    # Only `eval_suite` makes a parameter of this name, and its values are the names of tests.
-    name: str | None = None if callspec is None else callspec.params.get(TEST_PARAMETER)
-    return name
+    if declaration is None:
+        return None
+    return declaration, cast("str", item.callspec.params[TEST_PARAMETER])
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,8 +277,9 @@ class Registry:
     def select(self, items: Iterable[pytest.Item]) -> None:
         """Takes the tests that the session will run. pytest has dropped the others on purpose."""
         for item in items:
-            declaration, name = declaration_of(item), name_of(item)
-            if declaration is not None and name is not None:
+            found = test_of(item)
+            if found is not None:
+                declaration, name = found
                 self._selected.setdefault(declaration, set()).add(name)
 
     def run_of(self, declaration: Declaration) -> SuiteRun:

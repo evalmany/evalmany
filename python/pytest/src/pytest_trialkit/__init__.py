@@ -22,7 +22,6 @@ PYTEST_DONT_REWRITE
 
 from __future__ import annotations
 
-import os
 from collections.abc import Generator
 from typing import Any
 
@@ -34,8 +33,8 @@ from pytest_trialkit.runs import (
     REGISTRY,
     Declaration,
     Registry,
-    declaration_of,
-    name_of,
+    item_location,
+    test_of,
 )
 from trialkit.core import EvalCase
 from trialkit.core.adapter import CHECKS_TEST
@@ -63,10 +62,6 @@ class _KeepSetChecksLast:
         return result
 
 
-def _is_set_checks(item: pytest.Item) -> bool:
-    return name_of(item) == CHECKS_TEST
-
-
 def _set_checks_last(items: list[pytest.Item]) -> None:
     """Moves each `set checks` test that precedes a case of its suite to just after the last case.
 
@@ -77,18 +72,17 @@ def _set_checks_last(items: list[pytest.Item]) -> None:
     checks: dict[Declaration, int] = {}
     last_case: dict[Declaration, int] = {}
     for position, item in enumerate(items):
-        declaration = declaration_of(item)
-        if declaration is None:
+        found = test_of(item)
+        if found is None:
             continue
-        if _is_set_checks(item):
+        declaration, name = found
+        if name == CHECKS_TEST:
             checks[declaration] = position
         else:
             last_case[declaration] = position
     misplaced = [
         suite for suite in checks if suite in last_case and checks[suite] < last_case[suite]
     ]
-    if not misplaced:
-        return
     moving = {checks[suite] for suite in misplaced}
     # The position of a last case, and the `set checks` test that goes after it.
     follower = {last_case[suite]: items[checks[suite]] for suite in misplaced}
@@ -137,7 +131,6 @@ def pytest_pycollect_makeitem(
     of the ones that pytest made: pytest-asyncio replaces the item of a coroutine function by a new
     item, and the plugin would lose what it read from the old one.
     """
-    __tracebackhide__ = True
     result = yield
     form.read_marks(collector, name, obj, result)
     return result
@@ -223,7 +216,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if not (pluginmanager.has_plugin("timeout") or pluginmanager.has_plugin("pytest_timeout")):
         return
     for item in items:
-        if declaration_of(item) is not None and item.get_closest_marker("timeout") is None:
+        if test_of(item) is not None and item.get_closest_marker("timeout") is None:
             item.add_marker(pytest.mark.timeout(0))
 
 
@@ -231,9 +224,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
     """Takes the tests that the session runs. The closing step tells a test that pytest dropped on
     purpose (`-k`, a node id, `--lf`) from a case that did not run.
     """
-    registry = session.config.stash.get(REGISTRY, None)
-    if registry is not None:
-        registry.select(session.items)
+    session.config.stash[REGISTRY].select(session.items)
 
 
 @pytest.hookimpl(wrapper=True)
@@ -245,10 +236,9 @@ def pytest_runtest_makereport(
     Without it, `-rs` and the JUnit report name the line of the adapter that skipped the test.
     """
     report = yield
-    if report.skipped and isinstance(report.longrepr, tuple) and declaration_of(item) is not None:
-        path, line, _ = item.reportinfo()
-        if line is not None:
-            report.longrepr = (os.fspath(path), line + 1, report.longrepr[2])
+    if report.skipped and isinstance(report.longrepr, tuple) and test_of(item) is not None:
+        path, line = item_location(item)
+        report.longrepr = (path, line, report.longrepr[2])
     return report
 
 
@@ -267,11 +257,11 @@ def pytest_runtest_call(item: pytest.Item) -> Generator[None, None, None]:
 
 
 def _record_trials(item: pytest.Item) -> None:
-    declaration, name = declaration_of(item), name_of(item)
-    if declaration is None or name is None or name == CHECKS_TEST:
+    found = test_of(item)
+    if found is None or found[1] == CHECKS_TEST:
         return
-    registry = item.config.stash.get(REGISTRY, None)
-    run = None if registry is None else registry.runs.get(declaration)
+    declaration, name = found
+    run = item.config.stash[REGISTRY].runs.get(declaration)
     # A plugin that runs the test again calls this hook again: keep one property.
     item.user_properties[:] = [pair for pair in item.user_properties if pair[0] != _TRIALS]
     trials = None if run is None else run.trials_of(name)
@@ -289,9 +279,9 @@ def pytest_report_teststatus(
     not look like one that passed 3 of 3. The message of a failed case starts with the same counts.
     """
     status = yield
-    if report.when != "call" or not report.passed:
+    if not isinstance(report, pytest.TestReport) or report.when != "call" or not report.passed:
         return status
-    trials = dict(getattr(report, "user_properties", [])).get(_TRIALS)
+    trials = dict(report.user_properties).get(_TRIALS)
     if isinstance(trials, str) and isinstance(status[2], str) and status[2]:
         return status[0], status[1], f"{status[2]} ({trials})"
     return status
@@ -300,9 +290,7 @@ def pytest_report_teststatus(
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionfinish(session: pytest.Session) -> None:
     """Ends the runs, and fails a session that passed when a run has a problem."""
-    registry = session.config.stash.get(REGISTRY, None)
-    if registry is None:
-        return
+    registry = session.config.stash[REGISTRY]
     registry.close()
     # A pytest-xdist worker is a session of its own, and the controller does not take its exit
     # status. The worker gives the problems to the controller, which fails its own session.
@@ -316,18 +304,16 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
 @pytest.hookimpl(optionalhook=True)
 def pytest_testnodedown(node: Any, error: object) -> None:
     """A hook of pytest-xdist, for its controller: a worker is done. Takes its problems."""
-    registry = node.config.stash.get(REGISTRY, None)
     lines = getattr(node, "workeroutput", {}).get(_WORKER_PROBLEMS, [])
-    if registry is not None:
-        registry.problems.extend(f"[{node.gateway.id}] {line}" for line in lines)
+    node.config.stash[REGISTRY].problems.extend(f"[{node.gateway.id}] {line}" for line in lines)
 
 
 def pytest_terminal_summary(
     terminalreporter: pytest.TerminalReporter, config: pytest.Config
 ) -> None:
-    registry = config.stash.get(REGISTRY, None)
-    if registry is None or not registry.problems:
+    problems = config.stash[REGISTRY].problems
+    if not problems:
         return
     terminalreporter.section("trialkit", red=True, bold=True)
-    for line in registry.problems:
+    for line in problems:
         terminalreporter.line(line, red=True)

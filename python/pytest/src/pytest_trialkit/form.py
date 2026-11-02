@@ -117,9 +117,8 @@ def closest_mark(node: pytest.Collector | pytest.Item, name: str) -> tuple[Any, 
     """
     found: tuple[Any, pytest.Mark] | None = None
     for carrier, mark in node.iter_markers_with_node(name):
-        if found is not None and carrier is not found[0]:
-            break
-        found = (carrier, mark)
+        if found is None or carrier is found[0]:
+            found = (carrier, mark)
     return found
 
 
@@ -132,7 +131,6 @@ def read_marks(collector: pytest.Collector, name: str, obj: object, result: obje
     replaced an item by an item of a subclass of `pytest.Function` (pytest-asyncio does that for a
     coroutine function), so the check is `isinstance`.
     """
-    __tracebackhide__ = True
     _refuse_on_function(collector, name, obj)
     items = result if isinstance(result, list) else [result]
     for item in items:
@@ -163,7 +161,6 @@ def check_collected(collector: pytest.Collector, report: pytest.CollectReport) -
 
 def _refuse_on_function(collector: pytest.Collector, name: str, obj: object) -> None:
     """`describe_eval` marks a module or a class. A function that carries it is a mistake."""
-    __tracebackhide__ = True
     if not isinstance(obj, types.FunctionType):
         return
     marks = getattr(obj, "pytestmark", [])
@@ -178,7 +175,6 @@ def _refuse_on_function(collector: pytest.Collector, name: str, obj: object) -> 
 
 def _read_marks(collector: pytest.Collector, item: pytest.Function) -> None:
     """Makes a `Case` of the test item when it belongs to an eval, and puts it in the stash."""
-    __tracebackhide__ = True
     found = closest_mark(collector, EVAL_MARK)
     if found is None:
         return
