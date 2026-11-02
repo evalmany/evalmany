@@ -79,7 +79,7 @@ describe('findBlocks', () => {
   it.each([
     [
       '<!-- report:start nope -->\n<!-- report:end -->',
-      'doc.md:1: unknown report "nope" (known: support-triage, compare-models, compare-models-routing)',
+      'doc.md:1: unknown report "nope" (known: support-triage, compare-models, compare-models-routing, config-from-db)',
     ],
     [START, 'doc.md:1: report "support-triage" has no report:end'],
     [END, 'doc.md:1: report:end has no report:start'],
@@ -217,7 +217,7 @@ describe('refreshReports', () => {
     write('a.md', `# A\n\n${START}\n${END}\n`);
     write(
       'b.md',
-      '# B\n\n<!-- report:start compare-models -->\n<!-- report:end -->\n\n<!-- report:start compare-models-routing -->\n<!-- report:end -->\n',
+      '# B\n\n<!-- report:start compare-models -->\n<!-- report:end -->\n\n<!-- report:start compare-models-routing -->\n<!-- report:end -->\n\n<!-- report:start config-from-db -->\n<!-- report:end -->\n',
     );
     write('c.md', '# C\n\nNo block.\n');
     const files = ['a.md', 'b.md', 'c.md'];
@@ -228,6 +228,7 @@ describe('refreshReports', () => {
         'a.md:3: report "support-triage"',
         'b.md:3: report "compare-models"',
         'b.md:6: report "compare-models-routing"',
+        'b.md:9: report "config-from-db"',
       ],
       problems: [],
     });
@@ -237,6 +238,7 @@ describe('refreshReports', () => {
     expect(read('a.md')).toContain('support-triage at depth 1 in a.md');
     expect(read('b.md')).toContain('compare-models at depth 1 in b.md');
     expect(read('b.md')).toContain('compare-models-routing at depth 1 in b.md');
+    expect(read('b.md')).toContain('config-from-db at depth 1 in b.md');
     expect(read('c.md')).toBe('# C\n\nNo block.\n');
     expect(refreshReports({ root, files, render })).toEqual({ stale: [], problems: [] });
   });
@@ -246,9 +248,10 @@ describe('refreshReports', () => {
     write('bad.md', '# Bad\n\n<!-- report:start nope -->\n');
     const { problems } = refreshReports({ root, files: ['a.md', 'bad.md'], render });
     expect(problems).toEqual([
-      'bad.md:3: unknown report "nope" (known: support-triage, compare-models, compare-models-routing)',
+      'bad.md:3: unknown report "nope" (known: support-triage, compare-models, compare-models-routing, config-from-db)',
       'scripts/reports.mjs: no file shows the report "compare-models"',
       'scripts/reports.mjs: no file shows the report "compare-models-routing"',
+      'scripts/reports.mjs: no file shows the report "config-from-db"',
     ]);
   });
 });

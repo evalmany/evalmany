@@ -1,0 +1,44 @@
+{
+  "name": "example-config-from-db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example app: an LLM step whose config (model, effort, prompts, response schema) lives in a database. A test gates the production config on recorded replies, and a script runs the same eval on a candidate config and on production, records both runs with their config, and lets trialkit compare decide the promotion.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "promote": "node scripts/promote.ts",
+    "record": "node scripts/promote.ts candidate --record",
+    "report": "trialkit report history --by config,configName",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "openai": "^7.47.0"
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "@trialkit/replay": "workspace:*",
+    "@trialkit/scorers": "workspace:*",
+    "@trialkit/vitest": "workspace:*",
+    "@types/node": "^22.19.0",
+    "trialkit": "workspace:*",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.5"
+  },
+  "dependenciesMeta": {
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/replay": {
+      "injected": true
+    },
+    "@trialkit/scorers": {
+      "injected": true
+    },
+    "@trialkit/vitest": {
+      "injected": true
+    },
+    "trialkit": {
+      "injected": true
+    }
+  }
+}

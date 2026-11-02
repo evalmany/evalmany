@@ -31,6 +31,7 @@ export const REPORTS = {
   'support-triage': { history: 'examples/support-triage/history-sample', by: 'model,prompt' },
   'compare-models': { history: 'examples/compare-models/history/compare-classify', by: 'model' },
   'compare-models-routing': { history: 'examples/compare-models/history/routing', by: 'model' },
+  'config-from-db': { history: 'examples/config-from-db/history', by: 'config,configName' },
 };
 
 const cli = join(repoRoot, 'packages', 'cli', 'dist', 'esm', 'bin.js');

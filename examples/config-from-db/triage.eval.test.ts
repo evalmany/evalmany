@@ -1,0 +1,15 @@
+// The gate on the production config: the eval runs on the row `production` of the database, the
+// config that the app reads now. `pnpm test` replays `cassette.json`: no network, no key, no fee. A
+// case that fails turns the test red. So does a change to the row, to a prompt, to a ticket or to the
+// code that makes a request which the cassette does not hold: the replay answers 404, and the case
+// ends in `error`. README.md shows how to record again.
+import { evalSuite } from '@trialkit/vitest';
+import { clientFor } from './openrouter.ts';
+import { PRODUCTION, readConfig } from './src/db.ts';
+import { runOptions, triageEval } from './triage.eval.ts';
+
+const production = readConfig(PRODUCTION);
+evalSuite(
+  triageEval(clientFor('replay'), production),
+  runOptions('replay', PRODUCTION, production),
+);
