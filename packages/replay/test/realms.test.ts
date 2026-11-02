@@ -59,6 +59,15 @@ describe('values from another realm', () => {
     expect(miss.status).toBe(404);
   });
 
+  it('a redactQuery list that was made there is a list of names', async () => {
+    const options = fromOtherRealm("({ redactQuery: ['key'] })") as { redactQuery: string[] };
+    const cassette: Cassette = [];
+
+    await recordingFetch(numberedFetch(), cassette, options)(`${CHAT}?key=a`);
+
+    expect(cassette[0]?.request.url).toBe(`${CHAT}?key=REDACTED`);
+  });
+
   it('a body of bytes that was made there is a body', async () => {
     const bytes = fromOtherRealm('new Uint8Array([123, 34, 113, 34, 58, 49, 125])') as Uint8Array;
     const buffer = fromOtherRealm(

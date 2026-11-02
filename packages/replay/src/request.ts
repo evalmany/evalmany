@@ -2,6 +2,7 @@
 // caller passes the same arguments to the real `fetch` afterwards.
 import { canonicalJson, describeValue } from '@trialkit/core/util';
 import { type CassetteRequest, canonicalUrl, normalize } from './cassette.js';
+import { isCredentialParam, queryKey } from './credentials.js';
 
 /** The request of one call, in the form that the key uses, and its key. */
 export interface ReadRequest {
@@ -13,23 +14,26 @@ export interface ReadRequest {
 /**
  * Reads the method, the URL, the body and the named headers of a call. The call can give a URL or a
  * `Request`, with an `init` that overrides it, as `fetch` allows. It throws a `TypeError` when it
- * cannot read the request: a URL that is not absolute, or a body that is not text. Nothing of the
+ * cannot read the request: a URL that is not absolute, a URL whose query has a parameter that can
+ * hold a credential (and `redacted` does not name it), or a body that is not text. Nothing of the
  * call is used up: a `Request` is cloned before its body is read.
  */
 export async function readRequest(
   input: string | URL | Request,
   init: RequestInit | undefined,
   headerNames: readonly string[],
+  redacted: ReadonlySet<string>,
   who: string,
 ): Promise<ReadRequest> {
   const source = isRequest(input) ? input : undefined;
   const text = source === undefined ? String(input) : source.url;
-  const url = canonicalUrl(text);
+  const url = canonicalUrl(text, redacted);
   if (url === undefined) {
     throw new TypeError(
       `${who}: the request URL must be an absolute URL, got ${describeValue(text)}`,
     );
   }
+  refuseCredentials(url, redacted, who);
   const request: CassetteRequest = {
     method: init?.method ?? source?.method ?? 'GET',
     url,
@@ -39,6 +43,20 @@ export async function readRequest(
   if (headers !== undefined) request.headers = headers;
   const normal = normalize(request);
   return { request: normal, key: canonicalJson(normal) };
+}
+
+/**
+ * Throws when the query of the URL has a parameter that can hold a credential and that `redacted`
+ * does not name: a cassette would keep its value. The message names the parameter, never its value.
+ */
+function refuseCredentials(url: string, redacted: ReadonlySet<string>, who: string): void {
+  for (const name of new URL(url).searchParams.keys()) {
+    if (isCredentialParam(name) && !redacted.has(queryKey(name))) {
+      throw new TypeError(
+        `${who}: the request URL has the query parameter ${describeValue(name)}, which can hold a credential. A cassette would keep its value. Send it in a header, or name it in the redactQuery option.`,
+      );
+    }
+  }
 }
 
 /** True for a `Request`, also one from another realm (Jest, Vitest `vmThreads`), where `instanceof` fails. */

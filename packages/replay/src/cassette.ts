@@ -2,6 +2,7 @@
 // A cassette is a plain JSON value. `recordingFetch` adds to it, `replayFetch` reads it, and
 // `@trialkit/replay/node` writes it to a file and reads it back.
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { queryKey, REDACTED } from './credentials.js';
 
 /**
  * A request, as a cassette keeps it. Two requests are the same request when they have the same
@@ -13,7 +14,7 @@ export interface CassetteRequest {
   method: string;
   /**
    * The absolute URL, with its query sorted by name, and without a fragment, a user name and a
-   * password.
+   * password. The value of each query parameter that the `redactQuery` option names is `REDACTED`.
    */
   url: string;
   /**
@@ -58,8 +59,11 @@ export interface CassetteIndex {
   countTarget(request: CassetteRequest): number;
 }
 
-/** The URL as a request is compared by it, or `undefined` when the text is not an absolute URL. */
-export function canonicalUrl(text: string): string | undefined {
+/**
+ * The URL as a request is compared by it, or `undefined` when the text is not an absolute URL. The
+ * value of each query parameter that `redacted` names (by `queryKey`) is `REDACTED`.
+ */
+export function canonicalUrl(text: string, redacted?: ReadonlySet<string>): string | undefined {
   let url: URL;
   try {
     url = new URL(text);
@@ -69,6 +73,13 @@ export function canonicalUrl(text: string): string | undefined {
   url.hash = '';
   url.username = '';
   url.password = '';
+  if (redacted !== undefined && redacted.size > 0) {
+    const params = [...url.searchParams];
+    url.search = '';
+    for (const [name, value] of params) {
+      url.searchParams.append(name, redacted.has(queryKey(name)) ? REDACTED : value);
+    }
+  }
   url.searchParams.sort();
   return url.href;
 }

@@ -145,6 +145,15 @@ describe('replayFetch', () => {
 
       expect(message).toContain('none has the same body and header values');
     });
+
+    it('shows REDACTED for the value of a parameter that redactQuery names, never the value', async () => {
+      const fetch = replayFetch([], { redactQuery: ['key'] });
+
+      const message = await missMessage(await fetch(`${CHAT}?q=1&key=s3cr3t`));
+
+      expect(message).toContain(`GET ${CHAT}?key=REDACTED&q=1.`);
+      expect(message).not.toContain('s3cr3t');
+    });
   });
 
   describe('a signal that is aborted', () => {

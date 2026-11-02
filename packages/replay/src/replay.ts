@@ -5,15 +5,24 @@ import {
   type CassetteRequest,
   indexCassette,
 } from './cassette.js';
-import { headerNames, optionsObject } from './options.js';
+import { headerNames, optionsObject, redactedNames } from './options.js';
 import { isRequest, readRequest } from './request.js';
 
 export interface ReplayOptions {
   /**
    * The names of the request headers that are part of the request. Use the same names as when you
-   * recorded. Default: no header.
+   * recorded. The option refuses a header that holds a credential, as the option of `recordingFetch`
+   * does. Default: no header.
    */
   matchHeaders?: readonly string[];
+  /**
+   * The names of the query parameters of the URL whose values are not part of the request: a
+   * request is the same whatever value they have. Use the same names as when you recorded. A
+   * request whose URL has a parameter that can hold a credential (`key`, `api_key`, `token`,
+   * `access_token` or `sig`) is refused, unless this option names the parameter. Default: no
+   * parameter.
+   */
+  redactQuery?: readonly string[];
   /**
    * Text that ends the message of the 404 answer for a request without a recording. Say which
    * cassette this is and how to record it again, for example the command. Default: no text.
@@ -40,13 +49,14 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
   const who = 'replayFetch';
   const settings = optionsObject(options, who);
   const names = headerNames(settings.matchHeaders, who);
+  const redacted = redactedNames(settings.redactQuery, who);
   const hint = checkHint(settings.hint, who);
   const index = indexCassette(cassette, who);
   const served = new Map<string, number>();
 
   return async (input, init) => {
     (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
-    const { request, key } = await readRequest(input, init, names, who);
+    const { request, key } = await readRequest(input, init, names, redacted, who);
     const responses = index.entries.get(key)?.responses ?? [];
     const count = served.get(key) ?? 0;
     // With no responses, the remainder is NaN and the lookup gives `undefined`.

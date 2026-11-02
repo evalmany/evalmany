@@ -198,11 +198,55 @@ describe('the options', () => {
       { matchHeaders: ['x tenant'] },
       'matchHeaders must hold header names such as "x-tenant", got "x tenant"',
     ],
+    [
+      'have matchHeaders that names a header that holds a credential',
+      { matchHeaders: ['x-tenant', 'Authorization'] },
+      'matchHeaders must not name a header that holds a credential, got "Authorization". The cassette keeps the value of each header that it names.',
+    ],
+    [
+      'have redactQuery that is not an array',
+      { redactQuery: 'key' },
+      'redactQuery must be an array of query parameter names, got "key"',
+    ],
+    [
+      'have a query parameter name that is not a string',
+      { redactQuery: [5] },
+      'redactQuery must hold query parameter names such as "key", got 5',
+    ],
+    [
+      'have an empty query parameter name',
+      { redactQuery: [''] },
+      'redactQuery must hold query parameter names such as "key", got ""',
+    ],
+    [
+      'have a query parameter name of only _ and -',
+      { redactQuery: ['_-'] },
+      'redactQuery must hold query parameter names such as "key", got "_-"',
+    ],
   ])('are refused by both functions when they %s', (_name, options, message) => {
     expect(() => replayFetch([], options as ReplayOptions)).toThrow(`replayFetch: ${message}`);
     expect(() => recordingFetch(numberedFetch(), [], options as RecordingOptions)).toThrow(
       `recordingFetch: ${message}`,
     );
+  });
+
+  it.each(['authorization', 'Proxy-Authorization', 'X-API-KEY', 'api-key', 'COOKIE'])(
+    'refuse the header %s in matchHeaders, in any case, in both functions',
+    (name) => {
+      const message = `matchHeaders must not name a header that holds a credential, got "${name}"`;
+
+      expect(() => replayFetch([], { matchHeaders: [name] })).toThrow(`replayFetch: ${message}`);
+      expect(() => recordingFetch(numberedFetch(), [], { matchHeaders: [name] })).toThrow(
+        `recordingFetch: ${message}`,
+      );
+    },
+  );
+
+  it('accept a header whose name only starts with the name of a credential header', () => {
+    const matchHeaders = ['x-api-version', 'authorization-scope', 'cookies', 'x-api-key-id'];
+
+    expect(() => replayFetch([], { matchHeaders })).not.toThrow();
+    expect(() => recordingFetch(numberedFetch(), [], { matchHeaders })).not.toThrow();
   });
 
   it.each([
@@ -224,8 +268,8 @@ describe('the options', () => {
 
   // `{ ...defaults, ...options }` would let an explicit `undefined` beat a default.
   it('take each option as not given when it is undefined', async () => {
-    const nothing = { matchHeaders: undefined, hint: undefined };
-    const recording = { matchHeaders: undefined, save: undefined };
+    const nothing = { matchHeaders: undefined, redactQuery: undefined, hint: undefined };
+    const recording = { matchHeaders: undefined, redactQuery: undefined, save: undefined };
 
     const replay = replayFetch([entryOf('a', 'a1')], nothing as unknown as ReplayOptions);
     const record = recordingFetch(numberedFetch(), [], recording as unknown as RecordingOptions);
@@ -235,9 +279,11 @@ describe('the options', () => {
     expect((await replayFetch([], nothing as unknown as ReplayOptions)(CHAT)).status).toBe(404);
   });
 
-  it('accept an options object that is undefined, empty or has a header list that is empty', () => {
+  it('accept an options object that is undefined, empty or has empty lists', () => {
     expect(() => replayFetch([], undefined)).not.toThrow();
     expect(() => replayFetch([], {})).not.toThrow();
+    expect(() => replayFetch([], { redactQuery: [] })).not.toThrow();
     expect(() => recordingFetch(numberedFetch(), [], { matchHeaders: [] })).not.toThrow();
+    expect(() => recordingFetch(numberedFetch(), [], { redactQuery: [] })).not.toThrow();
   });
 });

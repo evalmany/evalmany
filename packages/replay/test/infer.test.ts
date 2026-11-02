@@ -41,10 +41,12 @@ describe('the types of recordingFetch and replayFetch', () => {
     const replayOptions: ReplayOptions = {};
 
     expectTypeOf(recordingOptions.matchHeaders).toEqualTypeOf<readonly string[] | undefined>();
+    expectTypeOf(recordingOptions.redactQuery).toEqualTypeOf<readonly string[] | undefined>();
     expectTypeOf(recordingOptions.save).toEqualTypeOf<
       ((cassette: Cassette) => void | Promise<void>) | undefined
     >();
     expectTypeOf(replayOptions.hint).toEqualTypeOf<string | undefined>();
+    expectTypeOf(replayOptions.redactQuery).toEqualTypeOf<readonly string[] | undefined>();
     expect(() => recordingFetch(numberedFetch(), [], recordingOptions)).not.toThrow();
   });
 
@@ -55,6 +57,8 @@ describe('the types of recordingFetch and replayFetch', () => {
     expect(() => recordingFetch([], globalThis.fetch)).toThrow();
     // @ts-expect-error The matchHeaders option is a list of names.
     expect(() => replayFetch([], { matchHeaders: 'x-tenant' })).toThrow();
+    // @ts-expect-error The redactQuery option is a list of names.
+    expect(() => replayFetch([], { redactQuery: 'key' })).toThrow();
     // @ts-expect-error The hint is text.
     expect(() => replayFetch([], { hint: 5 })).toThrow();
     // @ts-expect-error `save` is an option of recordingFetch, not of replayFetch.

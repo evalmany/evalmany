@@ -6,6 +6,7 @@ type Call = Parameters<typeof fetch>;
 
 interface Options {
   matchHeaders?: readonly string[];
+  redactQuery?: readonly string[];
 }
 
 /**
@@ -330,6 +331,100 @@ describe('the matchHeaders option', () => {
   });
 });
 
+// A cassette is a file that people commit: a key in the URL would stay in it.
+describe('the query of a request', () => {
+  const withQuery = (query: string) => `${CHAT}?${query}`;
+
+  it.each(['key', 'api_key', 'token', 'access_token', 'sig', 'apiKey', 'API-KEY', 'Access_Token'])(
+    'refuses the parameter %s before the call, and names it without its value',
+    async (name) => {
+      const url = withQuery(`a=1&${name}=s3cr3t`);
+      const real = numberedFetch();
+
+      const recorded = recordingFetch(real, [])(url);
+      const replayed = replayFetch([])(url);
+
+      await expect(recorded).rejects.toThrow(
+        `recordingFetch: the request URL has the query parameter "${name}"`,
+      );
+      await expect(replayed).rejects.toThrow(
+        `replayFetch: the request URL has the query parameter "${name}"`,
+      );
+      await expect(recorded).rejects.not.toThrow('s3cr3t');
+      await expect(replayed).rejects.not.toThrow('s3cr3t');
+      expect(real.calls).toEqual([]);
+    },
+  );
+
+  it('refuses the parameter in a string, a URL and a Request alike, and reads its percent-encoded name', async () => {
+    for (const url of [withQuery('key=s3cr3t'), withQuery('%6Bey=s3cr3t')]) {
+      for (const input of [url, new URL(url), new Request(url)]) {
+        await expect(recordingFetch(numberedFetch(), [])(input)).rejects.toThrow(
+          'the query parameter "key"',
+        );
+        await expect(replayFetch([])(input)).rejects.toThrow('the query parameter "key"');
+      }
+    }
+  });
+
+  it('does not refuse a parameter that only looks like a credential, or a token in the fragment', async () => {
+    const cassette: Cassette = [];
+    const url = withQuery('monkey=1&keys=2&tokens=3&page_token=4&signature=5&keyword=6&sigma=7');
+
+    await recordingFetch(numberedFetch(), cassette)(`${url}#access_token=s3cr3t`);
+
+    expect(cassette[0]?.request.url).toBe(
+      withQuery('keys=2&keyword=6&monkey=1&page_token=4&sigma=7&signature=5&tokens=3'),
+    );
+    expect((await replayFetch(cassette)(url)).status).toBe(200);
+  });
+
+  it('keeps REDACTED for the value of a parameter that redactQuery names, and sends the real value', async () => {
+    const cassette: Cassette = [];
+    const real = numberedFetch();
+
+    await recordingFetch(real, cassette, { redactQuery: ['key'] })(withQuery('q=1&key=s3cr3t'));
+
+    expect(real.calls.map(({ url }) => url)).toEqual([withQuery('q=1&key=s3cr3t')]);
+    expect(cassette[0]?.request.url).toBe(withQuery('key=REDACTED&q=1'));
+    expect(JSON.stringify(cassette)).not.toContain('s3cr3t');
+  });
+
+  it('finds the request in a replay whatever the value of a redacted parameter is, but not without it', async () => {
+    const options = { redactQuery: ['key'] };
+    const recorded = withQuery('q=1&key=first');
+
+    expect(await isSameRequest([recorded], [withQuery('key=second&q=1')], options)).toBe(true);
+    expect(await isSameRequest([recorded], [withQuery('key=second&q=2')], options)).toBe(false);
+    expect(await isSameRequest([recorded], [withQuery('q=1')], options)).toBe(false);
+    expect(await isSameRequest([withQuery('q=1')], [recorded], options)).toBe(false);
+  });
+
+  it('must be named when the cassette is replayed, as when it is recorded', async () => {
+    const cassette: Cassette = [];
+    await recordingFetch(numberedFetch(), cassette, { redactQuery: ['key'] })(withQuery('key=a'));
+
+    await expect(replayFetch(cassette)(withQuery('key=b'))).rejects.toThrow(
+      'replayFetch: the request URL has the query parameter "key"',
+    );
+    const replay = replayFetch(cassette, { redactQuery: ['key'] });
+    expect((await replay(withQuery('key=b'))).status).toBe(200);
+  });
+
+  it('takes the names in any case, with or without _ and -, redacts each repeat, and redacts any name that it gets', async () => {
+    const cassette: Cassette = [];
+    const record = recordingFetch(numberedFetch(), cassette, {
+      redactQuery: ['API_KEY', 'session'],
+    });
+
+    await record(withQuery('apiKey=a&x=1&apiKey=b&session=c'));
+
+    expect(cassette[0]?.request.url).toBe(
+      withQuery('apiKey=REDACTED&apiKey=REDACTED&session=REDACTED&x=1'),
+    );
+  });
+});
+
 // A header name and a JSON key come from the caller. Used as the key of a plain object, `__proto__`
 // would set a prototype and lose the value.
 describe('names that are special in an object', () => {
@@ -354,5 +449,19 @@ describe('names that are special in an object', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     const other: Call = [CHAT, { method: 'POST', headers: [['__proto__', 'x']], body }];
     expect((await replayFetch(cassette, options)(...other)).status).toBe(404);
+  });
+
+  it('redacts a query parameter named __proto__ or constructor, and does not take a name for a credential by mistake', async () => {
+    const cassette: Cassette = [];
+    const url = `${CHAT}?__proto__=a&constructor=b&toString=c`;
+
+    await recordingFetch(numberedFetch(), cassette, { redactQuery: ['__proto__', 'constructor'] })(
+      url,
+    );
+    await recordingFetch(numberedFetch(), [])(url);
+
+    expect(cassette[0]?.request.url).toBe(
+      `${CHAT}?__proto__=REDACTED&constructor=REDACTED&toString=c`,
+    );
   });
 });
