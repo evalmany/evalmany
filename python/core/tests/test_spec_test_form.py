@@ -53,7 +53,7 @@ class ScriptedError(Exception):
 
 @scorer(name="ok", version="1")
 def ok(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-    return ScoreValue(1.0, True)
+    return ScoreValue(1.0, passed=True)
 
 
 def task_of_the_fixtures(value: Any, ctx: TrialContext) -> Any:
@@ -313,33 +313,37 @@ def never_settles(spec: dict[str, Any]) -> Any:
     return Waiting()
 
 
+async def play_step(step: dict[str, Any], test: EvalTestContext, output: Any) -> Any:
+    """Runs one step of a scripted body, and returns the output that the next step sees."""
+    if "run" in step:
+        if step.get("await", True):
+            return await test.run(revive(step["run"]))
+        # The call takes its input at once, and the body never awaits it.
+        test.run(revive(step["run"]))  # type: ignore[unused-coroutine]
+    elif "assert" in step:
+        raise AssertionError(step["assert"])
+    elif "throw" in step:
+        raise ScriptedError(step["throw"])
+    elif "infrastructure" in step:
+        raise InfrastructureError(step["infrastructure"])
+    elif "skip" in step:
+        test.skip(step["skip"])
+    elif "score" in step:
+        if step.get("await", True):
+            await test.score(scorer_of(step["score"]), output)
+        else:
+            test.score(never_settles(step["score"]), output)  # type: ignore[unused-coroutine]
+    return output
+
+
 async def play(steps: list[dict[str, Any]], test: EvalTestContext) -> None:
     """Runs the steps of one trial of a scripted body."""
     output: Any = None
     for step in steps:
-        catching = step.get("catch", False)
         try:
-            if "run" in step:
-                if step.get("await", True):
-                    output = await test.run(revive(step["run"]))
-                else:
-                    # The call takes its input at once, and the body never awaits it.
-                    test.run(revive(step["run"]))  # type: ignore[unused-coroutine]
-            elif "assert" in step:
-                raise AssertionError(step["assert"])
-            elif "throw" in step:
-                raise ScriptedError(step["throw"])
-            elif "infrastructure" in step:
-                raise InfrastructureError(step["infrastructure"])
-            elif "skip" in step:
-                test.skip(step["skip"])
-            elif "score" in step:
-                if step.get("await", True):
-                    await test.score(scorer_of(step["score"]), output)
-                else:
-                    test.score(never_settles(step["score"]), output)  # type: ignore[unused-coroutine]
+            output = await play_step(step, test, output)
         except Exception:
-            if not catching:
+            if not step.get("catch", False):
                 raise
 
 

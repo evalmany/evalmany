@@ -43,12 +43,12 @@ def resolve_policy(
     `early_stop` that is not a `bool`: an event with it would not match the schema.
     """
     __tracebackhide__ = True
-    checked_trials = _count("trials", _given(trials, 1), 1)
-    retries = _count("error_retries", _given(error_retries, 0), 0)
-    stops_early = _given(early_stop, True)
+    checked_trials = _count("trials", _given(trials, default=1), 1)
+    retries = _count("error_retries", _given(error_retries, default=0), 0)
+    stops_early = _given(early_stop, default=True)
     if not isinstance(stops_early, bool):
         raise TypeError(f"early_stop must be a boolean, got {describe_value(stops_early)}")
-    chosen = _given(verdict, "all")
+    chosen = _given(verdict, default="all")
     if not _is_verdict(chosen):
         raise ValueError(
             f"verdict must be 'all', 'majority' or AtLeast(n), got {describe_value(chosen)}"
@@ -88,7 +88,7 @@ def decide(passes: int, counted: int, policy: TrialPolicy) -> Literal["pass", "f
     return None
 
 
-def _given(value: object, default: object) -> object:
+def _given(value: object, *, default: object) -> object:
     """The value, or the default when the value is `None`, as `undefined` is in TypeScript."""
     return default if value is None else value
 

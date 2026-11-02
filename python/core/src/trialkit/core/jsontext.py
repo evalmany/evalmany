@@ -158,21 +158,18 @@ def json_problem(value: object, inside: int = 0) -> str | None:
         for item in holders[-1]:
             if item is None or isinstance(item, str):
                 continue
-            if isinstance(item, int):  # a `bool` is an `int`
-                if exceeds_doubles(item):
-                    return f"{non_finite_text(item)} is not valid JSON"
-                continue
-            if isinstance(item, float):
-                if not math.isfinite(item):
-                    return f"{non_finite_text(item)} is not valid JSON"
+            if isinstance(item, int | float):  # a `bool` is an `int`
+                problem = _number_problem(item)
+                if problem is not None:
+                    return problem
                 continue
             children: Iterable[object]
             if isinstance(item, list | tuple):
                 children = item
             elif isinstance(item, dict):
-                for key in item:
-                    if not isinstance(key, str):
-                        return f"an object key must be a string, not a {type(key).__name__}"
+                problem = _key_problem(item)
+                if problem is not None:
+                    return problem
                 children = [item[key] for key in sorted(item, key=utf16_order)]
             else:
                 return f"a {type(item).__name__} is not a JSON value"
@@ -183,6 +180,20 @@ def json_problem(value: object, inside: int = 0) -> str | None:
             break
         else:
             holders.pop()
+    return None
+
+
+def _number_problem(number: int | float) -> str | None:
+    """Why a number is no JSON value: a float that is not finite, or an int that no double holds."""
+    not_json = exceeds_doubles(number) if isinstance(number, int) else not math.isfinite(number)
+    return f"{non_finite_text(number)} is not valid JSON" if not_json else None
+
+
+def _key_problem(members: dict[object, object]) -> str | None:
+    """Why an object is no JSON value: a key that is not a string, or `None`."""
+    for key in members:
+        if not isinstance(key, str):
+            return f"an object key must be a string, not a {type(key).__name__}"
     return None
 
 

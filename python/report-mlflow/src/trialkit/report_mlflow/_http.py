@@ -49,7 +49,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Follows no redirect. A 3xx reply comes back as the reply. A followed redirect would send the
     `Authorization` header, with the token, to the host of the `Location` header."""
 
-    def redirect_request(
+    def redirect_request(  # noqa: PLR0913 - the signature of `urllib.request.HTTPRedirectHandler`
         self,
         req: urllib.request.Request,
         fp: IO[bytes],

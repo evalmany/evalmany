@@ -12,7 +12,7 @@ from trialkit.core.util import check_paths, error_message
 from ._api import Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS
 from ._http import Transport
-from ._reporter import MlflowReporter, create_reporter
+from ._reporter import MlflowReporter, check_options
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +43,7 @@ class UploadResult:
     skipped: tuple[Skipped, ...]
 
 
-async def upload_jsonl(
+async def upload_jsonl(  # noqa: PLR0913 - the options of `mlflow_reporter`, and `paths`
     paths: Sequence[str | os.PathLike[str]],
     *,
     host: str,
@@ -70,15 +70,17 @@ async def upload_jsonl(
     runs: list[UploadedRun] = []
     skipped: list[Skipped] = []
     # The reporter comes first, so that a wrong option raises before the upload reads a file.
-    reporter = create_reporter(
-        "upload_jsonl",
-        host=host,
-        token=token,
-        experiment_id=experiment_id,
-        experiment_name=experiment_name,
-        run_name=run_name,
-        request_timeout_ms=request_timeout_ms,
-        transport=transport,
+    reporter = MlflowReporter(
+        check_options(
+            "upload_jsonl",
+            host=host,
+            token=token,
+            experiment_id=experiment_id,
+            experiment_name=experiment_name,
+            run_name=run_name,
+            request_timeout_ms=request_timeout_ms,
+            transport=transport,
+        ),
         on_run=lambda run_id, mlflow_run_id: runs.append(UploadedRun(run_id, mlflow_run_id)),
     )
     check_paths("upload_jsonl", paths)

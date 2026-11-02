@@ -173,7 +173,7 @@ class TestAttachRefusesAValueThatJsonCannotWrite:
             version = "1"
 
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
-                return ScoreValue(1.0, True, data={"n": 10**5000})
+                return ScoreValue(1.0, passed=True, data={"n": 10**5000})
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -314,7 +314,9 @@ class TestAnEventThatHasALoneSurrogate:
             version = "1"
 
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
-                return ScoreValue(0.5, False, f"got {TestAnEventThatHasALoneSurrogate.CUT}")
+                return ScoreValue(
+                    0.5, passed=False, reason=f"got {TestAnEventThatHasALoneSurrogate.CUT}"
+                )
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -351,7 +353,7 @@ class TestTheDataOfAScore:
             version = "1"
 
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
-                return ScoreValue(1.0, True, data=Reply("hi"))
+                return ScoreValue(1.0, passed=True, data=Reply("hi"))
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -374,7 +376,7 @@ class TestTheDataOfAScore:
             name = "rich"
 
             def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
-                return ScoreValue(1, True, data={"when": datetime(2026, 11, 1)})
+                return ScoreValue(1, passed=True, data={"when": datetime(2026, 11, 1)})
 
         definition, _ = scripted_eval({"a": ["pass"]}, checks=[Rich()])
 
@@ -393,7 +395,7 @@ class TestTheDataOfAScore:
             version = "1"
 
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
-                return ScoreValue(1.0, True, data={"raw": [1, 2.5, None, "x"]})
+                return ScoreValue(1.0, passed=True, data={"raw": [1, 2.5, None, "x"]})
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -489,13 +491,13 @@ def eval_with(place: str, value: Any) -> EvalDefinition[str, str, str]:
         version = "1"
 
         def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
-            return ScoreValue(1.0, True, data=value)
+            return ScoreValue(1.0, passed=True, data=value)
 
     class DeepCheck:
         name = "deep"
 
         def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
-            return ScoreValue(1, True, data=value)
+            return ScoreValue(1, passed=True, data=value)
 
     if place == "the data of a scorer":
         return single_case_eval(task, scorers=[DeepScorer()])

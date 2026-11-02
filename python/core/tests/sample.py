@@ -68,7 +68,7 @@ def sample_definition() -> EvalDefinition[str, str, str]:
             return "Salalah"
         if ctx.case_id == "fixed-bug":
             return "Havana"
-        ctx.skip("setup failed")
+        return ctx.skip("setup failed")
 
     return EvalDefinition(
         name="python-sample",

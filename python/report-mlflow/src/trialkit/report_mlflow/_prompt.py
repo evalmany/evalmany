@@ -36,7 +36,7 @@ class Prompt(TypedDict):
     uri: str
 
 
-async def load_prompt(
+async def load_prompt(  # noqa: PLR0913 - the options of the prompt and of the connection
     *,
     host: str,
     name: str,

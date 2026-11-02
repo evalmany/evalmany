@@ -184,7 +184,7 @@ SET_CHECKS = ", checks=[rate('all pass').at_least(1)]"
     ids=["no set checks", "set checks", "set checks and -rP", "set checks and -s"],
 )
 def test_the_summary_of_the_console_reporter_shows_where_pytest_shows_the_step_that_ends_the_run(
-    pytester: pytest.Pytester, form: str, checks: str, arguments: list[str], visible: bool
+    pytester: pytest.Pytester, form: str, checks: str, arguments: list[str], *, visible: bool
 ) -> None:
     result = run_module(pytester, form.format(checks=checks), *arguments)
 

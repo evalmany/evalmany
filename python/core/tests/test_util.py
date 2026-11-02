@@ -379,7 +379,7 @@ class TestIsPlainObject:
             {1, 2},
             Point(1),
             object(),
-            lambda: {},
+            lambda: None,
             {1: "a"},
             {"a": 1, 2: "b"},
             MappingProxyType({None: 1}),
@@ -502,7 +502,7 @@ class TestCallInThread:
     @pytest.mark.parametrize("fails", [False, True], ids=["a result", "an error"])
     @asynctest
     async def test_a_late_answer_to_a_cancelled_waiter_raises_nothing_on_the_loop(
-        self, fails: bool
+        self, *, fails: bool
     ) -> None:
         loop = asyncio.get_running_loop()
         problems: list[dict[str, Any]] = []

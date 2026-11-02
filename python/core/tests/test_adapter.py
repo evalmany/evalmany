@@ -455,7 +455,7 @@ class TestCaseTests:
 
         @scorer(name="length", version="1")
         def low(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-            return ScoreValue(0.25, False)
+            return ScoreValue(0.25, passed=False)
 
         # The first trial errors and is retried. The second fails, and `all` cannot pass any more.
         definition = EvalDefinition(

@@ -181,7 +181,7 @@ class TestAPlainScorerAndSetCheck:
 
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
                 release.wait(WAIT)
-                return ScoreValue(1.0, True)
+                return ScoreValue(1.0, passed=True)
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -210,7 +210,7 @@ class TestAPlainScorerAndSetCheck:
 
             def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
                 barrier.wait()
-                return ScoreValue(1.0, True)
+                return ScoreValue(1.0, passed=True)
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -328,7 +328,7 @@ class TestTheContextFromThreads:
                 for _ in range(500):
                     ctx.add_usage(input_tokens=1, output_tokens=2)
                     ctx.metric("last", 1)
-                ctx.attach("done", True)
+                ctx.attach("done", value=True)
 
             threads = [threading.Thread(target=record) for _ in range(8)]
             for thread in threads:

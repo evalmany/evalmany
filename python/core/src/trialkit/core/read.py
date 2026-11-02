@@ -299,6 +299,11 @@ def _parse_event(text: str) -> dict[str, Any] | str:
         )
     except (ValueError, RecursionError):
         return INVALID_JSON
+    return _event_of(value)
+
+
+def _event_of(value: object) -> dict[str, Any] | str:
+    """The parsed line as an event, or why it is not an event that this reader supports."""
     if not is_plain_object(value) or not isinstance(value.get("type"), str):
         return "not a trialkit event"
     version = value.get("schemaVersion", _MISSING)

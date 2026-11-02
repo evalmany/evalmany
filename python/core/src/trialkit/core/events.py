@@ -246,8 +246,8 @@ def trial_event_fields(trial: TrialResult) -> dict[str, Any]:
 
 def summary_event(summary: RunSummary) -> SummaryEvent:
     event: SummaryEvent = {
-        "cases": {outcome: count for outcome, count in summary.cases.items()},
-        "checks": {outcome: count for outcome, count in summary.checks.items()},
+        "cases": dict(summary.cases.items()),
+        "checks": dict(summary.checks.items()),
         "ok": summary.ok,
         "durationMs": summary.duration_ms,
         "usage": usage_event(summary.usage),

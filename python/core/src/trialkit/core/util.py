@@ -112,28 +112,48 @@ def canonical_json(value: Any) -> str:
             except ValueError as error:
                 raise TypeError(f"canonical_json: {error}") from None
         elif isinstance(item, Mapping):
-            if not is_plain_object(item):
-                raise TypeError("canonical_json: object keys must be strings")
-            depth = _enter(depth)
-            keys = sorted(item, key=utf16_order)
-            out.append("{")
-            todo.append(_CLOSE_OBJECT)
-            for index in range(len(keys) - 1, -1, -1):
-                todo.append(item[keys[index]])
-                todo.append(_Key(keys[index]))
-                if index > 0:
-                    todo.append(_COMMA)
+            depth = _open_object(item, depth, out, todo)
         elif isinstance(item, list | tuple):
-            depth = _enter(depth)
-            out.append("[")
-            todo.append(_CLOSE_ARRAY)
-            for index in range(len(item) - 1, -1, -1):
-                todo.append(item[index])
-                if index > 0:
-                    todo.append(_COMMA)
+            depth = _open_array(item, depth, out, todo)
         else:
             raise TypeError(f"canonical_json: a {type(item).__name__} is not a JSON value")
     return "".join(out)
+
+
+def _open_object(item: Mapping[Any, Any], depth: int, out: list[str], todo: list[Any]) -> int:
+    """Writes the `{` of an object, and puts its end and its members on `todo` in reverse order.
+
+    Returns the depth inside the object.
+    """
+    if not is_plain_object(item):
+        raise TypeError("canonical_json: object keys must be strings")
+    depth = _enter(depth)
+    keys = sorted(item, key=utf16_order)
+    out.append("{")
+    todo.append(_CLOSE_OBJECT)
+    for index in range(len(keys) - 1, -1, -1):
+        todo.append(item[keys[index]])
+        todo.append(_Key(keys[index]))
+        if index > 0:
+            todo.append(_COMMA)
+    return depth
+
+
+def _open_array(
+    item: list[Any] | tuple[Any, ...], depth: int, out: list[str], todo: list[Any]
+) -> int:
+    """Writes the `[` of an array, and puts its end and its items on `todo` in reverse order.
+
+    Returns the depth inside the array.
+    """
+    depth = _enter(depth)
+    out.append("[")
+    todo.append(_CLOSE_ARRAY)
+    for index in range(len(item) - 1, -1, -1):
+        todo.append(item[index])
+        if index > 0:
+            todo.append(_COMMA)
+    return depth
 
 
 def _enter(depth: int) -> int:
@@ -310,10 +330,8 @@ def _json_text(value: object) -> str:
 def _encode(value: object, depth: int) -> str:
     if depth > _MAX_DESCRIBED_DEPTH:
         raise ValueError("a value that is nested too deep, or that has a cycle")
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "true" if value else "false"
+    if value is None or isinstance(value, bool):
+        return json.dumps(value)
     if isinstance(value, int | float):
         return js_number(value)
     if isinstance(value, str):

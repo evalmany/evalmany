@@ -143,7 +143,7 @@ class TestTheMlflowRun:
         def judged(name: str) -> Any:
             @scorer(name=name, version="1")
             def score(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-                return ScoreValue(1.0, True, data={"judge": judge})
+                return ScoreValue(1.0, passed=True, data={"judge": judge})
 
             return score
 
@@ -520,7 +520,7 @@ class TestTheAssessments:
 
         @scorer(name="exact.v2", version="1")
         def dotted(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-            return ScoreValue(1.0, True)
+            return ScoreValue(1.0, passed=True)
 
         definition = EvalDefinition(
             name="dotted",

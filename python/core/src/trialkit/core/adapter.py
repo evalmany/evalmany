@@ -49,7 +49,7 @@ from trialkit.core.definitions import (
 )
 from trialkit.core.errors import InfrastructureError, is_misuse, misuse
 from trialkit.core.events import Reporter
-from trialkit.core.policy import TrialPolicy, required_passes
+from trialkit.core.policy import TrialPolicy, required_passes, resolve_policy
 from trialkit.core.results import (
     CaseOutcome,
     CaseResult,
@@ -218,18 +218,12 @@ class _SuiteBase:
     of the set checks, and the end of the run.
     """
 
-    def __init__(
-        self,
-        name: str,
-        *,
-        start: Callable[[], Awaitable[Run[Any, Any]]],
-        dataset: Sequence[EvalCase[Any, Any]],
-        token_budget: int | None,
-    ) -> None:
+    def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None:
         self.name = name
-        self._start = start
-        self._dataset = dataset
-        self._token_budget = token_budget
+        self._start = functools.partial(begin_run, checked, options)
+        self._dataset = checked.definition.dataset.cases
+        self._needs = required_passes(checked.policy)
+        self._token_budget = options.token_budget
         self._run: Run[Any, Any] | None = None
         # The run ends with the `set checks` test, so every case must run before it.
         self._checks_started = False
@@ -287,20 +281,12 @@ class Suite(_SuiteBase):
       has set checks.
     """
 
-    def __init__(
-        self,
-        name: str,
-        cases: Sequence[EvalCase[Any, Any]],
-        *,
-        has_checks: bool,
-        needs: int,
-        token_budget: int | None,
-        start: Callable[[], Awaitable[Run[Any, Any]]],
-    ) -> None:
-        super().__init__(name, start=start, dataset=cases, token_budget=token_budget)
-        self._needs = needs
-        tests = [SuiteTest(case.id, functools.partial(self._run_case, case)) for case in cases]
-        if has_checks:
+    def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None:
+        super().__init__(name, checked, options)
+        tests = [
+            SuiteTest(case.id, functools.partial(self._run_case, case)) for case in self._dataset
+        ]
+        if len(checked.definition.checks) > 0:
             tests.append(SuiteTest(CHECKS_TEST, self._run_checks))
         self.tests: tuple[SuiteTest, ...] = tuple(tests)
 
@@ -323,24 +309,15 @@ class EvalSuite(_SuiteBase):
     """
 
     def __init__(
-        self,
-        name: str,
-        cases: Sequence[EvalCase[Any, Any]],
-        *,
-        settings: EvalSettings,
-        has_checks: bool,
-        needs: int,
-        token_budget: int | None,
-        start: Callable[[], Awaitable[Run[Any, Any]]],
+        self, settings: EvalSettings, checked: CheckedDefinition, options: RunOptions
     ) -> None:
-        super().__init__(name, start=start, dataset=cases, token_budget=token_budget)
+        super().__init__(settings.name, checked, options)
         self._settings = settings
-        self._needs = needs
         self.cases: tuple[EvalTest, ...] = tuple(
-            EvalTest(case.id, functools.partial(self._run_case, case)) for case in cases
+            EvalTest(case.id, functools.partial(self._run_case, case)) for case in self._dataset
         )
         self.checks: SuiteTest | None = (
-            SuiteTest(CHECKS_TEST, self._run_checks) if has_checks else None
+            SuiteTest(CHECKS_TEST, self._run_checks) if len(checked.definition.checks) > 0 else None
         )
 
     async def _run_case(self, case: EvalCase[Any, Any], body: Body) -> TestReport:
@@ -360,7 +337,7 @@ class EvalSuite(_SuiteBase):
         return _case_report(result, self._needs, test_form=True)
 
 
-def create_suite(
+def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`, and `name`
     definition: EvalDefinition[Any, Any, Any],
     *,
     name: str | None = None,
@@ -410,18 +387,8 @@ def create_suite(
         token_budget=token_budget,
     )
     checked = check_definition(definition)
-    evaluated = checked.definition
-    has_checks = len(evaluated.checks) > 0
-    if has_checks:
-        _reject_checks_test_id(checked)
-    return Suite(
-        evaluated.name if name is None else name,
-        evaluated.dataset.cases,
-        has_checks=has_checks,
-        needs=required_passes(checked.policy),
-        token_budget=options.token_budget,
-        start=functools.partial(begin_run, checked, options),
-    )
+    _reject_checks_test_id(checked)
+    return Suite(checked.definition.name if name is None else name, checked, options)
 
 
 @dataclass(frozen=True, slots=True)
@@ -442,7 +409,7 @@ class EvalSettings:
     assertion_errors: tuple[type[BaseException], ...]
 
 
-def eval_settings(
+def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, as in `describe_eval`
     name: str,
     *,
     task: Task[Any, Any],
@@ -477,15 +444,8 @@ def eval_settings(
     The cases come later: `create_eval_suite`.
     """
     __tracebackhide__ = True
-    policy, takes_context = check_eval(
-        name,
-        task,
-        trials,
-        verdict,
-        early_stop,
-        error_retries,
-        checks if checks is not None else (),
-    )
+    takes_context = check_eval(name, task, checks if checks is not None else ())
+    policy = resolve_policy(trials, verdict, early_stop, error_retries)
     options = resolve_options(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
@@ -561,9 +521,7 @@ def create_eval_suite(
         checks=settings.checks,
     )
     checked = check_definition(definition)
-    has_checks = len(settings.checks) > 0
-    if has_checks:
-        _reject_checks_test_id(checked)
+    _reject_checks_test_id(checked)
     options = resolve_options(
         reporters=[*settings.options.reporters, *reporters],
         trial_timeout_ms=settings.options.trial_timeout_ms,
@@ -573,21 +531,16 @@ def create_eval_suite(
         partial_checks=settings.options.partial_checks,
         token_budget=settings.options.token_budget,
     )
-    return EvalSuite(
-        settings.name,
-        declared,
-        settings=settings,
-        has_checks=has_checks,
-        needs=required_passes(checked.policy),
-        token_budget=options.token_budget,
-        start=functools.partial(begin_run, checked, options),
-    )
+    return EvalSuite(settings, checked, options)
 
 
 def _reject_checks_test_id(checked: CheckedDefinition) -> None:
-    """The test for the set checks has a name that a case id must not take."""
+    """An eval with set checks has a test for them, and a case id must not take its name."""
     __tracebackhide__ = True
-    if any(case.id == CHECKS_TEST for case in checked.definition.dataset.cases):
+    definition = checked.definition
+    if len(definition.checks) > 0 and any(
+        case.id == CHECKS_TEST for case in definition.dataset.cases
+    ):
         raise TypeError(
             f'dataset "{checked.dataset_id}" has a case with id "{CHECKS_TEST}", the name of '
             "the test for the set checks; rename the case"

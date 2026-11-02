@@ -151,7 +151,7 @@ class FakeMlflow:
     - `intercept`: sees each call first. A reply that it returns replaces the answer of the server.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the options of the fake server, one keyword for each
         self,
         *,
         experiments: Iterable[tuple[str, str]] = (),
@@ -220,26 +220,34 @@ class FakeMlflow:
             raise Refusal(
                 "INVALID_PARAMETER_VALUE", "a POST needs the content type application/json"
             )
-        body: Json = call.body or {}
-        route = f"{call.method} {call.path}"
-        if route == "GET /api/2.0/mlflow/experiments/get-by-name":
+        if call.method == "GET":
+            return self._handle_get(call)
+        if call.method == "POST":
+            return self._handle_post(call, call.body or {})
+        raise _no_endpoint(call)
+
+    def _handle_get(self, call: Call) -> object:
+        if call.path == "/api/2.0/mlflow/experiments/get-by-name":
             return self._get_experiment_by_name(call.query.get("experiment_name"))
-        if route == "POST /api/2.0/mlflow/experiments/create":
-            return self._create_experiment(body)
-        if route == "POST /api/2.0/mlflow/runs/create":
-            return self._create_run(body)
-        if route == "POST /api/2.0/mlflow/runs/log-batch":
-            return self._log_batch(body)
-        if route == "POST /api/2.0/mlflow/runs/update":
-            return self._update_run(body)
-        if route == "GET /api/2.0/mlflow/model-versions/get":
+        if call.path == "/api/2.0/mlflow/model-versions/get":
             return self._get_model_version(call.query)
-        if route == "GET /api/2.0/mlflow/registered-models/alias":
+        if call.path == "/api/2.0/mlflow/registered-models/alias":
             return self._get_model_version_by_alias(call.query)
+        raise _no_endpoint(call)
+
+    def _handle_post(self, call: Call, body: Json) -> object:
+        if call.path == "/api/2.0/mlflow/experiments/create":
+            return self._create_experiment(body)
+        if call.path == "/api/2.0/mlflow/runs/create":
+            return self._create_run(body)
+        if call.path == "/api/2.0/mlflow/runs/log-batch":
+            return self._log_batch(body)
+        if call.path == "/api/2.0/mlflow/runs/update":
+            return self._update_run(body)
         assessment = _ASSESSMENTS.fullmatch(call.path)
-        if call.method == "POST" and assessment is not None:
+        if assessment is not None:
             return self._create_assessment(urllib.parse.unquote(assessment[1]), body)
-        raise Refusal("ENDPOINT_NOT_FOUND", f"no endpoint {call.method} {call.path}")
+        raise _no_endpoint(call)
 
     def _get_experiment_by_name(self, name: str | None) -> Json:
         found = next((e for e in self.experiments.values() if e.name == name), None)
@@ -420,6 +428,10 @@ class FakeMlflow:
         if version is None:
             raise Refusal("INVALID_PARAMETER_VALUE", f"Registered model alias {alias} not found.")
         return {"model_version": _model_version_json(model, version)}
+
+
+def _no_endpoint(call: Call) -> Refusal:
+    return Refusal("ENDPOINT_NOT_FOUND", f"no endpoint {call.method} {call.path}")
 
 
 def _parameter(query: dict[str, str], name: str) -> str:

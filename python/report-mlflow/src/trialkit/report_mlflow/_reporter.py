@@ -205,36 +205,7 @@ class MlflowReporter:
         await self._api.create_assessments(run.assessments)
 
 
-def create_reporter(
-    who: str,
-    *,
-    host: str,
-    token: Token | None,
-    experiment_id: str | None,
-    experiment_name: str | None,
-    run_name: str | None,
-    request_timeout_ms: int | None,
-    transport: Transport | None,
-    on_run: Callable[[str, str], None] | None = None,
-) -> MlflowReporter:
-    """The reporter behind `mlflow_reporter` and `upload_jsonl`. It checks the options.
-
-    `who` is the name of the function that the caller used, for the messages.
-    """
-    settings = check_options(
-        who,
-        host=host,
-        token=token,
-        experiment_id=experiment_id,
-        experiment_name=experiment_name,
-        run_name=run_name,
-        request_timeout_ms=request_timeout_ms,
-        transport=transport,
-    )
-    return MlflowReporter(settings, on_run)
-
-
-def mlflow_reporter(
+def mlflow_reporter(  # noqa: PLR0913 - the options of the reporter: one keyword for each
     *,
     host: str,
     token: Token | None = None,
@@ -273,19 +244,21 @@ def mlflow_reporter(
       `HttpResponse`, and it may be a coroutine function. Use it to add retries, a proxy, another
       header, or a fake in a test. Default: a function that uses `urllib.request`.
     """
-    return create_reporter(
-        "mlflow_reporter",
-        host=host,
-        token=token,
-        experiment_id=experiment_id,
-        experiment_name=experiment_name,
-        run_name=run_name,
-        request_timeout_ms=request_timeout_ms,
-        transport=transport,
+    return MlflowReporter(
+        check_options(
+            "mlflow_reporter",
+            host=host,
+            token=token,
+            experiment_id=experiment_id,
+            experiment_name=experiment_name,
+            run_name=run_name,
+            request_timeout_ms=request_timeout_ms,
+            transport=transport,
+        )
     )
 
 
-def check_options(
+def check_options(  # noqa: PLR0913 - the options of `mlflow_reporter`: one keyword for each
     who: str,
     *,
     host: object,

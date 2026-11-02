@@ -70,10 +70,10 @@ def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]:
     (`InputlessDataset`) has no `input` and no `expected`: its cases are an `id` and marks.
     """
     with_input = not isinstance(dataset, InputlessDataset)
-    return [_case_content(case, with_input) for case in dataset.cases]
+    return [_case_content(case, with_input=with_input) for case in dataset.cases]
 
 
-def _case_content(case: EvalCase[Any, Any], with_input: bool = True) -> dict[str, Any]:
+def _case_content(case: EvalCase[Any, Any], *, with_input: bool = True) -> dict[str, Any]:
     content: dict[str, Any] = {"id": case.id}
     if with_input:
         content["input"] = case.input
@@ -90,7 +90,7 @@ def _where(dataset: Dataset[Any, Any], error: TypeError) -> str:
     """The text of the error, with the case and the field whose value is not JSON."""
     with_input = not isinstance(dataset, InputlessDataset)
     for index, case in enumerate(dataset.cases):
-        content = _case_content(case, with_input)
+        content = _case_content(case, with_input=with_input)
         for field in _FIELDS:
             if field not in content:
                 continue

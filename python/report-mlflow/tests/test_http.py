@@ -61,7 +61,7 @@ class TestCallInThread:
 
     @pytest.mark.parametrize("fails", [False, True], ids=["a result", "an error"])
     @asynctest
-    async def test_drops_the_answer_of_a_waiter_that_was_cancelled(self, fails: bool) -> None:
+    async def test_drops_the_answer_of_a_waiter_that_was_cancelled(self, *, fails: bool) -> None:
         loop = asyncio.get_running_loop()
         problems: list[dict[str, Any]] = []
         loop.set_exception_handler(lambda _loop, context: problems.append(context))

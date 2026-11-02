@@ -53,7 +53,7 @@ def _recorded(reporters: Sequence[Reporter] | None) -> Sequence[Reporter]:
     return [jsonl_file(dir="eval-results")] if reporters is None else reporters
 
 
-def describe_eval(
+def describe_eval(  # noqa: PLR0913 - the options of the eval: one keyword for each
     name: str,
     *,
     task: Task[Any, Any],
@@ -173,7 +173,7 @@ def eval_case(
     return case_mark(marks)
 
 
-def eval_suite(
+def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for each
     definition: EvalDefinition[Any, Any, Any],
     *,
     name: str | None = None,

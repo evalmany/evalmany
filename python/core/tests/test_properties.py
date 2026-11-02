@@ -109,7 +109,11 @@ def decided(passes: int, counted: int, policy: Policy) -> bool:
 
 
 def run_scripts(
-    runner: asyncio.Runner, scripts: Mapping[str, Sequence[Step]], policy: Policy, early_stop: bool
+    runner: asyncio.Runner,
+    scripts: Mapping[str, Sequence[Step]],
+    policy: Policy,
+    *,
+    early_stop: bool,
 ) -> tuple[dict[str, CaseResult], dict[str, int]]:
     """The results of the cases of an eval that follows the scripts, and the trials each ran."""
     definition, calls = scripted_eval(
@@ -193,11 +197,12 @@ class TestErrorTrials:
         self,
         runner: asyncio.Runner,
         case: tuple[Policy, list[Step], list[int]],
+        *,
         early_stop: bool,
     ) -> None:
         policy, base, places = case
         scripts = {"plain": base, "noisy": with_errors_at(base, places)}
-        cases, _ = run_scripts(runner, scripts, policy, early_stop)
+        cases, _ = run_scripts(runner, scripts, policy, early_stop=early_stop)
         plain, with_errors = cases["plain"], cases["noisy"]
         assert with_errors.outcome == plain.outcome
         assert (with_errors.passes, with_errors.failures) == (plain.passes, plain.failures)
@@ -217,11 +222,12 @@ class TestErrorTrials:
         self,
         runner: asyncio.Runner,
         case: tuple[Policy, list[Step], list[int]],
+        *,
         early_stop: bool,
     ) -> None:
         policy, base, places = case
         scripts = {"plain": base, "noisy": with_errors_at(base, places)}
-        cases, _ = run_scripts(runner, scripts, policy, early_stop)
+        cases, _ = run_scripts(runner, scripts, policy, early_stop=early_stop)
         plain, with_errors = cases["plain"], cases["noisy"]
         assert with_errors.outcome in (plain.outcome, "error")
         # The case has the counts of a first part of the trials of the plain case.
@@ -240,7 +246,7 @@ class TestVerdict:
     @seed(SEED)
     @given(data=st.data(), policy=POLICIES, early_stop=st.booleans())
     def test_depends_on_the_number_of_passes_and_more_passes_never_lose_a_pass(
-        self, runner: asyncio.Runner, data: st.DataObject, policy: Policy, early_stop: bool
+        self, runner: asyncio.Runner, data: st.DataObject, policy: Policy, *, early_stop: bool
     ) -> None:
         base = data.draw(steps_of(PASS_OR_FAIL, policy.trials))
         flips = data.draw(st.lists(st.booleans(), min_size=policy.trials, max_size=policy.trials))
@@ -250,7 +256,7 @@ class TestVerdict:
             "pass" if flip else step for step, flip in zip(base, flips, strict=True)
         ]
         scripts = {"base": base, "better": better, "shuffled": shuffled}
-        cases, _ = run_scripts(runner, scripts, policy, early_stop)
+        cases, _ = run_scripts(runner, scripts, policy, early_stop=early_stop)
         low, high, same = cases["base"].outcome, cases["better"].outcome, cases["shuffled"].outcome
         assert low in ("pass", "fail")
         assert high in ("pass", "fail")
@@ -264,13 +270,13 @@ class TestVerdict:
     @seed(SEED)
     @given(data=st.data(), trials=st.integers(1, 8), early_stop=st.booleans())
     def test_passes_at_a_lower_at_least_when_it_passes_at_a_higher_one_and_all_and_majority_agree(
-        self, runner: asyncio.Runner, data: st.DataObject, trials: int, early_stop: bool
+        self, runner: asyncio.Runner, data: st.DataObject, trials: int, *, early_stop: bool
     ) -> None:
         steps = data.draw(steps_of(PASS_OR_FAIL, trials))
 
         def outcome_for(verdict: Verdict) -> str:
             policy = Policy(trials=trials, verdict=verdict, error_retries=0)
-            cases, _ = run_scripts(runner, {"only": steps}, policy, early_stop)
+            cases, _ = run_scripts(runner, {"only": steps}, policy, early_stop=early_stop)
             return cases["only"].outcome
 
         # The outcome of `AtLeast(n)` is at index n - 1.

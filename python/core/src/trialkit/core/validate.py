@@ -67,7 +67,7 @@ class CheckedDefinition:
     task_takes_context: bool
 
 
-def resolve_options(
+def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_run`, so no caller can forget one
     *,
     reporters: object,
     trial_timeout_ms: object,
@@ -134,26 +134,18 @@ def check_definition(definition: object) -> CheckedDefinition:
     )
 
 
-def check_eval(
-    name: object,
-    task: object,
-    trials: object,
-    verdict: object,
-    early_stop: object,
-    error_retries: object,
-    checks: object,
-) -> tuple[TrialPolicy, bool]:
+def check_eval(name: object, task: object, checks: object) -> bool:
     """Checks the parts of an eval of the test form that it declares before it has cases.
 
-    They are the name, the task, the set checks and the four fields of the trial policy, with the
-    checks of `check_definition`. Returns the policy with every default filled in, and whether the
-    task takes `(input, ctx)`.
+    They are the name, the task and the set checks, with the checks of `check_definition`. Returns
+    whether the task takes `(input, ctx)`. The four fields of the trial policy have their own check:
+    `resolve_policy`.
     """
     __tracebackhide__ = True
     require_text("name", name)
     takes_context = _takes_context(task)
     _check_checks(checks)
-    return resolve_policy(trials, verdict, early_stop, error_retries), takes_context
+    return takes_context
 
 
 def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:

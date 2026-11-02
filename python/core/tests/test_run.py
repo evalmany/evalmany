@@ -159,7 +159,7 @@ class TestOutcomes:
                 self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext
             ) -> ScoreValue:
                 await asyncio.sleep(0)
-                return ScoreValue(1.0, True)
+                return ScoreValue(1.0, passed=True)
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -269,14 +269,14 @@ class TestInvalidScores:
     @pytest.mark.parametrize(
         ("result", "problem"),
         [
-            (ScoreValue(2.0, True), "value 2; it must be from 0 to 1"),
-            (ScoreValue(-0.1, True), "value -0.1; it must be from 0 to 1"),
-            (ScoreValue(math.nan, True), "value NaN; it must be from 0 to 1"),
-            (ScoreValue(True, True), "value true; it must be from 0 to 1"),
-            (ScoreValue("1", True), 'value "1"; it must be from 0 to 1'),  # type: ignore[arg-type]
+            (ScoreValue(2.0, passed=True), "value 2; it must be from 0 to 1"),
+            (ScoreValue(-0.1, passed=True), "value -0.1; it must be from 0 to 1"),
+            (ScoreValue(math.nan, passed=True), "value NaN; it must be from 0 to 1"),
+            (ScoreValue(value=True, passed=True), "value true; it must be from 0 to 1"),
+            (ScoreValue("1", passed=True), 'value "1"; it must be from 0 to 1'),  # type: ignore[arg-type]
             (ScoreValue(1.0, "yes"), 'passed "yes"; it must be a boolean'),  # type: ignore[arg-type]
             (ScoreValue(1.0, 1), "passed 1; it must be a boolean"),  # type: ignore[arg-type]
-            (ScoreValue(1.0, True, 42), "reason 42; it must be a string"),  # type: ignore[arg-type]
+            (ScoreValue(1.0, passed=True, reason=42), "reason 42; it must be a string"),  # type: ignore[arg-type]
             (None, "null; it must be a ScoreValue"),
             ({"value": 1, "passed": True}, "it must be a ScoreValue"),
         ],
@@ -298,7 +298,7 @@ class TestInvalidScores:
             version = "2"
 
             def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-                return ScoreValue(1, True, "why", {"k": 1})
+                return ScoreValue(1, passed=True, reason="why", data={"k": 1})
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
@@ -733,7 +733,7 @@ class TestWhatTheLoopReportsAboutATrial:
     @pytest.mark.parametrize("ignores_the_cancellation", [False, True])
     @asynctest
     async def test_reports_nothing_for_the_task_that_a_timeout_left_behind(
-        self, ignores_the_cancellation: bool
+        self, *, ignores_the_cancellation: bool
     ) -> None:
         problems = loop_problems()
         release = asyncio.Event()
@@ -767,7 +767,7 @@ class TestWhatTheLoopReportsAboutATrial:
         class Unreachable:
             version = "1"
 
-            def __init__(self, name: str, stubborn: bool) -> None:
+            def __init__(self, name: str, *, stubborn: bool) -> None:
                 self.name = name
                 self.stubborn = stubborn
 
@@ -784,7 +784,10 @@ class TestWhatTheLoopReportsAboutATrial:
             return RIGHT
 
         result = await run_eval(
-            single_case_eval(task, scorers=[Unreachable("one", False), Unreachable("two", True)])
+            single_case_eval(
+                task,
+                scorers=[Unreachable("one", stubborn=False), Unreachable("two", stubborn=True)],
+            )
         )
         await asyncio.wait_for(ignored.wait(), LOOP_LIMIT_S)
         release.set()
@@ -1463,7 +1466,7 @@ class TestSkipAfterAVerdict:
                 ctx.add_usage(input_tokens=4, output_tokens=1)
                 return "wrong"
             ctx.add_usage(input_tokens=10, output_tokens=5)
-            ctx.skip("rate limit")
+            return ctx.skip("rate limit")
 
         # The skipped trial uses the rest of the budget. It does not keep another trial from
         # starting: the skip ends the case, so the budget is no cause.
@@ -1742,7 +1745,7 @@ class TestScorersOfOneTrial:
                 except asyncio.CancelledError:
                     cancelled.set()
                     raise
-                return ScoreValue(1.0, True)
+                return ScoreValue(1.0, passed=True)
 
         class Unreachable:
             name = "unreachable"
@@ -1776,7 +1779,7 @@ class TestScorersOfOneTrial:
             ) -> ScoreValue:
                 await threw.wait()
                 await asyncio.sleep(0)  # One more turn of the loop after the other scorer raised.
-                return ScoreValue(1.0, True, "finished")
+                return ScoreValue(1.0, passed=True, reason="finished")
 
         class Throws:
             name = "throws"

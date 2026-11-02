@@ -649,7 +649,7 @@ class TestRunAndScore:
                 seen.append(
                     (case.id, case.input, case.expected, list(case.tags), dict(case.metadata))
                 )
-                return ScoreValue(1.0, True)
+                return ScoreValue(1.0, passed=True)
 
         suite = create_eval_suite(
             settings(),
@@ -681,12 +681,12 @@ class TestRunAndScore:
         @scorer(name="plain", version="1")
         def plain(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
             threads["plain"] = threading.get_ident()
-            return ScoreValue(1.0, True)
+            return ScoreValue(1.0, passed=True)
 
         @scorer(name="coroutine", version="1")
         async def coroutine(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
             threads["coroutine"] = threading.get_ident()
-            return ScoreValue(1.0, True)
+            return ScoreValue(1.0, passed=True)
 
         async def body(test: EvalTestContext) -> None:
             score = await test.score(plain, "x")
@@ -705,7 +705,7 @@ class TestRunAndScore:
         reporter = MemoryReporter()
         slow_may_end = asyncio.Event()
 
-        def scorer_named(name: str, wait: bool) -> Any:
+        def scorer_named(name: str, *, wait: bool) -> Any:
             @scorer(name=name, version="1")
             async def scoring(
                 case: EvalCase[str, str], output: str, ctx: TrialContext
@@ -714,13 +714,13 @@ class TestRunAndScore:
                     await asyncio.wait_for(slow_may_end.wait(), LOOP_LIMIT_S)
                 else:
                     slow_may_end.set()
-                return ScoreValue(1.0, True)
+                return ScoreValue(1.0, passed=True)
 
             return scoring
 
         async def body(test: EvalTestContext) -> None:
-            first = test.score(scorer_named("slow", True), "x")
-            second = test.score(scorer_named("fast", False), "x")
+            first = test.score(scorer_named("slow", wait=True), "x")
+            second = test.score(scorer_named("fast", wait=False), "x")
             await asyncio.gather(first, second)
 
         suite = suite_of("a", reporters=[reporter])
@@ -861,7 +861,7 @@ class TestRunAndScore:
     ) -> None:
         @scorer(name="rich", version="1")
         def rich(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-            return ScoreValue(2.0, True)  # The value of a score is from 0 to 1.
+            return ScoreValue(2.0, passed=True)  # The value of a score is from 0 to 1.
 
         caught: list[BaseException] = []
 
@@ -886,7 +886,7 @@ class TestRunAndScore:
     async def test_records_the_data_of_a_score(self) -> None:
         @scorer(name="judge", version="1")
         def judge(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-            return ScoreValue(1.0, True, "fine", data={"tokens": 3})
+            return ScoreValue(1.0, passed=True, reason="fine", data={"tokens": 3})
 
         async def body(test: EvalTestContext) -> None:
             await test.score(judge, "x")
@@ -1454,7 +1454,7 @@ class TestTheEndOfATrial:
             except asyncio.CancelledError:
                 cancelled.set()
                 raise
-            return ScoreValue(1.0, True)
+            return ScoreValue(1.0, passed=True)
 
         async def body(test: EvalTestContext) -> None:
             test.score(slow, "x")  # type: ignore[unused-coroutine]
@@ -1916,7 +1916,7 @@ class TestTheInputOfRun:
     @pytest.mark.parametrize(("levels", "accepted"), [(498, True), (499, False)])
     @asynctest
     async def test_takes_an_input_as_deep_as_the_event_of_its_attachment_can_hold(
-        self, levels: int, accepted: bool
+        self, levels: int, *, accepted: bool
     ) -> None:
         async def body(test: EvalTestContext) -> None:
             await test.run(nested(levels, "arrays"))

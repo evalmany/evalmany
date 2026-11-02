@@ -214,7 +214,11 @@ class Schema:
         ]
 
     def _additional_properties(
-        self, instance: Any, rule: bool | Mapping[str, Any], schema: Mapping[str, Any], path: str
+        self,
+        instance: Any,
+        rule: bool | Mapping[str, Any],  # noqa: FBT001 - JSON Schema: `false`, `true` or a schema
+        schema: Mapping[str, Any],
+        path: str,
     ) -> list[str]:
         if not isinstance(instance, dict):
             return []
@@ -420,7 +424,7 @@ def named_scorer(name: str, version: str = "1") -> Any:
 
     @scorer(name=name, version=version)
     def always(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-        return ScoreValue(1.0, True)
+        return ScoreValue(1.0, passed=True)
 
     return always
 

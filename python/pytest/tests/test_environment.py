@@ -40,7 +40,7 @@ def has_module(name: str) -> bool:
     [("true", True), ("1", True), (None, False), ("", False), ("0", False), ("false", False)],
 )
 def test_ci_is_the_variable_ci_set_to_something_but_no_or_zero(
-    monkeypatch: pytest.MonkeyPatch, value: str | None, expected: bool
+    monkeypatch: pytest.MonkeyPatch, value: str | None, *, expected: bool
 ) -> None:
     if value is None:
         monkeypatch.delenv("CI", raising=False)

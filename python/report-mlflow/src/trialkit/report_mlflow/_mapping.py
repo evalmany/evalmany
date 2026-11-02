@@ -203,7 +203,7 @@ def run_params(event: RunStarted) -> list[Entry]:
             if isinstance(verdict, str)
             else f"atLeast:{js_number(verdict['atLeast'])}",
         },
-        {"key": "policy.earlyStop", "value": _flag(policy["earlyStop"])},
+        {"key": "policy.earlyStop", "value": _flag(value=policy["earlyStop"])},
         {"key": "policy.errorRetries", "value": js_number(policy["errorRetries"])},
         {"key": "library.name", "value": event["library"]["name"]},
         {"key": "library.version", "value": event["library"]["version"]},
@@ -213,14 +213,14 @@ def run_params(event: RunStarted) -> list[Entry]:
 def completion_tags(event: RunCompleted) -> list[Entry]:
     """The tags of the end of the run. `stopped_by` is there only when the run stopped early."""
     summary = event["summary"]
-    tags: list[Entry] = [{"key": "trialkit.ok", "value": _flag(summary["ok"])}]
+    tags: list[Entry] = [{"key": "trialkit.ok", "value": _flag(value=summary["ok"])}]
     stopped_by = summary.get("stoppedBy")
     if stopped_by is not None:
         tags.append({"key": "trialkit.stopped_by", "value": stopped_by})
     return tags
 
 
-def _flag(value: bool) -> str:
+def _flag(*, value: bool) -> str:
     """`true` or `false`, as `String(value)` of JavaScript gives."""
     return "true" if value else "false"
 
@@ -365,7 +365,7 @@ def assessments_of(
         reason = score.get("reason")
         if reason is not None:
             assessment["rationale"] = reason
-        assessment["metadata"] = {**metadata, "trialkit.pass": _flag(score["pass"])}
+        assessment["metadata"] = {**metadata, "trialkit.pass": _flag(value=score["pass"])}
         assessments.append(PendingAssessment(trace_id, {"assessment": assessment}))
     return assessments
 
