@@ -154,6 +154,7 @@ Every option may be `None`: that is its default, as `undefined` is in TypeScript
 - It raises the error of `filter` too. The case then has no event and no result, and the run ends with `stopped_by` set to `"error"`.
 - When the asyncio task that awaits `run_case` is cancelled (Ctrl+C, for example), the running trial is cancelled, and the `CancelledError` goes on. The case has no event and no result, and the run ends with `stopped_by` set to `"signal"`, so a run that lost a case is not `ok`.
 - `finish()` runs the set checks, emits `RunCompleted` and closes the reporters. A second call gives the same result.
+- A case that still runs when `finish()` is called starts no new trial, and its result is not recorded (`run_case` still returns it). When the policy wanted another trial, that result is `error` with the reason `run finished before the verdict`. `; last error: <class>: <message>` follows only when the last trial ended in `error`: an error that a later trial superseded is not in the reason, and a trial that failed adds no `last error`.
 
 `run_eval` always finishes the run. When `filter` raises, the run emits `RunCompleted` (`ok` is `False` and `stopped_by` is `"error"`), closes its reporters, and then `run_eval` raises the error. To stop a run, cancel the asyncio task that awaits `run_eval`: the running trials are cancelled, the run emits `RunCompleted` with `ok` set to `False` and `stopped_by` set to `"signal"`, and the `CancelledError` goes on. The run records nothing for a case that was cancelled.
 
@@ -399,7 +400,7 @@ A `SuiteTest` has a `name` (the case id, or `set checks`) and `await run()`. `ru
 `run` raises when the test must fail. Let it raise, so that the runner fails the test:
 
 - an `AssertionError` for a case or a set check that failed. This also covers a case whose task raised an error that is no infrastructure problem: the message of that error is the reason, and the error is the `__cause__`;
-- an `InfrastructureError` for a case that ended in `error` because the task, a scorer or the body raised an infrastructure error. Its message is one line, `<counts>, needs <k>; <reason>`, and the error of the last trial that ended in `error` is its `__cause__`, so a runner shows the traceback of the task once;
+- an `InfrastructureError` for a case that ended in `error` because the task, a scorer or the body raised an infrastructure error. Its message is one line, `<counts>, needs <k>; <reason>`. The error of the last trial is its `__cause__` when that trial ended in `error`, so a runner shows the traceback of the task once. A case that `finish()` ended in `error` after a trial that passed or failed has no `__cause__`: an error that a later trial superseded is no cause;
 - an error of the class that core raised, with the same message, when a call was wrong (`misuse`);
 - a `RuntimeError` for a case that runs after `set checks`, because `set checks` ends the run, and the error of `start_run` or of `filter`.
 
