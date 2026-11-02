@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { generate } from '../scripts/generate.mjs';
+import { parse, walk } from '../scripts/markdown.mjs';
+import { BASE } from '../scripts/repo.mjs';
+
+/** Makes the pages of this repository in a temporary folder, and returns what it made. */
+function generateHere() {
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  try {
+    const out = join(dir, 'docs');
+    const landing = join(dir, 'landing.json');
+    const paths = generate({ out, landing });
+    const pages = new Map(paths.map((path) => [path, readFileSync(join(out, path), 'utf8')]));
+    return { paths, pages, landing: JSON.parse(readFileSync(landing, 'utf8')) };
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+test('the Markdown of this repository makes the pages of the site', () => {
+  const { paths, pages } = generateHere();
+  for (const path of [
+    'guide/index.md',
+    'design/index.md',
+    'migrating.md',
+    'contributing.md',
+    'reference/index.md',
+    'reference/typescript/core.md',
+    'reference/python/pytest.md',
+  ]) {
+    assert.ok(paths.includes(path), `${path} is a page`);
+    assert.match(pages.get(path), /^---\ntitle: ".+"\n/);
+  }
+  // One page for each `##` section of the guide, and one for each package.
+  assert.ok(paths.filter((path) => path.startsWith('guide/')).length > 5);
+  assert.ok(paths.filter((path) => /^reference\/(typescript|python)\//.test(path)).length >= 16);
+});
+
+test('no link of a page points into the repository: each is a link of the site or an address', () => {
+  const { pages } = generateHere();
+  for (const [path, text] of pages) {
+    for (const node of walk(parse(text))) {
+      if (node.type !== 'link') continue;
+      const ok = /^(?:https?:|mailto:|#)/.test(node.url) || node.url.startsWith(`${BASE}/`);
+      assert.ok(ok, `${path}: ${node.url}`);
+    }
+  }
+});
+
+test('the home page has the words of the README', () => {
+  const { landing } = generateHere();
+  assert.ok(landing.tagline.length > 0);
+  assert.equal(landing.why.length, 5);
+  assert.ok(landing.install.startsWith('npm install'));
+  assert.ok(landing.example.code.includes('describeEval'));
+});
+
+test('a page that no source makes any more is removed, and other files stay', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  try {
+    const out = join(dir, 'docs');
+    mkdirSync(join(out, 'guide'), { recursive: true });
+    mkdirSync(join(out, 'blog'), { recursive: true });
+    writeFileSync(join(out, 'guide', 'old-section.md'), 'old');
+    writeFileSync(join(out, 'blog', 'post.md'), 'mine');
+    generate({ out, landing: join(dir, 'landing.json') });
+    assert.ok(!readdirSync(join(out, 'guide')).includes('old-section.md'));
+    assert.equal(readFileSync(join(out, 'blog', 'post.md'), 'utf8'), 'mine');
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});

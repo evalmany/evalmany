@@ -25,7 +25,6 @@ from trialkit.core import (
     InfrastructureError,
     ScoreValue,
     TrialContext,
-    TrialPolicy,
     is_infrastructure_error,
     rate,
     run_eval,
@@ -458,7 +457,8 @@ class TestCaseTests:
             dataset=Dataset(id="flaky", cases=[EvalCase(id="case", input="x")]),
             task=flaky,
             scorers=[low],
-            policy=TrialPolicy(attempts=2, verdict="all", error_retries=1),
+            attempts=2,
+            error_retries=1,
         )
 
         error = (await execute(create_suite(definition), "case")).error
@@ -513,7 +513,8 @@ class TestCaseTests:
         definition = replace(
             define([EvalCase(id="case", input="x")]),
             task=flaky,
-            policy=TrialPolicy(attempts=1, error_retries=1),
+            attempts=1,
+            error_retries=1,
         )
 
         error = (await execute(create_suite(definition), "case")).error
@@ -1169,8 +1170,16 @@ class TestAWrongCallIsNotAnInfrastructureError:
         lines = "".join(traceback.format_exception(error))
         assert 'ctx.attach("run", {"reserved": True})' in lines
 
+
+class TestWhatTheTestDoesWithAnErrorOfTheEval:
+    """An error that the task or a scorer raises fails the test, unless it is about infrastructure.
+
+    The test of an infrastructure error is an `InfrastructureError`, and the test of any other
+    error is an `AssertionError` with the message of the error.
+    """
+
     @asynctest
-    async def test_an_error_that_the_task_raises_stays_an_infrastructure_error(self) -> None:
+    async def test_an_error_that_the_task_raises_fails_the_test_with_its_message(self) -> None:
         async def raising(text: str, ctx: TrialContext) -> str:
             raise TypeError("the app has a bug")
 
@@ -1178,19 +1187,49 @@ class TestAWrongCallIsNotAnInfrastructureError:
 
         error = (await execute_all(suite)).error
 
-        assert isinstance(error, InfrastructureError)
+        # The error of the app is no infrastructure problem and no wrong call: the answer fails.
+        assert type(error) is AssertionError
         assert not is_misuse(error)
+        assert not is_infrastructure_error(error)
+        assert message_of(error) == (
+            "0/1 trials passed, needs 1; TypeError: the app has a bug\n"
+            "  trial 1: TypeError: the app has a bug"
+        )
+        # A runner shows the traceback of the task as the cause.
         assert isinstance(error.__cause__, TypeError)
 
     @asynctest
-    async def test_an_error_that_a_scorer_raises_stays_an_infrastructure_error(self) -> None:
+    async def test_an_error_that_a_scorer_raises_fails_the_test_with_its_message(self) -> None:
         @scorer(name="raises", version="1")
         def raises(case: EvalCase[str, str], output: str, ctx: TrialContext) -> Any:
             raise TypeError("the scorer has a bug")
 
         suite = create_suite(replace(define([EvalCase(id="a", input=RIGHT)]), scorers=[raises]))
 
-        assert isinstance((await execute_all(suite)).error, InfrastructureError)
+        error = (await execute_all(suite)).error
+
+        assert type(error) is AssertionError
+        assert message_of(error) == (
+            "0/1 trials passed, needs 1; raises: the scorer has a bug\n"
+            "  trial 1: raises: the scorer has a bug"
+        )
+
+    @asynctest
+    async def test_an_infrastructure_error_that_a_scorer_raises_ends_the_case_in_error(
+        self,
+    ) -> None:
+        @scorer(name="judge", version="1")
+        def judge(case: EvalCase[str, str], output: str, ctx: TrialContext) -> Any:
+            raise ConnectionError("the judge is unreachable")
+
+        suite = create_suite(replace(define([EvalCase(id="a", input=RIGHT)]), scorers=[judge]))
+
+        error = (await execute_all(suite)).error
+
+        assert isinstance(error, InfrastructureError)
+        assert message_of(error) == (
+            "0/0 trials passed, 1 error, needs 1; ConnectionError: the judge is unreachable"
+        )
 
 
 class TestTracebackOfADeclaration:
@@ -1202,7 +1241,8 @@ class TestTracebackOfADeclaration:
             {"name": ""},
             {"checks": [rate("no threshold")]},
             {"dataset": Dataset(id="bad", cases=[EvalCase(id="a", input=object())])},
-            {"policy": TrialPolicy(attempts=0)},
+            {"attempts": 0},
+            {"verdict": "once"},
             {"policy": "once"},
         ],
         ids=str,

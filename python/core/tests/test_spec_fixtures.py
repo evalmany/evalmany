@@ -31,7 +31,6 @@ from trialkit.core import (
     RunSummary,
     Score,
     TokenUsage,
-    TrialPolicy,
     TrialResult,
     read_runs,
     run_eval,
@@ -77,16 +76,25 @@ def namespace(value: Any, renames: dict[str, str] | None = None) -> Any:
     )
 
 
-def policy_of(value: Any) -> Any:
-    if not isinstance(value, dict):
-        return value
+_POLICY_FIELDS = {
+    "attempts": "attempts",
+    "verdict": "verdict",
+    "earlyStop": "early_stop",
+    "errorRetries": "error_retries",
+}
+
+
+def policy_fields_of(value: dict[str, Any]) -> dict[str, Any]:
+    """The four fields of the policy that a definition of the fixture gives, in Python's words."""
     fields: dict[str, Any] = {}
-    for key, item in value.items():
-        name = str({"earlyStop": "early_stop", "errorRetries": "error_retries"}.get(key, key))
+    for key, name in _POLICY_FIELDS.items():
+        if key not in value:
+            continue
+        item = value[key]
         if key == "verdict" and isinstance(item, dict) and set(item) == {"atLeast"}:
             item = AtLeast(item["atLeast"])
         fields[name] = item
-    return TrialPolicy(**fields)
+    return fields
 
 
 def dataset_of(value: Any) -> Any:
@@ -106,13 +114,15 @@ def definition_of(value: Any) -> Any:
         return value
     scorers: Any = value.get("scorers")
     checks: Any = value.get("checks")
+    removed = {"policy": value["policy"]} if "policy" in value else {}
     return EvalDefinition(
         name=value.get("name"),  # type: ignore[arg-type]
         dataset=dataset_of(value.get("dataset")),
         task=value.get("task"),  # type: ignore[arg-type]
         scorers=[namespace(s) for s in scorers] if isinstance(scorers, list) else scorers,
-        policy=policy_of(value.get("policy")),
         checks=[namespace(c) for c in checks] if isinstance(checks, list) else checks,
+        **policy_fields_of(value),
+        **removed,
     )
 
 

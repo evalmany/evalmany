@@ -1,5 +1,15 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { infrastructureError, toErrorInfo } from '../src/errors.js';
+import {
+  failureReason,
+  infrastructureError,
+  isFailure,
+  isInfrastructureError,
+  quietInfrastructureError,
+  skipSignal,
+  toErrorInfo,
+} from '../src/errors.js';
+import { misuse } from '../src/marks.js';
 
 const boom = (): never => {
   throw new Error('a getter or a trap ran');
@@ -13,6 +23,55 @@ describe('infrastructureError', () => {
       .filter((line) => line.trimStart().startsWith('at '));
     expect(frames[0]).toContain('errors.test.ts');
     expect(error.stack).toMatch(/^InfrastructureError: judge returned 503/);
+  });
+});
+
+// spec/fixtures/error-classes.json pins the shapes that both languages share
+// (spec-fixtures.test.ts). These tests cover what only TypeScript has.
+describe('isInfrastructureError', () => {
+  it('knows both brands: the one of infrastructureError and the quiet one of the adapters', () => {
+    expect(isInfrastructureError(infrastructureError('judge returned 503'))).toBe(true);
+    expect(isInfrastructureError(quietInfrastructureError('0/0 trials passed'))).toBe(true);
+  });
+
+  it('reads the structure, so an error of another realm counts', () => {
+    const foreign = runInNewContext("Object.assign(new Error('stopped'), { name: 'AbortError' })");
+    expect(isInfrastructureError(foreign)).toBe(true);
+    expect(isInfrastructureError(runInNewContext('new TypeError("fetch failed")'))).toBe(true);
+  });
+
+  it('stops at a cause chain that holds itself, and never throws', () => {
+    const cycle = new Error('again');
+    cycle.cause = cycle;
+    expect(isInfrastructureError(cycle)).toBe(false);
+    const revoked = Proxy.revocable({}, {});
+    revoked.revoke();
+    for (const value of [new Proxy({}, { get: boom }), revoked.proxy, undefined, 7]) {
+      expect(isInfrastructureError(value)).toBe(false);
+    }
+  });
+});
+
+describe('isFailure', () => {
+  it('is true for a value that is not about infrastructure, a misuse or a skip', () => {
+    expect(isFailure(new TypeError('x'))).toBe(true);
+    expect(isFailure('x')).toBe(true);
+    expect(isFailure(infrastructureError('x'))).toBe(false);
+    // A mistake in the use of trialkit is an `error`, but it is not about infrastructure.
+    const misused = misuse(new TypeError('run() was not awaited'));
+    expect(isFailure(misused)).toBe(false);
+    expect(isInfrastructureError(misused)).toBe(false);
+    expect(isFailure(skipSignal('no account'))).toBe(false);
+  });
+});
+
+describe('failureReason', () => {
+  it('is the message, or the name when the message is empty, and never throws', () => {
+    expect(failureReason(new SyntaxError('Unexpected token'))).toBe('Unexpected token');
+    expect(failureReason(new RangeError(''))).toBe('RangeError');
+    expect(failureReason({ message: '' })).toBe('Error');
+    expect(failureReason('no answer')).toBe('"no answer"');
+    expect(typeof failureReason(new Proxy({}, { get: boom }))).toBe('string');
   });
 });
 

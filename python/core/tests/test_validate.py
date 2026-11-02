@@ -33,14 +33,14 @@ from trialkit.core import (
     RunResult,
     ScoreValue,
     TrialContext,
-    TrialPolicy,
     rate,
     run_eval,
     scorer,
     start_run,
     wilson,
 )
-from trialkit.core.adapter import create_suite
+from trialkit.core.adapter import create_suite, eval_settings
+from trialkit.core.policy import TrialPolicy
 
 RIGHT = "right"
 
@@ -125,7 +125,6 @@ WRONG_DEFINITIONS: list[tuple[dict[str, Any], type[Exception], str]] = [
         TypeError,
         'dataset.cases[0] must be an EvalCase, got {"id":"a","input":"x"}',
     ),
-    ({"policy": {"attempts": 2}}, TypeError, 'policy must be a TrialPolicy, got {"attempts":2}'),
     (
         {
             "dataset": Dataset(
@@ -199,6 +198,16 @@ class TestAWrongDefinitionOrOption:
             await run_eval(cast("Any", "evals/capitals.py"))
 
         assert str(raised.value) == 'definition must be an EvalDefinition, got "evals/capitals.py"'
+
+    @pytest.mark.parametrize("policy", [{"attempts": 2}, None, "once", 3])
+    def test_a_definition_that_gives_policy_is_told_where_its_fields_went(
+        self, policy: Any
+    ) -> None:
+        with pytest.raises(TypeError) as raised:
+            definition(policy=policy)
+
+        assert str(raised.value) == "policy was removed: put attempts at the top level"
+        assert_frames_of_core_are_hidden(raised.value)
 
     @asynctest
     async def test_a_rate_without_a_threshold_fails_before_a_model_is_called(self) -> None:
@@ -370,19 +379,22 @@ class TestNoneIsTheDefault:
         )
 
     @asynctest
-    async def test_a_definition_with_no_policy_and_no_checks_runs(self) -> None:
-        result = await run_eval(definition(policy=None, checks=None))
+    async def test_a_definition_that_gives_none_for_its_policy_and_checks_runs(self) -> None:
+        result = await run_eval(
+            definition(
+                attempts=None, verdict=None, early_stop=None, error_retries=None, checks=None
+            )
+        )
 
         assert result.cases[0].outcome == "pass"
         assert result.checks == ()
 
     def test_the_list_of_policy_fields_is_complete(self) -> None:
-        assert {field.name for field in dataclasses.fields(TrialPolicy)} == {
-            "attempts",
-            "verdict",
-            "early_stop",
-            "error_retries",
-        }
+        names = {"attempts", "verdict", "early_stop", "error_retries"}
+
+        assert {field.name for field in dataclasses.fields(TrialPolicy)} == names
+        assert names <= {field.name for field in dataclasses.fields(EvalDefinition)}
+        assert names <= keyword_options(eval_settings)
 
     @pytest.mark.parametrize("field", ["attempts", "verdict", "early_stop", "error_retries"])
     @asynctest
@@ -393,8 +405,7 @@ class TestNoneIsTheDefault:
             def on_event(self, event: Any) -> None:
                 events.append(event)
 
-        policy = TrialPolicy(**cast("dict[str, Any]", {field: None}))
-        eval_, _ = scripted_eval({"a": ["pass"]}, policy=policy)
+        eval_, _ = scripted_eval({"a": ["pass"]}, **{field: None})
         await run_eval(eval_, reporters=[Raw()])
 
         assert events[0]["policy"] == {
@@ -488,8 +499,12 @@ class TestWholeFloatsForIntegerOptions:
             def on_event(self, event: Any) -> None:
                 events.append(event)
 
-        policy = TrialPolicy(attempts=3.0, verdict=AtLeast(2.0), error_retries=1.0)  # type: ignore[arg-type]
-        eval_, _ = scripted_eval({"a": ["pass", "pass"]}, policy=policy)
+        eval_, _ = scripted_eval(
+            {"a": ["pass", "pass"]},
+            attempts=3.0,
+            verdict=AtLeast(2.0),  # type: ignore[arg-type]
+            error_retries=1.0,
+        )
 
         await run_eval(eval_, reporters=[Raw()])
 

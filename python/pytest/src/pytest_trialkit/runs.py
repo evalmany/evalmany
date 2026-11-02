@@ -192,10 +192,11 @@ class SuiteRun:
         """Runs the test with this name, and returns what it does.
 
         A test of the test form (a case of `describe_eval`) runs `body` as its trials. It raises
-        what the test raises: an `AssertionError` for a failed case or set check, an
+        what the test raises: an `AssertionError` for a failed case or set check (also for an error
+        that the task or the body raised and that is no infrastructure problem), an
         `InfrastructureError` for a case that ended in `error` because the task, a scorer or the
-        body raised, an error of the class that core raised when a call was wrong (`misuse`), and a
-        `RuntimeError` for a case that runs after `set checks`.
+        body raised an infrastructure error, an error of the class that core raised when a call was
+        wrong (`misuse`), and a `RuntimeError` for a case that runs after `set checks`.
         """
         __tracebackhide__ = True
         test = self._tests[name]

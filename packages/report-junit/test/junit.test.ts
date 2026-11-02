@@ -42,7 +42,8 @@ function mixedEval(name = 'suite <&> "x"') {
       ],
     },
     async task(input: string) {
-      if (input === 'error') throw new Error('boom');
+      // An HTTP error is about infrastructure, so the case ends in `error`.
+      if (input === 'error') throw Object.assign(new Error('boom'), { status: 503 });
       if (input === 'pass') return 'ok';
       // Markup, an ampersand, quotes and a control character must come out escaped or dropped.
       return 'wrong <b> & "x"\u0001';
@@ -146,6 +147,30 @@ describe('junitFile', () => {
       '<failure message="0/1 cases passed',
     );
     expect(testcase(xml, 'set checks &gt; failing')).toContain('value 0');
+  });
+
+  // Any other error that the task throws is a failure of the answer, with no score: the element is
+  // a `failure`, and its details have the error of the task.
+  it('maps an error that the task throws, and that is not about infrastructure, to a failure', async () => {
+    const dir = await tempDir();
+    const thrower = defineEval({
+      name: 'thrower',
+      dataset: { id: 'thrower', cases: [{ id: 'parse', input: 'x', expected: 'ok' }] },
+      async task(): Promise<string> {
+        throw new SyntaxError('Unexpected token < in JSON');
+      },
+      scorers: [equals],
+    });
+    await runEval(thrower, { reporters: [junitFile({ dir })] });
+    const xml = await onlyFile(dir);
+
+    expect(xml).toMatch(/<testsuite name="thrower" tests="1" failures="1" errors="0" skipped="0"/);
+    const parse = testcase(xml, 'parse');
+    expect(parse).toContain(
+      '<failure message="0 of 1 trials passed, needs 1; SyntaxError: Unexpected token &lt; in JSON">',
+    );
+    expect(parse).toContain('attempt 1: fail\nSyntaxError: Unexpected token &lt; in JSON');
+    expect(parse).not.toContain('<error');
   });
 
   it('drops the control character and escapes markup in every text and attribute', async () => {

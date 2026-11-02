@@ -67,7 +67,8 @@ def test_a_failed_case_fails_its_test_with_the_reason_and_each_failing_score(
         """
         definition = define(
             case("fails", input="wrong"),
-            policy=TrialPolicy(attempts=2, early_stop=False),
+            attempts=2,
+            early_stop=False,
         )
         test_fails = eval_suite(definition)
         """,

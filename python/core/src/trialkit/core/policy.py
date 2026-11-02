@@ -1,47 +1,66 @@
-"""The trial policy: validation, the passes that a verdict needs, and the verdict of a case."""
+"""The trial policy: validation, the passes that a verdict needs, and the verdict of a case.
+
+A definition (and an eval of the test form) has the four fields of the policy at the top level:
+`attempts`, `verdict`, `early_stop` and `error_retries`. `resolve_policy` checks them and gives the
+`TrialPolicy` that a run uses. That class is not part of the API: nobody gives a policy to a run.
+"""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Literal, TypeGuard
 
-from trialkit.core.definitions import AtLeast, TrialPolicy, Verdict
+from trialkit.core.definitions import AtLeast, Verdict
 from trialkit.core.util import describe_value, whole_number
 
 
-def resolve_policy(policy: object) -> TrialPolicy:
-    """The policy to run: the default one for `None`, else a checked copy.
+@dataclass(frozen=True, slots=True)
+class TrialPolicy:
+    """The policy of a run, with every default filled in and every number an `int`."""
 
-    A field that is `None` has its default. A whole `float`, such as `3.0`, counts as the `int`.
-    Raises a `TypeError` for a policy that is not a `TrialPolicy`. Raises a `ValueError` for
-    `attempts` or `error_retries` that is not an integer in range, for a verdict that is not
+    # The most trials that count toward the verdict. An integer >= 1.
+    attempts: int
+    # How many of the attempts must pass. `"all"` needs `attempts` passes, `"majority"` needs
+    # `attempts // 2 + 1`, `AtLeast(n)` needs `n`.
+    verdict: Verdict
+    # Stop when the remaining attempts cannot change the verdict.
+    early_stop: bool
+    # Extra trials for trials that end in `error`. They do not count as attempts. An integer >= 0.
+    error_retries: int
+
+
+def resolve_policy(
+    attempts: object, verdict: object, early_stop: object, error_retries: object
+) -> TrialPolicy:
+    """The policy to run, from the four fields that a definition or a test form eval gives.
+
+    A field that is `None` has its default: one attempt, the verdict `"all"`, early stop, and no
+    retry of an `error`. A whole `float`, such as `3.0`, counts as the `int`. Raises a `ValueError`
+    for `attempts` or `error_retries` that is not an integer in range, for a verdict that is not
     `"all"`, `"majority"` or `AtLeast(n)`, for an `AtLeast(n)` whose `n` is not an integer from 1,
     and for a verdict that needs more passes than there are attempts. Raises a `TypeError` for an
     `early_stop` that is not a `bool`: an event with it would not match the schema.
     """
     __tracebackhide__ = True
-    if policy is None:
-        policy = TrialPolicy()
-    if not isinstance(policy, TrialPolicy):
-        raise TypeError(f"policy must be a TrialPolicy, got {describe_value(policy)}")
-    attempts = _count("policy.attempts", _given(policy.attempts, 1), 1)
-    retries = _count("policy.error_retries", _given(policy.error_retries, 0), 0)
-    early_stop = _given(policy.early_stop, True)
-    if not isinstance(early_stop, bool):
-        raise TypeError(f"policy.early_stop must be a boolean, got {describe_value(early_stop)}")
-    verdict = _given(policy.verdict, "all")
-    if not _is_verdict(verdict):
+    checked_attempts = _count("attempts", _given(attempts, 1), 1)
+    retries = _count("error_retries", _given(error_retries, 0), 0)
+    stops_early = _given(early_stop, True)
+    if not isinstance(stops_early, bool):
+        raise TypeError(f"early_stop must be a boolean, got {describe_value(stops_early)}")
+    chosen = _given(verdict, "all")
+    if not _is_verdict(chosen):
         raise ValueError(
-            f"policy.verdict must be 'all', 'majority' or AtLeast(n), got {describe_value(verdict)}"
+            f"verdict must be 'all', 'majority' or AtLeast(n), got {describe_value(chosen)}"
         )
-    if isinstance(verdict, AtLeast):
-        verdict = AtLeast(_count("policy.verdict.n", verdict.n, 1))
+    if isinstance(chosen, AtLeast):
+        chosen = AtLeast(_count("verdict.n", chosen.n, 1))
     checked = TrialPolicy(
-        attempts=attempts, verdict=verdict, early_stop=early_stop, error_retries=retries
+        attempts=checked_attempts, verdict=chosen, early_stop=stops_early, error_retries=retries
     )
     required = required_passes(checked)
-    if required > attempts:
+    if required > checked_attempts:
         raise ValueError(
-            f"policy.verdict needs {required} passes, but there are {attempts} attempts"
+            f"verdict needs {required} passes, but there are {checked_attempts} attempts"
         )
     return checked
 

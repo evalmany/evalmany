@@ -4,8 +4,9 @@
 // filter of expected.mjs (`-t`, whatever the runner calls it); the extra runs of its runner
 // (Vitest: shuffled, concurrent and with runner retries, and in a vm context with `vmThreads`;
 // Jest: with `jest.retryTimes` and without globals); the abort run, when the runner can abort a
-// test; and in two shards, which together must report what one run of all tests reports. Every
-// line of JSON Lines that the runs write must match spec/schemas/events.schema.json.
+// test; the run of the focused test (`it.only`), when the harness has one; and in two shards, which
+// together must report what one run of all tests reports. Every line of JSON Lines that the runs
+// write must match spec/schemas/events.schema.json.
 // The fixtures load the built packages: run `pnpm build` first.
 //
 //   node scripts/contract.mjs [runner or workspace ...]    (default: every runner)
@@ -22,6 +23,9 @@
 //   testOptions    the options that the adapter sets on each test, when the reporter reads them
 //   abort          { command(dir) }, for a runner with the `abort` capability: the arguments for
 //                  Node.js that run the abort run, with its test file alone (see `checkAbort`)
+//   only           { command(dir) }, for a runner with the `only` capability: the arguments for
+//                  Node.js that run the focused run, with its test file alone and the runner told
+//                  to allow a focused test (`focused` in expected.mjs has the results)
 // The runner's reporter writes the report to the file in TRIALKIT_CONTRACT_REPORT:
 //   tests   [{ name, state, errors, note, annotations, options }], one for each test that ran
 //             name          `<suite> > <test>`
@@ -50,6 +54,7 @@ import addFormats from 'ajv-formats';
 import {
   capabilities,
   events,
+  focused,
   nameFilters,
   refusalTables,
   suiteErrors,
@@ -127,6 +132,7 @@ function runsOf(harness) {
     ...nameFilters.map((filter) => nameFilterRun(harness, can, filter)),
     ...harness.extraRuns.map(({ name, args }) => ({ name, invocations: [args], ...all })),
     ...(can.abort ? [{ name: 'abort', check: (dir) => checkAbort(dir, harness) }] : []),
+    ...(can.only ? [focusedRun(harness, can)] : []),
     // Each eval is in one test file, so it runs in one shard, and each test in exactly one.
     { name: 'sharded', invocations: [harness.shard(1, 2), harness.shard(2, 2)], ...all },
   ];
@@ -148,6 +154,25 @@ function forRunner(can, test) {
   return !can.runtimeSkip && test.state === 'skipped' && test.note !== undefined
     ? { ...test, state: 'passed' }
     : test;
+}
+
+/**
+ * The run of the focused test: the harness runs its test file alone. The runner runs the focused
+ * test and leaves out the others, as a name filter does.
+ */
+function focusedRun(harness, can) {
+  if (harness.only === undefined) {
+    throw new Error(`${harness.name} has the only capability, but its harness has no only command`);
+  }
+  const listed = { 'form only > focused': focused.tests['form only > focused'] };
+  return {
+    name: 'only',
+    invocations: [[]],
+    command: harness.only.command,
+    tests: can.filteredTests === 'omitted' ? listed : focused.tests,
+    suiteErrors: focused.suiteErrors,
+    events: focused.events,
+  };
 }
 
 /** A run with a name filter: the tests that the filter lists run, and the others do not. */
@@ -181,7 +206,7 @@ function nameFilterRun(harness, can, filter) {
  * expected results. Returns the differences, and the number of tests of each invocation.
  */
 function check(dir, harness, run) {
-  const results = run.invocations.map((args) => runSuite(dir, harness, args));
+  const results = run.invocations.map((args) => runSuite(dir, harness, args, run.command));
   const failures = results.flatMap((result) => result.failure ?? []);
   if (failures.length > 0) return { problems: failures, sizes: [] };
   const records = results.flatMap((result) => result.records);

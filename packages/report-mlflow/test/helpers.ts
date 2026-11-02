@@ -116,11 +116,16 @@ export function capitals(): EvalDefinition<string, string, string> {
       if (ctx.caseId !== 'rome') ctx.traceId = `tr-${ctx.caseId}-${ctx.attempt}`;
       ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
       const step = PLAN[ctx.caseId]?.[ctx.attempt - 1] ?? 'pass';
-      if (step === 'throw') throw new Error('upstream unavailable');
+      if (step === 'throw') {
+        // An HTTP error: it is about infrastructure, so the trial ends in `error`.
+        throw Object.assign(new Error('upstream unavailable'), { status: 503 });
+      }
       return step === 'pass' ? (CAPITALS[country] ?? '') : 'wrong';
     },
     scorers: [exact, politeness],
-    policy: { attempts: 2, verdict: { atLeast: 1 }, earlyStop: false },
+    attempts: 2,
+    verdict: { atLeast: 1 },
+    earlyStop: false,
     checks: [
       rate({ name: 'europe', where: tag('europe') }).atLeast(0.9),
       rate({ name: 'americas', where: tag('americas') }).atLeast(0.5),

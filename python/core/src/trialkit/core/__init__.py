@@ -11,7 +11,6 @@ from trialkit.core.definitions import (
     ScoreValue,
     SetCheck,
     Task,
-    TrialPolicy,
     Verdict,
     scorer,
 )
@@ -106,7 +105,6 @@ __all__ = [
     "TrialCompleted",
     "TrialContext",
     "TrialOutcome",
-    "TrialPolicy",
     "TrialResult",
     "TrialStarted",
     "Verdict",

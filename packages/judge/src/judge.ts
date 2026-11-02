@@ -1,6 +1,6 @@
-import type { EvalCase, ModelClient, ModelReply, Scorer } from '@trialkit/core';
-import { describeValue, isPlainObject, sha256Hex } from '@trialkit/core/util';
-import { parseChoice, parseVerdict } from './reply.js';
+import type { EvalCase, ModelClient, ModelReply, ModelRequest, Scorer } from '@trialkit/core';
+import { describeValue, isPlainObject, misuseError, sha256Hex } from '@trialkit/core/util';
+import { modelCallFailed, parseChoice, parseVerdict } from './reply.js';
 import {
   hasPlaceholder,
   type JudgeTemplate,
@@ -35,27 +35,27 @@ export interface JudgeOptions<I, O, E> {
   template?: JudgeTemplate;
   /**
    * The input that the judge sees, picked from the input of the case. Default: the case input; a
-   * non-string becomes JSON. An `undefined` result throws.
+   * non-string becomes JSON. An `undefined` result ends the trial in `error`.
    */
   input?: (input: I) => string | undefined;
   /**
    * The text that the judge grades, picked from the output. Default: the output; a non-string
-   * becomes JSON. An `undefined` result throws.
+   * becomes JSON. An `undefined` result ends the trial in `error`.
    */
   output?: (output: O) => string | undefined;
   /**
    * The background that the output is checked against, for example the sources that a retrieval
    * found. The prompt shows it in a `<context>` tag, apart from the output, so the judge does not
    * grade it. It gets the case and the output of the task. Default: none, and the prompt has no
-   * context. An `undefined` result throws. The score records the template version
-   * (`rubric@2`), and the prompt hash covers the text that explains the context.
+   * context. An `undefined` result ends the trial in `error`. The score records the template
+   * version (`rubric@2`), and the prompt hash covers the text that explains the context.
    */
   context?: (evalCase: EvalCase<I, E>, output: O) => string | undefined;
   /**
    * The reference answer: a string for every case, or a function of the `expected` of the case. The
-   * function is not called for a case without `expected`, and an `undefined` result throws.
-   * Default: the `expected` of the case when it is a string. A value that is not a string is not
-   * sent: the judge shows `(none)`.
+   * function is not called for a case without `expected`, and an `undefined` result ends the trial
+   * in `error`. Default: the `expected` of the case when it is a string. A value that is not a
+   * string is not sent: the judge shows `(none)`.
    */
   expected?: string | ((expected: E) => string | undefined);
   /**
@@ -94,7 +94,8 @@ interface Setup {
 /**
  * A scorer that asks a model whether the output meets a rubric. The score is 1 for a pass and 0
  * for a fail, and the reason is the model's reason. A reply that is not exactly the template's
- * JSON throws, so the trial ends in `error`, never in `pass` or `fail`.
+ * JSON throws, and so does a model call that fails (the error is wrapped, see `modelCallFailed`):
+ * the trial ends in `error`, never in `pass` or `fail`.
  */
 export function rubricJudge<I = unknown, O = unknown, E = unknown>(
   options: JudgeOptions<I, O, E>,
@@ -150,7 +151,10 @@ function asText(value: unknown): string {
   return typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
 }
 
-/** The text that a picker returned. `undefined` is a bug in the picker, so it throws. */
+/**
+ * The text that a picker returned. `undefined` is a mistake in the picker, or in the dataset for a
+ * case that lacks what the picker reads, so it throws `misuseError`: the trial ends in `error`.
+ */
 function textFrom(
   judge: string,
   picker: 'input' | 'output' | 'expected' | 'context',
@@ -158,7 +162,7 @@ function textFrom(
   caseId: string,
 ): string {
   if (text === undefined) {
-    throw new TypeError(`${judge}: the ${picker} picker returned undefined for case ${caseId}`);
+    throw misuseError(`${judge}: the ${picker} picker returned undefined for case ${caseId}`);
   }
   return text;
 }
@@ -252,7 +256,8 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
           context: textFrom(judge, 'context', context(evalCase, result), evalCase.id),
         }),
       });
-      const reply = await model.generate(
+      const reply = await askModel(
+        model,
         {
           messages: [
             { role: 'system', content: prompt.system },
@@ -280,6 +285,19 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
       };
     },
   };
+}
+
+/** Calls the model. Whatever the call throws is wrapped, so that the trial ends in `error`. */
+async function askModel(
+  model: ModelClient,
+  request: ModelRequest,
+  signal: AbortSignal,
+): Promise<ModelReply> {
+  try {
+    return await model.generate(request, signal);
+  } catch (error) {
+    throw modelCallFailed(error);
+  }
 }
 
 /**

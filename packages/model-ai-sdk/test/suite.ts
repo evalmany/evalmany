@@ -1,6 +1,6 @@
 // The tests of the adapter, shared by all AI SDK majors. A test file gives the suite a mock language
 // model from `ai/test`, and the adapter calls the `generateText` of the `ai` that the file loads.
-import type { ModelMessage } from '@trialkit/core';
+import { isInfrastructureError, type ModelMessage } from '@trialkit/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AiSdkLanguageModel, aiSdkModel } from '../src/index.js';
 
@@ -261,8 +261,10 @@ export function describeAiSdkModel(title: string, mock: MockFactory): void {
       expect(abortSignal?.aborted).toBe(true);
     });
 
+    // The adapter does not wrap the error: core sorts it by its structure. The `APICallError` of the
+    // AI SDK has a `statusCode`, as this error has.
     it('lets an error of the model through, so that the trial ends in error', async () => {
-      const failure = new Error('provider is down');
+      const failure = Object.assign(new Error('provider is down'), { statusCode: 503 });
       const { model } = mock(() => Promise.reject(failure));
 
       await expect(aiSdkModel({ model, id: 'test:mock' }).generate({ messages })).rejects.toBe(
@@ -271,6 +273,7 @@ export function describeAiSdkModel(title: string, mock: MockFactory): void {
       await expect(
         aiSdkModel({ model, id: 'test:mock' }).generate({ messages, jsonSchema: verdictSchema }),
       ).rejects.toBe(failure);
+      expect(isInfrastructureError(failure)).toBe(true);
     });
 
     it('has the id that the options give', () => {

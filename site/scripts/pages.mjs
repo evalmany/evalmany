@@ -1,0 +1,137 @@
+// Turns one Markdown source of the repository into pages of the site. Most sources are one page.
+// A long source (the guide, the design) is cut at its `##` headings, one page for each, so a page
+// stays short and the sidebar shows the parts. The text of the source is kept as it is, except for
+// the heading that becomes the page title, the depth of the headings in a cut page, and the
+// address of each link.
+import GithubSlugger from 'github-slugger';
+import { linkEdits } from './links.mjs';
+import { applyEdits, describe, parse, span, toText, walk } from './markdown.mjs';
+import { BRANCH, GITHUB_URL, siteUrl } from './repo.mjs';
+
+/**
+ * Plans the pages of a source, without rewriting its links yet: the links need the plans of all
+ * sources first (a link in the guide can point to a heading of the design).
+ *
+ * `spec` is `{ file, route, split?, label?, order? }`: the repository path of the source, the route
+ * of its page (of its first page, when `split` cuts it), and how the sidebar shows the page.
+ */
+export function planSource(spec, source) {
+  const { file } = spec;
+  const tree = parse(source);
+  const [title] = tree.children;
+  if (title?.type !== 'heading' || title.depth !== 1) {
+    throw new Error(`${file}: the first line must be a "# Title" heading`);
+  }
+  const headings = [...walk(tree)].filter((node) => node.type === 'heading');
+  if (headings.some((heading) => heading !== title && heading.depth === 1)) {
+    throw new Error(`${file}: has more than one "# " heading`);
+  }
+  const cuts = spec.split
+    ? tree.children.filter((node) => node.type === 'heading' && node.depth === 2)
+    : [];
+  const routes = new GithubSlugger();
+  const pages = [
+    { route: spec.route, from: 0, titleNode: title, start: span(title).end, shift: 0 },
+    ...cuts.map((heading) => ({
+      route: `${spec.route}/${routes.slug(toText(heading))}`,
+      from: span(heading).start,
+      titleNode: heading,
+      start: span(heading).end,
+      shift: 1,
+    })),
+  ];
+  for (const [i, page] of pages.entries()) {
+    page.end = pages[i + 1]?.from ?? source.length;
+    page.title = toText(page.titleNode);
+  }
+  return { spec, source, tree, headings, pages, anchors: anchorsOf(headings, pages) };
+}
+
+/**
+ * Maps the id of each heading in the source (the id that GitHub gives it) to its route and its id on
+ * the site. The two differ when the source is cut, because the ids of a page count only the headings
+ * of that page.
+ */
+function anchorsOf(headings, pages) {
+  const source = new GithubSlugger();
+  const sluggers = new Map(pages.map((page) => [page, new GithubSlugger()]));
+  const anchors = new Map();
+  for (const heading of headings) {
+    const text = toText(heading);
+    const page = pages.findLast((candidate) => candidate.from <= span(heading).start);
+    const hash = page.titleNode === heading ? '' : sluggers.get(page).slug(text);
+    anchors.set(source.slug(text), { route: page.route, hash });
+  }
+  return anchors;
+}
+
+/** The files `{ path, content }` of the pages of a plan, with the links rewritten. */
+export function renderPlan(plan, { resolve, problems }) {
+  const { spec, source, tree, headings, pages } = plan;
+  const links = linkEdits({ file: spec.file, source, root: tree, resolve, problems });
+  const files = [];
+  for (const [index, page] of pages.entries()) {
+    const edits = [...links, ...demotions(spec.file, source, headings, page)]
+      .filter((edit) => edit.start >= page.start && edit.end <= page.end)
+      .map((edit) => ({ ...edit, start: edit.start - page.start, end: edit.end - page.start }));
+    let body = applyEdits(source.slice(page.start, page.end), edits).trim();
+    if (spec.split && index === 0) body += `\n\n${sectionList(pages.slice(1))}`;
+    files.push({
+      path: spec.split && index === 0 ? `${page.route}/index.md` : `${page.route}.md`,
+      content: document({
+        title: page.title,
+        description: descriptionOf(tree, page),
+        editUrl: `${GITHUB_URL}/edit/${BRANCH}/${spec.file}`,
+        order: spec.split ? index : spec.order,
+        label: index === 0 ? spec.label : undefined,
+        generatedFrom: spec.file,
+        body,
+      }),
+    });
+  }
+  return files;
+}
+
+/** A page that comes from a `##` section shows its headings one level higher. */
+function demotions(file, source, headings, page) {
+  const edits = [];
+  for (const heading of headings) {
+    const { start, end } = span(heading);
+    if (page.shift === 0 || heading === page.titleNode || start < page.start || end > page.end) {
+      continue;
+    }
+    const marks = '#'.repeat(heading.depth);
+    const line = heading.position.start.line;
+    if (!source.startsWith(marks, start)) throw new Error(`${file}:${line}: use "#" marks`);
+    if (heading.depth - page.shift < 2) throw new Error(`${file}:${line}: unexpected "##" heading`);
+    edits.push({ start, end: start + marks.length, text: '#'.repeat(heading.depth - page.shift) });
+  }
+  return edits;
+}
+
+function sectionList(pages) {
+  const items = pages.map((page) => `- [${page.title}](${siteUrl(page.route)})`);
+  return `## Sections\n\n${items.join('\n')}`;
+}
+
+function descriptionOf(tree, page) {
+  const paragraph = tree.children.find(
+    (node) =>
+      node.type === 'paragraph' && span(node).start >= page.start && span(node).end <= page.end,
+  );
+  return paragraph ? describe(paragraph) : '';
+}
+
+/** The text of a page file: the frontmatter that Starlight reads, a note, and the body. */
+export function document({ title, description, editUrl, order, label, generatedFrom, body }) {
+  const fields = [
+    `title: ${JSON.stringify(title)}`,
+    ...(description ? [`description: ${JSON.stringify(description)}`] : []),
+    `editUrl: ${JSON.stringify(editUrl)}`,
+    'sidebar:',
+    `  order: ${order ?? 0}`,
+    ...(label ? [`  label: ${JSON.stringify(label)}`] : []),
+  ];
+  const note = `<!-- Generated from ${generatedFrom} by site/scripts. Change that file: the next build overwrites this one. -->`;
+  return `---\n${fields.join('\n')}\n---\n\n${note}\n\n${body}\n`;
+}

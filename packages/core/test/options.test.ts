@@ -73,19 +73,19 @@ describe('a key that the call does not take', () => {
     [
       'evalSuite',
       { attempts: 3 },
-      '"attempts" is not an option; set attempts in the policy of the definition (definition.policy)',
+      '"attempts" is not an option; attempts is a field of the definition',
     ],
     [
       'evalSuite',
       { verdict: 'majority' },
-      '"verdict" is not an option; set verdict in the policy of the definition (definition.policy)',
+      '"verdict" is not an option; verdict is a field of the definition',
     ],
     ['evalSuite', { checks: [] }, '"checks" is not an option; checks is a field of the definition'],
     ['evalSuite', { task }, '"task" is not an option; task is a field of the definition'],
     [
       'evalSuite',
       { retry: 2 },
-      '"retry" is not an option; retry a trial that ends in error with errorRetries in the policy of the definition (definition.policy)',
+      '"retry" is not an option; retry a trial that ends in error with errorRetries, a field of the definition',
     ],
     ['evalSuite', { lables: {} }, '"lables" is not an option; did you mean "labels"?'],
     [
@@ -102,7 +102,7 @@ describe('a key that the call does not take', () => {
     [
       'runEval',
       { errorRetries: 1 },
-      '"errorRetries" is not an option; set errorRetries in the policy of the definition (definition.policy)',
+      '"errorRetries" is not an option; errorRetries is a field of the definition',
     ],
     ['runEval', { filters: () => true }, '"filters" is not an option; did you mean "filter"?'],
   ] as const)('%s refuses %j', async (call, options, text) => {

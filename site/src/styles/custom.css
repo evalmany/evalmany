@@ -1,0 +1,16 @@
+/*
+ * Starlight's defaults, with one accent colour: the green-blue of a passing trial.
+ * The colours are the three accent variables of Starlight, for the dark and the light theme.
+ * Text on `accent` in the light theme has a contrast of at least 4.5:1.
+ */
+:root {
+  --sl-color-accent-low: hsl(168, 60%, 15%);
+  --sl-color-accent: hsl(168, 72%, 36%);
+  --sl-color-accent-high: hsl(168, 66%, 72%);
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: hsl(168, 55%, 92%);
+  --sl-color-accent: hsl(170, 90%, 27%);
+  --sl-color-accent-high: hsl(170, 80%, 18%);
+}

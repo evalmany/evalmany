@@ -74,7 +74,10 @@ export const supportEval = defineEval({
   },
   task: (input, ctx) => answerQuestion(input.question, { signal: ctx.signal }),
   scorers: [refundPolicy],
-  policy: { attempts: 3, verdict: 'majority', earlyStop: false, errorRetries: 1 },
+  attempts: 3,
+  verdict: 'majority',
+  earlyStop: false,
+  errorRetries: 1,
 });
 ```
 
@@ -116,7 +119,7 @@ Each call does this:
 | `choices`     | required (classifier)                                                        | `{ [label]: score }`. Each score is from 0 to 1.                                                                                                                                                                                                                           |
 | `pass`        | the score of the label is at least 0.5 (classifier)                          | `(label) => boolean`.                                                                                                                                                                                                                                                      |
 
-An invalid option throws when you make the judge, as a `TypeError` or a `RangeError`: an empty rubric, a `name` that is not a string, a model that is not a `ModelClient`, a picker or `pass` that is not a function, an `expected` that is neither a string nor a function, a score outside 0 to 1, a temperature that is not a number from 0 to 2 or `null`, a template of the other kind, or a `context` that does not fit the template. A picker that returns `undefined` ends the trial in `error`, and the message names the judge and the picker.
+An invalid option throws when you make the judge, as a `TypeError` or a `RangeError`: an empty rubric, a `name` that is not a string, a model that is not a `ModelClient`, a picker or `pass` that is not a function, an `expected` that is neither a string nor a function, a score outside 0 to 1, a temperature that is not a number from 0 to 2 or `null`, a template of the other kind, or a `context` that does not fit the template. A picker that returns `undefined` is a mistake in the dataset or in the option, not a wrong answer: it throws a `TypeError` that core knows, so the trial ends in `error`, and the case does not count in the pass rate. A picker or `pass` function that throws is an error of your code, not of the infrastructure: the score does not pass (a `fail`), with the message as the reason. The message names the judge and the picker.
 
 **The reference answer.** By default the judge sends the `expected` of the case only when it is a string. Any other value (an object, an array, a number) is not sent, and the prompt shows `(none)`. A judge is a paid call, so it does not put structured data into the prompt that nobody chose to show it. To send a field of an object, name it: `expected: (expected: { answer: string }) => expected.answer`. To send an object as text, write the text: `expected: (expected) => JSON.stringify(expected)`.
 
@@ -132,7 +135,11 @@ The object must have exactly the fields of the template, with these types:
 - Classifier: `reason` (a string) and `label` (a string that is one of the `choices`, with the same case).
 - No other fields.
 
-Anything else throws `infrastructureError('judge reply unreadable: …')`. The message tells what is wrong and shows the start of the reply. The trial ends in `error`, not in `fail`, so a bad judge reply never lowers a pass rate. Set `errorRetries` in the trial policy to retry it.
+Anything else throws `infrastructureError('judge reply unreadable: …')`. The message tells what is wrong and shows the start of the reply. The trial ends in `error`, not in `fail`, so a bad judge reply never lowers a pass rate. Set `errorRetries` on the definition or on `describeEval` to retry it.
+
+### A failed model call
+
+The judge wraps every rejection of `model.generate` (an HTTP error, an abort, a timeout, and a plain `Error` that a custom `ModelClient` throws) as `infrastructureError('judge model call failed: <message>', { cause })`. The original error is the `cause`. So the trial ends in `error`, whatever shape the error of the client has, and a model that is down never lowers a pass rate. `errorRetries` retries it. Without the wrap, a client that throws a plain `Error` (no `status`, no `code`) would be sorted as a failure of quality (see the Errors section of the [`@trialkit/core` README](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors)).
 
 ## Classifier judge
 

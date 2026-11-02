@@ -21,11 +21,10 @@ from trialkit.core.definitions import (
     EvalCase,
     EvalDefinition,
     PartialChecks,
-    TrialPolicy,
 )
 from trialkit.core.events import Reporter
 from trialkit.core.hashing import dataset_hash
-from trialkit.core.policy import resolve_policy
+from trialkit.core.policy import TrialPolicy, resolve_policy
 from trialkit.core.util import describe_value, is_plain_object, whole_number
 
 # The longest delay that a timer takes in JavaScript. Python takes more, but one limit keeps the two
@@ -123,26 +122,34 @@ def check_definition(definition: object) -> CheckedDefinition:
     _check_scorers(definition.name, definition.scorers)
     _check_checks(definition.checks)
     dataset_id = _check_dataset(definition.name, definition.dataset)
-    policy = resolve_policy(definition.policy)
+    policy = resolve_policy(
+        definition.attempts, definition.verdict, definition.early_stop, definition.error_retries
+    )
     return CheckedDefinition(
         definition, policy, dataset_hash(definition.dataset), dataset_id, takes_context
     )
 
 
 def check_eval(
-    name: object, task: object, policy: object, checks: object
+    name: object,
+    task: object,
+    attempts: object,
+    verdict: object,
+    early_stop: object,
+    error_retries: object,
+    checks: object,
 ) -> tuple[TrialPolicy, bool]:
     """Checks the parts of an eval of the test form that it declares before it has cases.
 
-    They are the name, the task, the set checks and the trial policy, with the checks of
-    `check_definition`. Returns the policy with every default filled in, and whether the task
-    takes `(input, ctx)`.
+    They are the name, the task, the set checks and the four fields of the trial policy, with the
+    checks of `check_definition`. Returns the policy with every default filled in, and whether the
+    task takes `(input, ctx)`.
     """
     __tracebackhide__ = True
     require_text("name", name)
     takes_context = _takes_context(task)
     _check_checks(checks)
-    return resolve_policy(policy), takes_context
+    return resolve_policy(attempts, verdict, early_stop, error_retries), takes_context
 
 
 def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:

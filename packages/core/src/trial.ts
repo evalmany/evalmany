@@ -1,9 +1,11 @@
-import { isSkipSignal, misuse, skipSignal, toErrorInfo } from './errors.js';
+import { failureReason, isFailure, isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
 import { ATTACHMENT_LEVELS, eventProblem, RUN_LEVELS } from './json.js';
+import { misuse } from './marks.js';
 import { parseScore } from './score.js';
 import type {
   Attachment,
+  ErrorInfo,
   EvalCase,
   EvalDefinition,
   Score,
@@ -63,8 +65,13 @@ export interface TrialStopped {
 
 export type TrialEnd = TrialResult | TrialSkipped | TrialStopped;
 
-/** What the work of a trial decides: the outcome and the scores, or an error that ends the case. */
-export type TrialVerdict = { outcome: 'pass' | 'fail'; scores: Score[] } | { stop: Error };
+/**
+ * What the work of a trial decides: the outcome and the scores, or an error that ends the case. A
+ * `fail` has `error` when the task threw a value that is not about infrastructure: no scorer ran.
+ */
+export type TrialVerdict =
+  | { outcome: 'pass' | 'fail'; scores: Score[]; error?: ErrorInfo }
+  | { stop: Error };
 
 /** What the work of a trial gets from the trial. */
 export interface TrialFrame {
@@ -83,8 +90,8 @@ export interface TrialFrame {
 /**
  * Runs one trial: makes the trial context, bounds the work with the time limit and the signal, and
  * records the result. `work` decides the outcome: `scoreTask` for the definition form, the test body
- * for the test form. A value that `work` throws ends the trial in `error`, and a skip signal ends it
- * in `TrialSkipped`.
+ * for the test form. A value that `work` throws ends the trial in `error` (`work` turns a failure of
+ * quality into a `fail` verdict itself, see `isFailure`), and a skip signal ends it in `TrialSkipped`.
  */
 export async function runTrial<I, E>(
   input: TrialInput<I, E>,
@@ -121,46 +128,11 @@ export async function runTrial<I, E>(
     signal: controller.signal,
     attach(name, value) {
       if (ended) return;
-      if (typeof name !== 'string') {
-        throw misuse(
-          new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`),
-        );
-      }
-      if (name === RUN_ATTACHMENT) {
-        throw misuse(
-          new TypeError(
-            `ctx.attach: the name "${RUN_ATTACHMENT}" is reserved for the input and output of each task call`,
-          ),
-        );
-      }
-      const recorded = value === undefined ? null : value;
-      // Check the value where the task calls `attach`, so that its line is in the stack. A
-      // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
-      // would end before `RunCompleted`.
-      const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
-      if (problem !== undefined) {
-        throw misuse(
-          new TypeError(`ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`),
-        );
-      }
-      attach(name, recorded);
+      attach(name, checkedAttachment(name, value));
     },
     addUsage({ inputTokens = 0, outputTokens = 0 }) {
       if (ended) return;
-      // `typeof` first: `'5' + 0` is text, and `+` throws for an object without a prototype or a Symbol.
-      const valid =
-        typeof inputTokens === 'number' &&
-        typeof outputTokens === 'number' &&
-        inputTokens >= 0 &&
-        outputTokens >= 0 &&
-        Number.isFinite(inputTokens + outputTokens);
-      if (!valid) {
-        throw misuse(
-          new RangeError(
-            `addUsage: token counts must be finite and >= 0, got ${describeValue(inputTokens)}, ${describeValue(outputTokens)}`,
-          ),
-        );
-      }
+      checkUsage(inputTokens, outputTokens);
       usage.inputTokens += Math.round(inputTokens);
       usage.outputTokens += Math.round(outputTokens);
     },
@@ -233,13 +205,8 @@ export async function runTrial<I, E>(
   let stopped = false;
   try {
     const verdict = await untilAborted(work(frame), controller.signal);
-    if ('stop' in verdict) {
-      result.error = toErrorInfo(verdict.stop);
-      stopped = true;
-    } else {
-      result.outcome = verdict.outcome;
-      result.scores = verdict.scores;
-    }
+    stopped = 'stop' in verdict;
+    applyVerdict(result, verdict);
   } catch (error) {
     if (isSkipSignal(error)) return { skip: error.message, usage: { ...usage } };
     result.error = timedOut
@@ -261,16 +228,93 @@ export async function runTrial<I, E>(
   return stopped ? { stopped: result } : result;
 }
 
-/** The work of a trial in the definition form: the task, then its scorers, which run at the same time. */
+/** Throws a `RangeError` marked as `misuse` for a token count that is not finite and >= 0. */
+function checkUsage(inputTokens: unknown, outputTokens: unknown): void {
+  // `typeof` first: `'5' + 0` is text, and `+` throws for an object without a prototype or a Symbol.
+  const valid =
+    typeof inputTokens === 'number' &&
+    typeof outputTokens === 'number' &&
+    inputTokens >= 0 &&
+    outputTokens >= 0 &&
+    Number.isFinite(inputTokens + outputTokens);
+  if (!valid) {
+    throw misuse(
+      new RangeError(
+        `addUsage: token counts must be finite and >= 0, got ${describeValue(inputTokens)}, ${describeValue(outputTokens)}`,
+      ),
+    );
+  }
+}
+
+/** Records the verdict of the work in the result of the trial. */
+function applyVerdict(result: TrialResult, verdict: TrialVerdict): void {
+  if ('stop' in verdict) {
+    result.error = toErrorInfo(verdict.stop);
+    return;
+  }
+  result.outcome = verdict.outcome;
+  result.scores = verdict.scores;
+  if (verdict.error !== undefined) result.error = verdict.error;
+}
+
+/**
+ * The value of `ctx.attach` as the event records it (`undefined` becomes `null`). Throws a
+ * `TypeError` that marks a mistake in the use of trialkit (`misuse`) for a name or a value that
+ * the event cannot hold.
+ */
+function checkedAttachment(name: unknown, value: unknown): unknown {
+  if (typeof name !== 'string') {
+    throw misuse(new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`));
+  }
+  if (name === RUN_ATTACHMENT) {
+    throw misuse(
+      new TypeError(
+        `ctx.attach: the name "${RUN_ATTACHMENT}" is reserved for the input and output of each task call`,
+      ),
+    );
+  }
+  const recorded = value === undefined ? null : value;
+  // Check the value where the task calls `attach`, so that its line is in the stack. A
+  // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
+  // would end before `RunCompleted`.
+  const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
+  if (problem !== undefined) {
+    throw misuse(
+      new TypeError(`ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`),
+    );
+  }
+  return recorded;
+}
+
+/**
+ * The work of a trial in the definition form: the task, then its scorers, which run at the same
+ * time. A value that the task throws and that is not about infrastructure (`isFailure`) is a `fail`
+ * with that error and no score: there is no output to score.
+ */
 export async function scoreTask<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   evalCase: EvalCase<I, E>,
   frame: TrialFrame,
 ): Promise<TrialVerdict> {
-  const output = await frame.call(definition.task, evalCase.input);
+  let output: O;
+  try {
+    output = await frame.call(definition.task, evalCase.input);
+  } catch (error) {
+    if (!isFailure(error)) throw error;
+    return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
+  }
   const args = { evalCase, output, ctx: frame.ctx };
   const scores = await Promise.all(
-    definition.scorers.map(async (scorer) => checkedScore(scorer, await scorer.score(args))),
+    definition.scorers.map(async (scorer) => {
+      let result: unknown;
+      try {
+        result = await scorer.score(args);
+      } catch (error) {
+        if (!isFailure(error)) throw error;
+        return thrownScore(scorer, error);
+      }
+      return checkedScore(scorer, result);
+    }),
   );
   return { outcome: scores.every((score) => score.pass) ? 'pass' : 'fail', scores };
 }
@@ -297,6 +341,21 @@ export function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown):
     throw misuse(new TypeError(`scorer "${scorer.name}" returned ${parsed.problem}`));
   }
   return { name: scorer.name, version: scorer.version, ...parsed.score };
+}
+
+/**
+ * The score of a scorer that threw a value that is not about infrastructure (`isFailure`), for
+ * example a `TypeError` on output of the wrong kind: it does not pass, its value is 0, and its
+ * reason is the message of the value.
+ */
+export function thrownScore<I, O, E>(scorer: Scorer<I, O, E>, error: unknown): Score {
+  return {
+    name: scorer.name,
+    version: scorer.version,
+    value: 0,
+    pass: false,
+    reason: failureReason(error),
+  };
 }
 
 /**

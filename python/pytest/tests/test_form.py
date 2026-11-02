@@ -38,9 +38,12 @@ def exact(case, output, ctx):
 
 
 def classify(text, ctx=None):
-    """The task: a ticket text to a label. `throw` raises, and `skip` skips the case."""
+    """The task: a ticket text to a label. `throw` raises an infrastructure error, `bug` raises an
+    error that is no infrastructure problem, and `skip` skips the case."""
     CALLS.append(text)
     if text == "throw":
+        raise ConnectionError("connection refused")
+    if text == "bug":
         raise ValueError("bad input")
     if text == "skip":
         ctx.skip("no account")
@@ -204,19 +207,48 @@ def test_a_task_error_fails_its_test_with_one_line_and_its_traceback_as_the_caus
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(
         [
-            '>*raise ValueError("bad input")',
-            "E*ValueError: bad input",
+            '>*raise ConnectionError("connection refused")',
+            "E*ConnectionError: connection refused",
             "*The above exception was the direct cause of the following exception:*",
             "E   trialkit.core.errors.InfrastructureError: 0/0 trials passed, 1 error, needs 1; "
-            "ValueError: bad input",
+            "ConnectionError: connection refused",
             "FAILED test_demo.py::test_error - trialkit.core.errors.InfrastructureError: "
-            "0/0 trials passed, 1 error, needs 1; ValueError: bad input",
+            "0/0 trials passed, 1 error, needs 1; ConnectionError: connection refused",
         ]
     )
     for frame_of in ("*form.py*", "*runs.py*", "*trial.py*", "*util.py*", "*_base.py*"):
         result.stdout.no_fnmatch_line(frame_of)
     # The summary line is one line.
     assert not any("\n" in line for line in result.outlines if line.startswith("FAILED"))
+
+
+def test_a_task_error_that_is_no_infrastructure_problem_fails_its_test_with_its_message(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_bug(run):
+            run("bug")
+        """,
+        "-rf",
+    )
+
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(
+        [
+            "E*AssertionError: 0/1 trials passed, needs 1; bad input",
+            "FAILED test_demo.py::test_bug - AssertionError: 0/1 trials passed, needs 1; bad input",
+        ]
+    )
+    result.stdout.no_fnmatch_line("*InfrastructureError*")
+    case = read_run(pytester).case("test_bug")
+    assert (case["outcome"], case["reason"]) == (
+        "fail",
+        "0 of 1 trials passed, needs 1; assert: bad input",
+    )
 
 
 def test_pytest_skip_skips_the_case_and_pytest_fail_is_a_failure_and_not_an_error(
@@ -246,6 +278,34 @@ def test_pytest_skip_skips_the_case_and_pytest_fail_is_a_failure_and_not_an_erro
     run = read_run(pytester)
     assert run.case("test_away")["outcome"] == "skip"
     assert run.case("test_fails")["outcome"] == "fail"
+
+
+def test_pytest_skip_in_an_async_test_skips_the_case_and_calls_nothing_after_it(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        async def test_away(run):
+            pytest.skip("no account")
+            await run("I was charged twice.")
+
+        async def test_stays(run):
+            assert await run("I was charged twice.") == "billing"
+        """,
+        "-rs",
+    )
+
+    result.assert_outcomes(passed=1, skipped=1)
+    result.stdout.fnmatch_lines(["SKIPPED*: no account"])
+    run = read_run(pytester)
+    away = run.case("test_away")
+    assert (away["outcome"], away["reason"]) == ("skip", "no account")
+    assert run.case("test_stays")["outcome"] == "pass"
+    # The skip came before the call of `run`: the case has no input.
+    assert "inputHash" not in away
 
 
 def test_an_evalcase_parameter_and_eval_case_give_tags_metadata_skip_and_xfail_to_cases(
@@ -430,6 +490,25 @@ def test_marks_from_an_evalcase_parameter_and_from_eval_case_are_refused(
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
     result.stdout.fnmatch_lines(["*the marks come from an EvalCase parameter and from eval_case*"])
+
+
+def test_two_evalcase_parameters_on_one_test_are_refused(pytester: pytest.Pytester) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify)
+
+        @pytest.mark.parametrize("first", [EvalCase(id="a", input="x", tags=["a"])])
+        @pytest.mark.parametrize("second", [EvalCase(id="b", input="x", tags=["b"])])
+        def test_both(run, first, second):
+            pass
+        """,
+    )
+
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(
+        ["*test_both*the test has more than one EvalCase parameter; a case has one set of marks*"]
+    )
 
 
 def test_pytest_mark_xfail_on_a_test_of_an_eval_is_refused_when_pytest_collects_it(
@@ -818,6 +897,52 @@ def test_run_and_score_are_fixtures_of_the_test_form_only(pytester: pytest.Pytes
     )
 
 
+def test_run_and_score_that_a_thread_of_its_own_calls_say_that_it_has_no_trial(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        import contextvars
+        import threading
+
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def in_a_thread(call, *, copy=False):
+            outcome = []
+            context = contextvars.copy_context() if copy else None
+
+            def work():
+                try:
+                    outcome.append(context.run(call) if copy else call())
+                except RuntimeError as error:
+                    outcome.append(error)
+
+            thread = threading.Thread(target=work)
+            thread.start()
+            thread.join()
+            return outcome[0]
+
+        def test_a_thread_that_gets_no_trial(run, score):
+            for call in (
+                lambda: run("I was charged twice."),
+                lambda: score(exact, "billing", "billing"),
+            ):
+                error = in_a_thread(call)
+                assert isinstance(error, RuntimeError), error
+                assert "no trial of this thread or task is running" in str(error)
+                assert "contextvars.copy_context().run(...)" in str(error)
+
+        def test_a_thread_that_gets_the_trial_by_copying_its_context(run, score):
+            output = in_a_thread(lambda: run("I was charged twice."), copy=True)
+            assert output == "billing"
+            assert in_a_thread(lambda: score(exact, output, "billing"), copy=True).passed
+        """,
+    )
+
+    result.assert_outcomes(passed=2)
+
+
 def test_a_session_makes_its_own_run_and_the_task_runs_again_in_a_second_session(
     pytester: pytest.Pytester,
 ) -> None:
@@ -950,7 +1075,7 @@ def test_describe_eval_checks_its_options_when_it_is_called_and_returns_a_mark()
     mark = describe_eval("classify", task=lambda text: text, attempts=2)
 
     assert mark.name == "trialkit_eval"
-    with pytest.raises(ValueError, match=r"policy\.attempts must be an integer >= 1, got 0"):
+    with pytest.raises(ValueError, match=r"attempts must be an integer >= 1, got 0"):
         describe_eval("classify", task=lambda text: text, attempts=0)
     with pytest.raises(TypeError, match=r"name must be a non-empty string"):
         describe_eval("", task=lambda text: text)

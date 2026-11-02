@@ -3,6 +3,7 @@ import { EventBus, type Reporter } from './events.js';
 import { datasetHash } from './hash.js';
 import { canonicalText } from './json.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
+import { failureDetail } from './report.js';
 import {
   refusedForFakeTimers,
   runTrial,
@@ -452,7 +453,10 @@ function caseVerdict(
   const counted = passes + failures;
   const verdict = decide(passes, counted, policy);
   if (verdict === undefined) {
-    return { outcome: 'error', reason: errorReason(trials.findLast((t) => t.error)) };
+    return {
+      outcome: 'error',
+      reason: errorReason(trials.findLast((trial) => trial.outcome === 'error')),
+    };
   }
   if (evalCase.xfail !== undefined) {
     return verdict === 'fail'
@@ -463,12 +467,10 @@ function caseVerdict(
         };
   }
   if (verdict === 'pass') return { outcome: 'pass' };
-  const failed = trials.findLast((t) => t.outcome === 'fail')?.scores.find((s) => !s.pass);
-  const detail = failed ? `; ${failed.name}: ${failed.reason ?? `value ${failed.value}`}` : '';
-  return {
-    outcome: 'fail',
-    reason: `${passes} of ${counted} trials passed, needs ${requiredPasses(policy)}${detail}`,
-  };
+  const last = trials.findLast((trial) => trial.outcome === 'fail');
+  const detail = last && failureDetail(last);
+  const head = `${passes} of ${counted} trials passed, needs ${requiredPasses(policy)}`;
+  return { outcome: 'fail', reason: detail ? `${head}; ${detail}` : head };
 }
 
 /**

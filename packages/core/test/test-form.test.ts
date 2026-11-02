@@ -537,7 +537,7 @@ describe('createTestSuite: the run', () => {
   });
 });
 
-describe('createTestSuite: what counts as an assertion error', () => {
+describe('createTestSuite: what a thrown value does to a trial', () => {
   /** What the outcome of a one-trial case is, when its body throws this value. */
   async function outcomeOfThrowing(thrown: unknown): Promise<string | undefined> {
     const reporter = memoryReporter();
@@ -555,8 +555,8 @@ describe('createTestSuite: what counts as an assertion error', () => {
     return completed?.type === 'CaseCompleted' ? completed.outcome : undefined;
   }
 
-  // The check reads the structure of the error, because the error may come from another realm or
-  // from a second copy of the runner. Each row is the error of a runner.
+  // A value that is not about infrastructure is a failure, whatever its class: the assertion errors
+  // of the runners, the errors of the app, and values that are not errors.
   it.each([
     ['the name AssertionError (Vitest, chai, node:assert)', assertion('x')],
     ['a matcherResult object (Jest)', Object.assign(new Error('x'), { matcherResult: {} })],
@@ -572,20 +572,30 @@ describe('createTestSuite: what counts as an assertion error', () => {
       'an error of another realm',
       runInNewContext("Object.assign(new Error('x'), { name: 'AssertionError' })"),
     ],
+    ['an error with no mark', new Error('x')],
+    [
+      'a TypeError of the app',
+      new TypeError("Cannot read properties of undefined (reading 'length')"),
+    ],
+    ['a string', 'AssertionError'],
+    ['null', null],
   ])('fails the trial for %s', async (_, thrown) => {
     expect(await outcomeOfThrowing(thrown)).toBe('fail');
   });
 
   it.each([
-    ['an error with no mark', new Error('x')],
-    ['an error with only one of actual and expected', Object.assign(new Error('x'), { actual: 1 })],
-    [
-      'an error whose matcherResult is not an object',
-      Object.assign(new Error('x'), { matcherResult: 1 }),
-    ],
-    ['a string', 'AssertionError'],
-    ['null', null],
     ['an infrastructure error', infrastructureError('503')],
+    ['an HTTP error reply', Object.assign(new Error('rate limited'), { status: 429 })],
+    [
+      'an error whose cause is a network error',
+      new Error('request failed', {
+        cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }),
+      }),
+    ],
+    [
+      'an infrastructure error of another realm',
+      runInNewContext("Object.assign(new Error('x'), { status: 503 })"),
+    ],
   ])('ends the trial in error for %s', async (_, thrown) => {
     expect(await outcomeOfThrowing(thrown)).toBe('error');
   });

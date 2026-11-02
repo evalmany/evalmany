@@ -4,6 +4,8 @@ packages:
   - fixtures/*
   # Example apps that use trialkit as an app would.
   - examples/*
+  # The documentation site (Astro and Starlight). It is private, and `pnpm build` skips it.
+  - site
 
 # Fixtures install @trialkit packages as copies (dependenciesMeta.injected), so each package resolves
 # its peers (for example vitest) from the fixture, as in an app. Copy every time, also when the peers

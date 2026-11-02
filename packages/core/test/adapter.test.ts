@@ -13,7 +13,8 @@ import {
 } from '../src/index.js';
 import { memoryReporter } from './helpers.js';
 
-const cause = new Error('connection refused');
+// A network error behind the error of the task: the cause makes the trial end in `error`.
+const cause = Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
 const thrown = new Error('task failed', { cause });
 
 /** Passes when the task returns `right`. */
@@ -311,9 +312,9 @@ describe('createSuite: declaration', () => {
     ],
     [
       'a policy that is out of range',
-      { ...outcomes, policy: { attempts: 0, verdict: 'all' } },
+      { ...outcomes, attempts: 0, verdict: 'all' },
       {},
-      'policy.attempts must be an integer >= 1, got 0',
+      'attempts must be an integer >= 1, got 0',
     ],
     [
       'labels that are not strings',
@@ -439,9 +440,11 @@ describe('createSuite: what a case test does', () => {
       name: 'flaky',
       dataset: { id: 'flaky', cases: [{ id: 'case', input: 'x' }] },
       // The first trial errors and is retried. The second fails, and `all` cannot pass any more.
-      policy: { attempts: 2, verdict: 'all', errorRetries: 1 },
+      attempts: 2,
+      verdict: 'all',
+      errorRetries: 1,
       task: async (input, ctx) => {
-        if (ctx.attempt === 1) throw new Error('connection refused');
+        if (ctx.attempt === 1) throw Object.assign(new Error('bad gateway'), { status: 502 });
         return input;
       },
       scorers: [{ name: 'length', version: '1', score: () => ({ value: 0.25, pass: false }) }],
@@ -449,9 +452,36 @@ describe('createSuite: what a case test does', () => {
     const { error } = await execute(createSuite(flaky), 'case');
     expect(messageOf(error).split('\n')).toEqual([
       '0/1 trials passed, 1 error, needs 2; length: value 0.25',
-      '  trial 1: Error: connection refused',
+      '  trial 1: Error: bad gateway',
       '  trial 2: length: value 0.25',
     ]);
+  });
+
+  it('fails a case whose task threw an error that is not about infrastructure, and points at the throw', async () => {
+    const parse = new SyntaxError('Unexpected token \'`\', "```json" is not valid JSON', {
+      cause: new Error('the reply was fenced'),
+    });
+    const definition = defineEval({
+      name: 'parse',
+      dataset: { id: 'parse', cases: [{ id: 'case', input: 'x' }] },
+      task: async () => {
+        throw parse;
+      },
+      scorers: [right],
+    });
+    const { error, shown } = await execute(createSuite(definition), 'case');
+    expect(error).toBeInstanceOf(Error);
+    expect(isInfrastructureError(error)).toBe(false);
+    const detail = 'SyntaxError: Unexpected token \'`\', "```json" is not valid JSON';
+    expect(messageOf(error).split('\n')).toEqual([
+      `0/1 trials passed, needs 1; ${detail}`,
+      `  trial 1: ${detail}`,
+    ]);
+    // The frames of the throw in the task, not of the call that declared the suite.
+    const frames = (parse.stack ?? '').split('\n').slice(1).join('\n');
+    expect((error as Error).stack).toBe(`Error: ${messageOf(error)}\n${frames}`);
+    expect((error as Error).cause).toMatchObject({ message: 'the reply was fenced' });
+    expect(shown).toEqual({ outcome: 'fail', trials: '0/1 trials passed' });
   });
 
   it('errors a case that errored: one line, then the frames of the task, and its cause as the cause', async () => {
@@ -471,11 +501,11 @@ describe('createSuite: what a case test does', () => {
 
   it('gives an error with no stack the frames of the call that declared the suite', async () => {
     const definition = defineEval({
-      name: 'string error',
-      dataset: { id: 'string error', cases: [{ id: 'case', input: 'x' }] },
+      name: 'no stack',
+      dataset: { id: 'no stack', cases: [{ id: 'case', input: 'x' }] },
       task: async () => {
-        // A thrown string has no stack and no cause.
-        throw 'out of credit';
+        // A thrown object with an HTTP status has no stack and no cause.
+        throw { message: 'out of credit', status: 402 };
       },
       scorers: [right],
     });
@@ -484,6 +514,25 @@ describe('createSuite: what a case test does', () => {
     expect(messageOf(error)).toBe('0/0 trials passed, 1 error, needs 1; Error: out of credit');
     expect((error as Error).stack?.split('\n')[1]).toMatch(/^\s+at .*adapter\.test\.ts/);
     expect((error as Error).cause).toBeUndefined();
+  });
+
+  it('fails a case whose task threw a string, with the frames of the call that declared the suite', async () => {
+    const definition = defineEval({
+      name: 'string',
+      dataset: { id: 'string', cases: [{ id: 'case', input: 'x' }] },
+      task: async () => {
+        // A thrown string has no stack and no cause.
+        throw 'no answer';
+      },
+      scorers: [right],
+    });
+    const { error } = await execute(createSuite(definition), 'case');
+    expect(isInfrastructureError(error)).toBe(false);
+    expect(messageOf(error).split('\n')[0]).toBe('0/1 trials passed, needs 1; Error: no answer');
+    const { stack = '' } = error as Error;
+    const header = `Error: ${messageOf(error)}\n`;
+    expect(stack.startsWith(header)).toBe(true);
+    expect(stack.slice(header.length).split('\n')[0]).toMatch(/^\s+at .*adapter\.test\.ts/);
   });
 
   it('gives the error of an errored case no property that a runner prints', async () => {

@@ -116,7 +116,7 @@ Exit codes: 0 when the report is written, 1 when no run matches or an error occu
 
 - **Series**: the runs of one eval that have the same values of the `--by` labels. A missing label shows as `-`. Runs are in the order of their start time.
 - **Case pass rate**: `pass / (pass + fail)` over the cases of a run; `error`, `skip`, `xfail` and `xpass` cases are not in it. **Trial pass rate**: passed trials / (passed + failed trials), over the trials of the cases that passed or failed; the trials of the other cases are not in it. Each rate has its 95% Wilson interval.
-- **Error trials**: the trials that ended in `error` (a timeout, a 5xx). They tell you about infrastructure, not quality.
+- **Error trials**: the trials that ended in `error` (a timeout, an HTTP error status such as a 503, a network failure). They tell you about infrastructure, not quality. A trial that threw anything else is a `fail`, and it is in the pass rates.
 - **Incomplete run**: a run without `RunCompleted` (the process stopped, or the file is cut off). The report lists it, but it is not in the trend, the histograms or the flips.
 - **Dataset or policy change**: the dataset hash, or the trial policy (`attempts`, `verdict`, `earlyStop`, `errorRetries`, compared as canonical JSON), differs from the previous completed run of the series. The rates do not compare, so the HTML trend marks the run with a hollow diamond and a dashed line and breaks the series line there. The tables and the Markdown flag it, for example `policy changed: attempts 3 → 5`.
 - **Label change**: a `--mark` label differs from the previous completed run of the series. The trend shows a dotted line with the new value. Use it to see how one model does as the prompt changes.

@@ -160,11 +160,11 @@ class TestSuiteRun:
 
     def test_raises_an_error_of_the_task_trial_as_an_infrastructure_error(self) -> None:
         async def broken(text: str, ctx: TrialContext) -> str:
-            raise ValueError("bad input")
+            raise ConnectionError("refused")
 
         run = SuiteRun(declared("errors", task=broken))
         try:
-            with pytest.raises(InfrastructureError, match=r"ValueError: bad input"):
+            with pytest.raises(InfrastructureError, match=r"ConnectionError: refused"):
                 run.run_test("errors")
         finally:
             run.close()

@@ -19,7 +19,7 @@ import { assertValidEvent, equals, memoryReporter } from './helpers.js';
 // The scenarios in spec/fixtures/scenarios pin the behavior of the runner. The Python tests run the
 // same files, so the two implementations stay equal. See spec/README.md for the file format.
 
-type StepKind = 'pass' | 'fail' | 'error' | 'skip';
+type StepKind = 'pass' | 'fail' | 'error' | 'throw' | 'skip';
 interface StepObject {
   step: StepKind;
   /** For `skip`: the reason that the task gives to `ctx.skip`. */
@@ -87,9 +87,14 @@ const scenarios = readdirSync(SCENARIO_DIR)
     scenario: JSON.parse(readFileSync(new URL(file, SCENARIO_DIR), 'utf8')) as Scenario,
   }));
 
-/** What an `error` step throws. Its name is part of the case reason, so every implementation uses it. */
+/**
+ * What an `error` step throws: an error about infrastructure. It carries the brand of
+ * `infrastructureError` under its own name, which is part of the case reason, so every
+ * implementation uses it.
+ */
 class ScriptedError extends Error {
   override name = 'ScriptedError';
+  readonly trialkit = 'infrastructure';
 }
 
 async function runScenario(name: string, scenario: Scenario) {
@@ -118,6 +123,10 @@ async function runScenario(name: string, scenario: Scenario) {
       if (step === 'error') {
         throw new ScriptedError(`scripted error in ${ctx.caseId} trial ${ctx.attempt}`);
       }
+      // A value that is not about infrastructure, as a parser of the reply throws: a `fail`.
+      if (step === 'throw') {
+        throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.attempt}`);
+      }
       return step === 'pass' ? 'right' : 'wrong';
     },
     scorers: [equals],
@@ -128,7 +137,7 @@ async function runScenario(name: string, scenario: Scenario) {
         ...(over && { over }),
       }).atLeast(atLeast),
     ),
-    ...(scenario.policy && { policy: scenario.policy }),
+    ...scenario.policy,
   };
 
   const reporter = memoryReporter(); // It checks each event against the schema.

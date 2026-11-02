@@ -1,4 +1,4 @@
-import { toErrorInfo } from './errors.js';
+import { failureReason, isFailure, toErrorInfo } from './errors.js';
 import { parseScore } from './score.js';
 import { passRates, wilson } from './stats.js';
 import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
@@ -59,6 +59,9 @@ export function rate({ name, where, over = 'cases' }: RateOptions): {
 /**
  * Runs one check over the cases it covers. A check never passes or fails over a subset: when a
  * covered case did not run in this process, the outcome is `skip` (or `fail` with `partialChecks`).
+ * A `where` that throws, and an `evaluate` that throws a value about infrastructure, end the check
+ * in `error` (`the check threw: <message>`). Any other value that `evaluate` throws is a `fail`, with
+ * the message of the value as the reason (`isFailure`).
  */
 export function evaluateCheck(
   check: SetCheck,
@@ -107,7 +110,14 @@ function decideCheck(
   if (counted.length === 0)
     return { outcome: 'skip', reason: 'every covered case is xfail or xpass' };
 
-  return checkResult(check, check.evaluate(counted));
+  let result: unknown;
+  try {
+    result = check.evaluate(counted);
+  } catch (error) {
+    if (!isFailure(error)) throw error;
+    return { outcome: 'fail', reason: failureReason(error) };
+  }
+  return checkResult(check, result);
 }
 
 /**

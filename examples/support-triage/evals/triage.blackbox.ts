@@ -20,7 +20,7 @@ import {
 } from '@trialkit/core';
 import { errorMessage, isPlainObject } from '@trialkit/core/util';
 import type { Triage } from '../src/triage.ts';
-import { checks, policy, tickets, triageScorers } from './triage.eval.ts';
+import { checks, tickets, triageScorers, trialPolicy } from './triage.eval.ts';
 
 /** A service that is up answers its health check in milliseconds. */
 const SETUP_TIMEOUT_MS = 10_000;
@@ -58,7 +58,7 @@ export function blackboxEval(service: Service, judge?: ModelClient) {
       return callTriage(service.url, ticket, ctx);
     },
     scorers: triageScorers(judge),
-    policy,
+    ...trialPolicy,
     checks,
   });
 }

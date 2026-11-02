@@ -1,5 +1,5 @@
 import type { EvalCase } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue, errorMessage, misuseError } from '@trialkit/core/util';
 
 /** Returns the output, or the field that `pick` selects from it. */
 export function pickOutput<O>(output: O, pick: ((output: O) => unknown) | undefined): unknown {
@@ -15,7 +15,9 @@ function isPicker(option: unknown): option is ExpectedPicker {
 /**
  * Reads the `expected` option of a scorer: a value, or a function of the `expected` of the case.
  * Without the option, the value is the `expected` of the case. A case that has no `expected` value
- * throws, and the function is not called for it; so does a function that returns `undefined`.
+ * throws, and the function is not called for it; so does a function that returns `undefined`, and
+ * so does a value that `check` refuses. Each is a mistake in the dataset or in the option, not a
+ * wrong answer, so it throws `misuseError`: the trial ends in `error`, not in `fail`.
  *
  * `check` validates a value and turns it into what the scorer uses. It runs on a value from the
  * option when the scorer is made, so that a bad option fails at once, and on the value of each
@@ -33,8 +35,14 @@ export function expectedFrom<T>(
   return (evalCase) => {
     const { expected } = evalCase;
     const value = isPicker(option) && expected !== undefined ? option(expected) : expected;
-    if (value === undefined) throw new Error(`${name}: case ${evalCase.id} has no expected value`);
-    return check(value);
+    if (value === undefined) {
+      throw misuseError(`${name}: case ${evalCase.id} has no expected value`);
+    }
+    try {
+      return check(value);
+    } catch (error) {
+      throw misuseError(errorMessage(error));
+    }
   };
 }
 

@@ -72,10 +72,12 @@ describe('scorers under runEval', () => {
       dataset: { id: 'no-expected', cases: [{ id: 'bare', input: { question: '2+2' } }] },
       scorers: [exact({ name: 'exact-needs-expected' })],
     });
-    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
     expect(result.cases[0]?.reason).toContain(
       'exact-needs-expected: case bare has no expected value',
     );
+    // The mistake is in the dataset, and the error keeps its class.
+    expect(result.cases[0]?.trials[0]?.error?.name).toBe('TypeError');
   });
 
   it('does not call an expected function for a case without expected, and ends it in error', async () => {
@@ -92,5 +94,68 @@ describe('scorers under runEval', () => {
     });
     expect(result.cases[0]?.outcome).toBe('error');
     expect(result.cases[0]?.reason).toContain('numeric: case bare has no expected value');
+  });
+
+  it('ends a case in error when the expected function returns undefined', async () => {
+    const base = definition();
+    const result = await runEval({
+      ...base,
+      dataset: {
+        id: 'no-sum',
+        cases: [
+          {
+            id: 'partial',
+            input: { question: '2+2' },
+            expected: { primes: [2, 3] } as unknown as Answer,
+          },
+        ],
+      },
+      scorers: [
+        numeric({
+          output: (output: Answer) => output.sum,
+          expected: (expected: { sum?: number }) => expected.sum,
+        }),
+      ],
+    });
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+    expect(result.cases[0]?.reason).toContain('numeric: case partial has no expected value');
+  });
+
+  it('ends a case in error when the expected value is of the wrong kind, as a mistake of the dataset', async () => {
+    const base = definition();
+    const result = await runEval({
+      ...base,
+      dataset: {
+        id: 'bad-expected',
+        cases: [
+          {
+            id: 'text',
+            input: { question: '2+2' },
+            expected: { sum: 'four' as unknown as number, primes: [] },
+          },
+        ],
+      },
+    });
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+    expect(result.cases[0]?.reason).toContain('numeric: expected must be a finite number');
+    expect(result.cases[0]?.trials[0]?.error?.name).toBe('TypeError');
+  });
+
+  it('fails a case when the output is of the wrong kind: that is a wrong answer', async () => {
+    const base = definition();
+    const result = await runEval({
+      ...base,
+      task: async () => ({ sum: 'four' as unknown as number, primes: [2, 3] }),
+    });
+    const bad = result.cases.find((c) => c.caseId === 'right');
+    expect(bad).toMatchObject({ outcome: 'fail', failures: 1, errors: 0 });
+    // The other scorer ran, and the failing score of `numeric` has the message as its reason.
+    expect(bad?.trials[0]?.scores.map((s) => [s.name, s.pass])).toEqual([
+      ['numeric', false],
+      ['set-match', true],
+    ]);
+    expect(bad?.trials[0]?.scores[0]?.reason).toBe(
+      'numeric: output must be a finite number, got "four"',
+    );
   });
 });

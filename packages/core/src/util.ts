@@ -2,6 +2,7 @@
 // They use only ECMAScript and web APIs, so they run in every runtime. The package exports this
 // file as `@trialkit/core/util`.
 import { canonicalText, NotJson } from './json.js';
+import { misuse } from './marks.js';
 
 export { isPlainObject } from './json.js';
 
@@ -61,6 +62,22 @@ export function errorMessage(value: unknown): string {
     // A getter or a Proxy trap that throws gives no message.
   }
   return describeValue(value);
+}
+
+/**
+ * An error for a mistake in the dataset or in the options of the caller, found while an eval runs:
+ * a case without the `expected` value that a scorer needs, a picker that returns `undefined`. It is
+ * a `TypeError` that core knows: the trial ends in `error`, not in `fail`, because nothing is wrong
+ * with the answer under test, and the test of the case in a runner keeps the class `TypeError`.
+ * Any other error that a scorer throws is a `fail`, with its message as the reason. `cause`, when
+ * given, is the `cause` of the error.
+ */
+export function misuseError(message: string, options?: { cause?: unknown }): TypeError {
+  const error = misuse(new TypeError(message, options));
+  // Not every runtime has it. It starts the stack at the caller, so that the first code frame in a
+  // test runner points at the code that found the mistake, not at this function.
+  Error.captureStackTrace?.(error, misuseError);
+  return error;
 }
 
 /** A number that is not finite, as the replacer of `jsonText` marks it in the text of JSON. */

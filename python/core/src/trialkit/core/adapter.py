@@ -44,13 +44,12 @@ from trialkit.core.definitions import (
     ScoreValue,
     SetCheck,
     Task,
-    TrialPolicy,
     Verdict,
     scorer,
 )
 from trialkit.core.errors import InfrastructureError, is_misuse, misuse
 from trialkit.core.events import Reporter
-from trialkit.core.policy import required_passes
+from trialkit.core.policy import TrialPolicy, required_passes
 from trialkit.core.results import (
     CaseOutcome,
     CaseResult,
@@ -164,10 +163,13 @@ class SuiteTest:
 
         It raises when the test fails, so that the runner fails the test: an `AssertionError` for a
         case that failed or a set check that failed, and an error for a case that ended in `error`.
-        That error is an `InfrastructureError` when the task, a scorer or the body raised: its
-        message is one line, and the error of the trial is its `__cause__`. It has the class of the
-        error that core raised, and the same message, when the call was wrong (a `run` that nobody
-        awaited, an input that is not JSON, a scorer that is not valid): the mistake is in the test,
+        That error is an `InfrastructureError` when the task, a scorer or the body raised an
+        infrastructure error: its message is one line, and the error of the trial is its
+        `__cause__`. A case that failed because the task or the body raised an error that is no
+        infrastructure problem is an `AssertionError`, with the message of that error. The test
+        error has the class of the error that core raised, and the same message, when the call was
+        wrong (a `run` that nobody awaited, an input that is not JSON, a scorer that is not valid):
+        the mistake is in the test,
         and not in the infrastructure. It raises a `RuntimeError` for a case that runs after
         `set checks`, and the error of `start_run` or of `filter` when they raise. To stop a case,
         cancel the asyncio task that awaits `run`: the asyncio task of the trial is cancelled, and
@@ -458,9 +460,9 @@ def eval_settings(
 
     The eval has a name, a `task` that each `run(input)` of a test calls (`(input)` or
     `(input, ctx)`, a coroutine function or a plain function), and the options of the definition
-    form: the four fields of `TrialPolicy`, `checks`, and the options of `create_suite` (`name` is
-    the first argument). Each of them may be `None`: that is its default. The eval name is also the
-    id of its dataset.
+    form: the four fields of the trial policy (`attempts`, `verdict`, `early_stop` and
+    `error_retries`), `checks`, and the options of `create_suite` (`name` is the first argument).
+    Each of them may be `None`: that is its default. The eval name is also the id of its dataset.
 
     - `assertion_errors`: the classes of the errors that mean a body failed, and not that it went
       wrong. An `AssertionError` always counts. A runner adds its own, for example
@@ -474,12 +476,10 @@ def eval_settings(
     policy, takes_context = check_eval(
         name,
         task,
-        TrialPolicy(
-            attempts=1 if attempts is None else attempts,
-            verdict="all" if verdict is None else verdict,
-            early_stop=True if early_stop is None else early_stop,
-            error_retries=0 if error_retries is None else error_retries,
-        ),
+        attempts,
+        verdict,
+        early_stop,
+        error_retries,
         checks if checks is not None else (),
     )
     options = resolve_options(
@@ -549,7 +549,10 @@ def create_eval_suite(
         dataset=InputlessDataset(cases=declared),
         task=settings.task,
         scorers=[_implicit_scorer],
-        policy=settings.policy,
+        attempts=settings.policy.attempts,
+        verdict=settings.policy.verdict,
+        early_stop=settings.policy.early_stop,
+        error_retries=settings.policy.error_retries,
         checks=settings.checks,
     )
     checked = check_definition(definition)
@@ -704,9 +707,9 @@ def _case_report(result: CaseResult, needs: int, *, test_form: bool = False) -> 
 
     A case that failed or ended in `error` makes the test raise. An `error` always fails: an
     infrastructure problem must not look like a pass or a skip. It is an `InfrastructureError` when
-    the task, a scorer or the body raised, and an error of the class that core raised when the call
-    was wrong (`misuse`). `needs` is the number of passes that the verdict needs, for the message.
-    `test_form` says that the trials ran a body.
+    the task, a scorer or the body raised an infrastructure error, and an error of the class that
+    core raised when the call was wrong (`misuse`). `needs` is the number of passes that the
+    verdict needs, for the message. `test_form` says that the trials ran a body.
     """
     __tracebackhide__ = True
     reason = result.reason if result.reason is not None else result.outcome
@@ -718,7 +721,11 @@ def _case_report(result: CaseResult, needs: int, *, test_form: bool = False) -> 
         case "fail":
             if test_form:
                 _raise_body_failure(result, needs)
-            raise AssertionError(_failed_message(result, needs))
+            # The error that the task raised, when that is why the trial failed: a runner shows its
+            # traceback as the cause, with the frames of the task.
+            raise AssertionError(_failed_message(result, needs)) from _last_failed_exception(
+                result.trials
+            )
         case "error":
             message = _errored_message(result, reason, needs)
             last = _last_error_trial(result.trials)
@@ -767,15 +774,18 @@ def _score_text(score: Score) -> str:
 
 
 def _failed_message(result: CaseResult, needs: int) -> str:
-    """The trial counts, the failing score of the last failing trial, then each trial's failures.
+    """The trial counts, the reason of the last failing trial, then each trial's failures.
 
-    Each failing score and each error of each trial has a line of its own.
+    The reason is the failing score, or else the error that the task raised. Each failing score and
+    each error of each trial has a line of its own.
     """
     head = _counts(result, needs)
     last = next((trial for trial in reversed(result.trials) if trial.outcome == "fail"), None)
     failed = next((score for score in last.scores if not score.passed), None) if last else None
     if failed is not None:
         head = f"{head}; {_score_text(failed)}"
+    elif last is not None and last.error is not None:
+        head = f"{head}; {last.error.name}: {last.error.message}"
     lines: list[str] = []
     for trial in result.trials:
         lines.extend(
@@ -839,7 +849,16 @@ def _raise_body_failure(result: CaseResult, needs: int) -> NoReturn:
 
 def _last_error_trial(trials: Sequence[TrialResult]) -> BaseException | None:
     """The exception of the last trial that ended in `error`, when the run kept it."""
-    return next((trial.exception for trial in reversed(trials) if trial.error is not None), None)
+    return next(
+        (trial.exception for trial in reversed(trials) if trial.outcome == "error" and trial.error),
+        None,
+    )
+
+
+def _last_failed_exception(trials: Sequence[TrialResult]) -> BaseException | None:
+    """The exception of the last trial that failed because the task raised it, if any."""
+    last = next((trial for trial in reversed(trials) if trial.outcome == "fail"), None)
+    return last.exception if last is not None else None
 
 
 def _misuse_error(original: BaseException, message: str) -> BaseException:

@@ -500,7 +500,7 @@ class TestTheAssessments:
         }
         feedback = assessment["feedback"]
         assert feedback["value"] is None
-        assert feedback["error"]["error_code"] == "RuntimeError"
+        assert feedback["error"]["error_code"] == "ConnectionError"
         assert feedback["error"]["error_message"] == "upstream unavailable"
         assert "upstream unavailable" in feedback["error"]["stack_trace"]
         assert metadata_of(errors[0]) == {

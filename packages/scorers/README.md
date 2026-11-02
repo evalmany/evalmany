@@ -63,10 +63,10 @@ Every factory returns a `Scorer` with `version: '1'`. Each takes an optional `na
 
 Most scorers take the same two options, `output` and `expected`.
 
-- `output` picks the field to score from the output of the task. Default: the output itself. The function may return `undefined`. `exact` then fails the score, because nothing equals `undefined`. `schema` gives `undefined` to the validator. The other scorers throw a `TypeError`.
+- `output` picks the field to score from the output of the task. Default: the output itself. The function may return `undefined`. `exact` then fails the score, because nothing equals `undefined`. `schema` gives `undefined` to the validator. The other scorers throw a `TypeError`, which is a `fail`.
 - `expected` is a value, or a function that picks the value from the `expected` of the case. Default: the `expected` of the case. A value in the option (`exact({ expected: 'OK' })`) does not need an `expected` in the case.
 
-The function of `expected` gets the `expected` value of the case, not the case. It is not called for a case that has no `expected`. When the case has no `expected`, or the function returns `undefined`, the scorer throws `<name>: case <id> has no expected value`. The trial then ends in `error`: a missing reference is a problem of the dataset, not a wrong answer.
+The function of `expected` gets the `expected` value of the case, not the case. It is not called for a case that has no `expected`. When the case has no `expected`, or the function returns `undefined`, the scorer throws `<name>: case <id> has no expected value`. The same holds for an `expected` value that the scorer refuses, for example `numeric` with `expected: 'four'`. An unusable `expected` is a mistake in the dataset, not a wrong answer, so the trial ends in `error` (the error keeps its class, `TypeError`) and the case does not count in the pass rate. The message names the case: fix the dataset. An unusable output is different: it is a wrong answer, so the score does not pass and the trial fails.
 
 Write the type of a picker once, on its parameter: `output: (triage: Triage) => triage.category`. TypeScript takes the output type of the scorer from it, and checks it against the type that the task returns. When the definition has its types already (`const definition: EvalDefinition<string, Triage, Expected> = { … }`), a picker needs no annotation. A scorer without a picker type fits any task and any dataset.
 
@@ -136,7 +136,7 @@ const scorer = editDistance({ threshold: 0.9, ignoreCase: true });
 
 ### `schema({ name = 'schema', schema, output? })`
 
-Validates the picked output with a Standard Schema v1 validator, which may be async. Passes when there are no issues. The reason lists up to 5 issues, each with its path. A validator that throws ends the trial in `error`.
+Validates the picked output with a Standard Schema v1 validator, which may be async. Passes when there are no issues. The reason lists up to 5 issues, each with its path. A validator that throws gives a score that does not pass, with the message as the reason, unless its error is about infrastructure.
 
 ```ts
 import { z } from 'zod';
@@ -151,7 +151,7 @@ const scorer = schema({
 
 A score has a `reason` that shows what the scorer compared. The scorers describe values with `describeValue` from `@trialkit/core/util`: the JSON text, clipped to 200 characters. It never throws, so a `bigint` or a circular value in an output gives a reason, not a crash.
 
-A scorer throws for input that it cannot score: a missing `expected`, an output of the wrong kind, a non-finite number. The trial then ends in `error` and is not a fail. A wrong answer is a failed score.
+A scorer throws for input that it cannot score. Core sorts a throw by its rule (see the Errors section of the [`@trialkit/core` README](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors)). An unusable `expected` value (missing, `undefined`, or refused by the scorer) is a mistake in the dataset, so the trial ends in `error`. An unusable output (the wrong kind, a non-finite number) is a wrong answer: the score of the scorer does not pass (value 0, the message as the reason), and the trial fails. A scorer that throws an error about infrastructure (an HTTP error status, a network failure) ends the trial in `error`. A wrong answer is a failed score.
 
 ## Not in this package
 

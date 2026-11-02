@@ -3,10 +3,12 @@
 `trialkit.core.adapter` exports what a runner adapter needs from this module. A test body gets an
 `EvalTestContext`: `run(input)` calls the task and records the input and the output, and
 `score(scorer, output, expected)` runs a scorer and records its score. The body passes when it
-returns and fails when it raises an assertion error. Any other error, and any error that the task
-raised and the body let leave, ends the trial in `error`. So does a call of `run` or `score` that
-was wrong (an input that is not JSON, a scorer that raised), also when the body caught the error,
-and a call that the body did not await.
+returns and fails when it raises: an assertion error, or any other error that is no infrastructure
+problem (a `KeyError`, a `TypeError` in the code of the app), and the message of the error is the
+reason. An infrastructure error that leaves the body (a timeout, an HTTP error response, a lost
+connection) ends the trial in `error`. So does a call of `run` or `score` that was wrong (an input
+that is not JSON, a scorer that is not valid), also when the body caught the error, and a call that
+the body did not await.
 """
 
 from __future__ import annotations
@@ -19,11 +21,11 @@ import threading
 import types
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple, NoReturn
+from typing import Any, Literal, NamedTuple, NoReturn
 
 from trialkit.core.context import TrialContext
 from trialkit.core.definitions import EvalCase, Metadata, Scorer, Task
-from trialkit.core.errors import SkipSignal, misuse
+from trialkit.core.errors import SkipSignal, error_class, misuse
 from trialkit.core.hashing import input_hash
 from trialkit.core.jsontext import RUN_VALUE_LEVELS, json_problem
 from trialkit.core.results import Score
@@ -84,33 +86,38 @@ class BodyProgram:
     async def execute(self, ctx: TrialContext) -> Executed:
         """Calls the body with a new context, and decides the outcome from what the body did.
 
-        It returned: `pass`. It raised an assertion error: `fail`. It raised an error that the task
-        raised through `run`, or any other error: `error`. It skipped: `skip`. When several of these
-        apply, the first of this list wins:
+        It returned: `pass`. It raised an assertion error, or any other error that is no
+        infrastructure problem: `fail`, and the message of the error is the reason. It raised an
+        infrastructure error: `error`. It skipped: `skip`. When several of these apply, the first of
+        this list wins:
 
         1. A `run` or `score` call that the body did not await, or that has not settled when the
            body ends, ends the trial in `error`, also when the body then raised an error: the error
            is often the result of the missing `await` (`assert run(text) == label`). The check is
            first, so that its result does not depend on when a call that core refused was noticed.
-        2. A call of `run` or `score` that was wrong ends the trial in `error`, also when the body
-           caught its error.
-        3. A skip ends the case in `skip`. Any other error of the body is an `error`, and an
-           assertion error is a `fail`.
+        2. A call of `run` or `score` that was wrong, or whose scorer raised an infrastructure
+           error, ends the trial in `error`, also when the body caught its error.
+        3. A skip ends the case in `skip`. An infrastructure error of the body is an `error`. Any
+           other error is a `fail`.
         """
         __tracebackhide__ = True
         test = EvalTestContext(self, ctx)
         thrown: BaseException | None = None
         try:
             await call_function(self.body, test)
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, KeyboardInterrupt, SystemExit):
             raise
         except BaseException as error:
             thrown = error
         test._settle()
         if test._problem is not None:
             raise test._problem
-        if thrown is not None and (
-            not isinstance(thrown, self.assertion_errors) or test._raised_by_task(thrown)
+        if isinstance(thrown, SkipSignal):
+            raise thrown
+        if (
+            thrown is not None
+            and not isinstance(thrown, self.assertion_errors)
+            and error_class(thrown) == "error"
         ):
             raise thrown
         scores = (*test._scores(), _assert_score(thrown))
@@ -143,8 +150,12 @@ class EvalTestContext:
       call that the body did not await, or that has not settled when the body returns, ends the
       trial in `error` (`run() was not awaited`).
     - `score(scorer, output, expected=None)`: runs one scorer in this trial and records its score.
-      It raises an `AssertionError` when the score does not pass. Await the result: a score that
-      has not settled when the body returns ends the trial in `error`.
+      It raises an `AssertionError` when the score does not pass (`<name>: <reason>`), also when
+      the scorer raised an error that is no infrastructure problem: that score fails, and the
+      message of the error is its reason. A scorer that raised an infrastructure error ends the
+      trial in `error`, also when the body caught the error. The scorer starts at once, and you
+      await the result: a call that the body did not await, or that has not settled when the body
+      returns, ends the trial in `error` (`score() was not awaited`), also when it settled.
     - `run_from_thread` and `score_from_thread` are the calls for a body that is a plain function.
       Such a body runs in a worker thread, and these calls block it until the call is done. `run`
       and `score` are the calls for a body that is a coroutine function, so a thread that is not the
@@ -169,16 +180,17 @@ class EvalTestContext:
         # Whether the next `run` call is the first of this trial.
         self._first_run = True
         self._latest_input: Any = None
-        # The errors that the task raised, by identity: one that leaves the body is an `error`.
-        self._raised: list[BaseException] = []
-        # The first wrong call of `run` or `score`. It ends the trial in `error`.
+        # The first wrong call of `run` or `score`, and the first scorer that raised an
+        # infrastructure error. It ends the trial in `error`.
         self._problem: BaseException | None = None
         self._recorded: dict[int, Score] = {}
         self._score_names: set[str] = set()
-        # The calls that the body made: each `score` future, and each `run` coroutine, with the
-        # place of the call. The body must await them.
-        self._scoring: dict[asyncio.Future[Score], types.TracebackType | None] = {}
-        self._runs: list[_Call] = []
+        # Each call that the body made, in order, with the place of the call. The body must await
+        # them. A scorer starts when the body calls `score`, so only the coroutine that `score`
+        # gives back can tell whether the body awaited it.
+        self._calls: list[_Call] = []
+        # The scorers that run: the trial stops them when it ends.
+        self._scoring: list[asyncio.Future[Score]] = []
         self._tasks: set[asyncio.Task[Any]] = set()
         self._lock = threading.Lock()
         self._blocking: set[concurrent.futures.Future[Any]] = set()
@@ -201,11 +213,11 @@ class EvalTestContext:
         except TypeError as error:
             self._refuse(error)
             call = self._refused(error)
-            self._runs.append(_Call(call, _call_site()))
+            self._calls.append(_Call("run", call, _call_site()))
             return call
         self._latest_input = input
         call = self._call(input)
-        self._runs.append(_Call(call, _call_site()))
+        self._calls.append(_Call("run", call, _call_site()))
         return call
 
     async def _refused(self, error: BaseException) -> Any:
@@ -225,21 +237,19 @@ class EvalTestContext:
         arguments = (input, ctx) if program.task_takes_context else (input,)
         try:
             return await call_task(program.task, arguments, ctx, input)
-        except BaseException as error:
-            self._raised.append(error)
-            raise
         finally:
             if apart is not None:
                 self._tasks.discard(apart)
 
     def score(
         self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None
-    ) -> asyncio.Future[Score]:
-        """Starts one scorer, and returns the awaitable of its score.
+    ) -> Coroutine[Any, Any, Score]:
+        """Starts one scorer, and returns the coroutine of its score.
 
         A scorer that is not valid, the name `assert` and a second score with one name raise a
         `TypeError` here. The scorer gets the case id, tags and metadata, the input of the latest
-        `run` call of this trial (`None` before the first one), and `expected`.
+        `run` call of this trial (`None` before the first one), and `expected`. The scorer starts
+        now, and the body must await the coroutine.
         """
         __tracebackhide__ = True
         self._on_loop("score")
@@ -259,8 +269,10 @@ class EvalTestContext:
         )
         future = asyncio.ensure_future(self._score(scorer, case, output, len(self._score_names)))
         future.add_done_callback(_retrieve)
-        self._scoring[future] = _call_site()
-        return future
+        self._scoring.append(future)
+        call = self._awaited(future)
+        self._calls.append(_Call("score", call, _call_site()))
+        return call
 
     def run_from_thread(self, input: Any) -> Any:
         """`run` for a body that is a plain function: it blocks its thread until it is done."""
@@ -288,36 +300,55 @@ class EvalTestContext:
         __tracebackhide__ = True
         return await self.score(scorer, output, expected)
 
+    async def _awaited(self, future: asyncio.Future[Score]) -> Score:
+        """The coroutine that `score` gives back: it gives the score, or raises its error."""
+        __tracebackhide__ = True
+        return await future
+
     async def _score(
         self, scorer: Scorer[Any, Any, Any], case: EvalCase[Any, Any], output: Any, order: int
     ) -> Score:
         __tracebackhide__ = True
+        raised: BaseException | None = None
         try:
             result = await call_function(scorer.score, case, output, self._ctx)
-        except (SkipSignal, asyncio.CancelledError):
+        except (SkipSignal, asyncio.CancelledError, KeyboardInterrupt, SystemExit):
             raise
         except BaseException as error:
-            self._refuse(error)
-            raise
-        parsed = parse_score(result, "unit")
-        if isinstance(parsed, str):
-            bad_result = misuse(TypeError(f'scorer "{scorer.name}" returned {parsed}'))
-            self._refuse(bad_result)
-            raise bad_result
-        score = Score(
-            name=scorer.name,
-            version=scorer.version,
-            value=parsed.value,
-            passed=parsed.passed,
-            reason=parsed.reason,
-            data=parsed.data,
-        )
+            if error_class(error) == "error":
+                # An infrastructure error, for example a judge that could not reach its model. It
+                # ends the trial, also when the body catches it.
+                self._refuse(error)
+                raise
+            # Any other error is what the scorer has to say: its score fails, with the message.
+            raised = error
+            score = Score(
+                name=scorer.name,
+                version=scorer.version,
+                value=0.0,
+                passed=False,
+                reason=error_message(error),
+            )
+        else:
+            parsed = parse_score(result, "unit")
+            if isinstance(parsed, str):
+                bad_result = misuse(TypeError(f'scorer "{scorer.name}" returned {parsed}'))
+                self._refuse(bad_result)
+                raise bad_result
+            score = Score(
+                name=scorer.name,
+                version=scorer.version,
+                value=parsed.value,
+                passed=parsed.passed,
+                reason=parsed.reason,
+                data=parsed.data,
+            )
         if self._ended:
             return score
         self._recorded[order] = score
         if not score.passed:
             detail = score.reason if score.reason is not None else f"value {js_number(score.value)}"
-            raise AssertionError(f"{score.name}: {detail}")
+            raise AssertionError(f"{score.name}: {detail}") from raised
         return score
 
     def _reserve(self, scorer: object) -> None:
@@ -407,28 +438,23 @@ class EvalTestContext:
             with self._lock:
                 self._blocking.discard(future)
 
-    def _raised_by_task(self, error: BaseException) -> bool:
-        return any(error is raised for raised in self._raised)
-
     def _scores(self) -> tuple[Score, ...]:
         return tuple(self._recorded[order] for order in sorted(self._recorded))
 
     def _settle(self) -> None:
         """Raises when the body did not await a call, or when a call has not settled.
 
-        A `run` coroutine that did not start was never awaited, and one that started and has not
-        ended is still running: in both cases the body returned too soon. The same holds for a
-        score that has not settled. The error names the first such call (the `run` calls come
-        first), and it has the place of that call in the body as its traceback, so that the runner
-        points at the line that forgot the `await`.
+        A coroutine that did not start was never awaited, and one that started and has not ended
+        is still running: in both cases the body returned too soon. A `score` call is no different
+        from a `run` call here, also when its scorer finished before the body returned: nobody
+        read its result, so a failing score that nobody awaited would pass unseen. The error names
+        the first such call, and it has the place of that call in the body as its traceback, so
+        that the runner points at the line that forgot the `await`.
         """
         __tracebackhide__ = True
-        for call, site in self._runs:
-            if inspect.getcoroutinestate(call) in (inspect.CORO_CREATED, inspect.CORO_SUSPENDED):
-                raise misuse(TypeError("run() was not awaited")).with_traceback(site)
-        for future, site in self._scoring.items():
-            if not future.done():
-                raise misuse(TypeError("score() was not awaited")).with_traceback(site)
+        for call in self._calls:
+            if inspect.getcoroutinestate(call.coroutine) != inspect.CORO_CLOSED:
+                raise misuse(TypeError(f"{call.name}() was not awaited")).with_traceback(call.site)
 
     def _end(self) -> None:
         """The trial ended: stop the calls that are still running, and refuse new ones."""
@@ -437,10 +463,10 @@ class EvalTestContext:
             future.cancel()
         for task in list(self._tasks):
             task.cancel()
-        for call, _ in self._runs:
+        for call in self._calls:
             # A call that never started: closing it keeps asyncio from warning about it later.
-            if inspect.getcoroutinestate(call) == inspect.CORO_CREATED:
-                call.close()
+            if inspect.getcoroutinestate(call.coroutine) == inspect.CORO_CREATED:
+                call.coroutine.close()
         with self._lock:
             blocking = list(self._blocking)
         for blocking_call in blocking:
@@ -497,8 +523,9 @@ def _shown(value: object) -> str:
 
 
 class _Call(NamedTuple):
-    """A call of `run`: its coroutine, and the place in the body that made the call."""
+    """A call of `run` or `score`: its coroutine, and the place in the body that made the call."""
 
+    name: Literal["run", "score"]
     coroutine: Coroutine[Any, Any, Any]
     site: types.TracebackType | None
 

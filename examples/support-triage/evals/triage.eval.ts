@@ -81,7 +81,7 @@ export function triageScorers(judge?: ModelClient) {
 }
 
 /** A fixed number of trials, so pass rates compare across runs and models. */
-export const policy: TrialPolicy = {
+export const trialPolicy: TrialPolicy = {
   attempts: 3,
   verdict: 'majority',
   earlyStop: false,
@@ -107,7 +107,7 @@ export function triageEval(target: ModelTarget, judge?: ModelClient) {
       return triage;
     },
     scorers: triageScorers(judge),
-    policy,
+    ...trialPolicy,
     checks,
   });
 }

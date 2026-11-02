@@ -61,7 +61,8 @@ export function triageRequest(ticket: string, model: string) {
 
 /**
  * Strict parse: a reply that is not a valid triage throws, because the app must not guess. In an eval
- * the trial then ends in `error`, which the pass rates leave out.
+ * the trial then ends in `fail`, not in `error`: the reply is what the eval measures, so it counts
+ * against the pass rate. A server error or a timeout ends it in `error`.
  */
 export function parseTriage(content: string | null | undefined): Triage {
   if (!content) throw new Error('triage: empty model reply');

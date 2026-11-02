@@ -1,10 +1,10 @@
-"""What you give to a run: dataset, task, scorers, trial policy and set checks."""
+"""What you give to a run: dataset, task, scorers, the trial policy and set checks."""
 
 from __future__ import annotations
 
 import typing
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, InitVar, dataclass, field
 from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeAlias, TypeVar
 
 from trialkit.core.context import TrialContext
@@ -186,22 +186,16 @@ class AtLeast:
 Verdict: TypeAlias = Literal["all", "majority"] | AtLeast
 
 
-@dataclass(frozen=True, slots=True)
-class TrialPolicy:
-    """How many trials a case gets, and how they become one verdict.
+class _Removed:
+    """The default of `EvalDefinition.policy`. It tells a `policy` that someone gave from none."""
 
-    Each field may be `None`: that is the default. A whole `float` such as `3.0` counts as `3`.
-    """
+    __slots__ = ()
 
-    # The most trials that count toward the verdict. An integer >= 1.
-    attempts: int = 1
-    # How many of the attempts must pass. `"all"` needs `attempts` passes, `"majority"` needs
-    # `attempts // 2 + 1`, `AtLeast(n)` needs `n`.
-    verdict: Verdict = "all"
-    # Stop when the remaining attempts cannot change the verdict. A `bool`.
-    early_stop: bool = True
-    # Extra trials for trials that end in `error`. They do not count as attempts. An integer >= 0.
-    error_retries: int = 0
+    def __repr__(self) -> str:
+        return "<removed>"
+
+
+_REMOVED = _Removed()
 
 
 # Selects cases. Core uses the result as a boolean, so any value is allowed.
@@ -241,12 +235,17 @@ Task: TypeAlias = (
 
 @dataclass(frozen=True, slots=True)
 class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
-    """A dataset, a task, scorers, a trial policy and set checks.
+    """A dataset, a task, scorers, the trial policy and set checks.
 
     `task` takes `(input)` or `(input, ctx)`. It may be a coroutine function or a plain
     function. A plain function runs in a worker thread, so a call that blocks does not stop the
-    time limit of the trial or the other cases. `policy` and `checks` may be `None`: that is the
-    default.
+    time limit of the trial or the other cases.
+
+    The trial policy is four fields, with the names and the defaults of the options of
+    `describe_eval`: how many trials a case gets, and how they become one verdict. Each of them,
+    and `checks`, may be `None`: that is the default. A whole `float` such as `3.0` counts as `3`.
+    Give them by keyword. `policy` is gone: a definition that gives it raises a `TypeError` that
+    says where its fields went.
     """
 
     name: str
@@ -254,10 +253,24 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
     task: Task[InputT, OutputT]
     # At least one, with unique names.
     scorers: Sequence[Scorer[InputT, OutputT, ExpectedT]]
-    # Default: `TrialPolicy()`, one attempt.
-    policy: TrialPolicy | None = None
+    _: KW_ONLY
+    # The most trials per case that count toward the verdict. An integer >= 1.
+    attempts: int | None = 1
+    # How many of the attempts must pass. `"all"` needs `attempts` passes, `"majority"` needs
+    # `attempts // 2 + 1`, `AtLeast(n)` needs `n`.
+    verdict: Verdict | None = "all"
+    # Stop when the remaining attempts cannot change the verdict. A `bool`.
+    early_stop: bool | None = True
+    # Extra trials for trials that end in `error`. They do not count as attempts. An integer >= 0.
+    error_retries: int | None = 0
     checks: Sequence[SetCheck] = ()
+    # Not a field. The old argument, kept only to say where its fields went.
+    policy: InitVar[object] = _REMOVED
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, policy: object) -> None:
+        __tracebackhide__ = True
+        if policy is not _REMOVED:
+            raise TypeError("policy was removed: put attempts at the top level")
+        # The `where` of a check and the code that reads `checks` never see `None`.
         if self.checks is None:
             object.__setattr__(self, "checks", ())

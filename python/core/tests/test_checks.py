@@ -18,7 +18,6 @@ from trialkit.core import (
     EvalCase,
     EvalDefinition,
     ScoreValue,
-    TrialPolicy,
     rate,
     run_eval,
     start_run,
@@ -151,10 +150,11 @@ class TestSetChecks:
 
     @asynctest
     async def test_can_rate_trials_instead_of_cases(self) -> None:
-        policy = TrialPolicy(attempts=3, verdict="majority", early_stop=False)
         definition, _ = scripted_eval(
             {"a": ["pass", "fail", "pass"]},
-            policy=policy,
+            attempts=3,
+            verdict="majority",
+            early_stop=False,
             checks=[rate("trials", over="trials").at_least(0.6)],
         )
         check = (await run_eval(definition)).checks[0]
@@ -290,7 +290,7 @@ class TestTheResultOfASetCheck:
         )
 
     @asynctest
-    async def test_ends_in_error_when_evaluate_raises(self) -> None:
+    async def test_fails_with_the_message_when_evaluate_raises_an_error_of_the_check(self) -> None:
         class Raising:
             name = "custom"
 
@@ -298,8 +298,54 @@ class TestTheResultOfASetCheck:
                 raise RuntimeError("no data")
 
         definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
+        run = await run_eval(definition)
+        check = run.checks[0]
+        # The message is the reason, with no prefix. A failed check makes the run not `ok`.
+        assert (check.outcome, check.reason, check.value) == ("fail", "no data", None)
+        assert run.summary.checks["fail"] == 1
+        assert not run.summary.ok
+
+    @asynctest
+    async def test_uses_the_name_of_the_error_when_its_message_is_empty(self) -> None:
+        class Raising:
+            name = "custom"
+
+            def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+                raise KeyError
+
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
         check = (await run_eval(definition)).checks[0]
-        assert (check.outcome, check.reason) == ("error", "the check threw: no data")
+        assert (check.outcome, check.reason) == ("fail", "KeyError")
+
+    @asynctest
+    async def test_ends_in_error_when_evaluate_raises_an_infrastructure_error(self) -> None:
+        class Raising:
+            name = "custom"
+
+            def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+                raise ConnectionError("the store is unreachable")
+
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
+        check = (await run_eval(definition)).checks[0]
+        assert (check.outcome, check.reason) == (
+            "error",
+            "the check threw: the store is unreachable",
+        )
+
+    @asynctest
+    async def test_ends_in_error_when_where_raises(self) -> None:
+        class Raising:
+            name = "custom"
+
+            def where(self, case: EvalCase[Any, Any]) -> bool:
+                raise RuntimeError("bad where")
+
+            def evaluate(self, results: Sequence[CaseResult]) -> ScoreValue:
+                return ScoreValue(1, True)
+
+        definition, _ = scripted_eval({"a": ["pass"]}, checks=[Raising()])
+        check = (await run_eval(definition)).checks[0]
+        assert (check.outcome, check.reason) == ("error", "the check threw: bad where")
 
     @asynctest
     async def test_a_custom_check_may_have_a_where(self) -> None:

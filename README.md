@@ -93,13 +93,13 @@ Each `it` is one case, and its body runs as up to three trials (`attempts: 3`). 
       Tests  5 passed (5)
 ```
 
-A case stops when its verdict is certain, so a steady case shows `2/2`: two passes decide a majority of three. A flaky case that passed 2 of 3 trials shows `2/3`. A failed case lists the failed assertion of each trial, and a trial that threw anything else counts as an error, not as a failure.
+A case stops when its verdict is certain, so a steady case shows `2/2`: two passes decide a majority of three. A flaky case that passed 2 of 3 trials shows `2/3`. A failed case lists the failed assertion of each trial. A trial that ended because the infrastructure failed (a timeout, a 503, a 401) counts as an error, not as a failure.
 
 ## Why trialkit
 
 - **No second runner.** Evals are tests in Vitest 4 and 5, Jest 29 and 30, `node:test` and pytest 8 and 9, so they import your code with your config. The name filter of the runner runs one case (`vitest run -t crash`), and `vitest run --changed` runs an eval again when the code that it imports changes.
 - **Verdicts from trials.** `attempts` and `verdict` run a case up to n times and decide it from the results. Early stop skips the trials that cannot change the verdict, and every case test shows its trial counts.
-- **A 503 is not a wrong answer.** A failed assertion or score fails a trial. A timeout, a 5xx or a judge reply that does not parse ends it in `error`, never in `fail`, and pass rates leave it out.
+- **A 503 is not a wrong answer.** A failed assertion or score, and an error that your code throws (a `JSON.parse` error on the output of the model), fail a trial. A timeout, an HTTP error status (a 401, a 404, a 503), a network failure or a judge reply that does not parse ends it in `error`, never in `fail`, and pass rates leave it out.
 - **No runtime dependencies.** No `@trialkit` package has a runtime dependency. The test runner, the model SDK and OpenTelemetry are peers, so your app keeps one copy of each.
 - **Results are files.** A run is one JSON Lines file, in one format for TypeScript and Python. `trialkit report` draws pass rates over time with 95% intervals, and `trialkit compare --fail-on-regression` gates a pull request: a case tagged `regression` that flips fails it, and the flip of an untagged case does not fail it by itself.
 
@@ -227,18 +227,29 @@ With `--fail-on-regression`, an eval regressed when a case tagged `regression` o
 
 - One test per case, named by the case id, and a last test, `set checks`, when the eval has set checks (the `checks` option).
 - `it(name, marks, body)` gives a case its `tags`, `metadata`, `skip` or `xfail` mark, and `it.for(rows)(name, body)` declares one case for each row of a table.
-- A body that returns passes its trial, and a failed `expect` or `score` fails it. Anything else that the body throws, a timeout and an abort end the trial in `error`. So does an error that the task throws, unless the body catches it.
+- A body that returns passes its trial. A body that throws fails it: a failed `expect` or `score`, a `SyntaxError` of a parser, a `TypeError` in your code. Infrastructure is the exception: a timeout, an abort, an HTTP error status from 400 to 599 on the error or on its cause, a network failure, or an error that you made with `infrastructureError`. That ends the trial in `error`. The same rule holds for what the task throws, unless the body catches it. See [Errors and failures](#errors-and-failures).
 - A `fail` case fails its test with the trial counts and the failed assertion of each trial. An `error` case fails it with a one-line infrastructure error. `skip` and `xfail` skip the test with the reason, and `xpass` passes with a warning. Jest cannot skip a test that is running: there, the test passes, and the adapter prints one line.
 - The tests of an eval have no runner timeout. `trialTimeoutMs` bounds each trial (default: 2 minutes).
-- Runner features that run once for all the trials of a case do not combine with trials: `expect.soft` and `expect.assertions` end the case in `error`, snapshots are not supported, and the trials of a case share the state of `beforeEach` hooks and fixtures.
+- Runner features that run once for all the trials of a case do not combine with trials: `expect.soft`, `expect.assertions`, snapshot assertions and fake timers end the case in `error`, where the runner has them, and the trials of a case share the state of `beforeEach` hooks and fixtures.
 - In Jest and `node:test`, do not randomize the order of the tests: `set checks` ends the run, so it must run last.
-- The hook after the tests closes the run. It fails the suite (in pytest, the session) when a reporter threw, when the run stopped early (`tokenBudget` stopped it, or `filter` threw), or when no case ran to a verdict: a run that did not run everything must not pass.
+- The hook after the tests closes the run. It fails the suite (in pytest, the session) when a reporter threw, when the run stopped early (`tokenBudget` stopped it, or `filter` threw), when no case ran to a verdict, when a set check is partial because a case skipped while it ran (`ctx.skip`), or when `tokenBudget` is set and no trial reported a token: a run that did not run everything must not pass.
 
 The README of each adapter has every option with its default: [Vitest](packages/vitest/README.md), [Jest](packages/jest/README.md), [`node:test`](packages/node-test/README.md) and [pytest](python/pytest/README.md).
 
+### Errors and failures
+
+A thrown value is a `fail` unless it is about infrastructure. A value is about infrastructure when it, or one of the three causes behind it, has one of these:
+
+- the brand of `infrastructureError(message, { cause })`, which you throw for an error of your own;
+- the name `AbortError` or `TimeoutError`;
+- an integer `status` or `statusCode` from 400 to 599, which the error of an SDK has for an HTTP error reply: a 401 and a 404 count, as a 503 does;
+- a network `code` (`ECONNRESET`, `ECONNREFUSED`, `ETIMEDOUT`, `ENOTFOUND`, and the like), or the `TypeError` `fetch failed`.
+
+A `JSON.parse` error on the output of the model is a `fail`. A 401, a 404 or a 503 from the model host is an `error`. The same rule holds for the task, the scorers, the set checks and the test body. `errorRetries` retries only `error` trials. A scorer that throws a value that is not about infrastructure gives a score that does not pass. A judge wraps the errors of its model call as infrastructure errors. The [guide](docs/guide.md#errors-and-failures) has the details.
+
 ### The definition form
 
-An eval can also be data: an `EvalDefinition` with a dataset, a task, scorers and a policy. Use it when a script and a test run one eval, for example `runEval` with `concurrency` over a model matrix, or `calibrate`. `evalSuite(definition, options)` declares it in a runner, and both forms write the same record.
+An eval can also be data: an `EvalDefinition` with a dataset, a task, scorers and the trial fields (`attempts`, `verdict`, `earlyStop`, `errorRetries`) at its top level. Use it when a script and a test run one eval, for example `runEval` with `concurrency` over a model matrix, or `calibrate`. `evalSuite(definition, options)` declares it in a runner, and both forms write the same record.
 
 ```ts
 // tickets.eval.ts: the eval definition; importing it runs nothing
@@ -256,7 +267,8 @@ export const ticketsEval = defineEval({
   },
   task: classifyTicket,
   scorers: [exact()],
-  policy: { attempts: 3, verdict: 'majority' },
+  attempts: 3,
+  verdict: 'majority',
   checks: [rate({ name: 'no regressions', where: tag('regression') }).atLeast(1)],
 });
 ```
@@ -293,7 +305,7 @@ process.exitCode = result.summary.ok ? 0 : 1;
 `@trialkit/scorers` has deterministic scorers: exact match, regex, substring, numeric tolerance, set match, edit distance and schema validation. `@trialkit/judge` has model-graded scorers, which call a model through the model port: `@trialkit/model-openai` (OpenAI, Databricks Unity Gateway, OpenRouter and other OpenAI-compatible servers) or `@trialkit/model-ai-sdk`. In a test, `await score(scorer, output, expected?)` runs a scorer of either kind. In a definition, both kinds go in `scorers`.
 
 - Use a judge for free text. For a class, a field or a number, use `expect` or a deterministic scorer.
-- A judge reads the reply of the model strictly. An unreadable reply ends the trial in `error`, never in `pass` or `fail`.
+- A judge reads the reply of the model strictly. An unreadable reply ends the trial in `error`, never in `pass` or `fail`, and so does a model call that fails.
 - Each judge score records the template, a hash of the prompt and the judge model, so you can tell when verdicts stop being comparable.
 - Before you trust a judge, run `calibrate(judge, labeled)` on outputs that people labeled (`{ evalCase, output, label }`). It reports the agreement and Cohen's kappa.
 - The default temperature of a judge is 0, and the OpenAI gpt-5 models reject it: give such a judge `temperature: null`.
@@ -315,7 +327,7 @@ export const client = new OpenAI({
 });
 ```
 
-- A replay answers the exact request that was recorded: the method, the URL and the JSON body. A changed prompt, model or rubric is another request, which gets HTTP 404, so the trial ends in `error`. It never passes by accident.
+- A replay answers the exact request that was recorded: the method, the URL and the JSON body. A changed prompt, model or rubric is another request, which gets HTTP 404. That is an HTTP error status, so the trial ends in `error`. It never passes by accident.
 - Label a replayed run (`labels: { model: 'replay:<model>' }`), so a report never mixes it with a real run.
 - [`examples/minimal/openrouter.ts`](examples/minimal/openrouter.ts) switches between replay (the default), live calls and a new recording.
 

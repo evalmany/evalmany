@@ -1,0 +1,214 @@
+---
+// biome-ignore-all lint/correctness/noUnusedImports: Biome reads the script, not the template that uses these.
+// biome-ignore-all lint/correctness/noUnusedVariables: Same: the template uses `examples`.
+import { getEntry } from 'astro:content';
+import { Badge, Code, LinkButton } from '@astrojs/starlight/components';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { BRANCH, GITHUB_URL, siteUrl } from '../../scripts/repo.mjs';
+import landing from '../generated/landing.json';
+
+// The home page. It is a page of its own, not a page of the docs, and its words come from the
+// README: `scripts/landing.mjs` reads them, and the build writes them to `src/generated`.
+
+// A page that this one links to must exist: the build fails when it does not.
+if (!(await getEntry('docs', 'guide'))) throw new Error('The home page links to a missing guide.');
+
+const examples = `${GITHUB_URL}/tree/${BRANCH}/examples/minimal`;
+---
+
+<StarlightPage
+  frontmatter={{
+    title: landing.tagline,
+    template: 'splash',
+    pagefind: false,
+    head: [{ tag: 'title', content: `trialkit: ${landing.tagline}` }],
+  }}
+>
+  <div class="landing">
+    <div class="hero">
+      <p class="lede" set:html={landing.intro} />
+      <p class="actions">
+        <LinkButton href={siteUrl('guide')} variant="primary" icon="right-arrow">
+          Read the guide
+        </LinkButton>
+        <LinkButton href={examples} variant="secondary">See the examples</LinkButton>
+      </p>
+    </div>
+
+    <section aria-labelledby="install">
+      <h2 id="install">Install <Badge text="Pre-release" variant="caution" /></h2>
+      <Code code={landing.install} lang="sh" frame="none" wrap />
+      <p class="note" set:html={landing.prerelease} />
+    </section>
+
+    <section aria-labelledby="example">
+      <h2 id="example">Example</h2>
+      <Code code={landing.example.code} lang="ts" title={landing.example.title} />
+      {landing.caption && <p class="note" set:html={landing.caption} />}
+      <Code code={landing.output} lang="text" frame="terminal" title="pnpm test" />
+    </section>
+
+    <section aria-labelledby="why">
+      <h2 id="why">Why trialkit</h2>
+      <ol class="reasons">
+        {
+          landing.why.map((reason) => (
+            <li>
+              <strong>{reason.title}</strong>
+              <span set:html={reason.text} />
+            </li>
+          ))
+        }
+      </ol>
+    </section>
+
+    <section aria-labelledby="start">
+      <h2 id="start">Start here</h2>
+      <ul class="start">
+        {landing.start.map((item) => <li set:html={item} />)}
+      </ul>
+    </section>
+  </div>
+</StarlightPage>
+
+<style>
+  /* `minmax(0, 1fr)`: a grid track must not grow to the width of a long line of code. */
+  .landing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(3rem, 8vw, 5rem);
+    padding-bottom: clamp(1rem, 4vw, 3rem);
+  }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+
+  .lede {
+    max-width: 40rem;
+    margin: 0;
+    font-size: var(--sl-text-lg);
+    line-height: 1.7;
+    color: var(--sl-color-gray-2);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    margin: 0;
+  }
+
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0;
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--sl-color-gray-3);
+  }
+
+  .note {
+    max-width: 46rem;
+    margin: 0;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+
+  .reasons,
+  .start {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .reasons {
+    gap: 1.75rem;
+    counter-reset: reason;
+  }
+
+  .reasons li {
+    counter-increment: reason;
+    position: relative;
+    display: grid;
+    gap: 0.25rem;
+    max-width: 46rem;
+    margin: 0;
+    padding-inline-start: 3.5rem;
+    color: var(--sl-color-gray-2);
+  }
+
+  .reasons li::before {
+    content: counter(reason, decimal-leading-zero);
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0.2em;
+    font-size: var(--sl-text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--sl-color-text-accent);
+  }
+
+  .reasons strong {
+    font-size: var(--sl-text-lg);
+    color: var(--sl-color-white);
+  }
+
+  .start {
+    gap: 1rem;
+  }
+
+  .start li {
+    position: relative;
+    max-width: 46rem;
+    margin: 0;
+    padding-inline-start: 2rem;
+    color: var(--sl-color-gray-2);
+  }
+
+  .start li::before {
+    content: '→';
+    position: absolute;
+    inset-inline-start: 0;
+    color: var(--sl-color-text-accent);
+  }
+</style>
+
+<style is:global>
+  /* The tagline is the title of the page: Starlight shows it as the first heading. */
+  body:has(.landing) h1#_top {
+    max-width: 18ch;
+    margin-block: clamp(1.5rem, 5vw, 3.5rem) 0;
+    font-size: clamp(2.25rem, 1.1rem + 4.2vw, 3.75rem);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  /* No rule between the title and the text, and a soft glow of the accent colour behind them. */
+  body:has(.landing) .content-panel + .content-panel {
+    border-top: 0;
+  }
+
+  body:has(.landing) {
+    background-image: radial-gradient(
+      60rem 28rem at 15% 0,
+      color-mix(in srgb, var(--sl-color-accent) 16%, transparent),
+      transparent
+    );
+    background-repeat: no-repeat;
+  }
+</style>

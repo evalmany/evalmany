@@ -20,7 +20,6 @@ from trialkit.core import (
     RunResult,
     ScoreValue,
     TrialContext,
-    TrialPolicy,
     rate,
     run_eval,
     scorer,
@@ -134,7 +133,7 @@ def capitals() -> EvalDefinition[str, str, str]:
         steps = PLAN.get(ctx.case_id, [])
         step = steps[ctx.attempt - 1] if ctx.attempt <= len(steps) else "pass"
         if step == "throw":
-            raise RuntimeError("upstream unavailable")
+            raise ConnectionError("upstream unavailable")
         return CAPITALS.get(country, "") if step == "pass" else "wrong"
 
     return EvalDefinition(
@@ -152,7 +151,9 @@ def capitals() -> EvalDefinition[str, str, str]:
         ),
         task=task,
         scorers=[exact, politeness],
-        policy=TrialPolicy(attempts=2, verdict=AtLeast(1), early_stop=False),
+        attempts=2,
+        verdict=AtLeast(1),
+        early_stop=False,
         checks=[
             rate("europe", where=tag("europe")).at_least(0.9),
             rate("americas", where=tag("americas")).at_least(0.5),

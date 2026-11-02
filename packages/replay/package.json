@@ -70,6 +70,7 @@
     "@trialkit/core": "workspace:^"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*"
+    "@trialkit/core": "workspace:*",
+    "openai": "^7.47.0"
   }
 }

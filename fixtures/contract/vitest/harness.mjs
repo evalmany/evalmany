@@ -37,6 +37,12 @@ export default {
   // The abort run is the only test file in its directory, and the other runs do not scan it. The
   // reporter cancels the run (reporter.mjs), so no other test file may run with it.
   abort: { command: (dir) => command(dir, ['--dir', join(import.meta.dirname, 'abort')]) },
+  // The run of the focused test has its test file alone in its directory, and the other runs do not
+  // scan it: a focused test leaves out every other test of its file. `--allowOnly` lets it run in
+  // CI, where Vitest refuses a focused test by default.
+  only: {
+    command: (dir) => command(dir, ['--allowOnly', '--dir', join(import.meta.dirname, 'only')]),
+  },
   // The adapter sets these options on each test.
   testOptions: { concurrent: false, shuffle: false, retry: 0, repeats: 0 },
 };

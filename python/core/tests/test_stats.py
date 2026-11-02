@@ -10,7 +10,6 @@ from trialkit.core import (
     Interval,
     PassRates,
     Rate,
-    TrialPolicy,
     pass_rates,
     rate,
     rate_difference,
@@ -127,7 +126,9 @@ async def test_pass_rates_gives_the_counts_that_a_rate_check_uses() -> None:
             "b": ["fail", "fail", "pass"],
             "c": ["pass", "pass", "pass"],
         },
-        policy=TrialPolicy(attempts=3, verdict="majority", early_stop=False),
+        attempts=3,
+        verdict="majority",
+        early_stop=False,
         checks=[rate("cases").at_least(0), rate("trials", over="trials").at_least(0)],
     )
     result = await run_eval(definition)

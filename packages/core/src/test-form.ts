@@ -1,11 +1,12 @@
 // The test form of an eval: `describeEval` in each runner adapter. Each test that `it` declares is
 // one case, and its body runs as the trials of the case. The run, its events and its reports are
 // those of the definition form (run.ts and report.ts); this module adds the declaration, the trial
-// that runs a body, `run` and `score`, and the check for an assertion error.
-import { isSkipSignal, misuse, read } from './errors.js';
+// that runs a body, and `run` and `score`.
+import { failureReason, isFailure, isSkipSignal } from './errors.js';
 import { canonicalAt, NotJson, RUN_LEVELS } from './json.js';
+import { misuse, read } from './marks.js';
 import { requiredPasses } from './policy.js';
-import { assertionMessage, callerFrames, caseReport, testFormFailure } from './report.js';
+import { callerFrames, caseReport, testFormFailure } from './report.js';
 import { openRun } from './run.js';
 import {
   buildSuite,
@@ -15,7 +16,13 @@ import {
   type SuiteOptions,
   type TrialHooks,
 } from './suite.js';
-import { checkedScore, runTrial, type TrialFrame, type TrialVerdict } from './trial.js';
+import {
+  checkedScore,
+  runTrial,
+  type TrialFrame,
+  type TrialVerdict,
+  thrownScore,
+} from './trial.js';
 import type {
   EvalCase,
   Metadata,
@@ -24,23 +31,18 @@ import type {
   SetCheck,
   Task,
   TrialContext,
-  Verdict,
+  TrialPolicy,
 } from './types.js';
 import { describeValue, errorMessage, isPlainObject } from './util.js';
 import { requireText, suggestion, validateTestOptions } from './validate.js';
 
-/** The options of `describeEval`: the options of `evalSuite`, the task, the policy and the checks. */
-export interface EvalOptions<I, O> extends SuiteOptions {
+/**
+ * The options of `describeEval`: the options of `evalSuite`, the task, the four fields of the trial
+ * policy (as in a definition) and the checks.
+ */
+export interface EvalOptions<I, O> extends SuiteOptions, TrialPolicy {
   /** The function that `run` calls: usually the app's own entry, `(input, { signal }) => output`. */
   task: Task<I, O>;
-  /** The most trials per case that count toward the verdict. An integer >= 1. Default: 1. */
-  attempts?: number;
-  /** How many of the attempts must pass: `'all'`, `'majority'` or `{ atLeast: n }`. Default: `'all'`. */
-  verdict?: Verdict;
-  /** Stop when the remaining attempts cannot change the verdict. Default: true. */
-  earlyStop?: boolean;
-  /** Extra trials for trials that end in `error`; they do not count as attempts. Default: 0. */
-  errorRetries?: number;
   /** Checks over the cases, with unique names. Default: none. */
   checks?: readonly SetCheck[];
 }
@@ -379,14 +381,19 @@ interface BodyInput<I, O> {
 
 /**
  * The work of one trial of the test form: calls the body with a new context, and decides the
- * outcome from what the body did. It returned: `pass`. It threw an assertion error: `fail`. It threw
- * what the task threw through `run`, or anything else: `error`. It called `ctx.skip`: `skip`. A
- * `run` or `score` call that failed (an input that is not JSON, another input, a scorer that threw or
- * returned a bad result, a name used twice or `assert`) ends the trial in `error`, also when the body
- * caught its error. A `run` or `score` call whose promise the body did not await, or that has not
- * settled when the body ends, ends the trial in `error` too, also when the body threw an assertion
- * error after it: `expect(run(x)).toBe(y)` compares a promise, and a bare `run(x)` checks nothing.
- * The errors about such mistakes are `misuse` errors: the test error keeps their class.
+ * outcome from what the body did. It returned: `pass`. It threw a value that is not about
+ * infrastructure (`isFailure`): an assertion error, the error of a score that does not pass, what
+ * the task threw through `run` (a `SyntaxError` of a parser, a `TypeError` of the app), or any other
+ * error: `fail`, with the message of the value as the reason of the score `assert`. It threw a value
+ * about infrastructure (a timeout, an HTTP error, a network error): `error`. It called `ctx.skip`:
+ * `skip`. A `run` or `score` call that core refused (an input that is not JSON, another input, a
+ * scorer that is not valid or that returned a bad result, a name used twice or `assert`), and a
+ * scorer that threw a value about infrastructure, end the trial in `error`, also when the body
+ * caught the error. A scorer that threw any other value gives a score that does not pass, with the
+ * message as its reason. A `run` or `score` call whose promise the body did not await, or that has
+ * not settled when the body ends, ends the trial in `error` too, also when the body threw after it:
+ * `expect(run(x)).toBe(y)` compares a promise, and a bare `run(x)` checks nothing. The errors about
+ * such mistakes are `misuse` errors: the test error keeps their class.
  */
 async function runBody<I, O>(
   frame: TrialFrame,
@@ -395,17 +402,13 @@ async function runBody<I, O>(
   const { ctx } = frame;
   const scores: Score[] = [];
   const scored = new Set<string>();
-  // What the task threw through `run`: the body may let it leave, and it is still an `error`.
-  const taskErrors = new Set<unknown>();
-  // The errors of the scores that did not pass: the only thing from `score` that fails the trial.
-  const failedScores = new WeakSet<object>();
   // Each `run` and `score` call of the trial, in order.
   const calls: Call[] = [];
   let problem: { error: unknown } | undefined;
   let latestInput: I | undefined;
   let tookInput = false;
 
-  /** Records the first failure of `run` or `score`, which ends the trial in `error`. */
+  /** Records the first error of `run` or `score` that ends the trial in `error`. */
   const refuse = <T>(error: unknown): Promise<T> => {
     problem ??= { error };
     return Promise.reject(error);
@@ -442,11 +445,7 @@ async function runBody<I, O>(
       }
     }
     latestInput = input;
-    const work = frame.call(task, input).catch((error: unknown) => {
-      taskErrors.add(error);
-      throw error;
-    });
-    return tracked('run', site, work);
+    return tracked('run', site, frame.call(task, input));
   };
 
   const score = <E>(scorer: Scorer<I, O, E>, output: O, expected?: E): Promise<Score> => {
@@ -464,27 +463,26 @@ async function runBody<I, O>(
       ...(metadata !== undefined && { metadata }),
     };
     if (expected !== undefined) scoredCase.expected = expected;
-    /** The error of a score that does not pass: the only thing from `score` that fails. */
-    const failure = (recorded: Score): Error => {
-      const reason = recorded.reason ?? `value ${recorded.value}`;
-      const error = scoreFailure(`${recorded.name}: ${reason}`, site);
-      failedScores.add(error);
-      return error;
+    // A value that is not about infrastructure is a score that does not pass. Anything else ends
+    // the trial: in `skip`, or in `error` also when the body catches it.
+    const runScorer = async (): Promise<Score> => {
+      try {
+        return checkedScore(scorer, await scorer.score({ evalCase: scoredCase, output, ctx }));
+      } catch (error) {
+        if (isFailure(error)) return thrownScore(scorer, error);
+        if (!isSkipSignal(error)) problem ??= { error };
+        throw error;
+      }
     };
     const recordScore = async (): Promise<Score> => {
-      const result = await scorer.score({ evalCase: scoredCase, output, ctx });
-      const recorded = checkedScore(scorer, result);
+      const recorded = await runScorer();
       // A score that comes after its trial ended changes nothing.
-      if (!frame.ended) scores.push(recorded);
-      if (frame.ended || recorded.pass) return recorded;
-      throw failure(recorded);
+      if (frame.ended) return recorded;
+      scores.push(recorded);
+      if (recorded.pass) return recorded;
+      throw scoreFailure(`${recorded.name}: ${recorded.reason ?? `value ${recorded.value}`}`, site);
     };
-    const work = recordScore().catch((error: unknown) => {
-      // A WeakSet has no primitive, so `has` is false for a thrown string.
-      if (!(failedScores.has(error as object) || isSkipSignal(error))) problem ??= { error };
-      throw error;
-    });
-    return tracked('score', site, work);
+    return tracked('score', site, recordScore());
   };
 
   const testCtx = {
@@ -527,23 +525,16 @@ async function runBody<I, O>(
     throw misuse(new TypeError(`${unawaited.name}() was not awaited`), unawaited.frames);
   }
   if (problem !== undefined) throw problem.error;
-  const error = thrown?.error;
-  if (
-    thrown !== undefined &&
-    (isSkipSignal(error) ||
-      taskErrors.has(error) ||
-      !(failedScores.has(error as object) || isAssertionError(error)))
-  ) {
-    throw error;
-  }
   if (thrown === undefined) {
     return {
       outcome: 'pass',
       scores: [...scores, { name: ASSERT, version: '1', value: 1, pass: true }],
     };
   }
+  const { error } = thrown;
+  if (!isFailure(error)) throw error;
   state.failures.set(ctx.attempt, error);
-  const reason = assertionMessage(error);
+  const reason = failureReason(error);
   return {
     outcome: 'fail',
     scores: [...scores, { name: ASSERT, version: '1', value: 0, pass: false, reason }],
@@ -636,38 +627,10 @@ function scorerProblem(scorer: unknown, scored: ReadonlySet<string>): TypeError 
 }
 
 /**
- * True for an assertion error of a test runner. The check reads the structure of the error, never
- * its class, because the error may come from another realm or from a second copy of the runner: an
- * error whose `name` is `AssertionError` (Vitest's `expect`, chai, `node:assert`), an error with a
- * `matcherResult` object (Jest's `expect`), an error whose `code` is `ERR_ASSERTION`
- * (`node:assert`), or an error that has the own properties `actual` and `expected`, also when
- * their value is `undefined` (a custom matcher of Vitest, `expect.extend`, which throws an `Error`
- * and sets both).
- */
-function isAssertionError(value: unknown): boolean {
-  const matcherResult = read(value, 'matcherResult');
-  return (
-    read(value, 'name') === 'AssertionError' ||
-    read(value, 'code') === 'ERR_ASSERTION' ||
-    (typeof matcherResult === 'object' && matcherResult !== null) ||
-    (hasOwn(value, 'actual') && hasOwn(value, 'expected'))
-  );
-}
-
-/** True when the value has the own property, also with the value `undefined`. Never throws. */
-function hasOwn(value: unknown, key: string): boolean {
-  if (typeof value !== 'object' || value === null) return false;
-  try {
-    return Object.hasOwn(value, key);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The error of a score that does not pass, with the frames of the `score` call. `runBody` knows it
- * by identity, so it needs no name that a runner reads. It is not named `AssertionError`: Jest
- * rewrites such an error as a failure of `node:assert`, with a made-up hint and no message of ours.
+ * The error of a score that does not pass, with the frames of the `score` call. It is a plain
+ * `Error`, so it fails the trial as any value that is not about infrastructure does. It is not named
+ * `AssertionError`: Jest rewrites such an error as a failure of `node:assert`, with a made-up hint
+ * and no message of ours.
  */
 function scoreFailure(message: string, frames: string): Error {
   const error = new Error(message);

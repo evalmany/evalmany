@@ -1,4 +1,4 @@
-import type { ModelMessage, ModelRequest } from '@trialkit/core';
+import { isInfrastructureError, type ModelMessage, type ModelRequest } from '@trialkit/core';
 import OpenAI7 from 'openai';
 import OpenAI6 from 'openai6';
 import { describe, expect, it, vi } from 'vitest';
@@ -226,16 +226,18 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
     expect(reply).not.toHaveProperty('usage');
   });
 
-  it('throws when the reply has no choices', async () => {
+  // Such a reply is no answer of the model: a trial that ends with it is in `error`, not in `fail`.
+  it('throws an infrastructure error when the reply has no choices', async () => {
     const { fetch } = fakeFetch(() => jsonResponse(chatCompletion({ choices: [] })));
     const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
 
-    await expect(model.generate({ messages })).rejects.toThrow(
-      'openai:gpt-5-mini: the reply has no choices',
-    );
+    const error = await model.generate({ messages }).catch((thrown: unknown) => thrown);
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect((error as Error).message).toBe('openai:gpt-5-mini: the reply has no choices');
   });
 
-  it('throws when a server answers 200 with a body that is not a chat completion', async () => {
+  it('throws an infrastructure error when a server answers 200 with a body that is not a chat completion', async () => {
     const { fetch } = fakeFetch(
       () =>
         new Response('<html>Bad gateway</html>', {
@@ -245,16 +247,46 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
     );
     const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
 
-    await expect(model.generate({ messages })).rejects.toThrow('the reply has no choices');
+    const error = await model.generate({ messages }).catch((thrown: unknown) => thrown);
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect((error as Error).message).toContain('the reply has no choices');
   });
 
-  it('lets an SDK error through, so that the trial ends in error', async () => {
-    const { fetch } = fakeFetch(() =>
-      jsonResponse({ error: { message: 'The server had an error', type: 'server_error' } }, 500),
-    );
+  // Core sorts a thrown value by its structure: an HTTP status of 400 or more, or a network error.
+  it.each([
+    [500, 'The server had an error'],
+    [429, 'Rate limit reached'],
+    [401, 'Incorrect API key'],
+  ])(
+    'lets an SDK error for the status %i through, so that the trial ends in error',
+    async (status, text) => {
+      const { fetch } = fakeFetch(() =>
+        jsonResponse({ error: { message: text, type: 'error' } }, status),
+      );
+      const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
+
+      const error = await model.generate({ messages }).catch((thrown: unknown) => thrown);
+
+      expect(error).toMatchObject({ status });
+      expect(isInfrastructureError(error)).toBe(true);
+    },
+  );
+
+  it('lets a connection error through, so that the trial ends in error', async () => {
+    const down = Object.assign(new TypeError('fetch failed'), {
+      cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:8787'), {
+        code: 'ECONNREFUSED',
+      }),
+    });
+    const { fetch } = fakeFetch(() => Promise.reject(down));
     const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
 
-    await expect(model.generate({ messages })).rejects.toMatchObject({ status: 500 });
+    const error = await model.generate({ messages }).catch((thrown: unknown) => thrown);
+
+    // The SDK wraps the error of `fetch`, with no status: the cause chain tells.
+    expect(error).toBeInstanceOf(Error);
+    expect(isInfrastructureError(error)).toBe(true);
   });
 
   it('gives the request to the SDK with the signal, and an abort reaches the HTTP call', async () => {

@@ -92,7 +92,8 @@ const exact: Scorer<Step, string> = {
 
 async function task(input: Step, ctx: TrialContext): Promise<string> {
   taskCalls.push(input);
-  if (input === 'throw') throw new Error('boom');
+  // An HTTP error is about infrastructure, so the case ends in `error`. A plain `Error` would be a `fail`.
+  if (input === 'throw') throw Object.assign(new Error('boom'), { status: 503 });
   if (input === 'skip') ctx.skip('no account');
   ctx.addUsage({ inputTokens: 10 });
   return input;

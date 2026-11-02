@@ -32,7 +32,6 @@ from trialkit.core import (
     ScoreValue,
     TokenUsage,
     TrialContext,
-    TrialPolicy,
     rate,
     run_eval,
     start_run,
@@ -74,7 +73,7 @@ class TestOutcomes:
         assert result.cases[1].reason == (
             "0 of 1 trials passed, needs 1; equals: expected right, got wrong"
         )
-        assert result.cases[2].reason == "RuntimeError: scripted error in broken trial 1"
+        assert result.cases[2].reason == "ScriptedError: scripted error in broken trial 1"
         assert result.summary.cases == {
             "pass": 1,
             "fail": 1,
@@ -187,8 +186,7 @@ class TestOutcomes:
             seen.append((ctx.case_id, ctx.attempt))
             return "wrong"
 
-        policy = TrialPolicy(attempts=2, early_stop=False)
-        await run_eval(single_case_eval(task, policy=policy))
+        await run_eval(single_case_eval(task, attempts=2, early_stop=False))
         assert seen == [("only", 1), ("only", 2)]
 
     @pytest.mark.parametrize(
@@ -727,49 +725,49 @@ class TestValidation:
     @pytest.mark.parametrize(
         ("policy", "message"),
         [
-            (TrialPolicy(attempts=0), "policy.attempts must be an integer >= 1, got 0"),
-            (TrialPolicy(attempts="3"), 'policy.attempts must be an integer >= 1, got "3"'),  # type: ignore[arg-type]
-            (TrialPolicy(attempts=True), "policy.attempts must be an integer >= 1, got true"),
-            (TrialPolicy(error_retries=-1), "policy.error_retries must be an integer >= 0, got -1"),
+            ({"attempts": 0}, "attempts must be an integer >= 1, got 0"),
+            ({"attempts": "3"}, 'attempts must be an integer >= 1, got "3"'),
+            ({"attempts": True}, "attempts must be an integer >= 1, got true"),
+            ({"error_retries": -1}, "error_retries must be an integer >= 0, got -1"),
             (
-                TrialPolicy(attempts=3, verdict=AtLeast(4)),
-                "policy.verdict needs 4 passes, but there are 3 attempts",
+                {"attempts": 3, "verdict": AtLeast(4)},
+                "verdict needs 4 passes, but there are 3 attempts",
             ),
             (
-                TrialPolicy(attempts=3, verdict=AtLeast(0)),
-                "policy.verdict.n must be an integer >= 1, got 0",
+                {"attempts": 3, "verdict": AtLeast(0)},
+                "verdict.n must be an integer >= 1, got 0",
             ),
             (
-                TrialPolicy(attempts=3, verdict=AtLeast(-1)),
-                "policy.verdict.n must be an integer >= 1, got -1",
+                {"attempts": 3, "verdict": AtLeast(-1)},
+                "verdict.n must be an integer >= 1, got -1",
             ),
             (
-                TrialPolicy(attempts=3, verdict=AtLeast(1.5)),  # type: ignore[arg-type]
-                "policy.verdict.n must be an integer >= 1, got 1.5",
+                {"attempts": 3, "verdict": AtLeast(1.5)},  # type: ignore[arg-type]
+                "verdict.n must be an integer >= 1, got 1.5",
             ),
             (
-                TrialPolicy(attempts=3, verdict=AtLeast(math.nan)),  # type: ignore[arg-type]
-                "policy.verdict.n must be an integer >= 1, got NaN",
+                {"attempts": 3, "verdict": AtLeast(math.nan)},  # type: ignore[arg-type]
+                "verdict.n must be an integer >= 1, got NaN",
             ),
             (
-                TrialPolicy(attempts=3, verdict=AtLeast(math.inf)),  # type: ignore[arg-type]
-                "policy.verdict.n must be an integer >= 1, got Infinity",
+                {"attempts": 3, "verdict": AtLeast(math.inf)},  # type: ignore[arg-type]
+                "verdict.n must be an integer >= 1, got Infinity",
             ),
             (
-                TrialPolicy(attempts=3, verdict="mostly"),  # type: ignore[arg-type]
-                "policy.verdict must be 'all', 'majority' or AtLeast(n), got \"mostly\"",
+                {"attempts": 3, "verdict": "mostly"},
+                "verdict must be 'all', 'majority' or AtLeast(n), got \"mostly\"",
             ),
             (
-                TrialPolicy(attempts=3, verdict=AtLeast("2")),  # type: ignore[arg-type]
-                "policy.verdict must be 'all', 'majority' or AtLeast(n), got AtLeast(n='2')",
+                {"attempts": 3, "verdict": AtLeast("2")},  # type: ignore[arg-type]
+                "verdict must be 'all', 'majority' or AtLeast(n), got AtLeast(n='2')",
             ),
         ],
     )
     @asynctest
     async def test_rejects_a_policy_that_is_not_valid(
-        self, policy: TrialPolicy, message: str
+        self, policy: dict[str, Any], message: str
     ) -> None:
-        definition, _ = scripted_eval({"a": ["pass"]}, policy=policy)
+        definition, _ = scripted_eval({"a": ["pass"]}, **policy)
         with pytest.raises(ValueError, match=re.escape(message)):
             await run_eval(definition)
 
@@ -782,9 +780,8 @@ class TestValidation:
         self, early_stop: Any, text: str
     ) -> None:
         reporter = MemoryReporter()
-        policy = TrialPolicy(early_stop=early_stop)
-        definition, calls = scripted_eval({"a": ["pass"]}, policy=policy)
-        message = f"policy.early_stop must be a boolean, got {text}"
+        definition, calls = scripted_eval({"a": ["pass"]}, early_stop=early_stop)
+        message = f"early_stop must be a boolean, got {text}"
         with pytest.raises(TypeError, match=re.escape(message)):
             await run_eval(definition, reporters=[reporter])
         assert reporter.events == []
@@ -796,15 +793,15 @@ class TestValidation:
         self, n: Any
     ) -> None:
         reporter = MemoryReporter()
-        definition, _ = scripted_eval({"a": ["pass"]}, policy=TrialPolicy(3, AtLeast(n)))
-        with pytest.raises(ValueError, match=r"policy\.verdict\.n must be an integer >= 1"):
+        definition, _ = scripted_eval({"a": ["pass"]}, attempts=3, verdict=AtLeast(n))
+        with pytest.raises(ValueError, match=r"verdict\.n must be an integer >= 1"):
             await run_eval(definition, reporters=[reporter])
         assert reporter.events == []
 
     @asynctest
     async def test_an_eval_without_a_policy_gets_the_default_one(self) -> None:
         reporter = MemoryReporter()
-        definition, _ = scripted_eval({"a": ["pass"]}, policy=None)
+        definition, _ = scripted_eval({"a": ["pass"]})
         await run_eval(definition, reporters=[reporter])
         assert reporter.events[0]["policy"] == {
             "attempts": 1,
@@ -816,8 +813,9 @@ class TestValidation:
     @asynctest
     async def test_records_the_policy_with_every_field(self) -> None:
         reporter = MemoryReporter()
-        policy = TrialPolicy(attempts=3, verdict=AtLeast(2), early_stop=False, error_retries=1)
-        definition, _ = scripted_eval({"a": ["pass"]}, policy=policy)
+        definition, _ = scripted_eval(
+            {"a": ["pass"]}, attempts=3, verdict=AtLeast(2), early_stop=False, error_retries=1
+        )
         await run_eval(definition, reporters=[reporter])
         assert reporter.events[0]["policy"] == {
             "attempts": 3,
@@ -933,7 +931,7 @@ class TestStartRun:
             await release.wait()
             return RIGHT
 
-        definition = single_case_eval(task, policy=TrialPolicy(attempts=5, early_stop=False))
+        definition = single_case_eval(task, attempts=5, early_stop=False)
         run = await start_run(definition)
         running = asyncio.ensure_future(run.run_case(definition.dataset.cases[0]))
         await entered.wait()
@@ -1133,7 +1131,9 @@ class TestTraceId:
 
 class TestScorersOfOneTrial:
     @asynctest
-    async def test_run_at_the_same_time_and_stop_when_one_of_them_raises(self) -> None:
+    async def test_run_at_the_same_time_and_stop_when_one_of_them_raises_infrastructure(
+        self,
+    ) -> None:
         cancelled = asyncio.Event()
 
         class Stuck:
@@ -1150,22 +1150,69 @@ class TestScorersOfOneTrial:
                     raise
                 return ScoreValue(1.0, True)
 
+        class Unreachable:
+            name = "unreachable"
+            version = "1"
+
+            def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+                raise ConnectionError("the judge cannot be reached")
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        result = await run_eval(single_case_eval(task, scorers=[Stuck(), Unreachable()]))
+        assert (result.cases[0].outcome, result.cases[0].reason) == (
+            "error",
+            "ConnectionError: the judge cannot be reached",
+        )
+        await asyncio.wait_for(cancelled.wait(), timeout=5)
+
+    @asynctest
+    async def test_a_scorer_that_raises_another_error_has_a_failing_score_and_the_others_finish(
+        self,
+    ) -> None:
+        threw = asyncio.Event()
+
+        class Late:
+            name = "late"
+            version = "1"
+
+            async def score(
+                self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext
+            ) -> ScoreValue:
+                await threw.wait()
+                await asyncio.sleep(0)  # One more turn of the loop after the other scorer raised.
+                return ScoreValue(1.0, True, "finished")
+
         class Throws:
             name = "throws"
             version = "1"
 
-            def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+            async def score(
+                self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext
+            ) -> ScoreValue:
+                threw.set()
                 raise RuntimeError("case has no expected value")
 
         async def task(_: str, ctx: TrialContext) -> str:
             return RIGHT
 
-        result = await run_eval(single_case_eval(task, scorers=[Stuck(), Throws()]))
-        assert (result.cases[0].outcome, result.cases[0].reason) == (
-            "error",
-            "RuntimeError: case has no expected value",
+        reporter = MemoryReporter()
+        result = await run_eval(
+            single_case_eval(task, scorers=[Late(), Throws()]), reporters=[reporter]
         )
-        await asyncio.wait_for(cancelled.wait(), timeout=5)
+
+        (case,) = result.cases
+        assert (case.outcome, case.passes, case.failures, case.errors) == ("fail", 0, 1, 0)
+        assert case.reason == "0 of 1 trials passed, needs 1; throws: case has no expected value"
+        (trial,) = case.trials
+        # The scorer that raised has a failing score under its own name, and no error is on the
+        # trial. The other scorer ran to its end.
+        assert [(s.name, s.version, s.value, s.passed, s.reason) for s in trial.scores] == [
+            ("late", "1", 1.0, True, "finished"),
+            ("throws", "1", 0.0, False, "case has no expected value"),
+        ]
+        assert trial.error is None
 
     @asynctest
     async def test_a_scorer_that_skips_ends_the_case_in_skip(self) -> None:
@@ -1199,8 +1246,7 @@ class TestEvents:
     @asynctest
     async def test_emits_schema_valid_events_in_order(self) -> None:
         reporter = MemoryReporter()
-        policy = TrialPolicy(attempts=2, verdict=AtLeast(1))
-        definition, _ = scripted_eval({"a": ["fail", "pass"]}, policy=policy)
+        definition, _ = scripted_eval({"a": ["fail", "pass"]}, attempts=2, verdict=AtLeast(1))
         await run_eval(definition, reporters=[reporter], labels={"commit": "abc"})
         assert reporter.types() == [
             "RunStarted",
@@ -1271,17 +1317,37 @@ class TestEvents:
     @asynctest
     async def test_a_trial_that_errors_has_the_error_and_no_scores_in_its_event(self) -> None:
         async def task(_: str, ctx: TrialContext) -> str:
-            raise ValueError("bad input") from KeyError("key")
+            raise ConnectionError("refused") from KeyError("key")
 
         reporter = MemoryReporter()
         await run_eval(single_case_eval(task), reporters=[reporter])
         trial = next(e for e in reporter.events if e["type"] == "TrialCompleted")
         assert trial["outcome"] == "error"
         assert trial["scores"] == []
+        assert trial["error"]["name"] == "ConnectionError"
+        assert trial["error"]["message"] == "refused"
+        assert trial["error"]["cause"]["name"] == "KeyError"
+        assert "ConnectionError: refused" in trial["error"]["stack"]
+
+    @asynctest
+    async def test_a_trial_that_fails_because_the_task_raised_has_the_error_and_no_scores(
+        self,
+    ) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
+            raise ValueError("bad input") from KeyError("key")
+
+        reporter = MemoryReporter()
+        result = await run_eval(single_case_eval(task), reporters=[reporter])
+        trial = next(e for e in reporter.events if e["type"] == "TrialCompleted")
+        assert trial["outcome"] == "fail"
+        assert trial["scores"] == []
         assert trial["error"]["name"] == "ValueError"
         assert trial["error"]["message"] == "bad input"
         assert trial["error"]["cause"]["name"] == "KeyError"
         assert "ValueError: bad input" in trial["error"]["stack"]
+        case = result.cases[0]
+        assert (case.outcome, case.passes, case.failures, case.errors) == ("fail", 0, 1, 0)
+        assert case.reason == "0 of 1 trials passed, needs 1; ValueError: bad input"
 
 
 class TestInputHash:
@@ -1295,7 +1361,7 @@ class TestInputHash:
 
         async def task(text: str, ctx: TrialContext) -> str:
             if text == "throw":
-                raise ValueError("bad input")
+                raise ConnectionError("connection refused")
             if text == "skip":
                 ctx.skip("no account")
             return RIGHT
@@ -1373,7 +1439,6 @@ class TestInputHash:
     @asynctest
     async def test_is_the_same_for_all_the_trials_of_a_case_and_for_equal_inputs(self) -> None:
         reporter = MemoryReporter()
-        policy = TrialPolicy(attempts=3, early_stop=False)
         definition = EvalDefinition(
             name="hashed",
             dataset=Dataset(
@@ -1384,7 +1449,8 @@ class TestInputHash:
             ),
             task=lambda _, ctx: RIGHT,
             scorers=[equals],
-            policy=policy,
+            attempts=3,
+            early_stop=False,
         )
 
         await run_eval(definition, reporters=[reporter])
@@ -1611,9 +1677,7 @@ class TestRobustness:
         assert "Traceback (most recent call last)" in error.stack
 
     @asynctest
-    async def test_ends_in_error_and_does_not_crash_for_an_error_that_raises_on_access(
-        self,
-    ) -> None:
+    async def test_fails_and_does_not_crash_for_an_error_that_raises_on_access(self) -> None:
         class Hostile(Exception):
             def __str__(self) -> str:
                 raise RuntimeError("str is hostile")
@@ -1622,8 +1686,8 @@ class TestRobustness:
             raise Hostile
 
         result = await run_eval(single_case_eval(task))
-        assert result.cases[0].outcome == "error"
-        assert (result.cases[0].reason or "").startswith("Hostile: ")
+        assert result.cases[0].outcome == "fail"
+        assert (result.cases[0].reason or "").startswith("0 of 1 trials passed, needs 1; Hostile: ")
 
     @asynctest
     async def test_records_an_infrastructure_error_like_any_other_error(self) -> None:
@@ -1635,7 +1699,7 @@ class TestRobustness:
         assert result.cases[0].reason == "InfrastructureError: judge returned 503"
 
     @asynctest
-    async def test_a_task_that_raises_a_base_exception_other_than_a_stop_ends_in_error(
+    async def test_a_task_that_raises_a_base_exception_other_than_a_stop_fails_the_trial(
         self,
     ) -> None:
         class Outcome(BaseException):
@@ -1645,5 +1709,5 @@ class TestRobustness:
             raise Outcome("failed outside")
 
         result = await run_eval(single_case_eval(task))
-        assert result.cases[0].outcome == "error"
-        assert result.cases[0].reason == "Outcome: failed outside"
+        assert result.cases[0].outcome == "fail"
+        assert result.cases[0].reason == "0 of 1 trials passed, needs 1; Outcome: failed outside"

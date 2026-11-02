@@ -25,12 +25,12 @@ const taskFailed = (needs) => ({
   ],
 });
 
-// An error case that core ended, not the task: the reason is a timeout, a `TypeError` of `run` or
-// `score`, or an assertion error that the task threw. `at` is the file of the first frame of the
-// stack in user code: the declaring call for an error with no frame of its own (a timeout, a
-// refused runner feature), the task for an error that it threw, and the body for a call of `run`
-// or `score` that core refused or that the body did not await. A mistake in the use of trialkit
-// (`misuse`) keeps the class of its error, `TypeError`; the others are `InfrastructureError`.
+// An error case that core ended, not the task: the reason is a timeout, or a `TypeError` of `run`,
+// `score` or a refused runner feature. `at` is the file of the first frame of the stack in user
+// code: the declaring call for an error with no frame of its own (a timeout, a refused runner
+// feature), and the body for a call of `run` or `score` that core refused or that the body did not
+// await. A mistake in the use of trialkit (`misuse`) keeps the class of its error, `TypeError`; the
+// others are `InfrastructureError`.
 const coreError = (annotations, message, at, name = 'InfrastructureError') => ({
   state: 'failed',
   annotations,
@@ -100,6 +100,23 @@ export const tests = {
   },
   'outcomes > flaky': { state: 'passed', annotations: counts('2/3 trials passed') },
   'outcomes > errors': taskFailed(2),
+  // The task throws an error that is not about infrastructure: a failure with no score, and the
+  // error of the task is the reason of the case. The error of the test has the stack of the throw.
+  'outcomes > invariant': {
+    state: 'failed',
+    annotations: counts('0/2 trials passed'),
+    errors: [
+      {
+        name: 'Error',
+        message: [
+          '0/2 trials passed, needs 2; Error: invariant broken',
+          '  trial 1: Error: invariant broken',
+          '  trial 2: Error: invariant broken',
+        ].join('\n'),
+        at: 'definitions.ts',
+      },
+    ],
+  },
   'outcomes > known-bug': {
     state: 'skipped',
     note: 'xfail: bug 7',
@@ -239,6 +256,20 @@ export const tests = {
       },
     ],
   },
+  // The task throws an error that is not about infrastructure, so `run` rejects, and the body does
+  // not catch it: a failure, with the message of the error as its reason. The error of the test is
+  // the task's own, with the counts and the verdict on its message.
+  'form outcomes > invariant': {
+    state: 'failed',
+    annotations: counts('0/2 trials passed'),
+    errors: [
+      {
+        name: 'Error',
+        message: '0/2 trials passed, needs 2; invariant broken\n  trial 1: invariant broken',
+        at: 'definitions.ts',
+      },
+    ],
+  },
   'form outcomes > set checks': checksFailed(CORE_CHECKS),
   // A table of rows, and `score` in place of an assertion: a score that does not pass throws an
   // error with the scorer's name and its reason, so the first frame in user code is the `score` call.
@@ -272,14 +303,8 @@ export const tests = {
     state: 'passed',
     annotations: ['warning: - all cases pass: skip — partial: 1 of 2 cases ran'],
   },
-  // What only the test form has. An assertion error that the task throws is an `error`: its first
-  // frame in user code is the task. `run` refuses another input at its call in the body. A call of
+  // What only the test form has. `run` refuses another input at its call in the body. A call of
   // `run` or `score` that the body does not await points at the call.
-  'form errors > invariant': coreError(
-    counts('0/0 trials passed, 1 error'),
-    '0/0 trials passed, 1 error, needs 2; AssertionError: invariant broken',
-    'definitions.ts',
-  ),
   'form errors > another input': coreError(
     counts('1/1 trials passed, 1 error'),
     '1/1 trials passed, 1 error, needs 2; TypeError: a case has one input: trial 2 called run with another input than trial 1',
@@ -397,6 +422,7 @@ const outcomeCases = {
   fails: 'fail 0/2',
   flaky: 'pass 2/3',
   errors: 'error 0/1',
+  invariant: 'fail 0/2',
   'known-bug': 'xfail 0/2',
   'fixed-bug': 'xpass 2/2',
   'not-ready': 'skip 0/0',
@@ -445,12 +471,34 @@ export const events = {
   },
   'form errors': {
     cases: {
-      invariant: 'error 0/1',
       'another input': 'error 1/2',
       'unawaited score': 'error 0/1',
       'unawaited run': 'error 0/1',
     },
     checks: {},
+  },
+};
+
+/**
+ * The run of the focused test: the run that the `only` command of a harness starts. Its test file
+ * has `it.only`, `it.skip` and a test that is neither. The runner runs `focused` and leaves out the
+ * others, also `set checks`, as a name filter does (`filteredTests` below). Only `focused` starts
+ * the run, so the check over all cases is partial, and the closing hook passes: no case skipped
+ * while it ran.
+ */
+export const focused = {
+  tests: {
+    'form only > focused': { state: 'passed', annotations: counts('1/1 trials passed') },
+    'form only > other': { state: 'skipped' },
+    'form only > skipped': { state: 'skipped' },
+    'form only > set checks': { state: 'skipped' },
+  },
+  suiteErrors: {},
+  events: {
+    'form only': {
+      cases: { focused: 'pass 1/1' },
+      checks: { 'all cases pass': 'skip: partial: 1 of 3 cases ran' },
+    },
   },
 };
 
@@ -591,6 +639,9 @@ export const nameFilters = [
  *   test (Vitest: `ctx.signal`; node:test: `t.signal`), and the harness can make the runner cancel
  *   it. Then the adapter passes the signal to the case, and the contract suite has an abort run.
  *   Jest has no such signal: its adapter cannot stop a case when Jest ends the test.
+ * - `only`: the harness can run a test file with a focused test (`it.only`) apart from the other
+ *   files, and the contract suite has a run for it (`focused`): the runner runs the focused test
+ *   and leaves out the other tests of that file (`filteredTests` tells how it reports them).
  * - `refusals`: the runner features that do not combine with trials, which the runner has and the
  *   adapter refuses (`refusalTables`). `expect.soft` is Vitest's alone. Vitest and Jest have
  *   `expect.assertions`, inline snapshots and fake timers, and node:test has none of them: its
@@ -603,6 +654,7 @@ export const capabilities = {
     suiteErrors: 'suite',
     testOptions: true,
     abort: true,
+    only: true,
     refusals: ['expect.soft', 'expect.assertions', 'snapshot', 'fake timers'],
   },
   'node-test': {
@@ -611,6 +663,7 @@ export const capabilities = {
     suiteErrors: 'suite',
     testOptions: false,
     abort: true,
+    only: true,
     refusals: [],
   },
   jest: {
@@ -619,6 +672,7 @@ export const capabilities = {
     suiteErrors: 'file',
     testOptions: false,
     abort: false,
+    only: true,
     refusals: ['expect.assertions', 'snapshot', 'fake timers'],
   },
 };

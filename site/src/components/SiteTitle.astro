@@ -1,0 +1,28 @@
+---
+// The wordmark: the name, in text. It replaces the site title of Starlight, which is text too.
+---
+
+<a
+  href={Astro.locals.starlightRoute.siteTitleHref}
+  class="wordmark"
+  translate="no"
+  aria-label="trialkit">trial<span>kit</span></a
+>
+
+<style>
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    font-size: var(--sl-text-h4);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    color: var(--sl-color-white);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .wordmark span {
+    color: var(--sl-color-text-accent);
+  }
+</style>

@@ -6,7 +6,7 @@ import itertools
 from collections.abc import Iterator, Sequence
 
 from python.core.tests.support import Step, asynctest, scripted_eval
-from trialkit.core import AtLeast, TrialPolicy, Verdict, run_eval
+from trialkit.core import AtLeast, Verdict, run_eval
 
 
 def sequences(steps: Sequence[Step], length: int) -> Iterator[list[Step]]:
@@ -34,10 +34,10 @@ class TestPolicy:
             scripts = scripts_for(list(sequences(["pass", "fail"], attempts)))
             for verdict in verdicts(attempts):
                 full, _ = scripted_eval(
-                    scripts, policy=TrialPolicy(attempts, verdict, early_stop=False)
+                    scripts, attempts=attempts, verdict=verdict, early_stop=False
                 )
                 early, _ = scripted_eval(
-                    scripts, policy=TrialPolicy(attempts, verdict, early_stop=True)
+                    scripts, attempts=attempts, verdict=verdict, early_stop=True
                 )
                 full_outcomes = [c.outcome for c in (await run_eval(full)).cases]
                 early_outcomes = [c.outcome for c in (await run_eval(early)).cases]
@@ -46,11 +46,11 @@ class TestPolicy:
     @asynctest
     async def test_never_turns_an_error_trial_into_a_fail(self) -> None:
         # Removing the `error` steps from a script may change the outcome only to or from `error`.
-        policy = TrialPolicy(attempts=3, verdict="majority", early_stop=False, error_retries=2)
+        policy = {"attempts": 3, "verdict": "majority", "early_stop": False, "error_retries": 2}
         for length in range(1, 6):
             all_steps = list(sequences(["pass", "fail", "error"], length))
-            with_errors, _ = scripted_eval(scripts_for(all_steps), policy=policy)
-            without_errors, _ = scripted_eval(scripts_for(all_steps, transform=True), policy=policy)
+            with_errors, _ = scripted_eval(scripts_for(all_steps), **policy)
+            without_errors, _ = scripted_eval(scripts_for(all_steps, transform=True), **policy)
             before = (await run_eval(with_errors)).cases
             after = (await run_eval(without_errors)).cases
             for result, clean in zip(before, after, strict=True):
@@ -60,7 +60,7 @@ class TestPolicy:
     @asynctest
     async def test_stops_early_once_the_verdict_is_decided(self) -> None:
         definition, calls = scripted_eval(
-            {"flaky": ["pass", "pass", "fail"]}, policy=TrialPolicy(attempts=3, verdict="majority")
+            {"flaky": ["pass", "pass", "fail"]}, attempts=3, verdict="majority"
         )
         result = await run_eval(definition)
         assert result.cases[0].outcome == "pass"
@@ -68,16 +68,15 @@ class TestPolicy:
 
     @asynctest
     async def test_runs_every_attempt_without_early_stop(self) -> None:
-        policy = TrialPolicy(attempts=3, verdict="majority", early_stop=False)
-        definition, calls = scripted_eval({"flaky": ["pass", "pass", "fail"]}, policy=policy)
+        definition, calls = scripted_eval(
+            {"flaky": ["pass", "pass", "fail"]}, attempts=3, verdict="majority", early_stop=False
+        )
         await run_eval(definition)
         assert calls["flaky"] == 3
 
     @asynctest
     async def test_retries_errors_without_counting_them_as_attempts(self) -> None:
-        definition, _ = scripted_eval(
-            {"unstable": ["error", "pass"]}, policy=TrialPolicy(attempts=1, error_retries=1)
-        )
+        definition, _ = scripted_eval({"unstable": ["error", "pass"]}, attempts=1, error_retries=1)
         (result,) = (await run_eval(definition)).cases
         assert (result.outcome, result.passes, result.errors) == ("pass", 1, 1)
 
@@ -86,7 +85,8 @@ class TestPolicy:
         # With 'all', one failure decides the case, and a later error cannot change that.
         definition, _ = scripted_eval(
             {"broken": ["fail", "error"], "unknown": ["pass", "error"]},
-            policy=TrialPolicy(attempts=3, early_stop=False),
+            attempts=3,
+            early_stop=False,
         )
         cases = (await run_eval(definition)).cases
         assert [c.outcome for c in cases] == ["fail", "error"]
@@ -94,7 +94,7 @@ class TestPolicy:
     @asynctest
     async def test_an_error_trial_ends_a_case_that_has_no_retries(self) -> None:
         definition, calls = scripted_eval(
-            {"a": ["error", "pass", "pass"]}, policy=TrialPolicy(attempts=3, early_stop=False)
+            {"a": ["error", "pass", "pass"]}, attempts=3, early_stop=False
         )
         result = await run_eval(definition)
         assert result.cases[0].outcome == "error"
@@ -105,7 +105,7 @@ class TestPolicy:
         self,
     ) -> None:
         definition, _ = scripted_eval(
-            {"a": ["pass", "fail", "pass"]}, policy=TrialPolicy(attempts=3, verdict=AtLeast(3))
+            {"a": ["pass", "fail", "pass"]}, attempts=3, verdict=AtLeast(3)
         )
         result = await run_eval(definition)
         assert result.cases[0].outcome == "fail"
@@ -117,7 +117,9 @@ class TestPolicy:
     async def test_the_majority_of_an_even_number_of_attempts_needs_more_than_half(self) -> None:
         definition, _ = scripted_eval(
             {"a": ["pass", "fail", "pass", "fail"]},
-            policy=TrialPolicy(attempts=4, verdict="majority", early_stop=False),
+            attempts=4,
+            verdict="majority",
+            early_stop=False,
         )
         result = await run_eval(definition)
         assert result.cases[0].outcome == "fail"

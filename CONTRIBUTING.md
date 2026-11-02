@@ -16,6 +16,7 @@ This page is for people who change trialkit itself. To use trialkit, start with 
 | `examples/` | Example apps that use trialkit as an app would: `minimal` (start here) and `support-triage` (everything together)      |
 | `scripts/`  | Build, package verification, smoke, contract, docs and changed-test scripts                                            |
 | `docs/`     | Design, plan, the guide and the migration notes                                                                        |
+| `site/`     | The documentation site (Astro and Starlight), made from `docs/` and the READMEs; `site.yml` builds and deploys it      |
 | `.github/`  | CI: `check.yml` (`pnpm check` on Linux and Windows) and `evals.yml` (real models; a person starts it)                  |
 
 ## Development

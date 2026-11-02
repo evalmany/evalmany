@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import builtins
 import io
 import json
 import math
@@ -11,7 +12,7 @@ import re
 import sys
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import pytest
 
@@ -31,12 +32,35 @@ from trialkit.core import (
     run_eval,
     start_run,
 )
+from trialkit.core import reporters as reporters_module
 
 RIGHT = "right"
 
 
 def read_events(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+
+
+class WatchedFile:
+    """A file that counts its calls of `close`, and leaves the rest to the real file."""
+
+    def __init__(self, file: IO[str]) -> None:
+        self._file = file
+        self.closes = 0
+
+    @property
+    def closed(self) -> bool:
+        return self._file.closed
+
+    def write(self, text: str) -> int:
+        return self._file.write(text)
+
+    def flush(self) -> None:
+        self._file.flush()
+
+    def close(self) -> None:
+        self.closes += 1
+        self._file.close()
 
 
 class TestJsonlFile:
@@ -197,6 +221,70 @@ class TestJsonlFile:
         os.remove(bad_file)
         assert fine.reporter_errors == ()
         assert read_events(tmp_path / f"good.{fine.run_id}.jsonl")[-1]["type"] == "RunCompleted"
+
+    @staticmethod
+    def watch_the_files(monkeypatch: pytest.MonkeyPatch) -> list[WatchedFile]:
+        """Makes `jsonl_file` open its files through a wrapper that counts the calls of `close`."""
+        files: list[WatchedFile] = []
+        real_open = builtins.open
+
+        def watching(*args: Any, **kwargs: Any) -> WatchedFile:
+            file = WatchedFile(real_open(*args, **kwargs))
+            files.append(file)
+            return file
+
+        # `open` of the module shadows the built-in one, for the code of the reporter only.
+        monkeypatch.setattr(reporters_module, "open", watching, raising=False)
+        return files
+
+    @asynctest
+    async def test_closes_the_file_once_when_the_run_completes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        files = self.watch_the_files(monkeypatch)
+        definition, _ = scripted_eval({"a": ["pass"], "b": ["fail"]})
+
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+
+        assert result.reporter_errors == ()
+        assert [(file.closed, file.closes) for file in files] == [(True, 1)]
+
+    @asynctest
+    async def test_closes_the_file_of_each_run_that_shares_the_reporter_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        files = self.watch_the_files(monkeypatch)
+        reporter = jsonl_file(dir=tmp_path)
+        one, _ = scripted_eval({"a": ["pass"]}, name="one")
+        two, _ = scripted_eval({"b": ["fail"]}, name="two")
+
+        await asyncio.gather(
+            run_eval(one, reporters=[reporter]), run_eval(two, reporters=[reporter])
+        )
+        await run_eval(one, reporters=[reporter])
+
+        assert [(file.closed, file.closes) for file in files] == [(True, 1)] * 3
+
+    @asynctest
+    async def test_closes_the_file_of_a_run_at_once_when_a_write_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        files = self.watch_the_files(monkeypatch)
+        reporter = jsonl_file(dir=tmp_path)
+        start: Any = {"type": "RunStarted", "runId": "bad", "evalName": "bad"}
+        broken: Any = {"type": "Attachment", "runId": "bad", "value": math.nan}
+        reporter.on_event(start)
+        assert [file.closed for file in files] == [False]
+
+        with pytest.raises(ValueError):  # noqa: PT011 - the text is the one of the json module
+            reporter.on_event(broken)
+
+        # The file is closed before the error leaves the reporter, and only once: a later event of
+        # that run finds no file.
+        assert [(file.closed, file.closes) for file in files] == [(True, 1)]
+        completed: Any = {"type": "RunCompleted", "runId": "bad"}
+        reporter.on_event(completed)
+        assert [file.closes for file in files] == [1]
 
     @pytest.mark.parametrize(
         ("options", "message"),

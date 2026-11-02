@@ -28,8 +28,15 @@ const OPTIONS: Readonly<Record<OptionsOf, readonly string[]>> = {
   startRun: [...RUN_OPTIONS, 'signal'],
   runEval: [...RUN_OPTIONS, 'signal', 'concurrency'],
 };
-/** Fields of a definition that a definition-form call does not take as options. */
-const DEFINITION_FIELDS: readonly string[] = ['dataset', 'task', 'scorers', 'checks'];
+/** The fields of a definition. A definition-form call does not take them as options. */
+const DEFINITION_FIELDS: readonly string[] = [
+  'name',
+  'dataset',
+  'task',
+  'scorers',
+  'checks',
+  ...POLICY_FIELDS,
+];
 
 /** What `validate` finds out about a definition that it accepts. */
 export interface Validated {
@@ -44,8 +51,9 @@ export interface Validated {
  * defaults and the dataset id. A `RangeError` is for a number or a word that is out of range, a
  * `TypeError` for any other value that is not valid. `createSuite` calls it too, so that a test
  * file fails when the suite is declared, not in each test. The first error that it finds wins: the
- * options come first, then the definition (its name, task, scorers, set checks, dataset and
- * policy). It does not check that the values of the dataset are JSON: `canonicalCases` does that.
+ * options come first, then the definition (its name, task, scorers, set checks, dataset, a field
+ * that a definition does not have, and the four fields of the policy). It does not check that the
+ * values of the dataset are JSON: `canonicalCases` does that.
  */
 export function validate<I, O, E>(
   definition: EvalDefinition<I, O, E>,
@@ -60,20 +68,18 @@ export function validate<I, O, E>(
   validateScorers(definition.name, definition.scorers);
   validateChecks(definition.checks);
   const datasetId = validateDataset(definition.name, definition.dataset);
-  const { policy } = definition;
-  // `undefined` and `null` take the defaults, as each field of the policy does.
-  if (policy !== undefined && policy !== null && !isObject(policy)) {
-    throw new TypeError(`policy must be a TrialPolicy, got ${describeValue(policy)}`);
-  }
-  const unknown = isObject(policy)
-    ? Object.keys(policy).find((key) => !POLICY_FIELDS.includes(key))
-    : undefined;
+  // The fields of the policy were once in `policy`. A field that a definition does not have, for
+  // example a typo, would be ignored, and the policy that the user meant would not apply.
+  if ('policy' in definition)
+    throw new TypeError('policy was removed: put attempts at the top level');
+  const unknown = Object.keys(definition).find((key) => !DEFINITION_FIELDS.includes(key));
   if (unknown !== undefined) {
     throw new TypeError(
-      `policy: ${describeValue(unknown)} is not a field of the policy (${POLICY_FIELDS.join(', ')})${suggestion(unknown, POLICY_FIELDS)}`,
+      `definition: ${describeValue(unknown)} is not a field of an eval definition${suggestion(unknown, DEFINITION_FIELDS)}`,
     );
   }
-  return { policy: resolvePolicy(policy), datasetId };
+  const { attempts, verdict, earlyStop, errorRetries } = definition;
+  return { policy: resolvePolicy({ attempts, verdict, earlyStop, errorRetries }), datasetId };
 }
 
 /**
@@ -97,16 +103,13 @@ export function rejectUnknownOptions(call: OptionsOf, options: unknown): void {
 /** Where an option that the call does not take belongs, or the option of the call that it is close to. */
 function hintFor(call: OptionsOf, key: string): string {
   const definitionForm = call !== 'describeEval';
-  if (definitionForm && POLICY_FIELDS.includes(key)) {
-    return `; set ${key} in the policy of the definition (definition.policy)`;
-  }
+  if (key === 'name') return '; the name of the eval is a field of the definition';
   if (definitionForm && DEFINITION_FIELDS.includes(key))
     return `; ${key} is a field of the definition`;
-  if (key === 'name') return '; the name of the eval is a field of the definition';
   if (key === 'timeout' || key === 'testTimeout') return '; limit each trial with trialTimeoutMs';
   if (key === 'retry' || key === 'retries') {
     return definitionForm
-      ? '; retry a trial that ends in error with errorRetries in the policy of the definition (definition.policy)'
+      ? '; retry a trial that ends in error with errorRetries, a field of the definition'
       : '; retry a trial that ends in error with errorRetries';
   }
   if (key === 'concurrency') {
@@ -171,8 +174,7 @@ export interface ValidatedTestOptions {
 /**
  * Throws for the eval name or the options of `describeEval` that `startRun` or `createSuite` would
  * refuse, with the same messages, and for a key that is not an option of `describeEval`. The four
- * fields of the policy are top-level options, so a message names them without `policy.`:
- * `attempts must be an integer >= 1, got 0`.
+ * fields of the policy are top-level options, as in a definition.
  */
 export function validateTestOptions(name: unknown, options: unknown): ValidatedTestOptions {
   if (!isObject(options)) {
@@ -194,7 +196,7 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
   requireText('name', name);
   requireFunction('task', task);
   validateChecks(checks);
-  const policy = resolvePolicy({ attempts, verdict, earlyStop, errorRetries } as TrialPolicy, '');
+  const policy = resolvePolicy({ attempts, verdict, earlyStop, errorRetries } as TrialPolicy);
   return { policy, run };
 }
 

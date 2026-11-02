@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createResolver, linkEdits } from '../scripts/links.mjs';
+import { applyEdits, parse } from '../scripts/markdown.mjs';
+import { GITHUB_URL, siteUrl } from '../scripts/repo.mjs';
+
+const files = new Set([
+  'README.md',
+  'docs/guide.md',
+  'docs/design.md',
+  'packages/core/README.md',
+  'examples/minimal/openrouter.ts',
+]);
+const directories = new Set(['', 'docs', 'examples/minimal', 'packages/core']);
+
+const pages = new Map([
+  ['README.md', { file: 'README.md', route: '', anchors: null }],
+  [
+    'docs/guide.md',
+    {
+      file: 'docs/guide.md',
+      route: 'guide',
+      anchors: new Map([
+        ['errors-and-failures', { route: 'guide/errors-and-failures', hash: '' }],
+        ['the-rule', { route: 'guide/errors-and-failures', hash: 'the-rule' }],
+      ]),
+    },
+  ],
+  ['docs/design.md', { file: 'docs/design.md', route: 'design', anchors: new Map() }],
+  [
+    'packages/core/README.md',
+    {
+      file: 'packages/core/README.md',
+      route: 'reference/typescript/core',
+      anchors: new Map([['errors', { route: 'reference/typescript/core', hash: 'errors' }]]),
+    },
+  ],
+]);
+
+const resolve = createResolver({
+  pages,
+  exists: (path) => files.has(path) || directories.has(path),
+  isDirectory: (path) => directories.has(path),
+});
+
+test('a link to a source with a page goes to that page', () => {
+  assert.equal(resolve('docs/guide.md', 'design.md'), siteUrl('design'));
+  assert.equal(resolve('docs/guide.md', '../docs/design.md'), siteUrl('design'));
+  assert.equal(resolve('CONTRIBUTING.md', 'docs/guide.md'), siteUrl('guide'));
+});
+
+test('a link to a heading goes to the page and the id that the heading has on the site', () => {
+  assert.equal(
+    resolve('docs/design.md', 'guide.md#errors-and-failures'),
+    siteUrl('guide/errors-and-failures'),
+  );
+  assert.equal(
+    resolve('docs/design.md', 'guide.md#the-rule'),
+    siteUrl('guide/errors-and-failures', 'the-rule'),
+  );
+  assert.equal(
+    resolve('docs/design.md', 'guide.md#The-Rule'),
+    siteUrl('guide/errors-and-failures', 'the-rule'),
+  );
+});
+
+test('a link to a heading of the same file uses the page of that file', () => {
+  assert.equal(
+    resolve('docs/guide.md', '#the-rule'),
+    siteUrl('guide/errors-and-failures', 'the-rule'),
+  );
+  assert.equal(
+    resolve('packages/core/README.md', '#errors'),
+    siteUrl('reference/typescript/core', 'errors'),
+  );
+});
+
+test('a link to another file of the repository goes to GitHub', () => {
+  assert.equal(
+    resolve('docs/guide.md', '../examples/minimal/openrouter.ts'),
+    `${GITHUB_URL}/blob/main/examples/minimal/openrouter.ts`,
+  );
+  assert.equal(
+    resolve('docs/guide.md', '../examples/minimal/openrouter.ts#L10'),
+    `${GITHUB_URL}/blob/main/examples/minimal/openrouter.ts#L10`,
+  );
+});
+
+test('a link to a folder goes to the page of its README, or else to GitHub', () => {
+  assert.equal(resolve('docs/guide.md', '../packages/core'), siteUrl('reference/typescript/core'));
+  assert.equal(resolve('docs/guide.md', '../packages/core/'), siteUrl('reference/typescript/core'));
+  assert.equal(
+    resolve('docs/guide.md', '../examples/minimal'),
+    `${GITHUB_URL}/tree/main/examples/minimal`,
+  );
+});
+
+test('the README is the home page, and its sections are on GitHub', () => {
+  assert.equal(resolve('CONTRIBUTING.md', 'README.md'), siteUrl(''));
+  assert.equal(
+    resolve('CONTRIBUTING.md', 'README.md#python'),
+    `${GITHUB_URL}/blob/main/README.md#python`,
+  );
+  assert.equal(resolve('README.md', '#python'), `${GITHUB_URL}/blob/main/README.md#python`);
+});
+
+test('an address of this repository on GitHub becomes a link of the site when it has a page', () => {
+  assert.equal(
+    resolve('packages/core/README.md', `${GITHUB_URL}/blob/main/docs/design.md`),
+    siteUrl('design'),
+  );
+  assert.equal(
+    resolve('packages/core/README.md', `${GITHUB_URL}/blob/main/docs/guide.md#the-rule`),
+    siteUrl('guide/errors-and-failures', 'the-rule'),
+  );
+  const elsewhere = `${GITHUB_URL}/blob/main/spec/README.md`;
+  assert.equal(resolve('packages/core/README.md', elsewhere), elsewhere);
+  assert.equal(resolve('docs/guide.md', 'https://example.com/a.md'), 'https://example.com/a.md');
+  assert.equal(resolve('docs/guide.md', 'mailto:a@example.com'), 'mailto:a@example.com');
+});
+
+test('a link that cannot work throws, and the message names the problem', () => {
+  assert.throws(() => resolve('docs/guide.md', 'missing.md'), /missing\.md does not exist/);
+  assert.throws(
+    () => resolve('docs/guide.md', 'design.md#no-such'),
+    /docs\/design\.md has no heading "#no-such"/,
+  );
+  assert.throws(
+    () => resolve('docs/guide.md', '#no-such'),
+    /docs\/guide\.md has no heading "#no-such"/,
+  );
+  assert.throws(() => resolve('docs/guide.md', '../../outside.md'), /outside the repository/);
+});
+
+test('linkEdits changes the address of a link and nothing else', () => {
+  const source = [
+    '# Title',
+    '',
+    'See [the design](design.md#a), [the code](../examples/minimal/openrouter.ts "the code"), <https://example.com/a.md>',
+    'and `[no link](missing.md)`.',
+    '',
+    '| Column | Other |',
+    '| ------ | ----- |',
+    '| [one](design.md) | [two](<design.md>) |',
+    '',
+    '[ref]: design.md "Design"',
+    '',
+    '```ts',
+    'const x = [1](2);',
+    '```',
+    '',
+  ].join('\n');
+  const problems = [];
+  const edits = linkEdits({
+    file: 'docs/guide.md',
+    source,
+    root: parse(source),
+    resolve: (from, url) => (url.startsWith('http') ? url : resolve(from, url.replace('#a', ''))),
+    problems,
+  });
+  assert.deepEqual(problems, []);
+  const design = siteUrl('design');
+  assert.equal(
+    applyEdits(source, edits),
+    source
+      .replace('(design.md#a)', `(${design})`)
+      .replace(
+        '../examples/minimal/openrouter.ts',
+        `${GITHUB_URL}/blob/main/examples/minimal/openrouter.ts`,
+      )
+      .replace('[one](design.md)', `[one](${design})`)
+      .replace('<design.md>', `<${design}>`)
+      .replace('[ref]: design.md', `[ref]: ${design}`),
+  );
+});
+
+test('linkEdits collects each problem with its file and line', () => {
+  const source = '# Title\n\nA [bad](missing.md) link,\nand a ![picture](picture.png).\n';
+  const problems = [];
+  linkEdits({ file: 'docs/guide.md', source, root: parse(source), resolve, problems });
+  assert.deepEqual(problems, [
+    'docs/guide.md:3: missing.md does not exist (docs/missing.md)',
+    'docs/guide.md:4: relative image picture.png is not supported',
+  ]);
+});

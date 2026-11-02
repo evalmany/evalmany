@@ -24,6 +24,7 @@ from trialkit.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
+    InfrastructureError,
     ScoreValue,
     Task,
     TrialContext,
@@ -360,7 +361,11 @@ def equals(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreVal
     return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
 
 
-Step = Literal["pass", "fail", "error"]
+Step = Literal["pass", "fail", "error", "throw"]
+
+
+class ScriptedError(InfrastructureError):
+    """What a scripted `error` step raises: an infrastructure error, so the trial errors."""
 
 
 def scripted_eval(
@@ -368,8 +373,10 @@ def scripted_eval(
 ) -> tuple[EvalDefinition[str, str, str], dict[str, int]]:
     """An eval whose task follows a script for each case: trial n takes step n.
 
-    Returns the definition and the number of trials that ran for each case. A trial past the end of
-    its script ends in `error`. `overrides` replaces fields of the definition.
+    A step is `pass` (the right output), `fail` (a wrong output), `error` (an infrastructure error,
+    so the trial ends in `error`) or `throw` (an error that is no infrastructure problem, so the
+    trial fails). Returns the definition and the number of trials that ran for each case. A trial
+    past the end of its script ends in `error`. `overrides` replaces fields of the definition.
     """
     calls: dict[str, int] = {}
     cases = [EvalCase(id=case_id, input=case_id, expected="right") for case_id in scripts]
@@ -380,7 +387,9 @@ def scripted_eval(
         steps = scripts[case_id]
         step = steps[attempt - 1] if attempt <= len(steps) else "error"
         if step == "error":
-            raise RuntimeError(f"scripted error in {case_id} trial {attempt}")
+            raise ScriptedError(f"scripted error in {case_id} trial {attempt}")
+        if step == "throw":
+            raise TypeError(f"scripted throw in {case_id} trial {attempt}")
         return "right" if step == "pass" else "wrong"
 
     definition = EvalDefinition(

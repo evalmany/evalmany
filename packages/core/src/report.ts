@@ -2,7 +2,8 @@
 // fail the suite when it closes. `createSuite` and `createTestSuite` use them. They are in their own
 // module so that a shared fixture can test them without a run. They use only ECMAScript.
 import { skippedWhileRunning } from './checks.js';
-import { hidden, isMisuse, quietInfrastructureError, read } from './errors.js';
+import { failureReason, isMisuse, quietInfrastructureError } from './errors.js';
+import { hidden, read } from './marks.js';
 import type {
   CaseOutcome,
   CaseResult,
@@ -11,8 +12,8 @@ import type {
   EvalCase,
   RunResult,
   RunSummary,
+  TrialResult,
 } from './types.js';
-import { errorMessage } from './util.js';
 
 /**
  * What the runner does with a test. `pass`: the test passes, and the `warning`, if there is one, is a
@@ -93,11 +94,7 @@ export function caseReport(
     case 'xpass':
       return { status: 'pass', warning: reason, ...shown };
     case 'fail':
-      return {
-        status: 'fail',
-        error: failure ?? declaredError(failedCaseMessage(result, context.needs), context.declared),
-        ...shown,
-      };
+      return { status: 'fail', error: failure ?? failedCaseError(result, context), ...shown };
     case 'error':
       return { status: 'fail', error: erroredCaseError(result, context), ...shown };
     case 'xfail':
@@ -108,10 +105,11 @@ export function caseReport(
 }
 
 /**
- * The error of the test form for a failed case: the assertion error of its last failing trial, so
- * that the runner prints its diff and the frame of the `expect` or `score` call. Its message starts
- * with the trial counts and the verdict, then its own message, and then one line for each other
- * trial that failed or ended in `error`. The error keeps its stack, with the new message on top.
+ * The error of the test form for a failed case: the error that the body of its last failing trial
+ * threw (an assertion error, the error of a score, an error of the app), so that the runner prints
+ * its diff and the frame of the `expect`, `score` or `throw`. Its message starts with the trial
+ * counts and the verdict, then its own message, and then one line for each other trial that failed
+ * or ended in `error`. The error keeps its stack, with the new message on top.
  */
 export function testFormFailure(result: CaseResult, needs: number, error: unknown): Error {
   const last = result.trials.findLast((trial) => trial.outcome === 'fail');
@@ -127,18 +125,18 @@ export function testFormFailure(result: CaseResult, needs: number, error: unknow
     // One line each: the first line of a message that has several, as Jest's matchers write them.
     return text === undefined ? [] : [`  trial ${trial.attempt}: ${text.split('\n', 1)[0]}`];
   });
-  return withMessage(error, [`${head}; ${assertionMessage(error)}`, ...lines].join('\n'));
+  return withMessage(error, [`${head}; ${failureReason(error)}`, ...lines].join('\n'));
 }
 
 /**
- * The message of an assertion error, for the reason of the implicit score `assert`: its `message`,
- * or its name when the message is empty.
+ * Why a trial failed, for the reason of its case: `<scorer name>: <reason>` of its first score that
+ * does not pass (`value <n>` when the score has no reason), or `<name>: <message>` of the error that
+ * its task threw (`isFailure`). `undefined` for a trial with neither.
  */
-export function assertionMessage(error: unknown): string {
-  const message = errorMessage(error);
-  if (message !== '') return message;
-  const name = read(error, 'name');
-  return typeof name === 'string' && name !== '' ? name : 'AssertionError';
+export function failureDetail({ scores, error }: TrialResult): string | undefined {
+  const failed = scores.find((score) => !score.pass);
+  if (failed !== undefined) return `${failed.name}: ${failed.reason ?? `value ${failed.value}`}`;
+  return error === undefined ? undefined : `${error.name}: ${error.message}`;
 }
 
 /**
@@ -248,21 +246,29 @@ export function callerFrames(caller: (...args: never[]) => unknown): string {
 }
 
 /**
- * The trial counts and the verdict, the failing score of the last failing trial, and then the
- * failing scores and the error of each trial, one per line.
+ * The error of a case of the definition form that failed: the trial counts and the verdict, why
+ * the last failing trial failed (`failureDetail`), and then the failing scores and the error of
+ * each trial, one per line. When the task of the last failing trial threw, the error has the stack
+ * frames of that throw and its cause, so the runner points at the `throw` in the task. Else it has
+ * the frames of the call that declared the suite: a failing score has no frame in the user's code.
  */
-function failedCaseMessage(result: CaseResult, needs: number): string {
+function failedCaseError(result: CaseResult, { needs, declared }: ReportContext): Error {
   const { passes, failures, errors, trials } = result;
-  const failed = trials.findLast((t) => t.outcome === 'fail')?.scores.find((s) => !s.pass);
-  const detail = failed ? `; ${failed.name}: ${failed.reason ?? `value ${failed.value}`}` : '';
+  const last = trials.findLast((trial) => trial.outcome === 'fail');
+  const detail = last && failureDetail(last);
   const lines = trials.flatMap(({ attempt, scores, error }) => [
     ...scores
       .filter((score) => !score.pass)
       .map((score) => `trial ${attempt}: ${score.name}: ${score.reason ?? `value ${score.value}`}`),
     ...(error ? [`trial ${attempt}: ${error.name}: ${error.message}`] : []),
   ]);
-  const head = `${trialCounts(passes, failures, errors, needs)}${detail}`;
-  return [head, ...lines.map((line) => `  ${line}`)].join('\n');
+  const head = `${trialCounts(passes, failures, errors, needs)}${detail ? `; ${detail}` : ''}`;
+  const message = [head, ...lines.map((line) => `  ${line}`)].join('\n');
+  const thrown = last?.error;
+  if (thrown?.stack === undefined) return declaredError(message, declared);
+  const error = new Error(message, thrown.cause && { cause: errorFrom(thrown.cause) });
+  error.stack = withFrames(`Error: ${message}`, framesOf(thrown.stack) || declared);
+  return error;
 }
 
 /**
@@ -276,7 +282,7 @@ function failedCaseMessage(result: CaseResult, needs: number): string {
 function erroredCaseError(result: CaseResult, { needs, declared }: ReportContext): Error {
   const { passes, failures, errors, trials } = result;
   const message = `${trialCounts(passes, failures, errors, needs)}; ${result.reason ?? result.outcome}`;
-  const info = trials.findLast((trial) => trial.error)?.error;
+  const info = trials.findLast((trial) => trial.outcome === 'error')?.error;
   const frames = info?.stack === undefined ? '' : framesOf(info.stack);
   const error =
     info !== undefined && isMisuse(info)

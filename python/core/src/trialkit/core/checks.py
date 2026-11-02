@@ -9,11 +9,11 @@ from fractions import Fraction
 from typing import Any, Literal
 
 from trialkit.core.definitions import CasePredicate, EvalCase, PartialChecks, ScoreValue, SetCheck
-from trialkit.core.errors import to_error_info
+from trialkit.core.errors import error_class, to_error_info
 from trialkit.core.results import CaseResult, CheckResult
 from trialkit.core.score import parse_score
 from trialkit.core.stats import pass_rates, wilson
-from trialkit.core.util import describe_value, js_number
+from trialkit.core.util import describe_value, error_message, js_number
 
 
 def tag(name: str) -> CasePredicate:
@@ -107,7 +107,9 @@ def evaluate_check(
     """Runs one check over the cases that it covers.
 
     A check never passes or fails over a subset: when a covered case did not run in this process,
-    the outcome is `skip` (or `fail` with `partial_checks="fail"`).
+    the outcome is `skip` (or `fail` with `partial_checks="fail"`). A `where` that raises, and an
+    `evaluate` that raises an infrastructure error, end the check in `error`. An `evaluate` that
+    raises any other error fails the check, and the message of the error is its reason.
     """
     try:
         return _decide(check, cases, results, partial_checks)
@@ -117,6 +119,17 @@ def evaluate_check(
             outcome="error",
             reason=f"the check threw: {to_error_info(error).message}",
         )
+
+
+def _evaluate(check: SetCheck, counted: Sequence[CaseResult]) -> CheckResult:
+    """Calls `evaluate`. An error that is no infrastructure problem is the verdict of the check."""
+    try:
+        result = check.evaluate(counted)
+    except Exception as error:
+        if error_class(error) == "error":
+            raise
+        return CheckResult(name=check.name, outcome="fail", reason=error_message(error))
+    return _check_result(check, result)
 
 
 def _decide(
@@ -154,7 +167,7 @@ def _decide(
     if not counted:
         return CheckResult(name=name, outcome="skip", reason="every covered case is xfail or xpass")
 
-    return _check_result(check, check.evaluate(counted))
+    return _evaluate(check, counted)
 
 
 def _check_result(check: SetCheck, result: object) -> CheckResult:
