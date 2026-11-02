@@ -232,13 +232,14 @@ class Run(Generic[InputT, ExpectedT]):
         When the policy wanted another trial but the budget did not let it start, that is why the
         run stopped.
         """
-        stopped = self._should_continue(state) and self._budget_reached()
+        wanted = self._should_continue(state)
+        stopped = wanted and self._budget_reached()
         if stopped:
             self._stop("tokenBudget")
-        outcome, reason = _verdict(case, state, self._policy)
+        outcome, reason = _verdict(case, state, self._policy, wanted=wanted)
         # The budget stopped the trials before the verdict: the case did not finish. That is not
         # an error.
-        if outcome == "error" and stopped and state.errors <= self._policy.error_retries:
+        if outcome == "error" and stopped:
             reason = f"{self._budget_reason()} before the verdict"
             return _case_result(case, state, "skip", reason, program)
         return _case_result(case, state, outcome, reason, program)
@@ -458,13 +459,12 @@ async def run_eval(
     workers = [asyncio.ensure_future(worker()) for _ in range(count)]
     try:
         await asyncio.gather(*workers)
-    except BaseException as error:
-        queue.clear()
+    except BaseException:
+        # A worker raised (`filter` did), or the task of `run_eval` was cancelled. Cancel the
+        # workers that still run: `run_case` records why each case that it cut short stopped, and
+        # a worker never takes a new case after it was cancelled.
         for task in workers:
             task.cancel()
-        if isinstance(error, asyncio.CancelledError):
-            run._stop("signal")
-        await asyncio.gather(*workers, return_exceptions=True)
         await run.finish()
         raise
     return await run.finish()
@@ -507,14 +507,31 @@ def _skipped(
     """
     if decide(state.passes, state.passes + state.failures, policy) is None:
         return _case_result(case, state, "skip", trial.reason, program)
-    outcome, reason = _verdict(case, state, policy)
+    outcome, reason = _verdict(case, state, policy, wanted=False)
     return _case_result(case, state, outcome, reason, program)
 
 
+def _reason_without_verdict(state: _CaseState, *, wanted: bool) -> str:
+    """Why a case that no trial decided ends in `error`.
+
+    The errors used up the retries: the reason is the error of the last trial, which erred. Or the
+    policy wanted another trial, and `finish()` did not let it start: the reason says so, and adds
+    the error of the last trial when that trial erred. An earlier error that a later trial
+    superseded is not the reason.
+    """
+    last = state.trials[-1] if state.trials else None
+    error = last.error if last is not None and last.outcome == "error" else None
+    shown = None if error is None else f"{error.name}: {error.message}"
+    if not wanted and shown is not None:
+        return shown
+    reason = "run finished before the verdict"
+    return reason if shown is None else f"{reason}; last error: {shown}"
+
+
 def _verdict(
-    case: EvalCase[Any, Any], state: _CaseState, policy: TrialPolicy
+    case: EvalCase[Any, Any], state: _CaseState, policy: TrialPolicy, *, wanted: bool
 ) -> tuple[CaseOutcome, str | None]:
-    """The case outcome and its reason.
+    """The case outcome and its reason. `wanted` says that the policy wanted another trial.
 
     When errors ended the trials before the verdict was decided, the outcome is `error`: an error
     trial never turns into a fail. A trial that failed because the task raised an error that is no
@@ -523,11 +540,7 @@ def _verdict(
     counted = state.passes + state.failures
     verdict = decide(state.passes, counted, policy)
     if verdict is None:
-        last_error = next(
-            (t.error for t in reversed(state.trials) if t.outcome == "error" and t.error), None
-        )
-        reason = f"{last_error.name}: {last_error.message}" if last_error else "no trial ran"
-        return "error", reason
+        return "error", _reason_without_verdict(state, wanted=wanted)
     if case.xfail is not None:
         if verdict == "fail":
             return "xfail", case.xfail

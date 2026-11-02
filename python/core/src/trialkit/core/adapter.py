@@ -734,7 +734,7 @@ def _case_report(result: CaseResult, needs: int, *, test_form: bool = False) -> 
             )
         case "error":
             message = _errored_message(result, reason, needs)
-            last = _last_error_trial(result.trials)
+            last = _exception_of_the_last_trial(result.trials)
             if last is not None and is_misuse(last):
                 raise _misuse_error(last, message) from last.__cause__
             raise InfrastructureError(message) from last
@@ -853,12 +853,14 @@ def _raise_body_failure(result: CaseResult, needs: int) -> NoReturn:
     raise error.with_traceback(original.__traceback__) from original.__cause__
 
 
-def _last_error_trial(trials: Sequence[TrialResult]) -> BaseException | None:
-    """The exception of the last trial that ended in `error`, when the run kept it."""
-    return next(
-        (trial.exception for trial in reversed(trials) if trial.outcome == "error" and trial.error),
-        None,
-    )
+def _exception_of_the_last_trial(trials: Sequence[TrialResult]) -> BaseException | None:
+    """The exception of the last trial, when that trial ended in `error` and the run kept it.
+
+    An earlier error that a later trial superseded is not the reason of the case, so it is not the
+    cause of the test error either.
+    """
+    last = trials[-1] if trials else None
+    return last.exception if last is not None and last.outcome == "error" else None
 
 
 def _last_failed_exception(trials: Sequence[TrialResult]) -> BaseException | None:

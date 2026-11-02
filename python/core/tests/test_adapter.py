@@ -529,6 +529,45 @@ class TestCaseTests:
         assert message_of(error).startswith("0/0 trials passed, 2 errors, needs 1; ")
         assert str(error.__cause__) == "refused in trial 2"
 
+    @pytest.mark.parametrize(
+        ("second", "verdict", "counts"),
+        [
+            ("pass", "all", "1/1 trials passed, 1 error, needs 3"),
+            ("fail by an error of the task", "majority", "0/1 trials passed, 1 error, needs 2"),
+        ],
+    )
+    @asynctest
+    async def test_has_no_cause_when_a_later_trial_superseded_the_error_and_the_run_finished(
+        self, second: str, verdict: str, counts: str
+    ) -> None:
+        closing: list[asyncio.Future[list[str]]] = []
+
+        async def flaky(text: str, ctx: TrialContext) -> str:
+            if ctx.trial == 1:
+                raise ConnectionError("refused in trial 1")
+            # The run finishes while the case still wants a third trial.
+            closing.append(asyncio.ensure_future(suite.close()))
+            if second != "pass":
+                raise TypeError("bad json")
+            return RIGHT
+
+        definition = replace(
+            define([EvalCase(id="case", input="x", expected="x")]),
+            task=flaky,
+            trials=3,
+            verdict=verdict,  # type: ignore[arg-type]
+            error_retries=1,
+        )
+        suite = create_suite(definition)
+
+        error = (await execute(suite, "case")).error
+        await closing[0]
+
+        assert isinstance(error, InfrastructureError)
+        assert message_of(error) == f"{counts}; run finished before the verdict"
+        # The error of trial 1 is no reason of the case: a later trial did not err.
+        assert error.__cause__ is None
+
     @asynctest
     async def test_skips_a_case_that_did_not_run_with_the_reason(self) -> None:
         suite = create_suite(OUTCOMES)

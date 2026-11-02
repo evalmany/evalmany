@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gc
 import itertools
 import math
 import re
@@ -20,6 +21,7 @@ from python.core.tests.support import (
     assert_frames_of_core_are_hidden,
     asynctest,
     equals,
+    loop_problems,
     named_scorer,
     nested,
     scripted_eval,
@@ -722,6 +724,117 @@ class TestCancellation:
         completed = reporter.events[-1]
         assert completed["type"] == "RunCompleted"
         assert (completed["summary"]["ok"], completed["summary"]["stoppedBy"]) == (False, "signal")
+
+
+class TestWhatTheLoopReportsAboutATrial:
+    """The event loop reports a task that failed and that nobody read, and a callback that
+    raised. It only logs them, so a test has to ask `loop_problems`."""
+
+    @pytest.mark.parametrize("ignores_the_cancellation", [False, True])
+    @asynctest
+    async def test_reports_nothing_for_the_task_that_a_timeout_left_behind(
+        self, ignores_the_cancellation: bool
+    ) -> None:
+        problems = loop_problems()
+        release = asyncio.Event()
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                if not ignores_the_cancellation:
+                    raise
+            # A task that ignored the cancellation goes on, and fails after its trial ended.
+            await release.wait()
+            raise ValueError("late")
+
+        # A real 10 ms wait: the trial must time out before the task ends.
+        result = await run_eval(single_case_eval(task), trial_timeout_ms=10)
+        release.set()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        gc.collect()
+
+        assert result.cases[0].outcome == "error"
+        assert problems == []
+
+    @asynctest
+    async def test_reports_nothing_for_a_scorer_that_fails_after_its_trial_ended(self) -> None:
+        problems = loop_problems()
+        release = asyncio.Event()
+        ignored = asyncio.Event()
+
+        class Unreachable:
+            version = "1"
+
+            def __init__(self, name: str, stubborn: bool) -> None:
+                self.name = name
+                self.stubborn = stubborn
+
+            async def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+                if self.stubborn:
+                    try:
+                        await asyncio.Event().wait()
+                    except asyncio.CancelledError:
+                        ignored.set()  # The trial ended, and the scorer goes on.
+                    await release.wait()
+                raise InfrastructureError(f"{self.name} is unreachable")
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        result = await run_eval(
+            single_case_eval(task, scorers=[Unreachable("one", False), Unreachable("two", True)])
+        )
+        await asyncio.wait_for(ignored.wait(), LOOP_LIMIT_S)
+        release.set()
+        for _ in range(3):
+            await asyncio.sleep(0)
+
+        # The first scorer ended the trial. The second one failed after that, and nobody reads
+        # its error.
+        assert result.cases[0].reason == "InfrastructureError: one is unreachable"
+        del result
+        gc.collect()
+        assert problems == []
+
+    @asynctest
+    async def test_a_scorer_that_raises_a_cancellation_ends_the_trial_in_error(self) -> None:
+        class Cancels:
+            name = "cancels"
+            version = "1"
+
+            async def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+                raise asyncio.CancelledError
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        result = await run_eval(single_case_eval(task, scorers=[Cancels()]))
+
+        case = result.cases[0]
+        assert (case.outcome, case.reason) == (
+            "error",
+            "CancelledError: the task or a scorer was cancelled",
+        )
+        # The cancellation came from inside the trial: no one stopped the run.
+        assert result.summary.stopped_by is None
+
+    @pytest.mark.parametrize(
+        ("input_tokens", "output_tokens", "usage"),
+        [(1, 0, TokenUsage(1, 0)), (0, 1, TokenUsage(0, 1)), (0, 0, None)],
+    )
+    @asynctest
+    async def test_records_the_usage_of_a_single_token_of_either_kind_and_none_for_no_token(
+        self, input_tokens: int, output_tokens: int, usage: TokenUsage | None
+    ) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens, output_tokens)
+            return RIGHT
+
+        result = await run_eval(single_case_eval(task))
+
+        assert result.cases[0].trials[0].usage == usage
 
 
 class TestConcurrency:
@@ -1466,11 +1579,72 @@ class TestACaseThatTheRunCutsShort:
 
         case = await running
 
-        # No budget stopped the case. The run did not record it, and it started no second trial.
-        assert case.outcome == "error"
+        # No budget stopped the case, and no trial errored: the run ended before the verdict.
+        # The run did not record it, and it started no second trial.
+        assert (case.outcome, case.reason) == ("error", "run finished before the verdict")
         assert (case.passes, len(case.trials)) == (1, 1)
         assert finished.cases == ()
         assert finished.summary.stopped_by is None
+
+    @pytest.mark.parametrize(
+        ("script", "policy", "reason"),
+        [
+            pytest.param(["pass"], {}, "run finished before the verdict", id="no trial erred"),
+            pytest.param(
+                ["error"],
+                {},
+                "run finished before the verdict; last error: InfrastructureError: boom",
+                id="the last trial erred",
+            ),
+            pytest.param(
+                ["error", "pass"],
+                {},
+                "run finished before the verdict",
+                id="a later trial superseded the error",
+            ),
+            pytest.param(
+                ["throw"],
+                {"verdict": "majority"},
+                "run finished before the verdict",
+                id="the last trial failed with an error of the task",
+            ),
+            pytest.param(
+                ["error"],
+                {"error_retries": 0},
+                "InfrastructureError: boom",
+                id="the errors used up the retries",
+            ),
+        ],
+    )
+    @asynctest
+    async def test_names_the_error_of_the_last_trial_only_when_that_trial_erred(
+        self, script: list[str], policy: dict[str, Any], reason: str
+    ) -> None:
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            if ctx.trial == len(script):
+                # The last trial of the script waits for `finish()`.
+                entered.set()
+                await release.wait()
+            step = script[ctx.trial - 1]
+            if step == "error":
+                raise InfrastructureError("boom")
+            if step == "throw":
+                raise TypeError("bad json")
+            return RIGHT
+
+        definition = single_case_eval(task, **{"trials": 3, "error_retries": 1, **policy})
+        run = await start_run(definition)
+        running = asyncio.ensure_future(run.run_case(definition.dataset.cases[0]))
+        await entered.wait()
+        await run.finish()
+        release.set()
+
+        case = await running
+
+        assert (case.outcome, case.reason) == ("error", reason)
 
 
 class TestTraceId:
@@ -2239,15 +2413,19 @@ class TestRobustness:
         self,
     ) -> None:
         reporter = MemoryReporter()
+        cancelled = asyncio.Event()
 
         async def task(case_id: str, ctx: TrialContext) -> str:
-            await asyncio.Event().wait()  # The case that never ends.
+            try:
+                await asyncio.Event().wait()  # The case that never ends.
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
             return RIGHT
 
         definition, _ = scripted_eval({"stuck": ["pass"], "b": ["pass"]}, task=task)
 
-        # Without the cancel, `run_eval` would wait for ever for the case that is stuck. The
-        # limit is there to fail the test, not to pass it.
+        # The limit is there to fail the test, not to pass it.
         with pytest.raises(RuntimeError, match="bad filter"):
             await asyncio.wait_for(
                 run_eval(
@@ -2259,6 +2437,8 @@ class TestRobustness:
                 timeout=LOOP_LIMIT_S,
             )
 
+        # The run does not leave the case that is stuck to run on: its task gets the cancellation.
+        await asyncio.wait_for(cancelled.wait(), LOOP_LIMIT_S)
         summary = reporter.events[-1]["summary"]
         assert (reporter.events[-1]["type"], summary["ok"], summary["stoppedBy"]) == (
             "RunCompleted",
@@ -2371,3 +2551,59 @@ class TestRobustness:
         result = await run_eval(single_case_eval(task))
         assert result.cases[0].outcome == "fail"
         assert result.cases[0].reason == "0 of 1 trials passed, needs 1; Outcome: failed outside"
+
+
+class TestUsageThatIsNotGiven:
+    @asynctest
+    async def test_counts_zero_for_a_kind_of_token_that_the_task_does_not_give(self) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=2)
+            ctx.add_usage(output_tokens=3)
+            return RIGHT
+
+        result = await run_eval(single_case_eval(task))
+
+        assert result.cases[0].trials[0].usage == TokenUsage(2, 3)
+
+
+class TestTheFramesOfCoreInTheErrorOfATrial:
+    @asynctest
+    async def test_hides_them_in_the_error_of_a_task_and_in_the_error_of_a_scorer(self) -> None:
+        async def raises(_: str, ctx: TrialContext) -> str:
+            raise ValueError("the task")
+
+        async def passes(_: str, ctx: TrialContext) -> str:
+            return RIGHT
+
+        class Unreachable:
+            name = "judge"
+            version = "1"
+
+            async def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
+                raise InfrastructureError("the judge cannot be reached")
+
+        for definition in (
+            single_case_eval(raises),
+            single_case_eval(passes, scorers=[Unreachable()]),
+        ):
+            trial = (await run_eval(definition)).cases[0].trials[0]
+
+            assert trial.exception is not None
+            assert_frames_of_core_are_hidden(trial.exception)
+
+
+class TestABudgetThatStopsACaseWhoseVerdictIsDecided:
+    @asynctest
+    async def test_keeps_the_verdict_and_names_the_budget_as_the_reason_that_the_run_stopped(
+        self,
+    ) -> None:
+        async def task(_: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=10)
+            return "wrong"
+
+        # One failing trial decides the verdict `all`. Early stop is off, so the case wants more
+        # trials, and the budget does not let them start.
+        result = await run_eval(single_case_eval(task, trials=3, early_stop=False), token_budget=10)
+
+        assert result.cases[0].outcome == "fail"
+        assert result.summary.stopped_by == "tokenBudget"

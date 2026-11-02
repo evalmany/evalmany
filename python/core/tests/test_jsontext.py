@@ -64,6 +64,12 @@ class TestNestsTooDeep:
         assert nests_too_deep('{"k":[' * 250) is False
         assert nests_too_deep('{"k":[' * 251) is True
 
+    def test_counts_the_levels_again_after_a_container_ended(self) -> None:
+        # Ten closed pairs, then one level too many: a count that fell too far at each end would
+        # stay under the limit.
+        assert nests_too_deep("[" + "[]" * 10 + "[" * MAX_DEPTH) is True
+        assert nests_too_deep("[" + "[]" * 10 + "[" * (MAX_DEPTH - 1)) is False
+
     def test_counts_a_closed_level_no_more(self) -> None:
         assert nests_too_deep("[]" * (MAX_DEPTH * 2)) is False
         assert nests_too_deep("[" * MAX_DEPTH + "]" * MAX_DEPTH + "[") is False
@@ -301,6 +307,10 @@ class TestNumberText:
             (123456789.125, "123456789.125"),
             (1e15, "1000000000000000"),
             (1e16, "10000000000000000"),
+            (12345678901234568.0, "12345678901234568"),
+            (-1.2345678901234567e20, "-123456789012345670000"),
+            (1e-5, "0.00001"),
+            (-1.5e-6, "-0.0000015"),
             (1e21, "1e+21"),
             (1e-6, "0.000001"),
             (1e-7, "1e-7"),
@@ -434,3 +444,11 @@ class TestJsonText:
         finally:
             sys.setrecursionlimit(limit)
         assert text == "[" * MAX_DEPTH + "]" * MAX_DEPTH
+
+
+def test_the_writer_counts_the_levels_again_after_a_container_ended() -> None:
+    # `[[]]` closes two levels before the second item starts: a count that fell too far at each
+    # end would let that item have more levels than the limit.
+    assert json_text([[[]], nested(MAX_DEPTH - 1, "arrays")]).startswith("[[[]],[")
+    with pytest.raises(ValueError, match=TOO_DEEP):
+        json_text([[[]], nested(MAX_DEPTH, "arrays")])

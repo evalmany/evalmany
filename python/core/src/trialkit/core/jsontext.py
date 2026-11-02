@@ -241,19 +241,18 @@ def number_text(number: int | float) -> str:
     if "e" not in plain:
         # Python prints a float between 1e-4 and 1e16 as ECMAScript does, except that it keeps `.0`.
         return plain.removesuffix(".0")
-    # repr gives the shortest round-trip digits; Decimal(str) parses them exactly, whatever the
-    # decimal context is.
+    # `repr` writes an exponent only below 1e-4 and from 1e16, with the shortest digits that read
+    # back as the same double and no trailing zero. So `n`, the position of the decimal point, is
+    # -4 or less (below 1e-4) or 17 or more (from 1e16), and the digits never hold the decimal
+    # point inside (the step of ECMAScript for `0 < n <= 21` and `k > n`). `Decimal(str)` parses
+    # the digits exactly, whatever the decimal context is.
     _, digit_tuple, exponent = Decimal(repr(abs(double))).as_tuple()
     assert isinstance(exponent, int)
-    all_digits = "".join(map(str, digit_tuple))
-    digits = all_digits.rstrip("0")
-    exponent += len(all_digits) - len(digits)
+    digits = "".join(map(str, digit_tuple))
     sign = "-" if double < 0 else ""
-    k, n = len(digits), len(digits) + exponent  # n: position of the decimal point
+    k, n = len(digits), len(digits) + exponent
     if k <= n <= 21:
         return sign + digits + "0" * (n - k)
-    if 0 < n <= 21:
-        return sign + digits[:n] + "." + digits[n:]
     if -6 < n <= 0:
         return sign + "0." + "0" * -n + digits
     mantissa = digits if k == 1 else digits[0] + "." + digits[1:]

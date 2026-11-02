@@ -223,8 +223,8 @@ async def _score_all(
         await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
         for task in tasks:
             if task.done():
-                if task.cancelled():
-                    raise asyncio.CancelledError("a scorer was cancelled")
+                # A scorer that was cancelled has no error to return: `exception` raises
+                # `CancelledError`, and the trial ends as a cancelled task.
                 failure = task.exception()
                 if failure is not None:
                     raise failure

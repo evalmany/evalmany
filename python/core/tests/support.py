@@ -436,3 +436,16 @@ def asynctest(test: Callable[P, Coroutine[Any, Any, None]]) -> Callable[P, None]
         asyncio.run(test(*args, **kwargs))
 
     return run
+
+
+def loop_problems() -> list[dict[str, Any]]:
+    """Records what the running event loop reports: an error that nobody read, a failing callback.
+
+    Call it first in an async test. The loop gives such a problem to its exception handler, which
+    only logs it, so a test that does not look at the problems passes unseen.
+    """
+    problems: list[dict[str, Any]] = []
+    asyncio.get_running_loop().set_exception_handler(
+        lambda _loop, context: problems.append(context)
+    )
+    return problems

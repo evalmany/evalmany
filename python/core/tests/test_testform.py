@@ -8,14 +8,17 @@ traceback of a failed test. A test here plays the runner, as the tests of `creat
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import gc
 import inspect
 import threading
 import traceback
 import warnings
-from collections.abc import Mapping
-from typing import Any
+import weakref
+from collections.abc import Callable, Coroutine, Mapping
+from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -23,6 +26,8 @@ from python.core.tests.support import (
     MemoryReporter,
     assert_frames_of_core_are_hidden,
     asynctest,
+    loop_problems,
+    nested,
 )
 from trialkit.core import (
     AtLeast,
@@ -46,9 +51,10 @@ from trialkit.core.adapter import (
     create_suite,
     eval_settings,
 )
-from trialkit.core.errors import is_misuse
+from trialkit.core.errors import SkipSignal, is_misuse
 from trialkit.core.hashing import config_hash
 from trialkit.core.policy import TrialPolicy, resolve_policy
+from trialkit.core.testform import BodyProgram, _is_hidden
 
 LOOP_LIMIT_S = 5
 
@@ -800,21 +806,125 @@ class TestRunAndScore:
         def judge(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
             raise ConnectionError("the judge cannot be reached")
 
+        caught: list[BaseException] = []
+
         async def body(test: EvalTestContext) -> None:
-            with contextlib.suppress(ConnectionError):
+            try:
                 await test.score(judge, "x")
+            except Exception as error:
+                caught.append(error)
 
         reporter = MemoryReporter()
         suite = suite_of("a", reporters=[reporter])
         report = await run_all(suite, body)
         await suite.close()
 
+        # The body gets the error of the scorer, and not a score that does not pass.
+        assert [type(error) for error in caught] == [ConnectionError]
         assert isinstance(report["a"], InfrastructureError)
         assert str(report["a"]) == (
             "0/0 trials passed, 1 error, needs 1; ConnectionError: the judge cannot be reached"
         )
         (trial,) = [e for e in reporter.events if e["type"] == "TrialCompleted"]
         assert (trial["outcome"], trial["scores"]) == ("error", [])
+
+    @asynctest
+    async def test_a_scorer_that_skips_skips_the_case_and_a_body_may_catch_the_skip(self) -> None:
+        @scorer(name="account", version="1")
+        def account(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            ctx.skip("no account")
+
+        async def leaving(test: EvalTestContext) -> None:
+            await test.score(account, "x")
+
+        async def catching(test: EvalTestContext) -> None:
+            with contextlib.suppress(SkipSignal):
+                await test.score(account, "x")
+
+        reporter = MemoryReporter()
+        suite = suite_of("left", "caught", reporters=[reporter])
+        report = await run_all(suite, {"left": leaving, "caught": catching})
+        await suite.close()
+
+        # A skip that leaves the body ends the case in `skip`, and the case has no trial result.
+        assert report["left"] == TestReport("skip", "no account")
+        # A body that catches the skip goes on, and its trial passes.
+        assert report["caught"] == TestReport("pass")
+        trials = [
+            (e["caseId"], e["outcome"]) for e in reporter.events if e["type"] == "TrialCompleted"
+        ]
+        assert trials == [("caught", "pass")]
+
+    @asynctest
+    async def test_a_scorer_that_returns_a_bad_result_ends_the_trial_in_error_also_when_caught(
+        self,
+    ) -> None:
+        @scorer(name="rich", version="1")
+        def rich(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            return ScoreValue(2.0, True)  # The value of a score is from 0 to 1.
+
+        caught: list[BaseException] = []
+
+        async def body(test: EvalTestContext) -> None:
+            try:
+                await test.score(rich, "x")
+            except Exception as error:
+                caught.append(error)
+
+        report = await run_all(suite_of("a"), body)
+
+        assert [type(error) for error in caught] == [TypeError]
+        assert is_misuse(caught[0])
+        error = report["a"]
+        assert type(error) is TypeError
+        assert is_misuse(error)
+        assert str(error).startswith(
+            '0/0 trials passed, 1 error, needs 1; TypeError: scorer "rich" returned'
+        )
+
+    @asynctest
+    async def test_records_the_data_of_a_score(self) -> None:
+        @scorer(name="judge", version="1")
+        def judge(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            return ScoreValue(1.0, True, "fine", data={"tokens": 3})
+
+        async def body(test: EvalTestContext) -> None:
+            await test.score(judge, "x")
+
+        reporter = MemoryReporter()
+        suite = suite_of("a", reporters=[reporter])
+        await run_all(suite, body)
+        await suite.close()
+
+        (trial,) = [e for e in reporter.events if e["type"] == "TrialCompleted"]
+        assert trial["scores"][0] == {
+            "name": "judge",
+            "version": "1",
+            "value": 1,
+            "pass": True,
+            "reason": "fine",
+            "data": {"tokens": 3},
+        }
+
+    @asynctest
+    async def test_the_error_of_the_trial_is_the_first_wrong_call_also_when_the_body_catches_each(
+        self,
+    ) -> None:
+        bad: Any = object()
+
+        async def body(test: EvalTestContext) -> None:
+            with contextlib.suppress(TypeError):
+                await test.run(bad)  # The first wrong call.
+            with contextlib.suppress(TypeError):
+                test.score(bad, "x")  # type: ignore[unused-coroutine]
+
+        report = await run_all(suite_of("a"), body)
+
+        error = report["a"]
+        assert type(error) is TypeError
+        assert str(error).startswith(
+            "0/0 trials passed, 1 error, needs 1; TypeError: run: the input must be JSON: "
+        )
 
     @pytest.mark.parametrize(
         "scoring",
@@ -825,6 +935,7 @@ class TestRunAndScore:
         self, scoring: str
     ) -> None:
         scored = asyncio.Event()
+        problems = loop_problems()
 
         @scorer(name="late", version="1")
         async def late(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
@@ -860,6 +971,10 @@ class TestRunAndScore:
         assert case_of(reporter, "a")["reason"] == "TypeError: score() was not awaited"
         (trial,) = [e for e in reporter.events if e["type"] == "TrialCompleted"]
         assert (trial["outcome"], trial["scores"]) == ("error", [])
+        # Nobody read the score, so its error is no error that the loop reports as unread.
+        del report, error, suite
+        gc.collect()
+        assert problems == []
 
     @asynctest
     async def test_a_score_that_the_body_awaits_later_in_another_task_is_awaited(self) -> None:
@@ -877,15 +992,44 @@ class TestRunAndScore:
         [
             (object(), "score: scorer.name must be a non-empty string, got undefined"),
             (
+                type("EmptyName", (), {"name": "", "version": "1", "score": print})(),
+                'score: scorer.name must be a non-empty string, got ""',
+            ),
+            (
+                type("NumberName", (), {"name": 5, "version": "1", "score": print})(),
+                "score: scorer.name must be a non-empty string, got 5",
+            ),
+            (
                 type("NoVersion", (), {"name": "n"})(),
                 "score: scorer.version must be a non-empty string, got undefined",
+            ),
+            (
+                type("EmptyVersion", (), {"name": "n", "version": "", "score": print})(),
+                'score: scorer.version must be a non-empty string, got ""',
+            ),
+            (
+                type("NumberVersion", (), {"name": "n", "version": 3, "score": print})(),
+                "score: scorer.version must be a non-empty string, got 3",
             ),
             (
                 type("NoScore", (), {"name": "n", "version": "1"})(),
                 "score: scorer.score must be a function, got undefined",
             ),
+            (
+                type("TextScore", (), {"name": "n", "version": "1", "score": "x"})(),
+                'score: scorer.score must be a function, got "x"',
+            ),
         ],
-        ids=["no name", "no version", "no score function"],
+        ids=[
+            "no name",
+            "an empty name",
+            "a name that is a number",
+            "no version",
+            "an empty version",
+            "a version that is a number",
+            "no score function",
+            "a score that is text",
+        ],
     )
     @asynctest
     async def test_ends_the_trial_in_error_for_a_scorer_that_is_not_valid_also_when_caught(
@@ -922,12 +1066,16 @@ class TestRunAndScore:
             except RuntimeError as error:
                 refused.append(error)
 
-        with warnings.catch_warnings():
-            # The coroutine that the refused call made must be closed, not left unawaited.
-            warnings.simplefilter("error")
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             await run_all(suite_of("a"), on_the_loop)
-        assert len(refused) == 1
-        assert "block the thread" in str(refused[0])
+            assert len(refused) == 1
+            assert "block the thread" in str(refused[0])
+            # The coroutine that the refused call made must be closed, not left unawaited. The
+            # error holds the frame of the call, so let the error go first.
+            refused.clear()
+            gc.collect()
+        assert [str(w.message) for w in caught if "never awaited" in str(w.message)] == []
 
 
 # --- assertion errors and the error of the task -----------------------------------------------
@@ -1166,6 +1314,9 @@ class TestTheEndOfATrial:
         assert "TimeoutError: trial timed out after 1000 ms" in str(error)
         assert calls == ["before"]
         assert [str(e) for e in stale] == ["run: the trial has ended", "score: the trial has ended"]
+        for late_call in stale:
+            assert is_misuse(late_call)
+            assert_frames_of_core_are_hidden(late_call)
         # Only the call that settled in its trial recorded an attachment.
         runs = [e["value"] for e in reporter.events if e["type"] == "Attachment"]
         assert runs == [{"input": "before", "output": "before"}]
@@ -1189,7 +1340,10 @@ class TestTheEndOfATrial:
 
         suite = suite_of("a", task=task, trial_timeout_ms=50)
 
-        # A real 50 ms timer: the task never ends by itself.
+        # A real 50 ms timer: the task never ends by itself. The task starts in the first turn of
+        # the loop, before the timer can fire, so a starved core cannot end the trial first (150
+        # runs on one core with three busy loops: no failure). The tests with a thread hop have a
+        # limit of 1 s for that reason.
         report = await run_all(suite, body)
 
         assert isinstance(report["a"], InfrastructureError)
@@ -1202,6 +1356,7 @@ class TestTheEndOfATrial:
         cancelled = asyncio.Event()
         started = threading.Event()
         released = threading.Event()
+        ended: list[BaseException] = []
         loop = asyncio.get_running_loop()
 
         async def task(text: str) -> str:
@@ -1217,17 +1372,23 @@ class TestTheEndOfATrial:
         def body(test: EvalTestContext) -> None:
             try:
                 test.run_from_thread("x")
+            except RuntimeError as error:
+                ended.append(error)
             finally:
                 released.set()
 
-        suite = suite_of("a", task=task, trial_timeout_ms=50)
+        suite = suite_of("a", task=task, trial_timeout_ms=1000)
 
-        # A real 50 ms timer: the task never ends by itself.
+        # A real 1 s timer: the task never ends by itself. The call of the body has to hop from
+        # its thread to the loop before the trial ends, which a starved core can take a while.
         await run_all(suite, body)
 
         assert await asyncio.to_thread(released.wait, LOOP_LIMIT_S)
         await asyncio.wait_for(cancelled.wait(), LOOP_LIMIT_S)
         await suite.close()
+        # The thread gets an error of core, and not the cancellation of the call.
+        assert [str(error) for error in ended] == ["the trial has ended, so the call was cancelled"]
+        assert is_misuse(ended[0])
 
     @asynctest
     async def test_a_body_that_outlives_its_trial_never_reaches_the_next_trial(self) -> None:
@@ -1282,9 +1443,12 @@ class TestTheEndOfATrial:
     @asynctest
     async def test_a_score_that_has_not_settled_when_the_trial_ends_is_cancelled(self) -> None:
         cancelled = asyncio.Event()
+        problems = loop_problems()
+        scoring: list[asyncio.Task[Any] | None] = []
 
         @scorer(name="slow", version="1")
         async def slow(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            scoring.append(asyncio.current_task())
             try:
                 await asyncio.Event().wait()
             except asyncio.CancelledError:
@@ -1303,6 +1467,47 @@ class TestTheEndOfATrial:
         assert is_misuse(error)
         assert str(error).endswith("TypeError: score() was not awaited")
         await asyncio.wait_for(cancelled.wait(), LOOP_LIMIT_S)
+        await asyncio.sleep(0)
+        # The task of the scorer ended as a cancelled task, and the loop has nothing to report.
+        (task,) = scoring
+        assert task is not None
+        assert task.cancelled()
+        scoring.clear()
+        del report, error, task
+        gc.collect()
+        assert problems == []
+
+    @asynctest
+    async def test_a_score_that_fails_after_the_end_of_its_trial_is_no_problem_of_the_loop(
+        self,
+    ) -> None:
+        problems = loop_problems()
+        release = asyncio.Event()
+        ignored = asyncio.Event()
+
+        @scorer(name="stubborn", version="1")
+        async def stubborn(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                ignored.set()  # The trial ended, and the scorer goes on.
+            await release.wait()
+            raise ConnectionError("the judge cannot be reached")
+
+        async def body(test: EvalTestContext) -> None:
+            test.score(stubborn, "x")  # type: ignore[unused-coroutine]
+            await asyncio.sleep(0)  # The scorer starts, and the body returns without awaiting it.
+
+        report = await run_all(suite_of("a"), body)
+        await asyncio.wait_for(ignored.wait(), LOOP_LIMIT_S)
+        release.set()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        del report
+        gc.collect()
+
+        # The scorer failed after its trial ended, and nobody reads its error.
+        assert problems == []
 
 
 class TestACallThatTheBodyDoesNotAwait:
@@ -1321,18 +1526,21 @@ class TestACallThatTheBodyDoesNotAwait:
         async def body(test: EvalTestContext) -> None:
             test.run("x")  # type: ignore[unused-coroutine]
 
-        with warnings.catch_warnings():
-            # The coroutine that nobody awaited must be closed, and not left for the garbage
-            # collector to warn about.
-            warnings.simplefilter("error", RuntimeWarning)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             report = await run_all(suite_of("a", task=task), body)
+            error = report["a"]
+            assert type(error) is TypeError
+            assert is_misuse(error)
+            assert str(error) == (
+                "0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited"
+            )
+            assert calls == []
+            # The coroutine that nobody awaited must be closed, and not left for the garbage
+            # collector to warn about. The error holds the frame of the call, so let it go first.
+            del report, error
             gc.collect()
-
-        error = report["a"]
-        assert type(error) is TypeError
-        assert is_misuse(error)
-        assert str(error) == "0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited"
-        assert calls == []
+        assert [str(w.message) for w in caught if "never awaited" in str(w.message)] == []
 
     @asynctest
     async def test_an_assertion_on_the_coroutine_is_an_error_and_not_a_failure(self) -> None:
@@ -1509,6 +1717,332 @@ class TestACallThatTheBodyDoesNotAwait:
         assert "run_from_thread()" in refused[0]
         assert "score_from_thread()" in refused[1]
         assert is_misuse(report["a"])
+
+
+# --- the calls of a trial, and what leaves the body -------------------------------------------
+
+
+class TestTheCallsOfATrial:
+    """What `run` and `score` keep while their trial lasts, and what they do after it ended."""
+
+    @asynctest
+    async def test_does_not_keep_a_call_that_ended_in_a_task_of_its_own(self) -> None:
+        seen: list[weakref.ref[asyncio.Task[Any]]] = []
+        kept: list[bool] = []
+
+        async def body(test: EvalTestContext) -> None:
+            call = asyncio.ensure_future(test.run("x"))
+            seen.append(weakref.ref(call))
+            await call
+            del call
+            await asyncio.sleep(0)
+            gc.collect()
+            kept.append(seen[0]() is not None)
+
+        assert (await run_all(suite_of("a"), body))["a"] == TestReport("pass")
+        assert kept == [False]
+
+    @asynctest
+    async def test_a_call_in_a_task_of_its_own_that_would_start_after_the_trial_ended_calls_nothing(
+        self,
+    ) -> None:
+        calls: list[str] = []
+        contexts: list[TrialContext] = []
+
+        def task(text: str, ctx: TrialContext) -> str:
+            calls.append(text)
+            contexts.append(ctx)
+            return text
+
+        async def body(test: EvalTestContext) -> None:
+            await test.run("first")
+            # The task of this call starts in the next turn of the loop. The trial ends before.
+            late = asyncio.ensure_future(test.run("late"))
+            contexts[0]._end()
+            with contextlib.suppress(Exception):
+                await late
+
+        await run_all(suite_of("a", task=task), body)
+
+        assert calls == ["first"]
+
+    @asynctest
+    async def test_releases_a_thread_that_waits_for_a_call_that_the_loop_has_not_started(
+        self,
+    ) -> None:
+        # A test of the context without the runner. The loop is blocked while the thread puts its
+        # call on it, so that the trial ends before the loop starts the call.
+        added = threading.Event()
+
+        class Watched(set[concurrent.futures.Future[Any]]):
+            def add(self, element: concurrent.futures.Future[Any]) -> None:
+                super().add(element)
+                added.set()
+
+        calls: list[str] = []
+
+        def task(text: str) -> str:
+            calls.append(text)
+            return text
+
+        ctx = TrialContext("a", 1, lambda name, value: None)
+        program = BodyProgram(
+            case=EvalCase(id="a", input=None),
+            body=passes,
+            task=task,
+            task_takes_context=False,
+            assertion_errors=(AssertionError,),
+        )
+        test = EvalTestContext(program, ctx)
+        test._blocking = Watched()
+        errors: list[BaseException] = []
+
+        def waits() -> None:
+            try:
+                test.run_from_thread("x")
+            except RuntimeError as error:
+                errors.append(error)
+
+        thread = threading.Thread(target=waits, daemon=True)
+        thread.start()
+        assert added.wait(LOOP_LIMIT_S)
+        ctx._end()
+        await asyncio.to_thread(thread.join, LOOP_LIMIT_S)
+
+        assert [str(error) for error in errors] == [
+            "the trial has ended, so the call was cancelled"
+        ]
+        assert calls == []
+
+    @asynctest
+    async def test_does_not_keep_a_call_that_a_thread_waited_for(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real = asyncio.run_coroutine_threadsafe
+        futures: list[weakref.ref[concurrent.futures.Future[Any]]] = []
+
+        def recording(
+            coroutine: Coroutine[Any, Any, Any], loop: asyncio.AbstractEventLoop
+        ) -> concurrent.futures.Future[Any]:
+            future = real(coroutine, loop)
+            futures.append(weakref.ref(future))
+            return future
+
+        monkeypatch.setattr(asyncio, "run_coroutine_threadsafe", recording)
+        kept: list[bool] = []
+
+        def body(test: EvalTestContext) -> None:
+            test.run_from_thread("first")
+            # The first call is long over: the loop has ended all that it did for it.
+            test.run_from_thread("second")
+            gc.collect()
+            kept.append(futures[0]() is not None)
+
+        assert (await run_all(suite_of("a"), body))["a"] == TestReport("pass")
+        assert kept == [False]
+
+    @asynctest
+    async def test_gives_a_thread_the_error_of_its_call_without_frames_of_concurrent_futures(
+        self,
+    ) -> None:
+        def task(text: str) -> str:
+            raise Missing(text)
+
+        seen: list[BaseException] = []
+
+        def body(test: EvalTestContext) -> None:
+            try:
+                test.run_from_thread("x")
+            except Missing as error:
+                seen.append(error)
+
+        await run_all(suite_of("a", task=task), body)
+
+        (error,) = seen
+        files = [Path(frame.filename) for frame in traceback.extract_tb(error.__traceback__)]
+        assert files
+        assert [file for file in files if "concurrent" in file.parts] == []
+
+
+class TestWhatLeavesTheBody:
+    @asynctest
+    async def test_a_body_that_raises_a_cancellation_ends_the_trial_in_error(self) -> None:
+        async def body(test: EvalTestContext) -> None:
+            raise asyncio.CancelledError
+
+        reporter = MemoryReporter()
+        suite = suite_of("a", reporters=[reporter])
+        report = await run_all(suite, body)
+        await suite.close()
+
+        assert isinstance(report["a"], InfrastructureError)
+        assert case_of(reporter, "a")["reason"] == (
+            "CancelledError: the task or a scorer was cancelled"
+        )
+
+    @pytest.mark.parametrize("stop", [KeyboardInterrupt, SystemExit])
+    def test_a_keyboard_interrupt_or_a_system_exit_of_a_body_stops_the_run(
+        self, stop: type[BaseException]
+    ) -> None:
+        async def body(test: EvalTestContext) -> None:
+            raise stop
+
+        async def main() -> None:
+            await run_all(suite_of("a"), body)
+
+        # It is no failing test: the person who pressed Ctrl+C wants the run to stop.
+        with pytest.raises(stop):
+            asyncio.run(main())
+
+    @pytest.mark.parametrize("stop", [KeyboardInterrupt, SystemExit])
+    def test_a_keyboard_interrupt_or_a_system_exit_of_a_scorer_stops_the_run(
+        self, stop: type[BaseException]
+    ) -> None:
+        @scorer(name="stops", version="1")
+        def stops(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+            raise stop
+
+        async def body(test: EvalTestContext) -> None:
+            await test.score(stops, "x")
+
+        async def main() -> None:
+            await run_all(suite_of("a"), body)
+
+        with pytest.raises(stop):
+            asyncio.run(main())
+
+
+class TestTheInputOfRun:
+    @pytest.mark.parametrize(("levels", "accepted"), [(498, True), (499, False)])
+    @asynctest
+    async def test_takes_an_input_as_deep_as_the_event_of_its_attachment_can_hold(
+        self, levels: int, accepted: bool
+    ) -> None:
+        async def body(test: EvalTestContext) -> None:
+            await test.run(nested(levels, "arrays"))
+
+        report = await run_all(suite_of("a"), body)
+
+        # The `Attachment` event and its value hold the input, so the input has two levels fewer.
+        if accepted:
+            assert report["a"] == TestReport("pass")
+        else:
+            error = report["a"]
+            assert type(error) is TypeError
+            assert str(error).endswith(
+                "TypeError: run: the input must be JSON: nested deeper than 500 levels"
+            )
+
+    @asynctest
+    async def test_refuses_an_input_that_has_a_lone_surrogate_because_it_cannot_be_hashed(
+        self,
+    ) -> None:
+        async def body(test: EvalTestContext) -> None:
+            await test.run("half of an emoji: \ud83d")
+
+        report = await run_all(suite_of("a"), body)
+
+        error = report["a"]
+        assert type(error) is TypeError
+        assert str(error).endswith(
+            "TypeError: run: the input must be JSON: a string has a lone surrogate"
+        )
+
+
+# --- the frames of core ------------------------------------------------------------------------
+
+
+async def _wrong_input(test: EvalTestContext) -> None:
+    await test.run(object())
+
+
+async def _wrong_scorer(test: EvalTestContext) -> None:
+    bad: Any = object()
+    test.score(bad, "x")  # type: ignore[unused-coroutine]
+
+
+async def _score_that_does_not_pass(test: EvalTestContext) -> None:
+    await test.score(exact, "x", "y")
+
+
+def _run_in_a_thread(test: EvalTestContext) -> None:
+    test.run("x")  # type: ignore[unused-coroutine]
+
+
+async def _run_from_thread_on_the_loop(test: EvalTestContext) -> None:
+    test.run_from_thread("x")
+
+
+def _score_that_does_not_pass_in_a_thread(test: EvalTestContext) -> None:
+    test.score_from_thread(exact, "x", "y")
+
+
+def _run_in_a_thread_for_a_task_that_raises(test: EvalTestContext) -> None:
+    test.run_from_thread("x")
+
+
+def _raises(text: str) -> str:
+    raise Missing(text)
+
+
+# The name of a way to fail, the body that fails that way, and the task that the eval has.
+_HIDDEN_FRAMES: dict[str, tuple[Body, Callable[[str], str]]] = {
+    "an input that is not JSON": (_wrong_input, echo),
+    "a scorer that is not valid": (_wrong_scorer, echo),
+    "a score that does not pass": (_score_that_does_not_pass, echo),
+    "run on the thread of a plain body": (_run_in_a_thread, echo),
+    "run_from_thread on the loop": (_run_from_thread_on_the_loop, echo),
+    "a score that does not pass in a plain body": (_score_that_does_not_pass_in_a_thread, echo),
+    "a task that raises, called from a plain body": (
+        _run_in_a_thread_for_a_task_that_raises,
+        _raises,
+    ),
+}
+
+
+class TestTheFramesOfCoreAreHidden:
+    """A runner shows the traceback of a failed test without the frames that set
+    `__tracebackhide__`, so the traceback has the lines of the test and none of core."""
+
+    @pytest.mark.parametrize("name", list(_HIDDEN_FRAMES))
+    @asynctest
+    async def test_hides_every_frame_of_core_in_the_error_of_a_test(self, name: str) -> None:
+        body, task = _HIDDEN_FRAMES[name]
+
+        report = await run_all(suite_of("a", task=task), body)
+
+        error = report["a"]
+        assert isinstance(error, Exception)
+        assert_frames_of_core_are_hidden(error)
+
+    @asynctest
+    async def test_hides_every_frame_of_core_in_the_error_of_another_input_in_a_later_trial(
+        self,
+    ) -> None:
+        trials: list[int] = []
+
+        async def body(test: EvalTestContext) -> None:
+            trials.append(1)
+            await test.run(f"input of trial {len(trials)}")
+
+        report = await run_all(suite_of("a", trials=2, early_stop=False), body)
+
+        error = report["a"]
+        assert isinstance(error, Exception)
+        assert str(error).endswith(
+            "TypeError: a case has one input: trial 2 called run with another input than trial 1"
+        )
+        assert_frames_of_core_are_hidden(error)
+
+    def test_does_not_hide_a_frame_that_cannot_be_read_and_does_not_raise(self) -> None:
+        class Unreadable:
+            f_globals: dict[str, Any] = {}  # noqa: RUF012 - read only
+
+            @property
+            def f_locals(self) -> dict[str, Any]:
+                raise RuntimeError("the locals of this frame cannot be read")
+
+        assert _is_hidden(cast(Any, Unreadable())) is False
 
 
 def test_the_context_has_the_documented_calls() -> None:
