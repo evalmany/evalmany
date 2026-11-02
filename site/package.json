@@ -1,0 +1,27 @@
+{
+  "name": "site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The documentation and marketing site of trialkit (Astro and Starlight). It is never published.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@astrojs/starlight": "^0.42.8",
+    "astro": "^7.4.4",
+    "github-slugger": "^2.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "satteri": "^0.10.5",
+    "starlight-blog": "^0.30.2",
+    "starlight-links-validator": "^0.27.0",
+    "unified": "^11.0.5"
+  }
+}

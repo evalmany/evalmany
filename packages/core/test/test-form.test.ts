@@ -1,8 +1,9 @@
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createTestSuite,
   type EvalOptions,
+  type EvalTestBody,
   type Suite,
   type TestReport,
   type TrialHooks,
@@ -536,7 +537,7 @@ describe('createTestSuite: the run', () => {
   });
 });
 
-describe('createTestSuite: what counts as an assertion error', () => {
+describe('createTestSuite: what a thrown value does to a trial', () => {
   /** What the outcome of a one-trial case is, when its body throws this value. */
   async function outcomeOfThrowing(thrown: unknown): Promise<string | undefined> {
     const reporter = memoryReporter();
@@ -554,8 +555,8 @@ describe('createTestSuite: what counts as an assertion error', () => {
     return completed?.type === 'CaseCompleted' ? completed.outcome : undefined;
   }
 
-  // The check reads the structure of the error, because the error may come from another realm or
-  // from a second copy of the runner. Each row is the error of a runner.
+  // A value that is not about infrastructure is a failure, whatever its class: the assertion errors
+  // of the runners, the errors of the app, and values that are not errors.
   it.each([
     ['the name AssertionError (Vitest, chai, node:assert)', assertion('x')],
     ['a matcherResult object (Jest)', Object.assign(new Error('x'), { matcherResult: {} })],
@@ -571,20 +572,30 @@ describe('createTestSuite: what counts as an assertion error', () => {
       'an error of another realm',
       runInNewContext("Object.assign(new Error('x'), { name: 'AssertionError' })"),
     ],
+    ['an error with no mark', new Error('x')],
+    [
+      'a TypeError of the app',
+      new TypeError("Cannot read properties of undefined (reading 'length')"),
+    ],
+    ['a string', 'AssertionError'],
+    ['null', null],
   ])('fails the trial for %s', async (_, thrown) => {
     expect(await outcomeOfThrowing(thrown)).toBe('fail');
   });
 
   it.each([
-    ['an error with no mark', new Error('x')],
-    ['an error with only one of actual and expected', Object.assign(new Error('x'), { actual: 1 })],
-    [
-      'an error whose matcherResult is not an object',
-      Object.assign(new Error('x'), { matcherResult: 1 }),
-    ],
-    ['a string', 'AssertionError'],
-    ['null', null],
     ['an infrastructure error', infrastructureError('503')],
+    ['an HTTP error reply', Object.assign(new Error('rate limited'), { status: 429 })],
+    [
+      'an error whose cause is a network error',
+      new Error('request failed', {
+        cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }),
+      }),
+    ],
+    [
+      'an infrastructure error of another realm',
+      runInNewContext("Object.assign(new Error('x'), { status: 503 })"),
+    ],
   ])('ends the trial in error for %s', async (_, thrown) => {
     expect(await outcomeOfThrowing(thrown)).toBe('error');
   });
@@ -670,6 +681,18 @@ describe('createTestSuite: runner features that do not combine with trials', () 
       '2/2 trials passed, 1 error, needs 2; TypeError: expect.soft does not work in an eval test: a soft failure does not end the trial, and the runner fails the test whatever the verdict; use expect',
     );
     expect(report.case?.outcome).toBe('error');
+    // A mistake in the use of the runner, not of the infrastructure: the error keeps its class.
+    expect(errorOf(report)).toBeInstanceOf(TypeError);
+    expect(isInfrastructureError(errorOf(report))).toBe(false);
+  });
+
+  it('refuses a snapshot assertion of the runner', async () => {
+    const suite = suiteOf((it) => it('snapshot', () => {}));
+    const report = await execute(suite, 'snapshot', { afterTrial: () => 'snapshot' });
+    expect(errorOf(report)).toBeInstanceOf(TypeError);
+    expect(errorOf(report).message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: snapshots do not work in an eval test: each trial asserts on a new output, and the first one that the runner writes becomes the truth; assert on the parts of the output that must hold',
+    );
   });
 
   it('names the assertion counts of the runner', async () => {
@@ -697,3 +720,210 @@ describe('createTestSuite: runner features that do not combine with trials', () 
     );
   });
 });
+
+describe('createTestSuite: a run or score call that the body did not await', () => {
+  /** The test error of the one test of a suite with this body. */
+  async function errorOfBody(body: EvalTestBody<string, string>): Promise<Error> {
+    const suite = suiteOf((it) => it('case', body));
+    return errorOf(await execute(suite, 'case'));
+  }
+
+  it.each<[string, EvalTestBody<string, string>]>([
+    // `expect(run(x)).toBeTruthy()`: a promise is truthy, so the body passed without an output.
+    [
+      'a promise that the body used as a value',
+      ({ run }) => {
+        if (!run('I was charged twice.')) throw assertion('expected a truthy value');
+      },
+    ],
+    // `expect(run(x)).toBe('billing')`: the body compared a promise. Not a quality `fail`.
+    [
+      'a promise that an assertion then compared',
+      ({ run }) => {
+        const output: unknown = run('I was charged twice.');
+        if (output !== 'billing') throw assertion('expected Promise{} to be "billing"');
+      },
+    ],
+    [
+      'a bare call',
+      ({ run }) => {
+        void run('I was charged twice.');
+      },
+    ],
+  ])('ends the trial in error for %s, with the frames of the call', async (_, body) => {
+    const error = await errorOfBody(body);
+    expect(error).toBeInstanceOf(TypeError);
+    expect(isInfrastructureError(error)).toBe(false);
+    expect(error.message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited',
+    );
+    // The first frame is the call of run in this file.
+    expect(error.stack?.split('\n')[1]).toMatch(/test-form\.test\.ts/);
+  });
+
+  it('ends the trial in error for a score that the body did not await, also for a scorer that settles at once', async () => {
+    const exact: Scorer<string, string> = {
+      name: 'exact',
+      version: '1',
+      score: () => ({ value: 1, pass: true }),
+    };
+    const error = await errorOfBody(async ({ run, score }) => {
+      void score(exact, await run('I was charged twice.'));
+    });
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: score() was not awaited',
+    );
+  });
+
+  it('passes when the body awaits each call in any way', async () => {
+    const suite = suiteOf((it) => {
+      it('await', async ({ run }) => void (await run('a')));
+      it('Promise.all', async ({ run }) => void (await Promise.all([run('a'), run('b')])));
+      it('then', async ({ run }) => run('a').then((output) => output.length));
+      // A body that returns the promise, without `async`: the runner awaits what it returns.
+      it('returned', ({ run }) => run('a'));
+      it('catch', async ({ run }) => void (await run('').catch(() => 'refused')));
+    });
+    for (const name of ['await', 'Promise.all', 'then', 'returned', 'catch']) {
+      expect(await execute(suite, name)).toMatchObject({ status: 'pass' });
+    }
+  });
+
+  it('leaves no unhandled rejection for a call that the body did not await and that failed', async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => void unhandled.push(reason);
+    process.on('unhandledRejection', listener);
+    try {
+      // The task throws for an empty ticket.
+      const error = await errorOfBody(({ run }) => {
+        void run('');
+      });
+      expect(error.message).toBe(
+        '0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited',
+      );
+      await nextTurn();
+    } finally {
+      process.off('unhandledRejection', listener);
+    }
+    expect(unhandled).toEqual([]);
+  });
+});
+
+describe('createTestSuite: declarations that would run less than they say', () => {
+  it('throws for it.for with no row: a loader that returned nothing would make the eval smaller', () => {
+    const thrown = thrownBy(() =>
+      suiteOf((it) => {
+        it('kept', () => {});
+        it.for([])('row $id', () => {});
+      }),
+    );
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect((thrown as Error).message).toBe(
+      'it.for: rows is an empty array; a table needs at least one row (name "row $id")',
+    );
+  });
+
+  it('throws for a callback that returns a promise, and leaves no unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => void unhandled.push(reason);
+    process.on('unhandledRejection', listener);
+    try {
+      const thrown = thrownBy(() =>
+        suiteOf(async (it) => {
+          await Promise.resolve();
+          // Too late: the callback returned at its first await.
+          it('late', () => {});
+        }),
+      );
+      expect(thrown).toBeInstanceOf(TypeError);
+      expect((thrown as Error).message).toBe(
+        'the callback of describeEval for eval "classify" returned a promise; declare each test before it returns, and load data with a top-level await before describeEval',
+      );
+      await nextTurn();
+    } finally {
+      process.off('unhandledRejection', listener);
+    }
+    expect(unhandled).toEqual([]);
+  });
+});
+
+describe('createTestSuite: fake timers', () => {
+  const FAKE_TIMERS =
+    'TypeError: fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
+
+  it('ends the case in error, without running the body, when a trial starts with fake timers', async () => {
+    let calls = 0;
+    const suite = suiteOf((it) =>
+      it('hangs', async () => {
+        calls += 1;
+        await Promise.withResolvers<void>().promise;
+      }),
+    );
+    vi.useFakeTimers();
+    let report: TestReport;
+    try {
+      report = await execute(suite, 'hangs');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(calls).toBe(0);
+    expect(errorOf(report)).toBeInstanceOf(TypeError);
+    expect(errorOf(report).message).toBe(`0/0 trials passed, 1 error, needs 1; ${FAKE_TIMERS}`);
+  });
+
+  it('clears the timer of a trial whose body installed fake timers, and refuses the next trial', async () => {
+    // The pair of timer functions of the start of the trial: the fake clearTimeout that the body
+    // installs cannot clear the real timer, which would keep the process alive for two minutes.
+    const realSet = globalThis.setTimeout;
+    const realClear = globalThis.clearTimeout;
+    const started: unknown[] = [];
+    const cleared: unknown[] = [];
+    let fakeClears = 0;
+    const suite = suiteOf(
+      (it) =>
+        it('installs', async ({ run, attempt }) => {
+          await run('I was charged twice.');
+          if (attempt === 1) {
+            // As @sinonjs/fake-timers marks its fakes.
+            const fakeSet = Object.assign(() => 0, { clock: {} });
+            globalThis.setTimeout = fakeSet as unknown as typeof setTimeout;
+            globalThis.clearTimeout = (() => {
+              fakeClears += 1;
+            }) as typeof clearTimeout;
+          }
+        }),
+      { attempts: 2 },
+    );
+    globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+      const timer = realSet(...args);
+      started.push(timer);
+      return timer;
+    }) as typeof setTimeout;
+    globalThis.clearTimeout = ((timer: Parameters<typeof clearTimeout>[0]) => {
+      cleared.push(timer);
+      realClear(timer);
+    }) as typeof clearTimeout;
+    let report: TestReport;
+    try {
+      report = await execute(suite, 'installs');
+    } finally {
+      globalThis.setTimeout = realSet;
+      globalThis.clearTimeout = realClear;
+    }
+    expect(cleared).toEqual(started);
+    expect(started).toHaveLength(1);
+    expect(fakeClears).toBe(0);
+    expect(errorOf(report).message).toBe(`1/1 trials passed, 1 error, needs 2; ${FAKE_TIMERS}`);
+  });
+});
+
+/**
+ * Resolves after the current turn of the event loop. Node.js reports an unhandled rejection after
+ * the microtasks of a turn, so a test that looks for one waits for this. No time passes.
+ */
+function nextTurn(): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setImmediate(resolve);
+  return promise;
+}

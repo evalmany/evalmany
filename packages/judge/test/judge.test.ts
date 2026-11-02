@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
-import { runEval, type Scorer } from '@trialkit/core';
+import {
+  infrastructureError,
+  isInfrastructureError,
+  type ModelClient,
+  runEval,
+  type Scorer,
+} from '@trialkit/core';
 import { describe, expect, it, vi } from 'vitest';
 import { classifierJudge, rubricJudge, rubricV1 } from '../src/index.js';
 import {
@@ -97,6 +103,148 @@ describe('judges in a real run', () => {
     const result = await runEval(evalOf([judge], ['a'], policy));
     expect(result.cases[0]).toMatchObject({ outcome: 'pass', passes: 1, failures: 0, errors: 1 });
     expect(model.requests).toHaveLength(2);
+  });
+});
+
+describe('a failed model call', () => {
+  // What a model client can throw, and the message that the judge gives. Core knows an HTTP error
+  // and an abort without the wrap. A plain `Error` that has no `status` and no `code`, and a value
+  // that is not an error, it would sort as a failure of quality.
+  const thrown: [string, unknown, string][] = [
+    [
+      'an HTTP error',
+      Object.assign(new Error('Service Unavailable'), { status: 503 }),
+      'Service Unavailable',
+    ],
+    [
+      'an abort',
+      new DOMException('The operation was aborted.', 'AbortError'),
+      'The operation was aborted.',
+    ],
+    ['a plain error', new Error('socket hang up'), 'socket hang up'],
+    [
+      'an error that is about infrastructure already',
+      infrastructureError('bad gateway'),
+      'bad gateway',
+    ],
+    ['a value that is not an error', 'quota exceeded', '"quota exceeded"'],
+  ];
+  const judges: [string, (model: ModelClient) => Scorer<string, string, string>][] = [
+    ['rubricJudge', (model) => rubricJudge({ model, rubric: RUBRIC })],
+    [
+      'classifierJudge',
+      (model) => classifierJudge({ model, rubric: 'Rate the tone.', choices: CHOICES }),
+    ],
+  ];
+
+  describe.each(judges)('of %s', (_name, make) => {
+    it.each(thrown)('wraps %s, and keeps it as the cause', async (_what, error, message) => {
+      const model = fakeModel(() => {
+        throw error;
+      });
+      const rejected = await rejection(
+        Promise.resolve(make(model).score({ evalCase: refund, output: 'x', ctx: fakeContext() })),
+      );
+      expect(isInfrastructureError(rejected)).toBe(true);
+      expect(rejected.name).toBe('InfrastructureError');
+      expect(rejected.message).toBe(`judge model call failed: ${message}`);
+      expect(rejected.cause).toBe(error);
+      expect(model.requests).toHaveLength(1);
+    });
+
+    it('ends a case in error, not in fail, also for a plain error', async () => {
+      const model = fakeModel(() => {
+        throw new Error('socket hang up');
+      });
+      const result = await runEval(evalOf([make(model)], ['a']));
+      expect(result.cases[0]).toMatchObject({
+        outcome: 'error',
+        passes: 0,
+        failures: 0,
+        errors: 1,
+      });
+      expect(result.cases[0]?.reason).toContain('judge model call failed: socket hang up');
+      const [trial] = result.cases[0]?.trials ?? [];
+      expect(trial?.scores).toEqual([]);
+      expect(trial?.error).toMatchObject({
+        name: 'InfrastructureError',
+        cause: { message: 'socket hang up' },
+      });
+      expect(result.summary.ok).toBe(false);
+    });
+  });
+
+  it('can be retried: the failed call is not an attempt', async () => {
+    const model = fakeModel(() => {
+      if (model.requests.length === 1) throw new Error('socket hang up');
+      return verdictText(true);
+    });
+    const judge = rubricJudge({ model, rubric: RUBRIC });
+    const policy = { attempts: 1, verdict: 'all', errorRetries: 1 } as const;
+    const result = await runEval(evalOf([judge], ['a'], policy));
+    expect(result.cases[0]).toMatchObject({ outcome: 'pass', passes: 1, failures: 0, errors: 1 });
+    expect(model.requests).toHaveLength(2);
+  });
+
+  it('counts no tokens, because the model sent no reply', async () => {
+    const model = fakeModel(() => {
+      throw new Error('socket hang up');
+    });
+    const ctx = fakeContext();
+    await rejection(
+      Promise.resolve(
+        rubricJudge({ model, rubric: RUBRIC }).score({ evalCase: refund, output: 'x', ctx }),
+      ),
+    );
+    expect(ctx.usage).toEqual([]);
+  });
+});
+
+describe('a picker that returns undefined, or throws', () => {
+  // The mistake is in the picker or in the dataset, so the case ends in `error`: it is no answer.
+  it.each(['input', 'output', 'expected', 'context'] as const)(
+    'ends the case in error, as a TypeError, for the %s picker',
+    async (picker) => {
+      const model = fakeModel([verdictText(true)]);
+      const judge = rubricJudge<string, string, string>({
+        model,
+        rubric: RUBRIC,
+        [picker]: () => undefined,
+      });
+      const result = await runEval(evalOf([judge], ['a']));
+      expect(result.cases[0]).toMatchObject({
+        outcome: 'error',
+        passes: 0,
+        failures: 0,
+        errors: 1,
+      });
+      expect(result.cases[0]?.trials[0]?.error).toMatchObject({
+        name: 'TypeError',
+        message: `rubricJudge: the ${picker} picker returned undefined for case a`,
+      });
+      expect(model.requests).toHaveLength(0);
+    },
+  );
+
+  // The judge is a scorer: code of the user that throws gives a score that does not pass.
+  it('gives a score that does not pass when a picker throws', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const judge = rubricJudge<string, string, string>({
+      model,
+      rubric: RUBRIC,
+      output: () => {
+        throw new TypeError('the output has no summary');
+      },
+    });
+    const result = await runEval(evalOf([judge], ['a']));
+    expect(result.cases[0]).toMatchObject({ outcome: 'fail', passes: 0, failures: 1, errors: 0 });
+    expect(result.cases[0]?.trials[0]?.scores[0]).toMatchObject({
+      name: 'rubric',
+      pass: false,
+      value: 0,
+      reason: 'the output has no summary',
+    });
+    expect(model.requests).toHaveLength(0);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   type Suite,
   type SuiteOptions,
   type TestReport,
+  type TrialHooks,
 } from '@trialkit/core/adapter';
 
 /**
@@ -54,7 +55,7 @@ function declareSuite(suite: Suite): void {
       // A Jest test has no abort signal, so the case runs without one.
       declareTest(
         name,
-        async () => settle(await run(undefined, { afterTrial: refused }), testName),
+        async () => settle(await run(undefined, trialHooks()), testName),
         NO_TIMEOUT,
       );
     }
@@ -88,14 +89,47 @@ function settle(report: TestReport, testName: string): void {
 }
 
 /**
- * An expected number of assertions, which Jest would count over all the trials of the test. The
- * count is reset, so that the case reports the reason once.
+ * What the test gives to the trials of its case: after each trial, the runner feature that the trial
+ * used and that does not combine with trials, or `undefined`. The case then ends in `error` with the
+ * reason of the refusal.
+ *
+ * - An expected number of assertions, which Jest would count over all the trials of the test. The
+ *   count is reset, so that the case reports the reason once.
+ * - A snapshot assertion: the counters of the snapshot state of the file changed during the trial.
+ *   Each trial asserts on a new output, so a snapshot would hold the output of one trial.
  */
-function refused(): RefusedFeature | undefined {
-  const { expectedAssertionsNumber, isExpectingAssertions } = expect.getState();
-  if (expectedAssertionsNumber == null && !isExpectingAssertions) return undefined;
-  expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
-  return 'expect.assertions';
+function trialHooks(): TrialHooks {
+  let snapshots = snapshotCount();
+  return {
+    afterTrial(): RefusedFeature | undefined {
+      const { expectedAssertionsNumber, isExpectingAssertions } = expect.getState();
+      if (expectedAssertionsNumber != null || isExpectingAssertions) {
+        expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
+        return 'expect.assertions';
+      }
+      const count = snapshotCount();
+      if (count === snapshots) return undefined;
+      snapshots = count;
+      return 'snapshot';
+    },
+  };
+}
+
+/**
+ * How many snapshot assertions the test file made so far: the sum of the counters of its snapshot
+ * state. Each assertion (`toMatchSnapshot`, `toMatchInlineSnapshot`, ...) adds one to `added`,
+ * `matched`, `unmatched` or `updated`. 0 when the file has no snapshot state.
+ */
+function snapshotCount(): number {
+  // jest-snapshot adds `snapshotState` to the state of `expect`; the types of `expect` lack it.
+  const matcherState: object = expect.getState();
+  const state = 'snapshotState' in matcherState ? matcherState.snapshotState : undefined;
+  if (typeof state !== 'object' || state === null) return 0;
+  const counters = state as Record<string, unknown>;
+  return ['added', 'matched', 'unmatched', 'updated'].reduce(
+    (sum, key) => sum + (Number(counters[key]) || 0),
+    0,
+  );
 }
 
 function say(level: 'info' | 'warn', testName: string, text: string): void {

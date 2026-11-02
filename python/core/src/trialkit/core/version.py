@@ -3,4 +3,4 @@
 A test keeps it equal to the version in `pyproject.toml`.
 """
 
-VERSION = "0.0.0"
+VERSION = "0.1.0"

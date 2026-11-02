@@ -1,0 +1,83 @@
+{
+  "description": "A majority verdict over an even number of attempts (4): a case needs 3 passes, more than half, so 2 of 4 is a fail. Early stop ends a case as soon as the remaining attempts cannot change the verdict.",
+  "dataset": {
+    "id": "majority-even",
+    "cases": [
+      {
+        "id": "two-of-four",
+        "input": "two-of-four",
+        "expected": "right",
+        "script": ["pass", "fail", "pass", "fail"]
+      },
+      {
+        "id": "three-of-four",
+        "input": "three-of-four",
+        "expected": "right",
+        "script": ["pass", "fail", "pass", "pass"]
+      },
+      {
+        "id": "first-three",
+        "input": "first-three",
+        "expected": "right",
+        "script": ["pass", "pass", "pass"]
+      },
+      { "id": "two-fails", "input": "two-fails", "expected": "right", "script": ["fail", "fail"] }
+    ]
+  },
+  "policy": { "attempts": 4, "verdict": "majority" },
+  "expected": {
+    "policy": { "attempts": 4, "verdict": "majority", "earlyStop": true, "errorRetries": 0 },
+    "datasetHash": "sha256:0901688c9926a4ce496c8d4872048761eded40167dfc3c5614b6037bab1a1f24",
+    "cases": [
+      {
+        "caseId": "two-of-four",
+        "outcome": "fail",
+        "reason": "2 of 4 trials passed, needs 3; equals: expected right, got wrong",
+        "passes": 2,
+        "failures": 2,
+        "errors": 0,
+        "trials": 4
+      },
+      {
+        "caseId": "three-of-four",
+        "outcome": "pass",
+        "passes": 3,
+        "failures": 1,
+        "errors": 0,
+        "trials": 4
+      },
+      {
+        "caseId": "first-three",
+        "outcome": "pass",
+        "passes": 3,
+        "failures": 0,
+        "errors": 0,
+        "trials": 3
+      },
+      {
+        "caseId": "two-fails",
+        "outcome": "fail",
+        "reason": "0 of 2 trials passed, needs 3; equals: expected right, got wrong",
+        "passes": 0,
+        "failures": 2,
+        "errors": 0,
+        "trials": 2
+      }
+    ],
+    "checks": [],
+    "summary": {
+      "cases": { "pass": 2, "fail": 2, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "RunCompleted"
+    ]
+  }
+}

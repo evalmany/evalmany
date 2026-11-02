@@ -3,9 +3,11 @@
 // writes JSON Lines with jsonlFile and reads the file back with readRuns, calls the util functions,
 // runs the tests and the closing call of a suite from createSuite (the part of a runner adapter
 // that does not depend on the runner), and runs an eval whose task never answers, which
-// trialTimeoutMs must end in `error`. `pnpm smoke` runs this file in Node.js, and also in Bun and
-// Deno when they are installed: each as a plain script, with no test runner that keeps the process
-// alive.
+// trialTimeoutMs must end in `error`. It does the same with the other packages that run in every
+// runtime: it runs the scorers and the judges in an eval, a model adapter, a record and a replay
+// of a call, and loads the MLflow reporter. `pnpm smoke` runs this file in Node.js, and also in Bun
+// and Deno when they are installed: each as a plain script, with no test runner that keeps the
+// process alive.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -28,6 +30,31 @@ const loaders = {
     ...requireModule('@trialkit/core/adapter'),
   }),
 };
+// The runtime-neutral packages besides core that the root package depends on. The others need a
+// runner (the adapters), the file system (report-junit, cli), or a peer that the root does not
+// install (model-ai-sdk, report-otel).
+const packageLoaders = {
+  import: async () => ({
+    scorers: await import('@trialkit/scorers'),
+    judge: await import('@trialkit/judge'),
+    openai: await import('@trialkit/model-openai'),
+    replay: { ...(await import('@trialkit/replay')), ...(await import('@trialkit/replay/node')) },
+    mlflow: {
+      ...(await import('@trialkit/report-mlflow')),
+      ...(await import('@trialkit/report-mlflow/node')),
+    },
+  }),
+  require: () => ({
+    scorers: requireModule('@trialkit/scorers'),
+    judge: requireModule('@trialkit/judge'),
+    openai: requireModule('@trialkit/model-openai'),
+    replay: { ...requireModule('@trialkit/replay'), ...requireModule('@trialkit/replay/node') },
+    mlflow: {
+      ...requireModule('@trialkit/report-mlflow'),
+      ...requireModule('@trialkit/report-mlflow/node'),
+    },
+  }),
+};
 const runtime = globalThis.Deno ? 'deno' : globalThis.Bun ? 'bun' : 'node';
 // A healthy run takes about a second. Bun 1.3 does not exit while a top-level await waits for a
 // timer that does not keep the process alive: it hangs until this timeout.
@@ -42,13 +69,21 @@ process.on('exit', () => {
 });
 for (const [how, load] of Object.entries(loaders)) {
   const trialkit = await load();
+  const packages = await packageLoaders[how]();
   running = `${runtime} ${how}`;
   await writesJsonLines(trialkit, running);
   await usesUtil(trialkit, running);
   await runsSuite(trialkit, running);
   await timesOutHungTask(trialkit, running);
+  await runsScorersAndJudges(trialkit, packages, running);
+  await runsModelAdapter(packages, running);
+  await replaysCalls(packages, running);
+  loadsMlflow(packages, running);
   running = undefined;
   console.log(`✓ ${runtime}: @trialkit/core, /node, /util and /adapter through ${how}`);
+  console.log(
+    `✓ ${runtime}: @trialkit/scorers, judge, model-openai, replay and report-mlflow through ${how}`,
+  );
 }
 process.exitCode = 0;
 
@@ -192,5 +227,140 @@ async function timesOutHungTask({ runEval }, label) {
   );
   if (cases[0]?.outcome !== 'error' || !cases[0].reason?.startsWith('TimeoutError')) {
     throw new Error(`${label}: the hung task ended with ${JSON.stringify(cases[0])}`);
+  }
+}
+
+/** The scorers and the judges run in an eval. A judge hashes its prompt with crypto.subtle. */
+async function runsScorersAndJudges({ runEval }, { scorers, judge }, label) {
+  // A model that always gives the same reply: no network.
+  const model = (text) => ({ id: 'smoke:judge', generate: async () => ({ text, model: 'smoke' }) });
+  const rubric = 'The answer names the capital.';
+  const aNumber = {
+    '~standard': {
+      validate: (value) =>
+        typeof value === 'number' ? { value } : { issues: [{ message: 'not a number' }] },
+    },
+  };
+  const definitions = [
+    {
+      name: 'strings',
+      dataset: { id: 'strings', cases: [{ id: 'france', input: 'France', expected: 'Paris' }] },
+      task: async () => 'Paris',
+      scorers: [
+        scorers.exact(),
+        scorers.includes(),
+        scorers.regex({ pattern: /^Par/ }),
+        scorers.editDistance(),
+        judge.rubricJudge({ model: model('{"reason":"right","pass":true}'), rubric }),
+        judge.classifierJudge({
+          model: model('{"reason":"right","label":"good"}'),
+          rubric,
+          choices: { good: 1, bad: 0 },
+        }),
+      ],
+    },
+    {
+      name: 'numbers',
+      dataset: { id: 'numbers', cases: [{ id: 'abc', input: 'abc', expected: 3 }] },
+      task: async (text) => text.length,
+      scorers: [scorers.numeric(), scorers.schema({ schema: aNumber })],
+    },
+    {
+      name: 'sets',
+      dataset: { id: 'sets', cases: [{ id: 'ab', input: 'a b', expected: ['b', 'a'] }] },
+      task: async (text) => text.split(' '),
+      scorers: [scorers.setMatch()],
+    },
+  ];
+  for (const definition of definitions) {
+    const result = await runEval(definition);
+    if (!result.summary.ok || result.cases[0]?.outcome !== 'pass') {
+      throw new Error(`${label}: ${definition.name} ended with ${JSON.stringify(result.summary)}`);
+    }
+  }
+}
+
+/** openaiModel turns the client of the OpenAI SDK into a ModelClient, with no network here. */
+async function runsModelAdapter({ openai }, label) {
+  const bodies = [];
+  const client = {
+    chat: {
+      completions: {
+        create: async (body) => {
+          bodies.push(body);
+          return {
+            model: 'smoke-1',
+            choices: [{ message: { content: '{"ok":true}' } }],
+            usage: { prompt_tokens: 3, completion_tokens: 2 },
+          };
+        },
+      },
+    },
+  };
+  const model = openai.openaiModel({ client, model: 'smoke' });
+  const reply = await model.generate({
+    messages: [{ role: 'user', content: 'hi' }],
+    jsonSchema: { name: 'smoke', schema: { type: 'object' } },
+  });
+  const ok =
+    model.id === 'openai:smoke' &&
+    reply.text === '{"ok":true}' &&
+    reply.json?.ok === true &&
+    reply.usage?.inputTokens === 3 &&
+    reply.usage?.outputTokens === 2 &&
+    bodies[0]?.response_format?.type === 'json_schema';
+  if (!ok) {
+    throw new Error(
+      `${label}: openaiModel gave ${JSON.stringify({ id: model.id, reply, bodies })}`,
+    );
+  }
+}
+
+/** A call over fetch is recorded into a cassette file, and the replay of that file answers it. */
+async function replaysCalls({ replay }, label) {
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-smoke-'));
+  try {
+    const path = join(dir, 'cassette.json');
+    const bodies = [];
+    const live = async (_input, init) => {
+      bodies.push(init?.body);
+      const headers = { 'content-type': 'application/json' };
+      return new Response(JSON.stringify({ answer: 42 }), { status: 200, headers });
+    };
+    const ask = (fetch, url) => fetch(url, { method: 'POST', body: '{"question":1}' });
+    const url = 'https://example.test/v1/answer';
+    const recording = replay.recordingFetch(live, [], {
+      save: (cassette) => replay.saveCassette(path, cassette),
+    });
+    const recorded = await (await ask(recording, url)).json();
+    const replaying = replay.replayFetch(replay.loadCassette(path));
+    const replayed = await (await ask(replaying, url)).json();
+    const missing = await ask(replaying, 'https://example.test/other');
+    const ok =
+      bodies.length === 1 &&
+      recorded.answer === 42 &&
+      replayed.answer === 42 &&
+      missing.status === 404;
+    if (!ok) {
+      const seen = { bodies, recorded, replayed, missing: missing.status };
+      throw new Error(`${label}: replay gave ${JSON.stringify(seen)}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The MLflow reporter loads with its two entries, and building it calls no server. */
+function loadsMlflow({ mlflow }, label) {
+  const fetch = () => {
+    throw new Error('the smoke test calls no server');
+  };
+  const reporter = mlflow.mlflowReporter({
+    host: 'http://localhost:5000',
+    experimentName: 'smoke',
+    fetch,
+  });
+  if (typeof reporter?.onEvent !== 'function' || typeof mlflow.uploadJsonl !== 'function') {
+    throw new Error(`${label}: the MLflow entries are ${Object.keys(mlflow).join()}`);
   }
 }

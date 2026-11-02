@@ -86,11 +86,15 @@ export const equals: Scorer<unknown, unknown, unknown> = {
   },
 };
 
-export type Step = 'pass' | 'fail' | 'error';
+/**
+ * A step of a scripted task: `error` throws an error with the HTTP status 503, which is about
+ * infrastructure, and `throw` a plain `TypeError`, which is a failure.
+ */
+export type Step = 'pass' | 'fail' | 'error' | 'throw';
 
 /**
- * An eval whose task follows a script per case: each trial takes the next step.
- * `calls` counts the trials per case.
+ * An eval whose task follows a script per case: each trial takes the next step. `calls` counts the
+ * trials per case. It is not enumerable: core refuses a field that a definition does not have.
  */
 export function scriptedEval(
   scripts: Record<string, Step[]>,
@@ -102,18 +106,26 @@ export function scriptedEval(
     input: id,
     expected: 'right',
   }));
-  return {
+  const definition: EvalDefinition<string, string, string> = {
     name: 'scripted',
     dataset: { id: 'scripted', cases },
     scorers: [equals],
-    calls,
     async task(input) {
       const attempt = (calls.get(input) ?? 0) + 1;
       calls.set(input, attempt);
       const step = scripts[input]?.[attempt - 1] ?? 'error';
-      if (step === 'error') throw new Error(`scripted error in ${input} trial ${attempt}`);
+      if (step === 'error') {
+        throw Object.assign(new Error(`scripted error in ${input} trial ${attempt}`), {
+          status: 503,
+        });
+      }
+      if (step === 'throw') throw new TypeError(`scripted throw in ${input} trial ${attempt}`);
       return step === 'pass' ? 'right' : 'wrong';
     },
     ...overrides,
   };
+  return Object.defineProperty(definition, 'calls', {
+    value: calls,
+    enumerable: false,
+  }) as EvalDefinition<string, string, string> & { calls: Map<string, number> };
 }

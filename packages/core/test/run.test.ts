@@ -32,18 +32,44 @@ const single = (
 describe('runEval outcomes', () => {
   it('reports pass, fail and error, and the summary', async () => {
     const result = await runEval(
-      scriptedEval({ good: ['pass'], bad: ['fail'], broken: ['error'] }),
+      scriptedEval({ good: ['pass'], bad: ['fail'], broken: ['error'], parse: ['throw'] }),
     );
     expect(result.cases.map((c) => [c.caseId, c.outcome])).toEqual([
       ['good', 'pass'],
       ['bad', 'fail'],
       ['broken', 'error'],
+      ['parse', 'fail'],
     ]);
     expect(result.cases[1]?.reason).toBe(
       '0 of 1 trials passed, needs 1; equals: expected right, got wrong',
     );
     expect(result.cases[2]?.reason).toBe('Error: scripted error in broken trial 1');
-    expect(result.summary).toMatchObject({ cases: { pass: 1, fail: 1, error: 1 }, ok: false });
+    // The task threw a value that is not about infrastructure: no scorer ran, and the trial keeps
+    // the error.
+    expect(result.cases[3]?.reason).toBe(
+      '0 of 1 trials passed, needs 1; TypeError: scripted throw in parse trial 1',
+    );
+    expect(result.cases[3]?.trials[0]).toMatchObject({
+      outcome: 'fail',
+      scores: [],
+      error: { name: 'TypeError', message: 'scripted throw in parse trial 1' },
+    });
+    expect(result.summary).toMatchObject({ cases: { pass: 1, fail: 2, error: 1 }, ok: false });
+  });
+
+  it('ends a trial in error when the trial signal aborted, whatever the task then threw', async () => {
+    const controller = new AbortController();
+    const result = await runEval(
+      single(async (_, ctx) => {
+        controller.abort();
+        // The app catches the abort and throws an error of its own, which is no failure.
+        await Promise.resolve();
+        throw new TypeError(`stopped: ${ctx.signal.aborted}`);
+      }),
+      { signal: controller.signal },
+    );
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]?.reason).toMatch(/^AbortError/);
   });
 
   it('maps marked cases to xfail and xpass', async () => {
@@ -117,6 +143,52 @@ describe('runEval outcomes', () => {
         outcome: 'error',
         reason: 'TimeoutError: trial timed out after 120000 ms',
       });
+    });
+
+    it('clears the timer of every trial: no timer is left after a run, whatever its trials did', async () => {
+      // A timer that is never cleared keeps a plain Node.js process alive for two minutes.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await runEval(
+        scriptedEval(
+          { good: ['pass'], bad: ['fail'], broken: ['error'], parse: ['throw'] },
+          { attempts: 2, errorRetries: 1 },
+        ),
+      );
+      await runEval(single(async (_, ctx) => ctx.skip('no account')));
+      expect(vi.getTimerCount()).toBe(0);
+      // A trial that times out.
+      const entered = Promise.withResolvers<void>();
+      const timingOut = runEval(
+        single(() => {
+          entered.resolve();
+          return new Promise<string>(() => {});
+        }),
+        { trialTimeoutMs: 50 },
+      );
+      await entered.promise;
+      await vi.advanceTimersByTimeAsync(50);
+      expect((await timingOut).cases[0]?.reason).toBe('TimeoutError: trial timed out after 50 ms');
+      expect(vi.getTimerCount()).toBe(0);
+      // A trial whose run was aborted.
+      const started = Promise.withResolvers<void>();
+      const controller = new AbortController();
+      const aborting = runEval(
+        single(() => {
+          started.resolve();
+          return new Promise<string>(() => {});
+        }),
+        { signal: controller.signal },
+      );
+      await started.promise;
+      controller.abort();
+      expect((await aborting).cases[0]?.outcome).toBe('error');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('keeps the fake timers of a test of runEval: only the suites of a runner adapter refuse them', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const result = await runEval(scriptedEval({ good: ['pass'] }));
+      expect(result.cases[0]?.outcome).toBe('pass');
     });
   });
 
@@ -516,7 +588,9 @@ describe('an option that is undefined', () => {
   });
 
   it('is not given for startRun either', async () => {
-    const options = unset as unknown as StartRunOptions;
+    // `concurrency` is an option of runEval only: startRun refuses the key, also with `undefined`.
+    const { concurrency: _, ...startOptions } = unset;
+    const options = startOptions as unknown as StartRunOptions;
     const scripted = definition();
     const run = await startRun(scripted, options);
     for (const evalCase of scripted.dataset.cases) await run.runCase(evalCase);
@@ -536,7 +610,10 @@ describe('an option that is undefined', () => {
     const given = {
       ...scripted,
       dataset: { id: 'd', cases },
-      policy: undefined,
+      attempts: undefined,
+      verdict: undefined,
+      earlyStop: undefined,
+      errorRetries: undefined,
       checks: undefined,
     };
     const result = await runEval(given as unknown as EvalDefinition<string, string, string>, {
@@ -642,7 +719,7 @@ describe('startRun', () => {
         await release.promise;
         return 'right';
       },
-      { policy: { attempts: 5, verdict: 'all', earlyStop: false } },
+      { attempts: 5, verdict: 'all', earlyStop: false },
     );
     const [evalCase] = definition.dataset.cases;
     if (!evalCase) throw new Error('no case');
@@ -801,7 +878,7 @@ describe('ctx.traceId', () => {
 });
 
 describe('scorers of one trial', () => {
-  it('run at the same time, and stop when one of them throws', async () => {
+  it('run at the same time, and stop when one of them throws an error about infrastructure', async () => {
     let signal: AbortSignal | undefined;
     const stuck: Scorer<string, string, string> = {
       name: 'stuck',
@@ -815,15 +892,46 @@ describe('scorers of one trial', () => {
       name: 'throws',
       version: '1',
       score: () => {
-        throw new Error('case has no expected value');
+        throw Object.assign(new Error('judge returned 503'), { status: 503 });
       },
     };
     const result = await runEval(single(async () => 'right', { scorers: [stuck, throws] }));
     expect(result.cases[0]).toMatchObject({
       outcome: 'error',
-      reason: 'Error: case has no expected value',
+      reason: 'Error: judge returned 503',
     });
     expect(signal?.aborted).toBe(true);
+  });
+
+  it('give a score that does not pass for a scorer that throws another error, and the others run to their end', async () => {
+    const parse: Scorer<string, string, string> = {
+      name: 'total',
+      version: '2',
+      score: ({ output }) => {
+        throw new TypeError(`total: output must be a finite number, got "${output}"`);
+      },
+    };
+    const result = await runEval(single(async () => 'right', { scorers: [parse, equals] }));
+    const [evalCase] = result.cases;
+    expect(evalCase).toMatchObject({
+      outcome: 'fail',
+      reason:
+        '0 of 1 trials passed, needs 1; total: total: output must be a finite number, got "right"',
+    });
+    expect(evalCase?.trials[0]).toMatchObject({
+      outcome: 'fail',
+      scores: [
+        {
+          name: 'total',
+          version: '2',
+          value: 0,
+          pass: false,
+          reason: 'total: output must be a finite number, got "right"',
+        },
+        { name: 'equals', version: '1', value: 1, pass: true },
+      ],
+    });
+    expect(evalCase?.trials[0]).not.toHaveProperty('error');
   });
 
   it('see ctx.signal aborted when the trial ends, also after a pass', async () => {
@@ -871,7 +979,7 @@ describe('an aborted run', () => {
           ctx.signal.throwIfAborted();
           return 'right';
         },
-        { policy: { attempts: 1, verdict: 'all', errorRetries: 1 } },
+        { attempts: 1, verdict: 'all', errorRetries: 1 },
       ),
       { signal: controller.signal },
     );
@@ -898,8 +1006,9 @@ describe('an aborted run', () => {
       { signal: AbortSignal.abort(), filter: (c) => c.id !== 'b' },
     );
     expect(result.cases.map((c) => c.reason)).toEqual(['later', 'filtered out']);
-    expect(result.summary.ok).toBe(true);
     expect(result.summary.stoppedBy).toBeUndefined();
+    // Not `ok` all the same: no case ran to a verdict.
+    expect(result.summary.ok).toBe(false);
   });
 
   it('names the first cause when the budget and the signal both kept work from starting', async () => {
@@ -936,7 +1045,9 @@ describe('runCase with a signal', () => {
   ): EvalDefinition<string, string, string> =>
     single(task, {
       dataset: { id: 'two', cases: [a, b] },
-      policy: { attempts: 1, verdict: 'all', errorRetries: 2 },
+      attempts: 1,
+      verdict: 'all',
+      errorRetries: 2,
     });
 
   it('ends the running trial of that case in error, and starts no retry of it', async () => {
@@ -995,13 +1106,10 @@ describe('runCase with a signal', () => {
 describe('events', () => {
   it('emits schema-valid events in order', async () => {
     const reporter = memoryReporter();
-    await runEval(
-      scriptedEval({ a: ['fail', 'pass'] }, { policy: { attempts: 2, verdict: { atLeast: 1 } } }),
-      {
-        reporters: [reporter],
-        labels: { commit: 'abc' },
-      },
-    );
+    await runEval(scriptedEval({ a: ['fail', 'pass'] }, { attempts: 2, verdict: { atLeast: 1 } }), {
+      reporters: [reporter],
+      labels: { commit: 'abc' },
+    });
     expect(reporter.events.map((e) => e.type)).toEqual([
       'RunStarted',
       'CaseStarted',
@@ -1104,6 +1212,35 @@ describe('events', () => {
     expect(result.cases.map((c) => c.outcome)).toEqual(['pass', 'pass']);
     expect(result.reporterErrors).toMatchObject([{ name: 'Error', message: 'disk full' }]);
     expect(closed).toBe(true);
+  });
+
+  it('sends no event after its first error to a reporter that threw, and every event to the others', async () => {
+    const seen: string[] = [];
+    let closes = 0;
+    const failing: Reporter = {
+      onEvent(event) {
+        seen.push(event.type);
+        if (event.type === 'TrialStarted') throw new Error('disk full');
+      },
+      close() {
+        closes += 1;
+      },
+    };
+    const other = memoryReporter();
+    const result = await runEval(scriptedEval({ a: ['pass'], b: ['fail'] }), {
+      reporters: [failing, other],
+    });
+    // The failing reporter got RunStarted, CaseStarted and the TrialStarted that it threw on.
+    expect(seen).toEqual(['RunStarted', 'CaseStarted', 'TrialStarted']);
+    expect(closes).toBe(1);
+    expect(other.events.map((event) => event.type)).toEqual([
+      'RunStarted',
+      ...['CaseStarted', 'TrialStarted', 'Attachment', 'TrialCompleted', 'CaseCompleted'],
+      ...['CaseStarted', 'TrialStarted', 'Attachment', 'TrialCompleted', 'CaseCompleted'],
+      'RunCompleted',
+    ]);
+    expect(result.cases.map((c) => c.outcome)).toEqual(['pass', 'fail']);
+    expect(result.reporterErrors).toEqual([expect.objectContaining({ message: 'disk full' })]);
   });
 
   it('records one error per reporter, also when it throws again as it closes', async () => {
@@ -1344,12 +1481,17 @@ describe('robustness', () => {
 
   it('records any thrown value, with its cause', async () => {
     const bare = await runEval(single(() => Promise.reject(Object.create(null))));
-    expect(bare.cases[0]).toMatchObject({ outcome: 'error', reason: 'Error: {}' });
+    expect(bare.cases[0]).toMatchObject({
+      outcome: 'fail',
+      reason: '0 of 1 trials passed, needs 1; Error: {}',
+    });
+    expect(bare.cases[0]?.trials[0]?.error).toEqual({ name: 'Error', message: '{}' });
     const caused = await runEval(
       single(() =>
         Promise.reject(new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') })),
       ),
     );
+    expect(caused.cases[0]?.outcome).toBe('error');
     expect(caused.cases[0]?.trials[0]?.error).toMatchObject({
       name: 'TypeError',
       message: 'fetch failed',
@@ -1357,7 +1499,7 @@ describe('robustness', () => {
     });
   });
 
-  it('ends in error, and does not crash, when the task throws a value that throws on access', async () => {
+  it('does not crash when the task throws a value that throws on access: it is a fail', async () => {
     const hostile = new Proxy(
       {},
       {
@@ -1367,7 +1509,7 @@ describe('robustness', () => {
       },
     );
     const result = await runEval(single(() => Promise.reject(hostile)));
-    expect(result.cases[0]).toMatchObject({ outcome: 'error' });
+    expect(result.cases[0]).toMatchObject({ outcome: 'fail' });
   });
 
   it('records a score under the scorer name and version only', async () => {
@@ -1400,5 +1542,42 @@ describe('robustness', () => {
       }),
     );
     expect(result.cases[0]?.reason).toContain('addUsage');
+  });
+});
+
+describe('summary.ok', () => {
+  // `process.exitCode = result.summary.ok ? 0 : 1` is the gate of a script. A run that checked
+  // nothing, or a part of its cases, must not pass it.
+  const all = rate({ name: 'all' }).atLeast(1);
+
+  it('is false when every case skipped: marks, a filter that drops every case, ctx.skip', async () => {
+    const marked = scriptedEval({ a: ['pass'] });
+    const cases = marked.dataset.cases.map((c) => ({ ...c, skip: 'later' }));
+    for (const result of [
+      await runEval({ ...marked, dataset: { id: 'marked', cases } }),
+      await runEval(scriptedEval({ a: ['pass'], b: ['fail'] }), { filter: () => false }),
+      await runEval(single(async (_, ctx) => ctx.skip('no account'))),
+    ]) {
+      expect(result.summary.cases.skip).toBe(result.cases.length);
+      expect(result.summary.stoppedBy).toBeUndefined();
+      expect(result.summary.ok).toBe(false);
+    }
+  });
+
+  it('is false when a set check skipped because a case skipped while it ran', async () => {
+    const definition = scriptedEval({ a: ['pass'], b: ['pass'] }, { checks: [all] });
+    const filtered = await runEval(definition, { filter: (c) => c.id === 'a' });
+    expect(filtered.checks[0]?.outcome).toBe('skip');
+    expect(filtered.summary.ok).toBe(false);
+  });
+
+  it('stays true when the case that a check leaves out has a skip mark', async () => {
+    const definition = scriptedEval({ a: ['pass'], b: ['pass'] }, { checks: [all] });
+    const marked = definition.dataset.cases.map((c) =>
+      c.id === 'b' ? { ...c, skip: 'later' } : c,
+    );
+    const left = await runEval({ ...definition, dataset: { id: 'marked', cases: marked } });
+    expect(left.checks[0]?.outcome).toBe('pass');
+    expect(left.summary.ok).toBe(true);
   });
 });

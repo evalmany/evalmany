@@ -93,17 +93,25 @@ export interface Scorer<I, O, E = unknown> {
 
 export type Verdict = 'all' | 'majority' | { atLeast: number };
 
+/**
+ * The trial policy: how many trials a case runs and how they decide its verdict. A definition and
+ * the options of `describeEval` take these four fields at their top level, and `RunStarted` records
+ * them with their defaults. Each field that is missing or `undefined` takes its default.
+ */
 export interface TrialPolicy {
   /** The most trials that count toward the verdict. An integer >= 1. Default: 1. */
-  attempts: number;
+  attempts?: number;
   /**
    * How many of the attempts must pass. `{ atLeast: n }` needs an integer `n` from 1 to `attempts`.
    * Default: `'all'`.
    */
-  verdict: Verdict;
+  verdict?: Verdict;
   /** Stop when the remaining attempts cannot change the verdict. A boolean. Default: true. */
   earlyStop?: boolean;
-  /** Extra trials for trials that end in `error`. They do not count as attempts. Default: 0. */
+  /**
+   * Extra trials for trials that end in `error` (a timeout, an HTTP error, a network error). They
+   * do not count as attempts. Default: 0.
+   */
   errorRetries?: number;
 }
 
@@ -118,12 +126,14 @@ export interface SetCheck {
   /**
    * Gets the results of the covered cases that ran to a verdict; `xfail` and `xpass` cases are left
    * out. Core decides missing, skipped and errored cases before it calls this function. Core checks
-   * the result as it checks the result of a scorer (see `ScoreValue`).
+   * the result as it checks the result of a scorer (see `ScoreValue`). A value that it throws is a
+   * `fail` with the message as the reason, unless the value is about infrastructure (`error`).
    */
   evaluate(results: readonly CaseResult[]): ScoreValue;
 }
 
-export interface EvalDefinition<I, O, E = unknown> {
+/** An eval as data. The four fields of `TrialPolicy` are at its top level; the default is one attempt. */
+export interface EvalDefinition<I, O, E = unknown> extends TrialPolicy {
   /** A non-empty string. */
   name: string;
   dataset: Dataset<I, E>;
@@ -133,8 +143,6 @@ export interface EvalDefinition<I, O, E = unknown> {
    * so a scorer from a factory whose generics default to `unknown` cannot widen them.
    */
   scorers: readonly Scorer<NoInfer<I>, NoInfer<O>, NoInfer<E>>[];
-  /** Default: one attempt. */
-  policy?: TrialPolicy;
   checks?: readonly SetCheck[];
 }
 
@@ -163,6 +171,10 @@ export interface TrialResult {
   usage?: TokenUsage;
   /** Numbers that the task recorded with `ctx.metric`, for example `firstChunkMs`. */
   metrics?: Record<string, number>;
+  /**
+   * Why the trial ended in `error`. In a `fail` of the definition form: the value that the task
+   * threw (not about infrastructure), so no scorer ran.
+   */
   error?: ErrorInfo;
   traceId?: string;
   attachments: Attachment[];
@@ -201,7 +213,12 @@ export interface CheckResult {
 export interface RunSummary {
   cases: Record<CaseOutcome, number>;
   checks: Record<CheckOutcome, number>;
-  /** False when a case or a check ended in `fail` or `error`, or the run stopped early (`stoppedBy`). */
+  /**
+   * False when a case or a check ended in `fail` or `error`, when the run stopped early
+   * (`stoppedBy`), when cases ran and none ran to a verdict (`pass`, `fail`, `xfail` or `xpass`),
+   * for example because every case skipped, or when a set check skipped and a case without a skip
+   * mark skipped while it ran (`ctx.skip`, `filter`): a gate over part of the cases is not a pass.
+   */
   ok: boolean;
   durationMs: number;
   /** Tokens of all trials of the run, also the tokens that a task added before it called `ctx.skip`. */

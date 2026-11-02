@@ -47,4 +47,7 @@ export default {
   extraRuns: [],
   // The test file of the abort run is not one of the `.test.mjs` files that the other runs list.
   abort: { command: (dir) => command(dir, [], [join(dir, 'abort.mjs')]) },
+  // The test file of the focused run is not one of the `.test.mjs` files either: `--test-only` runs
+  // only the `only` tests of each file that it gets, so a file with none would run no test.
+  only: { command: (dir) => command(dir, ['--test-only'], [join(dir, 'only.mjs')]) },
 };

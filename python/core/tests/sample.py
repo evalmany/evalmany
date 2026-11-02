@@ -21,7 +21,6 @@ from trialkit.core import (
     EvalDefinition,
     InfrastructureError,
     TrialContext,
-    TrialPolicy,
     jsonl_file,
     rate,
     run_eval,
@@ -39,6 +38,7 @@ def sample_definition() -> EvalDefinition[str, str, str]:
         EvalCase(id="capital-japan", input="Japan", expected="Tokyo", tags=("geo",)),
         EvalCase(id="flaky-network", input="Spain", expected="Madrid"),
         EvalCase(id="always-broken", input="Peru", expected="Lima"),
+        EvalCase(id="bad-reply", input="Chile", expected="Santiago"),
         EvalCase(id="not-ready", input="Chad", expected="N'Djamena", skip="no data yet"),
         EvalCase(id="known-bug", input="Oman", expected="Muscat", xfail="bug 7"),
         EvalCase(id="fixed-bug", input="Cuba", expected="Havana", xfail="bug 8"),
@@ -61,6 +61,8 @@ def sample_definition() -> EvalDefinition[str, str, str]:
                 raise InfrastructureError("judge returned 503") from OSError("connection reset")
             return "Madrid"
         if ctx.case_id == "always-broken":
+            raise ConnectionError("upstream refused the connection")
+        if ctx.case_id == "bad-reply":
             raise ValueError("cannot parse the reply")
         if ctx.case_id == "known-bug":
             return "Salalah"
@@ -73,7 +75,9 @@ def sample_definition() -> EvalDefinition[str, str, str]:
         dataset=Dataset(id="sample", cases=cases),
         task=task,
         scorers=[equals],
-        policy=TrialPolicy(attempts=2, verdict=AtLeast(1), error_retries=1),
+        attempts=2,
+        verdict=AtLeast(1),
+        error_retries=1,
         checks=[rate("geo cases", where=tag("geo")).at_least(0.5)],
     )
 

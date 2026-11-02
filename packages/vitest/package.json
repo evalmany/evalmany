@@ -1,15 +1,31 @@
 {
   "name": "@trialkit/vitest",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Vitest adapter for trialkit: one test per eval case, and one test for the set checks.",
+  "keywords": [
+    "trialkit",
+    "eval",
+    "evals",
+    "llm",
+    "testing",
+    "vitest"
+  ],
+  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/vitest#readme",
+  "bugs": {
+    "url": "https://github.com/lzehrung/trialkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "directory": "packages/vitest"
+  },
   "type": "module",
   "sideEffects": false,
+  "types": "./dist/esm/index.d.ts",
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/esm/index.d.ts",
-        "default": "./dist/esm/index.js"
-      }
+      "types": "./dist/esm/index.d.ts",
+      "default": "./dist/esm/index.js"
     },
     "./package.json": "./package.json"
   },
@@ -18,6 +34,9 @@
   ],
   "engines": {
     "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "node ../../scripts/build-package.mjs",

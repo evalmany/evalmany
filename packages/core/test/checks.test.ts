@@ -117,7 +117,9 @@ describe('set checks', () => {
     const definition = scriptedEval(
       { a: ['pass', 'fail', 'pass'] },
       {
-        policy: { attempts: 3, verdict: 'majority', earlyStop: false },
+        attempts: 3,
+        verdict: 'majority',
+        earlyStop: false,
         checks: [rate({ name: 'trials', over: 'trials' }).atLeast(0.6)],
       },
     );
@@ -205,14 +207,43 @@ describe('the result of a set check', () => {
     expect(checks).toEqual([{ name: 'custom', outcome: 'fail', value: 1, data: { n: 2 } }]);
   });
 
-  it('ends in error when evaluate throws, as before', async () => {
+  it('fails when evaluate throws an error that is not about infrastructure, with its message', async () => {
+    const throwing: SetCheck = {
+      name: 'custom',
+      evaluate: (results) => {
+        // A bug in the check, as in app code: reading a field that the result does not have.
+        throw new TypeError(`no latency on ${results.length} case`);
+      },
+    };
+    const { checks, summary } = await run(throwing);
+    expect(checks).toEqual([{ name: 'custom', outcome: 'fail', reason: 'no latency on 1 case' }]);
+    expect(summary.ok).toBe(false);
+  });
+
+  it('ends in error when evaluate throws an error about infrastructure', async () => {
     const throwing: SetCheck = {
       name: 'custom',
       evaluate: () => {
-        throw new Error('no data');
+        throw Object.assign(new Error('metrics store returned 503'), { status: 503 });
       },
     };
     const { checks } = await run(throwing);
-    expect(checks[0]).toMatchObject({ outcome: 'error', reason: 'the check threw: no data' });
+    expect(checks).toEqual([
+      { name: 'custom', outcome: 'error', reason: 'the check threw: metrics store returned 503' },
+    ]);
+  });
+
+  it('ends in error when where throws, whatever it throws: the check cannot know its cases', async () => {
+    const check: SetCheck = {
+      name: 'custom',
+      where: () => {
+        throw new TypeError('no such tag');
+      },
+      evaluate: () => ({ value: 1, pass: true }),
+    };
+    const { checks } = await run(check);
+    expect(checks).toEqual([
+      { name: 'custom', outcome: 'error', reason: 'the check threw: no such tag' },
+    ]);
   });
 });

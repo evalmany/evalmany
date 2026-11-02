@@ -15,3 +15,13 @@ eval-results/
 trialkit-report.html
 .DS_Store
 .codegraph/
+
+# The site (site/): Astro's cache, and the pages and the home page copy that site/scripts make from
+# the Markdown of the repository (docs/, the READMEs). Change the source, not the copy.
+site/.astro/
+site/src/generated/
+site/src/content/docs/guide/
+site/src/content/docs/design/
+site/src/content/docs/reference/
+site/src/content/docs/migrating.md
+site/src/content/docs/contributing.md

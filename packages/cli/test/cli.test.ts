@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +13,16 @@ import {
   type MatrixIds,
   type Scenario,
   type Sides,
+  type UnlabeledIds,
   withClock,
   writeBudgeted,
   writeEdited,
+  writeErrored,
   writeGate,
   writeMatrix,
   writeRenamed,
   writeScenario,
+  writeUnlabeled,
 } from './compare-history.js';
 import { record, recordCutOff, writeHistory } from './history.js';
 
@@ -30,6 +33,8 @@ let renamed: Sides;
 let edited: Sides;
 let budgeted: Sides & { ids: BudgetedIds };
 let gate: Sides;
+let errors: Sides;
+let unlabeled: Sides & { ids: UnlabeledIds };
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'trialkit-cli-'));
@@ -40,6 +45,8 @@ beforeAll(async () => {
   edited = await writeEdited(join(dir, 'edited'));
   budgeted = await writeBudgeted(join(dir, 'budgeted'));
   gate = await writeGate(join(dir, 'gate'));
+  errors = await writeErrored(join(dir, 'errored'));
+  unlabeled = await writeUnlabeled(join(dir, 'unlabeled'));
 });
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
@@ -257,7 +264,7 @@ describe('trialkit compare', () => {
     // changed, but the trial pass rate fell for sure.
     const reasons = {
       classify:
-        '- classify · openai:gpt-5.2: 1 case tagged regression changed from pass to fail or error (b)\n',
+        '- classify · openai:gpt-5.2: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c)\n',
       extract: '- extract · m: the trial pass rate changed by -66.7 pp (95% CI -80.8 to -45.5)\n',
     };
     for (const [evalName, line] of Object.entries(reasons)) {
@@ -396,12 +403,12 @@ describe('trialkit compare', () => {
       '- stable · m: no run in head completed',
       '- triage · m: no run in base',
     ];
-    const message = `trialkit: nothing was compared: no eval has a completed run in both ${base} and ${head} with a case in both:\n${lines.join('\n')}\n`;
+    const message = `trialkit: nothing was compared: no eval has a completed run in both ${base} and ${head} with a case that passed or failed in both runs:\n${lines.join('\n')}\n`;
     for (const flags of [[], ['--fail-on-regression']]) {
       const { code, stdout, stderr } = await cli('compare', base, head, ...flags);
       expect(code).toBe(1);
       expect(stdout).toContain(
-        'Nothing was compared: no eval has a completed run in both base and head with a case in both.',
+        'Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.',
       );
       for (const line of lines) expect(stdout).toContain(`${line}\n`);
       // The cut-off file of head also gets a warning on stderr.
@@ -415,7 +422,7 @@ describe('trialkit compare', () => {
     expect(written).toMatchObject({ code: 1, stdout: '' });
     expect(written.stderr).toContain(`trialkit: wrote ${out}\n`);
     expect(await readFile(out, 'utf8')).toContain(
-      'Nothing was compared: no eval has a completed run in both base and head with a case in both.',
+      'Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.',
     );
   });
 
@@ -473,7 +480,7 @@ describe('trialkit compare', () => {
       expect(stdout).toContain(line);
       expect(stdout).not.toContain('No regression');
       expect(stderr).toBe(
-        `trialkit: nothing was compared: no eval has a completed run in both ${renamed.base} and ${renamed.head} with a case in both:\n${line}\n`,
+        `trialkit: nothing was compared: no eval has a completed run in both ${renamed.base} and ${renamed.head} with a case that passed or failed in both runs:\n${line}\n`,
       );
     }
   });
@@ -512,7 +519,7 @@ describe('trialkit compare', () => {
       expect(stdout).toContain('Nothing was compared');
       expect(stdout).toContain(line);
       expect(stderr).toBe(
-        `trialkit: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case in both:\n${line}\n`,
+        `trialkit: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case that passed or failed in both runs:\n${line}\n`,
       );
     }
   });
@@ -694,6 +701,7 @@ describe('trialkit compare: the regression rule', () => {
     expect(defaults.regressed).toBe(true);
     expect(defaults.evals[0].regression).toEqual({
       cases: [],
+      errored: [],
       checks: ['no billing failures'],
       trialPassRate: false,
       stoppedEarly: false,
@@ -769,5 +777,291 @@ describe('trialkit compare: the regression rule', () => {
       expect(code).toBe(2);
       expect(stderr).toContain(`${flags[0]} is an option of compare, not of report`);
     }
+  });
+});
+
+describe('trialkit --version', () => {
+  const versionOfPackage = async (): Promise<string> => {
+    const file = fileURLToPath(new URL('../package.json', import.meta.url));
+    return JSON.parse(await readFile(file, 'utf8')).version;
+  };
+
+  it('prints the version of the package, and exits 0', async () => {
+    const version = await versionOfPackage();
+    expect(await cli('--version')).toEqual({ code: 0, stdout: `${version}\n`, stderr: '' });
+    // Like --help, it works after a command and needs no path.
+    expect(await cli('report', '--version')).toEqual({
+      code: 0,
+      stdout: `${version}\n`,
+      stderr: '',
+    });
+    expect(USAGE).toContain('trialkit --version');
+  });
+
+  it('runs as the built bin', async () => {
+    const bin = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
+    const result = spawnSync(process.execPath, [bin, '--version'], { encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(`${await versionOfPackage()}\n`);
+  });
+});
+
+describe('trialkit compare: cases that ended in error', () => {
+  /** Compares one eval of the `writeErrored` scenario. */
+  const compare = (evalName: string, ...flags: string[]) =>
+    cli('compare', errors.base, errors.head, '--eval', evalName, ...flags);
+
+  it('fails the gate when every case ended in error, as after an outage', async () => {
+    // `hole`: every trial of every case errors in head. No case has a tag or a set check.
+    const plain = await compare('hole');
+    expect(plain.code).toBe(0);
+    expect(plain.stdout).toContain(
+      'Regression: 4 cases ended in error in head (h01, h02, h03, h04).',
+    );
+    expect(plain.stdout).toMatch(/^h01\s+pass \(3\/3\)\s+error \(.*\)\s+errored$/m);
+    expect(plain.stdout).not.toContain('No regression');
+    const gated = await compare('hole', '--fail-on-regression');
+    expect(gated).toMatchObject({ code: 1, stdout: plain.stdout });
+    expect(gated.stderr).toBe(
+      'trialkit: regression in 1 eval:\n- hole · m: 4 cases ended in error in head (h01, h02, h03, h04)\n',
+    );
+  });
+
+  it('fails the gate for some cases that ended in error, when no rate changed', async () => {
+    // `partial`: p03 and p07 error in head. The other eight cases pass in both runs.
+    const { evals } = JSON.parse((await compare('partial', '--format=json')).stdout);
+    expect(evals[0].regression).toEqual({
+      cases: [],
+      errored: ['p03', 'p07'],
+      checks: [],
+      trialPassRate: false,
+      stoppedEarly: false,
+    });
+    expect(evals[0].rates.trials.change.difference).toBe(0);
+    // No option turns this reason off.
+    const lenient = await compare(
+      'partial',
+      '--fail-on-regression',
+      '--gate-flips',
+      'none',
+      '--no-gate-rate',
+    );
+    expect(lenient.code).toBe(1);
+    expect(lenient.stderr).toBe(
+      'trialkit: regression in 1 eval:\n- partial · m: 2 cases ended in error in head (p03, p07)\n',
+    );
+  });
+
+  it('fails the gate for the evals with an error, also when others compare', async () => {
+    const all = await cli('compare', errors.base, errors.head, '--fail-on-regression');
+    expect(all.code).toBe(1);
+    expect(all.stderr).toBe(
+      'trialkit: regression in 2 evals:\n' +
+        '- hole · m: 4 cases ended in error in head (h01, h02, h03, h04)\n' +
+        '- partial · m: 2 cases ended in error in head (p03, p07)\n',
+    );
+    expect((await compare('healthy', '--fail-on-regression')).code).toBe(0);
+    expect((await cli('compare', errors.base, errors.head)).code).toBe(0);
+  });
+
+  it('lists a series without a verdict in base as not compared, and exits 1 when nothing else was', async () => {
+    // `repaired`: every trial errors in base, and every case passes in head.
+    const line =
+      '- repaired · m: no case passed or failed in both runs (in both runs: r01, r02, r03, r04)';
+    for (const flags of [[], ['--fail-on-regression']]) {
+      const { code, stdout, stderr } = await compare('repaired', ...flags);
+      expect(code).toBe(1);
+      expect(stdout).toContain('Nothing was compared');
+      expect(stdout).toContain(line);
+      expect(stderr).toBe(
+        `trialkit: nothing was compared: no eval has a completed run in both ${errors.base} and ${errors.head} with a case that passed or failed in both runs:\n${line}\n`,
+      );
+    }
+    // Next to evals that compare, it is listed and the command goes on.
+    const all = await cli('compare', errors.base, errors.head);
+    expect(all.stdout).toContain('Not compared');
+    expect(all.stdout).toContain(line);
+  });
+});
+
+describe('trialkit compare: runs that no label tells apart', () => {
+  const compare = (...flags: string[]) => cli('compare', unlabeled.base, unlabeled.head, ...flags);
+
+  it('fails instead of taking the latest run, and names the runs, the side and the label', async () => {
+    // The first model of head fails every case, but the latest run of each side passes.
+    for (const flags of [[], ['--fail-on-regression'], ['--format=json']]) {
+      const { code, stdout, stderr } = await compare(...flags);
+      expect(code).toBe(1);
+      expect(stdout).toBe('');
+      expect(stderr).toContain(
+        'trialkit: cannot choose a run: a side has several completed runs of one eval, and no run has a value for the label model.',
+      );
+      expect(stderr).toContain('- base, eval "unlabeled": 3 completed runs: ');
+      expect(stderr).toContain('- head, eval "unlabeled": 3 completed runs: ');
+      for (const id of [...unlabeled.ids.base, ...unlabeled.ids.head]) expect(stderr).toContain(id);
+      expect(stderr).toContain('--by');
+    }
+    // The labels of --by are the ones that the message names.
+    expect((await compare('--by', 'model,env')).stderr).toContain(
+      'no run has a value for the labels model, env.',
+    );
+  });
+
+  it('compares the latest completed run of each side when --by= asks for it', async () => {
+    const { code, stdout } = await compare('--by=', '--fail-on-regression');
+    expect(code).toBe(0);
+    expect(stdout).toContain('No regression.');
+    expect(stdout).toContain(`- Head: run ${unlabeled.ids.head[2]}, `);
+  });
+
+  it('does not fail for the runs of one model, which a history has', async () => {
+    // `classify` has two completed runs in base, and they have the label model.
+    const { code, stdout } = await cli(
+      'compare',
+      scenario.base,
+      scenario.head,
+      '--eval',
+      'classify',
+    );
+    expect(code).toBe(0);
+    expect(stdout).toContain('the latest completed of 2 runs');
+  });
+});
+
+describe('trialkit compare --allow-missing-base', () => {
+  const NOTICE =
+    'Nothing was compared, and --allow-missing-base lets the command exit with code 0.';
+
+  it('exits 0 with a notice when the base does not exist, and still writes the comparison', async () => {
+    const missing = join(dir, 'first-pull-request', 'history');
+    const out = join(dir, 'first-pull-request', 'comparison.md');
+    const { code, stdout, stderr } = await cli(
+      'compare',
+      missing,
+      scenario.head,
+      '--allow-missing-base',
+      '--fail-on-regression',
+      '--format=markdown',
+      `--out=${out}`,
+    );
+    expect(code).toBe(0);
+    expect(stdout).toBe('');
+    expect(stderr).toContain(
+      `trialkit: notice: ${missing}: no such file or directory. ${NOTICE}\n`,
+    );
+    const text = await readFile(out, 'utf8');
+    expect(text).toContain('Nothing was compared');
+    expect(text).toContain('- classify · openai:gpt-5.2: no run in base');
+    // Without the option, the same command exits 2.
+    const strict = await cli('compare', missing, scenario.head);
+    expect(strict.code).toBe(2);
+    expect(strict.stderr).toContain(`${missing}: no such file or directory`);
+  });
+
+  it('exits 0 with a notice when the base has no run, in a directory or in a file', async () => {
+    const empty = join(dir, 'base-without-runs');
+    await mkdir(empty);
+    const file = join(dir, 'base-without-runs.jsonl');
+    await writeFile(file, '');
+    for (const path of [empty, file]) {
+      const { code, stdout, stderr } = await cli(
+        'compare',
+        path,
+        scenario.head,
+        '--allow-missing-base',
+        '--format=json',
+      );
+      expect(code).toBe(0);
+      expect(JSON.parse(stdout)).toMatchObject({ evals: [], regressed: false });
+      expect(stderr).toContain(`trialkit: notice: no runs in ${path}. ${NOTICE}\n`);
+      // Without the option, the same command exits 1.
+      const strict = await cli('compare', path, scenario.head);
+      expect(strict.code).toBe(1);
+      expect(strict.stderr).toContain(`trialkit: no runs in ${path}\n`);
+    }
+  });
+
+  it('exits 0 when the base has runs, but none of the eval', async () => {
+    // `triage` is only in head, as the eval of a new pull request.
+    const { code, stderr } = await cli(
+      'compare',
+      scenario.base,
+      scenario.head,
+      '--eval',
+      'triage',
+      '--allow-missing-base',
+      '--fail-on-regression',
+    );
+    expect(code).toBe(0);
+    expect(stderr).toContain(
+      `trialkit: notice: no runs of eval "triage" in ${scenario.base}; the evals are: broken, classify, extract, stable, summarize. ${NOTICE}\n`,
+    );
+  });
+
+  it('still exits 1 for a head without a completed run, and 2 for a head that does not exist', async () => {
+    const empty = join(dir, 'head-without-runs');
+    await mkdir(empty);
+    const noRuns = await cli('compare', scenario.base, empty, '--allow-missing-base');
+    expect(noRuns).toMatchObject({ code: 1, stdout: '' });
+    expect(noRuns.stderr).toBe(`trialkit: no runs in ${empty}\n`);
+    // Both sides lack runs: the head decides.
+    const both = await cli('compare', join(dir, 'nowhere'), empty, '--allow-missing-base');
+    expect(both).toMatchObject({ code: 1, stdout: '' });
+    expect(both.stderr).toBe(`trialkit: no runs in ${empty}\n`);
+    const missing = join(dir, 'head-nowhere');
+    const nowhere = await cli('compare', scenario.base, missing, '--allow-missing-base');
+    expect(nowhere.code).toBe(2);
+    expect(nowhere.stderr).toContain(`${missing}: no such file or directory`);
+    // The head has runs, but a typo in --eval leaves it with none of the eval.
+    const typo = await cli(
+      'compare',
+      scenario.base,
+      scenario.head,
+      '--eval',
+      'nope',
+      '--allow-missing-base',
+    );
+    expect(typo.code).toBe(1);
+    expect(typo.stderr).toContain(`no runs of eval "nope" in ${scenario.head}; the evals are: `);
+    expect(typo.stderr).not.toContain(`in ${scenario.base}`);
+  });
+
+  it('still exits 1 for a base whose runs did not complete', async () => {
+    const cutOff = join(dir, 'base-cut-off');
+    await withClock(() =>
+      recordCutOff(cutOff, {
+        time: '2026-10-03T10:00:00.000Z',
+        labels: {},
+        script: { s1: ['pass', 'pass', 'pass'], s2: ['pass', 'pass', 'pass'] },
+        evalName: 'stable',
+      }),
+    );
+    const { code, stderr } = await cli('compare', cutOff, scenario.head, '--allow-missing-base');
+    expect(code).toBe(1);
+    expect(stderr).toContain(`trialkit: no completed run in ${cutOff}\n`);
+    expect(stderr).not.toContain('notice');
+  });
+
+  it('changes nothing when the base has runs', async () => {
+    const regressed = await cli(
+      'compare',
+      scenario.base,
+      scenario.head,
+      '--allow-missing-base',
+      '--fail-on-regression',
+    );
+    expect(regressed.code).toBe(1);
+    expect(regressed.stderr).toContain('trialkit: regression in 2 evals:');
+    expect(regressed.stderr).not.toContain('notice');
+    // Nothing compared, with a base that has runs: still exit 1.
+    const same = await cli('compare', renamed.base, renamed.head, '--allow-missing-base');
+    expect(same.code).toBe(1);
+    expect(same.stderr).toContain('trialkit: nothing was compared');
+  });
+
+  it('is an option of compare, not of report', async () => {
+    const { code, stderr } = await cli('report', join(dir, 'history'), '--allow-missing-base');
+    expect(code).toBe(2);
+    expect(stderr).toContain('--allow-missing-base is an option of compare, not of report');
   });
 });

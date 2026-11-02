@@ -1,4 +1,4 @@
-"""Makes the `pytester` fixture available to the tests of this package.
+"""Makes the `pytester` fixture available to the tests of this package, without pytest-asyncio.
 
 `pytest_plugins = ["pytester"]` works only in the top-level conftest of a run, and that is another
 file when someone runs `pytest` for the whole repository. Importing the plugin here works in both.
@@ -23,3 +23,16 @@ if str(ROOT) not in sys.path:
 
 def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.import_plugin("pytester")
+
+
+@pytest.fixture
+def pytester(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pytest.Pytester:
+    """`pytester`, with pytest-asyncio blocked in the runs that it makes.
+
+    pytest-asyncio is a development dependency, and pytest loads it in every session that it
+    finds by its entry point. It warns when its settings are not set, and these tests count the
+    warnings of their sessions. The tests for pytest-asyncio ask for it (`-p asyncio`): pytest
+    applies `PYTEST_ADDOPTS` before the arguments of the run, so the argument wins.
+    """
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-p no:asyncio")
+    return pytester

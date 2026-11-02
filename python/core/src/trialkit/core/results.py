@@ -112,8 +112,10 @@ class CheckResult:
 class RunSummary:
     cases: Mapping[CaseOutcome, int]
     checks: Mapping[CheckOutcome, int]
-    # False when a case or a check ended in `fail` or `error`, or the run stopped early
-    # (`stopped_by`).
+    # False when a case or a check ended in `fail` or `error`, the run stopped early
+    # (`stopped_by`), cases ran and none came to a verdict (every case skipped), or a set check
+    # skipped because a case that has no `skip` mark skipped while it ran: a run that checked
+    # nothing, or only some of its cases, is not `ok`.
     ok: bool
     duration_ms: float
     # Tokens of all trials of the run, also the tokens that a task added before it called

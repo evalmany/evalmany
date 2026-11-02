@@ -1,9 +1,16 @@
-import { evaluateCheck } from './checks.js';
+import { evaluateCheck, skippedWhileRunning } from './checks.js';
 import { EventBus, type Reporter } from './events.js';
 import { datasetHash } from './hash.js';
 import { canonicalText } from './json.js';
 import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
-import { runTrial, scoreTask, type TrialEnd, type TrialInput } from './trial.js';
+import { failureDetail } from './report.js';
+import {
+  refusedForFakeTimers,
+  runTrial,
+  scoreTask,
+  type TrialEnd,
+  type TrialInput,
+} from './trial.js';
 import type {
   CaseOutcome,
   CasePredicate,
@@ -19,7 +26,7 @@ import type {
   TrialResult,
 } from './types.js';
 import { describeValue, sha256Hex } from './util.js';
-import { validate, validateSignal } from './validate.js';
+import { rejectUnknownOptions, validate, validateSignal } from './validate.js';
 import { VERSION } from './version.js';
 
 /** Options for one run. */
@@ -48,9 +55,12 @@ export interface StartRunOptions {
   /** The outcome of a set check when some of its cases did not run: `skip` or `fail`. Default: `skip`. */
   partialChecks?: 'skip' | 'fail';
   /**
-   * Stops the run when its trials have used this many tokens (input + output, from `ctx.addUsage`,
-   * also in a trial that ends in `ctx.skip`). Running trials finish; no new trial starts. Cases
-   * that have no verdict yet end in `skip`, and the run is not `ok`. A positive integer.
+   * Stops the run when its trials have used this many tokens (input + output). It counts only the
+   * tokens that reach `ctx.addUsage` (judges call it; the task must call it for its own model
+   * calls), also in a trial that ends in `ctx.skip`. The budget is checked before each trial, so
+   * the trials that run at the same time (`concurrency`) can each pass it: the run can overshoot
+   * by about one trial per concurrent case. Running trials finish; no new trial starts. Cases that
+   * have no verdict yet end in `skip`, and the run is not `ok`. A positive integer.
    */
   tokenBudget?: number;
 }
@@ -94,22 +104,41 @@ export interface RunSpec<I, E> {
   cases: readonly EvalCase<I, E>[];
   checks: readonly SetCheck[];
   policy: ResolvedPolicy;
+  /**
+   * The run is the run of a suite in a runner adapter: each trial refuses fake timers, which would
+   * stop its time limit, the only one left (see `refusedForFakeTimers`).
+   */
+  inSuite?: boolean;
 }
 
 export async function startRun<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   options: StartRunOptions = {},
 ): Promise<Run<I, E>> {
+  rejectUnknownOptions('startRun', options);
+  return startDefinitionRun(definition, options);
+}
+
+/**
+ * Starts a run of an eval of the definition form, as `startRun` does, but takes the options as
+ * they are: its caller checked their keys. `inSuite` is true for the run of `createSuite`.
+ */
+export async function startDefinitionRun<I, O, E>(
+  definition: EvalDefinition<I, O, E>,
+  options: StartRunOptions,
+  inSuite = false,
+): Promise<Run<I, E>> {
   const { policy, datasetId } = validate(definition, options);
   const { name, dataset, checks } = definition;
-  return openRun({ name, datasetId, cases: dataset.cases, checks: checks ?? [], policy }, options, {
+  const spec = { name, datasetId, cases: dataset.cases, checks: checks ?? [], policy, inSuite };
+  return openRun(spec, options, {
     trial: (input) => runTrial(input, (frame) => scoreTask(definition, input.evalCase, frame)),
     // `startRun` checked that each input is JSON when it hashed the dataset.
     inputText: ({ input }) => (input === undefined ? undefined : canonicalText(input)),
   });
 }
 
-/** Starts a run of a validated eval. `startRun` and the test form of the runner adapters use it. */
+/** Starts a run of a validated eval. `startRun`, `createSuite` and `createTestSuite` use it. */
 export async function openRun<I, E>(
   spec: RunSpec<I, E>,
   options: StartRunOptions,
@@ -121,10 +150,13 @@ export async function openRun<I, E>(
   const bus = new EventBus(runId, options.reporters ?? []);
   const runSignal = options.signal ?? new AbortController().signal;
   const timeoutMs = options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS;
+  const refuseFakeTimers = spec.inSuite === true;
   const results = new Map<string, CaseResult>();
   // The ids that `runCase` took, also of the cases that still run: `results` has only the ones that ended.
   const startedIds = new Set<string>();
-  const started = performance.now();
+  // The clock of the start of the run: fake timers that a test installs later replace `performance`.
+  const clock = performance;
+  const started = clock.now();
   const usage = { inputTokens: 0, outputTokens: 0 };
   const budget = options.tokenBudget;
   const budgetReached = () =>
@@ -212,6 +244,16 @@ export async function openRun<I, E>(
     }
   }
 
+  /** Runs one trial. In a suite of a runner adapter, fake timers would stop its time limit. */
+  function startTrial(
+    evalCase: EvalCase<I, E>,
+    attempt: number,
+    signal: AbortSignal,
+  ): TrialEnd | Promise<TrialEnd> {
+    const refused = refuseFakeTimers ? refusedForFakeTimers(attempt) : undefined;
+    return refused ?? form.trial({ evalCase, attempt, signal, timeoutMs, bus });
+  }
+
   async function runTrials(
     evalCase: EvalCase<I, E>,
     caseSignal: AbortSignal | undefined,
@@ -228,7 +270,7 @@ export async function openRun<I, E>(
     ) {
       const attempt = result.trials.length + 1;
       bus.emit({ type: 'TrialStarted', caseId: evalCase.id, attempt });
-      const trial = await form.trial({ evalCase, attempt, signal, timeoutMs, bus });
+      const trial = await startTrial(evalCase, attempt, signal);
       if ('skip' in trial) {
         // The trial has no result, but its model calls cost tokens, so they count toward the budget.
         addUsage(trial.usage);
@@ -292,7 +334,8 @@ export async function openRun<I, E>(
         evaluateCheck(check, spec.cases, results, options.partialChecks ?? 'skip'),
       );
       for (const check of checks) bus.emit({ type: 'CheckCompleted', ...check });
-      const summary = summarize(cases, checks, performance.now() - started, {
+      const durationMs = Math.max(0, clock.now() - started);
+      const summary = summarize(cases, checks, spec.cases, durationMs, {
         usage: { ...usage },
         ...(stoppedBy !== undefined && { stoppedBy }),
       });
@@ -330,8 +373,10 @@ export function defineEval<I, O, E = unknown>(
  */
 export async function runEval<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  { concurrency = 1, signal, ...options }: RunOptions = {},
+  options: RunOptions = {},
 ): Promise<RunResult> {
+  rejectUnknownOptions('runEval', options);
+  const { concurrency = 1, signal, ...runOptions } = options;
   if (
     !(Number.isInteger(concurrency) || concurrency === Number.POSITIVE_INFINITY) ||
     concurrency < 1
@@ -346,18 +391,21 @@ export async function runEval<I, O, E>(
   // The run signal joins the signal of the caller with this one, which stops the running trials
   // when a case throws.
   const failure = new AbortController();
-  const run = await startRun(definition, {
-    ...options,
+  const run = await startDefinitionRun(definition, {
+    ...runOptions,
     signal: signal ? AbortSignal.any([signal, failure.signal]) : failure.signal,
   });
-  const queue = [...definition.dataset.cases];
+  // The workers take the cases in order. An index, not `shift()`, so that a large dataset takes
+  // time in proportion to its size.
+  const cases = [...definition.dataset.cases];
+  let next = 0;
   const worker = async () => {
-    for (let next = queue.shift(); next; next = queue.shift()) await run.runCase(next);
+    while (next < cases.length) await run.runCase(cases[next++] as EvalCase<I, E>);
   };
   try {
-    await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, worker));
   } catch (error) {
-    queue.length = 0;
+    next = cases.length;
     // Stop the running trials first: `finish()` waits for the reporters, and the trials would go
     // on, and spend tokens, meanwhile. A case that ends after that is not recorded. `stoppedBy`
     // keeps its first cause, which is `error` when `filter` threw.
@@ -405,7 +453,10 @@ function caseVerdict(
   const counted = passes + failures;
   const verdict = decide(passes, counted, policy);
   if (verdict === undefined) {
-    return { outcome: 'error', reason: errorReason(trials.findLast((t) => t.error)) };
+    return {
+      outcome: 'error',
+      reason: errorReason(trials.findLast((trial) => trial.outcome === 'error')),
+    };
   }
   if (evalCase.xfail !== undefined) {
     return verdict === 'fail'
@@ -416,17 +467,21 @@ function caseVerdict(
         };
   }
   if (verdict === 'pass') return { outcome: 'pass' };
-  const failed = trials.findLast((t) => t.outcome === 'fail')?.scores.find((s) => !s.pass);
-  const detail = failed ? `; ${failed.name}: ${failed.reason ?? `value ${failed.value}`}` : '';
-  return {
-    outcome: 'fail',
-    reason: `${passes} of ${counted} trials passed, needs ${requiredPasses(policy)}${detail}`,
-  };
+  const last = trials.findLast((trial) => trial.outcome === 'fail');
+  const detail = last && failureDetail(last);
+  const head = `${passes} of ${counted} trials passed, needs ${requiredPasses(policy)}`;
+  return { outcome: 'fail', reason: detail ? `${head}; ${detail}` : head };
 }
 
+/**
+ * The counts of the outcomes, and whether the run is `ok`: no case and no check ended in `fail` or
+ * `error`, the run did not stop early, some case ran to a verdict when cases ran, and no set check
+ * is partial because a case skipped while it ran (`skippedWhileRunning`).
+ */
 function summarize(
   cases: CaseResult[],
   checks: CheckResult[],
+  dataset: readonly EvalCase<unknown, unknown>[],
   durationMs: number,
   extra: Pick<RunSummary, 'usage' | 'stoppedBy'>,
 ): RunSummary {
@@ -442,6 +497,11 @@ function summarize(
   for (const { outcome } of cases) caseCounts[outcome]++;
   for (const { outcome } of checks) checkCounts[outcome]++;
   const failed = caseCounts.fail + caseCounts.error + checkCounts.fail + checkCounts.error;
-  const ok = failed === 0 && extra.stoppedBy === undefined;
+  const verdicts = caseCounts.pass + caseCounts.fail + caseCounts.xfail + caseCounts.xpass;
+  const ok =
+    failed === 0 &&
+    extra.stoppedBy === undefined &&
+    (cases.length === 0 || verdicts > 0) &&
+    skippedWhileRunning(cases, checks, dataset) === undefined;
   return { cases: caseCounts, checks: checkCounts, ok, durationMs, ...extra };
 }

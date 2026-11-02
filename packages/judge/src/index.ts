@@ -1,3 +1,6 @@
+// A judge's type names `Scorer` from core, which is a peer. The re-export lets an app that does
+// not list core still emit declarations for a judge that it exports (otherwise TS2883).
+export type { Scorer } from '@trialkit/core';
 export {
   type CalibrateOptions,
   type CalibrationError,

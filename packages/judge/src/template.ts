@@ -28,7 +28,7 @@ export type TemplateVars = Readonly<Record<string, string>>;
 const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 const ID = /^[A-Za-z0-9_-]+$/;
 const VERSION = /^[A-Za-z0-9._-]+$/;
-const COMMON_NAMES = ['input', 'output', 'expected', 'rubric'];
+const COMMON_NAMES = ['input', 'output', 'expected', 'rubric', 'context'];
 const KNOWN_NAMES: Record<TemplateOutput, readonly string[]> = {
   verdict: COMMON_NAMES,
   choice: [...COMMON_NAMES, 'choices'],
@@ -38,7 +38,7 @@ const KNOWN_NAMES: Record<TemplateOutput, readonly string[]> = {
  * Checks data (for example a parsed JSON file) and returns it as a template. Throws a TypeError
  * when a field is missing or has the wrong type, or when `system` or `user` has a placeholder
  * that the template kind does not know. Placeholders are `{{input}}`, `{{output}}`,
- * `{{expected}}` and `{{rubric}}`, and `{{choices}}` in a `choice` template.
+ * `{{expected}}`, `{{rubric}}` and `{{context}}`, and `{{choices}}` in a `choice` template.
  */
 export function loadTemplate(data: unknown): JudgeTemplate {
   if (!isPlainObject(data)) {
@@ -72,6 +72,13 @@ export function renderTemplate(
   vars: TemplateVars,
 ): { system: string; user: string } {
   return { system: fill(template.system, vars), user: fill(template.user, vars) };
+}
+
+/** True when `system` or `user` of the template has the placeholder `{{name}}`. */
+export function hasPlaceholder(template: JudgeTemplate, name: string): boolean {
+  return [template.system, template.user].some((text) =>
+    Array.from(text.matchAll(PLACEHOLDER), (match) => match[1]).includes(name),
+  );
 }
 
 /** One pass, so a value that contains `{{...}}` text stays as it is. */

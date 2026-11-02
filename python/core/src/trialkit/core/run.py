@@ -21,7 +21,6 @@ from trialkit.core.definitions import (
     InputT,
     OutputT,
     PartialChecks,
-    TrialPolicy,
 )
 from trialkit.core.events import (
     EventBus,
@@ -30,7 +29,7 @@ from trialkit.core.events import (
     summary_event,
     trial_event_fields,
 )
-from trialkit.core.policy import decide, required_passes
+from trialkit.core.policy import TrialPolicy, decide, required_passes
 from trialkit.core.results import (
     CaseOutcome,
     CaseResult,
@@ -299,12 +298,19 @@ class Run(Generic[InputT, ExpectedT]):
             if check.data is not None:
                 completed["data"] = check.data
             self._bus.emit(completed)
+        # A set check skipped, and a case that has no `skip` mark skipped while it ran
+        # (`ctx.skip`, `filter`, the token budget): the checks covered part of the cases.
+        skip_marked = {case.id for case in definition.dataset.cases if case.skip is not None}
+        partial = any(check.outcome == "skip" for check in checks) and any(
+            result.outcome == "skip" and result.case_id not in skip_marked for result in cases
+        )
         summary = _summarize(
             cases,
             checks,
             duration_ms=(time.perf_counter() - self._started) * 1000,
             usage=TokenUsage(self._input_tokens, self._output_tokens),
             stopped_by=self._stopped_by,
+            partial=partial,
         )
         self._bus.emit({"type": "RunCompleted", "summary": summary_event(summary)})
         reporter_errors = await self._bus.close()
@@ -475,12 +481,15 @@ def _verdict(
     """The case outcome and its reason.
 
     When errors ended the trials before the verdict was decided, the outcome is `error`: an error
-    trial never turns into a fail.
+    trial never turns into a fail. A trial that failed because the task raised an error that is no
+    infrastructure problem has that error, and its name and message are the reason of the case.
     """
     counted = state.passes + state.failures
     verdict = decide(state.passes, counted, policy)
     if verdict is None:
-        last_error = next((t.error for t in reversed(state.trials) if t.error is not None), None)
+        last_error = next(
+            (t.error for t in reversed(state.trials) if t.outcome == "error" and t.error), None
+        )
         reason = f"{last_error.name}: {last_error.message}" if last_error else "no trial ran"
         return "error", reason
     if case.xfail is not None:
@@ -495,6 +504,8 @@ def _verdict(
     if failed is not None:
         reason = failed.reason if failed.reason is not None else f"value {js_number(failed.value)}"
         detail = f"; {failed.name}: {reason}"
+    elif last_failed is not None and last_failed.error is not None:
+        detail = f"; {last_failed.error.name}: {last_failed.error.message}"
     return (
         "fail",
         f"{state.passes} of {counted} trials passed, needs {required_passes(policy)}{detail}",
@@ -508,7 +519,19 @@ def _summarize(
     duration_ms: float,
     usage: TokenUsage,
     stopped_by: StoppedBy | None,
+    partial: bool,
 ) -> RunSummary:
+    """The summary of a run. `ok` is false when:
+
+    - a case or a set check ended in `fail` or `error`,
+    - the run stopped early,
+    - cases ran, and none of them came to a verdict (`pass`, `fail`, `xfail` or `xpass`): every
+      case skipped, so the run checked nothing, or
+    - `partial` is true: a set check skipped because a case skipped while it ran, so the check
+      covered only some of the cases.
+
+    A gate that ran nothing, or only part of its cases, must not pass.
+    """
     case_counts: dict[CaseOutcome, int] = {
         "pass": 0,
         "fail": 0,
@@ -525,10 +548,13 @@ def _summarize(
     failed = (
         case_counts["fail"] + case_counts["error"] + check_counts["fail"] + check_counts["error"]
     )
+    verdicts = (
+        case_counts["pass"] + case_counts["fail"] + case_counts["xfail"] + case_counts["xpass"]
+    )
     return RunSummary(
         cases=case_counts,
         checks=check_counts,
-        ok=failed == 0 and stopped_by is None,
+        ok=failed == 0 and stopped_by is None and (len(cases) == 0 or verdicts > 0) and not partial,
         duration_ms=duration_ms,
         usage=usage,
         stopped_by=stopped_by,

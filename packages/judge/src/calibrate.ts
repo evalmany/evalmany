@@ -81,8 +81,10 @@ type Pair = Disagreement;
  * Runs the judge on outputs that people labeled, and tells how well the two agree. It runs on
  * `runEval`, so the cases are JSON values with unique ids, as in an eval, and each judge call has
  * a trial timeout. A case where the judge throws, times out or skips is listed in `errors` and
- * left out of the agreement. A judge with no calibration result is advisory: its verdicts may
- * differ from what people decide.
+ * left out of the agreement, also when the error is not about infrastructure: in an eval, such an
+ * error is a failing score, but a judge that threw gave no verdict, and counting it as one would
+ * change the agreement. A judge with no calibration result is advisory: its verdicts may differ
+ * from what people decide.
  */
 export async function calibrate<I, O, E>(
   judge: Scorer<I, O, E>,
@@ -90,13 +92,28 @@ export async function calibrate<I, O, E>(
   { concurrency = DEFAULT_CONCURRENCY, ...options }: CalibrateOptions = {},
 ): Promise<CalibrationReport> {
   const outputs = new Map(labeled.map(({ evalCase, output }) => [evalCase.id, output] as const));
+  // The cases where the judge threw. Core ends the trial in `fail` unless the error is about
+  // infrastructure or a misuse, with a failing score that is not the verdict of the judge.
+  const threw = new Set<string>();
+  const watched: Scorer<I, O, E> = {
+    name: judge.name,
+    version: judge.version,
+    async score(args) {
+      try {
+        return await judge.score(args);
+      } catch (error) {
+        threw.add(args.evalCase.id);
+        throw error;
+      }
+    },
+  };
   const run = await runEval(
     {
       name: 'calibration',
       dataset: { id: 'calibration', cases: labeled.map(({ evalCase }) => evalCase) },
       // The ids are unique (`runEval` checks), so each case finds its own output.
       task: (_input, { caseId }) => outputs.get(caseId) as O,
-      scorers: [judge],
+      scorers: [watched],
     },
     { concurrency, ...options },
   );
@@ -104,7 +121,7 @@ export async function calibrate<I, O, E>(
   options.signal?.throwIfAborted();
   const results = new Map(run.cases.map((result) => [result.caseId, result] as const));
   const compared = labeled.map(({ evalCase, label }) =>
-    compare(evalCase.id, label, results.get(evalCase.id)),
+    compare(evalCase.id, label, results.get(evalCase.id), threw.has(evalCase.id)),
   );
   const pairs = compared.filter((result): result is Pair => 'judge' in result);
   return {
@@ -115,17 +132,26 @@ export async function calibrate<I, O, E>(
   };
 }
 
-/** Puts the score of the judge next to the human label. A case without a score is an error. */
+/**
+ * Puts the score of the judge next to the human label. A case where the judge gave no score, or
+ * threw, is an error.
+ */
 function compare(
   caseId: string,
   human: Label,
   result: CaseResult | undefined,
+  threw: boolean,
 ): Pair | CalibrationError {
-  const score = result?.trials[0]?.scores[0];
-  if (score === undefined) {
-    // The judge threw or timed out (the error of its trial), or it called `ctx.skip` (the case).
+  const trial = result?.trials[0];
+  const score = trial?.scores[0];
+  if (score === undefined || threw) {
+    // The judge threw or timed out (the error of its trial, or the failing score of a throw that
+    // is not about infrastructure), or it called `ctx.skip` (the case).
     const message =
-      result?.trials[0]?.error?.message ?? result?.reason ?? 'the judge gave no score';
+      (threw ? score?.reason : undefined) ??
+      trial?.error?.message ??
+      result?.reason ??
+      'the judge gave no score';
     return { caseId, message };
   }
   const judge = judgeLabel(score, human);

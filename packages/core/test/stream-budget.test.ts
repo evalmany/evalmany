@@ -87,7 +87,10 @@ describe('fromStream', () => {
         let sent = false;
         return {
           next: async () => {
-            if (sent && fail) throw new Error('stream broke');
+            if (sent && fail) {
+              // The connection of the stream reset: an error about infrastructure.
+              throw Object.assign(new Error('stream broke'), { code: 'ECONNRESET' });
+            }
             const done = sent;
             sent = true;
             return done ? { value: undefined, done: true } : { value: 'right', done: false };
@@ -127,7 +130,7 @@ describe('tokenBudget', () => {
         return 'right';
       },
       ['a', 'b', 'c', 'd'],
-      { policy: { attempts: 2, verdict: 'all', earlyStop: false } },
+      { attempts: 2, verdict: 'all', earlyStop: false },
     );
 
   it('stops starting trials at the budget, skips the rest, and makes the run not ok', async () => {

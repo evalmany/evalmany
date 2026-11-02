@@ -9,8 +9,9 @@ import { evalText, plural } from './format.js';
 import { readHistory } from './history.js';
 import { renderReport } from './report-render.js';
 import { summarizeHistory } from './summary.js';
-import type { CompareOptions, Comparison, HistoryRun, SummaryOptions } from './types.js';
+import type { CompareOptions, Comparison, History, HistoryRun, SummaryOptions } from './types.js';
 import { compareNames } from './util.js';
+import { VERSION } from './version.js';
 
 /** Where `main` writes. */
 export interface Io {
@@ -40,6 +41,7 @@ interface CompareArgs {
   /** A file, or `-` for stdout. */
   out: string;
   failOnRegression: boolean;
+  allowMissingBase: boolean;
 }
 
 const REPORT_FORMATS: readonly string[] = ['html', 'markdown', 'json'] satisfies ReportFormat[];
@@ -48,6 +50,7 @@ const DEFAULT_HTML_FILE = 'trialkit-report.html';
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export const USAGE = `Usage: trialkit <command> [options]
+       trialkit --version
 
 Commands:
   report <paths...>      Show how the results change over time.
@@ -80,7 +83,9 @@ trialkit compare <base> <head> [options]
   of the pass rates (overall and per tag) with 95% intervals, and what differs between the runs
   (dataset, trial policy, scorers, judges, labels). It compares a case only when both runs ran the
   same input: a case whose input hash differs is listed as input changed. It also lists what it
-  could not compare: a series that only one side has, and two runs that have no case to compare.
+  could not compare: a series that only one side has, and two runs that have no case that passed
+  or failed in both. When a side has several completed runs of a series and no run has a value for
+  a --by label, nothing tells the runs apart, and the command stops with an error.
 
   --by <labels>          The labels whose values pair the runs, comma-separated. Default: model.
                          An empty value (--by=) pairs the latest completed run of each eval.
@@ -90,22 +95,28 @@ trialkit compare <base> <head> [options]
   --fail-on-regression   Exit with code 1 when an eval regressed. The output says why. An eval
                          regressed when
                          - a case that --gate-flips covers changed from pass to fail or error,
+                         - a case that passed or failed in base ended in error in head,
                          - a set check changed from pass to fail or error,
                          - the 95% interval of the change of the trial pass rate is below 0, or
                          - the head run stopped early.
-                         Another case that changed from pass to fail or error is shown as
-                         flipped, and does not fail the gate.
+                         Another case that changed from pass to fail is shown as flipped, and
+                         does not fail the gate.
   --gate-flips <tags>    The cases with one of these tags regress when they change from pass to
                          fail or error. Comma-separated; repeat the option for more tags.
                          all: every case. none: no case. Default: regression.
   --no-gate-rate         A fall of the trial pass rate does not make an eval regress.
+  --allow-missing-base   Exit with code 0, with a notice on stderr, when <base> does not exist or has
+                         no run (of the --eval). For the first pull request, which has no history
+                         yet. A <head> that has no run still fails.
 
   Exit codes: 0 the comparison is written, and with --fail-on-regression nothing regressed;
   1 a regression with --fail-on-regression, a side has no completed run, nothing was compared (no
-  eval has a completed run on both sides with a case in both), or an error occurred. The output is
-  written before a code 1 for a regression or for nothing compared.
+  eval has a completed run on both sides with a case that passed or failed in both runs), a side
+  has several runs that no --by label tells apart, or an error occurred. The output is written
+  before a code 1 for a regression or for nothing compared.
 
 Both commands: -h, --help shows this help. Exit code 2: the arguments are not valid.
+trialkit --version prints the version and exits with code 0.
 `;
 
 /** An argument problem: exit code 2. */
@@ -126,6 +137,10 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
     const args = parse(argv);
     if (args === 'help') {
       io.stdout(USAGE);
+      return 0;
+    }
+    if (args === 'version') {
+      io.stdout(`${VERSION}\n`);
       return 0;
     }
     return await (args.command === 'report' ? report(args, io) : compare(args, io));
@@ -153,10 +168,12 @@ interface Values {
   'fail-on-regression'?: boolean | undefined;
   'gate-flips'?: string[] | undefined;
   'no-gate-rate'?: boolean | undefined;
+  'allow-missing-base'?: boolean | undefined;
   help?: boolean | undefined;
+  version?: boolean | undefined;
 }
 
-function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' {
+function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' | 'version' {
   const { values, positionals } = parseArgs({
     args: [...argv],
     allowPositionals: true,
@@ -172,10 +189,13 @@ function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' {
       'fail-on-regression': { type: 'boolean' },
       'gate-flips': { type: 'string', multiple: true },
       'no-gate-rate': { type: 'boolean' },
+      'allow-missing-base': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean' },
     },
   });
   if (values.help) return 'help';
+  if (values.version) return 'version';
   const [command, ...paths] = positionals;
   if (command === undefined) throw new UsageError('missing command');
   if (command === 'report') return parseReport(values, paths);
@@ -184,7 +204,12 @@ function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' {
 }
 
 function parseReport(values: Values, paths: string[]): ReportArgs {
-  rejectOptions('report', 'compare', values, ['fail-on-regression', 'gate-flips', 'no-gate-rate']);
+  rejectOptions('report', 'compare', values, [
+    'fail-on-regression',
+    'gate-flips',
+    'no-gate-rate',
+    'allow-missing-base',
+  ]);
   if (paths.length === 0) throw new UsageError('report needs at least one path');
   const format = values.format ?? 'html';
   if (!REPORT_FORMATS.includes(format)) {
@@ -224,6 +249,7 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
     format: format as CompareFormat,
     out: values.out ?? '-',
     failOnRegression: values['fail-on-regression'] === true,
+    allowMissingBase: values['allow-missing-base'] === true,
   };
 }
 
@@ -335,34 +361,25 @@ function toJson(value: unknown): string {
 }
 
 async function compare(args: CompareArgs, io: Io): Promise<number> {
-  const { base, head, options, evalName, format, out, failOnRegression } = args;
-  for (const path of [base, head]) {
-    if (!existsSync(path)) throw new UsageError(`${path}: no such file or directory`);
-  }
-  const [baseHistory, headHistory] = await Promise.all([readHistory([base]), readHistory([head])]);
-  for (const { warnings } of [baseHistory, headHistory]) {
-    for (const warning of warnings) io.stderr(`trialkit: warning: ${warning}\n`);
-  }
-  const select = (runs: readonly HistoryRun[]) =>
-    evalName === undefined ? runs : runs.filter((run) => run.evalName === evalName);
-  const baseRuns = select(baseHistory.runs);
-  const headRuns = select(headHistory.runs);
-  const problems = [
-    noCompletedRun(base, baseHistory.runs, baseRuns, evalName),
-    noCompletedRun(head, headHistory.runs, headRuns, evalName),
-  ].filter((problem) => problem !== undefined);
+  const { base, head, options, format, out, failOnRegression } = args;
+  const { baseRuns, headRuns, problems, noBase } = await readSides(args, io);
   if (problems.length > 0) {
     for (const problem of problems) io.stderr(`trialkit: ${problem}\n`);
     return 1;
+  }
+  if (noBase !== undefined) {
+    io.stderr(
+      `trialkit: notice: ${noBase}. Nothing was compared, and --allow-missing-base lets the command exit with code 0.\n`,
+    );
   }
   const comparison = compareRuns(baseRuns, headRuns, options);
   warnAboutGateTags(options, [...baseRuns, ...headRuns], io);
   const text = format === 'json' ? toJson(comparison) : renderComparison(comparison, format);
   await writeOutput(out, text, io);
-  if (comparison.evals.length === 0) {
+  if (comparison.evals.length === 0 && noBase === undefined) {
     const lines = comparison.notCompared.map((series) => `- ${notComparedText(series)}\n`);
     io.stderr(
-      `trialkit: nothing was compared: no eval has a completed run in both ${base} and ${head} with a case in both:\n${lines.join('')}`,
+      `trialkit: nothing was compared: no eval has a completed run in both ${base} and ${head} with a case that passed or failed in both runs:\n${lines.join('')}`,
     );
     return 1;
   }
@@ -371,6 +388,56 @@ async function compare(args: CompareArgs, io: Io): Promise<number> {
     return 1;
   }
   return 0;
+}
+
+/** What `compare` reads from the two paths. */
+interface Sides {
+  /** The runs of the base, of the `--eval` only when it is set. */
+  baseRuns: readonly HistoryRun[];
+  headRuns: readonly HistoryRun[];
+  /** Why the command cannot go on: a side has no completed run. */
+  problems: string[];
+  /** Set when `--allow-missing-base` lets the command go on without a base: why the base has no run. */
+  noBase: string | undefined;
+}
+
+const NO_HISTORY: History = { runs: [], warnings: [] };
+
+/**
+ * Reads the runs of both sides, with the warnings of the files on stderr. Throws a `UsageError` for
+ * a path that does not exist, except for a base that `--allow-missing-base` allows to be missing.
+ */
+async function readSides(
+  { base, head, evalName, allowMissingBase }: CompareArgs,
+  io: Io,
+): Promise<Sides> {
+  const baseExists = existsSync(base);
+  if (!(baseExists || allowMissingBase)) throw new UsageError(`${base}: no such file or directory`);
+  if (!existsSync(head)) throw new UsageError(`${head}: no such file or directory`);
+  const [baseHistory, headHistory] = await Promise.all([
+    baseExists ? readHistory([base]) : NO_HISTORY,
+    readHistory([head]),
+  ]);
+  for (const { warnings } of [baseHistory, headHistory]) {
+    for (const warning of warnings) io.stderr(`trialkit: warning: ${warning}\n`);
+  }
+  const select = (runs: readonly HistoryRun[]) =>
+    evalName === undefined ? runs : runs.filter((run) => run.evalName === evalName);
+  const baseRuns = select(baseHistory.runs);
+  const headRuns = select(headHistory.runs);
+  const baseLack = baseExists
+    ? noCompletedRun(base, baseHistory.runs, baseRuns, evalName)
+    : { text: `${base}: no such file or directory`, noRuns: true };
+  const headLack = noCompletedRun(head, headHistory.runs, headRuns, evalName);
+  // A base without a run is the first run of a history: `--allow-missing-base` lets it be.
+  const noBase = allowMissingBase && baseLack?.noRuns ? baseLack.text : undefined;
+  const lacks = [noBase === undefined ? baseLack : undefined, headLack];
+  return {
+    baseRuns,
+    headRuns,
+    problems: lacks.filter((lack) => lack !== undefined).map(({ text }) => text),
+    noBase,
+  };
 }
 
 /** `trialkit: regression in 2 evals:`, and a line for each of them with its reasons. */
@@ -401,20 +468,27 @@ function warnAboutGateTags(
   }
 }
 
+/** Why a side has nothing to compare. `noRuns`: it has no run, or no run of the eval. */
+interface Lack {
+  text: string;
+  noRuns: boolean;
+}
+
 /** Why a side has nothing to compare: no run, no run of the eval, or no completed run. */
 function noCompletedRun(
   path: string,
   all: readonly HistoryRun[],
   selected: readonly HistoryRun[],
   evalName: string | undefined,
-): string | undefined {
+): Lack | undefined {
   if (selected.some((run) => run.completed)) return undefined;
-  if (all.length === 0) return `no runs in ${path}`;
+  if (all.length === 0) return { text: `no runs in ${path}`, noRuns: true };
   if (evalName !== undefined && selected.length === 0) {
     const evals = [...new Set(all.map((run) => run.evalName))].sort(compareNames);
-    return `no runs of eval "${evalName}" in ${path}; the evals are: ${evals.join(', ')}`;
+    const text = `no runs of eval "${evalName}" in ${path}; the evals are: ${evals.join(', ')}`;
+    return { text, noRuns: true };
   }
-  return `no completed run in ${path}`;
+  return { text: `no completed run in ${path}`, noRuns: false };
 }
 
 async function writeOutput(out: string, text: string, io: Io): Promise<void> {

@@ -194,7 +194,10 @@ describe('calibrate: errors', () => {
     const judge: Scorer<string, string, string> = {
       ...fixed,
       score(args) {
-        if (args.evalCase.id === 'c3') throw new Error('judge down');
+        // An HTTP error: core ends the trial in `error`.
+        if (args.evalCase.id === 'c3') {
+          throw Object.assign(new Error('judge down'), { status: 503 });
+        }
         return fixed.score(args);
       },
     };
@@ -204,6 +207,55 @@ describe('calibrate: errors', () => {
     expect(report.agreement).toBe(0.5);
     expect(report.confusion).toEqual({ false: { false: 0, true: 0 }, true: { false: 1, true: 1 } });
     expect(report.disagreements.map((d) => d.caseId)).toEqual(['c2']);
+  });
+
+  // In an eval, such an error is a failing score. A judge that threw gave no verdict, so it is not
+  // one: counted as one, it would disagree with the human `true` and change the numbers.
+  it('lists a case where the judge throws an error that is not about infrastructure, and counts no verdict', async () => {
+    const { labeled, judge: fixed } = fromTable([
+      [true, true, 1],
+      [true, false, 1],
+      [true, true, 1],
+    ]);
+    const judge: Scorer<string, string, string> = {
+      ...fixed,
+      score(args) {
+        if (args.evalCase.id === 'c3') throw new TypeError('the picker could not read the output');
+        return fixed.score(args);
+      },
+    };
+    const report = await calibrate(judge, labeled);
+    expect(report.errors).toEqual([
+      { caseId: 'c3', message: 'the picker could not read the output' },
+    ]);
+    expect(report.n).toBe(2);
+    expect(report.agreement).toBe(0.5);
+    expect(report.disagreements.map((d) => d.caseId)).toEqual(['c2']);
+  });
+
+  it('lists a case where a picker of a judge returns undefined, or throws', async () => {
+    const labeled: Labeled[] = ['a', 'b', 'c'].map((id) => ({
+      evalCase: aCase<string, string>(id, id),
+      output: id,
+      label: true,
+    }));
+    const model = fakeModel(() => verdictText(true));
+    const judge = rubricJudge<string, string, string>({
+      model,
+      rubric: 'r',
+      output: (output) => {
+        if (output === 'b') throw new RangeError('no summary in b');
+        return output === 'a' ? undefined : output;
+      },
+    });
+    const report = await calibrate(judge, labeled);
+    expect(report.errors).toEqual([
+      { caseId: 'a', message: 'rubricJudge: the output picker returned undefined for case a' },
+      { caseId: 'b', message: 'no summary in b' },
+    ]);
+    expect(report.n).toBe(1);
+    expect(report.agreement).toBe(1);
+    expect(model.requests).toHaveLength(1);
   });
 
   it('lists a rejected promise, and a thrown value that is not an Error', async () => {
@@ -219,7 +271,7 @@ describe('calibrate: errors', () => {
     const report = await calibrate(judge, labeled);
     expect(report.errors).toEqual([
       { caseId: 'c1', message: 'async failure' },
-      { caseId: 'c2', message: 'plain text' },
+      { caseId: 'c2', message: '"plain text"' },
     ]);
     expect(report.n).toBe(1);
   });

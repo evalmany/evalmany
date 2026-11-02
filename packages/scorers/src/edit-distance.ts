@@ -20,8 +20,9 @@ export interface EditDistanceOptions<O, E> {
   output?: (output: O) => string | undefined;
   /**
    * The expected string: a string, or a function that picks it from the `expected` of the case.
-   * Default: the `expected` of the case. A case without `expected`, and a function that returns
-   * `undefined`, throw.
+   * Default: the `expected` of the case. A case without `expected`, a function that returns
+   * `undefined`, and a value that is not a string end the trial in `error`: they are mistakes in
+   * the dataset, not wrong answers.
    */
   expected?: string | ((expected: E) => string | undefined);
 }

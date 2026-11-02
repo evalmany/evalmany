@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as adapter from '../src/adapter.js';
 import { createSuite, type Suite, type SuiteOptions, type TestReport } from '../src/adapter.js';
 import {
@@ -13,7 +13,8 @@ import {
 } from '../src/index.js';
 import { memoryReporter } from './helpers.js';
 
-const cause = new Error('connection refused');
+// A network error behind the error of the task: the cause makes the trial end in `error`.
+const cause = Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
 const thrown = new Error('task failed', { cause });
 
 /** Passes when the task returns `right`. */
@@ -143,6 +144,11 @@ function rejectedBy(promise: Promise<unknown>): Promise<unknown> {
 /** The message of an error that a test threw. */
 function messageOf(error: unknown): string {
   return (error as Error).message;
+}
+
+/** The line of close() about set checks that cases which skipped while they ran made partial. */
+function partialLine(count: string, names: string): string {
+  return `set checks are partial: ${count} cases skipped while they ran: ${names}. A set check over part of the cases is not a pass. Make the cases run, or mark them \`skip\` in the dataset.`;
 }
 
 describe('@trialkit/core/adapter', () => {
@@ -306,9 +312,9 @@ describe('createSuite: declaration', () => {
     ],
     [
       'a policy that is out of range',
-      { ...outcomes, policy: { attempts: 0, verdict: 'all' } },
+      { ...outcomes, attempts: 0, verdict: 'all' },
       {},
-      'policy.attempts must be an integer >= 1, got 0',
+      'attempts must be an integer >= 1, got 0',
     ],
     [
       'labels that are not strings',
@@ -359,9 +365,14 @@ describe('createSuite: declaration', () => {
   });
 
   it('takes no signal: the test runner owns it, and the adapter passes the one of the test', () => {
-    // tsc checks this: `signal` is not an option of a suite.
+    const signal = new AbortController().signal;
+    // tsc checks this too: `signal` is not an option of a suite.
     // @ts-expect-error `signal` is not in `SuiteOptions`.
-    createSuite(outcomes, { signal: new AbortController().signal });
+    const thrown = thrownBy(() => createSuite(outcomes, { signal }));
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect(messageOf(thrown)).toBe(
+      `evalSuite: "signal" is not an option; the adapter gives each case the abort signal of the runner's test`,
+    );
   });
 
   it('infers the types from the definition', () => {
@@ -429,9 +440,11 @@ describe('createSuite: what a case test does', () => {
       name: 'flaky',
       dataset: { id: 'flaky', cases: [{ id: 'case', input: 'x' }] },
       // The first trial errors and is retried. The second fails, and `all` cannot pass any more.
-      policy: { attempts: 2, verdict: 'all', errorRetries: 1 },
+      attempts: 2,
+      verdict: 'all',
+      errorRetries: 1,
       task: async (input, ctx) => {
-        if (ctx.attempt === 1) throw new Error('connection refused');
+        if (ctx.attempt === 1) throw Object.assign(new Error('bad gateway'), { status: 502 });
         return input;
       },
       scorers: [{ name: 'length', version: '1', score: () => ({ value: 0.25, pass: false }) }],
@@ -439,9 +452,36 @@ describe('createSuite: what a case test does', () => {
     const { error } = await execute(createSuite(flaky), 'case');
     expect(messageOf(error).split('\n')).toEqual([
       '0/1 trials passed, 1 error, needs 2; length: value 0.25',
-      '  trial 1: Error: connection refused',
+      '  trial 1: Error: bad gateway',
       '  trial 2: length: value 0.25',
     ]);
+  });
+
+  it('fails a case whose task threw an error that is not about infrastructure, and points at the throw', async () => {
+    const parse = new SyntaxError('Unexpected token \'`\', "```json" is not valid JSON', {
+      cause: new Error('the reply was fenced'),
+    });
+    const definition = defineEval({
+      name: 'parse',
+      dataset: { id: 'parse', cases: [{ id: 'case', input: 'x' }] },
+      task: async () => {
+        throw parse;
+      },
+      scorers: [right],
+    });
+    const { error, shown } = await execute(createSuite(definition), 'case');
+    expect(error).toBeInstanceOf(Error);
+    expect(isInfrastructureError(error)).toBe(false);
+    const detail = 'SyntaxError: Unexpected token \'`\', "```json" is not valid JSON';
+    expect(messageOf(error).split('\n')).toEqual([
+      `0/1 trials passed, needs 1; ${detail}`,
+      `  trial 1: ${detail}`,
+    ]);
+    // The frames of the throw in the task, not of the call that declared the suite.
+    const frames = (parse.stack ?? '').split('\n').slice(1).join('\n');
+    expect((error as Error).stack).toBe(`Error: ${messageOf(error)}\n${frames}`);
+    expect((error as Error).cause).toMatchObject({ message: 'the reply was fenced' });
+    expect(shown).toEqual({ outcome: 'fail', trials: '0/1 trials passed' });
   });
 
   it('errors a case that errored: one line, then the frames of the task, and its cause as the cause', async () => {
@@ -461,11 +501,11 @@ describe('createSuite: what a case test does', () => {
 
   it('gives an error with no stack the frames of the call that declared the suite', async () => {
     const definition = defineEval({
-      name: 'string error',
-      dataset: { id: 'string error', cases: [{ id: 'case', input: 'x' }] },
+      name: 'no stack',
+      dataset: { id: 'no stack', cases: [{ id: 'case', input: 'x' }] },
       task: async () => {
-        // A thrown string has no stack and no cause.
-        throw 'out of credit';
+        // A thrown object with an HTTP status has no stack and no cause.
+        throw { message: 'out of credit', status: 402 };
       },
       scorers: [right],
     });
@@ -474,6 +514,25 @@ describe('createSuite: what a case test does', () => {
     expect(messageOf(error)).toBe('0/0 trials passed, 1 error, needs 1; Error: out of credit');
     expect((error as Error).stack?.split('\n')[1]).toMatch(/^\s+at .*adapter\.test\.ts/);
     expect((error as Error).cause).toBeUndefined();
+  });
+
+  it('fails a case whose task threw a string, with the frames of the call that declared the suite', async () => {
+    const definition = defineEval({
+      name: 'string',
+      dataset: { id: 'string', cases: [{ id: 'case', input: 'x' }] },
+      task: async () => {
+        // A thrown string has no stack and no cause.
+        throw 'no answer';
+      },
+      scorers: [right],
+    });
+    const { error } = await execute(createSuite(definition), 'case');
+    expect(isInfrastructureError(error)).toBe(false);
+    expect(messageOf(error).split('\n')[0]).toBe('0/1 trials passed, needs 1; Error: no answer');
+    const { stack = '' } = error as Error;
+    const header = `Error: ${messageOf(error)}\n`;
+    expect(stack.startsWith(header)).toBe(true);
+    expect(stack.slice(header.length).split('\n')[0]).toMatch(/^\s+at .*adapter\.test\.ts/);
   });
 
   it('gives the error of an errored case no property that a runner prints', async () => {
@@ -646,7 +705,10 @@ describe('createSuite: the abort signal of a test', () => {
     const suite = createSuite(passing);
     await execute(suite, 'first', AbortSignal.abort());
     expect((await execute(suite, 'second')).report).toEqual({ status: 'pass' });
-    await expect(suite.close()).resolves.toBeUndefined();
+    // The run did not stop early, but the set check is partial: the aborted case skipped.
+    await expect(suite.close()).rejects.toMatchObject({
+      message: partialLine('1 of 2', '"first" (case aborted)'),
+    });
   });
 });
 
@@ -798,13 +860,17 @@ describe('createSuite: a run in which no case ran to a verdict', () => {
       });
     }
     expect(last.error).toBeUndefined();
-    await expect(suite.close()).rejects.toMatchObject({ message: failure });
+    await expect(suite.close()).rejects.toMatchObject({
+      message: `${failure}\n${partialLine('2 of 2', '"first" (no account), "second" (no account)')}`,
+    });
   });
 
   it('fails close() when a filter dropped every case', async () => {
     const suite = createSuite(passing, { filter: () => false });
     await executeAll(suite);
-    await expect(suite.close()).rejects.toMatchObject({ message: failure });
+    await expect(suite.close()).rejects.toMatchObject({
+      message: `${failure}\n${partialLine('2 of 2', '"first" (filtered out), "second" (filtered out)')}`,
+    });
   });
 
   it('does not fail close() when a name filter ran the set checks only: no case ran', async () => {
@@ -847,7 +913,7 @@ describe('createSuite: a run in which no case ran to a verdict', () => {
     const suite = createSuite(skipping, { reporters: [failing] });
     await executeAll(suite);
     await expect(suite.close()).rejects.toMatchObject({
-      message: `reporter error: Error: disk full\n${failure}`,
+      message: `reporter error: Error: disk full\n${failure}\n${partialLine('2 of 2', '"first" (no account), "second" (no account)')}`,
     });
   });
 
@@ -855,10 +921,12 @@ describe('createSuite: a run in which no case ran to a verdict', () => {
     const suite = createSuite(passing);
     await execute(suite, 'first', AbortSignal.abort());
     await execute(suite, 'second', AbortSignal.abort());
-    await expect(suite.close()).rejects.toMatchObject({ message: failure });
+    await expect(suite.close()).rejects.toMatchObject({
+      message: `${failure}\n${partialLine('2 of 2', '"first" (case aborted), "second" (case aborted)')}`,
+    });
   });
 
-  it('names the early stop only, not the missing verdict, when the run stopped early', async () => {
+  it('names the early stop and the partial checks, not the missing verdict, when the run stopped early', async () => {
     // The run is not `ok`, and the line about the early stop says that cases did not run.
     const spendingSkip = defineEval({
       ...skipping,
@@ -870,7 +938,67 @@ describe('createSuite: a run in which no case ran to a verdict', () => {
     const suite = createSuite(spendingSkip, { tokenBudget: 10 });
     await executeAll(suite);
     await expect(suite.close()).rejects.toMatchObject({
-      message: 'run stopped early by tokenBudget: not every case ran to a verdict',
+      message: `run stopped early by tokenBudget: not every case ran to a verdict\n${partialLine('2 of 2', '"first" (no account), "second" (token budget of 10 reached)')}`,
     });
+  });
+});
+
+describe('createSuite: a token budget that counted nothing', () => {
+  it('fails close() when the trials reported no token: the budget could stop nothing', async () => {
+    const suite = createSuite(passing, { tokenBudget: 1000 });
+    expect((await executeAll(suite)).error).toBeUndefined();
+    await expect(suite.close()).rejects.toMatchObject({
+      message: 'tokenBudget set but the task reported no usage: call ctx.addUsage',
+    });
+  });
+
+  it('does not fail close() when the trials reported tokens', async () => {
+    const counting = defineEval({
+      ...passing,
+      task: async (input: string, ctx) => {
+        ctx.addUsage({ inputTokens: 1 });
+        return input;
+      },
+    });
+    const suite = createSuite(counting, { tokenBudget: 1000 });
+    await executeAll(suite);
+    await expect(suite.close()).resolves.toBeUndefined();
+  });
+});
+
+describe('createSuite: mistakes in the use of trialkit', () => {
+  it('fails the test of a case whose scorer returned a bad result with a TypeError, not an InfrastructureError', async () => {
+    const bad: Scorer<string, string> = {
+      name: 'bad',
+      version: '1',
+      score: () => ({ value: 2, pass: true }),
+    };
+    const { error } = await execute(createSuite({ ...passing, scorers: [bad] }), 'first');
+    expect(error).toBeInstanceOf(TypeError);
+    expect(isInfrastructureError(error)).toBe(false);
+    expect(messageOf(error)).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: scorer "bad" returned value 2; it must be from 0 to 1',
+    );
+  });
+
+  it('fails the test of a case whose task threw with an InfrastructureError', async () => {
+    expect(isInfrastructureError((await execute(createSuite(outcomes), 'errors')).error)).toBe(
+      true,
+    );
+  });
+
+  it('refuses fake timers in its trials: they would stop the time limit of each trial', async () => {
+    const suite = createSuite(passing);
+    vi.useFakeTimers();
+    let executed: Executed;
+    try {
+      executed = await execute(suite, 'first');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(executed.error).toBeInstanceOf(TypeError);
+    expect(messageOf(executed.error)).toBe(
+      '0/0 trials passed, 1 error, needs 1; TypeError: fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())',
+    );
   });
 });

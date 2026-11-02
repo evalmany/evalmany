@@ -1,9 +1,11 @@
-import { isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
+import { failureReason, isFailure, isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
 import { ATTACHMENT_LEVELS, eventProblem, RUN_LEVELS } from './json.js';
+import { misuse } from './marks.js';
 import { parseScore } from './score.js';
 import type {
   Attachment,
+  ErrorInfo,
   EvalCase,
   EvalDefinition,
   Score,
@@ -27,6 +29,24 @@ export interface TrialInput<I, E> {
   bus: EventBus;
 }
 
+/** Why a trial of a runner adapter does not run when `setTimeout` is fake (`refusedForFakeTimers`). */
+const FAKE_TIMERS =
+  'fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
+
+/**
+ * The end of a trial of a runner adapter that would start with fake timers, or `undefined` when
+ * `setTimeout` is real. The adapter turned the runner's timeout off, so the time limit of the trial
+ * is the only one, and fake timers would stop it: the trial does not run, and its case ends in
+ * `error`. The error has no frame, so the test error gets those of the call that declared the suite.
+ */
+export function refusedForFakeTimers(attempt: number): TrialStopped | undefined {
+  if (!fakeTimers()) return undefined;
+  const error = toErrorInfo(misuse(new TypeError(FAKE_TIMERS), ''));
+  return {
+    stopped: { attempt, outcome: 'error', scores: [], durationMs: 0, error, attachments: [] },
+  };
+}
+
 /** What a trial gives when the task, a scorer or the test body called `ctx.skip`. */
 export interface TrialSkipped {
   skip: string;
@@ -45,8 +65,13 @@ export interface TrialStopped {
 
 export type TrialEnd = TrialResult | TrialSkipped | TrialStopped;
 
-/** What the work of a trial decides: the outcome and the scores, or an error that ends the case. */
-export type TrialVerdict = { outcome: 'pass' | 'fail'; scores: Score[] } | { stop: Error };
+/**
+ * What the work of a trial decides: the outcome and the scores, or an error that ends the case. A
+ * `fail` has `error` when the task threw a value that is not about infrastructure: no scorer ran.
+ */
+export type TrialVerdict =
+  | { outcome: 'pass' | 'fail'; scores: Score[]; error?: ErrorInfo }
+  | { stop: Error };
 
 /** What the work of a trial gets from the trial. */
 export interface TrialFrame {
@@ -65,8 +90,8 @@ export interface TrialFrame {
 /**
  * Runs one trial: makes the trial context, bounds the work with the time limit and the signal, and
  * records the result. `work` decides the outcome: `scoreTask` for the definition form, the test body
- * for the test form. A value that `work` throws ends the trial in `error`, and a skip signal ends it
- * in `TrialSkipped`.
+ * for the test form. A value that `work` throws ends the trial in `error` (`work` turns a failure of
+ * quality into a `fail` verdict itself, see `isFailure`), and a skip signal ends it in `TrialSkipped`.
  */
 export async function runTrial<I, E>(
   input: TrialInput<I, E>,
@@ -78,9 +103,12 @@ export async function runTrial<I, E>(
   if (signal.aborted) onAbort();
   else signal.addEventListener('abort', onAbort, { once: true });
   // A plain timer, not AbortSignal.timeout: that one does not keep the process alive, so a run
-  // outside a test runner would exit before a hung trial times out.
+  // outside a test runner would exit before a hung trial times out. The pair of functions of the
+  // start of the trial: a body that installs fake timers during the trial gets a fake
+  // `clearTimeout`, which cannot clear this timer.
+  const { setTimeout: startTimer, clearTimeout: clearTimer } = globalThis;
   let timedOut = false;
-  const timer = setTimeout(() => {
+  const timer = startTimer(() => {
     timedOut = true;
     controller.abort(new Error(`trial timed out after ${timeoutMs} ms`));
   }, timeoutMs);
@@ -100,48 +128,21 @@ export async function runTrial<I, E>(
     signal: controller.signal,
     attach(name, value) {
       if (ended) return;
-      if (typeof name !== 'string') {
-        throw new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`);
-      }
-      if (name === RUN_ATTACHMENT) {
-        throw new TypeError(
-          `ctx.attach: the name "${RUN_ATTACHMENT}" is reserved for the input and output of each task call`,
-        );
-      }
-      const recorded = value === undefined ? null : value;
-      // Check the value where the task calls `attach`, so that its line is in the stack. A
-      // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
-      // would end before `RunCompleted`.
-      const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
-      if (problem !== undefined) {
-        throw new TypeError(
-          `ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`,
-        );
-      }
-      attach(name, recorded);
+      attach(name, checkedAttachment(name, value));
     },
     addUsage({ inputTokens = 0, outputTokens = 0 }) {
       if (ended) return;
-      // `typeof` first: `'5' + 0` is text, and `+` throws for an object without a prototype or a Symbol.
-      const valid =
-        typeof inputTokens === 'number' &&
-        typeof outputTokens === 'number' &&
-        inputTokens >= 0 &&
-        outputTokens >= 0 &&
-        Number.isFinite(inputTokens + outputTokens);
-      if (!valid) {
-        throw new RangeError(
-          `addUsage: token counts must be finite and >= 0, got ${describeValue(inputTokens)}, ${describeValue(outputTokens)}`,
-        );
-      }
+      checkUsage(inputTokens, outputTokens);
       usage.inputTokens += Math.round(inputTokens);
       usage.outputTokens += Math.round(outputTokens);
     },
     metric(name, value) {
       if (ended) return;
       if (!Number.isFinite(value)) {
-        throw new RangeError(
-          `metric ${describeValue(name)}: ${describeValue(value)} is not a finite number`,
+        throw misuse(
+          new RangeError(
+            `metric ${describeValue(name)}: ${describeValue(value)} is not a finite number`,
+          ),
         );
       }
       metrics[name] = value;
@@ -160,7 +161,7 @@ export async function runTrial<I, E>(
     set(value: unknown) {
       if (ended) return;
       if (value !== undefined && typeof value !== 'string') {
-        throw new TypeError(`ctx.traceId must be a string, got ${describeValue(value)}`);
+        throw misuse(new TypeError(`ctx.traceId must be a string, got ${describeValue(value)}`));
       }
       traceId = value;
     },
@@ -196,18 +197,16 @@ export async function runTrial<I, E>(
     },
   };
 
-  const started = performance.now();
+  // The clock of the start of the trial, as the timer: fake timers that the body installs replace
+  // `performance`, and their time would make the duration negative.
+  const clock = performance;
+  const started = clock.now();
   const result: TrialResult = { attempt, outcome: 'error', scores: [], durationMs: 0, attachments };
   let stopped = false;
   try {
     const verdict = await untilAborted(work(frame), controller.signal);
-    if ('stop' in verdict) {
-      result.error = toErrorInfo(verdict.stop);
-      stopped = true;
-    } else {
-      result.outcome = verdict.outcome;
-      result.scores = verdict.scores;
-    }
+    stopped = 'stop' in verdict;
+    applyVerdict(result, verdict);
   } catch (error) {
     if (isSkipSignal(error)) return { skip: error.message, usage: { ...usage } };
     result.error = timedOut
@@ -215,30 +214,107 @@ export async function runTrial<I, E>(
       : toErrorInfo(error);
   } finally {
     ended = true;
-    clearTimeout(timer);
+    clearTimer(timer);
     signal.removeEventListener('abort', onAbort);
     // Work that outlives the trial stops with it, for example the model call of a scorer whose
     // sibling threw. Nobody would count its usage: the trial has ended.
     controller.abort(new Error('the trial ended'));
   }
 
-  result.durationMs = performance.now() - started;
+  result.durationMs = Math.max(0, clock.now() - started);
   if (usage.inputTokens > 0 || usage.outputTokens > 0) result.usage = usage;
   if (Object.keys(metrics).length > 0) result.metrics = metrics;
   if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
   return stopped ? { stopped: result } : result;
 }
 
-/** The work of a trial in the definition form: the task, then its scorers, which run at the same time. */
+/** Throws a `RangeError` marked as `misuse` for a token count that is not finite and >= 0. */
+function checkUsage(inputTokens: unknown, outputTokens: unknown): void {
+  // `typeof` first: `'5' + 0` is text, and `+` throws for an object without a prototype or a Symbol.
+  const valid =
+    typeof inputTokens === 'number' &&
+    typeof outputTokens === 'number' &&
+    inputTokens >= 0 &&
+    outputTokens >= 0 &&
+    Number.isFinite(inputTokens + outputTokens);
+  if (!valid) {
+    throw misuse(
+      new RangeError(
+        `addUsage: token counts must be finite and >= 0, got ${describeValue(inputTokens)}, ${describeValue(outputTokens)}`,
+      ),
+    );
+  }
+}
+
+/** Records the verdict of the work in the result of the trial. */
+function applyVerdict(result: TrialResult, verdict: TrialVerdict): void {
+  if ('stop' in verdict) {
+    result.error = toErrorInfo(verdict.stop);
+    return;
+  }
+  result.outcome = verdict.outcome;
+  result.scores = verdict.scores;
+  if (verdict.error !== undefined) result.error = verdict.error;
+}
+
+/**
+ * The value of `ctx.attach` as the event records it (`undefined` becomes `null`). Throws a
+ * `TypeError` that marks a mistake in the use of trialkit (`misuse`) for a name or a value that
+ * the event cannot hold.
+ */
+function checkedAttachment(name: unknown, value: unknown): unknown {
+  if (typeof name !== 'string') {
+    throw misuse(new TypeError(`ctx.attach: name must be a string, got ${describeValue(name)}`));
+  }
+  if (name === RUN_ATTACHMENT) {
+    throw misuse(
+      new TypeError(
+        `ctx.attach: the name "${RUN_ATTACHMENT}" is reserved for the input and output of each task call`,
+      ),
+    );
+  }
+  const recorded = value === undefined ? null : value;
+  // Check the value where the task calls `attach`, so that its line is in the stack. A
+  // reporter that met a value that JSON cannot hold would fail at the event, later, and the file
+  // would end before `RunCompleted`.
+  const problem = eventProblem(recorded, ATTACHMENT_LEVELS);
+  if (problem !== undefined) {
+    throw misuse(
+      new TypeError(`ctx.attach: the value of ${describeValue(name)} must be JSON: ${problem}`),
+    );
+  }
+  return recorded;
+}
+
+/**
+ * The work of a trial in the definition form: the task, then its scorers, which run at the same
+ * time. A value that the task throws and that is not about infrastructure (`isFailure`) is a `fail`
+ * with that error and no score: there is no output to score.
+ */
 export async function scoreTask<I, O, E>(
   definition: EvalDefinition<I, O, E>,
   evalCase: EvalCase<I, E>,
   frame: TrialFrame,
 ): Promise<TrialVerdict> {
-  const output = await frame.call(definition.task, evalCase.input);
+  let output: O;
+  try {
+    output = await frame.call(definition.task, evalCase.input);
+  } catch (error) {
+    if (!isFailure(error)) throw error;
+    return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
+  }
   const args = { evalCase, output, ctx: frame.ctx };
   const scores = await Promise.all(
-    definition.scorers.map(async (scorer) => checkedScore(scorer, await scorer.score(args))),
+    definition.scorers.map(async (scorer) => {
+      let result: unknown;
+      try {
+        result = await scorer.score(args);
+      } catch (error) {
+        if (!isFailure(error)) throw error;
+        return thrownScore(scorer, error);
+      }
+      return checkedScore(scorer, result);
+    }),
   );
   return { outcome: scores.every((score) => score.pass) ? 'pass' : 'fail', scores };
 }
@@ -255,12 +331,45 @@ export function untilAborted<T>(work: T | PromiseLike<T>, signal: AbortSignal): 
   return promise;
 }
 
-/** Validates a scorer's result and records it under the scorer's own name and version. */
+/**
+ * Validates a scorer's result and records it under the scorer's own name and version. A result that
+ * is not valid throws a `TypeError` that marks a mistake in the scorer (`misuse`).
+ */
 export function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown): Score {
   const parsed = parseScore(result, 'unit');
-  if ('problem' in parsed)
-    throw new TypeError(`scorer "${scorer.name}" returned ${parsed.problem}`);
+  if ('problem' in parsed) {
+    throw misuse(new TypeError(`scorer "${scorer.name}" returned ${parsed.problem}`));
+  }
   return { name: scorer.name, version: scorer.version, ...parsed.score };
+}
+
+/**
+ * The score of a scorer that threw a value that is not about infrastructure (`isFailure`), for
+ * example a `TypeError` on output of the wrong kind: it does not pass, its value is 0, and its
+ * reason is the message of the value.
+ */
+export function thrownScore<I, O, E>(scorer: Scorer<I, O, E>, error: unknown): Score {
+  return {
+    name: scorer.name,
+    version: scorer.version,
+    value: 0,
+    pass: false,
+    reason: failureReason(error),
+  };
+}
+
+/**
+ * True when `setTimeout` is a fake of a test runner: the fake timers of Vitest and of Jest, which
+ * @sinonjs/fake-timers makes and marks with their `clock`, and the legacy fake timers of Jest, which
+ * are mock functions. Never throws.
+ */
+function fakeTimers(): boolean {
+  try {
+    const { clock, _isMockFunction } = globalThis.setTimeout as unknown as Record<string, unknown>;
+    return (typeof clock === 'object' && clock !== null) || _isMockFunction === true;
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -19,9 +19,9 @@ from trialkit.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
+    InfrastructureError,
     RunResult,
     TrialContext,
-    TrialPolicy,
     rate,
     run_eval,
     tag,
@@ -30,20 +30,22 @@ from trialkit.core import (
 SCENARIOS = sorted((SPEC / "fixtures" / "scenarios").glob("*.json"))
 
 
-class ScriptedError(Exception):
-    """What an `error` step raises. Its name is part of the case reason."""
+class ScriptedError(InfrastructureError):
+    """What an `error` step raises. Its name is part of the case reason, and it is an
+    infrastructure error, so the trial ends in `error`."""
 
 
-def _policy(spec: dict[str, Any] | None) -> TrialPolicy | None:
+def _policy(spec: dict[str, Any] | None) -> dict[str, Any]:
+    """The four fields of the policy that the scenario gives, as the arguments of a definition."""
     if spec is None:
-        return None
+        return {}
     verdict = spec.get("verdict", "all")
-    return TrialPolicy(
-        attempts=spec.get("attempts", 1),
-        verdict=AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
-        early_stop=spec.get("earlyStop", True),
-        error_retries=spec.get("errorRetries", 0),
-    )
+    return {
+        "attempts": spec.get("attempts", 1),
+        "verdict": AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
+        "early_stop": spec.get("earlyStop", True),
+        "error_retries": spec.get("errorRetries", 0),
+    }
 
 
 async def run_scenario(
@@ -79,6 +81,8 @@ async def run_scenario(
             ctx.skip(step.get("reason", "scripted skip"))
         if step["step"] == "error":
             raise ScriptedError(f"scripted error in {ctx.case_id} trial {ctx.attempt}")
+        if step["step"] == "throw":
+            raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.attempt}")
         return "right" if step["step"] == "pass" else "wrong"
 
     definition = EvalDefinition(
@@ -86,7 +90,7 @@ async def run_scenario(
         dataset=Dataset(id=scenario["dataset"].get("id"), cases=cases),
         task=task,
         scorers=[equals],
-        policy=_policy(scenario.get("policy")),
+        **_policy(scenario.get("policy")),
         checks=[
             rate(
                 check["name"],

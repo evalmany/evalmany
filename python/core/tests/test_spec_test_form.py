@@ -23,7 +23,6 @@ from trialkit.core import (
     InfrastructureError,
     ScoreValue,
     TrialContext,
-    TrialPolicy,
     dataset_hash,
     run_eval,
     scorer,
@@ -37,6 +36,7 @@ from trialkit.core.adapter import (
     trial_counts,
 )
 from trialkit.core.definitions import InputlessDataset
+from trialkit.core.errors import is_misuse
 from trialkit.core.hashing import hashed_cases, input_hash
 from trialkit.core.util import canonical_json
 
@@ -57,23 +57,18 @@ def ok(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
 
 
 def task_of_the_fixtures(value: Any, ctx: TrialContext) -> Any:
-    """The task of the fixtures: it returns its input, or throws what the input says."""
+    """The task of the fixtures: it returns its input, or throws what the input says.
+
+    `throw` is an error that says nothing about infrastructure, so the trial fails. `infrastructure`
+    is an `InfrastructureError`, so the trial ends in `error`.
+    """
     if isinstance(value, dict) and "throw" in value:
         raise ScriptedError(value["throw"])
+    if isinstance(value, dict) and "infrastructure" in value:
+        raise InfrastructureError(value["infrastructure"])
     if isinstance(value, dict) and "assertion" in value:
         raise AssertionError(value["assertion"])
     return value
-
-
-def policy_of(spec: dict[str, Any] | None) -> TrialPolicy:
-    spec = spec or {}
-    verdict = spec.get("verdict", "all")
-    return TrialPolicy(
-        attempts=spec.get("attempts", 1),
-        verdict=AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
-        early_stop=spec.get("earlyStop", True),
-        error_retries=spec.get("errorRetries", 0),
-    )
 
 
 def settings_of(policy: dict[str, Any] | None = None, **fields: Any) -> EvalSettings:
@@ -267,7 +262,8 @@ async def test_each_run_call_in_the_test_form_records_the_attachment_run(
 
     try:
         await suite.cases[0].run(body)
-    except InfrastructureError:
+    except AssertionError:
+        # The task threw an error that says nothing about infrastructure: the case fails.
         assert row.get("throws")
     await suite.close()
 
@@ -294,6 +290,8 @@ def scorer_of(spec: dict[str, Any]) -> Any:
         async def score(self, case: Any, output: Any, ctx: TrialContext) -> ScoreValue:
             if "throw" in spec:
                 raise ScriptedError(spec["throw"])
+            if "infrastructure" in spec:
+                raise InfrastructureError(spec["infrastructure"])
             if "assertion" in spec:
                 raise AssertionError(spec["assertion"])
             return ScoreValue(spec["value"], spec["pass"], spec.get("reason"))
@@ -322,18 +320,24 @@ async def play(steps: list[dict[str, Any]], test: EvalTestContext) -> None:
         catching = step.get("catch", False)
         try:
             if "run" in step:
-                output = await test.run(revive(step["run"]))
+                if step.get("await", True):
+                    output = await test.run(revive(step["run"]))
+                else:
+                    # The call takes its input at once, and the body never awaits it.
+                    test.run(revive(step["run"]))  # type: ignore[unused-coroutine]
             elif "assert" in step:
                 raise AssertionError(step["assert"])
             elif "throw" in step:
                 raise ScriptedError(step["throw"])
+            elif "infrastructure" in step:
+                raise InfrastructureError(step["infrastructure"])
             elif "skip" in step:
                 test.skip(step["skip"])
             elif "score" in step:
                 if step.get("await", True):
                     await test.score(scorer_of(step["score"]), output)
                 else:
-                    test.score(never_settles(step["score"]), output)
+                    test.score(never_settles(step["score"]), output)  # type: ignore[unused-coroutine]
         except Exception:
             if not catching:
                 raise
@@ -396,6 +400,11 @@ async def _answer(run: Callable[[], Any]) -> dict[str, Any]:
         return {"error": {"kind": "infrastructure", "message": str(error)}}
     except AssertionError as error:
         return {"error": {"kind": "failure", "message": str(error)}}
+    except Exception as error:
+        # A wrong call (`misuse`): the test raises the class of the error that core raised.
+        if not is_misuse(error):
+            raise
+        return {"error": {"kind": "misuse", "message": str(error)}}
     answer: dict[str, Any] = {"status": report.status}
     if report.status == "skip":
         answer["message"] = report.message

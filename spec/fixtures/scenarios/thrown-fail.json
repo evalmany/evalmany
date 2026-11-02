@@ -1,0 +1,101 @@
+{
+  "description": "A value that the task throws and that is not about infrastructure (the throw step, a TypeError) is a counted fail with the message in the case reason, and errorRetries does not retry it. An error about infrastructure (the error step) is retried and leaves the pass rate.",
+  "dataset": {
+    "id": "thrown-fail",
+    "cases": [
+      {
+        "id": "parse",
+        "input": "parse",
+        "expected": "right",
+        "tags": ["quality"],
+        "script": ["throw", "pass"]
+      },
+      {
+        "id": "always-throws",
+        "input": "always-throws",
+        "expected": "right",
+        "tags": ["quality"],
+        "script": ["throw", "throw"]
+      },
+      {
+        "id": "flaky-network",
+        "input": "flaky-network",
+        "expected": "right",
+        "tags": ["quality"],
+        "script": ["error", "pass", "pass"]
+      },
+      {
+        "id": "outage",
+        "input": "outage",
+        "expected": "right",
+        "script": ["error", "error"]
+      }
+    ]
+  },
+  "policy": { "attempts": 2, "verdict": "all", "earlyStop": false, "errorRetries": 1 },
+  "checks": [{ "name": "quality", "where": { "tag": "quality" }, "atLeast": 0.5 }],
+  "expected": {
+    "policy": { "attempts": 2, "verdict": "all", "earlyStop": false, "errorRetries": 1 },
+    "datasetHash": "sha256:cb367ec35502cec0d92be77e818dcc198974eab68133b0e516a694e8489070c9",
+    "cases": [
+      {
+        "caseId": "parse",
+        "outcome": "fail",
+        "reason": "1 of 2 trials passed, needs 2; TypeError: scripted throw in parse trial 1",
+        "passes": 1,
+        "failures": 1,
+        "errors": 0,
+        "trials": 2
+      },
+      {
+        "caseId": "always-throws",
+        "outcome": "fail",
+        "reason": "0 of 2 trials passed, needs 2; TypeError: scripted throw in always-throws trial 2",
+        "passes": 0,
+        "failures": 2,
+        "errors": 0,
+        "trials": 2
+      },
+      {
+        "caseId": "flaky-network",
+        "outcome": "pass",
+        "passes": 2,
+        "failures": 0,
+        "errors": 1,
+        "trials": 3
+      },
+      {
+        "caseId": "outage",
+        "outcome": "error",
+        "reason": "ScriptedError: scripted error in outage trial 2",
+        "passes": 0,
+        "failures": 0,
+        "errors": 2,
+        "trials": 2
+      }
+    ],
+    "checks": [
+      {
+        "name": "quality",
+        "outcome": "fail",
+        "value": 0.3333333333333333,
+        "reason": "1/3 cases passed (33.3%, 95% CI 6.1%–79.2%); needs ≥ 50.0%"
+      }
+    ],
+    "summary": {
+      "cases": { "pass": 1, "fail": 2, "error": 1, "skip": 0, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 1, "error": 0, "skip": 0 },
+      "ok": false,
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

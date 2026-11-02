@@ -1,8 +1,8 @@
 import { rateDifference } from '@trialkit/core';
 import { labelChanges, policyChanges } from './changes.js';
 import { JUDGE_FIELDS } from './decode.js';
-import { policyValueText } from './format.js';
-import { caseFlipKind, changeKind, regressionOf, resolveGate } from './gate.js';
+import { plural, policyValueText } from './format.js';
+import { caseFlipKind, changeKind, endedInError, regressionOf, resolveGate } from './gate.js';
 import { estimates } from './rates.js';
 import type {
   CaseFlip,
@@ -49,23 +49,39 @@ interface Pair {
 }
 
 /**
- * The cases of two runs: the ones that both have and that can be compared, the ids of the ones whose
- * input changed, and the ids of the ones that only one run has.
+ * The cases of two runs: the ones that both have with the same input, the ones among them that
+ * passed or failed in both runs, the ids of the other ones, the ids of the ones whose input changed,
+ * and the ids of the ones that only one run has.
  */
 interface CasePairs {
+  /** The cases that both runs have and that ran the same input. The flips cover them. */
   pairs: Pair[];
+  /** The pairs whose two cases passed or failed. The rates cover them, so both sides count the same cases. */
+  counted: Pair[];
+  /** The ids of the other pairs, sorted. */
+  uncounted: string[];
   inputChanged: string[];
   onlyBase: string[];
   onlyHead: string[];
 }
 
+/** The completed runs of one side of a series that no `by` label tells apart. */
+interface AmbiguousRuns {
+  side: 'base' | 'head';
+  name: string;
+  runs: HistoryRun[];
+}
+
 const DEFAULT_BY = ['model'];
 const FLIP_ORDER: Record<FlipKind, number> = {
   regression: 0,
-  flipped: 1,
-  improvement: 2,
-  change: 3,
+  errored: 1,
+  flipped: 2,
+  improvement: 3,
+  change: 4,
 };
+/** The runs that the message of an ambiguous series lists; one more word counts the rest. */
+const MAX_LISTED_RUNS = 5;
 const JUDGE_NAMES: Record<JudgeField, string> = {
   template: 'template',
   model: 'model',
@@ -85,15 +101,21 @@ const JUDGE_NAMES: Record<JudgeField, string> = {
  * without an input hash compares as before.
  *
  * An eval regressed when a case that `gateFlips` covers (default: the cases tagged `regression`)
- * or a set check changed from pass to fail or error, when `gateRate` is on (default) and the 95%
- * interval of the change of the trial pass rate is below 0, or when the head run stopped early. The
- * `regression` of each eval says which of these reasons apply. Any other case that changed from
- * pass to fail or error is `flipped`: it does not make the eval regress. Throws when `gateFlips`
- * or `gateRate` is not valid.
+ * or a set check changed from pass to fail or error; when a case that passed or failed in the base
+ * run ended in `error` in the head run, whatever its tags (an error takes the case out of the
+ * pass rates, so no rate shows it); when `gateRate` is on (default) and the 95% interval of the
+ * change of the trial pass rate is below 0; or when the head run stopped early. The `regression`
+ * of each eval says which of these reasons apply. Any other case that changed from pass to fail is
+ * `flipped`: it does not make the eval regress. Throws when `gateFlips` or `gateRate` is not valid.
  *
  * A series that cannot be compared is listed in `notCompared`: a side has no completed run of it,
- * or no case can be compared (the two runs have no case in common, or every case in common has
- * another input).
+ * or no case can be compared (the two runs have no case in common, every case in common has
+ * another input, or no case in common passed or failed in both runs and none ended in `error` after
+ * it passed or failed).
+ *
+ * Throws an `Error` that names the runs when a side has several completed runs of a series and no
+ * run has a value for any `by` label: nothing tells those runs apart, so the latest run would stand
+ * for all of them. An empty `by` pairs the latest completed run of each eval and does not throw.
  */
 export function compareRuns(
   base: readonly HistoryRun[],
@@ -102,9 +124,11 @@ export function compareRuns(
 ): Comparison {
   const { by = DEFAULT_BY } = options;
   const gate = resolveGate(options);
+  const pairings = pairRuns(base, head, by);
+  rejectAmbiguousRuns(pairings, by);
   const evals: EvalComparison[] = [];
   const notCompared: NotCompared[] = [];
-  for (const pairing of pairRuns(base, head, by)) {
+  for (const pairing of pairings) {
     const result = compareSeries(pairing, gate);
     if ('regression' in result) evals.push(result);
     else notCompared.push(result);
@@ -142,6 +166,43 @@ function pairRuns(
   );
 }
 
+/**
+ * Throws when a side has several completed runs of a series in which no run has a value for any of
+ * the `by` labels. Nothing tells those runs apart. They may be one run for each model of a matrix
+ * that nobody labeled, and the latest run would stand for all of them. An empty `by` asks for the
+ * latest run of each eval, and a series that only one side has is not compared: neither is a problem.
+ */
+function rejectAmbiguousRuns(pairings: readonly Pairing[], by: readonly string[]): void {
+  if (by.length === 0) return;
+  const found = pairings.flatMap(({ name, key, base, head }): AmbiguousRuns[] => {
+    const sides = [
+      { side: 'base', runs: base.filter(({ completed }) => completed) },
+      { side: 'head', runs: head.filter(({ completed }) => completed) },
+    ] as const;
+    const unlabeled = key.every((value) => value === MISSING);
+    if (!unlabeled || sides.some(({ runs }) => runs.length === 0)) return [];
+    return sides
+      .filter(({ runs }) => runs.length > 1)
+      .map(({ side, runs }) => ({ side, name, runs: [...runs].sort(byStartTime) }));
+  });
+  if (found.length > 0) throw new Error(ambiguousRunsMessage(found, by));
+}
+
+function ambiguousRunsMessage(found: readonly AmbiguousRuns[], by: readonly string[]): string {
+  const labels = `${by.length === 1 ? 'label' : 'labels'} ${by.join(', ')}`;
+  const lines = found.map(({ side, name, runs }) => {
+    const listed = runs.slice(0, MAX_LISTED_RUNS).map(({ runId, file }) => `${runId} (${file})`);
+    const more = runs.length - listed.length;
+    const rest = more > 0 ? `, … ${more} more` : '';
+    return `- ${side}, eval "${name}": ${plural(runs.length, 'completed run')}: ${listed.join(', ')}${rest}`;
+  });
+  return [
+    `cannot choose a run: a side has several completed runs of one eval, and no run has a value for the ${labels}. The runs may be one run for each model, and the comparison would use only the latest run.`,
+    ...lines,
+    "Give each run a label that tells it apart, for example labels: { model: '<model>' }, or choose other labels with --by. --by= pairs the latest completed run of each eval.",
+  ].join('\n');
+}
+
 /** The comparison of one series, or why it cannot be compared. */
 function compareSeries(
   { name, key, base, head }: Pairing,
@@ -153,14 +214,17 @@ function compareSeries(
     return { name, key, base: sideState(base, baseLatest), head: sideState(head, headLatest) };
   }
   const cases = pairCases(baseLatest.run, headLatest.run);
-  if (cases.pairs.length === 0) {
-    const { inputChanged, onlyBase, onlyHead } = cases;
+  // The pass rates cover the cases that passed or failed in both runs. Without such a case, there
+  // is nothing to compare, unless a case lost its verdict to an error: the gate must see that.
+  const lost = cases.pairs.some(({ base: before, head: after }) => endedInError(before, after));
+  if (cases.counted.length === 0 && !lost) {
+    const { uncounted, inputChanged, onlyBase, onlyHead } = cases;
     return {
       name,
       key,
       base: 'completed',
       head: 'completed',
-      cases: { inputChanged, onlyBase, onlyHead },
+      cases: { uncounted, inputChanged, onlyBase, onlyHead },
     };
   }
   return compareEval(name, key, baseLatest, headLatest, cases, gate);
@@ -190,8 +254,21 @@ function pairCases(base: HistoryRun, head: HistoryRun): CasePairs {
     if (inputDiffers(record, other)) inputChanged.push(caseId);
     else pairs.push({ base: record, head: other });
   }
+  // A case has a verdict when it passed or failed. The rates cover the cases that have one in both
+  // runs, so that both sides count the same cases.
+  const counted: Pair[] = [];
+  const uncounted: string[] = [];
+  for (const pair of pairs) {
+    const verdicts = [pair.base, pair.head].every(
+      ({ outcome }) => outcome === 'pass' || outcome === 'fail',
+    );
+    if (verdicts) counted.push(pair);
+    else uncounted.push(pair.base.caseId);
+  }
   return {
     pairs,
+    counted,
+    uncounted: uncounted.sort(compareNames),
     inputChanged: inputChanged.sort(compareNames),
     onlyBase: idsMissingFrom(baseCases, headCases),
     onlyHead: idsMissingFrom(headCases, baseCases),
@@ -217,20 +294,9 @@ function compareEval(
   key: string[],
   base: Latest,
   head: Latest,
-  { pairs, inputChanged, onlyBase, onlyHead }: CasePairs,
+  { pairs, counted, uncounted, inputChanged, onlyBase, onlyHead }: CasePairs,
   gate: GateRule,
 ): EvalComparison {
-  // A case has a verdict when it passed or failed. The rates cover the cases that have one in both
-  // runs, so that both sides count the same cases.
-  const counted: Pair[] = [];
-  const uncounted: string[] = [];
-  for (const pair of pairs) {
-    const verdicts = [pair.base, pair.head].every(
-      ({ outcome }) => outcome === 'pass' || outcome === 'fail',
-    );
-    if (verdicts) counted.push(pair);
-    else uncounted.push(pair.base.caseId);
-  }
   const rates = rateChanges(
     counted.map((pair) => pair.base),
     counted.map((pair) => pair.head),
@@ -243,13 +309,7 @@ function compareEval(
     base: runRef(base),
     head: runRef(head),
     differences: differences(base.run, head.run),
-    cases: {
-      compared: pairs.length,
-      uncounted: uncounted.sort(compareNames),
-      inputChanged,
-      onlyBase,
-      onlyHead,
-    },
+    cases: { compared: pairs.length, uncounted, inputChanged, onlyBase, onlyHead },
     rates,
     tags: tagRates(counted),
     flips,

@@ -1,0 +1,58 @@
+name: site
+
+# Builds the documentation site (site/) on every pull request and every push to main, so a broken
+# link, or a README that the home page cannot read, fails the check. A push to main also deploys the
+# site to GitHub Pages, but only when the repository is public: Pages on a private repository needs a
+# paid plan, and the API refuses it on a free one. `github.event.repository.private` is true until
+# the launch, so the deploy job skips itself. To publish the site, see "Publish the site" in
+# site/README.md.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      # pnpm first: setup-node caches the store and needs pnpm on PATH for it. The version comes
+      # from packageManager in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          # Astro 7 needs Node.js 22.23.4 or later. This is not the matrix of check.yml.
+          node-version: 24
+          cache: pnpm
+      # The site and its dependencies only: it reads the Markdown of the repository, and it needs
+      # no build of the packages.
+      - run: pnpm install --frozen-lockfile --filter site
+      - run: pnpm --filter site test
+      # Also fails for a link to a page or a heading that does not exist (starlight-links-validator).
+      - run: pnpm --filter site build
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # to deploy to Pages
+      id-token: write # to prove that the deployment comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

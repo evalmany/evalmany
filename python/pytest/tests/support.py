@@ -30,7 +30,6 @@ from trialkit.core import (
     EvalCase,
     EvalDefinition,
     ScoreValue,
-    TrialPolicy,
     jsonl_file,
     rate,
     scorer,
@@ -49,12 +48,14 @@ def exact(case, output, ctx):
 
 
 async def task(text, ctx):
-    """The input says what to do: `throw`, `skip` (ctx.skip), `spend` (10 tokens), `hang` or
-    `interrupt`.
+    """The input says what to do: `throw` (an infrastructure error), `bug` (an error that is no
+    infrastructure problem), `skip` (ctx.skip), `spend` (10 tokens), `hang` or `interrupt`.
 
     Any other input is the output.
     """
     if text == "throw":
+        raise ConnectionError("connection refused")
+    if text == "bug":
         raise ValueError("bad input")
     if text == "skip":
         ctx.skip("no account")

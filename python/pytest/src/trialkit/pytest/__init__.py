@@ -79,8 +79,9 @@ def describe_eval(
 
     - `task`: the function that `run(input)` calls: `(input)` or `(input, ctx)`, a plain function
       or a coroutine function. It is the entry of your app, so it needs no wrapper.
-    - `attempts`, `verdict`, `early_stop` and `error_retries`: the trial policy of
-      `TrialPolicy`. Default: one attempt, verdict `"all"`, early stop, no retry of an error.
+    - `attempts`, `verdict`, `early_stop` and `error_retries`: the trial policy, with the names and
+      the defaults of the fields of `EvalDefinition`: one attempt, verdict `"all"`, early stop, no
+      retry of an error. `error_retries` retries only trials that ended in `error`.
     - `checks`: set checks over the cases, for example `rate("pass rate").at_least(0.9)`. Each name
       is unique. They give the eval a last test, `set checks`.
     - `reporters`, `trial_timeout_ms`, `labels`, `filter`, `partial_checks` and `token_budget`: the

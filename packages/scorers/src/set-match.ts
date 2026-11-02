@@ -18,8 +18,9 @@ export interface SetMatchOptions<O, E> {
   output?: (output: O) => Iterable<SetItem> | undefined;
   /**
    * The expected items: an iterable, or a function that picks it from the `expected` of the case.
-   * Default: the `expected` of the case. A case without `expected`, and a function that returns
-   * `undefined`, throw.
+   * Default: the `expected` of the case. A case without `expected`, a function that returns
+   * `undefined`, and a value that is not an iterable of strings or finite numbers end the trial in
+   * `error`: they are mistakes in the dataset, not wrong answers.
    */
   expected?: Iterable<SetItem> | ((expected: E) => Iterable<SetItem> | undefined);
 }

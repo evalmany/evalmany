@@ -147,6 +147,6 @@ export function evalOf(
     },
     task: async (input) => input.replace('input ', 'output '),
     scorers,
-    ...(policy && { policy }),
+    ...policy,
   });
 }

@@ -1,4 +1,4 @@
-import { toErrorInfo } from './errors.js';
+import { failureReason, isFailure, toErrorInfo } from './errors.js';
 import { parseScore } from './score.js';
 import { passRates, wilson } from './stats.js';
 import type { CasePredicate, CaseResult, CheckResult, EvalCase, SetCheck } from './types.js';
@@ -59,6 +59,9 @@ export function rate({ name, where, over = 'cases' }: RateOptions): {
 /**
  * Runs one check over the cases it covers. A check never passes or fails over a subset: when a
  * covered case did not run in this process, the outcome is `skip` (or `fail` with `partialChecks`).
+ * A `where` that throws, and an `evaluate` that throws a value about infrastructure, end the check
+ * in `error` (`the check threw: <message>`). Any other value that `evaluate` throws is a `fail`, with
+ * the message of the value as the reason (`isFailure`).
  */
 export function evaluateCheck(
   check: SetCheck,
@@ -107,7 +110,33 @@ function decideCheck(
   if (counted.length === 0)
     return { outcome: 'skip', reason: 'every covered case is xfail or xpass' };
 
-  return checkResult(check, check.evaluate(counted));
+  let result: unknown;
+  try {
+    result = check.evaluate(counted);
+  } catch (error) {
+    if (!isFailure(error)) throw error;
+    return { outcome: 'fail', reason: failureReason(error) };
+  }
+  return checkResult(check, result);
+}
+
+/**
+ * The cases that skipped while they ran (`ctx.skip`, `filter`, the token budget), when a set check
+ * skipped, and how many cases without a skip mark have a result. Such a run checked a part of its
+ * cases: it is not `ok`, and the `close()` of an adapter says why. A case with a skip mark is left
+ * out by design, and a case with no result did not start: a name filter, `it.skip` or `it.only`
+ * chose that. `undefined` when no set check skipped, or when no such case skipped.
+ */
+export function skippedWhileRunning<C extends Pick<CaseResult, 'caseId' | 'outcome'>>(
+  cases: readonly C[],
+  checks: readonly Pick<CheckResult, 'outcome'>[],
+  dataset: readonly Pick<EvalCase<unknown, unknown>, 'id' | 'skip'>[],
+): { skipped: C[]; counted: number } | undefined {
+  if (!checks.some(({ outcome }) => outcome === 'skip')) return undefined;
+  const marked = new Set(dataset.flatMap(({ id, skip }) => (skip === undefined ? [] : [id])));
+  const counted = cases.filter(({ caseId }) => !marked.has(caseId));
+  const skipped = counted.filter(({ outcome }) => outcome === 'skip');
+  return skipped.length === 0 ? undefined : { skipped, counted: counted.length };
 }
 
 /**

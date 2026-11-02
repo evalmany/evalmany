@@ -1,0 +1,304 @@
+{
+  "description": "Which values that the task, a scorer, a set check or the test body throws end in error and which end in fail. error: the value is about infrastructure (isInfrastructureError, is_infrastructure_error). fail: anything else, with the message of the value as the reason. Each row has why, error (the shape of the thrown value), class (error or fail) and, for a shape that one language cannot build, only (typescript or python). A shape has these keys: name and message (TypeScript: an Error with this name; Python: an exception of the built-in class of that name when Python has one, else of a new subclass of Exception with that name), status (an attribute status), statusCode (TypeScript: statusCode; Python: status_code), code (TypeScript: the property code), errno (Python: an OSError with the errno of that name), infrastructure (true: the brand of infrastructureError, the attribute trialkit with the value infrastructure), cause (a shape: TypeScript cause, Python __cause__) and value (TypeScript: a thrown value that is not an error, a JSON value). The rule reads the value and up to three causes behind it, the causes that a trial records. A trial whose signal aborted ends in error whatever was thrown; no row here has an abort.",
+  "cases": [
+    {
+      "why": "an error of the app: a field that the output does not have",
+      "error": {
+        "name": "TypeError",
+        "message": "Cannot read properties of undefined (reading 'length')"
+      },
+      "class": "fail"
+    },
+    {
+      "why": "a parser of the reply: prose or a fenced reply is not JSON",
+      "error": {
+        "name": "SyntaxError",
+        "message": "Unexpected token '`', \"```json\" is not valid JSON"
+      },
+      "class": "fail"
+    },
+    {
+      "why": "an assertion error",
+      "error": { "name": "AssertionError", "message": "expected billing, got bug" },
+      "class": "fail"
+    },
+    {
+      "why": "an error with no field that the rule reads: the model asked for a tool that does not exist",
+      "error": { "name": "Error", "message": "unknown tool: unicorn" },
+      "class": "fail"
+    },
+    {
+      "why": "the brand of infrastructureError",
+      "error": {
+        "name": "InfrastructureError",
+        "message": "judge reply unreadable: missing \"pass\"",
+        "infrastructure": true
+      },
+      "class": "error"
+    },
+    {
+      "why": "the brand on an error of another name: the name does not decide",
+      "error": { "name": "QuotaError", "message": "out of credit", "infrastructure": true },
+      "class": "error"
+    },
+    {
+      "why": "an HTTP error reply: 500",
+      "error": { "name": "APIError", "message": "500 internal error", "status": 500 },
+      "class": "error"
+    },
+    {
+      "why": "an HTTP error reply: 503",
+      "error": { "name": "APIError", "message": "503 upstream overloaded", "status": 503 },
+      "class": "error"
+    },
+    {
+      "why": "a rate limit: 429",
+      "error": { "name": "RateLimitError", "message": "429 rate limited", "status": 429 },
+      "class": "error"
+    },
+    {
+      "why": "a key that is not valid: a 401 is no answer of the model",
+      "error": { "name": "AuthenticationError", "message": "401 invalid key", "status": 401 },
+      "class": "error"
+    },
+    {
+      "why": "a request that is too long: a 400 is no answer of the model",
+      "error": {
+        "name": "BadRequestError",
+        "message": "400 context length exceeded",
+        "status": 400
+      },
+      "class": "error"
+    },
+    {
+      "why": "a replay that has no recording for the request: a 404",
+      "error": {
+        "name": "NotFoundError",
+        "message": "404 No recording matches POST",
+        "status": 404
+      },
+      "class": "error"
+    },
+    {
+      "why": "the last HTTP error status",
+      "error": { "name": "APIError", "message": "599", "status": 599 },
+      "class": "error"
+    },
+    {
+      "why": "a status below the HTTP errors",
+      "error": { "name": "APIError", "message": "399", "status": 399 },
+      "class": "fail"
+    },
+    {
+      "why": "a status above the HTTP statuses",
+      "error": { "name": "APIError", "message": "600", "status": 600 },
+      "class": "fail"
+    },
+    {
+      "why": "a status of success",
+      "error": { "name": "Error", "message": "200 but no choices", "status": 200 },
+      "class": "fail"
+    },
+    {
+      "why": "a status that is text, not a number",
+      "error": { "name": "APIError", "message": "503", "status": "503" },
+      "class": "fail"
+    },
+    {
+      "why": "a status that is not an integer",
+      "error": { "name": "APIError", "message": "503.5", "status": 503.5 },
+      "class": "fail"
+    },
+    {
+      "why": "an HTTP error status under the other name: statusCode",
+      "error": { "name": "HTTPError", "message": "Bad Gateway", "statusCode": 502 },
+      "class": "error"
+    },
+    {
+      "why": "an error whose cause has an HTTP error status: an SDK or the app wraps the reply",
+      "error": {
+        "name": "Error",
+        "message": "classification failed",
+        "cause": { "name": "APIError", "message": "500 internal error", "status": 500 }
+      },
+      "class": "error"
+    },
+    {
+      "why": "an error whose cause has the brand",
+      "error": {
+        "name": "Error",
+        "message": "summary failed",
+        "cause": {
+          "name": "InfrastructureError",
+          "message": "model timed out",
+          "infrastructure": true
+        }
+      },
+      "class": "error"
+    },
+    {
+      "why": "the third cause behind the value: a trial records three levels of cause",
+      "error": {
+        "name": "Error",
+        "message": "level 0",
+        "cause": {
+          "name": "Error",
+          "message": "level 1",
+          "cause": {
+            "name": "Error",
+            "message": "level 2",
+            "cause": { "name": "APIError", "message": "503", "status": 503 }
+          }
+        }
+      },
+      "class": "error"
+    },
+    {
+      "why": "the fourth cause behind the value is not read",
+      "error": {
+        "name": "Error",
+        "message": "level 0",
+        "cause": {
+          "name": "Error",
+          "message": "level 1",
+          "cause": {
+            "name": "Error",
+            "message": "level 2",
+            "cause": {
+              "name": "Error",
+              "message": "level 3",
+              "cause": { "name": "APIError", "message": "503", "status": 503 }
+            }
+          }
+        }
+      },
+      "class": "fail"
+    },
+    {
+      "why": "a cause that is not about infrastructure",
+      "error": {
+        "name": "Error",
+        "message": "extraction failed",
+        "cause": { "name": "TypeError", "message": "total is not a number" }
+      },
+      "class": "fail"
+    },
+    {
+      "why": "a timeout",
+      "error": { "name": "TimeoutError", "message": "The operation timed out." },
+      "class": "error"
+    },
+    {
+      "why": "an aborted operation",
+      "error": { "name": "AbortError", "message": "This operation was aborted" },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a network failure of the fetch of Node.js",
+      "error": {
+        "name": "TypeError",
+        "message": "fetch failed",
+        "cause": { "name": "Error", "message": "other side closed", "code": "UND_ERR_SOCKET" }
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "fetch failed without a cause",
+      "error": { "name": "TypeError", "message": "fetch failed" },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a connection that the other side reset",
+      "error": { "name": "Error", "message": "read ECONNRESET", "code": "ECONNRESET" },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a connection that the server refused, behind the error of an SDK",
+      "error": {
+        "name": "Error",
+        "message": "Connection error.",
+        "cause": {
+          "name": "Error",
+          "message": "connect ECONNREFUSED 127.0.0.1:443",
+          "code": "ECONNREFUSED"
+        }
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a connection that timed out",
+      "error": { "name": "Error", "message": "connect ETIMEDOUT", "code": "ETIMEDOUT" },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a host name that DNS does not know",
+      "error": {
+        "name": "Error",
+        "message": "getaddrinfo ENOTFOUND api.example.com",
+        "code": "ENOTFOUND"
+      },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a code that is not about the network",
+      "error": { "name": "Error", "message": "ENOENT: no such file", "code": "ENOENT" },
+      "class": "fail",
+      "only": "typescript"
+    },
+    {
+      "why": "a thrown string",
+      "error": { "value": "no answer" },
+      "class": "fail",
+      "only": "typescript"
+    },
+    {
+      "why": "a thrown null",
+      "error": { "value": null },
+      "class": "fail",
+      "only": "typescript"
+    },
+    {
+      "why": "a thrown object with an HTTP error status: the rule reads the structure, not the class",
+      "error": { "value": { "message": "overloaded", "status": 529 } },
+      "class": "error",
+      "only": "typescript"
+    },
+    {
+      "why": "a connection that the other side reset",
+      "error": { "name": "ConnectionResetError", "message": "connection reset by peer" },
+      "class": "error",
+      "only": "python"
+    },
+    {
+      "why": "a connection that the server refused",
+      "error": { "name": "ConnectionRefusedError", "message": "connection refused" },
+      "class": "error",
+      "only": "python"
+    },
+    {
+      "why": "a socket whose other side closed",
+      "error": { "name": "BrokenPipeError", "message": "broken pipe" },
+      "class": "error",
+      "only": "python"
+    },
+    {
+      "why": "a host that the network cannot reach",
+      "error": { "name": "OSError", "message": "no route to host", "errno": "EHOSTUNREACH" },
+      "class": "error",
+      "only": "python"
+    },
+    {
+      "why": "an OSError that is not about the network",
+      "error": { "name": "OSError", "message": "no such file", "errno": "ENOENT" },
+      "class": "fail",
+      "only": "python"
+    }
+  ]
+}

@@ -11,7 +11,8 @@ export interface IncludesOptions<O, E> {
   /**
    * The strings to find: one string or an array of strings, or a function that picks them from the
    * `expected` of the case. They must not be empty. Default: the `expected` of the case. A case
-   * without `expected`, and a function that returns `undefined`, throw.
+   * without `expected`, a function that returns `undefined`, and strings that are not valid end the
+   * trial in `error`: they are mistakes in the dataset, not wrong answers.
    */
   expected?: Needles | ((expected: E) => Needles | undefined);
   /**

@@ -25,7 +25,6 @@ from trialkit.core import (
     InfrastructureError,
     ScoreValue,
     TrialContext,
-    TrialPolicy,
     is_infrastructure_error,
     rate,
     run_eval,
@@ -42,6 +41,7 @@ from trialkit.core.adapter import (
     TestReport,
     create_suite,
 )
+from trialkit.core.errors import is_misuse
 
 RIGHT = "right"
 
@@ -194,6 +194,8 @@ class TestModule:
             "create_eval_suite",
             "create_suite",
             "eval_settings",
+            "misuse",
+            "named_cases",
             "trial_counts",
         ]
 
@@ -455,7 +457,8 @@ class TestCaseTests:
             dataset=Dataset(id="flaky", cases=[EvalCase(id="case", input="x")]),
             task=flaky,
             scorers=[low],
-            policy=TrialPolicy(attempts=2, verdict="all", error_retries=1),
+            attempts=2,
+            error_retries=1,
         )
 
         error = (await execute(create_suite(definition), "case")).error
@@ -510,7 +513,8 @@ class TestCaseTests:
         definition = replace(
             define([EvalCase(id="case", input="x")]),
             task=flaky,
-            policy=TrialPolicy(attempts=1, error_retries=1),
+            attempts=1,
+            error_retries=1,
         )
 
         error = (await execute(create_suite(definition), "case")).error
@@ -806,7 +810,7 @@ class TestStartingAndClosing:
 
 
 class TestARunWithNoVerdict:
-    """`ok` is true when no case failed, so a run in which every case skipped looks like a pass."""
+    """A skipped test does not fail, so a run in which every case skipped looks like a pass."""
 
     @staticmethod
     def skipping(*cases: EvalCase[str, str], **fields: Any) -> EvalDefinition[str, str, str]:
@@ -827,6 +831,22 @@ class TestARunWithNoVerdict:
         # The tests skip, and a skipped test does not fail: only `close` can say that nothing ran.
         assert last.report is not None
         assert last.report.status == "skip"
+        lines = await suite.close()
+        assert lines[0] == "no case ran to a verdict"
+        # The set check skipped, and each case skipped while it ran: the check is partial as well.
+        assert len(lines) == 2
+        assert lines[1].startswith(
+            'set checks are partial: 2 of 2 cases skipped while they ran: "a" (no account), '
+            '"b" (no account).'
+        )
+
+    @asynctest
+    async def test_says_so_without_a_line_for_the_checks_when_the_eval_has_none(self) -> None:
+        definition = self.skipping(EvalCase(id="a", input="skip"))
+        suite = create_suite(definition)
+
+        await execute_all(suite)
+
         assert await suite.close() == ["no case ran to a verdict"]
 
     @asynctest
@@ -835,7 +855,12 @@ class TestARunWithNoVerdict:
 
         await execute_all(suite)
 
-        assert await suite.close() == ["no case ran to a verdict"]
+        lines = await suite.close()
+        assert lines[0] == "no case ran to a verdict"
+        assert lines[1].startswith(
+            'set checks are partial: 2 of 2 cases skipped while they ran: "first" (filtered out), '
+            '"second" (filtered out).'
+        )
 
     @asynctest
     async def test_says_so_when_every_case_has_a_skip_mark(self) -> None:
@@ -911,6 +936,302 @@ class TestARunWithNoVerdict:
         ]
 
 
+def partial_line(skipped: int, counted: int, cases: str) -> str:
+    """The line of `close` for set checks that are partial because cases skipped while they ran."""
+    return (
+        f"set checks are partial: {skipped} of {counted} cases skipped while they ran: {cases}. "
+        "A set check over part of the cases is not a pass. "
+        "Make the cases run, or mark them `skip` in the dataset."
+    )
+
+
+class TestSetChecksOverPartOfTheCases:
+    """A set check over part of its cases skips, and a skipped test does not fail."""
+
+    @staticmethod
+    def checked(*cases: EvalCase[str, str], **fields: Any) -> EvalDefinition[str, str, str]:
+        return define(list(cases), name="partial", checks=[rate("all pass").at_least(1)], **fields)
+
+    @asynctest
+    async def test_names_a_case_that_skipped_while_it_ran(self) -> None:
+        suite = create_suite(
+            self.checked(EvalCase(id="a", input=RIGHT), EvalCase(id="b", input="skip"))
+        )
+
+        await execute_all(suite)
+
+        assert await suite.close() == [partial_line(1, 2, '"b" (no account)')]
+
+    @asynctest
+    async def test_does_not_count_a_case_that_the_dataset_marks_skip(self) -> None:
+        suite = create_suite(
+            self.checked(
+                EvalCase(id="a", input=RIGHT),
+                EvalCase(id="b", input="skip"),
+                EvalCase(id="c", input=RIGHT, skip="later"),
+            )
+        )
+
+        await execute_all(suite)
+
+        assert await suite.close() == [partial_line(1, 2, '"b" (no account)')]
+
+    @asynctest
+    async def test_names_five_cases_and_counts_the_others(self) -> None:
+        skipping = [EvalCase(id=f"s{n}", input="skip") for n in range(7)]
+        suite = create_suite(self.checked(EvalCase(id="a", input=RIGHT), *skipping))
+
+        await execute_all(suite)
+
+        names = ", ".join(f'"s{n}" (no account)' for n in range(5))
+        assert await suite.close() == [partial_line(7, 8, f"{names} and 2 more")]
+
+    @asynctest
+    async def test_names_a_case_that_the_filter_dropped(self) -> None:
+        suite = create_suite(
+            self.checked(EvalCase(id="a", input=RIGHT), EvalCase(id="b", input=RIGHT)),
+            filter=lambda case: case.id == "a",
+        )
+
+        await execute_all(suite)
+
+        assert await suite.close() == [partial_line(1, 2, '"b" (filtered out)')]
+
+    @asynctest
+    async def test_leaves_out_the_parentheses_for_a_case_that_gave_no_reason(self) -> None:
+        async def silent(text: str, ctx: TrialContext) -> str:
+            if text == "skip":
+                ctx.skip("")
+            return text
+
+        suite = create_suite(
+            replace(
+                self.checked(EvalCase(id="a", input=RIGHT), EvalCase(id="b", input="skip")),
+                task=silent,
+            )
+        )
+
+        await execute_all(suite)
+
+        assert await suite.close() == [partial_line(1, 2, '"b"')]
+
+    @asynctest
+    async def test_says_nothing_about_a_case_that_did_not_run_because_the_runner_dropped_it(
+        self,
+    ) -> None:
+        suite = create_suite(
+            self.checked(EvalCase(id="a", input=RIGHT), EvalCase(id="b", input=RIGHT))
+        )
+
+        # A name filter of the runner: only `a` and the set checks run.
+        await execute(suite, "a")
+        report = (await execute(suite, CHECKS_TEST)).report
+
+        assert report is not None
+        assert report.status == "skip"
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_says_nothing_when_partial_checks_fail_makes_the_test_of_the_checks_fail(
+        self,
+    ) -> None:
+        suite = create_suite(
+            self.checked(EvalCase(id="a", input=RIGHT), EvalCase(id="b", input="skip")),
+            partial_checks="fail",
+        )
+
+        assert (await execute_all(suite)).error is not None
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_says_nothing_when_no_set_check_skipped(self) -> None:
+        definition = define(
+            [EvalCase(id="a", input=RIGHT, tags=["x"]), EvalCase(id="b", input="skip")],
+            name="partial",
+            checks=[rate("x pass", where=tag("x")).at_least(1)],
+        )
+        suite = create_suite(definition)
+
+        await execute_all(suite)
+
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_puts_the_line_after_the_one_for_a_run_that_stopped_early(self) -> None:
+        suite = create_suite(
+            self.checked(EvalCase(id="a", input=RIGHT), EvalCase(id="b", input="skip")),
+            reporters=[Failing()],
+        )
+
+        await execute_all(suite)
+
+        assert await suite.close() == [
+            "reporter error: OSError: disk full",
+            partial_line(1, 2, '"b" (no account)'),
+        ]
+
+
+class TestATokenBudgetThatNothingCounts:
+    """`token_budget` counts the tokens that reach `ctx.add_usage`, and nothing else."""
+
+    @staticmethod
+    def spending(tokens: int) -> EvalDefinition[str, str, str]:
+        async def spend(text: str, ctx: TrialContext) -> str:
+            ctx.add_usage(input_tokens=tokens)
+            return text
+
+        return replace(define([EvalCase(id="a", input=RIGHT)], name="spending"), task=spend)
+
+    @asynctest
+    async def test_says_so_when_no_trial_reported_a_token(self) -> None:
+        suite = create_suite(PASSING, token_budget=1000)
+
+        await execute_all(suite)
+
+        assert await suite.close() == [
+            "token_budget set but the task reported no usage: call ctx.add_usage"
+        ]
+
+    @asynctest
+    async def test_says_nothing_when_a_trial_reported_tokens(self) -> None:
+        suite = create_suite(self.spending(7), token_budget=1000)
+
+        await execute_all(suite)
+
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_says_nothing_without_a_budget(self) -> None:
+        suite = create_suite(PASSING)
+
+        await execute_all(suite)
+
+        assert await suite.close() == []
+
+    @asynctest
+    async def test_says_nothing_about_the_budget_when_no_case_ran_a_trial(self) -> None:
+        suite = create_suite(define([EvalCase(id="a", input="skip")], name="away"), token_budget=5)
+
+        await execute_all(suite)
+
+        assert await suite.close() == ["no case ran to a verdict"]
+
+
+class TestAWrongCallIsNotAnInfrastructureError:
+    """A mistake in the eval fails the test with the class of the error, as core raised it."""
+
+    @asynctest
+    async def test_a_scorer_that_returns_a_bad_result_fails_the_test_as_a_type_error(self) -> None:
+        @scorer(name="bad", version="1")
+        def bad(case: EvalCase[str, str], output: str, ctx: TrialContext) -> Any:
+            return 0.5
+
+        definition = replace(define([EvalCase(id="a", input=RIGHT)]), scorers=[bad])
+        suite = create_suite(definition)
+
+        error = (await execute_all(suite)).error
+
+        assert type(error) is TypeError
+        assert is_misuse(error)
+        assert not is_infrastructure_error(error)
+        assert message_of(error).startswith(
+            '0/0 trials passed, 1 error, needs 1; TypeError: scorer "bad" returned 0.5'
+        )
+
+    @asynctest
+    async def test_a_refused_ctx_call_of_the_task_fails_the_test_as_its_own_error(self) -> None:
+        async def attaching(text: str, ctx: TrialContext) -> str:
+            ctx.attach("run", {"reserved": True})
+            return text
+
+        suite = create_suite(
+            replace(define([EvalCase(id="a", input=RIGHT)]), task=attaching), reporters=[]
+        )
+
+        error = (await execute_all(suite)).error
+
+        assert type(error) is TypeError
+        assert is_misuse(error)
+        assert 'the name "run" is reserved' in message_of(error)
+
+    @asynctest
+    async def test_the_traceback_of_the_test_error_points_at_the_call_that_core_refused(
+        self,
+    ) -> None:
+        async def attaching(text: str, ctx: TrialContext) -> str:
+            ctx.attach("run", {"reserved": True})
+            return text
+
+        suite = create_suite(replace(define([EvalCase(id="a", input=RIGHT)]), task=attaching))
+
+        error = (await execute_all(suite)).error
+
+        assert error is not None
+        lines = "".join(traceback.format_exception(error))
+        assert 'ctx.attach("run", {"reserved": True})' in lines
+
+
+class TestWhatTheTestDoesWithAnErrorOfTheEval:
+    """An error that the task or a scorer raises fails the test, unless it is about infrastructure.
+
+    The test of an infrastructure error is an `InfrastructureError`, and the test of any other
+    error is an `AssertionError` with the message of the error.
+    """
+
+    @asynctest
+    async def test_an_error_that_the_task_raises_fails_the_test_with_its_message(self) -> None:
+        async def raising(text: str, ctx: TrialContext) -> str:
+            raise TypeError("the app has a bug")
+
+        suite = create_suite(replace(define([EvalCase(id="a", input=RIGHT)]), task=raising))
+
+        error = (await execute_all(suite)).error
+
+        # The error of the app is no infrastructure problem and no wrong call: the answer fails.
+        assert type(error) is AssertionError
+        assert not is_misuse(error)
+        assert not is_infrastructure_error(error)
+        assert message_of(error) == (
+            "0/1 trials passed, needs 1; TypeError: the app has a bug\n"
+            "  trial 1: TypeError: the app has a bug"
+        )
+        # A runner shows the traceback of the task as the cause.
+        assert isinstance(error.__cause__, TypeError)
+
+    @asynctest
+    async def test_an_error_that_a_scorer_raises_fails_the_test_with_its_message(self) -> None:
+        @scorer(name="raises", version="1")
+        def raises(case: EvalCase[str, str], output: str, ctx: TrialContext) -> Any:
+            raise TypeError("the scorer has a bug")
+
+        suite = create_suite(replace(define([EvalCase(id="a", input=RIGHT)]), scorers=[raises]))
+
+        error = (await execute_all(suite)).error
+
+        assert type(error) is AssertionError
+        assert message_of(error) == (
+            "0/1 trials passed, needs 1; raises: the scorer has a bug\n"
+            "  trial 1: raises: the scorer has a bug"
+        )
+
+    @asynctest
+    async def test_an_infrastructure_error_that_a_scorer_raises_ends_the_case_in_error(
+        self,
+    ) -> None:
+        @scorer(name="judge", version="1")
+        def judge(case: EvalCase[str, str], output: str, ctx: TrialContext) -> Any:
+            raise ConnectionError("the judge is unreachable")
+
+        suite = create_suite(replace(define([EvalCase(id="a", input=RIGHT)]), scorers=[judge]))
+
+        error = (await execute_all(suite)).error
+
+        assert isinstance(error, InfrastructureError)
+        assert message_of(error) == (
+            "0/0 trials passed, 1 error, needs 1; ConnectionError: the judge is unreachable"
+        )
+
+
 class TestTracebackOfADeclaration:
     @pytest.mark.parametrize(
         "wrong",
@@ -920,7 +1241,8 @@ class TestTracebackOfADeclaration:
             {"name": ""},
             {"checks": [rate("no threshold")]},
             {"dataset": Dataset(id="bad", cases=[EvalCase(id="a", input=object())])},
-            {"policy": TrialPolicy(attempts=0)},
+            {"attempts": 0},
+            {"verdict": "once"},
             {"policy": "once"},
         ],
         ids=str,

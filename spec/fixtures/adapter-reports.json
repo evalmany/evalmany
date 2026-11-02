@@ -1,5 +1,11 @@
 {
-  "description": "What a runner adapter does with the results of a run: the report of the test of a case (cases), the report of the test of the set checks (checks), and the lines that close() raises for the suite (close). A result is JSON in the shape of the events. needs is the number of passes that the policy needs, and trials is the trial counts that the test of the case shows (trial-counts.json). A report is { status: pass, warning? } or { status: skip, message }. An error is the failure of the test: failure is an Error in TypeScript and an AssertionError in Python, infrastructure is an InfrastructureError. The message of a failed case starts with the trial counts and the verdict (', needs <k>'), then '; ' and the failing score of the last failing trial, then one line for each failing score and each error of each trial. The message of an errored case is one line: the trial counts, the verdict, '; ' and the reason of the case; the stack and the causes of the error are not in the message.",
+  "description": "What a runner adapter does with the results of a run: the report of the test of a case (cases), the report of the test of the set checks (checks), and the lines that close() raises for the suite (close). A result is JSON in the shape of the events. needs is the number of passes that the policy needs, and trials is the trial counts that the test of the case shows (trial-counts.json). A report is { status: pass, warning? } or { status: skip, message }. An error is the failure of the test: failure is an Error in TypeScript and an AssertionError in Python, infrastructure is an InfrastructureError. The message of a failed case starts with the trial counts and the verdict (', needs <k>'), then '; ' and the failing score of the last failing trial, then one line for each failing score and each error of each trial. The message of an errored case is one line: the trial counts, the verdict, '; ' and the reason of the case; the stack and the causes of the error are not in the message. A close row has the summary of the run (counts that are not zero, ok, stoppedBy and usage when they matter), the reporter errors, and, when the lines need them, the cases of the eval with their skip marks (dataset), the results of the cases (cases), the results of the set checks (checks) and the tokenBudget option of the run. The texts of the lines are in the words of TypeScript: a Python test replaces each typescript text of vocabulary with its python text.",
+  "vocabulary": [
+    {
+      "typescript": "tokenBudget set but the task reported no usage: call ctx.addUsage",
+      "python": "token_budget set but the task reported no usage: call ctx.add_usage"
+    }
+  ],
   "cases": [
     {
       "title": "a case that passed",
@@ -659,7 +665,7 @@
         "cases": {
           "skip": 3
         },
-        "ok": true
+        "ok": false
       },
       "reporterErrors": [],
       "lines": ["no case ran to a verdict"]
@@ -670,7 +676,7 @@
         "cases": {
           "skip": 1
         },
-        "ok": true
+        "ok": false
       },
       "reporterErrors": [
         {
@@ -778,6 +784,9 @@
         "cases": {
           "skip": 2
         },
+        "checks": {
+          "fail": 1
+        },
         "ok": false
       },
       "reporterErrors": [],
@@ -794,6 +803,229 @@
       },
       "reporterErrors": [],
       "lines": ["run stopped early by tokenBudget: not every case ran to a verdict"]
+    },
+    {
+      "title": "a case that skipped while it ran (ctx.skip) and a set check that skipped: the checks are partial; a case with a skip mark does not count",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "skip": 2
+        },
+        "checks": {
+          "pass": 1,
+          "skip": 1
+        },
+        "ok": false
+      },
+      "dataset": [{ "id": "a" }, { "id": "b" }, { "id": "c", "skip": "not ready" }],
+      "cases": [
+        { "caseId": "a", "outcome": "pass" },
+        { "caseId": "b", "outcome": "skip", "reason": "no API key" },
+        { "caseId": "c", "outcome": "skip", "reason": "not ready" }
+      ],
+      "checks": [
+        { "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 2 cases ran" },
+        { "name": "tag a", "outcome": "pass", "reason": "1/1 cases passed" }
+      ],
+      "reporterErrors": [],
+      "lines": [
+        "set checks are partial: 1 of 2 cases skipped while they ran: \"b\" (no API key). A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset."
+      ]
+    },
+    {
+      "title": "cases that a filter dropped skipped while they ran too; a case with no reason has none; the lines name five cases and count the others; the cases that did not start do not count",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "skip": 7
+        },
+        "checks": {
+          "skip": 1
+        },
+        "ok": false
+      },
+      "dataset": [
+        { "id": "a" },
+        { "id": "c1" },
+        { "id": "c2" },
+        { "id": "c3" },
+        { "id": "c4" },
+        { "id": "c5" },
+        { "id": "c6" },
+        { "id": "c7" },
+        { "id": "not started" }
+      ],
+      "cases": [
+        { "caseId": "a", "outcome": "pass" },
+        { "caseId": "c1", "outcome": "skip", "reason": "filtered out" },
+        { "caseId": "c2", "outcome": "skip" },
+        { "caseId": "c3", "outcome": "skip", "reason": "no API key" },
+        { "caseId": "c4", "outcome": "skip", "reason": "no API key" },
+        { "caseId": "c5", "outcome": "skip", "reason": "no API key" },
+        { "caseId": "c6", "outcome": "skip", "reason": "no API key" },
+        { "caseId": "c7", "outcome": "skip", "reason": "no API key" }
+      ],
+      "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 9 cases ran" }],
+      "reporterErrors": [],
+      "lines": [
+        "set checks are partial: 7 of 8 cases skipped while they ran: \"c1\" (filtered out), \"c2\", \"c3\" (no API key), \"c4\" (no API key), \"c5\" (no API key) and 2 more. A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset."
+      ]
+    },
+    {
+      "title": "a set check that is partial because cases did not start (a name filter) adds no line",
+      "summary": {
+        "cases": {
+          "pass": 1
+        },
+        "checks": {
+          "skip": 1
+        },
+        "ok": true
+      },
+      "dataset": [{ "id": "a" }, { "id": "b" }],
+      "cases": [{ "caseId": "a", "outcome": "pass" }],
+      "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 2 cases ran" }],
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a case that skipped while it ran adds no line when no set check skipped",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "skip": 1
+        },
+        "checks": {
+          "pass": 1
+        },
+        "ok": true
+      },
+      "dataset": [{ "id": "a" }, { "id": "b" }],
+      "cases": [
+        { "caseId": "a", "outcome": "pass" },
+        { "caseId": "b", "outcome": "skip", "reason": "no API key" }
+      ],
+      "checks": [{ "name": "tag a", "outcome": "pass", "reason": "1/1 cases passed" }],
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a set check that failed because it is partial (partialChecks: fail) adds no line: its test fails",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "skip": 1
+        },
+        "checks": {
+          "fail": 1
+        },
+        "ok": false
+      },
+      "dataset": [{ "id": "a" }, { "id": "b" }],
+      "cases": [
+        { "caseId": "a", "outcome": "pass" },
+        { "caseId": "b", "outcome": "skip", "reason": "filtered out" }
+      ],
+      "checks": [{ "name": "all cases", "outcome": "fail", "reason": "partial: 1 of 2 cases ran" }],
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "every case skipped while it ran: no case ran to a verdict, and the checks are partial",
+      "summary": {
+        "cases": {
+          "skip": 2
+        },
+        "checks": {
+          "skip": 1
+        },
+        "ok": false
+      },
+      "dataset": [{ "id": "a" }, { "id": "b" }],
+      "cases": [
+        { "caseId": "a", "outcome": "skip", "reason": "no API key" },
+        { "caseId": "b", "outcome": "skip", "reason": "filtered out" }
+      ],
+      "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 0 of 2 cases ran" }],
+      "reporterErrors": [],
+      "lines": [
+        "no case ran to a verdict",
+        "set checks are partial: 2 of 2 cases skipped while they ran: \"a\" (no API key), \"b\" (filtered out). A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset."
+      ]
+    },
+    {
+      "title": "a token budget, and no trial reported tokens: the budget can stop nothing",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "fail": 1
+        },
+        "ok": false,
+        "usage": { "inputTokens": 0, "outputTokens": 0 }
+      },
+      "tokenBudget": 1000,
+      "reporterErrors": [],
+      "lines": ["tokenBudget set but the task reported no usage: call ctx.addUsage"]
+    },
+    {
+      "title": "a token budget, and trials that reported tokens",
+      "summary": {
+        "cases": {
+          "pass": 1
+        },
+        "ok": true,
+        "usage": { "inputTokens": 0, "outputTokens": 7 }
+      },
+      "tokenBudget": 1000,
+      "reporterErrors": [],
+      "lines": []
+    },
+    {
+      "title": "a token budget, and no case ran a trial (every case skipped): no line about the budget",
+      "summary": {
+        "cases": {
+          "skip": 1
+        },
+        "ok": false,
+        "usage": { "inputTokens": 0, "outputTokens": 0 }
+      },
+      "tokenBudget": 1000,
+      "reporterErrors": [],
+      "lines": ["no case ran to a verdict"]
+    },
+    {
+      "title": "a reporter error, an early stop, partial checks and a token budget with no tokens: the lines in order",
+      "summary": {
+        "cases": {
+          "pass": 1,
+          "skip": 1
+        },
+        "checks": {
+          "skip": 1
+        },
+        "ok": false,
+        "stoppedBy": "error",
+        "usage": { "inputTokens": 0, "outputTokens": 0 }
+      },
+      "tokenBudget": 1000,
+      "dataset": [{ "id": "a" }, { "id": "b" }],
+      "cases": [
+        { "caseId": "a", "outcome": "pass" },
+        { "caseId": "b", "outcome": "skip", "reason": "no API key" }
+      ],
+      "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 1 of 2 cases ran" }],
+      "reporterErrors": [
+        {
+          "name": "Error",
+          "message": "disk full"
+        }
+      ],
+      "lines": [
+        "reporter error: Error: disk full",
+        "run stopped early by error: not every case ran to a verdict",
+        "set checks are partial: 1 of 2 cases skipped while they ran: \"b\" (no API key). A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset.",
+        "tokenBudget set but the task reported no usage: call ctx.addUsage"
+      ]
     }
   ]
 }

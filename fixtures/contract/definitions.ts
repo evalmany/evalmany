@@ -25,14 +25,16 @@ import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util'
  * The step of each trial in turn. The last step repeats. `slow` gives the right answer after
  * SLOW_MS, and `hang` never answers. SLOW_MS is real time: it must outlast the runner timeouts of
  * the contract configs (100 ms), which run on real timers. `spend` uses the token budget of the
- * `token budget` suite, and gives the right answer. `assertion` throws an assertion error, as an
- * invariant check in the app does.
+ * `token budget` suite, and gives the right answer. `throw` fails as a call to a server that is
+ * down does: its cause has the code `ECONNREFUSED`, so the error is about infrastructure and ends
+ * the trial in `error`. `invariant` throws the error of a check in the app: nothing in it is about
+ * infrastructure, so the trial ends in `fail`.
  */
 type Script = readonly (
   | 'right'
   | 'wrong'
   | 'throw'
-  | 'assertion'
+  | 'invariant'
   | 'skip'
   | 'slow'
   | 'hang'
@@ -68,11 +70,10 @@ export const slowReporter: Reporter = {
 async function task(script: Script, ctx: TrialContext): Promise<string> {
   const step = script[Math.min(ctx.attempt, script.length) - 1] ?? 'wrong';
   if (step === 'throw') {
-    const cause = new Error('connection refused');
+    const cause = Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
     throw new Error(`task failed in trial ${ctx.attempt}`, { cause });
   }
-  if (step === 'assertion')
-    throw Object.assign(new Error('invariant broken'), { name: 'AssertionError' });
+  if (step === 'invariant') throw new Error('invariant broken');
   if (step === 'skip') ctx.skip('no test account');
   if (step === 'hang') return new Promise<string>(() => {});
   if (step === 'spend') {
@@ -97,7 +98,7 @@ const exact: Scorer<Script, string> = {
 function scripted(
   name: string,
   cases: EvalCase<Script>[],
-  extra: Pick<EvalDefinition<Script, string>, 'policy' | 'checks'>,
+  extra: Pick<EvalDefinition<Script, string>, 'attempts' | 'verdict' | 'checks'>,
 ): EvalDefinition<Script, string> {
   return defineEval({ name, dataset: { id: name, cases }, task, scorers: [exact], ...extra });
 }
@@ -115,13 +116,15 @@ export const outcomes = scripted(
     { id: 'fails', input: ['wrong'], tags: ['core'] },
     { id: 'flaky', input: ['wrong', 'right'], tags: ['core', 'stable'] },
     { id: 'errors', input: ['throw'] },
+    { id: 'invariant', input: ['invariant'] },
     { id: 'known-bug', input: ['wrong'], xfail: 'bug 7' },
     { id: 'fixed-bug', input: ['right'], xfail: 'bug 8' },
     { id: 'not-ready', input: ['right'], skip: 'needs a live model' },
     { id: 'no-account', input: ['skip'] },
   ],
   {
-    policy: { attempts: 3, verdict: 'majority' },
+    attempts: 3,
+    verdict: 'majority',
     checks: [check('core cases pass', 'core'), check('stable cases pass', 'stable')],
   },
 );
@@ -374,10 +377,10 @@ function rightAnswer(expect: Expect, script: Script): EvalTestBody<Script, strin
 
 /**
  * The cases of `outcomes` in the test form: pass, fail, a flaky case that passes by majority, an
- * error, a known failure and a fixed one (the `xfail` mark), a `skip` mark, and a task that skips
- * itself. The results are those of `outcomes`, except that a failure is the assertion error of
- * the body, not a failed score. One more case fails with a custom matcher: Vitest throws an `Error`
- * for it, which is no assertion error by name, so the structure of the error decides.
+ * error, a failure that the task throws, a known failure and a fixed one (the `xfail` mark), a
+ * `skip` mark, and a task that skips itself. The results are those of `outcomes`, except that a
+ * failure is the assertion error of the body, not a failed score. One more case fails with a custom
+ * matcher: Vitest throws an `Error` for it, which is no assertion error by name.
  */
 function formOutcomes(describeEval: DescribeEval, expect: Expect): void {
   describeEval(
@@ -394,10 +397,13 @@ function formOutcomes(describeEval: DescribeEval, expect: Expect): void {
       it('fails', { tags: ['core'] }, rightAnswer(expect, ['wrong']));
       it('flaky', { tags: ['core', 'stable'] }, rightAnswer(expect, ['wrong', 'right']));
       it('errors', rightAnswer(expect, ['throw']));
+      it('invariant', rightAnswer(expect, ['invariant']));
       it('known-bug', { xfail: 'bug 7' }, rightAnswer(expect, ['wrong']));
       it('fixed-bug', { xfail: 'bug 8' }, rightAnswer(expect, ['right']));
       it('not-ready', { skip: 'needs a live model' }, rightAnswer(expect, ['right']));
       it('no-account', rightAnswer(expect, ['skip']));
+      // The runner's own skip: the runner does not run the test, as with a name filter.
+      it.skip('not started', rightAnswer(expect, ['right']));
       it('custom matcher', async ({ run }) => {
         (expect(await run(['wrong'])) as unknown as RightMatcher).toBeRight();
       });
@@ -444,9 +450,6 @@ function formChecks(describeEval: DescribeEval, expect: Expect): void {
 /** What only the test form has: each test ends in `error`. */
 function formErrors(describeEval: DescribeEval, expect: Expect): void {
   describeEval('form errors', { task, attempts: 3, verdict: 'majority', reporters }, (it) => {
-    // An assertion error that the task throws, for example an invariant check in the app, is an
-    // `error`, not a failure of the test.
-    it('invariant', rightAnswer(expect, ['assertion']));
     // A case has one input: the second trial calls `run` with another one.
     it('another input', async ({ run, attempt }) => {
       expect(await run(attempt === 1 ? ['right'] : ['right', 'right'])).toBe('right');
@@ -455,7 +458,19 @@ function formErrors(describeEval: DescribeEval, expect: Expect): void {
     it('unawaited score', async ({ run, score }) => {
       void score(exact, await run(['right']));
     });
+    // The body never awaits the call, so it checks nothing.
+    it('unawaited run', async ({ run }) => {
+      void run(['right']);
+    });
   });
+}
+
+/** What a runner gives to the evals of its refused features, besides its `expect`. */
+export interface RunnerFeatures {
+  /** The runner's `expect(actual)` has `toMatchInlineSnapshot`. */
+  inlineSnapshot?: boolean;
+  /** Installs the runner's fake timers. The test file uses real timers again after each test. */
+  fakeTimers?: () => void;
 }
 
 /**
@@ -471,7 +486,11 @@ export type RunnerExpect = Expect & {
  * A runner feature that does not combine with trials: the adapter refuses it, and the case ends in
  * `error` with a message that says why. One test for each feature that the runner has.
  */
-function formRefusals(describeEval: DescribeEval, expect: RunnerExpect): void {
+function formRefusals(
+  describeEval: DescribeEval,
+  expect: RunnerExpect,
+  { inlineSnapshot, fakeTimers }: RunnerFeatures,
+): void {
   describeEval('form refusals', { task, reporters }, (it) => {
     // A soft failure does not end the trial, and Vitest fails the test whatever the verdict.
     if (expect.soft) {
@@ -486,6 +505,40 @@ function formRefusals(describeEval: DescribeEval, expect: RunnerExpect): void {
         expect(await run(['right'])).toBe('right');
       });
     }
+    // Each trial asserts on a new output. The snapshot matches, so the runner writes no file.
+    if (inlineSnapshot) {
+      it('snapshot', async ({ run }) => {
+        const matchers = expect(await run(['right'])) as Matchers & {
+          toMatchInlineSnapshot(snapshot: string): void;
+        };
+        matchers.toMatchInlineSnapshot('"right"');
+      });
+    }
+  });
+  // Fake timers would stop the time limit of each trial. The first trial installs them, as a test
+  // file that calls the runner's useFakeTimers does, so the second one starts with them.
+  if (fakeTimers) {
+    describeEval('form fake timers', { task, attempts: 2, reporters }, (it) => {
+      it('fake timers', async ({ run, attempt }) => {
+        expect(await run(['right'])).toBe('right');
+        if (attempt === 1) fakeTimers();
+      });
+    });
+  }
+}
+
+/**
+ * `it.only` and `it.skip` of the test form are the runner's own `only` and `skip`: the adapter
+ * declares the tests with them. The runner runs the focused test of the file and leaves out the
+ * others, also the test of the set checks, as a name filter does. Only `focused` starts the run, so
+ * the set check over all cases is partial. Nothing skipped while it ran, so the closing hook passes.
+ */
+function formOnly(describeEval: DescribeEval, expect: Expect): void {
+  describeEval('form only', { task, checks: [check('all cases pass')], reporters }, (it) => {
+    it('other', rightAnswer(expect, ['right']));
+    // biome-ignore lint/suspicious/noFocusedTests: the `it` of describeEval, not the runner's
+    it.only('focused', rightAnswer(expect, ['right']));
+    it.skip('skipped', rightAnswer(expect, ['right']));
   });
 }
 
@@ -501,17 +554,25 @@ export type EvalSuite = <I, O, E>(
 /**
  * What each test file declares, by file name. Every runner has one test file for each key, which
  * calls its function with the adapter's `evalSuite`. Thus all runners declare the same suites with
- * the same options. A runner shards by file, so each key is a file. The exception is `abort`, which
- * only the runners with an abort signal for each test declare, and in a file of its own: the driver
- * runs it apart from the other files, because it aborts its run.
+ * the same options. A runner shards by file, so each key is a file. Two keys are the exception, and
+ * each is in a file of its own, which the driver runs apart from the other files: `abort`, which
+ * only the runners with an abort signal for each test declare, because it aborts its run; and
+ * `only`, because a focused test leaves out the other tests of its file, and a runner may refuse it
+ * in CI.
  */
 export const suites = {
   outcomes(evalSuite: EvalSuite): void {
     evalSuite(outcomes, { reporters });
+    // No test fails, and every test skips, but no case ran to a verdict: the suite fails when it
+    // closes. This file has no other suite that fails when it closes, because Jest reports one
+    // error for each test file.
+    evalSuite(allSkipped, { reporters });
   },
 
   checks(evalSuite: EvalSuite): void {
     evalSuite(passingChecks, { reporters });
+    // `no-account` skips while it runs, so the set check over all cases is partial: the suite
+    // fails when it closes. The only suite of this file that does.
     evalSuite(partialChecks, { reporters });
     // The run options reach the run: the filter skips `dropped`, so the check is partial and, with
     // partialChecks: 'fail', fails. RunStarted has the labels.
@@ -521,10 +582,6 @@ export const suites = {
       partialChecks: 'fail',
       labels: { source: 'contract' },
     });
-    // No test fails, and every test skips, but no case ran to a verdict: the suite fails when it
-    // closes. This file has no other suite that fails when it closes, because Jest reports one
-    // error for each test file.
-    evalSuite(allSkipped, { reporters });
   },
 
   /**
@@ -539,12 +596,12 @@ export const suites = {
   },
 
   /**
-   * The test form, for a runner that has `expect.soft` or `expect.assertions`: the adapter ends the
-   * case in `error`. The runner's file calls it after `form`. A runner that has neither does not
-   * call it, because an eval with no test throws.
+   * The test form, for a runner that has `expect.soft`, `expect.assertions`, inline snapshots or
+   * fake timers: the adapter ends the case in `error`. The runner's file calls it after `form`. A
+   * runner that has none of them does not call it, because an eval with no test throws.
    */
-  refusals(describeEval: DescribeEval, expect: RunnerExpect): void {
-    formRefusals(describeEval, expect);
+  refusals(describeEval: DescribeEval, expect: RunnerExpect, features: RunnerFeatures = {}): void {
+    formRefusals(describeEval, expect, features);
   },
 
   errors(evalSuite: EvalSuite): void {
@@ -582,6 +639,14 @@ export const suites = {
     });
     evalSuite(overBudget, { reporters, tokenBudget: TOKEN_BUDGET });
     evalSuite(foreignRealm, { reporters });
+  },
+
+  /**
+   * The focused test of the test form (`it.only`), run alone with the runner told to allow `only`.
+   * `expect` is the runner's (see `Expect`).
+   */
+  only(describeEval: DescribeEval, expect: Expect): void {
+    formOnly(describeEval, expect);
   },
 
   /** The runner aborts the test of the case, and the adapter must stop the case with it. */

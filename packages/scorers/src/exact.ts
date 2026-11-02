@@ -14,7 +14,7 @@ export interface ExactOptions<O, E, X> {
   /**
    * The expected value: a value, or a function that picks it from the `expected` of the case.
    * Default: the `expected` of the case. A case without `expected`, and a function that returns
-   * `undefined`, throw.
+   * `undefined`, end the trial in `error`: they are mistakes in the dataset, not wrong answers.
    */
   expected?: X | ((expected: E) => X | undefined);
 }

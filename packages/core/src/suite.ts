@@ -21,7 +21,7 @@ export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
 export const CHECKS_TEST = 'set checks';
 
 /** A runner feature that does not combine with trials (design section 10). */
-export type RefusedFeature = 'expect.soft' | 'expect.assertions';
+export type RefusedFeature = 'expect.soft' | 'expect.assertions' | 'snapshot';
 
 /**
  * What the runner's test gives to the trials of a test-form case. The adapter knows its runner, so
@@ -63,10 +63,12 @@ export interface Suite {
   /**
    * Ends the run and closes the reporters. Call it once, from a hook that runs after the tests and
    * has no timeout: a reporter may upload when it closes. It rejects, so that the runner fails the
-   * suite, when a reporter threw, when the run stopped early (`summary.stoppedBy`), or when cases
-   * ran but none ran to a verdict, for example when every case skipped. A skipped test does not
-   * fail, so without this such a run would pass. It does nothing when no test ran, or when the run
-   * did not start: the tests reported that error.
+   * suite, with one line for each problem (`problems`): a reporter threw, the run stopped early
+   * (`summary.stoppedBy`), cases ran but none ran to a verdict (for example when every case
+   * skipped), a set check is partial because cases skipped while they ran (`ctx.skip`, `filter`),
+   * or the run has a `tokenBudget` and its trials reported no token. A skipped test does not fail,
+   * so without this such a run would pass. It does nothing when no test ran, or when the run did
+   * not start: the tests reported that error.
    */
   close(): Promise<void>;
 }
@@ -79,6 +81,8 @@ export interface SuiteParts<I, E> {
   hasChecks: boolean;
   /** The stack frames of the call that declared the suite, for a failure of the set checks. */
   declared: string;
+  /** The `tokenBudget` option of the run, for the line of `close()` about a budget that counted nothing. */
+  tokenBudget?: number | undefined;
   /** Starts the run. The first test that runs calls it, once. */
   start(): Promise<Run<I, E>>;
   /** Runs one case in the run and tells what its test does. */
@@ -130,7 +134,13 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
     async close() {
       // When the run did not start, the tests reported the error.
       const current = await run?.catch(() => undefined);
-      const lines = current === undefined ? [] : problems(await current.finish());
+      const lines =
+        current === undefined
+          ? []
+          : problems(await current.finish(), {
+              cases: parts.cases,
+              tokenBudget: parts.tokenBudget,
+            });
       if (lines.length > 0) throw new Error(lines.join('\n'));
     },
   };

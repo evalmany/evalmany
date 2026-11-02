@@ -1,20 +1,45 @@
-// Checks each built TypeScript package against the dependency policy (docs/design.md, section 5),
-// then runs publint and @arethetypeswrong/cli on it. Run after `pnpm build`. It also checks each
-// Python distribution (python/*/pyproject.toml and its README) against the same policy.
+// Checks each built TypeScript package against the dependency policy (docs/design.md, section 5):
+// its metadata, its `exports` and `typesVersions`, the modules that its `dist` imports, and the
+// links of its README. Then it runs publint and @arethetypeswrong/cli on the tarball that
+// `pnpm pack` makes, and checks that all packages have one version. It also checks each Python
+// distribution (python/*/pyproject.toml and its README) against the same policy. Last, it installs
+// all the tarballs into scratch projects, and compiles and loads an app against them
+// (scripts/install-test.mjs). Run after `pnpm build`.
 import { execFileSync, execSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { builtinModules, createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { publint } from 'publint';
 import { formatMessage } from 'publint/utils';
+import { installTest } from './install-test.mjs';
 
+const requireHere = createRequire(import.meta.url);
+
+const REPOSITORY = 'https://github.com/lzehrung/trialkit';
 const FORBIDDEN_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 // What a Python distribution may require besides the trialkit distributions: the technology that
 // it integrates. The TypeScript packages list the same as peers.
 const PYTHON_INTEGRATIONS = { 'trialkit-pytest': ['pytest'] };
+// A peer can supply modules under other package names: Jest provides `@jest/globals` to the test
+// files, and to the packages that they import.
+const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
 
-/** Each rule returns the problems it finds in one package. */
+// The scanner of TypeScript 5.4 (a devDependency, with the compiler that the install test uses
+// for the lowest supported TypeScript) finds the imports of a file, and ignores comments.
+let typescript;
+try {
+  typescript = requireHere('typescript-5.4');
+} catch (error) {
+  throw new Error('typescript-5.4 is not installed: run pnpm install', { cause: error });
+}
+
+/**
+ * Each rule returns the problems it finds in one package: from its package.json, its folder, and
+ * the modules that its dist imports (`scanImports`).
+ */
 const rules = [
   // Every package has zero runtime dependencies: model SDKs, runners and @trialkit/core are peers.
   // Optional and bundled dependencies add packages too.
@@ -39,25 +64,18 @@ const rules = [
     }),
   (pkg) => FORBIDDEN_SCRIPTS.filter((s) => pkg.scripts?.[s]).map((s) => `has a "${s}" script`),
   (pkg) => (pkg.engines?.node ? [] : ['has no engines.node']),
-  // An adapter's declarations reference trialkit types only, never the types of its peer.
-  (pkg, dir) => {
-    const peers = Object.keys(pkg.peerDependencies ?? {}).filter(
-      (n) => !n.startsWith('@trialkit/'),
-    );
-    return readdirSync(join(dir, 'dist'), { recursive: true })
-      .filter((file) => /\.d\.[cm]?ts$/.test(file))
-      .flatMap((file) => {
-        const text = readFileSync(join(dir, 'dist', file), 'utf8');
-        return peers
-          .filter((peer) => importsModule(text, peer))
-          .map((peer) => `${file} imports ${peer}`);
-      });
-  },
+  metadataProblems,
+  exportsProblems,
+  typesVersionsProblems,
+  readmeProblems,
+  undeclaredImports,
+  peerTypes,
 ];
 
 /**
- * Each rule returns the problems it finds in one Python distribution: its `[project]` table, and
- * the names of all the Python distributions of the repository.
+ * Each rule returns the problems it finds in one Python distribution: its `[project]` table, the
+ * names of all the Python distributions of the repository, and the version of the npm packages
+ * (undefined when they do not agree).
  */
 const pythonRules = [
   // A requirement is a trialkit distribution or the technology that the package integrates, and it
@@ -78,6 +96,36 @@ const pythonRules = [
       else if (!lower || !upper) problems.push(`requirement ${text} is not bounded on both sides`);
       return problems;
     }),
+  // The distributions release with the npm packages, under one version. A requirement on another
+  // trialkit distribution accepts that version up to the next minor (the next major from 1.0): the
+  // range that the npm peers on @trialkit/core have.
+  (project, names, version) => {
+    if (version === undefined) return [];
+    const problems = [];
+    if (project.version !== version) {
+      problems.push(`version ${project.version} differs from the npm packages' ${version}`);
+    }
+    const wanted = [`>=${version}`, `<${nextBreaking(version)}`];
+    for (const text of requirementsOf(project)) {
+      const { name, clauses } = parseRequirement(text);
+      if (names.includes(name) && !isDeepStrictEqual([...clauses].sort(), [...wanted].sort())) {
+        problems.push(`requirement ${text}: write ${name}${wanted.join(',')}`);
+      }
+    }
+    return problems;
+  },
+  // The page of the distribution on PyPI links to the code and to the issues.
+  (project) => {
+    const urls = project.urls ?? {};
+    const problems = [];
+    if (urls.Repository !== REPOSITORY) problems.push(`urls.Repository is not ${REPOSITORY}`);
+    if (urls.Issues !== `${REPOSITORY}/issues`)
+      problems.push(`urls.Issues is not ${REPOSITORY}/issues`);
+    if (!urls.Homepage) problems.push('has no urls.Homepage');
+    if (!project.keywords?.includes('trialkit'))
+      problems.push('keywords do not include "trialkit"');
+    return problems;
+  },
   // The README is the page on PyPI, which cannot follow a relative link.
   (project) => {
     if (typeof project.readme !== 'string') return [];
@@ -90,57 +138,283 @@ const pythonRules = [
 ];
 
 let failed = false;
-for (const dir of readdirSync('packages').map((name) => join('packages', name))) {
-  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  console.log(`\n${pkg.name}`);
-
-  const problems = rules.flatMap((rule) => rule(pkg, dir));
-  const { messages } = await publint({ pkgDir: dir, level: 'suggestion', strict: true });
-  problems.push(...messages.map((m) => `publint: ${formatMessage(m, pkg)}`));
-  problems.push(...attw(pkg, dir));
-  for (const problem of problems) console.log(`  ✗ ${problem}`);
-
-  if (problems.length === 0) console.log('  ✓ policy, publint, attw');
-  failed ||= problems.length > 0;
-}
-
-const pythonProjects = readPythonProjects();
-const pythonNames = pythonProjects.map((project) => normalizeName(project.name));
-for (const project of pythonProjects) {
-  console.log(`\n${project.name}`);
-
-  const problems = pythonRules.flatMap((rule) => rule(project, pythonNames));
-  for (const problem of problems) console.log(`  ✗ ${problem}`);
-
-  if (problems.length === 0) console.log('  ✓ requirements, README links');
-  failed ||= problems.length > 0;
+const scratch = mkdtempSync(join(tmpdir(), 'trialkit-verify-'));
+try {
+  await verify(scratch);
+} finally {
+  // The install test removed its links. It never links to a file outside the scratch folder.
+  rmSync(scratch, { recursive: true, force: true });
 }
 process.exitCode = failed ? 1 : 0;
 
-/** True when declaration text imports the module or one of its subpaths. */
-function importsModule(text, name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(from |import\\(|types=)['"]${escaped}(/[^'"]*)?['"]`).test(text);
+async function verify(scratchDir) {
+  const packages = readdirSync('packages')
+    .sort()
+    .map((name) => join('packages', name))
+    .map((dir) => ({ dir, pkg: JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) }));
+  const tarballs = [];
+  const needsPeer = new Set();
+  for (const { dir, pkg } of packages) {
+    const imports = scanImports(dir);
+    // A package that imports a peer needs it installed to load. (The test of its types does not.)
+    if (imports.some((i) => !i.declaration && !i.name.startsWith('@trialkit/'))) {
+      needsPeer.add(pkg.name);
+    }
+    const problems = rules.flatMap((rule) => rule(pkg, dir, imports));
+    const { messages } = await publint({ pkgDir: dir, level: 'suggestion', strict: true });
+    problems.push(...messages.map((m) => `publint: ${formatMessage(m, pkg)}`));
+    const packed = pack(dir, pkg, join(scratchDir, 'tarballs'));
+    if (packed.problem) problems.push(packed.problem);
+    else {
+      tarballs.push(packed.tarball);
+      problems.push(...attw(pkg, packed.tarball));
+    }
+    report(pkg.name, 'policy, metadata, exports, imports, README, publint, attw', problems);
+  }
+
+  // All packages release together, so they have one version.
+  const versions = [...new Set(packages.map(({ pkg }) => pkg.version))];
+  report(
+    'all packages',
+    `one version, ${versions[0]}`,
+    versions.length === 1
+      ? []
+      : [`${versions.length} versions (${versions.join(', ')}): the packages release together`],
+  );
+
+  const installed =
+    tarballs.length === packages.length
+      ? installTest(scratchDir, tarballs, needsPeer)
+      : { problems: ['not every package packed, so nothing was installed'], report: [] };
+  report(
+    'install test (npm install of the tarballs, then an app)',
+    'tarballs install and work',
+    installed.problems,
+    installed.report,
+  );
+
+  const pythonProjects = readPythonProjects();
+  const pythonNames = pythonProjects.map((project) => normalizeName(project.name));
+  for (const project of pythonProjects) {
+    const problems = pythonRules.flatMap((rule) =>
+      rule(project, pythonNames, versions.length === 1 ? versions[0] : undefined),
+    );
+    report(project.name, 'requirements, version, metadata, README links', problems);
+  }
+}
+
+/** Prints the result of one check: its lines, then a ✗ for each problem, or one ✓. */
+function report(title, ok, problems, lines = []) {
+  console.log(`\n${title}`);
+  for (const line of lines) console.log(`  ${line}`);
+  for (const problem of problems) console.log(`  ✗ ${problem}`);
+  if (problems.length === 0) console.log(`  ✓ ${ok}`);
+  failed ||= problems.length > 0;
+}
+
+/**
+ * The fields that the page of the package on npm shows, and that provenance and trusted
+ * publishing read. (A license is not here yet: the owner has not chosen one.)
+ */
+function metadataProblems(pkg, dir) {
+  const directory = `packages/${basename(dir)}`;
+  const wanted = {
+    repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory },
+    homepage: `${REPOSITORY}/tree/main/${directory}#readme`,
+    bugs: { url: `${REPOSITORY}/issues` },
+  };
+  const problems = Object.entries(wanted)
+    .filter(([key, value]) => !isDeepStrictEqual(pkg[key], value))
+    .map(
+      ([key, value]) => `${key} is ${JSON.stringify(pkg[key])}, expected ${JSON.stringify(value)}`,
+    );
+  // A scoped package publishes as restricted unless it says otherwise.
+  if (pkg.publishConfig?.access !== 'public') problems.push('publishConfig.access is not "public"');
+  if (!pkg.keywords?.includes('trialkit')) problems.push('keywords do not include "trialkit"');
+  return problems;
+}
+
+/**
+ * Each entry of `exports` is dual (`import` and `require`, each with `types` and `default`) or
+ * ESM only (`types` and `default`). An entry with `import` alone is invisible to TypeScript in a
+ * CommonJS project. `types` is the file that `moduleResolution: node10` reads for the root: that
+ * resolution ignores `exports`.
+ */
+function exportsProblems(pkg, dir) {
+  const problems = [];
+  for (const [subpath, file] of typesFiles(pkg)) {
+    if (file === undefined) {
+      problems.push(
+        `exports ${subpath}: write import and require, each with types and default, or types and default alone`,
+      );
+    } else if (!existsSync(join(dir, file)))
+      problems.push(`exports ${subpath}: ${file} is missing`);
+  }
+  const root = typesFiles(pkg).get('.');
+  if (root !== undefined && pkg.types !== root) {
+    problems.push(`types is ${JSON.stringify(pkg.types)}, expected ${JSON.stringify(root)}`);
+  }
+  return problems;
+}
+
+/**
+ * `moduleResolution: node10` ignores `exports`, so it cannot see a subpath such as
+ * `@trialkit/core/node`. `typesVersions` points it to the types of each subpath.
+ */
+function typesVersionsProblems(pkg) {
+  const problems = [];
+  const mapped = pkg.typesVersions?.['*'] ?? {};
+  if (Object.keys(pkg.typesVersions ?? {}).some((range) => range !== '*')) {
+    problems.push('typesVersions: use the range "*" only');
+  }
+  const subpaths = [...typesFiles(pkg)].filter(([subpath, file]) => subpath !== '.' && file);
+  for (const [subpath, file] of subpaths) {
+    const key = subpath.slice(2);
+    if (!isDeepStrictEqual(mapped[key], [file])) {
+      problems.push(
+        `typesVersions["*"]["${key}"] is ${JSON.stringify(mapped[key])}, expected ["${file}"]`,
+      );
+    }
+  }
+  for (const key of Object.keys(mapped)) {
+    if (!subpaths.some(([subpath]) => subpath === `./${key}`)) {
+      problems.push(`typesVersions["*"]["${key}"] has no entry in exports`);
+    }
+  }
+  return problems;
+}
+
+/** The file with the types of each entry of `exports`, or undefined for an entry of a bad shape. */
+function typesFiles(pkg) {
+  const files = new Map();
+  for (const [subpath, conditions] of Object.entries(pkg.exports ?? {})) {
+    if (subpath !== './package.json') files.set(subpath, typesFileOf(conditions));
+  }
+  return files;
+}
+
+/** The types of a dual entry come from `require`: node10 is a CommonJS resolution. */
+function typesFileOf(conditions) {
+  if (typeof conditions !== 'object' || conditions === null) return undefined;
+  const typed = (value) => typeof value?.types === 'string' && typeof value?.default === 'string';
+  if (typed(conditions.import) && typed(conditions.require)) return conditions.require.types;
+  const esmOnly = !('import' in conditions) && !('require' in conditions);
+  return typed(conditions) && esmOnly ? conditions.types : undefined;
+}
+
+/** The README is the page on npm, which cannot follow a relative link. */
+function readmeProblems(_pkg, dir) {
+  const path = join(dir, 'README.md');
+  if (!existsSync(path)) return ['README.md: missing'];
+  return relativeLinks(readFileSync(path, 'utf8')).map(
+    (target) => `README.md: link ${target} is relative; write the https:// address`,
+  );
+}
+
+/** Every module that the code of a package imports is a peer, Node.js or the package itself. */
+function undeclaredImports(pkg, _dir, imports) {
+  const declared = new Set([pkg.name, ...Object.keys(pkg.peerDependencies ?? {})]);
+  for (const peer of Object.keys(pkg.peerDependencies ?? {})) {
+    for (const name of PROVIDED_BY_PEER[peer] ?? []) declared.add(name);
+  }
+  const files = new Map();
+  for (const { name, file } of imports.filter(({ name }) => !declared.has(name))) {
+    files.set(name, [...(files.get(name) ?? []), file]);
+  }
+  return [...files].map(
+    ([name, where]) =>
+      `dist imports ${name}, which is not a peer (in ${where.slice(0, 2).join(', ')})`,
+  );
+}
+
+/** An adapter's declarations reference trialkit types only, never the types of its peer. */
+function peerTypes(pkg, _dir, imports) {
+  const peers = Object.keys(pkg.peerDependencies ?? {}).filter((n) => !n.startsWith('@trialkit/'));
+  const found = imports.filter(({ declaration, name }) => declaration && peers.includes(name));
+  return [...new Set(found.map(({ file, name }) => `${file} imports ${name}`))];
+}
+
+/**
+ * The modules that the files of `dist` import: JavaScript and declarations. Relative paths and
+ * the built-in modules of Node.js are left out. The scanner of TypeScript finds each `import`,
+ * `export ... from`, `import()`, `require()` and `/// <reference types>`, and skips comments.
+ */
+function scanImports(dir) {
+  const found = [];
+  for (const file of readdirSync(join(dir, 'dist'), { recursive: true })) {
+    if (!/\.(?:[cm]?js|d\.[cm]?ts)$/.test(file)) continue;
+    const text = readFileSync(join(dir, 'dist', file), 'utf8');
+    const { importedFiles, typeReferenceDirectives } = typescript.preProcessFile(text, true, true);
+    const specifiers = [
+      ...importedFiles.map((i) => i.fileName),
+      ...typeReferenceDirectives.map((i) => `@types/${i.fileName}`),
+    ];
+    for (const specifier of specifiers) {
+      const name = moduleName(specifier);
+      if (
+        /^[./]/.test(specifier) ||
+        specifier.startsWith('node:') ||
+        builtinModules.includes(name)
+      ) {
+        continue;
+      }
+      found.push({
+        name,
+        file: file.replaceAll('\\', '/'),
+        declaration: /\.d\.[cm]?ts$/.test(file),
+      });
+    }
+  }
+  return found;
+}
+
+/** The package that a module specifier names: `@scope/name` or `name`, without a subpath. */
+function moduleName(specifier) {
+  const [first, second] = specifier.split('/');
+  return first.startsWith('@') ? `${first}/${second}` : first;
+}
+
+/**
+ * Makes the tarball of a package with `pnpm pack`, which replaces the `workspace:` ranges as
+ * `pnpm publish` does. (On Windows, `npm pack` also fails on the hard links that the fixture
+ * workspaces make to dist.)
+ */
+function pack(dir, pkg, destination) {
+  mkdirSync(destination, { recursive: true });
+  try {
+    execSync(`pnpm pack --pack-destination "${destination}"`, { cwd: dir, stdio: 'pipe' });
+  } catch (error) {
+    return { problem: `pnpm pack:\n${error.stdout}${error.stderr}` };
+  }
+  const file = `${pkg.name.replace('@', '').replace('/', '-')}-${pkg.version}.tgz`;
+  return { tarball: join(destination, file) };
 }
 
 /** Runs @arethetypeswrong/cli on the tarball that pnpm would publish. */
-function attw(pkg, dir) {
+function attw(pkg, tarball) {
   // node16 profile: node10 resolution cannot see subpath exports, and TypeScript 7 removed it.
-  // A package without a `require` condition is ESM only, so attw skips the CommonJS resolution.
+  // (typesVersions and the install test cover node10.) A package without a `require` condition is
+  // ESM only, so attw skips the CommonJS resolution.
   const profile = JSON.stringify(pkg.exports).includes('"require"') ? 'node16' : 'esm-only';
-  const out = mkdtempSync(join(tmpdir(), 'trialkit-pack-'));
   try {
-    // pnpm pack replaces the workspace: ranges, as pnpm publish does. (On Windows, npm pack also
-    // fails on the hard links that the fixture workspaces make to dist.)
-    execSync(`pnpm pack --pack-destination "${out}"`, { cwd: dir, stdio: 'pipe' });
-    const tarball = join(out, readdirSync(out)[0]);
-    execSync(`attw "${tarball}" --profile ${profile} --format ascii`, { stdio: 'pipe' });
+    execFileSync(
+      process.execPath,
+      [attwCommand(), tarball, '--profile', profile, '--format', 'ascii'],
+      {
+        stdio: 'pipe',
+      },
+    );
     return [];
   } catch (error) {
     return [`attw:\n${error.stdout}${error.stderr}`];
-  } finally {
-    rmSync(out, { recursive: true, force: true });
   }
+}
+
+/** The script of @arethetypeswrong/cli, so that `node scripts/verify-packages.mjs` needs no pnpm. */
+function attwCommand() {
+  const manifest = requireHere.resolve('@arethetypeswrong/cli/package.json');
+  const { bin } = JSON.parse(readFileSync(manifest, 'utf8'));
+  return join(dirname(manifest), bin.attw);
 }
 
 /**
@@ -169,6 +443,12 @@ function normalizeName(name) {
   return name.toLowerCase().replace(/[-_.]+/g, '-');
 }
 
+/** The first version that a release of this one may break: the next minor, or from 1.0 the next major. */
+function nextBreaking(version) {
+  const [major, minor] = version.split('.').map(Number);
+  return major === 0 ? `0.${minor + 1}` : `${major + 1}`;
+}
+
 /** The requirements of a distribution that its users install: its dependencies and its extras. */
 function requirementsOf(project) {
   return [
@@ -191,8 +471,8 @@ function parseRequirement(text) {
 }
 
 /**
- * The targets of the links of a Markdown text that PyPI cannot follow: the relative ones. An
- * address on the web, a mail address and a place in the page are fine.
+ * The targets of the links of a Markdown text that npm and PyPI cannot follow: the relative ones.
+ * An address on the web, a mail address and a place in the page are fine.
  */
 function relativeLinks(markdown) {
   // Code is not a link: `handlers[kind](event)` has the characters of one.

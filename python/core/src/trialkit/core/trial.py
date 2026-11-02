@@ -12,12 +12,12 @@ from typing import Any, Literal, Protocol
 
 from trialkit.core.context import TrialContext
 from trialkit.core.definitions import EvalCase, Scorer
-from trialkit.core.errors import SkipSignal, to_error_info
+from trialkit.core.errors import SkipSignal, error_class, misuse, to_error_info
 from trialkit.core.events import EventBus
 from trialkit.core.hashing import input_hash
 from trialkit.core.results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult
 from trialkit.core.score import parse_score
-from trialkit.core.util import call_in_thread
+from trialkit.core.util import call_in_thread, error_message
 from trialkit.core.validate import CheckedDefinition
 
 
@@ -121,6 +121,10 @@ async def run_trial(
         if failure is not None:
             error = to_error_info(failure)
             exception = failure
+            # An infrastructure error ends the trial in `error`, and so does a mistake in the use
+            # of trialkit. Any other error is what the task has to say: the trial fails, and the
+            # error stays on the trial as its reason.
+            outcome = "error" if error_class(failure) == "error" else "fail"
         else:
             executed = task.result()
             scores = executed.scores
@@ -208,7 +212,9 @@ async def _score_all(
     output: Any,
     ctx: TrialContext,
 ) -> tuple[Score, ...]:
-    """Runs every scorer at the same time. When one of them raises, the trial ends at once."""
+    """Runs every scorer at the same time. When one of them raises an error that ends the trial,
+    the trial ends at once. A scorer that raises any other error has a failing score, and the
+    other scorers go on to their end."""
     __tracebackhide__ = True
     tasks = [asyncio.ensure_future(_score(scorer, case, output, ctx)) for scorer in scorers]
     for task in tasks:
@@ -232,12 +238,30 @@ async def _score_all(
 async def _score(
     scorer: Scorer[Any, Any, Any], case: EvalCase[Any, Any], output: Any, ctx: TrialContext
 ) -> Score:
-    """Validates the result of a scorer and records it under the name and version of the scorer."""
+    """Validates the result of a scorer and records it under the name and version of the scorer.
+
+    A scorer that raises an error that is no infrastructure problem has a failing score, and the
+    message of the error is its reason. A result that is not valid, and an infrastructure error,
+    end the trial in `error`.
+    """
     __tracebackhide__ = True
-    result = await call_function(scorer.score, case, output, ctx)
+    try:
+        result = await call_function(scorer.score, case, output, ctx)
+    except (SkipSignal, asyncio.CancelledError, KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as error:
+        if error_class(error) == "error":
+            raise
+        return Score(
+            name=scorer.name,
+            version=scorer.version,
+            value=0.0,
+            passed=False,
+            reason=error_message(error),
+        )
     parsed = parse_score(result, "unit")
     if isinstance(parsed, str):
-        raise TypeError(f'scorer "{scorer.name}" returned {parsed}')
+        raise misuse(TypeError(f'scorer "{scorer.name}" returned {parsed}'))
     return Score(
         name=scorer.name,
         version=scorer.version,

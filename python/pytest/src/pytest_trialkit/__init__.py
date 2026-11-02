@@ -37,6 +37,7 @@ from pytest_trialkit.runs import (
     declaration_of,
     name_of,
 )
+from trialkit.core import EvalCase
 from trialkit.core.adapter import CHECKS_TEST
 
 # The key of the problems of a pytest-xdist worker in `config.workeroutput`.
@@ -126,15 +127,38 @@ def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.register(_KeepSetChecksLast(), "trialkit-order")
 
 
-@pytest.hookimpl(wrapper=True)
+@pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_pycollect_makeitem(
     collector: pytest.Module | pytest.Class, name: str, obj: object
 ) -> Generator[None, Any, Any]:
-    """Reads the marks of the tests of a module or class that `describe_eval` marks."""
+    """Reads the marks of the tests of a module or class that `describe_eval` marks.
+
+    This is the outermost wrapper of the hook, so it sees the items that the other wrappers made
+    of the ones that pytest made: pytest-asyncio replaces the item of a coroutine function by a new
+    item, and the plugin would lose what it read from the old one.
+    """
     __tracebackhide__ = True
     result = yield
     form.read_marks(collector, name, obj, result)
     return result
+
+
+def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str) -> str | None:
+    """Names the test of an `EvalCase` parameter by the id of the case.
+
+    `@pytest.mark.parametrize("ticket", TICKETS)` then gives `test_ticket[refund-1]`, where pytest
+    gives `test_ticket[ticket0]`. The id of a test is the id of its case, so a position as the id
+    would rename each case after a new one, and `trialkit compare` would take them for other cases.
+    `ids=` and `pytest.param(id=...)` still win. The id is escaped as pytest escapes an id that you
+    give it, unless this ini option is set:
+    `disable_test_id_escaping_and_forfeit_all_rights_to_community_support`. Any other value gets
+    the id that pytest makes.
+    """
+    if not isinstance(val, EvalCase) or not isinstance(val.id, str) or val.id == "":
+        return None
+    if config.getini("disable_test_id_escaping_and_forfeit_all_rights_to_community_support"):
+        return val.id
+    return val.id.encode("unicode_escape").decode("ascii")
 
 
 @pytest.hookimpl(wrapper=True)

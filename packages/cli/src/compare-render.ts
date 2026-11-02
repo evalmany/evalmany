@@ -62,7 +62,7 @@ function summaryText(evals: readonly EvalComparison[], by: readonly string[]): s
       ? 'Runs are paired by eval name.'
       : `Runs are paired by eval name and by the ${by.length === 1 ? 'label' : 'labels'} ${by.join(', ')}.`;
   if (evals.length === 0) {
-    return `Nothing was compared: no eval has a completed run in both base and head with a case in both. ${pairing}`;
+    return `Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. ${pairing}`;
   }
   const regressed = evals.filter(({ regression }) => regression).length;
   const verdict = regressed === 0 ? 'no regression' : `${regressed} with a regression`;
@@ -93,8 +93,8 @@ function verdictText(comparison: EvalComparison, gate: GateRule): string {
 
 /**
  * The reasons that an eval regressed, in one text: `1 case tagged regression changed from pass to
- * fail or error (b); the trial pass rate changed by -66.7 pp (95% CI -80.8 to -45.5)`. Empty for
- * an eval that did not regress.
+ * fail or error (b); 2 cases ended in error in head (c, d); the trial pass rate changed by -66.7 pp
+ * (95% CI -80.8 to -45.5)`. Empty for an eval that did not regress.
  */
 export function regressionText(
   { regression, rates, head }: EvalComparison,
@@ -102,13 +102,16 @@ export function regressionText(
 ): string {
   if (!regression) return '';
   const { change } = rates.trials;
-  const { cases, checks } = regression;
+  const { cases, errored, checks } = regression;
   const worse = 'changed from pass to fail or error';
   // A rule that covers some tags names them. `all` covers every case, so it needs no words.
   const tagged = typeof flips === 'string' ? '' : `tagged ${flips.join(' or ')} `;
   const reasons = [
     ...(cases.length > 0
       ? [`${plural(cases.length, 'case')} ${tagged}${worse} (${idsText(cases)})`]
+      : []),
+    ...(errored.length > 0
+      ? [`${plural(errored.length, 'case')} ended in error in head (${idsText(errored)})`]
       : []),
     ...(checks.length > 0
       ? [`${plural(checks.length, 'set check')} ${worse} (${idsText(checks)})`]
@@ -286,7 +289,8 @@ function notComparedBlocks(notCompared: readonly NotCompared[]): Block[] {
 /**
  * `triage: no run in base`, `broken: no run in head completed`, `stable: no case is in both runs
  * (only in base: a; only in head: b)`, `edited: no case is in both runs with the same input (input
- * changed: a, b)`. An eval with `by` labels gets its values: `triage · gpt-5.2`.
+ * changed: a, b)`, `errors: no case passed or failed in both runs (in both runs: a, b)`. An eval
+ * with `by` labels gets its values: `triage · gpt-5.2`.
  */
 export function notComparedText({ name, key, base, head, cases }: NotCompared): string {
   const sides = [
@@ -301,15 +305,18 @@ export function notComparedText({ name, key, base, head, cases }: NotCompared): 
 }
 
 function noCaseText({
+  uncounted,
   inputChanged,
   onlyBase,
   onlyHead,
 }: NonNullable<NotCompared['cases']>): string {
   const ids = [
+    ...(uncounted.length > 0 ? [`in both runs: ${idsText(uncounted)}`] : []),
     ...(inputChanged.length > 0 ? [`input changed: ${idsText(inputChanged)}`] : []),
     ...(onlyBase.length > 0 ? [`only in base: ${idsText(onlyBase)}`] : []),
     ...(onlyHead.length > 0 ? [`only in head: ${idsText(onlyHead)}`] : []),
   ];
   const same = inputChanged.length > 0 ? ' with the same input' : '';
-  return `no case is in both runs${same}${ids.length > 0 ? ` (${ids.join('; ')})` : ''}`;
+  const lead = uncounted.length > 0 ? 'passed or failed in both runs' : `is in both runs${same}`;
+  return `no case ${lead}${ids.length > 0 ? ` (${ids.join('; ')})` : ''}`;
 }

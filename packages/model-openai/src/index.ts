@@ -1,9 +1,10 @@
-import type {
-  ModelClient,
-  ModelMessage,
-  ModelReply,
-  ModelRequest,
-  TokenUsage,
+import {
+  infrastructureError,
+  type ModelClient,
+  type ModelMessage,
+  type ModelReply,
+  type ModelRequest,
+  type TokenUsage,
 } from '@trialkit/core';
 import { describeValue } from '@trialkit/core/util';
 
@@ -120,9 +121,10 @@ function toBody(
 
 function toReply(id: string, completion: OpenAIChatReply, wantsJson: boolean): ModelReply {
   // The SDK returns a body that is not JSON (a proxy's error page) as a string, so the shape is not
-  // guaranteed, whatever the types say.
+  // guaranteed, whatever the types say. Such a reply is no answer of the model: it is about
+  // infrastructure, so a trial that ends with it is in `error`, not in `fail`.
   const choice = completion?.choices?.[0];
-  if (!choice) throw new Error(`${id}: the reply has no choices`);
+  if (!choice) throw infrastructureError(`${id}: the reply has no choices`);
   const text = choice.message.content ?? '';
   const reply: ModelReply = { text, model: completion.model };
   if (wantsJson) {

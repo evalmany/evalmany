@@ -1,18 +1,33 @@
 {
   "name": "@trialkit/cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Command line for trialkit: trend reports over a history of JSON Lines results, and a comparison of two runs.",
+  "keywords": [
+    "trialkit",
+    "eval",
+    "cli",
+    "report",
+    "regression"
+  ],
+  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/lzehrung/trialkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "directory": "packages/cli"
+  },
   "type": "module",
   "sideEffects": false,
   "bin": {
     "trialkit": "./dist/esm/bin.js"
   },
+  "types": "./dist/esm/index.d.ts",
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/esm/index.d.ts",
-        "default": "./dist/esm/index.js"
-      }
+      "types": "./dist/esm/index.d.ts",
+      "default": "./dist/esm/index.js"
     },
     "./package.json": "./package.json"
   },
@@ -21,6 +36,9 @@
   ],
   "engines": {
     "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "node ../../scripts/build-package.mjs",

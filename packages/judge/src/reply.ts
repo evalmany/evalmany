@@ -1,5 +1,5 @@
 import { infrastructureError, type ModelReply } from '@trialkit/core';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 
 export interface Verdict {
   reason: string;
@@ -73,5 +73,16 @@ function fields(names: readonly string[]): string {
 
 function unreadable(detail: string, cause?: unknown): Error {
   const message = `judge reply unreadable: ${detail}`;
+  return infrastructureError(message, cause === undefined ? undefined : { cause });
+}
+
+/**
+ * The error of a model call that rejected. It is about infrastructure whatever the model client
+ * threw: an HTTP error, an abort, a plain `Error` that has no `status` and no `code`, or a value
+ * that is not an error. Core would sort a plain `Error` as a failure of quality, and a model that
+ * is down must never lower a pass rate. The error that the call threw is the `cause`.
+ */
+export function modelCallFailed(cause: unknown): Error {
+  const message = `judge model call failed: ${errorMessage(cause)}`;
   return infrastructureError(message, cause === undefined ? undefined : { cause });
 }

@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, NotRequired, Protocol, TypedDict, cast
 
-from trialkit.core.definitions import AtLeast, TrialPolicy
+from trialkit.core.definitions import AtLeast
 from trialkit.core.errors import to_error_info
+from trialkit.core.policy import TrialPolicy
 from trialkit.core.results import ErrorInfo, RunSummary, Score, StoppedBy, TokenUsage, TrialResult
 
 # Bump on a breaking change to an event shape. Adding an optional field is not breaking.

@@ -1,7 +1,24 @@
 {
   "name": "@trialkit/judge",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Model-graded scorers for trialkit: rubric and classifier judges with versioned templates, and calibration.",
+  "keywords": [
+    "trialkit",
+    "eval",
+    "evals",
+    "llm",
+    "llm-as-judge",
+    "rubric"
+  ],
+  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/judge#readme",
+  "bugs": {
+    "url": "https://github.com/lzehrung/trialkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "directory": "packages/judge"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/cjs/index.js",
@@ -24,6 +41,9 @@
   ],
   "engines": {
     "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "node ../../scripts/build-package.mjs",

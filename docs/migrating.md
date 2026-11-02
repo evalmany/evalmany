@@ -33,7 +33,7 @@ vitest-evals 0.17 writes evals as Vitest tests: `describeEval(name, options, (it
 What changes in meaning:
 
 - Each test runs as up to `attempts` trials, and a verdict rule decides the case (`verdict: 'majority'`). In vitest-evals, a test runs once, as any Vitest test does.
-- A throw that is not an assertion error (a timeout, a 5xx, a judge reply that does not parse) ends the trial in `error`, not in `fail`, and pass rates leave it out.
+- A throw that is about infrastructure (a timeout, an HTTP error status such as a 401, a 404 or a 503, a network failure, a judge reply that does not parse) ends the trial in `error`, not in `fail`, and pass rates leave it out. Any other throw is a `fail`, with its message as the reason, whether it comes from an assertion, a scorer or your code: a `JSON.parse` error on the output of the model is a wrong answer. See [Errors and failures](guide.md#errors-and-failures). To mark an error of your own as infrastructure, throw `infrastructureError(message, { cause })`.
 - A score that does not pass fails the trial, as a failed `expect` does. A judge decides `pass` itself: a rubric judge from its reply, and a classifier judge with its `pass` option.
 
 ### An example
@@ -82,7 +82,7 @@ describeEval(
 1. Replace the harness with `task`: the function that production calls.
 2. Use the value of `run(input)` as the output: remove `.output`.
 3. Replace `toSatisfyJudge` and the suite `judges` with `score` calls, and each judge with a `rubricJudge` or a `classifierJudge`. Calibrate each judge (see the [guide](guide.md#calibrate-before-you-trust-a-judge)).
-4. Choose a trial policy: `attempts` and `verdict`.
+4. Choose the trial fields: `attempts` and `verdict`.
 5. Add a `jsonlFile` reporter and labels (`model`, `prompt`), and replace the report UI with `trialkit report`.
 6. Record the replies of one real run with `@trialkit/replay`, and run the eval on the recording in CI (see the [guide](guide.md#record-and-replay-model-replies)).
 
@@ -116,7 +116,7 @@ The claims about promptfoo on this page come from its public documentation (the 
 | `weight`, a test `threshold`, `assert-set`              | No weights. A trial passes when its body returns, so every `expect` and every `score` passed; in a definition, when every scorer passes. See [Thresholds](#thresholds)                           |
 | `metric`                                                | The `name` of the scorer                                                                                                                                                                         |
 | `transform`                                             | Code in the body, or the `output` picker of the scorer                                                                                                                                           |
-| `--repeat`, `evaluateOptions.repeat`                    | `attempts` and `verdict`: options of `describeEval`, or the `policy` of a definition                                                                                                             |
+| `--repeat`, `evaluateOptions.repeat`                    | `attempts` and `verdict`: options of `describeEval`, or fields of a definition                                                                                                                   |
 | `--filter-pattern`                                      | The name filter of the runner: `vitest run -t <case id>`                                                                                                                                         |
 | `--max-concurrency`                                     | `runEval(definition, { concurrency })`. The runner adapters run the cases of a suite one after another                                                                                           |
 | `--grader`                                              | The `model` option of the judge                                                                                                                                                                  |
@@ -242,7 +242,10 @@ export function migratedEval(target: ModelTarget, judgeModel: ModelClient) {
         output: (triage: Pick<Triage, 'summary'>) => triage.summary,
       }),
     ],
-    policy: { attempts: 3, verdict: 'majority', earlyStop: false, errorRetries: 1 },
+    attempts: 3,
+    verdict: 'majority',
+    earlyStop: false,
+    errorRetries: 1,
   });
 }
 ```
@@ -310,7 +313,7 @@ A test `threshold` and `weight` in promptfoo combine the assertion scores of one
 2. Turn each row of `tests` into a test (`it`), or into a row of `it.for`. Give it an id, and tag the cases that must never fail (`regression`).
 3. Turn each assertion into an `expect` or a scorer. Use deterministic checks first.
 4. Rewrite each `llm-rubric` as a `rubricJudge` that `score` runs, and calibrate it.
-5. Choose a trial policy. Replace `--repeat` with `attempts` and a `verdict`.
+5. Choose the trial fields. Replace `--repeat` with `attempts` and a `verdict`.
 6. Replace the pass-rate threshold with set checks.
 7. Declare the eval with `describeEval` in a test file of your runner. Add a `jsonlFile` reporter and labels (`model`, `prompt`).
 8. Record the replies of one real run with `@trialkit/replay`, and run the eval on the recording in CI.
@@ -381,17 +384,17 @@ export const summaryJudge = rubricJudge({
 
 How each part of the old judge maps to trialkit:
 
-| Hand-written judge                             | `rubricJudge`                                                                                                                                         |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The prompt string                              | `rubric`: the criteria only. The role, the tags and the JSON instruction come from the template (`rubric@1`)                                          |
-| `${ticket}` and `${summary}` in the string     | The pickers `input` and `output`. A picker takes a value, not the case. The judge puts them in tags that it marks as data                             |
-| A reference answer in the string               | The `expected` picker. By default the judge sends `expected` only when it is a string                                                                 |
-| `JSON.parse` and `Boolean(verdict.pass)`       | Strict reading. The reply must be exactly `{ "reason": string, "pass": boolean }`. Anything else ends the trial in `error`, never in `pass` or `fail` |
-| A retry loop around the call                   | `errorRetries` in the trial policy for an unreadable reply. `maxRetries` of the SDK client for a 429 or a 5xx                                         |
-| A fixed `temperature`                          | The `temperature` option (default 0; `null` leaves the field out of the request)                                                                      |
-| A version in a comment, or none                | The template id and version, and a hash of the rendered system prompt, on every score (`data.judge`). `trialkit compare` warns when they change       |
-| A hand count of the tokens                     | The judge adds the usage of each call to the trial, so `tokenBudget` and the reports count it                                                         |
-| A judge with a 1 to 5 scale, or several labels | `classifierJudge` with `choices`, a score for each label, and an optional `pass` function                                                             |
+| Hand-written judge                             | `rubricJudge`                                                                                                                                                         |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The prompt string                              | `rubric`: the criteria only. The role, the tags and the JSON instruction come from the template (`rubric@1`)                                                          |
+| `${ticket}` and `${summary}` in the string     | The pickers `input` and `output`. A picker takes a value, not the case. The judge puts them in tags that it marks as data                                             |
+| A reference answer in the string               | The `expected` picker. By default the judge sends `expected` only when it is a string                                                                                 |
+| `JSON.parse` and `Boolean(verdict.pass)`       | Strict reading. The reply must be exactly `{ "reason": string, "pass": boolean }`. Anything else ends the trial in `error`, never in `pass` or `fail`                 |
+| A retry loop around the call                   | `errorRetries` for an unreadable reply and for a failed model call (the judge wraps it as an infrastructure error). `maxRetries` of the SDK client for a 429 or a 5xx |
+| A fixed `temperature`                          | The `temperature` option (default 0; `null` leaves the field out of the request)                                                                                      |
+| A version in a comment, or none                | The template id and version, and a hash of the rendered system prompt, on every score (`data.judge`). `trialkit compare` warns when they change                       |
+| A hand count of the tokens                     | The judge adds the usage of each call to the trial, so `tokenBudget` and the reports count it                                                                         |
+| A judge with a 1 to 5 scale, or several labels | `classifierJudge` with `choices`, a score for each label, and an optional `pass` function                                                                             |
 
 A scale that the old judge returned as a number becomes labels:
 

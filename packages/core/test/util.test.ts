@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { defineEval, runEval } from '../src/run.js';
 import * as util from '../src/util.js';
 import {
   canonicalJson,
   describeValue,
   errorMessage,
   isPlainObject,
+  misuseError,
   sha256Hex,
 } from '../src/util.js';
 
@@ -23,6 +25,7 @@ describe('@trialkit/core/util', () => {
       'describeValue',
       'errorMessage',
       'isPlainObject',
+      'misuseError',
       'sha256Hex',
     ]);
   });
@@ -199,5 +202,64 @@ describe('errorMessage', () => {
       { toJSON: boom },
     ];
     for (const value of values) expect(typeof errorMessage(value)).toBe('string');
+  });
+});
+
+describe('misuseError', () => {
+  it('is a TypeError with the message, and with the cause when one is given', () => {
+    const error = misuseError('exact: case a has no expected value');
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe('exact: case a has no expected value');
+    expect('cause' in error).toBe(false);
+    const cause = new Error('the first error');
+    expect(misuseError('wrapped', { cause }).cause).toBe(cause);
+  });
+
+  it('starts its stack at the caller, not inside the factory', () => {
+    const [first] = (misuseError('where am I').stack ?? '').split('\n').slice(1);
+    expect(first).not.toContain('misuseError');
+  });
+
+  it('leaves no property that JSON or a runner would write', () => {
+    const error = misuseError('quiet', { cause: new Error('inner') });
+    expect(Object.keys(error)).toEqual([]);
+    expect(JSON.stringify(error)).toBe('{}');
+  });
+
+  /** A one-case eval whose scorer throws what the test gives. */
+  async function scoredWith(thrown: unknown) {
+    const scorer = {
+      name: 'needs-expected',
+      version: '1',
+      score: (): never => {
+        throw thrown;
+      },
+    };
+    const result = await runEval(
+      defineEval({
+        name: 'misuse',
+        dataset: { id: 'misuse', cases: [{ id: 'a', input: 'x' }] },
+        task: (input: string) => input,
+        scorers: [scorer],
+      }),
+    );
+    return result.cases[0];
+  }
+
+  it('ends the trial in error, with the class TypeError, not in fail', async () => {
+    const message = 'needs-expected: case a has no expected value';
+    const result = await scoredWith(misuseError(message));
+    expect(result).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+    expect(result?.trials[0]?.error).toMatchObject({ name: 'TypeError', message });
+    expect(result?.reason).toContain(message);
+  });
+
+  it('differs from a plain TypeError, which is a fail with the message as its reason', async () => {
+    const result = await scoredWith(new TypeError('output must be a string'));
+    expect(result).toMatchObject({ outcome: 'fail', failures: 1, errors: 0 });
+    expect(result?.trials[0]?.scores[0]).toMatchObject({
+      pass: false,
+      reason: 'output must be a string',
+    });
   });
 });

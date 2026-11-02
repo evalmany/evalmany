@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type CaseResult, rate } from '@trialkit/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type CaseRecord,
@@ -83,6 +84,7 @@ describe('the regression rule', () => {
     expect(kinds(strict.flips)).toEqual([['f07', 'regression']]);
     expect(strict.regression).toEqual({
       cases: ['f07'],
+      errored: [],
       checks: [],
       trialPassRate: false,
       stoppedEarly: false,
@@ -118,12 +120,50 @@ describe('the regression rule', () => {
     expect(lenient / comparisons).toBeLessThan(0.08);
   });
 
+  it('fails an unchanged prompt with a set check on a few cases much more often than the interval rule does', () => {
+    // The same 20 cases as above. A set check `atLeast(1)` covers five of them, so one covered case
+    // that fails by chance fails the check. A case passes 97.2% of the time (a majority of 3 trials
+    // at 90% each). The head run fails the check in 1 - 0.972^5 = 13% of the comparisons, and the
+    // base run must have passed it (87%), so about 11.5% end in a regression. The interval rule
+    // fails in about 2%: 4000 comparisons with this generator gave 12% and 2%.
+    const random = seeded(11);
+    const template = runOf(base, 'flaky');
+    const covered = new Set(template.cases.slice(0, 5).map(({ caseId }) => caseId));
+    const mustPass = rate({ name: 'must pass', where: ({ id }) => covered.has(id) }).atLeast(1);
+    const simulate = (): HistoryRun => {
+      const cases = template.cases.map((record) => {
+        const passes = [0, 1, 2].filter(() => random() < 0.9).length;
+        const outcome = passes >= 2 ? ('pass' as const) : ('fail' as const);
+        return { ...record, outcome, passes, failures: 3 - passes };
+      });
+      const results = cases
+        .filter(({ caseId }) => covered.has(caseId))
+        .map((record): CaseResult => ({ ...record, trials: [] }));
+      const outcome = mustPass.evaluate(results).pass ? ('pass' as const) : ('fail' as const);
+      return { ...template, cases, checks: [{ name: 'must pass', outcome }] };
+    };
+    const comparisons = 400;
+    let setCheck = 0;
+    let interval = 0;
+    for (let index = 0; index < comparisons; index++) {
+      const [before, after] = [simulate(), simulate()];
+      const regression = compareRuns([before], [after], { gateFlips: 'none' }).evals[0]?.regression;
+      if (regression?.checks.includes('must pass')) setCheck++;
+      if (regression?.trialPassRate) interval++;
+    }
+    expect(setCheck / comparisons).toBeGreaterThan(0.06);
+    expect(setCheck / comparisons).toBeLessThan(0.2);
+    expect(interval / comparisons).toBeLessThan(0.08);
+    expect(setCheck).toBeGreaterThan(2 * interval);
+  });
+
   it('fails a fall of the trial pass rate whose 95% interval is below 0', () => {
     // `drop`: four of 10 cases fail every trial in head, and no case has a tag.
     const drop = compared('drop');
     expect(drop.rates.trials.change?.high).toBeLessThan(0);
     expect(drop.regression).toEqual({
       cases: [],
+      errored: [],
       checks: [],
       trialPassRate: true,
       stoppedEarly: false,
@@ -140,6 +180,7 @@ describe('the regression rule', () => {
     const both = compared('drop', { gateRate: false, gateFlips: 'all' });
     expect(both.regression).toEqual({
       cases: ['d01', 'd02', 'd03', 'd04'],
+      errored: [],
       checks: [],
       trialPassRate: false,
       stoppedEarly: false,
@@ -153,6 +194,7 @@ describe('the regression rule', () => {
     expect(kinds(tagged.flips)).toEqual([['t07', 'regression']]);
     expect(tagged.regression).toEqual({
       cases: ['t07'],
+      errored: [],
       checks: [],
       trialPassRate: false,
       stoppedEarly: false,
@@ -200,6 +242,7 @@ describe('the regression rule', () => {
     expect(checked.rates.trials.change?.high).toBeGreaterThan(0);
     expect(checked.regression).toEqual({
       cases: [],
+      errored: [],
       checks: ['no billing failures'],
       trialPassRate: false,
       stoppedEarly: false,
@@ -254,6 +297,7 @@ describe('the regression rule', () => {
     // A check that only one run has is no flip. The case f07 only flipped.
     expect(result?.regression).toEqual({
       cases: [],
+      errored: [],
       checks: ['a', 'b'],
       trialPassRate: false,
       stoppedEarly: false,
@@ -286,12 +330,14 @@ describe('the regression rule', () => {
     expect(kinds(result?.flips ?? [])).toEqual([
       ['f05', 'regression'],
       ['f10', 'regression'],
-      ['f01', 'flipped'],
+      ['f01', 'errored'],
       ['f07', 'flipped'],
       ['f02', 'improvement'],
       ['f03', 'change'],
     ]);
     expect(result?.regression?.cases).toEqual(['f05', 'f10']);
+    // f10 is also a case that ended in error, whatever its tag.
+    expect(result?.regression?.errored).toEqual(['f01', 'f10']);
   });
 
   it('still fails a head run that stopped early, whatever the options', () => {
@@ -302,6 +348,7 @@ describe('the regression rule', () => {
     });
     expect(result.evals[0]?.regression).toEqual({
       cases: [],
+      errored: [],
       checks: [],
       trialPassRate: false,
       stoppedEarly: true,

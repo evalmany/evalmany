@@ -38,9 +38,12 @@ def exact(case, output, ctx):
 
 
 def classify(text, ctx=None):
-    """The task: a ticket text to a label. `throw` raises, and `skip` skips the case."""
+    """The task: a ticket text to a label. `throw` raises an infrastructure error, `bug` raises an
+    error that is no infrastructure problem, and `skip` skips the case."""
     CALLS.append(text)
     if text == "throw":
+        raise ConnectionError("connection refused")
+    if text == "bug":
         raise ValueError("bad input")
     if text == "skip":
         ctx.skip("no account")
@@ -204,19 +207,48 @@ def test_a_task_error_fails_its_test_with_one_line_and_its_traceback_as_the_caus
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(
         [
-            '>*raise ValueError("bad input")',
-            "E*ValueError: bad input",
+            '>*raise ConnectionError("connection refused")',
+            "E*ConnectionError: connection refused",
             "*The above exception was the direct cause of the following exception:*",
             "E   trialkit.core.errors.InfrastructureError: 0/0 trials passed, 1 error, needs 1; "
-            "ValueError: bad input",
+            "ConnectionError: connection refused",
             "FAILED test_demo.py::test_error - trialkit.core.errors.InfrastructureError: "
-            "0/0 trials passed, 1 error, needs 1; ValueError: bad input",
+            "0/0 trials passed, 1 error, needs 1; ConnectionError: connection refused",
         ]
     )
     for frame_of in ("*form.py*", "*runs.py*", "*trial.py*", "*util.py*", "*_base.py*"):
         result.stdout.no_fnmatch_line(frame_of)
     # The summary line is one line.
     assert not any("\n" in line for line in result.outlines if line.startswith("FAILED"))
+
+
+def test_a_task_error_that_is_no_infrastructure_problem_fails_its_test_with_its_message(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_bug(run):
+            run("bug")
+        """,
+        "-rf",
+    )
+
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(
+        [
+            "E*AssertionError: 0/1 trials passed, needs 1; bad input",
+            "FAILED test_demo.py::test_bug - AssertionError: 0/1 trials passed, needs 1; bad input",
+        ]
+    )
+    result.stdout.no_fnmatch_line("*InfrastructureError*")
+    case = read_run(pytester).case("test_bug")
+    assert (case["outcome"], case["reason"]) == (
+        "fail",
+        "0 of 1 trials passed, needs 1; assert: bad input",
+    )
 
 
 def test_pytest_skip_skips_the_case_and_pytest_fail_is_a_failure_and_not_an_error(
@@ -248,6 +280,34 @@ def test_pytest_skip_skips_the_case_and_pytest_fail_is_a_failure_and_not_an_erro
     assert run.case("test_fails")["outcome"] == "fail"
 
 
+def test_pytest_skip_in_an_async_test_skips_the_case_and_calls_nothing_after_it(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        async def test_away(run):
+            pytest.skip("no account")
+            await run("I was charged twice.")
+
+        async def test_stays(run):
+            assert await run("I was charged twice.") == "billing"
+        """,
+        "-rs",
+    )
+
+    result.assert_outcomes(passed=1, skipped=1)
+    result.stdout.fnmatch_lines(["SKIPPED*: no account"])
+    run = read_run(pytester)
+    away = run.case("test_away")
+    assert (away["outcome"], away["reason"]) == ("skip", "no account")
+    assert run.case("test_stays")["outcome"] == "pass"
+    # The skip came before the call of `run`: the case has no input.
+    assert "inputHash" not in away
+
+
 def test_an_evalcase_parameter_and_eval_case_give_tags_metadata_skip_and_xfail_to_cases(
     pytester: pytest.Pytester,
 ) -> None:
@@ -264,7 +324,7 @@ def test_an_evalcase_parameter_and_eval_case_give_tags_metadata_skip_and_xfail_t
             EvalCase(id="fixed", input="error", expected="bug", xfail="bug 8"),
         ]
 
-        @pytest.mark.parametrize("ticket", TICKETS, ids=lambda ticket: ticket.id)
+        @pytest.mark.parametrize("ticket", TICKETS)
         def test_ticket(run, ticket):
             assert run(ticket.input) == ticket.expected
 
@@ -304,6 +364,115 @@ def test_an_evalcase_parameter_and_eval_case_give_tags_metadata_skip_and_xfail_t
     assert "inputHash" not in run.case("test_ticket[later]")
 
 
+def collected(pytester: pytest.Pytester, source: str, *args: str) -> list[str]:
+    """The test ids that pytest collects from the module, without the file name."""
+    write_form(pytester, source)
+    result = pytester.runpytest("--collect-only", "-q", *args)
+    return [line.partition("::")[2] for line in result.outlines if "::" in line]
+
+
+def test_an_evalcase_parameter_gives_its_id_to_the_test_id_so_a_new_case_renames_no_other(
+    pytester: pytest.Pytester,
+) -> None:
+    source = """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        TICKETS = [
+            EvalCase(id="refund-1", input="I was charged twice.", expected="billing"),
+            EvalCase(id="bug-1", input="error", expected="bug"),
+        ]
+
+        @pytest.mark.parametrize("ticket", TICKETS)
+        def test_ticket(run, ticket):
+            assert run(ticket.input) == ticket.expected
+
+        @pytest.mark.parametrize("number", [1, 2])
+        def test_number(run, number):
+            assert run("x") == "other"
+
+        @pytest.mark.parametrize("ticket, label", [(EvalCase(id="pair", input="x"), "other")])
+        def test_pair(run, ticket, label):
+            assert run(ticket.input) == label
+        """
+
+    before = collected(pytester, source)
+    after = collected(
+        pytester,
+        source.replace(
+            "TICKETS = [",
+            'TICKETS = [\n            EvalCase(id="new", input="x", expected="other"),',
+        ),
+    )
+
+    assert before == [
+        "test_ticket[refund-1]",
+        "test_ticket[bug-1]",
+        "test_number[1]",
+        "test_number[2]",
+        "test_pair[pair-other]",
+    ]
+    # The ids of the other cases stay: `compare` then sees a new case, and no case that changed.
+    assert after == ["test_ticket[new]", *before]
+
+
+def test_ids_and_pytest_param_give_the_test_id_before_the_id_of_the_case(
+    pytester: pytest.Pytester,
+) -> None:
+    ids = collected(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify)
+
+        ONE = EvalCase(id="one", input="x", expected="x")
+
+        @pytest.mark.parametrize("case", [ONE], ids=["first"])
+        def test_ids(run, case):
+            pass
+
+        @pytest.mark.parametrize("case", [pytest.param(ONE, id="second")])
+        def test_param(run, case):
+            pass
+
+        @pytest.mark.parametrize("case", [ONE], ids=lambda case: "third")
+        def test_function(run, case):
+            pass
+        """,
+    )
+
+    assert ids == ["test_ids[first]", "test_param[second]", "test_function[third]"]
+
+
+@pytest.mark.parametrize("disabled", ["false", "true"])
+def test_the_id_of_a_case_is_escaped_as_pytest_escapes_the_ids_that_it_is_given(
+    pytester: pytest.Pytester, disabled: str
+) -> None:
+    pytester.makeini(
+        "[pytest]\n"
+        f"disable_test_id_escaping_and_forfeit_all_rights_to_community_support = {disabled}\n"
+    )
+
+    ids = collected(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify)
+
+        ODD = [EvalCase(id="ünï code", input="x", expected="x")]
+
+        @pytest.mark.parametrize("case", ODD)
+        def test_default(run, case):
+            pass
+
+        @pytest.mark.parametrize("case", ODD, ids=lambda case: case.id)
+        def test_ids(run, case):
+            pass
+        """,
+    )
+
+    default, with_ids = (name.partition("[")[2] for name in ids)
+    assert default == with_ids
+    assert ("ü" in default) == (disabled == "true")
+
+
 def test_marks_from_an_evalcase_parameter_and_from_eval_case_are_refused(
     pytester: pytest.Pytester,
 ) -> None:
@@ -321,6 +490,25 @@ def test_marks_from_an_evalcase_parameter_and_from_eval_case_are_refused(
 
     assert result.ret == pytest.ExitCode.INTERRUPTED
     result.stdout.fnmatch_lines(["*the marks come from an EvalCase parameter and from eval_case*"])
+
+
+def test_two_evalcase_parameters_on_one_test_are_refused(pytester: pytest.Pytester) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify)
+
+        @pytest.mark.parametrize("first", [EvalCase(id="a", input="x", tags=["a"])])
+        @pytest.mark.parametrize("second", [EvalCase(id="b", input="x", tags=["b"])])
+        def test_both(run, first, second):
+            pass
+        """,
+    )
+
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    result.stdout.fnmatch_lines(
+        ["*test_both*the test has more than one EvalCase parameter; a case has one set of marks*"]
+    )
 
 
 def test_pytest_mark_xfail_on_a_test_of_an_eval_is_refused_when_pytest_collects_it(
@@ -580,6 +768,120 @@ def test_run_and_score_work_in_async_tests_and_def_tests_and_a_score_that_fails_
     assert [(s["name"], s["pass"]) for s in trial["scores"]] == [("exact", True), ("assert", True)]
 
 
+def test_an_async_test_that_does_not_await_run_ends_in_error_and_points_at_the_call(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        async def test_forgot(run):
+            assert run("I was charged twice.") == "billing"
+
+        async def test_truthy(run):
+            assert run("I was charged twice.")
+
+        async def test_bare(run):
+            run("I was charged twice.")
+        """,
+        "-rf",
+        "-W",
+        "error::RuntimeWarning",
+    )
+
+    result.assert_outcomes(failed=3)
+    # pytest shows the line that forgot the `await`, and the class of the error is no
+    # `InfrastructureError`: the mistake is in the test.
+    result.stdout.fnmatch_lines(
+        [
+            '>*assert run("I was charged twice.") == "billing"',
+            "E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited",
+            '>*assert run("I was charged twice.")',
+            '>*run("I was charged twice.")',
+        ]
+    )
+    result.stdout.no_fnmatch_line("*InfrastructureError*")
+    for frame_of in ("*form.py*", "*runs.py*", "*testform.py*"):
+        result.stdout.no_fnmatch_line(frame_of)
+    run = read_run(pytester)
+    for case_id in ("test_forgot", "test_truthy", "test_bare"):
+        assert run.case(case_id)["outcome"] == "error"
+        assert run.case(case_id)["reason"] == "TypeError: run() was not awaited"
+    # The task never ran: nothing awaited the calls.
+    assert run.of_type("Attachment") == []
+
+
+def test_an_async_test_that_does_not_await_score_ends_in_error_too(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        async def test_forgot(run, score):
+            output = await run("I was charged twice.")
+            score(exact, output, "billing")
+        """,
+    )
+
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(
+        [
+            '>*score(exact, output, "billing")',
+            "E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: score() was not awaited",
+        ]
+    )
+    assert read_run(pytester).case("test_forgot")["reason"] == "TypeError: score() was not awaited"
+
+
+def test_a_def_test_that_returns_an_awaitable_ends_in_error_with_a_message_to_declare_it_async(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        async def helper(run):
+            return "billing"
+
+        def test_def(run):
+            return helper(run)
+        """,
+        "-W",
+        "error::RuntimeWarning",
+    )
+
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(
+        ['E*TypeError: 0/0 trials passed, 1 error, needs 1; TypeError: the test "test_def" is a *']
+    )
+    assert "declare the test with `async def`" in read_run(pytester).case("test_def")["reason"]
+
+
+def test_a_run_and_a_score_that_are_awaited_in_other_tasks_work(pytester: pytest.Pytester) -> None:
+    result = run_form(
+        pytester,
+        """
+        import asyncio
+
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        async def test_gather(run, score):
+            first, second = await asyncio.gather(
+                run("I was charged twice."), run("I see an error on upload.")
+            )
+            assert (first, second) == ("billing", "bug")
+            task = asyncio.ensure_future(score(exact, first, "billing"))
+            assert (await task).passed
+        """,
+    )
+
+    result.assert_outcomes(passed=1)
+
+
 def test_run_and_score_are_fixtures_of_the_test_form_only(pytester: pytest.Pytester) -> None:
     result = run_form(
         pytester,
@@ -593,6 +895,52 @@ def test_run_and_score_are_fixtures_of_the_test_form_only(pytester: pytest.Pytes
     result.stdout.fnmatch_lines(
         ['*the fixture "run" works in a test of a module or class that describe_eval marks*']
     )
+
+
+def test_run_and_score_that_a_thread_of_its_own_calls_say_that_it_has_no_trial(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        import contextvars
+        import threading
+
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def in_a_thread(call, *, copy=False):
+            outcome = []
+            context = contextvars.copy_context() if copy else None
+
+            def work():
+                try:
+                    outcome.append(context.run(call) if copy else call())
+                except RuntimeError as error:
+                    outcome.append(error)
+
+            thread = threading.Thread(target=work)
+            thread.start()
+            thread.join()
+            return outcome[0]
+
+        def test_a_thread_that_gets_no_trial(run, score):
+            for call in (
+                lambda: run("I was charged twice."),
+                lambda: score(exact, "billing", "billing"),
+            ):
+                error = in_a_thread(call)
+                assert isinstance(error, RuntimeError), error
+                assert "no trial of this thread or task is running" in str(error)
+                assert "contextvars.copy_context().run(...)" in str(error)
+
+        def test_a_thread_that_gets_the_trial_by_copying_its_context(run, score):
+            output = in_a_thread(lambda: run("I was charged twice."), copy=True)
+            assert output == "billing"
+            assert in_a_thread(lambda: score(exact, output, "billing"), copy=True).passed
+        """,
+    )
+
+    result.assert_outcomes(passed=2)
 
 
 def test_a_session_makes_its_own_run_and_the_task_runs_again_in_a_second_session(
@@ -727,7 +1075,7 @@ def test_describe_eval_checks_its_options_when_it_is_called_and_returns_a_mark()
     mark = describe_eval("classify", task=lambda text: text, attempts=2)
 
     assert mark.name == "trialkit_eval"
-    with pytest.raises(ValueError, match=r"policy\.attempts must be an integer >= 1, got 0"):
+    with pytest.raises(ValueError, match=r"attempts must be an integer >= 1, got 0"):
         describe_eval("classify", task=lambda text: text, attempts=0)
     with pytest.raises(TypeError, match=r"name must be a non-empty string"):
         describe_eval("", task=lambda text: text)

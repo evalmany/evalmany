@@ -1,7 +1,22 @@
 {
   "name": "@trialkit/model-ai-sdk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "trialkit model port for the Vercel AI SDK: every provider the AI SDK supports.",
+  "keywords": [
+    "trialkit",
+    "llm",
+    "ai-sdk",
+    "vercel"
+  ],
+  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/model-ai-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/lzehrung/trialkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "directory": "packages/model-ai-sdk"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/cjs/index.js",
@@ -24,6 +39,9 @@
   ],
   "engines": {
     "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "node ../../scripts/build-package.mjs",

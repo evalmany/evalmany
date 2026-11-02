@@ -1,6 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { classifierV1, type JudgeTemplate, loadTemplate, rubricV1 } from '../src/index.js';
+import {
+  classifierV1,
+  classifierV2,
+  type JudgeTemplate,
+  loadTemplate,
+  rubricV1,
+  rubricV2,
+} from '../src/index.js';
 import { renderTemplate } from '../src/template.js';
 import * as shipped from '../src/templates.js';
 
@@ -47,10 +54,35 @@ describe('the templates in the package', () => {
     ]);
   });
 
+  it('has rubric.v2 and classifier.v2: the v1 prompts with a context', () => {
+    expect([rubricV2.id, rubricV2.version, rubricV2.output]).toEqual(['rubric', '2', 'verdict']);
+    expect([classifierV2.id, classifierV2.version, classifierV2.output]).toEqual([
+      'classifier',
+      '2',
+      'choice',
+    ]);
+    // The schema of the reply is the same, so a reply that v1 reads, v2 reads too.
+    expect(rubricV2.schema).toEqual(rubricV1.schema);
+    expect(classifierV2.schema).toEqual(classifierV1.schema);
+    for (const [v1, v2] of [
+      [rubricV1, rubricV2],
+      [classifierV1, classifierV2],
+    ] as const) {
+      expect(v1.user).not.toContain('{{context}}');
+      expect(v2.user).toContain('{{context}}');
+      expect(v2.system).not.toContain('{{context}}');
+      // The system prompt names the part, so the prompt hash of a v2 judge differs from v1.
+      expect(v2.system).toContain('<context>');
+      expect(v1.system).not.toContain('<context>');
+    }
+  });
+
   it('ask for the reason before the verdict', () => {
     for (const [t, verdict] of [
       [rubricV1, 'pass'],
+      [rubricV2, 'pass'],
       [classifierV1, 'label'],
+      [classifierV2, 'label'],
     ] as const) {
       expect(keysOf(t.schema.properties)).toEqual(['reason', verdict]);
       expect(t.schema.required).toEqual(['reason', verdict]);
@@ -63,7 +95,8 @@ describe('the templates in the package', () => {
     expect(rubricV1.user).not.toContain('{{rubric}}');
     expect(classifierV1.system).toContain('{{rubric}}');
     expect(classifierV1.system).toContain('{{choices}}');
-    for (const t of [rubricV1, classifierV1]) {
+    expect(classifierV2.system).toContain('{{choices}}');
+    for (const t of [rubricV1, rubricV2, classifierV1, classifierV2]) {
       for (const name of ['input', 'expected', 'output']) {
         expect(t.user).toContain(`{{${name}}}`);
         expect(t.system).not.toContain(`{{${name}}}`);
@@ -74,7 +107,7 @@ describe('the templates in the package', () => {
 
 describe('loadTemplate', () => {
   it('accepts every placeholder of the kind of the template', () => {
-    const user = '{{input}} {{output}} {{expected}} {{rubric}}';
+    const user = '{{input}} {{output}} {{expected}} {{rubric}} {{context}}';
     expect(loadTemplate(template({ user })).user).toBe(user);
     expect(loadTemplate({ ...classifierV1, user: `${user} {{choices}}` }).user).toBe(
       `${user} {{choices}}`,

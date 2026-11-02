@@ -11,6 +11,7 @@ import {
   type CaseResult,
   type CheckResult,
   type EvalDefinition,
+  infrastructureError,
   isInfrastructureError,
   type RunOptions,
   type RunResult,
@@ -155,8 +156,18 @@ describe('adapter-reports.json', () => {
     checks: { title: string; checks: unknown[]; report?: unknown; error?: Refusal }[];
     close: {
       title: string;
-      summary: { cases: Record<string, number>; ok: boolean; stoppedBy?: string };
+      summary: {
+        cases: Record<string, number>;
+        checks?: Record<string, number>;
+        ok: boolean;
+        stoppedBy?: string;
+        usage?: { inputTokens: number; outputTokens: number };
+      };
       reporterErrors: { name: string; message: string }[];
+      dataset?: { id: string; skip?: string }[];
+      cases?: { caseId: string; outcome: string; reason?: string }[];
+      checks?: unknown[];
+      tokenBudget?: number;
       lines: string[];
     }[];
   }>('fixtures/adapter-reports.json');
@@ -179,19 +190,27 @@ describe('adapter-reports.json', () => {
 
   it.each(fixture.close.map((row) => [row.title, row] as const))(
     'the lines that fail the suite when it closes: %s',
-    (_, { summary, reporterErrors, lines }) => {
-      const counts = { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0, ...summary.cases };
+    (_, { summary, reporterErrors, dataset, cases, checks, tokenBudget, lines }) => {
+      const caseCounts = { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 };
+      const checkCounts = { pass: 0, fail: 0, error: 0, skip: 0 };
       const result = {
         reporterErrors,
-        summary: { ...summary, cases: counts },
+        summary: {
+          usage: { inputTokens: 0, outputTokens: 0 },
+          ...summary,
+          cases: { ...caseCounts, ...summary.cases },
+          checks: { ...checkCounts, ...summary.checks },
+        },
+        cases: cases ?? [],
+        checks: checks ?? [],
       } as unknown as RunResult;
-      expect(problems(result)).toEqual(lines);
+      expect(problems(result, { cases: dataset ?? [], tokenBudget })).toEqual(lines);
     },
   );
 });
 
 interface Refusal {
-  kind: 'failure' | 'infrastructure';
+  kind: 'failure' | 'misuse' | 'infrastructure';
   message: string;
 }
 
@@ -205,6 +224,8 @@ function expectReport(report: TestReport, expected: { report?: unknown; error?: 
   if (report.status !== 'fail') throw new Error(`the test did not fail: ${JSON.stringify(report)}`);
   expect(report.error).toBeInstanceOf(Error);
   expect(isInfrastructureError(report.error)).toBe(expected.error.kind === 'infrastructure');
+  // A mistake in the use of run, score or a scorer keeps the class of its error: a TypeError here.
+  if (expected.error.kind === 'misuse') expect(report.error).toBeInstanceOf(TypeError);
   expect(report.error.message).toBe(expected.error.message);
 }
 
@@ -380,6 +401,76 @@ describe('input-hash.json', () => {
   });
 });
 
+describe('error-classes.json', () => {
+  interface Shape {
+    name?: string;
+    message?: string;
+    status?: unknown;
+    statusCode?: unknown;
+    code?: string;
+    errno?: string;
+    infrastructure?: true;
+    cause?: Shape;
+    value?: unknown;
+  }
+  interface Row {
+    why: string;
+    error: Shape;
+    class: 'error' | 'fail';
+    only?: 'typescript' | 'python';
+  }
+
+  const { cases } = readSpec<{ cases: Row[] }>('fixtures/error-classes.json');
+  const rows = cases.filter((row) => row.only !== 'python');
+
+  /** The value of a shape, as the format says. */
+  function thrownOf(shape: Shape): unknown {
+    if ('value' in shape) return revive(shape.value);
+    const error = new Error(shape.message, shape.cause && { cause: thrownOf(shape.cause) });
+    return Object.assign(error, {
+      name: shape.name ?? 'Error',
+      ...(shape.status !== undefined && { status: shape.status }),
+      ...(shape.statusCode !== undefined && { statusCode: shape.statusCode }),
+      ...(shape.code !== undefined && { code: shape.code }),
+      ...(shape.infrastructure && { trialkit: 'infrastructure' }),
+    });
+  }
+
+  it('has rows of both classes', () => {
+    expect(rows.filter((row) => row.class === 'error').length).toBeGreaterThan(10);
+    expect(rows.filter((row) => row.class === 'fail').length).toBeGreaterThan(10);
+  });
+
+  it.each(rows.map((row) => [row.why, row] as const))('%s', async (_, row) => {
+    const thrown = thrownOf(row.error);
+    expect(isInfrastructureError(thrown)).toBe(row.class === 'error');
+    const throwing = () => {
+      throw thrown;
+    };
+    // The task, a scorer and a set check of the definition form, and the body of the test form,
+    // end in the class of the row.
+    const byTask = await runEval({ ...oneCaseOf('x'), task: throwing, scorers: [passingScorer] });
+    expect(byTask.cases[0]?.trials[0]?.outcome).toBe(row.class);
+    const thrower = { name: 'thrower', version: '1', score: throwing };
+    const byScorer = await runEval({ ...oneCaseOf('x'), task: () => 'x', scorers: [thrower] });
+    expect(byScorer.cases[0]?.trials[0]?.outcome).toBe(row.class);
+    const byCheck = await runEval({
+      ...oneCaseOf('x'),
+      task: () => 'x',
+      scorers: [passingScorer],
+      checks: [{ name: 'thrower', evaluate: throwing }],
+    });
+    expect(byCheck.checks[0]?.outcome).toBe(row.class);
+    const { events } = await runTestForm(
+      () => 'x',
+      {},
+      (it) => it('a', throwing),
+    );
+    const completed = events.find((event) => event.type === 'TrialCompleted');
+    expect(completed?.type === 'TrialCompleted' && completed.outcome).toBe(row.class);
+  });
+});
+
 describe('run-attachment.json', () => {
   const { cases } = readSpec<{
     cases: { why: string; input: unknown; output?: unknown; throws?: true; value: unknown }[];
@@ -416,11 +507,13 @@ describe('trial-outcomes.json', () => {
     reason?: string;
     throw?: string;
     assertion?: string;
+    infrastructure?: string;
   }
   interface Step {
     run?: unknown;
     assert?: string;
     throw?: string;
+    infrastructure?: string;
     skip?: string;
     score?: ScoreStep;
     catch?: boolean;
@@ -449,6 +542,9 @@ describe('trial-outcomes.json', () => {
     if (isPlainObject(input) && typeof input.assertion === 'string') {
       throw assertion(input.assertion);
     }
+    if (isPlainObject(input) && typeof input.infrastructure === 'string') {
+      throw infrastructureError(input.infrastructure);
+    }
     return input;
   }
 
@@ -464,6 +560,7 @@ describe('trial-outcomes.json', () => {
         }
         if (step.throw !== undefined) throw scripted(step.throw);
         if (step.assertion !== undefined) throw assertion(step.assertion);
+        if (step.infrastructure !== undefined) throw infrastructureError(step.infrastructure);
         return {
           value: step.value as number,
           pass: step.pass as boolean,
@@ -473,23 +570,26 @@ describe('trial-outcomes.json', () => {
     };
   }
 
+  /** Throws what a step asks for with `assert`, `throw` or `infrastructure`; else does nothing. */
+  function throwOf(step: Step): void {
+    if (step.assert !== undefined) throw assertion(step.assert);
+    if (step.throw !== undefined) throw scripted(step.throw);
+    if (step.infrastructure !== undefined) throw infrastructureError(step.infrastructure);
+  }
+
   /** Runs one step of a body, and returns the output that the next steps score. */
   async function runStep(
     ctx: EvalTestContext<unknown, unknown>,
     step: Step,
     output: unknown,
   ): Promise<unknown> {
-    if (step.assert !== undefined) throw assertion(step.assert);
-    if (step.throw !== undefined) throw scripted(step.throw);
+    throwOf(step);
     if (step.skip !== undefined) ctx.skip(step.skip);
     const isRun = 'run' in step;
     const call: Promise<unknown> = isRun
       ? ctx.run(revive(step.run))
       : ctx.score(scorerOf(step.score as ScoreStep, step.await === false), output);
-    if (step.await === false) {
-      call.catch(() => undefined);
-      return output;
-    }
+    if (step.await === false) return output;
     const value = await (step.catch ? call.catch(() => output) : call);
     return isRun ? value : output;
   }

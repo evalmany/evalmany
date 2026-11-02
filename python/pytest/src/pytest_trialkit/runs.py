@@ -27,6 +27,7 @@ from trialkit.core.adapter import (
     Suite,
     SuiteTest,
     TestReport,
+    named_cases,
     trial_counts,
 )
 from trialkit.core.util import error_message
@@ -37,9 +38,6 @@ T = TypeVar("T")
 TEST_PARAMETER = "trialkit_test"
 # The attribute of the test function of an eval suite that holds its `Declaration`.
 DECLARATION_ATTRIBUTE = "trialkit_declaration"
-
-# A message names at most this many cases, and says how many more there are.
-_LISTED = 5
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -73,13 +71,17 @@ class Binding:
 
     `is_async` is true for a test that is a coroutine function: its `run` and `score` give
     awaitables. The fixtures `run` and `score` read it, and find the trial that runs through a
-    context variable (see `pytest_trialkit.form`).
+    context variable (see `pytest_trialkit.form`). `function` is the test function as pytest
+    collected it. A plugin may replace `item.obj` when the test runs (pytest-asyncio wraps a
+    coroutine function in a function that runs it on its own event loop), so the body calls this
+    function.
     """
 
     declaration: Declaration
     # The case id, or `set checks`.
     name: str
     is_async: bool
+    function: Callable[..., Any]
 
 
 # The place of the `Binding` in the stash of a test item of the test form.
@@ -129,17 +131,15 @@ async def _attempt(coroutine: Coroutine[Any, Any, T]) -> T | _Raised:
 
 @dataclass(frozen=True, slots=True)
 class _Ended:
-    """How a case ended: its outcome, its reason and its trial counts."""
+    """How a case ended: its trial counts."""
 
-    outcome: str
-    reason: str | None
     passes: int
     failures: int
     errors: int
 
 
 class _Outcomes:
-    """A reporter that keeps what the closing step must know: how each case and set check ended."""
+    """A reporter that keeps what the closing step must know: which cases ended, and how."""
 
     def __init__(self) -> None:
         self.cases: dict[str, _Ended] = {}
@@ -148,20 +148,10 @@ class _Outcomes:
     def on_event(self, event: Event) -> None:
         if event["type"] == "CaseCompleted":
             self.cases[event["caseId"]] = _Ended(
-                event["outcome"],
-                event.get("reason"),
-                event["passes"],
-                event["failures"],
-                event["errors"],
+                event["passes"], event["failures"], event["errors"]
             )
         elif event["type"] == "CheckCompleted":
             self.checks.append(event["outcome"])
-
-
-def _named(names: list[str]) -> str:
-    """The first names, and how many more there are."""
-    listed = ", ".join(names[:_LISTED])
-    return listed if len(names) <= _LISTED else f"{listed} and {len(names) - _LISTED} more"
 
 
 class SuiteRun:
@@ -202,9 +192,11 @@ class SuiteRun:
         """Runs the test with this name, and returns what it does.
 
         A test of the test form (a case of `describe_eval`) runs `body` as its trials. It raises
-        what the test raises: an `AssertionError` for a failed case or set check, an
-        `InfrastructureError` for a case that ended in `error`, and a `RuntimeError` for a case that
-        runs after `set checks`.
+        what the test raises: an `AssertionError` for a failed case or set check (also for an error
+        that the task or the body raised and that is no infrastructure problem), an
+        `InfrastructureError` for a case that ended in `error` because the task, a scorer or the
+        body raised an infrastructure error, an error of the class that core raised when a call was
+        wrong (`misuse`), and a `RuntimeError` for a case that runs after `set checks`.
         """
         __tracebackhide__ = True
         test = self._tests[name]
@@ -225,61 +217,43 @@ class SuiteRun:
         """Ends the run, closes the reporters and the event loop, and returns what fails the suite.
 
         It returns nothing when no test ran. See `Suite.close` for the lines of the suite. The
-        lines of the plugin follow them: see `_partial`.
+        line of the plugin follows them: see `_missing`.
         """
         if self._runner is None:
             return []
         try:
             lines = self._call(self._suite.close())
-            return [*lines, *self._partial()]
+            return [*lines, *self._missing()]
         finally:
             runner, self._runner = self._runner, None
             if runner is not None:
                 runner.close()
 
-    def _partial(self) -> list[str]:
-        """Says why a set check is partial, unless pytest dropped the cases on purpose.
+    def _missing(self) -> list[str]:
+        """Says that a set check is partial because another pytest-xdist worker has cases.
 
         A check over some of its cases is not a pass. With `-k`, a node id and the like the user
-        chose the cases, so the check skips and that is all. Two causes are no choice, so they fail
-        the session: a case that skipped while it ran (`ctx.skip`, `filter`), and a case that no
-        pytest-xdist worker ran in this session. A suite without a skipped set check has no partial
-        check. The cases that the dataset marks `skip` never count.
+        chose the cases, so the check skips and that is all. In a worker of pytest-xdist the cases
+        that this worker did not run are no choice: another worker has them. `Suite.close` cannot
+        see them, because a case that did not run has no result. It has the line for a case that
+        skipped while it ran. A suite without a skipped set check has no partial check. The cases
+        that the dataset marks `skip` never count.
         """
-        declaration = self._declaration
-        if "skip" not in self._outcomes.checks:
+        if not self._worker or "skip" not in self._outcomes.checks:
             return []
         counted = [
             case_id
-            for case_id in declaration.cases
+            for case_id in self._declaration.cases
             if self._selected is None or case_id in self._selected
         ]
-        skipped: list[str] = []
-        missing: list[str] = []
-        for case_id in counted:
-            ended = self._outcomes.cases.get(case_id)
-            if ended is None:
-                # Outside of xdist the case did not run for a reason that is not a result: `-x`,
-                # Ctrl+C, or a mark. The session says so by itself, or the user chose it.
-                if self._worker:
-                    missing.append(f'"{case_id}"')
-            elif ended.outcome == "skip":
-                reason = f" ({ended.reason})" if ended.reason else ""
-                skipped.append(f'"{case_id}"{reason}')
-        lines: list[str] = []
-        if skipped:
-            lines.append(
-                f"set checks are partial: {len(skipped)} of {len(counted)} cases skipped while "
-                f"they ran: {_named(skipped)}. A set check over part of the cases is not a pass. "
-                "Make the cases run, or mark them `skip` in the dataset."
-            )
-        if missing:
-            lines.append(
-                f"set checks are partial: {len(missing)} of {len(counted)} cases did not run in "
-                f"this pytest-xdist worker: {_named(missing)}. Another worker has them. Run pytest "
-                "with `--dist loadfile`, so that one worker runs all the tests of a module."
-            )
-        return lines
+        missing = [f'"{case_id}"' for case_id in counted if case_id not in self._outcomes.cases]
+        if not missing:
+            return []
+        return [
+            f"set checks are partial: {len(missing)} of {len(counted)} cases did not run in "
+            f"this pytest-xdist worker: {named_cases(missing)}. Another worker has them. Run "
+            "pytest with `--dist loadfile`, so that one worker runs all the tests of a module."
+        ]
 
     def _call(self, coroutine: Coroutine[Any, Any, T]) -> T:
         __tracebackhide__ = True

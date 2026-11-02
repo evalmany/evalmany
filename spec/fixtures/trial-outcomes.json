@@ -1,5 +1,5 @@
 {
-  "description": "The outcome of a trial of the test form from what its body did, the implicit score assert, the case and the test of the case. Each case is an eval with one case, whose policy is policy (default: one attempt) and whose marks are marks. trials has the steps of the body in each trial: trial n runs entry n, and the last entry repeats. The task returns its input, except for an input { throw: m }, for which it throws an error named ScriptedError with the message m, and an input { assertion: m }, for which it throws an assertion error with the message m (TypeScript: an error named AssertionError; Python: AssertionError). Steps: { run: x } awaits run(x) and keeps the output; with catch: true the body catches what run throws and goes on. { assert: m } throws an assertion error with the message m. { throw: m } throws a ScriptedError. { skip: r } calls ctx.skip(r). { score: s } awaits score(scorer, output), where the scorer is named s.name, has version 1, and returns { value: s.value, pass: s.pass, reason: s.reason } (reason only when s has one), or throws a ScriptedError with the message s.throw, or throws an assertion error with the message s.assertion (as the task does for { assertion: m }); with catch: true the body catches what score throws; with await: false the body does not await the call, and the scorer settles only when the trial's signal aborts. expected has trials (each trial that has a TrialCompleted event: outcome, scores as the event has them, and error as Name: message when the trial ended in error), case (outcome, reason when it has one, passes, failures, errors), inputHash when the case has one, counts (the trial counts that the test shows, trial-counts.json), and what the test of the case does: report, or error with kind (failure or infrastructure) and the whole message, as in adapter-reports.json.",
+  "description": "The outcome of a trial of the test form from what its body did, the implicit score assert, the case and the test of the case. Each case is an eval with one case, whose policy is policy (default: one attempt) and whose marks are marks. trials has the steps of the body in each trial: trial n runs entry n, and the last entry repeats. The task returns its input, except for an input { throw: m }, for which it throws an error named ScriptedError with the message m, an input { assertion: m }, for which it throws an assertion error with the message m (TypeScript: an error named AssertionError; Python: AssertionError), and an input { infrastructure: m }, for which it throws an infrastructure error with the message m (TypeScript: infrastructureError(m); Python: InfrastructureError(m)). A ScriptedError and an assertion error are not about infrastructure, so they fail a trial; an infrastructure error ends it in error. Steps: { run: x } awaits run(x) and keeps the output; with catch: true the body catches what run throws and goes on; with await: false the body calls run(x), keeps no output and never awaits the call (the call takes the input of the case all the same). { assert: m } throws an assertion error with the message m. { throw: m } throws a ScriptedError. { infrastructure: m } throws an infrastructure error. { skip: r } calls ctx.skip(r). { score: s } awaits score(scorer, output), where the scorer is named s.name, has version 1, and returns { value: s.value, pass: s.pass, reason: s.reason } (reason only when s has one), or throws a ScriptedError with the message s.throw, an assertion error with the message s.assertion, or an infrastructure error with the message s.infrastructure (as the task does); with catch: true the body catches what score throws; with await: false the body does not await the call, and the scorer settles only when the trial's signal aborts. expected has trials (each trial that has a TrialCompleted event: outcome, scores as the event has them, and error as Name: message when the trial ended in error), case (outcome, reason when it has one, passes, failures, errors), inputHash when the case has one, counts (the trial counts that the test shows, trial-counts.json), and what the test of the case does: report, or error with kind (failure, misuse or infrastructure) and the whole message, as in adapter-reports.json. misuse is a mistake in the use of run, score or the scorer that core found: the test fails with an error of the class of the trial error (a TypeError in every row here), not with an InfrastructureError.",
   "cases": [
     {
       "why": "a body that returns passes, and the score assert is 1",
@@ -80,13 +80,42 @@
       }
     },
     {
-      "why": "a body that throws another error ends the trial in error, with no score",
+      "why": "a body that throws an error that is not about infrastructure fails, and its message is the reason of the score assert",
       "trials": [[{ "throw": "boom" }]],
       "expected": {
-        "trials": [{ "outcome": "error", "scores": [], "error": "ScriptedError: boom" }],
+        "trials": [
+          {
+            "outcome": "fail",
+            "scores": [
+              { "name": "assert", "version": "1", "value": 0, "pass": false, "reason": "boom" }
+            ]
+          }
+        ],
+        "case": {
+          "outcome": "fail",
+          "reason": "0 of 1 trials passed, needs 1; assert: boom",
+          "passes": 0,
+          "failures": 1,
+          "errors": 0
+        },
+        "counts": "0/1 trials passed",
+        "error": { "kind": "failure", "message": "0/1 trials passed, needs 1; boom" }
+      }
+    },
+    {
+      "why": "a body that throws an error about infrastructure ends the trial in error, with no score",
+      "trials": [[{ "infrastructure": "upstream returned 503" }]],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "error",
+            "scores": [],
+            "error": "InfrastructureError: upstream returned 503"
+          }
+        ],
         "case": {
           "outcome": "error",
-          "reason": "ScriptedError: boom",
+          "reason": "InfrastructureError: upstream returned 503",
           "passes": 0,
           "failures": 0,
           "errors": 1
@@ -94,51 +123,93 @@
         "counts": "0/0 trials passed, 1 error",
         "error": {
           "kind": "infrastructure",
-          "message": "0/0 trials passed, 1 error, needs 1; ScriptedError: boom"
+          "message": "0/0 trials passed, 1 error, needs 1; InfrastructureError: upstream returned 503"
         }
       }
     },
     {
-      "why": "an assertion error that the task throws is an error, not a failure",
+      "why": "an assertion error that the task throws is a failure, as any error that is not about infrastructure",
       "trials": [[{ "run": { "assertion": "invariant broken" } }]],
       "expected": {
         "trials": [
-          { "outcome": "error", "scores": [], "error": "AssertionError: invariant broken" }
+          {
+            "outcome": "fail",
+            "scores": [
+              {
+                "name": "assert",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "invariant broken"
+              }
+            ]
+          }
         ],
         "case": {
-          "outcome": "error",
-          "reason": "AssertionError: invariant broken",
+          "outcome": "fail",
+          "reason": "0 of 1 trials passed, needs 1; assert: invariant broken",
           "passes": 0,
-          "failures": 0,
-          "errors": 1
+          "failures": 1,
+          "errors": 0
         },
         "inputHash": "sha256:5cd2ece2463bcbd9b864d2b2b4b8a8ecfd9f4c40da65e6c275a2126233d0a388",
-        "counts": "0/0 trials passed, 1 error",
-        "error": {
-          "kind": "infrastructure",
-          "message": "0/0 trials passed, 1 error, needs 1; AssertionError: invariant broken"
-        }
+        "counts": "0/1 trials passed",
+        "error": { "kind": "failure", "message": "0/1 trials passed, needs 1; invariant broken" }
       }
     },
     {
-      "why": "an error that the task throws ends the trial in error",
-      "trials": [[{ "run": { "throw": "connection refused" } }]],
+      "why": "an error that the task throws and that is not about infrastructure fails the trial, for example a parser of the reply",
+      "trials": [[{ "run": { "throw": "reply is not JSON" } }]],
       "expected": {
         "trials": [
-          { "outcome": "error", "scores": [], "error": "ScriptedError: connection refused" }
+          {
+            "outcome": "fail",
+            "scores": [
+              {
+                "name": "assert",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "reply is not JSON"
+              }
+            ]
+          }
+        ],
+        "case": {
+          "outcome": "fail",
+          "reason": "0 of 1 trials passed, needs 1; assert: reply is not JSON",
+          "passes": 0,
+          "failures": 1,
+          "errors": 0
+        },
+        "inputHash": "sha256:ecbd8776b023dbc21e04366b716462a4112507eef5649f6447446b78fa1ecc40",
+        "counts": "0/1 trials passed",
+        "error": { "kind": "failure", "message": "0/1 trials passed, needs 1; reply is not JSON" }
+      }
+    },
+    {
+      "why": "an error about infrastructure that the task throws ends the trial in error",
+      "trials": [[{ "run": { "infrastructure": "connection refused" } }]],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "error",
+            "scores": [],
+            "error": "InfrastructureError: connection refused"
+          }
         ],
         "case": {
           "outcome": "error",
-          "reason": "ScriptedError: connection refused",
+          "reason": "InfrastructureError: connection refused",
           "passes": 0,
           "failures": 0,
           "errors": 1
         },
-        "inputHash": "sha256:ab4a1743aea73a343f4eece976f367ea3f6182b313ef3de9e1391605eb2cd32c",
+        "inputHash": "sha256:b02f8c4a1f408fdae2c14877327ee1263b3a7b1f907ac34f9a196d7d415f8601",
         "counts": "0/0 trials passed, 1 error",
         "error": {
           "kind": "infrastructure",
-          "message": "0/0 trials passed, 1 error, needs 1; ScriptedError: connection refused"
+          "message": "0/0 trials passed, 1 error, needs 1; InfrastructureError: connection refused"
         }
       }
     },
@@ -299,20 +370,20 @@
       }
     },
     {
-      "why": "a scorer that throws ends the trial in error, also when the body catches it",
+      "why": "a scorer that throws an error about infrastructure ends the trial in error, also when the body catches it",
       "trials": [
         [
           { "run": "x" },
-          { "score": { "name": "judge", "throw": "judge returned 503" }, "catch": true }
+          { "score": { "name": "judge", "infrastructure": "judge returned 503" }, "catch": true }
         ]
       ],
       "expected": {
         "trials": [
-          { "outcome": "error", "scores": [], "error": "ScriptedError: judge returned 503" }
+          { "outcome": "error", "scores": [], "error": "InfrastructureError: judge returned 503" }
         ],
         "case": {
           "outcome": "error",
-          "reason": "ScriptedError: judge returned 503",
+          "reason": "InfrastructureError: judge returned 503",
           "passes": 0,
           "failures": 0,
           "errors": 1
@@ -321,59 +392,116 @@
         "counts": "0/0 trials passed, 1 error",
         "error": {
           "kind": "infrastructure",
-          "message": "0/0 trials passed, 1 error, needs 1; ScriptedError: judge returned 503"
+          "message": "0/0 trials passed, 1 error, needs 1; InfrastructureError: judge returned 503"
         }
       }
     },
     {
-      "why": "a scorer that throws an assertion error ends the trial in error, not in fail: only a score that did not pass fails the trial",
+      "why": "a scorer that throws another error gives a score that does not pass, with the message as its reason, and score() fails the trial",
+      "trials": [
+        [
+          { "run": "x" },
+          { "score": { "name": "total", "throw": "output must be a finite number, got \"x\"" } }
+        ]
+      ],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "fail",
+            "scores": [
+              {
+                "name": "total",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "output must be a finite number, got \"x\""
+              },
+              {
+                "name": "assert",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "total: output must be a finite number, got \"x\""
+              }
+            ]
+          }
+        ],
+        "case": {
+          "outcome": "fail",
+          "reason": "0 of 1 trials passed, needs 1; total: output must be a finite number, got \"x\"",
+          "passes": 0,
+          "failures": 1,
+          "errors": 0
+        },
+        "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
+        "counts": "0/1 trials passed",
+        "error": {
+          "kind": "failure",
+          "message": "0/1 trials passed, needs 1; total: output must be a finite number, got \"x\""
+        }
+      }
+    },
+    {
+      "why": "a scorer that throws an assertion error gives a score that does not pass, as for any error that is not about infrastructure",
       "trials": [
         [{ "run": "x" }, { "score": { "name": "judge", "assertion": "judge is not sure" } }]
       ],
       "expected": {
         "trials": [
-          { "outcome": "error", "scores": [], "error": "AssertionError: judge is not sure" }
+          {
+            "outcome": "fail",
+            "scores": [
+              {
+                "name": "judge",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "judge is not sure"
+              },
+              {
+                "name": "assert",
+                "version": "1",
+                "value": 0,
+                "pass": false,
+                "reason": "judge: judge is not sure"
+              }
+            ]
+          }
         ],
         "case": {
-          "outcome": "error",
-          "reason": "AssertionError: judge is not sure",
+          "outcome": "fail",
+          "reason": "0 of 1 trials passed, needs 1; judge: judge is not sure",
           "passes": 0,
-          "failures": 0,
-          "errors": 1
+          "failures": 1,
+          "errors": 0
         },
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
-        "counts": "0/0 trials passed, 1 error",
+        "counts": "0/1 trials passed",
         "error": {
-          "kind": "infrastructure",
-          "message": "0/0 trials passed, 1 error, needs 1; AssertionError: judge is not sure"
+          "kind": "failure",
+          "message": "0/1 trials passed, needs 1; judge: judge is not sure"
         }
       }
     },
     {
-      "why": "a scorer that throws an assertion error ends the trial in error, also when the body catches it",
+      "why": "a body that catches the failure of a scorer that threw passes, and the score stays recorded, as for a score that does not pass",
       "trials": [
-        [
-          { "run": "x" },
-          { "score": { "name": "judge", "assertion": "judge is not sure" }, "catch": true }
-        ]
+        [{ "run": "x" }, { "score": { "name": "total", "throw": "no total" }, "catch": true }]
       ],
       "expected": {
         "trials": [
-          { "outcome": "error", "scores": [], "error": "AssertionError: judge is not sure" }
+          {
+            "outcome": "pass",
+            "scores": [
+              { "name": "total", "version": "1", "value": 0, "pass": false, "reason": "no total" },
+              { "name": "assert", "version": "1", "value": 1, "pass": true }
+            ]
+          }
         ],
-        "case": {
-          "outcome": "error",
-          "reason": "AssertionError: judge is not sure",
-          "passes": 0,
-          "failures": 0,
-          "errors": 1
-        },
+        "case": { "outcome": "pass", "passes": 1, "failures": 0, "errors": 0 },
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
-        "counts": "0/0 trials passed, 1 error",
-        "error": {
-          "kind": "infrastructure",
-          "message": "0/0 trials passed, 1 error, needs 1; AssertionError: judge is not sure"
-        }
+        "counts": "1/1 trials passed",
+        "report": { "status": "pass" }
       }
     },
     {
@@ -397,7 +525,7 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: scorer \"rich\" returned value 2; it must be from 0 to 1"
         }
       }
@@ -421,8 +549,52 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: score() was not awaited"
+        }
+      }
+    },
+    {
+      "why": "a run that the body does not await ends the trial in error, and its call took the input of the case",
+      "trials": [[{ "run": "x", "await": false }]],
+      "expected": {
+        "trials": [
+          { "outcome": "error", "scores": [], "error": "TypeError: run() was not awaited" }
+        ],
+        "case": {
+          "outcome": "error",
+          "reason": "TypeError: run() was not awaited",
+          "passes": 0,
+          "failures": 0,
+          "errors": 1
+        },
+        "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
+        "counts": "0/0 trials passed, 1 error",
+        "error": {
+          "kind": "misuse",
+          "message": "0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited"
+        }
+      }
+    },
+    {
+      "why": "a run that the body does not await ends the trial in error, not in fail, also when the body then fails an assertion",
+      "trials": [[{ "run": "x", "await": false }, { "assert": "expected X, got a promise" }]],
+      "expected": {
+        "trials": [
+          { "outcome": "error", "scores": [], "error": "TypeError: run() was not awaited" }
+        ],
+        "case": {
+          "outcome": "error",
+          "reason": "TypeError: run() was not awaited",
+          "passes": 0,
+          "failures": 0,
+          "errors": 1
+        },
+        "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
+        "counts": "0/0 trials passed, 1 error",
+        "error": {
+          "kind": "misuse",
+          "message": "0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited"
         }
       }
     },
@@ -453,7 +625,7 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: score: a scorer named \"exact\" already scored this trial; give each scorer a name"
         }
       }
@@ -479,7 +651,7 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: score: the name \"assert\" is reserved for the implicit score of the test body"
         }
       }
@@ -504,7 +676,7 @@
         },
         "counts": "0/0 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "0/0 trials passed, 1 error, needs 1; TypeError: run: the input must be JSON: NaN is not valid JSON"
         }
       }
@@ -535,7 +707,7 @@
         "inputHash": "sha256:ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
         "counts": "1/1 trials passed, 1 error",
         "error": {
-          "kind": "infrastructure",
+          "kind": "misuse",
           "message": "1/1 trials passed, 1 error, needs 2; TypeError: a case has one input: trial 2 called run with another input than trial 1"
         }
       }
@@ -606,10 +778,10 @@
     {
       "why": "a trial that ended in error is listed in the test error of a failed case",
       "policy": { "attempts": 1, "errorRetries": 1 },
-      "trials": [[{ "throw": "flaky network" }], [{ "run": "x" }, { "assert": "wrong" }]],
+      "trials": [[{ "infrastructure": "flaky network" }], [{ "run": "x" }, { "assert": "wrong" }]],
       "expected": {
         "trials": [
-          { "outcome": "error", "scores": [], "error": "ScriptedError: flaky network" },
+          { "outcome": "error", "scores": [], "error": "InfrastructureError: flaky network" },
           {
             "outcome": "fail",
             "scores": [
@@ -628,8 +800,32 @@
         "counts": "0/1 trials passed, 1 error",
         "error": {
           "kind": "failure",
-          "message": "0/1 trials passed, 1 error, needs 1; wrong\n  trial 1: ScriptedError: flaky network"
+          "message": "0/1 trials passed, 1 error, needs 1; wrong\n  trial 1: InfrastructureError: flaky network"
         }
+      }
+    },
+    {
+      "why": "errorRetries retries only an error about infrastructure: a body that throws another error is a counted fail",
+      "policy": { "attempts": 1, "errorRetries": 1 },
+      "trials": [[{ "throw": "no items" }], [{ "run": "x" }]],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "fail",
+            "scores": [
+              { "name": "assert", "version": "1", "value": 0, "pass": false, "reason": "no items" }
+            ]
+          }
+        ],
+        "case": {
+          "outcome": "fail",
+          "reason": "0 of 1 trials passed, needs 1; assert: no items",
+          "passes": 0,
+          "failures": 1,
+          "errors": 0
+        },
+        "counts": "0/1 trials passed",
+        "error": { "kind": "failure", "message": "0/1 trials passed, needs 1; no items" }
       }
     },
     {

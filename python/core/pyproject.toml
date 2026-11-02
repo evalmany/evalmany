@@ -1,10 +1,23 @@
 [project]
 name = "trialkit-core"
-version = "0.0.0"
-description = "The Python core of trialkit: the runner, trial policies and outcomes, set checks, events and reporters, with the dataset hash and the pass-rate statistics, at parity with @trialkit/core through spec/."
+version = "0.1.0"
+description = "The Python core of trialkit: runs each eval case as trials with a verdict rule, evaluates set checks over the cases, and writes the same JSON Lines record as the TypeScript packages."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
+keywords = ["eval", "evals", "llm", "testing", "trialkit"]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Testing",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/lzehrung/trialkit"
+Repository = "https://github.com/lzehrung/trialkit"
+Issues = "https://github.com/lzehrung/trialkit/issues"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]

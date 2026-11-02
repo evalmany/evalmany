@@ -62,7 +62,7 @@ The adapter calls `generateText`.
 
 - The AI SDK passes the schema to the provider as a JSON response format (`{ type: 'json', schema, name }`). How the provider enforces it depends on the provider and the model.
 - The adapter checks that the text is JSON. It does not validate the JSON against the schema: the judge does. When structured output is on but the text is not JSON, the AI SDK throws `NoObjectGeneratedError`. The adapter catches it and returns the raw `text`, the `model` and the `usage`, with no `json`. A reply with no content at all (for example after the token limit) gives `text` `''` and no `json`. The judge decides what an unreadable reply means. The `usage` is kept because an unreadable reply cost tokens too.
-- Any other error ends the trial in `error`: a failed call after the AI SDK's own retries (default: 2), or an abort. The adapter adds no retries and no streaming.
+- Any other error is thrown: a failed call after the AI SDK's own retries (default: 2), or an abort. A judge wraps it as an infrastructure error, so the trial ends in `error`, never in `fail`. The `APICallError` of the AI SDK has a `statusCode`, so core also counts it as infrastructure in your own scorer (see the Errors section of the [`@trialkit/core` README](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors)). The adapter adds no retries and no streaming.
 - The adapter sends `temperature` as the request sets it. A provider can ignore a setting that its model does not support; the AI SDK then reports a warning.
 
 ## `ai` 6 and `ai` 7

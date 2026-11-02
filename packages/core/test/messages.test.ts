@@ -271,35 +271,28 @@ const definitionSites: Site[] = [
     message: (shown) => `dataset.cases[0].tags must be an array of strings, got ${shown}`,
   },
   {
-    where: 'the policy',
-    pass: (value) => changed({ policy: value }),
+    where: 'attempts',
+    pass: (value) => changed({ attempts: value }),
+    error: RangeError,
+    message: (shown) => `attempts must be an integer >= 1, got ${shown}`,
+  },
+  {
+    where: 'errorRetries',
+    pass: (value) => changed({ errorRetries: value }),
+    error: RangeError,
+    message: (shown) => `errorRetries must be an integer >= 0, got ${shown}`,
+  },
+  {
+    where: 'earlyStop',
+    pass: (value) => changed({ earlyStop: value }),
     error: TypeError,
-    message: (shown) => `policy must be a TrialPolicy, got ${shown}`,
-    valid: OBJECTS,
+    message: (shown) => `earlyStop must be a boolean, got ${shown}`,
   },
   {
-    where: 'policy.attempts',
-    pass: (value) => changed({ policy: { attempts: value } }),
+    where: 'verdict',
+    pass: (value) => changed({ verdict: value }),
     error: RangeError,
-    message: (shown) => `policy.attempts must be an integer >= 1, got ${shown}`,
-  },
-  {
-    where: 'policy.errorRetries',
-    pass: (value) => changed({ policy: { errorRetries: value } }),
-    error: RangeError,
-    message: (shown) => `policy.errorRetries must be an integer >= 0, got ${shown}`,
-  },
-  {
-    where: 'policy.earlyStop',
-    pass: (value) => changed({ policy: { earlyStop: value } }),
-    error: TypeError,
-    message: (shown) => `policy.earlyStop must be a boolean, got ${shown}`,
-  },
-  {
-    where: 'policy.verdict',
-    pass: (value) => changed({ policy: { verdict: value } }),
-    error: RangeError,
-    message: (shown) => `policy.verdict must be 'all', 'majority' or { atLeast: n }, got ${shown}`,
+    message: (shown) => `verdict must be 'all', 'majority' or { atLeast: n }, got ${shown}`,
   },
 ];
 
