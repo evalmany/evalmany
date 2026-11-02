@@ -1,10 +1,11 @@
 import { rateDifference } from '@trialkit/core';
 import { labelChanges, policyChanges } from './changes.js';
-import { byText, configDifferences, seriesKey } from './config.js';
+import { byText, configDifferences } from './config.js';
 import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { plural, policyValueText } from './format.js';
 import { caseFlipKind, changeKind, endedInError, regressionOf, resolveGate } from './gate.js';
 import { estimates } from './rates.js';
+import { groupSeries } from './series.js';
 import type {
   CaseFlip,
   CaseRecord,
@@ -26,14 +27,22 @@ import type {
   SideState,
   TagRates,
 } from './types.js';
-import { byStartTime, compareNames, MISSING } from './util.js';
+import { byStartTime, compareNames, MISSING, SEPARATOR } from './util.js';
 
-/** The runs of one eval that have the same values of the `by` names, on each side. */
+/** The runs of one eval that are in one series (see `groupSeries`), on each side. */
 interface Pairing {
   name: string;
   key: string[];
+  /** True when no run of the series has a value for any `by` name. */
+  unlabeled: boolean;
   base: HistoryRun[];
   head: HistoryRun[];
+}
+
+/** A run, and the side that it came from. */
+interface SideRun {
+  side: 'base' | 'head';
+  run: HistoryRun;
 }
 
 /** The latest completed run of a series on one side, and how many runs the side has of the series. */
@@ -139,28 +148,39 @@ export function compareRuns(
   };
 }
 
-/** The runs of both sides, grouped by eval and values of the `by` labels, sorted by eval, then key. */
+/** The runs of both sides, grouped by eval and series (see `groupSeries`), sorted by eval, then key. */
 function pairRuns(
   base: readonly HistoryRun[],
   head: readonly HistoryRun[],
   by: readonly string[],
 ): Pairing[] {
-  const pairings = new Map<string, Pairing>();
+  const evals = new Map<string, SideRun[]>();
   for (const [side, runs] of [
     ['base', base],
     ['head', head],
   ] as const) {
     for (const run of runs) {
-      const key = seriesKey(run, by);
-      const id = JSON.stringify([run.evalName, key]);
-      const pairing = pairings.get(id) ?? { name: run.evalName, key, base: [], head: [] };
-      pairing[side].push(run);
-      pairings.set(id, pairing);
+      const evalRuns = evals.get(run.evalName) ?? [];
+      evalRuns.push({ side, run });
+      evals.set(run.evalName, evalRuns);
     }
   }
-  return [...pairings.values()].sort(
-    (a, b) => compareNames(a.name, b.name) || compareNames(a.key.join(' · '), b.key.join(' · ')),
-  );
+  return [...evals]
+    .flatMap(([name, evalRuns]) =>
+      groupSeries(evalRuns, ({ run }) => run, by).map(
+        ({ key, unlabeled, items }): Pairing => ({
+          name,
+          key,
+          unlabeled,
+          base: items.filter(({ side }) => side === 'base').map(({ run }) => run),
+          head: items.filter(({ side }) => side === 'head').map(({ run }) => run),
+        }),
+      ),
+    )
+    .sort(
+      (a, b) =>
+        compareNames(a.name, b.name) || compareNames(a.key.join(SEPARATOR), b.key.join(SEPARATOR)),
+    );
 }
 
 /**
@@ -171,12 +191,11 @@ function pairRuns(
  */
 function rejectAmbiguousRuns(pairings: readonly Pairing[], by: readonly string[]): void {
   if (by.length === 0) return;
-  const found = pairings.flatMap(({ name, key, base, head }): AmbiguousRuns[] => {
+  const found = pairings.flatMap(({ name, unlabeled, base, head }): AmbiguousRuns[] => {
     const sides = [
       { side: 'base', runs: base.filter(({ completed }) => completed) },
       { side: 'head', runs: head.filter(({ completed }) => completed) },
     ] as const;
-    const unlabeled = key.every((value) => value === MISSING);
     if (!unlabeled || sides.some(({ runs }) => runs.length === 0)) return [];
     return sides
       .filter(({ runs }) => runs.length > 1)

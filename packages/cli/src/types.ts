@@ -192,7 +192,11 @@ export interface EvalSummary {
 }
 
 export interface SeriesSummary {
-  /** The values of the `by` names, in order; `-` for a value that the run lacks. */
+  /**
+   * The values of the `by` names, in order, as the reports show them: `-` for a value that the run
+   * lacks. When two series of the eval would have the same name, each string that reads like
+   * another kind of value has JSON quotes (`"null"`, `"-"`), and each config hash is in full.
+   */
   key: string[];
   /** The key values joined with ` · `, or `all` when `by` is empty. */
   name: string;
@@ -410,7 +414,7 @@ export interface Regression {
 export interface EvalComparison {
   /** The name of the eval. */
   name: string;
-  /** The values of the `by` names that the two runs share, in order; `-` for a missing value. Empty when `by` is empty. */
+  /** The values of the `by` names that the two runs share, in order, as in `SeriesSummary`; `-` for a missing value. Empty when `by` is empty. */
   key: string[];
   base: RunRef;
   head: RunRef;

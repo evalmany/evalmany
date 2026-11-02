@@ -1,7 +1,7 @@
 import { canonicalJson, isPlainObject } from '@trialkit/core/util';
 import { shortHash, shortHashes } from './format.js';
 import type { Difference, HistoryRun } from './types.js';
-import { label, MISSING } from './util.js';
+import { MISSING } from './util.js';
 
 /** The name in `by` for the hash of the whole config. A name `config.<path>` is a field of the config. */
 export const CONFIG = 'config';
@@ -10,8 +10,8 @@ const FIELD_PREFIX = `${CONFIG}.`;
 /** A config value with more characters than this, or with a line break, shows as its short hash. */
 const MAX_SHOWN = 40;
 
-/** What this module reads from a run. */
-type Configured = Pick<HistoryRun, 'labels' | 'config' | 'configHash'>;
+/** What this module and the series read from a run. */
+export type Configured = Pick<HistoryRun, 'labels' | 'config' | 'configHash'>;
 
 /** The keys of a `config.<path>` name, or undefined for any other name. */
 export function configPath(name: string): string[] | undefined {
@@ -22,7 +22,7 @@ export function configPath(name: string): string[] | undefined {
  * The value at the path in the config, or undefined. A path goes through objects only, so it
  * never reaches into an array, and it never reads an inherited property such as `constructor`.
  */
-function configValue(
+export function configValue(
   config: Record<string, unknown> | undefined,
   path: readonly string[],
 ): unknown {
@@ -44,22 +44,6 @@ export function fieldText(value: unknown): string {
   // A character is one or two UTF-16 units, so count the characters only when `length` is above the limit.
   const long = text.length > MAX_SHOWN && Array.from(text).length > MAX_SHOWN;
   return long || /[\r\n]/.test(text) ? shortHash(text) : text;
-}
-
-/**
- * The values of the `by` names for a run, in order: a label, `config` (the short hash of the
- * config), or `config.<path>` (a field of the config). `-` for a value that the run lacks.
- */
-export function seriesKey(run: Configured, by: readonly string[]): string[] {
-  return by.map((name) => seriesValue(run, name) || MISSING);
-}
-
-function seriesValue(run: Configured, name: string): string | undefined {
-  if (name === CONFIG) return run.configHash && shortHashes(run.configHash);
-  const path = configPath(name);
-  if (path === undefined) return label(run.labels, name);
-  const value = configValue(run.config, path);
-  return value === undefined ? undefined : fieldText(value);
 }
 
 /** The `by` names in words: `the label model`, `the labels model, prompt`, `the config field effort`. */

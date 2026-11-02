@@ -3,6 +3,9 @@ const collator = new Intl.Collator('en', { numeric: true });
 /** What the reports write for a label or a value that is missing. */
 export const MISSING = '-';
 
+/** What the reports write between the values of a series name: `gpt-5.2 · low`. */
+export const SEPARATOR = ' · ';
+
 /** Orders names for display: `case-2` before `case-10`. */
 export function compareNames(a: string, b: string): number {
   return collator.compare(a, b);

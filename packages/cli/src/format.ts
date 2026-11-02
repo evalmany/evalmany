@@ -7,7 +7,7 @@ import type {
   RateEstimate,
   SeriesRun,
 } from './types.js';
-import { label } from './util.js';
+import { label, SEPARATOR } from './util.js';
 
 /** True when the run does not compare with the previous completed run: its dataset or policy changed. */
 export function breaksComparison(run: SeriesRun): boolean {
@@ -100,7 +100,7 @@ export function plural(count: number, noun: string): string {
 
 /** `classify · openai:gpt-5.2`: an eval and the values of the `by` labels of its series. Just the eval when `by` is empty. */
 export function evalText(name: string, key: readonly string[]): string {
-  return key.length === 0 ? name : `${name} · ${key.join(' · ')}`;
+  return key.length === 0 ? name : `${name}${SEPARATOR}${key.join(SEPARATOR)}`;
 }
 
 /** One sentence each: what the report covers, how runs make series, and the window. */
