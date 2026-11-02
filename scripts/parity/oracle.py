@@ -1,0 +1,357 @@
+"""The Python side of `scripts/parity.mjs`.
+
+It reads one JSON request per line on stdin and answers each with one JSON line on stdout: `{"ok":
+result}`, or `{"err": "<exception name>: <message>"}` for an exception. `parity.mjs` sends the same
+input to `@trialkit/core` and here, and compares the answers.
+
+Values travel in a tagged form, so that both sides see the same value:
+
+- `{"$o": [[key, value], ...]}` is an object with its keys in this order.
+- `{"$n": "NaN" | "Infinity" | "-Infinity" | "-0"}` is a number that JSON cannot write.
+- `{"$big": "-1f40"}` is an integer, as hexadecimal text: `int(text, 16)` has no limit on the number
+  of digits, as `int(text)` has. JavaScript sees the double that it rounds to.
+- A string can hold a lone surrogate: JSON escapes carry it.
+
+A request has `"floats": true` to read every JSON integer as a Python `float`, so that both Python
+types of a number get tested.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import builtins
+import errno
+import faulthandler
+import json
+import math
+import sys
+from collections.abc import Callable
+from typing import Any
+
+from trialkit.core import (
+    AtLeast,
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    ScoreValue,
+    TrialContext,
+    rate,
+    read_runs,
+    run_eval,
+    scorer,
+    tag,
+    wilson,
+)
+from trialkit.core.errors import error_class
+from trialkit.core.hashing import dataset_hash, hashed_cases
+from trialkit.core.jsontext import json_problem, json_text, nests_too_deep
+from trialkit.core.stats import Rate, rate_difference
+from trialkit.core.util import canonical_json, describe_value, js_number
+
+# One event loop for every scenario. A new loop makes a socket pair on Windows, and thousands of
+# them in a row can run out of ports.
+LOOP = asyncio.Runner()
+# Seconds after which a request is stuck. `parity.mjs` waits a little longer, and then fails.
+WATCHDOG_SECONDS = 100
+
+
+def decode(wire: Any, floats: bool) -> Any:
+    if wire is None or isinstance(wire, bool | str | float):
+        return wire
+    if isinstance(wire, int):
+        return float(wire) if floats else wire
+    if isinstance(wire, list):
+        return [decode(item, floats) for item in wire]
+    if "$n" in wire:
+        specials = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf, "-0": -0.0}
+        return specials[wire["$n"]]
+    if "$big" in wire:
+        number = int(wire["$big"], 16)
+        return to_float(number) if floats else number
+    return {key: decode(item, floats) for key, item in wire["$o"]}
+
+
+def to_float(number: int) -> float:
+    """The double that JavaScript makes of an integer: the nearest one, or an infinity."""
+    try:
+        return float(number)
+    except OverflowError:
+        return math.inf if number > 0 else -math.inf
+
+
+# --- values ------------------------------------------------------------------------------------
+
+
+def op_wilson(request: dict[str, Any]) -> list[float]:
+    interval = wilson(request["passes"], request["n"])
+    return [interval.low, interval.high]
+
+
+def op_rate_difference(request: dict[str, Any]) -> list[float]:
+    difference = rate_difference(Rate(*request["a"]), Rate(*request["b"]))
+    return [difference.difference, difference.low, difference.high]
+
+
+def value_op(function: Callable[[Any], Any]) -> Callable[[dict[str, Any]], Any]:
+    """An operation that applies `function` to the decoded `value` of the request."""
+    return lambda request: function(decode(request["value"], request.get("floats", False)))
+
+
+# --- errors ------------------------------------------------------------------------------------
+
+
+def build_error(shape: dict[str, Any], floats: bool) -> BaseException:
+    """The exception of the shape: a name, a message, a status, a brand and a cause."""
+    name = shape["name"]
+    if "errno" in shape:
+        error: BaseException = OSError(getattr(errno, shape["errno"]), shape["message"])
+    else:
+        found = getattr(builtins, name, None)
+        kind = (
+            found
+            if isinstance(found, type) and issubclass(found, BaseException)
+            else type(name, (Exception,), {})
+        )
+        try:
+            error = kind(shape["message"])
+        except Exception:
+            # A built-in that takes other arguments.
+            error = type(name, (Exception,), {})(shape["message"])
+    if "status" in shape:
+        error.status = decode(shape["status"], floats)  # type: ignore[attr-defined]
+    if "statusCode" in shape:
+        error.status_code = decode(shape["statusCode"], floats)  # type: ignore[attr-defined]
+    if shape.get("infrastructure"):
+        error.trialkit = "infrastructure"  # type: ignore[attr-defined]
+    if "cause" in shape:
+        error.__cause__ = build_error(shape["cause"], floats)
+    return error
+
+
+def op_classify(request: dict[str, Any]) -> str:
+    return error_class(build_error(request["shape"], request.get("floats", False)))
+
+
+# --- dataset -----------------------------------------------------------------------------------
+
+
+def make_case(wire: dict[str, Any], floats: bool) -> EvalCase[Any, Any]:
+    fields = {key: decode(value, floats) for key, value in wire.items() if key != "id"}
+    if isinstance(fields.get("tags"), list):
+        fields["tags"] = tuple(fields["tags"])
+    return EvalCase(id=wire["id"], **fields)
+
+
+def op_dataset(request: dict[str, Any]) -> dict[str, str]:
+    floats = request.get("floats", False)
+    dataset = Dataset(cases=[make_case(case, floats) for case in request["cases"]])
+    return {"hash": dataset_hash(dataset), "canonical": canonical_json(hashed_cases(dataset))}
+
+
+# --- reading -----------------------------------------------------------------------------------
+
+
+def op_read(request: dict[str, Any]) -> list[dict[str, Any]]:
+    """What `read_runs` finds: the runs and the problems of each file, in the order of the files."""
+    found = []
+    for file in read_runs([request["path"]], attachments=request["attachments"]):
+        runs = [
+            {
+                "runId": run.run_id,
+                "complete": run.complete,
+                "events": " ".join(event["type"] for event in run.events),
+                "attachments": len(run.attachments),
+            }
+            for run in file.runs
+        ]
+        problems = [
+            {"reason": p.reason, **({"line": p.line} if p.line is not None else {})}
+            for p in file.problems
+        ]
+        found.append({"file": file.file, "runs": runs, "problems": problems})
+    return found
+
+
+# --- scenarios ---------------------------------------------------------------------------------
+
+
+class Memory:
+    """A reporter that keeps the events, as the JSON that a file would hold."""
+
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+
+    def on_event(self, event: dict[str, Any]) -> None:
+        self.events.append(json.loads(json_text(event)))
+
+
+@scorer(name="equals", version="1")
+def equals(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+    passed = output == case.expected
+    return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
+
+
+def definition_of(
+    name: str, scenario: dict[str, Any], overruns: list[str], calls: dict[str, int]
+) -> EvalDefinition[str, str]:
+    """The eval of a scenario (`spec/fixtures/scenarios`): its task follows a script per case."""
+    scripts = {case["id"]: case["script"] for case in scenario["dataset"]["cases"]}
+
+    async def task(_: str, ctx: TrialContext) -> str:
+        calls[ctx.case_id] = calls.get(ctx.case_id, 0) + 1
+        steps = scripts[ctx.case_id]
+        if ctx.trial > len(steps):
+            overruns.append(f"{ctx.case_id} trial {ctx.trial}")
+            raise RuntimeError(f"the script of {ctx.case_id} has no step {ctx.trial}")
+        step = steps[ctx.trial - 1]
+        step = {"step": step} if isinstance(step, str) else step
+        usage = step.get("usage")
+        if usage:
+            ctx.add_usage(usage.get("inputTokens", 0), usage.get("outputTokens", 0))
+        if step["step"] == "skip":
+            ctx.skip(step.get("reason", "scripted skip"))
+        if step["step"] == "error":
+            raise InfrastructureError(f"scripted error in {ctx.case_id} trial {ctx.trial}")
+        if step["step"] == "throw":
+            raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.trial}")
+        return "right" if step["step"] == "pass" else "wrong"
+
+    policy = scenario.get("policy") or {}
+    verdict = policy.get("verdict", "all")
+    return EvalDefinition(
+        name=name,
+        dataset=Dataset(
+            id=scenario["dataset"].get("id"),
+            cases=[
+                EvalCase(
+                    id=case["id"],
+                    input=case["input"],
+                    expected=case.get("expected"),
+                    tags=tuple(case.get("tags", ())),
+                    skip=case.get("skip"),
+                    xfail=case.get("xfail"),
+                )
+                for case in scenario["dataset"]["cases"]
+            ],
+        ),
+        task=task,
+        scorers=[equals],
+        trials=policy.get("trials", 1),
+        verdict=AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
+        early_stop=policy.get("earlyStop", True),
+        error_retries=policy.get("errorRetries", 0),
+        checks=[
+            rate(
+                check["name"],
+                where=tag(check["where"]["tag"]) if "where" in check else None,
+                over=check.get("over", "cases"),
+            ).at_least(check["atLeast"])
+            for check in scenario.get("checks", [])
+        ],
+    )
+
+
+async def run_scenario(name: str, scenario: dict[str, Any]) -> dict[str, Any]:
+    overruns: list[str] = []
+    calls: dict[str, int] = {}
+    reporter = Memory()
+    options = scenario.get("options", {})
+    filter_tag = options.get("filterTag")
+    result = await run_eval(
+        definition_of(name, scenario, overruns, calls),
+        reporters=[reporter],
+        token_budget=options.get("tokenBudget"),
+        partial_checks=options.get("partialChecks", "skip"),
+        filter=tag(filter_tag) if filter_tag is not None else None,
+        concurrency=options.get("concurrency", 1),
+    )
+    started = reporter.events[0]
+    summary = result.summary
+    return {
+        "datasetId": started["dataset"]["id"],
+        "policy": started["policy"],
+        "datasetHash": result.dataset_hash,
+        "cases": [
+            {
+                "caseId": case.case_id,
+                "outcome": case.outcome,
+                **({"reason": case.reason} if case.reason is not None else {}),
+                "passes": case.passes,
+                "failures": case.failures,
+                "errors": case.errors,
+                "trials": len(case.trials),
+            }
+            for case in result.cases
+        ],
+        "checks": [
+            {
+                "name": check.name,
+                "outcome": check.outcome,
+                **({"value": check.value} if check.value is not None else {}),
+                **({"reason": check.reason} if check.reason is not None else {}),
+            }
+            for check in result.checks
+        ],
+        "summary": {
+            "cases": dict(summary.cases),
+            "checks": dict(summary.checks),
+            "ok": summary.ok,
+            **({"stoppedBy": summary.stopped_by} if summary.stopped_by else {}),
+            "usage": {
+                "inputTokens": summary.usage.input_tokens,
+                "outputTokens": summary.usage.output_tokens,
+            },
+        },
+        "events": [event["type"] for event in reporter.events],
+        "overruns": overruns,
+        "calls": calls,
+        "reporterErrors": [f"{error.name}: {error.message}" for error in result.reporter_errors],
+    }
+
+
+def op_scenario(request: dict[str, Any]) -> dict[str, Any]:
+    return LOOP.run(run_scenario(request["name"], request["scenario"]))
+
+
+# --- the loop ----------------------------------------------------------------------------------
+
+OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
+    "canonical": value_op(canonical_json),
+    "describe": value_op(describe_value),
+    "eventProblem": lambda request: json_problem(
+        decode(request["value"], request.get("floats", False)), request["inside"]
+    ),
+    "jsNumber": value_op(js_number),
+    "nestsTooDeep": lambda request: nests_too_deep(request["text"]),
+    "wilson": op_wilson,
+    "rateDifference": op_rate_difference,
+    "classify": op_classify,
+    "dataset": op_dataset,
+    "read": op_read,
+    "scenario": op_scenario,
+}
+
+
+def answer(line: bytes) -> dict[str, Any]:
+    try:
+        request = json.loads(line)
+        return {"ok": OPS[request["op"]](request)}
+    except Exception as error:
+        return {"err": f"{type(error).__name__}: {error}"}
+
+
+def main() -> None:
+    # Python needs more than its default depth for the 500 levels that a value may have.
+    sys.setrecursionlimit(10_000)
+    for line in sys.stdin.buffer:
+        # A stuck request shows where it is stuck, and ends the process.
+        faulthandler.dump_traceback_later(WATCHDOG_SECONDS, exit=True)
+        reply = json.dumps(answer(line), ensure_ascii=True).encode("ascii")
+        faulthandler.cancel_dump_traceback_later()
+        sys.stdout.buffer.write(reply + b"\n")
+        sys.stdout.buffer.flush()
+
+
+if __name__ == "__main__":
+    main()
