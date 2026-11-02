@@ -31,7 +31,7 @@ from mlflow_support import (
 )
 
 from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
-from trialkit.report_mlflow import _reporter as reporter_module
+from trialkit.report_mlflow import _connection as connection_module
 
 EXPERIMENTS = [("7", "evals")]
 
@@ -386,7 +386,7 @@ class TestTheRequests:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         fake = FakeMlflow(experiments=EXPERIMENTS)
-        monkeypatch.setattr(reporter_module, "urllib_transport", fake.transport)
+        monkeypatch.setattr(connection_module, "urllib_transport", fake.transport)
 
         _, result = await run_with(mlflow_reporter(host=HOST, experiment_id="7"), tiny())
 

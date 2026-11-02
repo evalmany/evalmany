@@ -1,7 +1,8 @@
-// An in-memory MLflow tracking server: the part of the REST API that the reporter uses, behind a
-// `fetch`. It follows the rules of the real server that matter here (the limits of `log-batch`,
-// the characters and the length of a key, a param that never changes, a param key once in a batch),
-// so a request that the real server would refuse fails in a test. Nothing leaves the process.
+// An in-memory MLflow tracking server: the part of the REST API that the reporter and `loadPrompt`
+// use, behind a `fetch`. It follows the rules of the real server that matter here (the limits of
+// `log-batch`, the characters and the length of a key, a param that never changes, a param key once
+// in a batch, the checks of the registry on a name, a version and an alias), so a request that the
+// real server would refuse fails in a test. Nothing leaves the process.
 import type { Fetch } from '../src/client.js';
 
 /** One request that reached the fake. */
@@ -39,6 +40,21 @@ export interface FakeAssessment {
   assessment: Record<string, unknown>;
 }
 
+/** A version of a registered model. A prompt is a registered model whose versions have prompt tags. */
+export interface FakeModelVersion {
+  /** From 1. */
+  version: number;
+  description: string | undefined;
+  tags: Map<string, string>;
+}
+
+export interface FakeModel {
+  name: string;
+  versions: FakeModelVersion[];
+  /** The number of the version that each alias points to. */
+  aliases: Map<string, number>;
+}
+
 export interface FakeOptions {
   experiments?: readonly { id: string; name: string }[];
   /** The traces that exist. An assessment on another trace gets 404. Default: every trace exists. */
@@ -47,6 +63,15 @@ export interface FakeOptions {
   prefix?: string;
   /** The token that the server needs. Default: the server needs none. */
   token?: string;
+  /**
+   * The registered models, which a prompt is too. A version gets its number from its place in the
+   * list, from 1. `aliases` maps an alias to the number of a version. Default: none.
+   */
+  models?: readonly {
+    name: string;
+    versions: readonly { description?: string; tags?: Readonly<Record<string, string>> }[];
+    aliases?: Readonly<Record<string, number>>;
+  }[];
   /** Sees each call first. A `Response` replaces the answer of the server. */
   intercept?: (
     call: Call,
@@ -60,6 +85,7 @@ export interface FakeMlflow {
   experiments: Map<string, FakeExperiment>;
   runs: FakeRun[];
   assessments: FakeAssessment[];
+  models: Map<string, FakeModel>;
 }
 
 const HTTP_STATUS: Record<string, number> = {
@@ -129,6 +155,20 @@ export function fakeMlflow(options: FakeOptions = {}): FakeMlflow {
     ),
     runs: [],
     assessments: [],
+    models: new Map(
+      (options.models ?? []).map(({ name, versions, aliases = {} }) => [
+        name,
+        {
+          name,
+          versions: versions.map(({ description, tags = {} }, index) => ({
+            version: index + 1,
+            description,
+            tags: new Map(Object.entries(tags)),
+          })),
+          aliases: new Map(Object.entries(aliases)),
+        },
+      ]),
+    ),
   };
   return server;
 }
@@ -152,6 +192,10 @@ function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
       return logBatch(server, body);
     case 'POST /api/2.0/mlflow/runs/update':
       return updateRun(server, body);
+    case 'GET /api/2.0/mlflow/model-versions/get':
+      return getModelVersion(server, call.query);
+    case 'GET /api/2.0/mlflow/registered-models/alias':
+      return getModelVersionByAlias(server, call.query);
   }
   const assessment = /^\/api\/3\.0\/mlflow\/traces\/([^/]+)\/assessments$/.exec(call.path);
   if (call.method === 'POST' && assessment?.[1] !== undefined) {
@@ -280,6 +324,112 @@ function updateRun(server: FakeMlflow, body: Json) {
   run.status = String(body.status);
   if (typeof body.end_time === 'number') run.endTime = body.end_time;
   return { run_info: { run_id: run.id, status: run.status } };
+}
+
+/** The first line of the check of the handlers: a parameter that the query lacks, or has empty. */
+function parameter(query: Record<string, string>, name: string): string {
+  const value = query[name];
+  if (value === undefined || value === '') {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Missing value for required parameter '${name}'. See the API docs for more information about request parameters.`,
+    );
+  }
+  return value;
+}
+
+/** `_validate_model_name` of `mlflow/utils/validation.py`, without its check of paths. */
+function modelName(query: Record<string, string>): string {
+  const name = parameter(query, 'name');
+  if (name.trim() === '') {
+    throw new Refusal('INVALID_PARAMETER_VALUE', "Missing value for required parameter 'name'.");
+  }
+  if (name.includes('/') || name.includes(':')) {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Invalid model name '${name}'. Names cannot contain '/' or ':'.`,
+    );
+  }
+  return name;
+}
+
+function findModel(server: FakeMlflow, name: string): FakeModel {
+  const model = server.models.get(name);
+  if (!model) {
+    throw new Refusal('RESOURCE_DOES_NOT_EXIST', `Registered Model with name=${name} not found`);
+  }
+  return model;
+}
+
+function getModelVersion(server: FakeMlflow, query: Record<string, string>) {
+  const name = modelName(query);
+  const text = parameter(query, 'version');
+  // `_validate_model_version`: Python's `int()`.
+  if (!/^\s*[+-]?\d+\s*$/.test(text)) {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Parameter 'version' must be an integer, got '${text}'.`,
+    );
+  }
+  const number = Number(text);
+  const version = server.models.get(name)?.versions.find((found) => found.version === number);
+  if (!version) {
+    throw new Refusal(
+      'RESOURCE_DOES_NOT_EXIST',
+      `Model Version (name=${name}, version=${number}) not found`,
+    );
+  }
+  return { model_version: modelVersionJson(findModel(server, name), version) };
+}
+
+function getModelVersionByAlias(server: FakeMlflow, query: Record<string, string>) {
+  const name = modelName(query);
+  const alias = parameter(query, 'alias');
+  // `_validate_alias_name`: `[\w\-]*` in Python.
+  if (!/^[\p{L}\p{N}_-]*$/u.test(alias)) {
+    throw new Refusal(
+      'INVALID_PARAMETER_VALUE',
+      `Invalid alias name: '${alias}'. Names may only contain alphanumerics, underscores (_), and dashes (-).`,
+    );
+  }
+  const model = findModel(server, name);
+  if (alias.toLowerCase() === 'latest') {
+    // The reserved alias is the highest version.
+    const latest = model.versions.at(-1);
+    if (!latest) {
+      throw new Refusal('RESOURCE_DOES_NOT_EXIST', `Latest version not found for model ${name}.`);
+    }
+    return { model_version: modelVersionJson(model, latest) };
+  }
+  const number = model.aliases.get(alias);
+  // The real server answers an alias that does not exist with 400, not with 404.
+  const version = model.versions.find((found) => found.version === number);
+  if (!version) {
+    throw new Refusal('INVALID_PARAMETER_VALUE', `Registered model alias ${alias} not found.`);
+  }
+  return { model_version: modelVersionJson(model, version) };
+}
+
+/**
+ * A model version as MLflow 3.17.2 writes it (checked against a real server): a version is text,
+ * the empty strings of an unset description, run and link are there, and an empty list is left out.
+ */
+function modelVersionJson(model: FakeModel, { version, description, tags }: FakeModelVersion) {
+  const aliases = [...model.aliases].filter(([, number]) => number === version);
+  return {
+    name: model.name,
+    version: String(version),
+    creation_timestamp: 1_730_000_000_000,
+    last_updated_timestamp: 1_730_000_000_000,
+    current_stage: 'None',
+    description: description ?? '',
+    source: tags.has('mlflow.prompt.is_prompt') ? 'dummy-source' : 's3://bucket/model',
+    run_id: '',
+    status: 'READY',
+    ...(tags.size > 0 && { tags: [...tags].map(([key, value]) => ({ key, value })) }),
+    run_link: '',
+    ...(aliases.length > 0 && { aliases: aliases.map(([alias]) => alias) }),
+  };
 }
 
 function createAssessment(
@@ -411,4 +561,24 @@ function checkKey(key: string, path: string): void {
 /** The run's metrics as the server shows them: the last value of each key. */
 export function latestMetrics(run: FakeRun): Record<string, number> {
   return Object.fromEntries(run.metrics.map(({ key, value }) => [key, value]));
+}
+
+/**
+ * A version of a prompt for the `models` option, with the tags that MLflow gives it: see
+ * `create_prompt_version` in `mlflow/store/model_registry/abstract_store.py`. A chat prompt keeps
+ * its messages as JSON text.
+ */
+export function promptVersion(
+  template: string | readonly Record<string, unknown>[],
+  description?: string,
+) {
+  const chat = typeof template !== 'string';
+  return {
+    ...(description !== undefined && { description }),
+    tags: {
+      'mlflow.prompt.is_prompt': 'true',
+      'mlflow.prompt.text': chat ? JSON.stringify(template) : template,
+      _mlflow_prompt_type: chat ? 'chat' : 'text',
+    },
+  };
 }

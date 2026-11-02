@@ -1,10 +1,12 @@
-"""An in-memory MLflow tracking server: the part of the REST API that the reporter uses.
+"""An in-memory MLflow tracking server: the part of the REST API that the reporter and
+`load_prompt` use.
 
 It is a transport for the reporter, and `MlflowHttpServer` puts it behind a real HTTP server on
 127.0.0.1. It follows the rules of the real server that matter here (the limits of `log-batch`, the
-characters and the length of a key, a param that never changes, a param key once in a batch), so a
-request that the real server would refuse fails in a test. Nothing leaves the process. It is the
-Python twin of `fake-mlflow.ts` in `packages/report-mlflow/test`.
+characters and the length of a key, a param that never changes, a param key once in a batch, the
+checks of the registry on a name, a version and an alias), so a request that the real server would
+refuse fails in a test. Nothing leaves the process. It is the Python twin of `fake-mlflow.ts` in
+`packages/report-mlflow/test`.
 """
 
 from __future__ import annotations
@@ -14,11 +16,11 @@ import math
 import re
 import threading
 import urllib.parse
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import TracebackType
-from typing import Any
+from typing import Any, Required, TypedDict
 
 from trialkit.report_mlflow import HttpRequest, HttpResponse
 
@@ -44,6 +46,8 @@ _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)")
 # `_VALID_PARAM_AND_METRIC_NAMES` in `mlflow/utils/validation.py`.
 _KEY = re.compile(r"[/\w.\- :]*")
 _ASSESSMENTS = re.compile(r"/api/3\.0/mlflow/traces/([^/]+)/assessments")
+# `_REGISTERED_MODEL_ALIAS_REGEX` in `mlflow/utils/validation.py`.
+_ALIAS = re.compile(r"[\w\-]*")
 
 
 @dataclass
@@ -86,6 +90,35 @@ class FakeAssessment:
     assessment: Json
 
 
+@dataclass
+class FakeModelVersion:
+    """A version of a registered model. A prompt is a registered model with prompt tags."""
+
+    # From 1.
+    version: int
+    description: str | None
+    tags: dict[str, str]
+
+
+@dataclass
+class FakeModel:
+    name: str
+    versions: list[FakeModelVersion] = field(default_factory=list)
+    # The number of the version that each alias points to.
+    aliases: dict[str, int] = field(default_factory=dict)
+
+
+class VersionSeed(TypedDict, total=False):
+    description: str
+    tags: Mapping[str, str]
+
+
+class ModelSeed(TypedDict, total=False):
+    name: Required[str]
+    versions: Sequence[VersionSeed]
+    aliases: Mapping[str, int]
+
+
 class Refusal(Exception):
     """The server refuses a request, with the error code of MLflow."""
 
@@ -109,6 +142,8 @@ class FakeMlflow:
     """The server. `transport` is what `mlflow_reporter` takes as its `transport` option.
 
     - `experiments`: the experiments that exist, as `(id, name)`.
+    - `models`: the registered models, which a prompt is too. A version gets its number from its
+      place in the list, from 1. `aliases` maps an alias to the number of a version. Default: none.
     - `traces`: the traces that exist. An assessment on another trace gets 404. Default: every
       trace exists.
     - `prefix`: a path in front of `/api`, for a server behind a proxy. Default: none.
@@ -120,6 +155,7 @@ class FakeMlflow:
         self,
         *,
         experiments: Iterable[tuple[str, str]] = (),
+        models: Iterable[ModelSeed] = (),
         traces: Iterable[str] | None = None,
         prefix: str = "",
         token: str | None = None,
@@ -128,6 +164,19 @@ class FakeMlflow:
         self.calls: list[Call] = []
         self.experiments: dict[str, FakeExperiment] = {
             id_: FakeExperiment(id_, name) for id_, name in experiments
+        }
+        self.models: dict[str, FakeModel] = {
+            seed["name"]: FakeModel(
+                seed["name"],
+                [
+                    FakeModelVersion(
+                        number, version.get("description"), dict(version.get("tags", {}))
+                    )
+                    for number, version in enumerate(seed.get("versions", ()), start=1)
+                ],
+                dict(seed.get("aliases", {})),
+            )
+            for seed in models
         }
         self.runs: list[FakeRun] = []
         self.assessments: list[FakeAssessment] = []
@@ -183,6 +232,10 @@ class FakeMlflow:
             return self._log_batch(body)
         if route == "POST /api/2.0/mlflow/runs/update":
             return self._update_run(body)
+        if route == "GET /api/2.0/mlflow/model-versions/get":
+            return self._get_model_version(call.query)
+        if route == "GET /api/2.0/mlflow/registered-models/alias":
+            return self._get_model_version_by_alias(call.query)
         assessment = _ASSESSMENTS.fullmatch(call.path)
         if call.method == "POST" and assessment is not None:
             return self._create_assessment(urllib.parse.unquote(assessment[1]), body)
@@ -316,6 +369,109 @@ class FakeMlflow:
             raise Refusal("RESOURCE_DOES_NOT_EXIST", f"Run '{id_}' not found")
         return run
 
+    def _find_model(self, name: str) -> FakeModel:
+        model = self.models.get(name)
+        if model is None:
+            raise Refusal("RESOURCE_DOES_NOT_EXIST", f"Registered Model with name={name} not found")
+        return model
+
+    def _get_model_version(self, query: dict[str, str]) -> Json:
+        name = _model_name(query)
+        text = _parameter(query, "version")
+        # `_validate_model_version`: Python's `int()`.
+        try:
+            number = int(text)
+        except ValueError:
+            raise Refusal(
+                "INVALID_PARAMETER_VALUE", f"Parameter 'version' must be an integer, got '{text}'."
+            ) from None
+        model = self.models.get(name)
+        version = None
+        if model is not None:
+            version = next((found for found in model.versions if found.version == number), None)
+        if model is None or version is None:
+            raise Refusal(
+                "RESOURCE_DOES_NOT_EXIST",
+                f"Model Version (name={name}, version={number}) not found",
+            )
+        return {"model_version": _model_version_json(model, version)}
+
+    def _get_model_version_by_alias(self, query: dict[str, str]) -> Json:
+        name = _model_name(query)
+        alias = _parameter(query, "alias")
+        # `_validate_alias_name`.
+        if _ALIAS.fullmatch(alias) is None:
+            raise Refusal(
+                "INVALID_PARAMETER_VALUE",
+                f"Invalid alias name: '{alias}'. "
+                "Names may only contain alphanumerics, underscores (_), and dashes (-).",
+            )
+        model = self._find_model(name)
+        if alias.lower() == "latest":
+            # The reserved alias is the highest version.
+            if not model.versions:
+                raise Refusal(
+                    "RESOURCE_DOES_NOT_EXIST", f"Latest version not found for model {name}."
+                )
+            return {"model_version": _model_version_json(model, model.versions[-1])}
+        number = model.aliases.get(alias)
+        version = next((found for found in model.versions if found.version == number), None)
+        # The real server answers an alias that does not exist with 400, not with 404.
+        if version is None:
+            raise Refusal("INVALID_PARAMETER_VALUE", f"Registered model alias {alias} not found.")
+        return {"model_version": _model_version_json(model, version)}
+
+
+def _parameter(query: dict[str, str], name: str) -> str:
+    """The first check of the handlers: a parameter that the query lacks, or has empty."""
+    value = query.get(name)
+    if value is None or value == "":
+        raise Refusal(
+            "INVALID_PARAMETER_VALUE",
+            f"Missing value for required parameter '{name}'. "
+            "See the API docs for more information about request parameters.",
+        )
+    return value
+
+
+def _model_name(query: dict[str, str]) -> str:
+    """`_validate_model_name` of `mlflow/utils/validation.py`, without its check of paths."""
+    name = _parameter(query, "name")
+    if name.strip() == "":
+        raise Refusal("INVALID_PARAMETER_VALUE", "Missing value for required parameter 'name'.")
+    if "/" in name or ":" in name:
+        raise Refusal(
+            "INVALID_PARAMETER_VALUE",
+            f"Invalid model name '{name}'. Names cannot contain '/' or ':'.",
+        )
+    return name
+
+
+def _model_version_json(model: FakeModel, version: FakeModelVersion) -> Json:
+    """A model version as MLflow 3.17.2 writes it (checked against a real server): a version is
+    text, the empty strings of an unset description, run and link are there, and an empty list is
+    left out."""
+    aliases = [alias for alias, number in model.aliases.items() if number == version.version]
+    written: Json = {
+        "name": model.name,
+        "version": str(version.version),
+        "creation_timestamp": 1_730_000_000_000,
+        "last_updated_timestamp": 1_730_000_000_000,
+        "current_stage": "None",
+        "description": version.description or "",
+        "source": "dummy-source"
+        if "mlflow.prompt.is_prompt" in version.tags
+        else "s3://bucket/model",
+        "run_id": "",
+        "status": "READY",
+    }
+    if version.tags:
+        written["tags"] = [{"key": key, "value": value} for key, value in version.tags.items()]
+    written["run_link"] = ""
+    if aliases:
+        written["aliases"] = aliases
+    return written
+
 
 def _check_source(source: Json) -> None:
     if source.get("source_type") not in ("HUMAN", "LLM_JUDGE", "CODE"):
@@ -407,6 +563,25 @@ def _check_key(key: str, path: str) -> None:
 def latest_metrics(run: FakeRun) -> dict[str, float]:
     """The metrics of the run as the server shows them: the last value of each key."""
     return {metric["key"]: metric["value"] for metric in run.metrics}
+
+
+def prompt_version(
+    template: str | Sequence[Mapping[str, Any]], description: str | None = None
+) -> VersionSeed:
+    """A version of a prompt for the `models` option, with the tags that MLflow gives it: see
+    `create_prompt_version` in `mlflow/store/model_registry/abstract_store.py`. A chat prompt keeps
+    its messages as JSON text."""
+    chat = not isinstance(template, str)
+    seed: VersionSeed = {
+        "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": json.dumps(template) if chat else str(template),
+            "_mlflow_prompt_type": "chat" if chat else "text",
+        }
+    }
+    if description is not None:
+        seed["description"] = description
+    return seed
 
 
 class _QuietServer(ThreadingHTTPServer):

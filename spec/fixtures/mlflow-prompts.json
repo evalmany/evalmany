@@ -1,0 +1,411 @@
+{
+  "description": "What loadPrompt (TypeScript) and load_prompt (Python) send to MLflow, and what they make of the reply. `models` are the registered models of a fake server that follows MLflow: a version has its tags, and its number is its place in the list, from 1. A case gives the `options` of the call, the one `request` that must reach the server (`method`, `path` and the decoded `query`), and either the `result` or the `error` (`message`, and `infrastructure`: true when the error is an infrastructure error). A case with a `reply` runs against a server that answers that JSON with the status 200 in place of its own answer.",
+  "models": [
+    {
+      "name": "triage",
+      "versions": [
+        {
+          "description": "first draft",
+          "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": "Classify {{ticket}}.",
+            "_mlflow_prompt_type": "text"
+          }
+        },
+        {
+          "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": "Classify the ticket {{ticket}} as billing, bug or other.",
+            "_mlflow_prompt_type": "text"
+          }
+        },
+        {
+          "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": "[{\"role\": \"system\", \"content\": \"You classify tickets.\"}, {\"role\": \"user\", \"content\": \"{{ticket}}\"}]",
+            "_mlflow_prompt_type": "chat"
+          }
+        }
+      ],
+      "aliases": { "production": 2, "staging": 3 }
+    },
+    {
+      "name": "legacy",
+      "versions": [
+        {
+          "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": "Written by an MLflow that had no type tag."
+          }
+        }
+      ]
+    },
+    {
+      "name": "spaced",
+      "versions": [
+        {
+          "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": "  You are {{ role }}.\n\t{{x}} \u00fc \u65e5\u672c\u8a9e \ud83d\ude00  \n",
+            "_mlflow_prompt_type": "text"
+          }
+        }
+      ]
+    },
+    {
+      "name": "my prompt&v=2#1+\u00e9%41",
+      "versions": [
+        {
+          "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": "A name that needs encoding.",
+            "_mlflow_prompt_type": "text"
+          }
+        }
+      ],
+      "aliases": { "prod-\u00e9_1": 1 }
+    },
+    {
+      "name": "my-model",
+      "versions": [{}]
+    },
+    {
+      "name": "tagged-model",
+      "versions": [{ "tags": { "team": "search" } }]
+    },
+    {
+      "name": "empty-prompt",
+      "versions": [{ "tags": { "mlflow.prompt.is_prompt": "true" } }]
+    },
+    {
+      "name": "chat-object",
+      "versions": [
+        {
+          "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": "{\"role\": \"user\"}",
+            "_mlflow_prompt_type": "chat"
+          }
+        }
+      ]
+    },
+    {
+      "name": "chat-text",
+      "versions": [
+        {
+          "tags": {
+            "mlflow.prompt.is_prompt": "true",
+            "mlflow.prompt.text": "not json",
+            "_mlflow_prompt_type": "chat"
+          }
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "why": "a text prompt by version",
+      "options": { "name": "triage", "version": 2 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "2" }
+      },
+      "result": {
+        "template": "Classify the ticket {{ticket}} as billing, bug or other.",
+        "version": 2,
+        "uri": "prompts:/triage/2"
+      }
+    },
+    {
+      "why": "a text prompt by alias: the version is the one that the alias points to",
+      "options": { "name": "triage", "alias": "production" },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/registered-models/alias",
+        "query": { "name": "triage", "alias": "production" }
+      },
+      "result": {
+        "template": "Classify the ticket {{ticket}} as billing, bug or other.",
+        "version": 2,
+        "uri": "prompts:/triage/2"
+      }
+    },
+    {
+      "why": "the reserved alias latest is the highest version",
+      "options": { "name": "triage", "alias": "latest" },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/registered-models/alias",
+        "query": { "name": "triage", "alias": "latest" }
+      },
+      "result": {
+        "template": [
+          { "role": "system", "content": "You classify tickets." },
+          { "role": "user", "content": "{{ticket}}" }
+        ],
+        "version": 3,
+        "uri": "prompts:/triage/3"
+      }
+    },
+    {
+      "why": "a chat prompt: the template is the list of messages",
+      "options": { "name": "triage", "version": 3 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "3" }
+      },
+      "result": {
+        "template": [
+          { "role": "system", "content": "You classify tickets." },
+          { "role": "user", "content": "{{ticket}}" }
+        ],
+        "version": 3,
+        "uri": "prompts:/triage/3"
+      }
+    },
+    {
+      "why": "a prompt that has no type tag is a text prompt",
+      "options": { "name": "legacy", "version": 1 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "legacy", "version": "1" }
+      },
+      "result": {
+        "template": "Written by an MLflow that had no type tag.",
+        "version": 1,
+        "uri": "prompts:/legacy/1"
+      }
+    },
+    {
+      "why": "the template is kept as it is: no space is trimmed, no placeholder is filled",
+      "options": { "name": "spaced", "version": 1 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "spaced", "version": "1" }
+      },
+      "result": {
+        "template": "  You are {{ role }}.\n\t{{x}} \u00fc \u65e5\u672c\u8a9e \ud83d\ude00  \n",
+        "version": 1,
+        "uri": "prompts:/spaced/1"
+      }
+    },
+    {
+      "why": "a name with a space, an ampersand, a hash, a plus, a percent sign and a letter outside ASCII, by version",
+      "options": { "name": "my prompt&v=2#1+\u00e9%41", "version": 1 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "my prompt&v=2#1+\u00e9%41", "version": "1" }
+      },
+      "result": {
+        "template": "A name that needs encoding.",
+        "version": 1,
+        "uri": "prompts:/my prompt&v=2#1+\u00e9%41/1"
+      }
+    },
+    {
+      "why": "the same name, and an alias with a letter outside ASCII",
+      "options": { "name": "my prompt&v=2#1+\u00e9%41", "alias": "prod-\u00e9_1" },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/registered-models/alias",
+        "query": { "name": "my prompt&v=2#1+\u00e9%41", "alias": "prod-\u00e9_1" }
+      },
+      "result": {
+        "template": "A name that needs encoding.",
+        "version": 1,
+        "uri": "prompts:/my prompt&v=2#1+\u00e9%41/1"
+      }
+    },
+    {
+      "why": "tags without a key, without a value, or that are no object are left out",
+      "options": { "name": "triage", "version": 4 },
+      "reply": {
+        "model_version": {
+          "name": "triage",
+          "version": "4",
+          "tags": [
+            { "key": "mlflow.prompt.is_prompt", "value": "true" },
+            { "key": "mlflow.prompt.text" },
+            { "key": "mlflow.prompt.text", "value": "second" },
+            "junk",
+            { "value": "no key" }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "4" }
+      },
+      "result": { "template": "second", "version": 4, "uri": "prompts:/triage/4" }
+    },
+    {
+      "why": "a model that has no tags is no prompt",
+      "options": { "name": "my-model", "version": 1 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "my-model", "version": "1" }
+      },
+      "error": {
+        "infrastructure": false,
+        "message": "mlflow: \"my-model\" is registered as a model, not as a prompt"
+      }
+    },
+    {
+      "why": "a model that has other tags is no prompt",
+      "options": { "name": "tagged-model", "version": 1 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "tagged-model", "version": "1" }
+      },
+      "error": {
+        "infrastructure": false,
+        "message": "mlflow: \"tagged-model\" is registered as a model, not as a prompt"
+      }
+    },
+    {
+      "why": "tags that are no list: there is no prompt tag",
+      "options": { "name": "triage", "version": 2 },
+      "reply": { "model_version": { "name": "triage", "version": "2", "tags": "oops" } },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "2" }
+      },
+      "error": {
+        "infrastructure": false,
+        "message": "mlflow: \"triage\" is registered as a model, not as a prompt"
+      }
+    },
+    {
+      "why": "a prompt version that has no template",
+      "options": { "name": "empty-prompt", "version": 1 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "empty-prompt", "version": "1" }
+      },
+      "error": {
+        "infrastructure": false,
+        "message": "mlflow: version 1 of \"empty-prompt\" has no template (no tag mlflow.prompt.text)"
+      }
+    },
+    {
+      "why": "a chat template that is an object, not a list",
+      "options": { "name": "chat-object", "version": 1 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "chat-object", "version": "1" }
+      },
+      "error": {
+        "infrastructure": false,
+        "message": "mlflow: version 1 of \"chat-object\" is a chat prompt, but its template is not a list of messages"
+      }
+    },
+    {
+      "why": "a chat template that is not JSON",
+      "options": { "name": "chat-text", "version": 1 },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "chat-text", "version": "1" }
+      },
+      "error": {
+        "infrastructure": false,
+        "message": "mlflow: version 1 of \"chat-text\" is a chat prompt, but its template is not a list of messages"
+      }
+    },
+    {
+      "why": "a reply that has no model version",
+      "options": { "name": "triage", "version": 2 },
+      "reply": {},
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "2" }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/model-versions/get?name=triage&version=2 has no \"model_version.version\""
+      }
+    },
+    {
+      "why": "a version that is a number, not text",
+      "options": { "name": "triage", "alias": "production" },
+      "reply": { "model_version": { "name": "triage", "version": 2 } },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/registered-models/alias",
+        "query": { "name": "triage", "alias": "production" }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/registered-models/alias?name=triage&alias=production has no \"model_version.version\""
+      }
+    },
+    {
+      "why": "a version that is no number",
+      "options": { "name": "triage", "version": 2 },
+      "reply": { "model_version": { "name": "triage", "version": "v2" } },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "2" }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/model-versions/get?name=triage&version=2 has the version \"v2\", which is no version number"
+      }
+    },
+    {
+      "why": "a version of 0",
+      "options": { "name": "triage", "version": 2 },
+      "reply": { "model_version": { "name": "triage", "version": "0" } },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "2" }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/model-versions/get?name=triage&version=2 has the version \"0\", which is no version number"
+      }
+    },
+    {
+      "why": "a version with a zero in front",
+      "options": { "name": "triage", "version": 2 },
+      "reply": { "model_version": { "name": "triage", "version": "02" } },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "2" }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/model-versions/get?name=triage&version=2 has the version \"02\", which is no version number"
+      }
+    },
+    {
+      "why": "a version that a JavaScript number cannot hold exactly",
+      "options": { "name": "triage", "version": 2 },
+      "reply": { "model_version": { "name": "triage", "version": "9007199254740993" } },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/model-versions/get",
+        "query": { "name": "triage", "version": "2" }
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: the reply of GET /api/2.0/mlflow/model-versions/get?name=triage&version=2 has the version \"9007199254740993\", which is no version number"
+      }
+    }
+  ]
+}

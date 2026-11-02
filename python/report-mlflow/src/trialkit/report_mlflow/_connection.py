@@ -1,0 +1,95 @@
+"""How to reach the server: the options that `mlflow_reporter`, `upload_jsonl` and `load_prompt`
+share, and their check.
+
+This is the Python twin of `connection.ts` in `@trialkit/report-mlflow`.
+"""
+
+from __future__ import annotations
+
+import urllib.parse
+from dataclasses import dataclass
+from typing import TypeGuard, cast
+
+from trialkit.core.util import describe_value, whole_number
+
+from ._api import Token
+from ._http import Transport, urllib_transport
+
+DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+# The same upper limit as `trial_timeout_ms` of the runner, and as `requestTimeoutMs` in TypeScript.
+_MAX_TIMEOUT_MS = 2**31 - 1
+
+
+@dataclass(frozen=True, slots=True)
+class Connection:
+    """The connection options after the check, in the form that `MlflowApi` takes."""
+
+    base: str
+    token: Token | None
+    transport: Transport
+    timeout_ms: int
+
+
+def check_connection(
+    who: str, *, host: object, token: object, request_timeout_ms: object, transport: object
+) -> Connection:
+    """Checks the connection options when a function is called, so that a mistake never waits for
+    a request. `who` is the name of the function, for the messages."""
+    if token is not None and not callable(token) and not is_text(token):
+        raise TypeError(
+            f"{who}: token must be a non-empty string or a function, got {describe_value(token)}"
+        )
+    if transport is not None and not callable(transport):
+        raise TypeError(f"{who}: transport must be a function, got {describe_value(transport)}")
+    if request_timeout_ms is None:
+        request_timeout_ms = DEFAULT_REQUEST_TIMEOUT_MS
+    timeout = whole_number(request_timeout_ms)
+    if timeout is None or not 1 <= timeout <= _MAX_TIMEOUT_MS:
+        raise ValueError(
+            f"{who}: request_timeout_ms must be an integer from 1 to {_MAX_TIMEOUT_MS}, "
+            f"got {describe_value(request_timeout_ms)}"
+        )
+    return Connection(
+        base=_check_host(host, who),
+        token=cast("Token | None", token),
+        transport=cast("Transport", transport) if transport is not None else urllib_transport,
+        timeout_ms=timeout,
+    )
+
+
+def is_text(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and value.strip() != ""
+
+
+def check_text(value: object, option: str, who: str) -> str:
+    """The string, when it is not empty. Raises a `TypeError` that names the option otherwise."""
+    if is_text(value):
+        return value
+    raise TypeError(f"{who}: {option} must be a non-empty string, got {describe_value(value)}")
+
+
+def _check_host(host: object, who: str) -> str:
+    """The server URL without the slashes at its end."""
+    if is_text(host) and _is_http_url(host.strip()):
+        return host.strip().rstrip("/")
+    raise TypeError(
+        f"{who}: host must be the http(s) URL of the server, such as https://mlflow.example.com, "
+        f"got {describe_value(host)}"
+    )
+
+
+def _is_http_url(text: str) -> bool:
+    if any(char.isspace() for char in text):
+        return False
+    try:
+        url = urllib.parse.urlsplit(text)
+        # Reading the port checks it: a port that is no number, or too big, raises a `ValueError`.
+        _ = url.port
+    except ValueError:
+        return False
+    return (
+        url.scheme in ("http", "https")
+        and bool(url.hostname)
+        and not url.query
+        and not url.fragment
+    )

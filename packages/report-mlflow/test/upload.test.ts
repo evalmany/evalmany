@@ -417,8 +417,8 @@ describe('uploadJsonl rejects', () => {
 });
 
 describe('the public API', () => {
-  it('is mlflowReporter in the root entry, and uploadJsonl in the node entry, and nothing else', () => {
-    expect(Object.keys(root).sort()).toEqual(['mlflowReporter']);
+  it('is loadPrompt and mlflowReporter in the root entry, and uploadJsonl in the node entry, and nothing else', () => {
+    expect(Object.keys(root).sort()).toEqual(['loadPrompt', 'mlflowReporter']);
     expect(Object.keys(node).sort()).toEqual(['uploadJsonl']);
   });
 });

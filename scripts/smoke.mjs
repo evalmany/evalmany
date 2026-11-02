@@ -78,7 +78,7 @@ for (const [how, load] of Object.entries(loaders)) {
   await runsScorersAndJudges(trialkit, packages, running);
   await runsModelAdapter(packages, running);
   await replaysCalls(packages, running);
-  loadsMlflow(packages, running);
+  await loadsMlflow(packages, running);
   running = undefined;
   console.log(`✓ ${runtime}: @trialkit/core, /node, /util and /adapter through ${how}`);
   console.log(
@@ -351,8 +351,8 @@ async function replaysCalls({ replay }, label) {
   }
 }
 
-/** The MLflow reporter loads with its two entries, and building it calls no server. */
-function loadsMlflow({ mlflow }, label) {
+/** The MLflow reporter loads with its two entries, and loads a prompt from a fake `fetch`. */
+async function loadsMlflow({ mlflow }, label) {
   const fetch = () => {
     throw new Error('the smoke test calls no server');
   };
@@ -363,5 +363,22 @@ function loadsMlflow({ mlflow }, label) {
   });
   if (typeof reporter?.onEvent !== 'function' || typeof mlflow.uploadJsonl !== 'function') {
     throw new Error(`${label}: the MLflow entries are ${Object.keys(mlflow).join()}`);
+  }
+
+  // MLflow writes a version number as text, and the tags of a version as a list.
+  const tags = [
+    { key: 'mlflow.prompt.is_prompt', value: 'true' },
+    { key: 'mlflow.prompt.text', value: 'Classify {{ticket}}.' },
+  ];
+  const body = JSON.stringify({ model_version: { version: '2', tags } });
+  const prompt = await mlflow.loadPrompt({
+    host: 'http://localhost:5000',
+    name: 'triage',
+    alias: 'production',
+    fetch: async () => ({ ok: true, status: 200, text: async () => body }),
+  });
+  const expected = { template: 'Classify {{ticket}}.', version: 2, uri: 'prompts:/triage/2' };
+  if (JSON.stringify(prompt) !== JSON.stringify(expected)) {
+    throw new Error(`${label}: loadPrompt gave ${JSON.stringify(prompt)}`);
   }
 }

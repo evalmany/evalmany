@@ -10,8 +10,9 @@ from trialkit.core import ReadEvent, read_runs
 from trialkit.core.util import check_paths, error_message
 
 from ._api import Token
+from ._connection import DEFAULT_REQUEST_TIMEOUT_MS
 from ._http import Transport
-from ._reporter import _DEFAULT_REQUEST_TIMEOUT_MS, MlflowReporter, create_reporter
+from ._reporter import MlflowReporter, create_reporter
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +51,7 @@ async def upload_jsonl(
     experiment_id: str | None = None,
     experiment_name: str | None = None,
     run_name: str | None = None,
-    request_timeout_ms: int | None = _DEFAULT_REQUEST_TIMEOUT_MS,
+    request_timeout_ms: int | None = DEFAULT_REQUEST_TIMEOUT_MS,
     transport: Transport | None = None,
 ) -> UploadResult:
     """Sends the runs in finished JSON Lines files to MLflow, through the same mapping as
