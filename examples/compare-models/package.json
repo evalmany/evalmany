@@ -1,0 +1,44 @@
+{
+  "name": "example-compare-models",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example app: the same eval of a support-ticket classifier on two similarly priced models, run by a script, recorded once and replayed in a test, with a history of runs and a report that compares the models.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "compare": "node scripts/compare.ts",
+    "record": "node scripts/compare.ts --record",
+    "report": "trialkit report history --by model",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "openai": "^7.47.0"
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "@trialkit/judge": "workspace:*",
+    "@trialkit/replay": "workspace:*",
+    "@trialkit/scorers": "workspace:*",
+    "@types/node": "^22.19.0",
+    "trialkit": "workspace:*",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.5"
+  },
+  "dependenciesMeta": {
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/judge": {
+      "injected": true
+    },
+    "@trialkit/replay": {
+      "injected": true
+    },
+    "@trialkit/scorers": {
+      "injected": true
+    },
+    "trialkit": {
+      "injected": true
+    }
+  }
+}

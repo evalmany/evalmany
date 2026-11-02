@@ -121,7 +121,7 @@ trialkit is not the right choice when you want a hosted UI (LangSmith, Braintrus
 ## Start here
 
 - [`examples/minimal`](examples/minimal): the eval above. `pnpm test` replays its recording with no key and no network; `TRIALKIT_LIVE=1` with `OPENROUTER_API_KEY` calls the real models.
-- [`examples/compare-models`](examples/compare-models): the same eval on two similarly priced models. `pnpm report` and `pnpm compare` show the difference, or that there is none.
+- [`examples/compare-models`](examples/compare-models): the same eval on two similarly priced models, with a history of runs and a report that compares them. `pnpm test` replays its recordings with no key and no network.
 - [Guide](docs/guide.md): unit tests, component evals, black-box evals, judges, trial policies, record and replay, and CI. [`examples/support-triage`](examples/support-triage) has them all: three models, a black-box eval of an HTTP service, a calibrated judge and a history of runs.
 - [Migrating](docs/migrating.md) from OpenAI Evals, which shuts down on 2026-11-30, or from vitest-evals, promptfoo or a hand-written judge · [Python and pytest](python/pytest/README.md) · [Design](docs/design.md) · [Contributing](CONTRIBUTING.md)
 
