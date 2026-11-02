@@ -84,7 +84,13 @@ def test_a_failed_case_fails_its_test_with_the_reason_and_each_failing_score(
     )
     result.stdout.no_fnmatch_line("*InfrastructureError*")
     # pytest shows the message and no frame of the adapter or of `asyncio`.
-    for frame_of in ("*adapter.py*", "*runs.py*", "*runners.py*", "*base_events.py*"):
+    for frame_of in (
+        "*adapter.py*",
+        "*runs.py*",
+        "*__init__.py*",
+        "*runners.py*",
+        "*base_events.py*",
+    ):
         result.stdout.no_fnmatch_line(frame_of)
 
 
@@ -125,8 +131,9 @@ def test_an_error_case_fails_its_test_with_one_line_and_the_task_traceback_as_it
             "RuntimeError: model call failed",
         ]
     )
-    for frame_of in ("*adapter.py*", "*runs.py*", "*trial.py*", "*util.py*", "*base_events.py*"):
+    for frame_of in ("*adapter.py*", "*runs.py*", "*__init__.py*", "*trial.py*", "*util.py*"):
         result.stdout.no_fnmatch_line(frame_of)
+    result.stdout.no_fnmatch_line("*base_events.py*")
 
 
 def test_a_trial_that_takes_too_long_fails_its_test_with_an_infrastructure_error(
@@ -209,9 +216,15 @@ def test_the_note_of_an_xpass_case_is_a_pytest_warning(pytester: pytest.Pytester
         ["*PytestWarning: marked xfail (bug 8) but passed; remove the mark"]
     )
 
-    # It is a real warning, so the settings of the user apply: `-W error` fails the test.
+    # It is a real warning, so the settings of the user apply: `-W error` fails the test, and the
+    # failure shows the message and no frame of the plugin.
     failed = run_module(pytester, source, "-W", "error::pytest.PytestWarning")
     failed.assert_outcomes(failed=1)
+    failed.stdout.fnmatch_lines(
+        ["E*PytestWarning: marked xfail (bug 8) but passed; remove the mark"]
+    )
+    for frame_of in ("*runs.py*", "*__init__.py*"):
+        failed.stdout.no_fnmatch_line(frame_of)
 
 
 @pytest.mark.parametrize("case_id", ["with space", "ünïcode", "a/b", "brackets [1]"])

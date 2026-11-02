@@ -160,6 +160,44 @@ def test_trials_run_the_body_again_with_the_same_fixture_values_and_show_their_c
     assert len(read_run(pytester).of_type("TrialStarted")) == 6
 
 
+def test_the_counts_of_a_case_tell_passes_failures_and_errors_apart_also_when_two_are_equal(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        from trialkit.core import AtLeast
+
+        pytestmark = describe_eval(
+            "mixed", task=classify, trials=4, verdict=AtLeast(1), early_stop=False,
+            reporters=[RECORD],
+        )
+        N = {"split": 0, "mixed": 0}
+
+        def test_split(run):
+            # Trials 1 and 2 pass, trials 3 and 4 fail: as many passes as failures.
+            N["split"] += 1
+            assert N["split"] <= 2
+
+        def test_mixed(run):
+            # Trial 1 passes, trials 2 and 3 fail, and trial 4 ends in `error`.
+            N["mixed"] += 1
+            if N["mixed"] == 4:
+                run("throw")
+            assert N["mixed"] == 1
+        """,
+        "-v",
+    )
+
+    result.assert_outcomes(passed=2)
+    result.stdout.re_match_lines(
+        [
+            verbose("test_split", "PASSED (2/4 trials passed)"),
+            verbose("test_mixed", "PASSED (1/3 trials passed, 1 error)"),
+        ]
+    )
+
+
 def test_a_failed_body_fails_its_test_with_the_counts_the_assertion_and_the_line_of_the_body(
     pytester: pytest.Pytester,
 ) -> None:
@@ -279,6 +317,39 @@ def test_pytest_skip_skips_the_case_and_pytest_fail_is_a_failure_and_not_an_erro
     run = read_run(pytester)
     assert run.case("test_away")["outcome"] == "skip"
     assert run.case("test_fails")["outcome"] == "fail"
+
+
+def test_pytest_fail_that_handles_an_infrastructure_error_is_a_failure_as_an_assert_is(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        def test_fail(run):
+            try:
+                run("throw")
+            except ConnectionError:
+                pytest.fail("the model is down")
+
+        def test_assert(run):
+            try:
+                run("throw")
+            except ConnectionError:
+                raise AssertionError("the model is down")
+        """,
+    )
+
+    # The body handled the error and gave its own verdict: the case failed, it did not end in
+    # `error`, whether the body used `pytest.fail` or an assertion.
+    result.assert_outcomes(failed=2)
+    result.stdout.no_fnmatch_line("*InfrastructureError*")
+    run = read_run(pytester)
+    assert [run.case(case_id)["outcome"] for case_id in ("test_fail", "test_assert")] == [
+        "fail",
+        "fail",
+    ]
 
 
 def test_pytest_skip_in_an_async_test_skips_the_case_and_calls_nothing_after_it(
@@ -459,6 +530,66 @@ def test_an_evalcase_parameter_and_eval_case_give_tags_metadata_skip_and_xfail_t
         "test_marked": ["a"],
     }
     assert "inputHash" not in run.case("test_ticket[later]")
+
+
+def test_the_warning_of_an_xpass_case_reports_the_line_of_its_test_function(
+    pytester: pytest.Pytester,
+) -> None:
+    write_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @eval_case(xfail="bug 8")
+        def test_fixed(run):
+            assert run("I see an error on upload.") == "bug"
+        """,
+    )
+
+    result = pytester.runpytest()
+
+    # pytest names the first line of a decorated function: the line of its first decorator.
+    lines = (pytester.path / "test_demo.py").read_text("utf-8").splitlines()
+    line = 1 + next(number for number, text in enumerate(lines) if text.startswith("@eval_case"))
+    result.stdout.fnmatch_lines(
+        [
+            f"*test_demo.py:{line}: PytestWarning: marked xfail (bug 8) but passed; *",
+            '*@eval_case(xfail="bug 8")',
+        ]
+    )
+
+
+def test_the_warning_of_an_xpass_case_on_the_first_line_of_its_file_reports_line_1(
+    pytester: pytest.Pytester,
+) -> None:
+    # pytest counts lines from 0, so the first line is `0`, which is no reason to say "no line".
+    pytester.makepyfile(
+        test_demo="""
+        def test_fixed(run):
+            assert run("ok") == "ok"
+
+
+        from trialkit.core import jsonl_file
+        from trialkit.pytest import describe_eval, eval_case
+
+
+        def task(text, ctx):
+            return text
+
+
+        pytestmark = describe_eval("demo", task=task, reporters=[jsonl_file(dir="results")])
+        test_fixed = eval_case(xfail="bug 8")(test_fixed)
+        """
+    )
+
+    result = pytester.runpytest()
+
+    result.stdout.fnmatch_lines(
+        [
+            "*test_demo.py:1: PytestWarning: marked xfail (bug 8) but passed; *",
+            "*def test_fixed(run):",
+        ]
+    )
 
 
 def collected(pytester: pytest.Pytester, source: str, *args: str) -> list[str]:
@@ -1449,5 +1580,32 @@ def test_a_wrong_option_fails_the_test_module_with_the_line_of_the_declaration(
             "E*ValueError: trial_timeout_ms must be an integer from 1 to 2147483647, got 0",
         ]
     )
-    for library in ("*adapter.py*", "*validate.py*"):
+    # The frame of `describe_eval` is in the library too: the user sees their own line only.
+    for library in ("*adapter.py*", "*validate.py*", "*__init__.py*"):
+        result.stdout.no_fnmatch_line(library)
+
+
+def test_a_wrong_case_mark_fails_the_test_module_with_the_line_of_the_mark(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("classify", task=classify, reporters=[RECORD])
+
+        @eval_case(tags="regression")
+        def test_a(run):
+            pass
+        """,
+        "-q",
+    )
+
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(
+        [
+            "*@eval_case(tags=*",
+            'E*TypeError: eval_case.tags must be a list or tuple of strings, got "regression"',
+        ]
+    )
+    for library in ("*adapter.py*", "*validate.py*", "*__init__.py*"):
         result.stdout.no_fnmatch_line(library)

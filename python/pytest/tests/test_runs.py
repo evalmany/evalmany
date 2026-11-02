@@ -173,7 +173,9 @@ class TestSuiteRun:
 
         assert calls == ["a", "a"]
 
-    def test_runs_a_case_of_the_test_form_with_its_body_and_refuses_a_call_without_one(self) -> None:
+    def test_runs_a_case_of_the_test_form_with_its_body_and_refuses_a_call_without_one(
+        self,
+    ) -> None:
         async def body(context: EvalTestContext) -> None:
             assert await context.run("one") == "one"
 

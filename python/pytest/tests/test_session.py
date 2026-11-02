@@ -227,6 +227,9 @@ def test_a_test_fails_with_a_clear_message_when_the_plugin_is_blocked(
 
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(["E*RuntimeError: the trialkit pytest plugin is not loaded*"])
+    # The message is all of it: the test function and the plugin show no frame.
+    for frame_of in ("*runs.py*", "*__init__.py*"):
+        result.stdout.no_fnmatch_line(frame_of)
 
 
 def test_with_plugin_autoload_off_the_plugin_loads_by_name_and_does_not_load_without_it(
