@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type {
   CaseRecord,
   HistorySummary,
@@ -73,6 +74,11 @@ export function shortCommit(commit: string): string {
 /** `sha256:0123456789ab…`: each `sha256:` hash in the text, cut to its first 12 hex digits. */
 export function shortHashes(text: string): string {
   return text.replace(/sha256:[0-9a-f]{64}/g, (hash) => `${hash.slice(0, 19)}…`);
+}
+
+/** `sha256:0123456789ab…`: the hash of a text, cut as `shortHashes` cuts it. */
+export function shortHash(text: string): string {
+  return shortHashes(`sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`);
 }
 
 /** `+8.3` or `-8.3`: a change in percentage points, with one decimal. `0.0` for no change. */

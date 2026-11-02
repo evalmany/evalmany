@@ -31,6 +31,8 @@ export interface Recording {
   checks?: readonly SetCheck[];
   /** Stops the run when its trials used this many tokens. Each trial of `record` uses 15. */
   tokenBudget?: number;
+  /** The `config` option of the run. Default: none. */
+  config?: Record<string, unknown>;
 }
 
 /** The run ids of the generated history. B3 is cut off in the middle of a line. */
@@ -71,8 +73,19 @@ const closeness: Scorer<string, string, string> = {
 
 /** Runs the scripted eval at the given time and writes its JSON Lines file to the directory. */
 export async function record(dir: string, recording: Recording): Promise<string> {
-  const { time, labels, script, tags, inputs, scorers, evalName, policy, checks, tokenBudget } =
-    recording;
+  const {
+    time,
+    labels,
+    script,
+    tags,
+    inputs,
+    scorers,
+    evalName,
+    policy,
+    checks,
+    tokenBudget,
+    config,
+  } = recording;
   vi.setSystemTime(new Date(time));
   const cases: EvalCase<string, string>[] = Object.keys(script).map((id) => {
     const caseTags = tags?.[id];
@@ -103,6 +116,7 @@ export async function record(dir: string, recording: Recording): Promise<string>
     {
       reporters: [jsonlFile({ dir })],
       labels,
+      ...(config !== undefined && { config }),
       ...(tokenBudget !== undefined && { tokenBudget }),
     },
   );

@@ -7,7 +7,7 @@ import type {
   Verdict,
 } from '@trialkit/core';
 import type { ReadEvent } from '@trialkit/core/node';
-import { isPlainObject } from '@trialkit/core/util';
+import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 import type {
   CaseRecord,
   CheckRecord,
@@ -44,6 +44,10 @@ export interface StartedEvent {
   dataset: { id: string; hash: string; size: number };
   policy: RunPolicy;
   labels: Record<string, string>;
+  /** `config`, when the run has one. */
+  config?: Record<string, unknown>;
+  /** `configHash`, when the run has one. */
+  configHash?: string;
 }
 
 /** The fields of `data.judge` that decide whether two judges compare (spec/judge-templates). */
@@ -146,6 +150,8 @@ export function decodeRunAttachment(event: AttachmentAdded): RunCall | undefined
 
 function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
   const dataset = object(event.dataset, 'dataset');
+  const config = optionalConfig(event.config);
+  const configHash = optionalHash(event, 'configHash');
   return {
     time: field(event, 'time', isTime),
     evalName: field(event, 'evalName', isString),
@@ -156,6 +162,8 @@ function runStarted(event: Json): Omit<StartedEvent, 'type' | 'runId'> {
     },
     policy: policy(event.policy),
     labels: labels(event.labels),
+    ...(config !== undefined && { config }),
+    ...(configHash !== undefined && { configHash }),
   };
 }
 
@@ -181,6 +189,21 @@ function labels(value: unknown): Record<string, string> {
     if (typeof text !== 'string') throw new InvalidEvent(`invalid label ${JSON.stringify(name)}`);
   }
   return labels as Record<string, string>;
+}
+
+/**
+ * The `config` of a run, when it has one: a JSON object that follows the rules of canonical JSON, as
+ * the writer checks them. So the reports can compare and show each value of it.
+ */
+function optionalConfig(value: unknown): Record<string, unknown> | undefined {
+  if (value === undefined) return undefined;
+  const config = object(value, 'config');
+  try {
+    canonicalJson(config);
+  } catch (error) {
+    throw new InvalidEvent(`invalid config: ${errorMessage(error)}`);
+  }
+  return config;
 }
 
 function trialCompleted(event: Json): Omit<TrialEvent, 'type' | 'runId'> {
@@ -247,11 +270,7 @@ function caseStarted(event: Json): { caseId: string; tags: string[] } {
 
 function caseRecord(event: Json): Omit<CaseRecord, 'tags'> {
   const reason = optionalText(event, 'reason');
-  const { inputHash } = event;
-  // A hash in another form from a later writer still compares by equality, so any non-empty text goes.
-  if (inputHash !== undefined && (typeof inputHash !== 'string' || inputHash === '')) {
-    throw new InvalidEvent('invalid inputHash');
-  }
+  const inputHash = optionalHash(event, 'inputHash');
   return {
     caseId: field(event, 'caseId', isString),
     outcome: field(event, 'outcome', isCaseOutcome),
@@ -276,6 +295,17 @@ function checkRecord(event: Json): CheckRecord {
 function optionalText(object: Json, name: string, path = name): string | undefined {
   const value = object[name];
   if (value !== undefined && typeof value !== 'string') throw new InvalidEvent(`invalid ${path}`);
+  return value;
+}
+
+/**
+ * The text of a hash field that may be absent. A hash in another form from a later writer still
+ * compares by equality, so any non-empty text goes.
+ */
+function optionalHash(object: Json, name: string): string | undefined {
+  const value = object[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value === '') throw new InvalidEvent(`invalid ${name}`);
   return value;
 }
 

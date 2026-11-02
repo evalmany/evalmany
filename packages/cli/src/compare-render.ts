@@ -1,4 +1,5 @@
 import { describeValue } from '@trialkit/core/util';
+import { byText } from './config.js';
 import { type Block, writeMarkdown, writeText } from './document.js';
 import {
   caseText,
@@ -60,7 +61,7 @@ function summaryText(evals: readonly EvalComparison[], by: readonly string[]): s
   const pairing =
     by.length === 0
       ? 'Runs are paired by eval name.'
-      : `Runs are paired by eval name and by the ${by.length === 1 ? 'label' : 'labels'} ${by.join(', ')}.`;
+      : `Runs are paired by eval name and by ${byText(by)}.`;
   if (evals.length === 0) {
     return `Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. ${pairing}`;
   }
@@ -72,11 +73,20 @@ function summaryText(evals: readonly EvalComparison[], by: readonly string[]): s
 function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
   const { name, key, base, head, differences, cases, flips, checkFlips } = comparison;
   const labels = differences.filter(({ kind }) => kind === 'label');
-  const warnings = differences.filter(({ kind }) => kind !== 'label');
+  const configs = differences.filter(({ kind }) => kind === 'config');
+  const warnings = differences.filter(({ kind }) => kind !== 'label' && kind !== 'config');
   return [
     { type: 'heading', level: 2, text: evalText(name, key) },
     { type: 'paragraph', text: verdictText(comparison, gate) },
-    { type: 'list', items: [runText('Base', base), runText('Head', head), ...labelsText(labels)] },
+    {
+      type: 'list',
+      items: [
+        runText('Base', base),
+        runText('Head', head),
+        ...configText(configs),
+        ...labelsText(labels),
+      ],
+    },
     ...warningBlocks(warnings),
     ...casesBlocks(cases),
     ...flipBlocks(flips, trialRateFell(comparison.rates)),
@@ -135,6 +145,13 @@ function runText(side: string, { runId, time, runs, stoppedBy }: RunRef): string
   return `${side}: run ${runId}, started ${timeText(time)} UTC${latest}${stopped}`;
 }
 
+/** One list item for the config fields that differ, or none: `Config that differs: model: a → b · effort: low → high`. */
+function configText(changes: readonly Difference[]): string[] {
+  if (changes.length === 0) return [];
+  const fields = changes.map(({ name, base, head }) => `${name}: ${base} → ${head}`);
+  return [`Config that differs: ${fields.join(' · ')}`];
+}
+
 /** One list item for the labels that differ, or none. */
 function labelsText(labels: readonly Difference[]): string[] {
   if (labels.length === 0) return [];
@@ -182,7 +199,8 @@ function casesBlocks({
   return sentences.length === 0 ? [] : [{ type: 'paragraph', text: sentences.join(' ') }];
 }
 
-function idsText(ids: readonly string[]): string {
+/** The first few ids (or hashes) of a list, joined by commas; one more word counts the rest. */
+export function idsText(ids: readonly string[]): string {
   const more = ids.length - MAX_LISTED_IDS;
   return more > 0 ? `${ids.slice(0, MAX_LISTED_IDS).join(', ')}, … ${more} more` : ids.join(', ');
 }

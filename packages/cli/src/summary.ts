@@ -1,5 +1,6 @@
 import { describeValue } from '@trialkit/core/util';
 import { labelChanges, policyChanges } from './changes.js';
+import { seriesKey } from './config.js';
 import type {
   Flip,
   Flips,
@@ -11,7 +12,7 @@ import type {
   SeriesSummary,
   SummaryOptions,
 } from './types.js';
-import { byStartTime, compareNames, label, MISSING } from './util.js';
+import { byStartTime, compareNames } from './util.js';
 
 /** The options with their defaults. */
 interface Settings {
@@ -71,7 +72,7 @@ function resolveOptions({ by = DEFAULT_BY, mark, since, last }: SummaryOptions):
 function summarizeEval(runs: readonly HistoryRun[], settings: Settings): SeriesSummary[] {
   const groups = new Map<string, { key: string[]; runs: HistoryRun[] }>();
   for (const run of runs) {
-    const key = settings.by.map((name) => label(run.labels, name) || MISSING);
+    const key = seriesKey(run, settings.by);
     const id = JSON.stringify(key);
     const group = groups.get(id);
     if (group) group.runs.push(run);

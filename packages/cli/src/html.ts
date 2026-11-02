@@ -13,6 +13,7 @@ import {
 } from './format.js';
 import { type Html, html, raw } from './markup.js';
 import { CASES_STYLE, caseList } from './run-cases.js';
+import { configDetails } from './run-config.js';
 import type {
   EvalSummary,
   HistorySummary,
@@ -153,7 +154,7 @@ ${caseList(run.cases, trials.get(run.runId))}
   )}`;
 }
 
-/** What the page says about the run: eval, series, start, id, outcomes, flags and labels. */
+/** What the page says about the run: eval, series, start, id, outcomes, flags, labels and config. */
 function runHeader(evalName: string, { series, colorIndex }: ChartSeries, run: SeriesRun): Html {
   const labels = Object.entries(run.labels);
   const flags = notes(run);
@@ -162,7 +163,8 @@ function runHeader(evalName: string, { series, colorIndex }: ChartSeries, run: S
 <p class="muted">Started ${timeText(run.time)} UTC · run <code>${run.runId}</code></p>
 <p>${outcomes(run)}</p>
 ${flags.text !== '' && html`<p>${flags}</p>`}
-<p class="muted">${labels.length === 0 ? 'No labels.' : html`Labels: ${labels.map(([name, value], i) => html`${i > 0 && ' '}<code>${name}=${value}</code>`)}`}</p>`;
+<p class="muted">${labels.length === 0 ? 'No labels.' : html`Labels: ${labels.map(([name, value], i) => html`${i > 0 && ' '}<code>${name}=${value}</code>`)}`}</p>
+${configDetails(run)}`;
 }
 
 /** The series' line key and name, kept on one line. */

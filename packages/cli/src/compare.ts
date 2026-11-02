@@ -1,5 +1,6 @@
 import { rateDifference } from '@trialkit/core';
 import { labelChanges, policyChanges } from './changes.js';
+import { byText, configDifferences, seriesKey } from './config.js';
 import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { plural, policyValueText } from './format.js';
 import { caseFlipKind, changeKind, endedInError, regressionOf, resolveGate } from './gate.js';
@@ -25,9 +26,9 @@ import type {
   SideState,
   TagRates,
 } from './types.js';
-import { byStartTime, compareNames, label, MISSING } from './util.js';
+import { byStartTime, compareNames, MISSING } from './util.js';
 
-/** The runs of one eval that have the same values of the `by` labels, on each side. */
+/** The runs of one eval that have the same values of the `by` names, on each side. */
 interface Pairing {
   name: string;
   key: string[];
@@ -84,11 +85,13 @@ const MAX_LISTED_RUNS = 5;
 
 /**
  * Compares two sets of runs, for example the runs of the base branch and the runs of a pull
- * request. It pairs the runs by the eval and the values of the `by` labels (default: `model`). For
- * each pair of series, it takes the latest completed run of each side and compares the outcome of
- * each case and each set check, the pass rates (overall and per tag, over the cases that passed or
- * failed in both runs), and what differs between the runs: the dataset, the trial policy, the
- * scorers, the judges and the labels.
+ * request. It pairs the runs by the eval and the values of the `by` names (default: `model`; a
+ * label, `config` or `config.<path>`). For each pair of series, it takes the latest completed run
+ * of each side and compares the outcome of each case and each set check, the pass rates (overall
+ * and per tag, over the cases that passed or failed in both runs), and what differs between the
+ * runs: the dataset, the trial policy, the scorers, the judges, the config and the labels. A
+ * config that differs is information, not a warning: it is what a comparison of two configs is
+ * about.
  *
  * It compares a case only when both runs ran the same input: a case whose `inputHash` differs
  * between the two runs is listed in `cases.inputChanged`, with no flip and no rate. A run or a case
@@ -108,7 +111,7 @@ const MAX_LISTED_RUNS = 5;
  * it passed or failed).
  *
  * Throws an `Error` that names the runs when a side has several completed runs of a series and no
- * run has a value for any `by` label: nothing tells those runs apart, so the latest run would stand
+ * run has a value for any `by` name: nothing tells those runs apart, so the latest run would stand
  * for all of them. An empty `by` pairs the latest completed run of each eval and does not throw.
  */
 export function compareRuns(
@@ -148,7 +151,7 @@ function pairRuns(
     ['head', head],
   ] as const) {
     for (const run of runs) {
-      const key = by.map((name) => label(run.labels, name) || MISSING);
+      const key = seriesKey(run, by);
       const id = JSON.stringify([run.evalName, key]);
       const pairing = pairings.get(id) ?? { name: run.evalName, key, base: [], head: [] };
       pairing[side].push(run);
@@ -183,7 +186,6 @@ function rejectAmbiguousRuns(pairings: readonly Pairing[], by: readonly string[]
 }
 
 function ambiguousRunsMessage(found: readonly AmbiguousRuns[], by: readonly string[]): string {
-  const labels = `${by.length === 1 ? 'label' : 'labels'} ${by.join(', ')}`;
   const lines = found.map(({ side, name, runs }) => {
     const listed = runs.slice(0, MAX_LISTED_RUNS).map(({ runId, file }) => `${runId} (${file})`);
     const more = runs.length - listed.length;
@@ -191,9 +193,9 @@ function ambiguousRunsMessage(found: readonly AmbiguousRuns[], by: readonly stri
     return `- ${side}, eval "${name}": ${plural(runs.length, 'completed run')}: ${listed.join(', ')}${rest}`;
   });
   return [
-    `cannot choose a run: a side has several completed runs of one eval, and no run has a value for the ${labels}. The runs may be one run for each model, and the comparison would use only the latest run.`,
+    `cannot choose a run: a side has several completed runs of one eval, and no run has a value for ${byText(by)}. The runs may be one run for each model, and the comparison would use only the latest run.`,
     ...lines,
-    "Give each run a label that tells it apart, for example labels: { model: '<model>' }, or choose other labels with --by. --by= pairs the latest completed run of each eval.",
+    "Give each run a label that tells it apart, for example labels: { model: '<model>' }, or choose other names with --by, for example config.model. --by= pairs the latest completed run of each eval.",
   ].join('\n');
 }
 
@@ -398,7 +400,13 @@ function differences(base: HistoryRun, head: HistoryRun): Difference[] {
       head: value,
     }),
   );
-  return [...dataset, ...policy, ...scorerDifferences(base.scorers, head.scorers), ...labels];
+  return [
+    ...dataset,
+    ...policy,
+    ...scorerDifferences(base.scorers, head.scorers),
+    ...configDifferences(base, head),
+    ...labels,
+  ];
 }
 
 /** The differences between the scorers of two runs: their versions and, for judges, `data.judge`. */
