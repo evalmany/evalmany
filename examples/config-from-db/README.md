@@ -141,7 +141,7 @@ The moves do not depend on where the config lives: read the active config, give 
 
 A replay answers only the exact request that was recorded. A change to a row of `db.json`, a prompt, a ticket or `src/classify.ts` makes a new request, and `pnpm test` fails with cases in `error` (`404 No recording matches POST …`). Then:
 
-1. Run `pnpm record` with `OPENROUTER_API_KEY` set. A recording replaces `cassette.json` and adds one run of each config to `history/`. Record twice, as here: both runs of each config are in `history/`, and the cassette holds the second. When the tickets or the check changed, delete `history/` first, so that a report does not mix two evals.
+1. Run `pnpm record` with `OPENROUTER_API_KEY` set. A recording replaces `cassette.json` and adds one run of each config to `history/`. Record twice, as here: both runs of each config are in `history/`, and the cassette holds the second. When the tickets or the check changed, delete `history/` first, so that a report does not mix two evals. The history keeps no stack of an error (`withoutStacks` in `promote.ts`), because a stack lists the folders of your machine. `pnpm check:docs` fails for a history that names one.
 2. Run `pnpm format` and `pnpm docs:reports` in the repository root (`pnpm build` first). `saveCassette` writes short arrays on many lines, and the formatter puts them on one line. `docs:reports` writes the report above again.
 3. Read the diff, update the numbers in this file, and commit.
 

@@ -3,9 +3,9 @@
 // decides as it did for the recording. A change to a row of `db.json`, a prompt or a ticket makes a
 // request that the cassette does not hold: a case ends in `error`, and this test fails. README.md
 // shows how to record again.
-import type { RunStarted } from '@trialkit/core';
+import type { RunStarted, TrialCompleted, TrialkitEvent } from '@trialkit/core';
 import { expect, it } from 'vitest';
-import { checkPromotion, describeDecision } from './promote.ts';
+import { checkPromotion, describeDecision, withoutStacks } from './promote.ts';
 import { PRODUCTION, readConfig } from './src/db.ts';
 
 it('replays the recorded check: the candidate regresses, so it does not replace production', async () => {
@@ -63,4 +63,87 @@ it.each([1, 2])('prints no update when trialkit compare exits with %i', (status)
 
   expect(text).toContain('Do not promote "candidate"');
   expect(text).not.toContain('set the config');
+});
+
+/** A `TrialCompleted` event of the case `case`, with the outcome and the error that a test gives. */
+const trialCompleted = (rest: Pick<TrialCompleted, 'outcome' | 'error'>): TrialCompleted => ({
+  schemaVersion: 1,
+  runId: 'run',
+  time: '2026-01-01T00:00:00.000Z',
+  type: 'TrialCompleted',
+  caseId: 'case',
+  trial: 1,
+  scores: [],
+  durationMs: 1,
+  ...rest,
+});
+
+const error = {
+  name: 'TypeError',
+  message: 'fetch failed',
+  stack:
+    'TypeError: fetch failed\n    at file:///C:/Users/ada/app/node_modules/openai/index.js:1:1',
+  cause: {
+    name: 'Error',
+    message: 'read ECONNRESET',
+    stack: 'Error: read ECONNRESET\n    at /home/ada/app/net.js:2:2',
+    cause: {
+      name: 'Error',
+      message: 'socket hang up',
+      stack: 'Error: socket hang up\n    at /Users/ada/x.js:3:3',
+    },
+  },
+};
+
+// A history that goes into git must not name the folders of the machine that recorded it. An outage
+// ends a trial in `error`. A task that throws a reply it cannot read, as `classify` does, ends it in
+// `fail`. Both trials carry the error with its stack.
+it.each(['error', 'fail'] as const)(
+  'writes no stack to a history, not even the stack of a cause (%s trial)',
+  async (outcome) => {
+    const written: TrialkitEvent[] = [];
+    const trial = trialCompleted({ outcome, error });
+
+    await withoutStacks({ onEvent: (event) => void written.push(event) }).onEvent(trial);
+
+    expect(written).toStrictEqual([
+      {
+        ...trial,
+        error: {
+          name: 'TypeError',
+          message: 'fetch failed',
+          cause: {
+            name: 'Error',
+            message: 'read ECONNRESET',
+            cause: { name: 'Error', message: 'socket hang up' },
+          },
+        },
+      },
+    ]);
+  },
+);
+
+it('passes an event without an error on as it is, and closes the reporter that it wraps', async () => {
+  const written: TrialkitEvent[] = [];
+  let closed = 0;
+  const reporter = withoutStacks({
+    onEvent: (event) => void written.push(event),
+    close: () => void closed++,
+  });
+  const started: TrialkitEvent = {
+    schemaVersion: 1,
+    runId: 'run',
+    time: '2026-01-01T00:00:00.000Z',
+    type: 'TrialStarted',
+    caseId: 'case',
+    trial: 1,
+  };
+  const passed = trialCompleted({ outcome: 'pass' });
+
+  await reporter.onEvent(started);
+  await reporter.onEvent(passed);
+  await reporter.close?.();
+
+  expect(written).toStrictEqual([started, passed]);
+  expect(closed).toBe(1);
 });

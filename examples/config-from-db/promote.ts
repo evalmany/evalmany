@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type Reporter, type RunResult, runEval } from '@trialkit/core';
+import { type Reporter, type RunResult, runEval, type TrialCompleted } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { clientFor, type Mode } from './openrouter.ts';
 import { type Config, PRODUCTION, readConfig } from './src/db.ts';
@@ -33,8 +33,9 @@ export interface Promotion {
 /**
  * Runs the eval on the config of the row `production` and then on the config of the row
  * `candidate`, and asks `trialkit compare` whether the candidate regressed against production. Both
- * runs go into one history. A recording keeps its history in `history/`; the runs of any other mode
- * go to a folder that this function removes. `reporters` also get the events of both runs.
+ * runs go into one history. A recording keeps its history in `history/`, with no stack of an error
+ * in it (`withoutStacks`); the runs of any other mode go to a folder that this function removes.
+ * `reporters` also get the events of both runs.
  */
 export async function checkPromotion(
   candidate: string,
@@ -52,7 +53,7 @@ export async function checkPromotion(
   const client = clientFor(mode);
   const history = mode === 'record' ? HISTORY : mkdtempSync(join(tmpdir(), 'promote-'));
   const hashes = configHashes();
-  const record = jsonlFile({ dir: history });
+  const record = withoutStacks(jsonlFile({ dir: history }));
   const evaluate = async (name: string, config: Config): Promise<EvaluatedRun> => {
     const result = await runEval(triageEval(client, config), {
       concurrency: 4,
@@ -85,6 +86,30 @@ export function describeDecision(candidate: string, status: number, configHash: 
     `Promote "${candidate}": it passed the gate. The script writes nothing. The update:`,
     `  set the config of "${PRODUCTION}" to the config of "${candidate}", if that config still has the hash ${hash}`,
   ].join('\n');
+}
+
+type TrialError = NonNullable<TrialCompleted['error']>;
+
+/** An error as the history keeps it: the name, the message and the cause, not the stack. */
+function withoutStack({ name, message, cause }: TrialError): TrialError {
+  return { name, message, ...(cause && { cause: withoutStack(cause) }) };
+}
+
+/**
+ * Wraps the reporter of a history that goes into git. The stack of an error lists the folders of the
+ * machine that ran the eval, with the name of its user, so the copy has no stack, in a cause too.
+ * Core records at most three causes, so the recursion ends.
+ */
+export function withoutStacks(reporter: Reporter): Reporter {
+  return {
+    onEvent: (event) =>
+      reporter.onEvent(
+        event.type === 'TrialCompleted' && event.error
+          ? { ...event, error: withoutStack(event.error) }
+          : event,
+      ),
+    close: () => reporter.close?.(),
+  };
 }
 
 /**
