@@ -288,7 +288,7 @@ export async function openRun<I, E>(
         // The runner refused what the trial did: the case ends in `error`, whatever the counted
         // trials decided, because the runner fails the test anyway.
         recordTrial(evalCase, result, end.stopped);
-        return { ...result, outcome: 'error', reason: errorReason(result, caseSignal) };
+        return erroredCase(result);
       }
       recordTrial(evalCase, result, end);
     }
@@ -320,7 +320,8 @@ export async function openRun<I, E>(
     result: CaseResult,
     caseSignal: AbortSignal | undefined,
   ): CaseResult {
-    const stop = shouldContinue(result, policy) ? stopCause() : undefined;
+    const wanted = shouldContinue(result, policy);
+    const stop = wanted ? stopCause() : undefined;
     if (stop !== undefined) stoppedBy ??= stop;
     const verdict = decide(result.passes, result.passes + result.failures, policy);
     if (verdict !== undefined) {
@@ -330,17 +331,17 @@ export async function openRun<I, E>(
     if (stop === 'tokenBudget' && result.errors <= policy.errorRetries) {
       return { ...result, outcome: 'skip', reason: `${budgetReason()} before the verdict` };
     }
-    return { ...result, outcome: 'error', reason: errorReason(result, caseSignal) };
+    // The errors used up the retries: the error of the last trial is the reason.
+    if (!wanted) return erroredCase(result);
+    // The policy wanted another trial, and an abort or `finish()` kept it from starting.
+    return erroredCase(result, cutShort(caseSignal));
   }
 
   /**
-   * The reason of a case that ended in `error`: the error of its last trial that has one. When no
-   * trial erred, the trials passed or failed but did not decide, and the reason says what kept the
-   * next one from starting: the run was aborted, the case was aborted, or `finish()` was called.
+   * Why a wanted trial did not start, as the reason of the case says it: the signal of the run or
+   * of the case aborted, or `finish()` ended the run.
    */
-  function errorReason({ trials }: CaseResult, caseSignal: AbortSignal | undefined): string {
-    const error = trials.findLast((trial) => trial.outcome === 'error')?.error;
-    if (error) return `${error.name}: ${error.message}`;
+  function cutShort(caseSignal: AbortSignal | undefined): string {
     if (runSignal.aborted) return 'run aborted before the verdict';
     return caseSignal?.aborted
       ? 'case aborted before the verdict'
@@ -474,6 +475,22 @@ function shouldContinue(result: CaseResult, policy: ResolvedPolicy): boolean {
   const counted = result.passes + result.failures;
   if (counted >= policy.trials || result.errors > policy.errorRetries) return false;
   return !(policy.earlyStop && decide(result.passes, counted, policy));
+}
+
+/**
+ * The result of a case that ends in `error`. The reason is the error of the last trial, `<name>:
+ * <message>`, when that trial erred. `cut` says that an abort or `finish()` kept a wanted trial from
+ * starting: the reason is then `cut`, and `; last error: <name>: <message>` follows it when the last
+ * trial erred. A trial that passed or failed after an earlier error supersedes it, so that error is
+ * not in the reason.
+ */
+function erroredCase(result: CaseResult, cut?: string): CaseResult {
+  const last = result.trials.at(-1);
+  const error = last?.outcome === 'error' ? last.error : undefined;
+  const lastError = error && `${error.name}: ${error.message}`;
+  const detail = lastError === undefined ? '' : `; last error: ${lastError}`;
+  const reason = cut === undefined ? lastError : `${cut}${detail}`;
+  return { ...result, outcome: 'error', ...(reason !== undefined && { reason }) };
 }
 
 /** The outcome and the reason of a case whose counted trials decided the verdict. */

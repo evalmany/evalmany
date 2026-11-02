@@ -1240,7 +1240,9 @@ describe('runCase with a signal', () => {
     const first = await run.runCase(a, { signal: controller.signal });
     const second = await run.runCase(b);
     expect(first).toMatchObject({ outcome: 'error', errors: 1 });
-    expect(first.reason).toMatch(/^AbortError/);
+    // The case had retries left, so the abort kept a wanted trial from starting: the reason names
+    // the abort and then the error that the abort caused.
+    expect(first.reason).toMatch(/^case aborted before the verdict; last error: AbortError/);
     expect(second.outcome).toBe('pass');
     expect(calls).toEqual(['a', 'b']);
     // The signal of one case is not the signal of the run.
@@ -1277,7 +1279,7 @@ describe('runCase with a signal', () => {
   });
 });
 
-describe('a case that ended before its verdict with no error to show', () => {
+describe('a case that an abort or finish() kept from its verdict', () => {
   const only = { id: 'only', input: 'in', expected: 'right' };
   // The signal of a trial aborts when the trial ends, so `abort` runs between two trials: the
   // first trial passed, and the policy wants two more.
@@ -1380,7 +1382,7 @@ describe('a case that ended before its verdict with no error to show', () => {
     expect(reporter.events.map((event) => event.type)).not.toContain('CaseCompleted');
   });
 
-  it('shows the error of an earlier trial when no later trial erred', async () => {
+  it('does not show an error that a later trial superseded', async () => {
     const controller = new AbortController();
     let calls = 0;
     const result = await runEval(
@@ -1394,15 +1396,57 @@ describe('a case that ended before its verdict with no error to show', () => {
       ),
       { signal: controller.signal },
     );
+    // Trial 1 erred and trial 2 passed: the abort came after the pass, so the reason names it alone.
     expect(result.cases[0]).toMatchObject({
       outcome: 'error',
-      reason: 'Error: boom',
+      reason: 'run aborted before the verdict',
       passes: 1,
       errors: 1,
     });
   });
 
-  it('puts the error of the last trial before the abort, when that trial erred', async () => {
+  it('adds the error of the trial that the abort followed', async () => {
+    const controller = new AbortController();
+    const result = await runEval(
+      single(
+        async (_, ctx) => {
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          throw Object.assign(new Error('boom'), { status: 503 });
+        },
+        { trials: 3, errorRetries: 1 },
+      ),
+      { signal: controller.signal },
+    );
+    // The error is about infrastructure, so the trial ended in `error`, and a retry was left.
+    expect(result.cases[0]).toMatchObject({
+      outcome: 'error',
+      reason: 'run aborted before the verdict; last error: Error: boom',
+      passes: 0,
+      errors: 1,
+    });
+    expect(result.summary).toMatchObject({ ok: false, stoppedBy: 'signal' });
+  });
+
+  it('adds the abort error when the abort ended a trial that had a retry left', async () => {
+    const controller = new AbortController();
+    const result = await runEval(
+      single(
+        async (_, ctx) => {
+          controller.abort();
+          ctx.signal.throwIfAborted();
+          return 'right';
+        },
+        { trials: 3, errorRetries: 1 },
+      ),
+      { signal: controller.signal },
+    );
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', passes: 0, errors: 1 });
+    expect(result.cases[0]?.reason).toMatch(
+      /^run aborted before the verdict; last error: AbortError/,
+    );
+  });
+
+  it('shows the error alone when the errors used up the retries, also the error of an abort', async () => {
     const controller = new AbortController();
     const result = await runEval(
       single(
@@ -1415,8 +1459,33 @@ describe('a case that ended before its verdict with no error to show', () => {
       ),
       { signal: controller.signal },
     );
+    // No retry was left: the trial ended the case, not the abort.
     expect(result.cases[0]).toMatchObject({ outcome: 'error', passes: 0, errors: 1 });
     expect(result.cases[0]?.reason).toMatch(/^AbortError/);
+    expect(result.cases[0]?.reason).not.toContain('before the verdict');
+  });
+
+  it('adds no error for a trial that failed, even when the task threw: only a trial in error counts', async () => {
+    const controller = new AbortController();
+    const result = await runEval(
+      single(
+        async (_, ctx) => {
+          ctx.signal.addEventListener('abort', () => controller.abort(), { once: true });
+          // A parser of the reply throws: no infrastructure problem, so the trial fails, with its error.
+          throw new TypeError('bad json');
+        },
+        // A majority of 3 needs a second failure to decide: one failure leaves the verdict open.
+        { trials: 3, verdict: 'majority' },
+      ),
+      { signal: controller.signal },
+    );
+    expect(result.cases[0]).toMatchObject({
+      outcome: 'error',
+      reason: 'run aborted before the verdict',
+      failures: 1,
+      errors: 0,
+    });
+    expect(result.cases[0]?.trials[0]?.error).toMatchObject({ name: 'TypeError' });
   });
 });
 
@@ -1481,7 +1550,9 @@ describe('summary.stoppedBy', () => {
       { tokenBudget: 10, signal: controller.signal },
     );
     expect(result.cases[0]).toMatchObject({ outcome: 'error', errors: 1 });
-    expect(result.cases[0]?.reason).toMatch(/^AbortError/);
+    expect(result.cases[0]?.reason).toMatch(
+      /^run aborted before the verdict; last error: AbortError/,
+    );
     expect(result.summary).toMatchObject({
       ok: false,
       stoppedBy: 'signal',
