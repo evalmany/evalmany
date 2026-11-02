@@ -56,20 +56,20 @@ LOOP = asyncio.Runner()
 WATCHDOG_SECONDS = 100
 
 
-def decode(wire: Any, floats: bool) -> Any:
+def decode(wire: Any, *, floats: bool) -> Any:
     if wire is None or isinstance(wire, bool | str | float):
         return wire
     if isinstance(wire, int):
         return float(wire) if floats else wire
     if isinstance(wire, list):
-        return [decode(item, floats) for item in wire]
+        return [decode(item, floats=floats) for item in wire]
     if "$n" in wire:
         specials = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf, "-0": -0.0}
         return specials[wire["$n"]]
     if "$big" in wire:
         number = int(wire["$big"], 16)
         return to_float(number) if floats else number
-    return {key: decode(item, floats) for key, item in wire["$o"]}
+    return {key: decode(item, floats=floats) for key, item in wire["$o"]}
 
 
 def to_float(number: int) -> float:
@@ -95,13 +95,13 @@ def op_rate_difference(request: dict[str, Any]) -> list[float]:
 
 def value_op(function: Callable[[Any], Any]) -> Callable[[dict[str, Any]], Any]:
     """An operation that applies `function` to the decoded `value` of the request."""
-    return lambda request: function(decode(request["value"], request.get("floats", False)))
+    return lambda request: function(decode(request["value"], floats=request.get("floats", False)))
 
 
 # --- errors ------------------------------------------------------------------------------------
 
 
-def build_error(shape: dict[str, Any], floats: bool) -> BaseException:
+def build_error(shape: dict[str, Any], *, floats: bool) -> BaseException:
     """The exception of the shape: a name, a message, a status, a brand and a cause."""
     name = shape["name"]
     if "errno" in shape:
@@ -119,25 +119,25 @@ def build_error(shape: dict[str, Any], floats: bool) -> BaseException:
             # A built-in that takes other arguments.
             error = type(name, (Exception,), {})(shape["message"])
     if "status" in shape:
-        error.status = decode(shape["status"], floats)  # type: ignore[attr-defined]
+        error.status = decode(shape["status"], floats=floats)  # type: ignore[attr-defined]
     if "statusCode" in shape:
-        error.status_code = decode(shape["statusCode"], floats)  # type: ignore[attr-defined]
+        error.status_code = decode(shape["statusCode"], floats=floats)  # type: ignore[attr-defined]
     if shape.get("infrastructure"):
         error.trialkit = "infrastructure"  # type: ignore[attr-defined]
     if "cause" in shape:
-        error.__cause__ = build_error(shape["cause"], floats)
+        error.__cause__ = build_error(shape["cause"], floats=floats)
     return error
 
 
 def op_classify(request: dict[str, Any]) -> str:
-    return error_class(build_error(request["shape"], request.get("floats", False)))
+    return error_class(build_error(request["shape"], floats=request.get("floats", False)))
 
 
 # --- dataset -----------------------------------------------------------------------------------
 
 
-def make_case(wire: dict[str, Any], floats: bool) -> EvalCase[Any, Any]:
-    fields = {key: decode(value, floats) for key, value in wire.items() if key != "id"}
+def make_case(wire: dict[str, Any], *, floats: bool) -> EvalCase[Any, Any]:
+    fields = {key: decode(value, floats=floats) for key, value in wire.items() if key != "id"}
     if isinstance(fields.get("tags"), list):
         fields["tags"] = tuple(fields["tags"])
     return EvalCase(id=wire["id"], **fields)
@@ -145,7 +145,7 @@ def make_case(wire: dict[str, Any], floats: bool) -> EvalCase[Any, Any]:
 
 def op_dataset(request: dict[str, Any]) -> dict[str, str]:
     floats = request.get("floats", False)
-    dataset = Dataset(cases=[make_case(case, floats) for case in request["cases"]])
+    dataset = Dataset(cases=[make_case(case, floats=floats) for case in request["cases"]])
     return {"hash": dataset_hash(dataset), "canonical": canonical_json(hashed_cases(dataset))}
 
 
@@ -320,7 +320,7 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "canonical": value_op(canonical_json),
     "describe": value_op(describe_value),
     "eventProblem": lambda request: json_problem(
-        decode(request["value"], request.get("floats", False)), request["inside"]
+        decode(request["value"], floats=request.get("floats", False)), request["inside"]
     ),
     "jsNumber": value_op(js_number),
     "nestsTooDeep": lambda request: nests_too_deep(request["text"]),
