@@ -6,7 +6,7 @@ import { expect } from 'vitest';
 import { client, replaying } from './openrouter.ts';
 import { type Classification, classify } from './src/classify.ts';
 
-const TASK_MODEL = 'deepseek/deepseek-v4.1-flash';
+const TASK_MODEL = 'z-ai/glm-5.3-flash';
 const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';
 
 // Only a reader can grade a free-text summary, so a second model does it.

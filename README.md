@@ -19,7 +19,7 @@ import { expect } from 'vitest';
 import { client } from './openrouter.ts'; // an OpenAI client for OpenRouter
 import { type Classification, classify } from './src/classify.ts'; // the app's code
 
-const TASK_MODEL = 'deepseek/deepseek-v4.1-flash';
+const TASK_MODEL = 'z-ai/glm-5.3-flash';
 const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';
 
 // A free-text summary needs a reader, so a second model grades it.
@@ -62,12 +62,12 @@ describeEval(
 Each `it` is one case, and its body runs as up to three trials (`trials: 3`). `run` calls the app, `expect` checks the category, and `score` gives the summary to the judge. The run writes its record to `eval-results/`. This is the eval of [`examples/minimal`](examples/minimal), which also labels each run with its model. There, `pnpm test` replays a recording of the model calls, and the verbose reporter of Vitest prints the trial counts under each test:
 
 ```text
- ✓ classify.eval.test.ts > classify > double-charge 11ms
+ ✓ classify.eval.test.ts > classify > double-charge 12ms
 
    ❯ trials
      ↳ 2/2 trials passed
 
- ✓ classify.eval.test.ts > classify > crash 2ms
+ ✓ classify.eval.test.ts > classify > crash 3ms
 
    ❯ trials
      ↳ 2/2 trials passed
