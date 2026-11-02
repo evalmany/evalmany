@@ -242,6 +242,29 @@ evalSuite(triageEval(target, judge), {
 
 Run one case with the runner's name filter: `vitest run -t double-charge`. A set check never passes or fails over a subset of cases. When a name filter drops cases, the check is `skip` with the reason `partial: <k> of <n> cases ran`.
 
+A script runs the same definition without a test runner. [`scripts/run-evals.ts`](../examples/support-triage/scripts/run-evals.ts) compares models with `runEval`: one run for each model, with four cases at a time, and the same record as the test runner.
+
+```ts
+// scripts/run-evals.ts (shortened)
+import { consoleReporter, runEval } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
+import { evalSetup } from '../evals/setup.ts';
+import { runLabels, triageEval } from '../evals/triage.eval.ts';
+
+const reporters = [consoleReporter(), jsonlFile({ dir: 'eval-results' })];
+const results = await Promise.all(
+  process.argv.slice(2).map((spec) => {
+    const { target, judge } = evalSetup(spec);
+    return runEval(triageEval(target, judge), {
+      reporters,
+      labels: runLabels(target, judge),
+      concurrency: 4,
+    });
+  }),
+);
+process.exitCode = results.every((result) => result.summary.ok) ? 0 : 1;
+```
+
 ## Level 3: a black-box eval
 
 A black-box eval calls the product through its public interface, as a user's client does. It needs the address of the product and nothing else. It does not import the code of the product. It measures the whole chain: the interface, the steps behind it and the model.
