@@ -2,11 +2,11 @@
 // property generates a value (or a scenario, a file, a folder), gives it to the built
 // @trialkit/core and to trialkit.core in Python (scripts/parity/oracle.py, one process for the whole
 // run), and fails when the two answer differently. The properties are: canonical JSON, the
-// description of a value, the check of a value in an event, the text of a number, Wilson intervals,
-// the class of a thrown value, the dataset hash, the readers of JSON Lines files, and runs of
-// scenarios (outcomes, counts, set checks, summary, events). Each property has a fixed seed, so a
-// failure is the same on every run, and the counts keep a run under 30 s. A failure prints the seed
-// and the smallest case that fast-check found.
+// description of a value, the check of a value in an event, the text of a number, Wilson intervals
+// and the difference of two rates, the class of a thrown value, the dataset hash, the readers of
+// JSON Lines files, and runs of scenarios (outcomes, counts, set checks, summary, events). Each
+// property has a fixed seed, so a failure is the same on every run, and the counts keep a run under
+// 30 s. A failure prints the seed and the smallest case that fast-check found.
 // The step needs the build (`pnpm build`) and the Python workspace (`uv sync`).
 //
 //   node scripts/parity.mjs [part of a property name ...]    (default: every property)

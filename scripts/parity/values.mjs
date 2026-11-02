@@ -32,9 +32,6 @@ const counts = fc
   )
   .map(([n, fraction]) => ({ n, passes: Math.min(n, Math.floor(fraction * (n + 1))) }));
 
-/** True when two doubles are equal up to the last digits. Newcombe's bounds use `hypot`. */
-const close = (a, b) => Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
-
 export function valueProperties(oracle) {
   const canonical = (floats) => ({
     name: `canonical JSON: the same text or the same refusal${floats ? ' (Python floats)' : ''}`,
@@ -108,7 +105,7 @@ export function valueProperties(oracle) {
       },
     },
     {
-      name: 'difference of two rates: the same, up to the last digits',
+      name: 'difference of two rates: the same, bit for bit',
       runs: 400,
       seed: 18,
       arbitrary: fc.tuple(
@@ -116,15 +113,13 @@ export function valueProperties(oracle) {
         counts.filter(({ n }) => n > 0),
       ),
       async predicate([a, b]) {
-        const ts = rateDifference(a, b);
+        const { difference, low, high } = rateDifference(a, b);
         const py = await oracle.ask({
           op: 'rateDifference',
           a: [a.passes, a.n],
           b: [b.passes, b.n],
         });
-        const [difference, low, high] = py.ok;
-        const same = close(ts.difference, difference) && close(ts.low, low) && close(ts.high, high);
-        if (!same) throw new Error(`${JSON.stringify(ts)} against ${JSON.stringify(py.ok)}`);
+        expectSame({ ok: [difference, low, high] }, py, `${JSON.stringify([a, b])}`);
       },
     },
   ];

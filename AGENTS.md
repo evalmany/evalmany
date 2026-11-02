@@ -19,8 +19,9 @@ Instructions for coding agents and contributors in this repository. Design and p
 
 ```sh
 pnpm install && uv sync
-pnpm check     # the gate: lint, typecheck, build, test, verify:packages, smoke, test:contract, check:docs, check:changed
+pnpm check     # the gate: lint, typecheck, build, test, verify:packages, smoke, parity, test:contract, check:docs, check:changed
 pnpm format    # Biome (TypeScript, JSON, Markdown, YAML) and ruff fixes
+node scripts/parity.mjs   # the properties that the TypeScript and Python cores must share, with fixed seeds; run pnpm build first. Add part of a name to run some (`node scripts/parity.mjs reading`); a failure prints the seed and the smallest case
 node scripts/contract.mjs jest   # the contract suite for one runner (vitest, jest, node-test) or one fixture workspace (jest-30); run pnpm build first
 node scripts/changed-check.mjs   # which test files `vitest run --changed` selects in the example for a prompt, dataset, unit test, service, eval definition, model wiring or label change; run it after you add a test file or an import to the example
 pnpm docs:reports   # write the report blocks of the docs (`trialkit report` on the histories of the examples); run it after pnpm build, and after a history changes
