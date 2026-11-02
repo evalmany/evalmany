@@ -151,7 +151,7 @@ describe('runEval outcomes', () => {
       await runEval(
         scriptedEval(
           { good: ['pass'], bad: ['fail'], broken: ['error'], parse: ['throw'] },
-          { attempts: 2, errorRetries: 1 },
+          { trials: 2, errorRetries: 1 },
         ),
       );
       await runEval(single(async (_, ctx) => ctx.skip('no account')));
@@ -610,7 +610,7 @@ describe('an option that is undefined', () => {
     const given = {
       ...scripted,
       dataset: { id: 'd', cases },
-      attempts: undefined,
+      trials: undefined,
       verdict: undefined,
       earlyStop: undefined,
       errorRetries: undefined,
@@ -719,7 +719,7 @@ describe('startRun', () => {
         await release.promise;
         return 'right';
       },
-      { attempts: 5, verdict: 'all', earlyStop: false },
+      { trials: 5, verdict: 'all', earlyStop: false },
     );
     const [evalCase] = definition.dataset.cases;
     if (!evalCase) throw new Error('no case');
@@ -979,7 +979,7 @@ describe('an aborted run', () => {
           ctx.signal.throwIfAborted();
           return 'right';
         },
-        { attempts: 1, verdict: 'all', errorRetries: 1 },
+        { trials: 1, verdict: 'all', errorRetries: 1 },
       ),
       { signal: controller.signal },
     );
@@ -1045,7 +1045,7 @@ describe('runCase with a signal', () => {
   ): EvalDefinition<string, string, string> =>
     single(task, {
       dataset: { id: 'two', cases: [a, b] },
-      attempts: 1,
+      trials: 1,
       verdict: 'all',
       errorRetries: 2,
     });
@@ -1106,7 +1106,7 @@ describe('runCase with a signal', () => {
 describe('events', () => {
   it('emits schema-valid events in order', async () => {
     const reporter = memoryReporter();
-    await runEval(scriptedEval({ a: ['fail', 'pass'] }, { attempts: 2, verdict: { atLeast: 1 } }), {
+    await runEval(scriptedEval({ a: ['fail', 'pass'] }, { trials: 2, verdict: { atLeast: 1 } }), {
       reporters: [reporter],
       labels: { commit: 'abc' },
     });

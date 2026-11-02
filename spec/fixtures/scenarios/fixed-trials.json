@@ -1,5 +1,5 @@
 {
-  "description": "Without early stop a case runs every attempt, unless an error trial ends it first. A fail followed by an error is still a fail; a pass followed by an error is an error. Same dataset and policy as early-stop, except for earlyStop.",
+  "description": "Without early stop a case runs every trial, unless an error trial ends it first. A fail followed by an error is still a fail; a pass followed by an error is an error. Same dataset and policy as early-stop, except for earlyStop.",
   "dataset": {
     "id": "fixed-trials",
     "cases": [
@@ -29,9 +29,9 @@
       }
     ]
   },
-  "policy": { "attempts": 3, "verdict": "all", "earlyStop": false },
+  "policy": { "trials": 3, "verdict": "all", "earlyStop": false },
   "expected": {
-    "policy": { "attempts": 3, "verdict": "all", "earlyStop": false, "errorRetries": 0 },
+    "policy": { "trials": 3, "verdict": "all", "earlyStop": false, "errorRetries": 0 },
     "datasetHash": "sha256:db0120c3fed85f09f4ad6466ee1fc1c227e5f894f93fbf1c64aab2c0ff296b14",
     "cases": [
       {

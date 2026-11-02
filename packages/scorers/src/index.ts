@@ -13,3 +13,10 @@ export {
   type SetMetric,
   setMatch,
 } from './set-match.js';
+export {
+  type ToolCall,
+  type ToolCallArgs,
+  type ToolCallOrder,
+  type ToolCallsOptions,
+  toolCalls,
+} from './tool-calls.js';

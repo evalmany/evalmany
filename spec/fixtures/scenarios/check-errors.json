@@ -41,7 +41,7 @@
     { "name": "marked cases only", "where": { "tag": "later" }, "atLeast": 1 }
   ],
   "expected": {
-    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:b1e6d9158add5c53fae512c78aac33edc36bb47b5b644fc3628793ab320d6862",
     "cases": [
       { "caseId": "fine", "outcome": "pass", "passes": 1, "failures": 0, "errors": 0, "trials": 1 },

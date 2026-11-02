@@ -212,6 +212,9 @@ export const tests = {
   },
   // The dataset and the output hold objects of another realm.
   'foreign realm > object': { state: 'passed', annotations: counts('1/1 trials passed') },
+  // A suite with no `reporters` option, and one with `reporters: []`.
+  'default reporter > first': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'no reporters > first': { state: 'passed', annotations: counts('1/1 trials passed') },
 
   // The test form (`describeEval`): the cases of `outcomes`, with the assertion of the body in
   // place of a failed score. The set checks are those of `outcomes`.
@@ -323,6 +326,7 @@ export const tests = {
     'definitions.ts',
     'TypeError',
   ),
+  'form default reporter > first': { state: 'passed', annotations: counts('1/1 trials passed') },
 };
 
 /**
@@ -331,7 +335,7 @@ export const tests = {
  * (`refusals` in `capabilities`), so `refusalTables` gives the tests and the events of one runner.
  * The message of a refused feature comes from core, after the body returned, with no frame of its
  * own: the stack is that of the call that declared the suite. Fake timers have a suite of their
- * own, with two attempts: the first trial installs them, and the second one does not run.
+ * own, with two trials: the first trial installs them, and the second one does not run.
  */
 const refusals = {
   'expect.soft': {
@@ -455,6 +459,10 @@ export const events = {
   'all skipped': { cases: { first: 'skip 0/0', second: 'skip 0/0' }, checks: {} },
   'token budget': { cases: { first: 'pass 1/1', second: 'skip 0/0' }, checks: {} },
   'foreign realm': { cases: { object: 'pass 1/1' }, checks: {} },
+  // The runs of the suites with no `reporters` option, which are in eval-results/. The suite with
+  // `reporters: []` has none.
+  'default reporter': { cases: { first: 'pass 1/1' }, checks: {} },
+  'form default reporter': { cases: { first: 'pass 1/1' }, checks: {} },
   // The test form writes the same events as the definition form, and one more failing case.
   'form outcomes': {
     cases: { ...outcomeCases, 'custom matcher': 'fail 0/2' },
@@ -478,6 +486,12 @@ export const events = {
     checks: {},
   },
 };
+
+/**
+ * The evals whose suite has no `reporters` option. The adapter writes each of their runs to
+ * `eval-results/` in the working directory (the workspace), and no other eval writes there.
+ */
+export const recordedByDefault = ['default reporter', 'form default reporter'];
 
 /**
  * The run of the focused test: the run that the `only` command of a harness starts. Its test file

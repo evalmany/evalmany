@@ -15,7 +15,7 @@
         "size": 1
       },
       "library": { "name": "@trialkit/core", "version": "0.0.0" },
-      "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+      "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
       "labels": {
         "l000": "v0",
         "l001": "v1",
@@ -153,7 +153,7 @@
       "time": "2026-01-15T09:30:05.623Z",
       "type": "TrialStarted",
       "caseId": "a",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -161,7 +161,7 @@
       "time": "2026-01-15T09:30:05.873Z",
       "type": "TrialCompleted",
       "caseId": "a",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "pass",
       "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
       "durationMs": 12.5
@@ -313,7 +313,7 @@
         "run_id": "{{mlflowRunId}}",
         "params": [
           { "key": "dataset.id", "value": "wide-v1" },
-          { "key": "policy.attempts", "value": "1" },
+          { "key": "policy.trials", "value": "1" },
           { "key": "policy.verdict", "value": "all" },
           { "key": "policy.earlyStop", "value": "true" },
           { "key": "policy.errorRetries", "value": "0" },

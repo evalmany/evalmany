@@ -18,22 +18,24 @@ const designPackages = design.slice(
   design.indexOf('**Package format'),
 );
 
+// A line of the design's package list starts with the name of the package. (A search of the whole
+// section would find `trialkit`, the name of the CLI, in any line.)
+const listed = (name) => designPackages.split(/\r?\n/).some((line) => line.startsWith(`${name} `));
+
 // Each TypeScript package: its own README, and a line in the design's package list.
 for (const dir of list('packages')) {
   const { name } = JSON.parse(read(join('packages', dir, 'package.json')));
   const own = join('packages', dir, 'README.md');
-  expect(existsSync(own) && read(own).includes(name), `${own}: missing, or does not name ${name}`);
-  expect(designPackages.includes(name), `docs/design.md §5: package list does not name ${name}`);
+  const title = existsSync(own) ? read(own).split(/\r?\n/, 1)[0] : undefined;
+  expect(title === `# ${name}`, `${own}: missing, or its title is not "# ${name}"`);
+  expect(listed(name), `docs/design.md §5: package list has no line for ${name}`);
 }
 
 // Each Python distribution: a line in the design's package list.
 for (const dir of list('python')) {
   const pyproject = read(join('python', dir, 'pyproject.toml'));
   const name = /^name = "([^"]+)"/m.exec(pyproject)?.[1];
-  expect(
-    name && designPackages.includes(name),
-    `docs/design.md §5: package list does not name ${name}`,
-  );
+  expect(name && listed(name), `docs/design.md §5: package list has no line for ${name}`);
 }
 
 // Each spec file: named in spec/README.md.

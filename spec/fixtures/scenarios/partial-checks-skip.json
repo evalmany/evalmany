@@ -32,7 +32,7 @@
     { "name": "all cases", "atLeast": 1 }
   ],
   "expected": {
-    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:5acb5ac39d2ea8a5a5e300218b452f53ade12533e92c32bb12e24ab3cfe3ef2d",
     "cases": [
       {

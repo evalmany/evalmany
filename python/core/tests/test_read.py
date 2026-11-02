@@ -44,14 +44,14 @@ def event(kind: str, run_id: str = "r1", **fields: Any) -> dict[str, Any]:
             "evalName": "e",
             "dataset": {"id": "d", "hash": "sha256:" + "0" * 64, "size": 1},
             "library": {"name": "l", "version": "1"},
-            "policy": {"attempts": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
+            "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
             "labels": {},
         },
         "CaseStarted": {"caseId": "c", "tags": []},
-        "TrialStarted": {"caseId": "c", "attempt": 1},
+        "TrialStarted": {"caseId": "c", "trial": 1},
         "TrialCompleted": {
             "caseId": "c",
-            "attempt": 1,
+            "trial": 1,
             "outcome": "pass",
             "scores": [],
             "durationMs": 1,
@@ -366,6 +366,217 @@ class TestReadRuns:
         assert str(raised.value) == (
             f"read_runs: paths must be a list of non-empty strings or paths, got {shown}"
         )
+
+
+class TestAttachments:
+    """`read_runs(paths, attachments=[...])` keeps the `Attachment` events that it is asked for."""
+
+    @staticmethod
+    def attached(
+        name: str, trial: int = 1, value: Any = None, run_id: str = "r1"
+    ) -> dict[str, Any]:
+        return event("Attachment", run_id, caseId="c", trial=trial, name=name, value=value)
+
+    def test_keeps_the_attachments_that_it_is_asked_for_as_parsed_and_in_file_order(
+        self, tmp_path: Path
+    ) -> None:
+        raw = self.attached("raw", 1, {"reply": "a"})
+        run = self.attached("run", 1, {"input": "x", "output": "y"})
+        other = self.attached("other", 2)
+        again = self.attached("raw", 2, "b")
+        events = [event("RunStarted"), raw, run, other, again, event("RunCompleted")]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        (found,) = list(read_runs([file], attachments=["raw", "run"]))
+
+        assert found.problems == []
+        assert found.runs[0].attachments == [raw, run, again]
+        assert types_of(found) == ["RunStarted", "RunCompleted"]
+        assert found.runs[0].complete is True
+
+    @pytest.mark.parametrize(
+        "option", [{}, {"attachments": None}, {"attachments": []}, {"attachments": ()}]
+    )
+    def test_keeps_no_attachment_unless_it_is_asked_for(
+        self, tmp_path: Path, option: dict[str, Any]
+    ) -> None:
+        events = [event("RunStarted"), self.attached("run"), event("RunCompleted")]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        (found,) = list(read_runs([file], **option))
+
+        assert found.runs[0].attachments == []
+
+    def test_keeps_nothing_for_a_name_that_no_attachment_has(self, tmp_path: Path) -> None:
+        events = [event("RunStarted"), self.attached("run"), event("RunCompleted")]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        (found,) = list(read_runs([file], attachments=["Run", "ru", ""]))
+
+        assert found.runs[0].attachments == []
+
+    def test_gives_each_run_its_own_attachments_also_when_the_lines_of_two_runs_alternate(
+        self, tmp_path: Path
+    ) -> None:
+        one, two = self.attached("run", 1, "one", "a"), self.attached("run", 1, "two", "b")
+        events = [event("RunStarted", "a"), event("RunStarted", "b"), two, one]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        (found,) = list(read_runs([file], attachments=["run"]))
+
+        assert [(run.run_id, run.attachments) for run in found.runs] == [("a", [one]), ("b", [two])]
+
+    def test_leaves_out_an_attachment_before_the_start_of_its_run_without_a_problem(
+        self, tmp_path: Path
+    ) -> None:
+        events = [self.attached("run"), event("RunStarted"), event("RunCompleted")]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        (found,) = list(read_runs([file], attachments=["run"]))
+
+        assert found.problems == []
+        assert found.runs[0].attachments == []
+
+    def test_leaves_out_an_attachment_after_the_end_of_its_run_without_a_problem(
+        self, tmp_path: Path
+    ) -> None:
+        events = [event("RunStarted"), event("RunCompleted"), self.attached("run")]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        (found,) = list(read_runs([file], attachments=["run"]))
+
+        assert found.problems == []
+        assert found.runs[0].attachments == []
+        assert found.runs[0].complete is True
+
+    def test_never_starts_a_run_from_an_attachment(self, tmp_path: Path) -> None:
+        file = write(tmp_path / "x.jsonl", *lines(self.attached("run")))
+
+        (found,) = list(read_runs([file], attachments=["run"]))
+
+        assert found.runs == []
+        assert found.problems == []
+
+    def test_never_marks_a_run_complete_from_an_attachment(self, tmp_path: Path) -> None:
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted"), self.attached("run")))
+
+        (found,) = list(read_runs([file], attachments=["run"]))
+
+        assert found.runs[0].complete is False
+        assert len(found.runs[0].attachments) == 1
+
+    def test_drops_the_attachments_of_a_run_that_an_earlier_file_has_with_the_run(
+        self, tmp_path: Path
+    ) -> None:
+        events = [event("RunStarted"), self.attached("run"), event("RunCompleted")]
+        first = write(tmp_path / "a.jsonl", *lines(*events))
+        second = write(tmp_path / "b.jsonl", *lines(*events))
+
+        found_first, found_second = list(read_runs([first, second], attachments=["run"]))
+
+        assert len(found_first.runs[0].attachments) == 1
+        assert found_second.runs == []
+        assert reasons(found_second) == [(None, f"run r1 is also in {first}")]
+
+    def test_drops_the_attachments_of_a_run_that_has_no_start_with_the_run(
+        self, tmp_path: Path
+    ) -> None:
+        events = [event("CaseStarted"), self.attached("run")]
+        file = write(tmp_path / "x.jsonl", *lines(*events))
+
+        (found,) = list(read_runs([file], attachments=["run"]))
+
+        assert found.runs == []
+        assert reasons(found) == [(None, "run r1 has no RunStarted event")]
+
+    @pytest.mark.parametrize("fields", [{}, {"name": ["run"]}, {"name": {"run": 1}}, {"name": 1}])
+    def test_leaves_out_an_attachment_whose_name_is_not_a_string_without_failing(
+        self, tmp_path: Path, fields: dict[str, Any]
+    ) -> None:
+        odd = {"schemaVersion": 1, "runId": "r1", "type": "Attachment", **fields}
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted"), odd))
+
+        (found,) = list(read_runs([file], attachments=["run", "1"]))
+
+        assert found.problems == []
+        assert found.runs[0].attachments == []
+
+    def test_keeps_an_attachment_without_a_check_of_its_other_fields(self, tmp_path: Path) -> None:
+        bare = {"schemaVersion": 1, "runId": "r1", "type": "Attachment", "name": "run"}
+        file = write(tmp_path / "x.jsonl", *lines(event("RunStarted"), bare))
+
+        (found,) = list(read_runs([file], attachments=["run"]))
+
+        assert found.problems == []
+        assert found.runs[0].attachments == [bare]
+
+    def test_reports_the_same_problems_for_an_attachment_line_with_the_option_and_without(
+        self, tmp_path: Path
+    ) -> None:
+        wrong_version = {**self.attached("run"), "schemaVersion": 2}
+        no_run_id = {**self.attached("run"), "runId": ""}
+        too_deep = self.attached("run", value=nested(500, "arrays"))
+        file = write(
+            tmp_path / "x.jsonl",
+            *lines(event("RunStarted"), wrong_version, no_run_id, too_deep),
+            '{"type": "Attachment", "name": "run"\n',
+            *lines(event("RunCompleted")),
+        )
+
+        (without,) = read(file)
+        (with_option,) = list(read_runs([file], attachments=["run"]))
+
+        assert reasons(without) == [
+            (2, "schemaVersion 2 is not supported"),
+            (3, "no run id"),
+            (4, LINE_TOO_DEEP),
+            (5, "invalid JSON"),
+        ]
+        assert reasons(with_option) == reasons(without)
+        assert with_option.runs[0].attachments == []
+
+    @asynctest
+    async def test_keeps_the_attachments_that_a_run_wrote_in_the_order_that_it_wrote_them(
+        self, tmp_path: Path
+    ) -> None:
+        async def task(case_id: str, ctx: Any) -> str:
+            ctx.attach("raw", {"reply": "x" * 1000})
+            return "right"
+
+        definition, _ = scripted_eval({"a": ["pass"]}, task=task)
+        result = await run_eval(definition, reporters=[jsonl_file(dir=tmp_path)])
+        file = tmp_path / f"scripted.{result.run_id}.jsonl"
+
+        (found,) = list(read_runs([file], attachments=["run", "raw"]))
+
+        (run,) = found.runs
+        assert [(item["name"], item["caseId"], item["trial"]) for item in run.attachments] == [
+            ("raw", "a", 1),
+            ("run", "a", 1),
+        ]
+        assert run.attachments[0]["value"] == {"reply": "x" * 1000}
+        assert run.attachments[1]["value"] == {"input": "a", "output": "right"}
+        assert len(run.events) == 6
+
+    @pytest.mark.parametrize(
+        ("attachments", "shown"),
+        [
+            ("run", '"run"'),
+            ([1], "[1]"),
+            ([None], "[null]"),
+            (["run", ["run"]], '["run",["run"]]'),
+            ({"run"}, "{'run'}"),
+            (5, "5"),
+        ],
+    )
+    def test_rejects_attachments_that_are_no_list_of_strings_when_it_is_called(
+        self, tmp_path: Path, attachments: Any, shown: str
+    ) -> None:
+        # The call raises, not the iteration: no `next` here.
+        with pytest.raises(TypeError) as raised:
+            read_runs([tmp_path], attachments=attachments)
+
+        assert str(raised.value) == f"read_runs: attachments must be a list of strings, got {shown}"
 
 
 class TestProblems:

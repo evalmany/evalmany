@@ -1,14 +1,18 @@
 {
   "name": "@trialkit/judge",
   "version": "0.1.0",
-  "description": "Model-graded scorers for trialkit: rubric and classifier judges with versioned templates, and calibration.",
+  "description": "LLM-as-judge scorers with versioned prompts, strict reply parsing and calibration; OpenAI-compatible and AI SDK model clients.",
   "keywords": [
     "trialkit",
     "eval",
     "evals",
     "llm",
     "llm-as-judge",
-    "rubric"
+    "rubric",
+    "openai",
+    "openrouter",
+    "ai-sdk",
+    "vercel"
   ],
   "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/judge#readme",
   "bugs": {
@@ -23,6 +27,16 @@
   "sideEffects": false,
   "main": "./dist/cjs/index.js",
   "types": "./dist/cjs/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "openai": [
+        "./dist/cjs/openai.d.ts"
+      ],
+      "ai-sdk": [
+        "./dist/cjs/ai-sdk.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "import": {
@@ -32,6 +46,26 @@
       "require": {
         "types": "./dist/cjs/index.d.ts",
         "default": "./dist/cjs/index.js"
+      }
+    },
+    "./openai": {
+      "import": {
+        "types": "./dist/esm/openai.d.ts",
+        "default": "./dist/esm/openai.js"
+      },
+      "require": {
+        "types": "./dist/cjs/openai.d.ts",
+        "default": "./dist/cjs/openai.js"
+      }
+    },
+    "./ai-sdk": {
+      "import": {
+        "types": "./dist/esm/ai-sdk.d.ts",
+        "default": "./dist/esm/ai-sdk.js"
+      },
+      "require": {
+        "types": "./dist/cjs/ai-sdk.d.ts",
+        "default": "./dist/cjs/ai-sdk.js"
       }
     },
     "./package.json": "./package.json"
@@ -51,9 +85,23 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@trialkit/core": "workspace:^"
+    "@trialkit/core": "workspace:^",
+    "ai": "^6.0.0 || ^7.0.0",
+    "openai": "^6.0.0 || ^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "ai": {
+      "optional": true
+    },
+    "openai": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*"
+    "@trialkit/core": "workspace:*",
+    "ai": "^7.0.159",
+    "ai6": "npm:ai@^6.0.320",
+    "openai": "^7.47.0",
+    "openai6": "npm:openai@^6.49.0"
   }
 }

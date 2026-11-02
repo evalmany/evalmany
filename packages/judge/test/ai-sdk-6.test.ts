@@ -1,7 +1,7 @@
 import { generateText } from 'ai';
 import { MockLanguageModelV3 } from 'ai6/test';
 import { describe, expect, it, vi } from 'vitest';
-import { describeAiSdkModel, type MockFactory, messages, textResult } from './suite.js';
+import { describeAiSdkModel, type MockFactory, messages, textResult } from './ai-sdk-suite.js';
 
 // The package imports `ai`, and `ai` 7 is the one that is installed under that name. This test file
 // loads `ai` 6 (installed as `ai6`) in its place, so the adapter and the suite run on `ai` 6.

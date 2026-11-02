@@ -113,7 +113,7 @@ export function runParams({ dataset, policy, library }: RunStarted): Entry[] {
   const { verdict } = policy;
   return [
     { key: 'dataset.id', value: dataset.id },
-    { key: 'policy.attempts', value: String(policy.attempts) },
+    { key: 'policy.trials', value: String(policy.trials) },
     {
       key: 'policy.verdict',
       value: typeof verdict === 'string' ? verdict : `atLeast:${verdict.atLeast}`,
@@ -246,7 +246,7 @@ export function assessmentsOf(
     [SOURCE_RUN]: mlflowRunId,
     'trialkit.run_id': trial.runId,
     'trialkit.case_id': trial.caseId,
-    'trialkit.attempt': String(trial.attempt),
+    'trialkit.trial': String(trial.trial),
   };
   const common = { trace_id: traceId, create_time: trial.time, last_update_time: trial.time };
 

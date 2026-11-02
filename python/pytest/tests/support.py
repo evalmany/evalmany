@@ -143,18 +143,20 @@ class Events:
         return event
 
 
-def read_runs(pytester: pytest.Pytester) -> list[Events]:
-    """The runs that the module wrote to `results/`, one for each file, in file name order."""
-    files = sorted((pytester.path / "results").glob("*.jsonl"))
+def read_runs(pytester: pytest.Pytester, directory: str = "results") -> list[Events]:
+    """The runs that the module wrote to `directory` (`results/`, by default), one for each file, in
+    file name order.
+    """
+    files = sorted((pytester.path / directory).glob("*.jsonl"))
     return [
         Events([json.loads(line) for line in file.read_text("utf-8").splitlines()])
         for file in files
     ]
 
 
-def read_run(pytester: pytest.Pytester) -> Events:
+def read_run(pytester: pytest.Pytester, directory: str = "results") -> Events:
     """The one run that the module wrote."""
-    runs = read_runs(pytester)
+    runs = read_runs(pytester, directory)
     assert len(runs) == 1, f"expected one run, found {len(runs)}"
     return runs[0]
 

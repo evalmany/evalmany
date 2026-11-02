@@ -7,7 +7,9 @@ import type { EvalCase } from './types.js';
 /**
  * The options of `evalSuite` in every runner adapter: the options of `startRun` except `signal`,
  * and `name`. The cases of a suite run one after another, so there is no `concurrency`. An adapter
- * passes the abort signal of the test, when the runner has one, to its case.
+ * passes the abort signal of the test, when the runner has one, to its case. The adapters of
+ * Vitest, Jest and node:test give a suite with no `reporters` one `jsonlFile` that writes to
+ * `eval-results/` (`withDefaultReporters` in `@trialkit/core/node`).
  */
 export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
   /**

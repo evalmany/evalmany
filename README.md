@@ -1,20 +1,19 @@
 # trialkit
 
-**LLM evals that run in the test runner you already use.**
+**LLM evals that tell noise from a regression, and an outage from a wrong answer.**
 
-trialkit makes each eval case a test in Vitest, Jest, `node:test` or pytest. The body of the test runs as up to n trials, a verdict rule decides the case from them, and an error (a timeout, a 5xx) stays apart from a wrong answer. A reporter writes each run to a JSON Lines file, and the `trialkit` CLI turns those files into a trend report or a pull request gate. There is no hosted service, and no `@trialkit` package has runtime dependencies.
+trialkit makes each eval case a test in Vitest 4 and 5, Jest 29 and 30, `node:test` or pytest 8 and 9, and decides the case from repeated trials. Judges call models through the OpenAI SDK 6 and 7 or the AI SDK 6 and 7. Each run is a JSON Lines file, so the history and the pull request gate need no hosted service, and no trialkit package has a runtime dependency.
 
 > Pre-release: nothing is on npm or PyPI yet, so the install commands work after the first release.
 
 ```sh
-npm install --save-dev @trialkit/core @trialkit/vitest @trialkit/judge @trialkit/model-openai
+npm install --save-dev @trialkit/core @trialkit/vitest @trialkit/judge
 ```
 
 ```ts
 // classify.eval.test.ts
-import { jsonlFile } from '@trialkit/core/node';
 import { rubricJudge } from '@trialkit/judge';
-import { openaiModel } from '@trialkit/model-openai';
+import { openaiModel } from '@trialkit/judge/openai';
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 import { client } from './openrouter.ts'; // an OpenAI client for OpenRouter
@@ -26,19 +25,19 @@ const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';
 // A free-text summary needs a reader, so a second model grades it.
 const summary = rubricJudge({
   name: 'summary',
-  model: openaiModel({ client, model: JUDGE_MODEL, id: `openrouter:${JUDGE_MODEL}` }),
+  model: openaiModel({ client, model: JUDGE_MODEL }),
   rubric:
     'One sentence. States the problem of the customer. Invents no fact: it adds nothing that the ticket does not say.',
   output: (classification: Classification) => classification.summary,
+  temperature: 0,
 });
 
 describeEval(
   'classify',
   {
     task: (ticket: string, { signal }) => classify(client, TASK_MODEL, ticket, signal),
-    attempts: 3,
+    trials: 3,
     verdict: 'majority',
-    reporters: [jsonlFile({ dir: 'eval-results' })],
   },
   (it) => {
     it('double-charge', async ({ run }) => {
@@ -60,7 +59,7 @@ describeEval(
 );
 ```
 
-Each `it` is one case, and its body runs as up to three trials (`attempts: 3`). `run` calls the app, `expect` checks the category, and `score` gives the summary to the judge. This is the eval of [`examples/minimal`](examples/minimal), which also labels each run with its model. There, `pnpm test` replays a recording of the model calls, and Vitest prints the trial counts under each test:
+Each `it` is one case, and its body runs as up to three trials (`trials: 3`). `run` calls the app, `expect` checks the category, and `score` gives the summary to the judge. The run writes its record to `eval-results/`. This is the eval of [`examples/minimal`](examples/minimal), which also labels each run with its model. There, `pnpm test` replays a recording of the model calls, and the verbose reporter of Vitest prints the trial counts under each test:
 
 ```text
  ✓ classify.eval.test.ts > classify > double-charge 11ms
@@ -93,34 +92,30 @@ Each `it` is one case, and its body runs as up to three trials (`attempts: 3`). 
       Tests  5 passed (5)
 ```
 
-A case stops when its verdict is certain, so a steady case shows `2/2`: two passes decide a majority of three. A flaky case that passed 2 of 3 trials shows `2/3`. A failed case lists the failed assertion of each trial. A trial that ended because the infrastructure failed (a timeout, a 503, a 401) counts as an error, not as a failure.
+A case stops when its verdict is certain, so a steady case shows `2/2`: two passes decide a majority of three. A flaky case that passed 2 of 3 trials shows `2/3`. A failed case lists the failed assertion of each trial.
 
 ## Why trialkit
 
-- **No second runner.** Evals are tests in Vitest 4 and 5, Jest 29 and 30, `node:test` and pytest 8 and 9, so they import your code with your config. The name filter of the runner runs one case (`vitest run -t crash`), and `vitest run --changed` runs an eval again when the code that it imports changes.
-- **Verdicts from trials.** `attempts` and `verdict` run a case up to n times and decide it from the results. Early stop skips the trials that cannot change the verdict, and every case test shows its trial counts.
-- **A 503 is not a wrong answer.** A failed assertion or score, and an error that your code throws (a `JSON.parse` error on the output of the model), fail a trial. A timeout, an HTTP error status (a 401, a 404, a 503), a network failure or a judge reply that does not parse ends it in `error`, never in `fail`, and pass rates leave it out.
-- **No runtime dependencies.** No `@trialkit` package has a runtime dependency. The test runner, the model SDK and OpenTelemetry are peers, so your app keeps one copy of each.
-- **Results are files.** A run is one JSON Lines file, in one format for TypeScript and Python. `trialkit report` draws pass rates over time with 95% intervals, and `trialkit compare --fail-on-regression` gates a pull request: a case tagged `regression` that flips fails it, and the flip of an untagged case does not fail it by itself.
+- **Verdicts from trials.** A model can give different answers to one input, so `trials` and `verdict` run a case up to n times and decide it by a rule: `'all'`, `'majority'` or `{ atLeast: k }`. Early stop skips the trials that cannot change the verdict.
+- **A 503 is not a wrong answer.** A timeout, an HTTP error status, a network failure, a failed judge call or a judge reply that does not parse ends a trial in `error`, and pass rates leave it out. A failed assertion or score, and any other thrown error (a `JSON.parse` error on the reply of the model), fail the trial.
+- **A gate that knows noise.** `trialkit compare --fail-on-regression` fails a pull request for a case tagged `regression` that flips, a set check that gets worse, a case that now ends in `error`, or a drop of the trial pass rate whose whole 95% interval is below 0. The flip of an untagged case alone does not fail it. `trialkit report` draws the pass rates of the history with 95% intervals.
 
 ## Start here
 
 - [`examples/minimal`](examples/minimal): the eval above. `pnpm test` replays its recording with no key and no network; `TRIALKIT_LIVE=1` with `OPENROUTER_API_KEY` calls the real models.
-- [Guide](docs/guide.md): unit tests, component evals, black-box evals, judges, trial policies, record and replay, and CI.
-- [`examples/support-triage`](examples/support-triage): everything together: three models, a black-box eval of an HTTP service, a calibrated judge and a history of runs.
-- [Python and pytest](python/pytest/README.md) · [Migrating](docs/migrating.md) from vitest-evals, promptfoo or a hand-written judge · [Design](docs/design.md) · [Contributing](CONTRIBUTING.md)
+- [Guide](docs/guide.md): unit tests, component evals, black-box evals, judges, trial policies, record and replay, and CI. [`examples/support-triage`](examples/support-triage) has them all: three models, a black-box eval of an HTTP service, a calibrated judge and a history of runs.
+- [Migrating](docs/migrating.md) from OpenAI Evals, which shuts down on 2026-11-30, or from vitest-evals, promptfoo or a hand-written judge · [Python and pytest](python/pytest/README.md) · [Design](docs/design.md) · [Contributing](CONTRIBUTING.md)
 
 ## Python
 
-[`trialkit-pytest`](python/pytest/README.md) brings the test form to pytest 8 and 9, on Python 3.11 or later. `describe_eval` marks a module, each test function in it is one case, and the fixture `run` calls your app:
+[`pytest-trialkit`](python/pytest/README.md) brings the test form to pytest 8 and 9, on Python 3.11 or later. `describe_eval` marks a module, each test function in it is one case, and the fixture `run` calls your app:
 
 ```sh
-pip install trialkit-pytest   # also installs trialkit-core
+pip install pytest-trialkit   # also installs trialkit-core
 ```
 
 ```python
 # test_classify.py
-from trialkit.core import jsonl_file
 from trialkit.pytest import describe_eval, eval_case
 
 from app.classify import classify  # your app's own function: (ticket) -> category
@@ -128,9 +123,8 @@ from app.classify import classify  # your app's own function: (ticket) -> catego
 pytestmark = describe_eval(
     "classify",
     task=classify,
-    attempts=3,
+    trials=3,
     verdict="majority",
-    reporters=[jsonl_file(dir="eval-results")],
 )
 
 
@@ -150,7 +144,7 @@ test_classify.py::test_double_charge PASSED (2/2 trials passed)          [ 50%]
 test_classify.py::test_crash PASSED (2/2 trials passed)                  [100%]
 ```
 
-- A Python run writes the same JSON Lines events as a TypeScript run, and a dataset has one hash in both languages, so `trialkit report` and `trialkit compare` read both. The CLI needs Node.js 22.12 or later.
+- A Python run writes the same JSON Lines events as a TypeScript run to `eval-results/` (`reporters=[]` turns that off), and a dataset has one hash in both languages, so `trialkit report` and `trialkit compare` read both. The CLI needs Node.js 22.12 or later.
 - The fixture `score` runs a scorer, `pytest -k crash` runs one case, and the options are those of TypeScript in `snake_case` (`error_retries`, `trial_timeout_ms`).
 - Python has no built-in scorers, judges or model adapters yet: write a scorer as a function with `@scorer` (see [`trialkit-core`](python/core/README.md)). A judge from TypeScript cannot run in a Python eval.
 - [`trialkit-report-mlflow`](python/report-mlflow/README.md) sends runs to MLflow over the HTTP client of the standard library.
@@ -164,23 +158,21 @@ test_classify.py::test_crash PASSED (2/2 trials passed)                  [100%]
 | [`@trialkit/jest`](packages/jest/README.md)                   | The Jest 29 and 30 adapter                                              |
 | [`@trialkit/node-test`](packages/node-test/README.md)         | The `node:test` adapter                                                 |
 | [`@trialkit/scorers`](packages/scorers/README.md)             | Deterministic scorers, such as exact match, regex and schema validation |
-| [`@trialkit/judge`](packages/judge/README.md)                 | Rubric and classifier judges, and `calibrate`                           |
-| [`@trialkit/model-openai`](packages/model-openai/README.md)   | The model port for an `openai` client                                   |
-| [`@trialkit/model-ai-sdk`](packages/model-ai-sdk/README.md)   | The model port for the Vercel AI SDK                                    |
+| [`@trialkit/judge`](packages/judge/README.md)                 | Judges, `calibrate`, and model clients for `openai` and the AI SDK      |
 | [`@trialkit/replay`](packages/replay/README.md)               | Record and replay the HTTP calls of an eval                             |
 | [`@trialkit/report-junit`](packages/report-junit/README.md)   | A JUnit XML reporter                                                    |
 | [`@trialkit/report-otel`](packages/report-otel/README.md)     | An OpenTelemetry reporter                                               |
 | [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | An MLflow reporter and uploader                                         |
-| [`@trialkit/cli`](packages/cli/README.md)                     | The `trialkit report` and `trialkit compare` commands                   |
+| [`trialkit`](packages/cli/README.md)                          | The `trialkit report` and `trialkit compare` commands                   |
 | [`trialkit-core`](python/core/README.md)                      | The Python twin of `@trialkit/core`                                     |
-| [`trialkit-pytest`](python/pytest/README.md)                  | The pytest 8 and 9 adapter                                              |
+| [`pytest-trialkit`](python/pytest/README.md)                  | The pytest 8 and 9 adapter                                              |
 | [`trialkit-report-mlflow`](python/report-mlflow/README.md)    | The Python twin of `@trialkit/report-mlflow`                            |
 
 ## History and the pull request gate
 
 ### Results over time
 
-Each run writes one JSON Lines file. [Keep the files](packages/cli/README.md#keep-the-history) (a Git branch, a bucket, CI artifacts), label the runs with `model` and `prompt`, and build a trend report with [`@trialkit/cli`](packages/cli/README.md):
+Each run writes one JSON Lines file. [Keep the files](packages/cli/README.md#keep-the-history) (a Git branch, a bucket, CI artifacts), label the runs with `model` and `prompt`, and build a trend report with [`trialkit`](packages/cli/README.md):
 
 ```sh
 pnpm exec trialkit report eval-history --by model,prompt                      # trialkit-report.html
@@ -188,7 +180,7 @@ pnpm exec trialkit report eval-history --by model                             # 
 pnpm exec trialkit report eval-history --by model --format markdown --last 10 # job summary
 ```
 
-- The report shows the trial pass rate of each run with 95% intervals, histograms of case pass rates and of scores, and the cases that flipped.
+- The report shows the trial pass rate of each run with 95% intervals, histograms of case pass rates and of scores, and the cases that flipped. The start time of a run opens a page with its cases and trials: the input and the output, the scores with their reasons, and the errors.
 - [`.github/workflows/evals.yml`](.github/workflows/evals.yml) keeps such a history on an `eval-history` branch. A person starts it, and it runs the example eval on real models.
 
 ### Compare two runs
@@ -212,7 +204,7 @@ This CI step fails on a regression and still posts the comparison to the pull re
 
 - With `--fail-on-regression`, the command fails when a case tagged `regression` or a set check gets worse. It also fails for a case that had a verdict and now ends in `error`, for a fall of the trial pass rate whose whole 95% interval is below 0, and for a head run that stopped early.
 - Any other case that goes from `pass` to `fail` is listed as `flipped` and does not fail the gate. In a model of 20 cases that each pass a trial 90% of the time, with a majority of 3, a gate on every flip fails about 42% of the comparisons of an unchanged prompt.
-- The command pairs the runs by their `model` label. The [`@trialkit/cli` README](packages/cli/README.md#compare) has the options, the warnings and the exit codes.
+- The command pairs the runs by their `model` label. The [`trialkit` README](packages/cli/README.md#compare) has the options, the warnings and the exit codes.
 
 ## Reference
 
@@ -225,7 +217,7 @@ This CI step fails on a regression and still posts the comparison to the pull re
 | Vitest 4 or 5 | `@trialkit/vitest`    | `expect` from `vitest`                        | `vitest run -t crash`                   |
 | Jest 29 or 30 | `@trialkit/jest`      | `expect` from `@jest/globals`, or the globals | `jest -t crash`                         |
 | `node:test`   | `@trialkit/node-test` | `node:assert`                                 | `node --test --test-name-pattern=crash` |
-| pytest 8 or 9 | `trialkit-pytest`     | `assert`                                      | `pytest -k crash`                       |
+| pytest 8 or 9 | `pytest-trialkit`     | `assert`                                      | `pytest -k crash`                       |
 
 - `it(name, marks, body)` gives a case `tags`, `metadata`, `skip` or `xfail`, and `it.for(rows)(name, body)` declares one case for each row.
 - The eval tests have no runner timeout: `trialTimeoutMs` bounds each trial (default: 2 minutes).
@@ -248,7 +240,7 @@ An eval can also be data: an `EvalDefinition`, for a script and a test that run 
 Use `expect` or a deterministic scorer of [`@trialkit/scorers`](packages/scorers/README.md) for a class, a field or a number, and a judge of [`@trialkit/judge`](packages/judge/README.md) for free text. In a test, `await score(scorer, output, expected?)` runs either kind; in a definition, both go in `scorers`.
 
 - A scorer has a `name`, a `version` that you change when its logic changes, and a `score` function. A trial passes when every scorer passes.
-- A judge calls its model through [`@trialkit/model-openai`](packages/model-openai/README.md) or [`@trialkit/model-ai-sdk`](packages/model-ai-sdk/README.md). It records the template, a hash of the prompt and the model with each score, and an unreadable reply ends the trial in `error`.
+- A judge calls its model through `openaiModel` or `aiSdkModel`, the [model clients](packages/judge/README.md#model-clients) of `@trialkit/judge`. It records the template, a hash of the prompt and the model with each score, and an unreadable reply ends the trial in `error`.
 - Before you trust a judge, run `calibrate(judge, labeled)` on outputs that people labeled. It reports the agreement and Cohen's kappa.
 
 ### Record and replay model calls
@@ -268,7 +260,7 @@ const client = new OpenAI({ apiKey: 'replay', fetch: replayFetch(loadCassette('c
 
 ### Other reporters
 
-The JSON Lines file is the canonical record. Other reporters send the same events to other tools: `junitFile` ([JUnit XML](packages/report-junit/README.md)), `otelReporter` ([OpenTelemetry](packages/report-otel/README.md)) and `mlflowReporter` ([MLflow](packages/report-mlflow/README.md)). Give them to the `reporters` option of `describeEval`, `evalSuite` or `runEval`.
+The JSON Lines file is the canonical record. Other reporters send the same events to other tools: `junitFile` ([JUnit XML](packages/report-junit/README.md)), `otelReporter` ([OpenTelemetry](packages/report-otel/README.md)) and `mlflowReporter` ([MLflow](packages/report-mlflow/README.md)). Give them to the `reporters` option of `describeEval`, `evalSuite` or `runEval`. In a suite the option replaces the default file, so keep `jsonlFile({ dir: 'eval-results' })` in the list.
 
 - `mlflowReporter` works with open-source MLflow and Databricks. When your task makes MLflow traces, it adds each score to its trace as an assessment.
 - `otelReporter` uses the tracer provider that your app registered. It never registers one.

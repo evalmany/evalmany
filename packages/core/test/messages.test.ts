@@ -271,10 +271,10 @@ const definitionSites: Site[] = [
     message: (shown) => `dataset.cases[0].tags must be an array of strings, got ${shown}`,
   },
   {
-    where: 'attempts',
-    pass: (value) => changed({ attempts: value }),
+    where: 'trials',
+    pass: (value) => changed({ trials: value }),
     error: RangeError,
-    message: (shown) => `attempts must be an integer >= 1, got ${shown}`,
+    message: (shown) => `trials must be an integer >= 1, got ${shown}`,
   },
   {
     where: 'errorRetries',

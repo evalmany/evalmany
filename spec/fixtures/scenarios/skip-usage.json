@@ -27,7 +27,7 @@
   "options": { "tokenBudget": 20 },
   "checks": [{ "name": "all cases", "atLeast": 1 }],
   "expected": {
-    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:a162cad131b58b2e6cb802e8c60ced8837307ad82999b7c2f8f8c80bd1b92b29",
     "cases": [
       { "caseId": "a", "outcome": "pass", "passes": 1, "failures": 0, "errors": 0, "trials": 1 },

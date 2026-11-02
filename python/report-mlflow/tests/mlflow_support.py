@@ -122,16 +122,16 @@ def capitals() -> EvalDefinition[str, str, str]:
     | rome   | europe           | pass, pass     | pass         | no    |
     | chad   |                  | (dataset skip) | skip         | no    |
 
-    Each trial uses 10 input and 5 output tokens, and each trace id is `tr-<case>-<attempt>`. The
+    Each trial uses 10 input and 5 output tokens, and each trace id is `tr-<case>-<trial>`. The
     check `europe` passes, and the check `americas` ends in `error`, because `peru` did.
     """
 
     async def task(country: str, ctx: TrialContext) -> str:
         if ctx.case_id != "rome":
-            ctx.trace_id = f"tr-{ctx.case_id}-{ctx.attempt}"
+            ctx.trace_id = f"tr-{ctx.case_id}-{ctx.trial}"
         ctx.add_usage(10, 5)
         steps = PLAN.get(ctx.case_id, [])
-        step = steps[ctx.attempt - 1] if ctx.attempt <= len(steps) else "pass"
+        step = steps[ctx.trial - 1] if ctx.trial <= len(steps) else "pass"
         if step == "throw":
             raise ConnectionError("upstream unavailable")
         return CAPITALS.get(country, "") if step == "pass" else "wrong"
@@ -151,7 +151,7 @@ def capitals() -> EvalDefinition[str, str, str]:
         ),
         task=task,
         scorers=[exact, politeness],
-        attempts=2,
+        trials=2,
         verdict=AtLeast(1),
         early_stop=False,
         checks=[

@@ -9,6 +9,7 @@ import {
   type StandardSchemaV1,
   schema,
   setMatch,
+  toolCalls,
 } from '../src/index.js';
 import { ctx } from './helpers.js';
 
@@ -149,6 +150,35 @@ describe('scorer factories in defineEval, without generic arguments', () => {
       ],
     });
     expectTypeOf(definition).toEqualTypeOf<EvalDefinition<string, Triage, unknown>>();
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('take the calls of an agent from a picker, with the expected calls from the case', async () => {
+    interface Run {
+      reply: string;
+      calls: { name: string; args: { orderId: string } }[];
+    }
+    const definition = defineEval({
+      name: 'agent',
+      dataset: {
+        id: 'agent',
+        cases: [
+          {
+            id: 'refund',
+            input: 'refund order 7',
+            expected: [{ name: 'refund', args: { orderId: '7' } }],
+          },
+        ],
+      },
+      task: async (_message): Promise<Run> => ({
+        reply: 'done',
+        calls: [{ name: 'refund', args: { orderId: '7' } }],
+      }),
+      scorers: [toolCalls({ output: (output: Run) => output.calls })],
+    });
+    expectTypeOf(definition).toEqualTypeOf<
+      EvalDefinition<string, Run, { name: string; args: { orderId: string } }[]>
+    >();
     expect((await runEval(definition)).summary.ok).toBe(true);
   });
 

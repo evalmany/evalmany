@@ -31,7 +31,7 @@ export type { TestReport };
  * errors have the same messages: the name of the suite (the `name` option, or else the name of the
  * eval), the definition, the dataset (it needs a case, and a runner uses each case id as the name of
  * a test, so the ids must be non-empty and unique), the JSON values of the dataset, and the options,
- * also a key that is not an option of `evalSuite` (for example `attempts`, which is a field of the
+ * also a key that is not an option of `evalSuite` (for example `trials`, which is a field of the
  * definition). It also throws when the eval has set checks and a case has the id `set checks`, the
  * name of the last test.
  *

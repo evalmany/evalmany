@@ -57,7 +57,7 @@ class AtLeastEvent(TypedDict):
 
 
 class PolicyEvent(TypedDict):
-    attempts: int
+    trials: int
     verdict: Literal["all", "majority"] | AtLeastEvent
     earlyStop: bool
     errorRetries: int
@@ -108,13 +108,13 @@ class CaseStarted(_EventBase):
 class TrialStarted(_EventBase):
     type: Literal["TrialStarted"]
     caseId: str
-    attempt: int
+    trial: int
 
 
 class TrialCompleted(_EventBase):
     type: Literal["TrialCompleted"]
     caseId: str
-    attempt: int
+    trial: int
     outcome: Literal["pass", "fail", "error"]
     scores: list[ScoreEvent]
     durationMs: float
@@ -127,7 +127,7 @@ class TrialCompleted(_EventBase):
 class AttachmentAdded(_EventBase):
     type: Literal["Attachment"]
     caseId: str
-    attempt: int
+    trial: int
     name: str
     # A JSON value. `None` is `null`.
     value: Any
@@ -214,7 +214,7 @@ def score_event(score: Score) -> ScoreEvent:
 def policy_event(policy: TrialPolicy) -> PolicyEvent:
     verdict = policy.verdict
     return {
-        "attempts": policy.attempts,
+        "trials": policy.trials,
         "verdict": {"atLeast": verdict.n} if isinstance(verdict, AtLeast) else verdict,
         "earlyStop": policy.early_stop,
         "errorRetries": policy.error_retries,
@@ -224,7 +224,7 @@ def policy_event(policy: TrialPolicy) -> PolicyEvent:
 def trial_event_fields(trial: TrialResult) -> dict[str, Any]:
     """The fields of a `TrialCompleted` event: the trial without its attachments."""
     fields: dict[str, Any] = {
-        "attempt": trial.attempt,
+        "trial": trial.trial,
         "outcome": trial.outcome,
         "scores": [score_event(score) for score in trial.scores],
         "durationMs": trial.duration_ms,

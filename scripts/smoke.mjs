@@ -32,12 +32,12 @@ const loaders = {
 };
 // The runtime-neutral packages besides core that the root package depends on. The others need a
 // runner (the adapters), the file system (report-junit, cli), or a peer that the root does not
-// install (model-ai-sdk, report-otel).
+// install (the ai-sdk subpath of judge, report-otel).
 const packageLoaders = {
   import: async () => ({
     scorers: await import('@trialkit/scorers'),
     judge: await import('@trialkit/judge'),
-    openai: await import('@trialkit/model-openai'),
+    openai: await import('@trialkit/judge/openai'),
     replay: { ...(await import('@trialkit/replay')), ...(await import('@trialkit/replay/node')) },
     mlflow: {
       ...(await import('@trialkit/report-mlflow')),
@@ -47,7 +47,7 @@ const packageLoaders = {
   require: () => ({
     scorers: requireModule('@trialkit/scorers'),
     judge: requireModule('@trialkit/judge'),
-    openai: requireModule('@trialkit/model-openai'),
+    openai: requireModule('@trialkit/judge/openai'),
     replay: { ...requireModule('@trialkit/replay'), ...requireModule('@trialkit/replay/node') },
     mlflow: {
       ...requireModule('@trialkit/report-mlflow'),
@@ -82,7 +82,7 @@ for (const [how, load] of Object.entries(loaders)) {
   running = undefined;
   console.log(`✓ ${runtime}: @trialkit/core, /node, /util and /adapter through ${how}`);
   console.log(
-    `✓ ${runtime}: @trialkit/scorers, judge, model-openai, replay and report-mlflow through ${how}`,
+    `✓ ${runtime}: @trialkit/scorers, judge, judge/openai, replay and report-mlflow through ${how}`,
   );
 }
 process.exitCode = 0;
@@ -284,6 +284,7 @@ async function runsScorersAndJudges({ runEval }, { scorers, judge }, label) {
 async function runsModelAdapter({ openai }, label) {
   const bodies = [];
   const client = {
+    baseURL: 'https://openrouter.ai/api/v1',
     chat: {
       completions: {
         create: async (body) => {
@@ -303,7 +304,7 @@ async function runsModelAdapter({ openai }, label) {
     jsonSchema: { name: 'smoke', schema: { type: 'object' } },
   });
   const ok =
-    model.id === 'openai:smoke' &&
+    model.id === 'openrouter:smoke' &&
     reply.text === '{"ok":true}' &&
     reply.json?.ok === true &&
     reply.usage?.inputTokens === 3 &&

@@ -3,19 +3,18 @@
 title: Introducing trialkit
 date: 2026-11-01T12:00:00Z
 draft: true
-excerpt: LLM evals that run in the test runner you already use.
+excerpt: LLM evals that tell noise from a regression, and an outage from a wrong answer.
 ---
 
-trialkit makes each eval case a test in Vitest, Jest, `node:test` or pytest. The body of the test runs as up to n trials, a verdict rule decides the case from them, and an error (a timeout, a 5xx) stays apart from a wrong answer. A reporter writes each run to a JSON Lines file, and the `trialkit` CLI turns those files into a trend report or a pull request gate. There is no hosted service, and no `@trialkit` package has runtime dependencies.
+trialkit makes each eval case a test in Vitest 4 and 5, Jest 29 and 30, `node:test` or pytest 8 and 9, and decides the case from repeated trials. Judges call models through the OpenAI SDK 6 and 7 or the AI SDK 6 and 7. Each run is a JSON Lines file, so the history and the pull request gate need no hosted service, and no trialkit package has a runtime dependency.
 
 > Pre-release: nothing is on npm or PyPI yet, so the install commands work after the first release.
 
 ## What an eval looks like
 
 ```ts title="classify.eval.test.ts"
-import { jsonlFile } from '@trialkit/core/node';
 import { rubricJudge } from '@trialkit/judge';
-import { openaiModel } from '@trialkit/model-openai';
+import { openaiModel } from '@trialkit/judge/openai';
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 import { client } from './openrouter.ts'; // an OpenAI client for OpenRouter
@@ -27,19 +26,19 @@ const JUDGE_MODEL = 'anthropic/claude-haiku-5.5';
 // A free-text summary needs a reader, so a second model grades it.
 const summary = rubricJudge({
   name: 'summary',
-  model: openaiModel({ client, model: JUDGE_MODEL, id: `openrouter:${JUDGE_MODEL}` }),
+  model: openaiModel({ client, model: JUDGE_MODEL }),
   rubric:
     'One sentence. States the problem of the customer. Invents no fact: it adds nothing that the ticket does not say.',
   output: (classification: Classification) => classification.summary,
+  temperature: 0,
 });
 
 describeEval(
   'classify',
   {
     task: (ticket: string, { signal }) => classify(client, TASK_MODEL, ticket, signal),
-    attempts: 3,
+    trials: 3,
     verdict: 'majority',
-    reporters: [jsonlFile({ dir: 'eval-results' })],
   },
   (it) => {
     it('double-charge', async ({ run }) => {
@@ -61,7 +60,7 @@ describeEval(
 );
 ```
 
-Each `it` is one case, and its body runs as up to three trials (`attempts: 3`). `run` calls the app, `expect` checks the category, and `score` gives the summary to the judge. This is the eval of [`examples/minimal`](https://github.com/lzehrung/trialkit/tree/main/examples/minimal), which also labels each run with its model. There, `pnpm test` replays a recording of the model calls, and Vitest prints the trial counts under each test:
+Each `it` is one case, and its body runs as up to three trials (`trials: 3`). `run` calls the app, `expect` checks the category, and `score` gives the summary to the judge. The run writes its record to `eval-results/`. This is the eval of [`examples/minimal`](https://github.com/lzehrung/trialkit/tree/main/examples/minimal), which also labels each run with its model. There, `pnpm test` replays a recording of the model calls, and the verbose reporter of Vitest prints the trial counts under each test:
 
 ```text title="pnpm test"
  ✓ classify.eval.test.ts > classify > double-charge 11ms
@@ -94,19 +93,16 @@ Each `it` is one case, and its body runs as up to three trials (`attempts: 3`). 
       Tests  5 passed (5)
 ```
 
-A case stops when its verdict is certain, so a steady case shows `2/2`: two passes decide a majority of three. A flaky case that passed 2 of 3 trials shows `2/3`. A failed case lists the failed assertion of each trial. A trial that ended because the infrastructure failed (a timeout, a 503, a 401) counts as an error, not as a failure.
+A case stops when its verdict is certain, so a steady case shows `2/2`: two passes decide a majority of three. A flaky case that passed 2 of 3 trials shows `2/3`. A failed case lists the failed assertion of each trial.
 
 ## Why trialkit
 
-- **No second runner.** Evals are tests in Vitest 4 and 5, Jest 29 and 30, `node:test` and pytest 8 and 9, so they import your code with your config. The name filter of the runner runs one case (`vitest run -t crash`), and `vitest run --changed` runs an eval again when the code that it imports changes.
-- **Verdicts from trials.** `attempts` and `verdict` run a case up to n times and decide it from the results. Early stop skips the trials that cannot change the verdict, and every case test shows its trial counts.
-- **A 503 is not a wrong answer.** A failed assertion or score, and an error that your code throws (a `JSON.parse` error on the output of the model), fail a trial. A timeout, an HTTP error status (a 401, a 404, a 503), a network failure or a judge reply that does not parse ends it in `error`, never in `fail`, and pass rates leave it out.
-- **No runtime dependencies.** No `@trialkit` package has a runtime dependency. The test runner, the model SDK and OpenTelemetry are peers, so your app keeps one copy of each.
-- **Results are files.** A run is one JSON Lines file, in one format for TypeScript and Python. `trialkit report` draws pass rates over time with 95% intervals, and `trialkit compare --fail-on-regression` gates a pull request: a case tagged `regression` that flips fails it, and the flip of an untagged case does not fail it by itself.
+- **Verdicts from trials.** A model can give different answers to one input, so `trials` and `verdict` run a case up to n times and decide it by a rule: `'all'`, `'majority'` or `{ atLeast: k }`. Early stop skips the trials that cannot change the verdict.
+- **A 503 is not a wrong answer.** A timeout, an HTTP error status, a network failure, a failed judge call or a judge reply that does not parse ends a trial in `error`, and pass rates leave it out. A failed assertion or score, and any other thrown error (a `JSON.parse` error on the reply of the model), fail the trial.
+- **A gate that knows noise.** `trialkit compare --fail-on-regression` fails a pull request for a case tagged `regression` that flips, a set check that gets worse, a case that now ends in `error`, or a drop of the trial pass rate whose whole 95% interval is below 0. The flip of an untagged case alone does not fail it. `trialkit report` draws the pass rates of the history with 95% intervals.
 
 ## Start here
 
 - [`examples/minimal`](https://github.com/lzehrung/trialkit/tree/main/examples/minimal): the eval above. `pnpm test` replays its recording with no key and no network; `TRIALKIT_LIVE=1` with `OPENROUTER_API_KEY` calls the real models.
-- [Guide](/trialkit/guide/): unit tests, component evals, black-box evals, judges, trial policies, record and replay, and CI.
-- [`examples/support-triage`](https://github.com/lzehrung/trialkit/tree/main/examples/support-triage): everything together: three models, a black-box eval of an HTTP service, a calibrated judge and a history of runs.
-- [Python and pytest](/trialkit/reference/python/pytest/) · [Migrating](/trialkit/migrating/) from vitest-evals, promptfoo or a hand-written judge · [Design](/trialkit/design/) · [Contributing](/trialkit/contributing/)
+- [Guide](/trialkit/guide/): unit tests, component evals, black-box evals, judges, trial policies, record and replay, and CI. [`examples/support-triage`](https://github.com/lzehrung/trialkit/tree/main/examples/support-triage) has them all: three models, a black-box eval of an HTTP service, a calibrated judge and a history of runs.
+- [Migrating](/trialkit/migrating/) from OpenAI Evals, which shuts down on 2026-11-30, or from vitest-evals, promptfoo or a hand-written judge · [Python and pytest](/trialkit/reference/python/pytest/) · [Design](/trialkit/design/) · [Contributing](/trialkit/contributing/)

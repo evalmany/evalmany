@@ -61,7 +61,7 @@ jobs:
       - name: Build the report
         working-directory: examples/support-triage
         run: |
-          pnpm exec trialkit report ../../history/support-triage --by model --out ../../trialkit-report.html
+          pnpm exec trialkit report ../../history/support-triage --by model --last 50 --out ../../trialkit-report.html
           pnpm exec trialkit report ../../history/support-triage --by model --last 10 --format markdown >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4

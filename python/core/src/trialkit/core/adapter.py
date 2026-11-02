@@ -17,7 +17,7 @@ declares it, and `create_eval_suite` makes the tests when the runner knows the c
 this form runs a body, as the trials of its case.
 
 ```python
-settings = eval_settings("classify", task=classify, attempts=3, verdict="majority")
+settings = eval_settings("classify", task=classify, trials=3, verdict="majority")
 suite = create_eval_suite(settings, [("double-charge", CaseMarks()), ("crash", CaseMarks())])
 for test in suite.cases:
     report = await test.run(body_of(test.name))  # the body gets an `EvalTestContext`
@@ -443,7 +443,7 @@ def eval_settings(
     name: str,
     *,
     task: Task[Any, Any],
-    attempts: int | None = 1,
+    trials: int | None = 1,
     verdict: Verdict | None = "all",
     early_stop: bool | None = True,
     error_retries: int | None = 0,
@@ -460,7 +460,7 @@ def eval_settings(
 
     The eval has a name, a `task` that each `run(input)` of a test calls (`(input)` or
     `(input, ctx)`, a coroutine function or a plain function), and the options of the definition
-    form: the four fields of the trial policy (`attempts`, `verdict`, `early_stop` and
+    form: the four fields of the trial policy (`trials`, `verdict`, `early_stop` and
     `error_retries`), `checks`, and the options of `create_suite` (`name` is the first argument).
     Each of them may be `None`: that is its default. The eval name is also the id of its dataset.
 
@@ -476,7 +476,7 @@ def eval_settings(
     policy, takes_context = check_eval(
         name,
         task,
-        attempts,
+        trials,
         verdict,
         early_stop,
         error_retries,
@@ -549,7 +549,7 @@ def create_eval_suite(
         dataset=InputlessDataset(cases=declared),
         task=settings.task,
         scorers=[_implicit_scorer],
-        attempts=settings.policy.attempts,
+        trials=settings.policy.trials,
         verdict=settings.policy.verdict,
         early_stop=settings.policy.early_stop,
         error_retries=settings.policy.error_retries,
@@ -789,12 +789,12 @@ def _failed_message(result: CaseResult, needs: int) -> str:
     lines: list[str] = []
     for trial in result.trials:
         lines.extend(
-            f"trial {trial.attempt}: {_score_text(score)}"
+            f"trial {trial.trial}: {_score_text(score)}"
             for score in trial.scores
             if not score.passed
         )
         if trial.error is not None:
-            lines.append(f"trial {trial.attempt}: {trial.error.name}: {trial.error.message}")
+            lines.append(f"trial {trial.trial}: {trial.error.name}: {trial.error.message}")
     return "\n".join([head, *(f"  {line}" for line in lines)])
 
 
@@ -841,7 +841,7 @@ def _raise_body_failure(result: CaseResult, needs: int) -> NoReturn:
             text = f"{trial.error.name}: {trial.error.message}"
         else:
             continue
-        lines.append(f"trial {trial.attempt}: {_first_line(text)}")
+        lines.append(f"trial {trial.trial}: {_first_line(text)}")
     head = f"{_counts(result, needs)}; {_trial_message(last)}"
     error = AssertionError("\n".join([head, *(f"  {line}" for line in lines)]))
     raise error.with_traceback(original.__traceback__) from original.__cause__

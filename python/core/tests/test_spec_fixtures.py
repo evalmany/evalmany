@@ -15,17 +15,19 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 from python.core.tests.support import SPEC, read_spec, revive
 from trialkit.core import (
     AtLeast,
+    AttachmentAdded,
     CaseResult,
     CheckResult,
     Dataset,
     ErrorInfo,
     EvalCase,
     EvalDefinition,
+    FileRuns,
     InfrastructureError,
     RunResult,
     RunSummary,
@@ -77,7 +79,7 @@ def namespace(value: Any, renames: dict[str, str] | None = None) -> Any:
 
 
 _POLICY_FIELDS = {
-    "attempts": "attempts",
+    "trials": "trials",
     "verdict": "verdict",
     "earlyStop": "early_stop",
     "errorRetries": "error_retries",
@@ -221,7 +223,7 @@ def trial_of(value: dict[str, Any]) -> TrialResult:
         for score in value.get("scores", [])
     )
     return TrialResult(
-        attempt=value.get("attempt", 1),
+        trial=value.get("trial", 1),
         outcome=value["outcome"],
         scores=scores,
         duration_ms=0.0,
@@ -353,6 +355,26 @@ def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
 # --- read-runs ---------------------------------------------------------------------------------
 
 
+def runs_and_problems(found: FileRuns) -> dict[str, Any]:
+    """What `expected.json` says about one file: its runs, with the types of their events, and its
+    problems.
+    """
+    return {
+        "runs": [
+            {
+                "runId": run.run_id,
+                "complete": run.complete,
+                "events": " ".join(event["type"] for event in run.events),
+            }
+            for run in found.runs
+        ],
+        "problems": [
+            {"reason": p.reason, **({"line": p.line} if p.line is not None else {})}
+            for p in found.problems
+        ],
+    }
+
+
 def test_the_corpus_of_odd_files_gives_the_same_runs_and_problems_as_typescript() -> None:
     folder = SPEC / "fixtures" / "read-runs"
     expected = json.loads((folder / "expected.json").read_text("utf-8"))["files"]
@@ -362,20 +384,7 @@ def test_the_corpus_of_odd_files_gives_the_same_runs_and_problems_as_typescript(
     for found in read_runs([folder]):
         name = Path(found.file).name
         seen.add(name)
-        got = {
-            "runs": [
-                {
-                    "runId": run.run_id,
-                    "complete": run.complete,
-                    "events": " ".join(event["type"] for event in run.events),
-                }
-                for run in found.runs
-            ],
-            "problems": [
-                {"reason": p.reason, **({"line": p.line} if p.line is not None else {})}
-                for p in found.problems
-            ],
-        }
+        got = runs_and_problems(found)
         if got != expected.get(name):
             differences.append(f"{name}:\n    Python: {got}\n    fixture: {expected.get(name)}")
 
@@ -384,3 +393,44 @@ def test_the_corpus_of_odd_files_gives_the_same_runs_and_problems_as_typescript(
         "the file that TypeScript wrote is in the corpus"
     )
     assert differences == [], "\n" + "\n".join(differences)
+
+
+def projected(attachment: AttachmentAdded) -> dict[str, Any]:
+    """The fields of a kept attachment that `expected.json` lists."""
+    fields = cast("dict[str, Any]", attachment)
+    return {key: fields[key] for key in ("caseId", "trial", "name", "value")}
+
+
+def test_the_corpus_of_odd_files_gives_the_same_kept_attachments_as_typescript() -> None:
+    folder = SPEC / "fixtures" / "read-runs"
+    fixture = json.loads((folder / "expected.json").read_text("utf-8"))
+    block = fixture["attachments"]
+    differences: list[str] = []
+    seen: set[str] = set()
+
+    for found in read_runs([folder], attachments=block["names"]):
+        name = Path(found.file).name
+        seen.add(name)
+        kept = {
+            run.run_id: [projected(item) for item in run.attachments]
+            for run in found.runs
+            if run.attachments
+        }
+        if kept != block["files"].get(name, {}):
+            differences.append(
+                f"{name}:\n    Python: {kept}\n    fixture: {block['files'].get(name)}"
+            )
+        # The option changes neither the runs nor the problems.
+        if runs_and_problems(found) != fixture["files"].get(name):
+            differences.append(f"{name}: the option changed the runs or the problems")
+
+    assert set(block["files"]) <= seen, "the files of the block are in the folder"
+    assert differences == [], "\n" + "\n".join(differences)
+
+
+def test_the_corpus_of_odd_files_has_no_attachment_in_a_run_unless_the_names_are_given() -> None:
+    folder = SPEC / "fixtures" / "read-runs"
+
+    kept = [run.run_id for found in read_runs([folder]) for run in found.runs if run.attachments]
+
+    assert kept == []

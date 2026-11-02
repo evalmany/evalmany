@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/jest",
   "version": "0.1.0",
-  "description": "Jest adapter for trialkit: one test per eval case, and one test for the set checks.",
+  "description": "Run trialkit LLM evals as Jest 29 and 30 tests: one test per case, a verdict from repeated trials.",
   "keywords": [
     "trialkit",
     "eval",

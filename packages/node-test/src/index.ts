@@ -9,13 +9,14 @@ import {
   type SuiteOptions,
   type TestReport,
 } from '@trialkit/core/adapter';
+import { withDefaultReporters } from '@trialkit/core/node';
 
 /** The parts of the node:test context that the adapter uses. */
 type TestNotes = Pick<TestContext, 'skip' | 'diagnostic'>;
 
 /**
  * node:test has no default timeout, but `--test-timeout` sets one for every test and hook that
- * does not set its own. A case runs up to `attempts + errorRetries` trials, and a reporter may
+ * does not set its own. A case runs up to `trials + errorRetries` trials, and a reporter may
  * upload when it closes, so the eval's tests and its closing hook turn that timeout off: the
  * longest timer that node:test accepts. Bound each trial with `trialTimeoutMs` instead.
  */
@@ -27,25 +28,29 @@ const NO_TIMEOUT = 2 ** 31 - 1;
  * checks`, follows when the eval has set checks. Call it at the top level of a test file. It calls
  * `declare` once, when it is called, and throws for a wrong option or test, and for an eval with
  * no test. The tests run in order: `set checks` ends the run, so do not randomize the order.
+ * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
+ * (`withDefaultReporters`); `reporters: []` records nothing.
  */
 export function describeEval<I, O>(
   name: string,
   options: EvalOptions<I, O>,
   declare: (it: EvalIt<I, O>) => void,
 ): void {
-  declareSuite(createTestSuite(name, options, declare, describeEval));
+  declareSuite(createTestSuite(name, withDefaultReporters(options), declare, describeEval));
 }
 
 /**
  * Declares a node:test suite for an eval definition: one test per case, named by the case id, and
  * a last test, `set checks`, when the eval has set checks. Call it at the top level of a test file.
  * The tests run in order: `set checks` ends the run, so do not randomize the order.
+ * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
+ * (`withDefaultReporters`); `reporters: []` records nothing.
  */
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  options?: SuiteOptions,
+  options: SuiteOptions = {},
 ): void {
-  declareSuite(createSuite(definition, options, evalSuite));
+  declareSuite(createSuite(definition, withDefaultReporters(options), evalSuite));
 }
 
 function declareSuite(suite: Suite): void {

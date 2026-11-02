@@ -2,7 +2,7 @@
 // model from `ai/test`, and the adapter calls the `generateText` of the `ai` that the file loads.
 import { isInfrastructureError, type ModelMessage } from '@trialkit/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type AiSdkLanguageModel, aiSdkModel } from '../src/index.js';
+import { type AiSdkLanguageModel, aiSdkModel } from '../src/ai-sdk.js';
 
 /** What a mock model's `doGenerate` returns. Language model specs 3 and 4 have this shape. */
 export interface MockResult {

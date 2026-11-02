@@ -379,7 +379,7 @@ class TestAHungTransportDoesNotKeepTheProcessAlive:
                 "type": "RunStarted", "evalName": "e",
                 "dataset": {"id": "d", "hash": "sha256:" + "0" * 64, "size": 1},
                 "library": {"name": "l", "version": "1"},
-                "policy": {"attempts": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
+                "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
                 "labels": {},
             }
             try:

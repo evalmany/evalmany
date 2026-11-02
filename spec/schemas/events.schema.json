@@ -78,9 +78,9 @@
         },
         "policy": {
           "type": "object",
-          "required": ["attempts", "verdict", "earlyStop", "errorRetries"],
+          "required": ["trials", "verdict", "earlyStop", "errorRetries"],
           "properties": {
-            "attempts": { "type": "integer", "minimum": 1 },
+            "trials": { "type": "integer", "minimum": 1 },
             "verdict": {
               "oneOf": [
                 { "enum": ["all", "majority"] },
@@ -109,20 +109,20 @@
     },
     "TrialStarted": {
       "type": "object",
-      "required": ["type", "caseId", "attempt"],
+      "required": ["type", "caseId", "trial"],
       "properties": {
         "type": { "const": "TrialStarted" },
         "caseId": { "type": "string" },
-        "attempt": { "type": "integer", "minimum": 1 }
+        "trial": { "type": "integer", "minimum": 1 }
       }
     },
     "TrialCompleted": {
       "type": "object",
-      "required": ["type", "caseId", "attempt", "outcome", "scores", "durationMs"],
+      "required": ["type", "caseId", "trial", "outcome", "scores", "durationMs"],
       "properties": {
         "type": { "const": "TrialCompleted" },
         "caseId": { "type": "string" },
-        "attempt": { "type": "integer", "minimum": 1 },
+        "trial": { "type": "integer", "minimum": 1 },
         "outcome": { "enum": ["pass", "fail", "error"] },
         "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
         "durationMs": { "type": "number", "minimum": 0 },
@@ -139,11 +139,11 @@
     "Attachment": {
       "type": "object",
       "description": "A named value on a trial. The name run holds { input, output } of one call of the task: output is absent when the task threw, and is the describeValue text of an output that is not JSON. A trial whose task called ctx.skip, or that ended before the call settled, has no run attachment.",
-      "required": ["type", "caseId", "attempt", "name", "value"],
+      "required": ["type", "caseId", "trial", "name", "value"],
       "properties": {
         "type": { "const": "Attachment" },
         "caseId": { "type": "string" },
-        "attempt": { "type": "integer", "minimum": 1 },
+        "trial": { "type": "integer", "minimum": 1 },
         "name": { "type": "string" },
         "value": {}
       }

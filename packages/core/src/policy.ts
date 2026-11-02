@@ -4,7 +4,7 @@ import { describeValue, isPlainObject } from './util.js';
 export type ResolvedPolicy = Required<TrialPolicy>;
 
 const DEFAULT_POLICY: ResolvedPolicy = {
-  attempts: 1,
+  trials: 1,
   verdict: 'all',
   earlyStop: true,
   errorRetries: 0,
@@ -17,19 +17,19 @@ const DEFAULT_POLICY: ResolvedPolicy = {
  * four fields only. Throws a `RangeError` for a number or a verdict that is out of range, and a
  * `TypeError` for an `earlyStop` that is not a boolean: an event with it would not match the
  * schema. A message names a field as a definition and the options of `describeEval` have it, at
- * their top level: `attempts must be an integer >= 1, got 0`.
+ * their top level: `trials must be an integer >= 1, got 0`.
  */
 export function resolvePolicy(
   policy: {
     [Field in keyof TrialPolicy]?: TrialPolicy[Field] | undefined;
   },
 ): ResolvedPolicy {
-  const attempts = policy.attempts ?? DEFAULT_POLICY.attempts;
+  const trials = policy.trials ?? DEFAULT_POLICY.trials;
   const verdict = policy.verdict ?? DEFAULT_POLICY.verdict;
   const earlyStop = policy.earlyStop ?? DEFAULT_POLICY.earlyStop;
   const errorRetries = policy.errorRetries ?? DEFAULT_POLICY.errorRetries;
-  if (!isCount(attempts, 1)) {
-    throw new RangeError(`attempts must be an integer >= 1, got ${describeValue(attempts)}`);
+  if (!isCount(trials, 1)) {
+    throw new RangeError(`trials must be an integer >= 1, got ${describeValue(trials)}`);
   }
   if (!isCount(errorRetries, 0)) {
     throw new RangeError(
@@ -50,25 +50,22 @@ export function resolvePolicy(
     );
   }
   const resolved: ResolvedPolicy = {
-    attempts,
+    trials,
     verdict: typeof verdict === 'object' ? { atLeast: verdict.atLeast } : verdict,
     earlyStop,
     errorRetries,
   };
   const required = requiredPasses(resolved);
-  if (required > attempts) {
-    throw new RangeError(`verdict needs ${required} passes, but there are ${attempts} attempts`);
+  if (required > trials) {
+    throw new RangeError(`verdict needs ${required} passes, but there are ${trials} trials`);
   }
   return resolved;
 }
 
 /** How many counted trials must pass for the case to pass. */
-export function requiredPasses({
-  attempts,
-  verdict,
-}: Pick<ResolvedPolicy, 'attempts' | 'verdict'>) {
-  if (verdict === 'all') return attempts;
-  if (verdict === 'majority') return Math.floor(attempts / 2) + 1;
+export function requiredPasses({ trials, verdict }: Pick<ResolvedPolicy, 'trials' | 'verdict'>) {
+  if (verdict === 'all') return trials;
+  if (verdict === 'majority') return Math.floor(trials / 2) + 1;
   return verdict.atLeast;
 }
 
@@ -83,7 +80,7 @@ export function decide(
 ): 'pass' | 'fail' | undefined {
   const required = requiredPasses(policy);
   if (passes >= required) return 'pass';
-  if (passes + (policy.attempts - counted) < required) return 'fail';
+  if (passes + (policy.trials - counted) < required) return 'fail';
   return undefined;
 }
 

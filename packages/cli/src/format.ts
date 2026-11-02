@@ -13,7 +13,7 @@ export function breaksComparison(run: SeriesRun): boolean {
   return run.datasetChanged || run.policyChanges.length > 0;
 }
 
-/** Why the run does not compare: `dataset changed`, `policy changed: attempts 3 → 5`. */
+/** Why the run does not compare: `dataset changed`, `policy changed: trials 3 → 5`. */
 export function breakTexts(run: SeriesRun): string[] {
   const policy = run.policyChanges.map(
     ({ field, previous, value }) =>

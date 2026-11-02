@@ -52,7 +52,7 @@ An LLM step from a small invoicing app: it reads a support ticket and returns a 
 - **A judge only when there is a model.** `triageEval(target, judge?)` adds the `summary` scorer only when it gets a judge model. The unit tests run the eval without one.
 - **The judge counts words by reading.** At the limit it can be off by one, so the prompt asks for 12 words and the rubric allows 15. A real project can check a word limit with a deterministic scorer and keep the judge for faithfulness.
 
-The judge model is an `openaiModel` (from `@trialkit/model-openai`) around an OpenAI-compatible client that `modelFromEnv` builds. It is the same kind of client that the app uses, so one setup reaches OpenAI, OpenRouter, Databricks Unity Gateway or a local server.
+The judge model is an `openaiModel` (from `@trialkit/judge/openai`) around an OpenAI-compatible client that `modelFromEnv` builds. It is the same kind of client that the app uses, so one setup reaches OpenAI, OpenRouter, Databricks Unity Gateway or a local server.
 
 ### The judge model
 
@@ -62,8 +62,8 @@ The default judge is `openrouter:anthropic/claude-haiku-5.5`. Set `TRIAGE_JUDGE_
 - It answered every judge call in the JSON that the template asks for: the 158 recorded judge calls gave no unreadable reply, and no trial ended in `error`.
 - It is cheap: a judge call cost about $0.00015 when recorded.
 - It is also one of the three models under test, so it grades its own summaries in one suite. A judge can favor the wording of its own model, and the calibration does not measure that. For a comparison that matters, use a judge from another model family.
-- OpenRouter did not list `temperature` as a supported parameter of this model when it was recorded, so the verdicts vary a little between runs (see the calibration below). The eval absorbs some of this with three attempts and a majority verdict.
-- A judge model that rejects `temperature: 0` (the OpenAI gpt-5 models) needs `temperature: null` in `summaryJudge` (`evals/triage.eval.ts`).
+- OpenRouter did not list `temperature` as a supported parameter of this model when it was recorded, so the verdicts vary a little between runs (see the calibration below). The eval absorbs some of this with three trials and a majority verdict.
+- `summaryJudge` (`evals/triage.eval.ts`) sets `temperature: 0`, because the recordings were made with it. A judge sends no temperature unless you set one, so a judge model that rejects `temperature: 0` (the OpenAI gpt-5 models) needs that option removed.
 
 ### Calibration
 
@@ -161,7 +161,7 @@ This example keeps its own recorder, `evals/cassette.ts`. [`@trialkit/replay`](.
 ```
 
 - The key is `sha256:` and the SHA-256 of the request body as canonical JSON (keys sorted, no white space). The cassette gets both from `@trialkit/core/util`: `canonicalJson` and `sha256Hex`. A replay answers only the exact request that was recorded.
-- `responses` holds the response bodies of that request in the order of the calls. A replay serves them in that order, and starts again from the first after the last. A trial that `errorRetries` or the next attempt runs gets the next response.
+- `responses` holds the response bodies of that request in the order of the calls. A replay serves them in that order, and starts again from the first after the last. A trial that `errorRetries` or the next counted trial runs gets the next response.
 - `model` and `lastUserMessage` are for the reader of the file. A replay does not use them.
 - A request that the cassette does not hold gets HTTP 404. The message names the cassette and says to record again. The error of the SDK has the status 404, and an HTTP error status is infrastructure, so the trial ends in `error`. It never passes by accident.
 - A recording keeps only 2xx JSON responses. Other responses go to the SDK as they are, so its retries work as in a live run. A 2xx response whose body has an `error` field is not kept either: some servers send an error with status 200, and a recorded error would replay for ever. Streams are not recorded.
@@ -252,8 +252,8 @@ Model specs are `<provider>:<model>`:
 
 - **The eval calls the production function.** `task` calls `triageTicket` with the eval's `AbortSignal`, records token usage with `ctx.addUsage`, and attaches the parsed reply. The prompt is not copied into the eval. The judge adds its own tokens to the trial, so a trial's usage counts both calls.
 - **Each kind of check has its tool.** An exact class, a number with a tolerance and a free-text summary use `exact`, `numeric` and a rubric judge. A judge costs more and varies more than a scorer, so use one only where a scorer cannot decide.
-- **A fixed trial count.** `attempts: 3, earlyStop: false` runs every case three times, so trial pass rates compare across runs, models and prompt versions. `errorRetries: 1` retries one infrastructure error; the SDK retries 429 and 5xx itself.
-- **Know which side a throw lands on.** A trial ends in `error` when the task or a scorer throws an error about infrastructure: a timeout, an HTTP error status (the error of the SDK has a `status`, so a 401, a 404 and a 503 count), a network failure, a judge reply that cannot be read, or an error with the brand of `infrastructureError`. Any other throw is a `fail`, with its message as the reason, and the pass rates count it. The strict parser of `triageTicket` is production code, and the app must not guess, so it throws for a reply that is not a valid triage. That trial fails: the reply is the answer that the eval measures. `errorRetries: 1` does not run it again, because a fail is an attempt. Otherwise, return a wrong answer and let a scorer fail it: a wrong `category` fails the `category` scorer and lowers the pass rate. No recorded reply is malformed.
+- **A fixed trial count.** `trials: 3, earlyStop: false` runs every case three times, so trial pass rates compare across runs, models and prompt versions. `errorRetries: 1` retries one infrastructure error; the SDK retries 429 and 5xx itself.
+- **Know which side a throw lands on.** A trial ends in `error` when the task or a scorer throws an error about infrastructure: a timeout, an HTTP error status (the error of the SDK has a `status`, so a 401, a 404 and a 503 count), a network failure, a judge reply that cannot be read, or an error with the brand of `infrastructureError`. Any other throw is a `fail`, with its message as the reason, and the pass rates count it. The strict parser of `triageTicket` is production code, and the app must not guess, so it throws for a reply that is not a valid triage. That trial fails: the reply is the answer that the eval measures. `errorRetries: 1` does not run it again, because a fail counts toward `trials`. Otherwise, return a wrong answer and let a scorer fail it: a wrong `category` fails the `category` scorer and lowers the pass rate. No recorded reply is malformed.
 - **Set checks.** Every case tagged `regression` must pass (it counts cases, the default). At least 75% of all trials must pass (`over: 'trials'`).
 - **The judge found what the exact scorers could not.** On prompt v3 ("at most 15 words"), the first recording with the judge had four failing cases out of 48. `claude-haiku-5.5` wrote 17 words for `delete-account` and 16 for `recurring-not-sent`, and once wrote "40 clients" where the ticket says 40 invoices. `glm-5.3-flash` put the amounts of `pdf-export-wrong-total` in the wrong order. `deepseek-v4.1-flash` wrote "account compromised" for `suspicious-login`, a regression case, which the ticket does not say. The category and the priority passed in all 144 trials. Prompt v4 asks for 12 words and only facts from the ticket. In the recordings, every summary passes the judge. The prompt was tuned on this dataset, as v1 to v3 were, so the pass rates show how the recording went, not how good a model is.
 - **Labels.** `runLabels` records `model`, `prompt`, `judge`, `commit`, `branch` and `env` on each run. The history report groups by them.
@@ -270,8 +270,8 @@ pnpm exec trialkit report eval-results --by model --format markdown    # for a P
 pnpm report:sample                                                     # the report for history-sample/
 ```
 
-`history-sample/` holds 18 real runs: 3 models × 3 prompt versions (v1 to v3) × 2 runs. They were recorded before the judge existed, so they have `category` and `priority` scores only, and no `judge` label. Use them to try the report.
+`history-sample/` holds 18 real runs: 3 models × 3 prompt versions (v1 to v3) × 2 runs. They were recorded before the judge and the `run` attachment existed, so they have `category` and `priority` scores only, no `judge` label, and no input and output in the run pages. Use them to try the report.
 
-The report shows, per eval and per series (here: model × prompt version): the trial pass rate of each run over time with 95% intervals, a histogram of per-case pass rates (how consistent a model is on each ticket), a histogram of score values per scorer, the latest run, and the cases that flipped since the previous run.
+The report shows, per eval and per series (here: model × prompt version): the trial pass rate of each run over time with 95% intervals, a histogram of per-case pass rates (how consistent a model is on each ticket), a histogram of score values per scorer, the latest run, and the cases that flipped since the previous run. Select the start time of a run to see its cases and trials: the scores with their reasons, and for a newer run the input and the output of each call of the task.
 
 `.github/workflows/evals.yml` keeps the history in Git: it runs the eval on the models you type in, commits the new files to the `eval-history` branch, builds the report from the whole branch, uploads it as an artifact and writes the markdown table to the job summary. It has no schedule: it runs, and costs money, only when someone starts it. It needs the `OPENROUTER_API_KEY` repository secret, and the judge uses the same key. Other stores work the same way: a bucket, CI artifacts, or a results backend that a reporter uploads to.

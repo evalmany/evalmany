@@ -1,5 +1,5 @@
 {
-  "description": "Two error retries per case. Retries are not attempts, and the tokens of an error trial count in the usage of the run.",
+  "description": "Two error retries per case. Retries do not count toward trials, and the tokens of an error trial count in the usage of the run.",
   "dataset": {
     "id": "error-retries",
     "cases": [
@@ -33,9 +33,9 @@
       }
     ]
   },
-  "policy": { "attempts": 1, "verdict": "all", "errorRetries": 2 },
+  "policy": { "trials": 1, "verdict": "all", "errorRetries": 2 },
   "expected": {
-    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 2 },
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 2 },
     "datasetHash": "sha256:66632072a1eec70073b387899d0a6dd7d2d9c5cb884e7bfe3ecbd041892732fa",
     "cases": [
       {

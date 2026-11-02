@@ -329,14 +329,14 @@ describe('calibrate: errors', () => {
 });
 
 describe('calibrate: the trial context', () => {
-  it('has the case id, one attempt and a signal that is not aborted', async () => {
+  it('has the case id, trial 1 and a signal that is not aborted', async () => {
     const seen: [string, number, boolean][] = [];
     const judge: Scorer<string, string, string> = {
       name: 'spy',
       version: '1',
       score({ ctx }) {
         ctx.attach('note', 1);
-        seen.push([ctx.caseId, ctx.attempt, ctx.signal.aborted]);
+        seen.push([ctx.caseId, ctx.trial, ctx.signal.aborted]);
         return { value: 1, pass: true };
       },
     };

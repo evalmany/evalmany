@@ -1,5 +1,5 @@
 {
-  "description": "A majority verdict over an even number of attempts (4): a case needs 3 passes, more than half, so 2 of 4 is a fail. Early stop ends a case as soon as the remaining attempts cannot change the verdict.",
+  "description": "A majority verdict over an even number of trials (4): a case needs 3 passes, more than half, so 2 of 4 is a fail. Early stop ends a case as soon as the remaining trials cannot change the verdict.",
   "dataset": {
     "id": "majority-even",
     "cases": [
@@ -24,9 +24,9 @@
       { "id": "two-fails", "input": "two-fails", "expected": "right", "script": ["fail", "fail"] }
     ]
   },
-  "policy": { "attempts": 4, "verdict": "majority" },
+  "policy": { "trials": 4, "verdict": "majority" },
   "expected": {
-    "policy": { "attempts": 4, "verdict": "majority", "earlyStop": true, "errorRetries": 0 },
+    "policy": { "trials": 4, "verdict": "majority", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:0901688c9926a4ce496c8d4872048761eded40167dfc3c5614b6037bab1a1f24",
     "cases": [
       {

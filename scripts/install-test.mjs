@@ -26,6 +26,10 @@ import { dirname, join } from 'node:path';
 
 const requireHere = createRequire(import.meta.url);
 
+// The CLI is the one package without the scope: `npm install trialkit` puts `trialkit` in
+// node_modules, beside the folder @trialkit.
+const CLI = 'trialkit';
+
 // The lowest TypeScript that trialkit supports (`NoInfer` needs 5.4), and the one that this
 // repository builds with. Both are devDependencies of the root package.
 const COMPILERS = ['typescript-5.4', 'typescript'];
@@ -100,7 +104,7 @@ describeEval('typed', { task: (country: string) => country.length }, (it) => {
 /** What a scorer or a judge returns, exported: its declaration has to name the type Scorer. */
 const EMIT_SOURCE = `
 import { classifierJudge, rubricJudge } from '@trialkit/judge';
-import { openaiModel } from '@trialkit/model-openai';
+import { openaiModel } from '@trialkit/judge/openai';
 import {
   editDistance,
   exact,
@@ -141,9 +145,9 @@ export const classifier = classifierJudge({
 
 /**
  * Installs the tarballs into scratch projects under `root`, and checks an app against them with
- * each compiler and setting. `needsPeer` is the set of package names whose code imports a peer
- * that the scratch project does not have: Node.js cannot load them. Returns the problems, and the
- * lines of a table for the report.
+ * each compiler and setting. `needsPeer` is the set of entry specifiers (`@trialkit/judge/ai-sdk`)
+ * whose code imports a peer that the scratch project does not have: Node.js cannot load them.
+ * Returns the problems, and the lines of a table for the report.
  */
 export function installTest(root, tarballs, needsPeer) {
   let compilers;
@@ -218,10 +222,14 @@ function installFlat(flat, tarballs) {
 
 /** The package.json of each installed package: what a user gets. */
 function readInstalledManifests(flat) {
-  const scope = join(flat, 'node_modules', '@trialkit');
-  return readdirSync(scope)
+  const modules = join(flat, 'node_modules');
+  const names = [
+    ...readdirSync(join(modules, '@trialkit')).map((name) => `@trialkit/${name}`),
+    CLI,
+  ];
+  return names
     .sort()
-    .map((name) => JSON.parse(readFileSync(join(scope, name, 'package.json'), 'utf8')));
+    .map((name) => JSON.parse(readFileSync(join(modules, name, 'package.json'), 'utf8')));
 }
 
 /** `pnpm pack` replaces `workspace:^` with a range: the caret range of core's version. */
@@ -246,11 +254,14 @@ function entriesOf(manifests, needsPeer) {
   return manifests.flatMap((manifest) =>
     Object.entries(manifest.exports)
       .filter(([subpath]) => subpath !== './package.json')
-      .map(([subpath, conditions]) => ({
-        specifier: manifest.name + subpath.slice(1),
-        esmOnly: !JSON.stringify(conditions).includes('"require"'),
-        needsPeer: needsPeer.has(manifest.name),
-      })),
+      .map(([subpath, conditions]) => {
+        const specifier = manifest.name + subpath.slice(1);
+        return {
+          specifier,
+          esmOnly: !JSON.stringify(conditions).includes('"require"'),
+          needsPeer: needsPeer.has(specifier),
+        };
+      }),
   );
 }
 
@@ -312,13 +323,15 @@ function tsconfig(flat, { module, moduleResolution, dom }, files) {
  * (The store is a copy of the folders that npm made, and every link leads into the scratch folder.)
  */
 function linkStrict(strict, flat, manifests, links) {
-  const store = join(strict, 'node_modules', '.store', 'node_modules', '@trialkit');
-  cpSync(join(flat, 'node_modules', '@trialkit'), store, { recursive: true });
+  const store = join(strict, 'node_modules', '.store', 'node_modules');
+  for (const { name } of manifests) {
+    cpSync(join(flat, 'node_modules', name), join(store, name), { recursive: true });
+  }
   for (const { name } of manifests.filter((manifest) => manifest.name !== '@trialkit/core')) {
     const link = join(strict, 'node_modules', name);
     mkdirSync(dirname(link), { recursive: true });
     // A junction needs no privilege on Windows; the other systems make a symbolic link.
-    symlinkSync(join(store, name.split('/')[1]), link, 'junction');
+    symlinkSync(join(store, name), link, 'junction');
     links.push(link);
   }
 }
@@ -372,9 +385,9 @@ function compile(compiler, dir) {
 }
 
 /**
- * Node.js loads every entry with `import` and with `require`, except the entries of a package
- * that imports a peer which the scratch project does not have (vitest, jest, ai and so on).
- * Returns the line for the report.
+ * Node.js loads every entry with `import` and with `require`, except the entries that import a peer
+ * which the scratch project does not have (vitest, jest, ai and so on). Returns the line for the
+ * report.
  */
 function loadLine(flat, entries, problems) {
   const names = entries.filter((entry) => !entry.needsPeer).map((entry) => entry.specifier);
@@ -411,8 +424,8 @@ function loadLine(flat, entries, problems) {
 
 /** The CLI starts from the installed package, and prints the version of its package.json. */
 function cliLine(flat, manifests, problems) {
-  const cli = manifests.find((manifest) => manifest.name === '@trialkit/cli');
-  const bin = join(flat, 'node_modules', '@trialkit', 'cli', cli.bin.trialkit);
+  const cli = manifests.find((manifest) => manifest.name === CLI);
+  const bin = join(flat, 'node_modules', CLI, cli.bin.trialkit);
   try {
     const stdout = execFileSync(process.execPath, [bin, '--version'], {
       cwd: flat,

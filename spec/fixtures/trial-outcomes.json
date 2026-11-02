@@ -1,5 +1,5 @@
 {
-  "description": "The outcome of a trial of the test form from what its body did, the implicit score assert, the case and the test of the case. Each case is an eval with one case, whose policy is policy (default: one attempt) and whose marks are marks. trials has the steps of the body in each trial: trial n runs entry n, and the last entry repeats. The task returns its input, except for an input { throw: m }, for which it throws an error named ScriptedError with the message m, an input { assertion: m }, for which it throws an assertion error with the message m (TypeScript: an error named AssertionError; Python: AssertionError), and an input { infrastructure: m }, for which it throws an infrastructure error with the message m (TypeScript: infrastructureError(m); Python: InfrastructureError(m)). A ScriptedError and an assertion error are not about infrastructure, so they fail a trial; an infrastructure error ends it in error. Steps: { run: x } awaits run(x) and keeps the output; with catch: true the body catches what run throws and goes on; with await: false the body calls run(x), keeps no output and never awaits the call (the call takes the input of the case all the same). { assert: m } throws an assertion error with the message m. { throw: m } throws a ScriptedError. { infrastructure: m } throws an infrastructure error. { skip: r } calls ctx.skip(r). { score: s } awaits score(scorer, output), where the scorer is named s.name, has version 1, and returns { value: s.value, pass: s.pass, reason: s.reason } (reason only when s has one), or throws a ScriptedError with the message s.throw, an assertion error with the message s.assertion, or an infrastructure error with the message s.infrastructure (as the task does); with catch: true the body catches what score throws; with await: false the body does not await the call, and the scorer settles only when the trial's signal aborts. expected has trials (each trial that has a TrialCompleted event: outcome, scores as the event has them, and error as Name: message when the trial ended in error), case (outcome, reason when it has one, passes, failures, errors), inputHash when the case has one, counts (the trial counts that the test shows, trial-counts.json), and what the test of the case does: report, or error with kind (failure, misuse or infrastructure) and the whole message, as in adapter-reports.json. misuse is a mistake in the use of run, score or the scorer that core found: the test fails with an error of the class of the trial error (a TypeError in every row here), not with an InfrastructureError.",
+  "description": "The outcome of a trial of the test form from what its body did, the implicit score assert, the case and the test of the case. Each case is an eval with one case, whose policy is policy (default: one trial) and whose marks are marks. trials has the steps of the body in each trial: trial n runs entry n, and the last entry repeats. The task returns its input, except for an input { throw: m }, for which it throws an error named ScriptedError with the message m, an input { assertion: m }, for which it throws an assertion error with the message m (TypeScript: an error named AssertionError; Python: AssertionError), and an input { infrastructure: m }, for which it throws an infrastructure error with the message m (TypeScript: infrastructureError(m); Python: InfrastructureError(m)). A ScriptedError and an assertion error are not about infrastructure, so they fail a trial; an infrastructure error ends it in error. Steps: { run: x } awaits run(x) and keeps the output; with catch: true the body catches what run throws and goes on; with await: false the body calls run(x), keeps no output and never awaits the call (the call takes the input of the case all the same). { assert: m } throws an assertion error with the message m. { throw: m } throws a ScriptedError. { infrastructure: m } throws an infrastructure error. { skip: r } calls ctx.skip(r). { score: s } awaits score(scorer, output), where the scorer is named s.name, has version 1, and returns { value: s.value, pass: s.pass, reason: s.reason } (reason only when s has one), or throws a ScriptedError with the message s.throw, an assertion error with the message s.assertion, or an infrastructure error with the message s.infrastructure (as the task does); with catch: true the body catches what score throws; with await: false the body does not await the call, and the scorer settles only when the trial's signal aborts. expected has trials (each trial that has a TrialCompleted event: outcome, scores as the event has them, and error as Name: message when the trial ended in error), case (outcome, reason when it has one, passes, failures, errors), inputHash when the case has one, counts (the trial counts that the test shows, trial-counts.json), and what the test of the case does: report, or error with kind (failure, misuse or infrastructure) and the whole message, as in adapter-reports.json. misuse is a mistake in the use of run, score or the scorer that core found: the test fails with an error of the class of the trial error (a TypeError in every row here), not with an InfrastructureError.",
   "cases": [
     {
       "why": "a body that returns passes, and the score assert is 1",
@@ -683,7 +683,7 @@
     },
     {
       "why": "a later trial whose first run call has another input ends in error",
-      "policy": { "attempts": 2 },
+      "policy": { "trials": 2 },
       "trials": [[{ "run": "x" }], [{ "run": "y" }]],
       "expected": {
         "trials": [
@@ -714,7 +714,7 @@
     },
     {
       "why": "later run calls of a trial are steps of the case, such as the turns of a conversation",
-      "policy": { "attempts": 2 },
+      "policy": { "trials": 2 },
       "trials": [[{ "run": "turn 1" }, { "run": "turn 2" }]],
       "expected": {
         "trials": [
@@ -735,7 +735,7 @@
     },
     {
       "why": "the test error has the message of the last failing trial, then one line for each other failing trial",
-      "policy": { "attempts": 3, "verdict": "majority" },
+      "policy": { "trials": 3, "verdict": "majority" },
       "trials": [
         [{ "run": "x" }, { "assert": "miss 1" }],
         [{ "run": "x" }],
@@ -777,7 +777,7 @@
     },
     {
       "why": "a trial that ended in error is listed in the test error of a failed case",
-      "policy": { "attempts": 1, "errorRetries": 1 },
+      "policy": { "trials": 1, "errorRetries": 1 },
       "trials": [[{ "infrastructure": "flaky network" }], [{ "run": "x" }, { "assert": "wrong" }]],
       "expected": {
         "trials": [
@@ -806,7 +806,7 @@
     },
     {
       "why": "errorRetries retries only an error about infrastructure: a body that throws another error is a counted fail",
-      "policy": { "attempts": 1, "errorRetries": 1 },
+      "policy": { "trials": 1, "errorRetries": 1 },
       "trials": [[{ "throw": "no items" }], [{ "run": "x" }]],
       "expected": {
         "trials": [

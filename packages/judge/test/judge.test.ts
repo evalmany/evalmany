@@ -96,10 +96,10 @@ describe('judges in a real run', () => {
     });
   });
 
-  it('can be retried after an unreadable reply: the error is not an attempt', async () => {
+  it('can be retried after an unreadable reply: the error does not count toward trials', async () => {
     const model = fakeModel(['garbage', verdictText(true)]);
     const judge = rubricJudge({ model, rubric: RUBRIC });
-    const policy = { attempts: 1, verdict: 'all', errorRetries: 1 } as const;
+    const policy = { trials: 1, verdict: 'all', errorRetries: 1 } as const;
     const result = await runEval(evalOf([judge], ['a'], policy));
     expect(result.cases[0]).toMatchObject({ outcome: 'pass', passes: 1, failures: 0, errors: 1 });
     expect(model.requests).toHaveLength(2);
@@ -174,13 +174,13 @@ describe('a failed model call', () => {
     });
   });
 
-  it('can be retried: the failed call is not an attempt', async () => {
+  it('can be retried: the failed call does not count toward trials', async () => {
     const model = fakeModel(() => {
       if (model.requests.length === 1) throw new Error('socket hang up');
       return verdictText(true);
     });
     const judge = rubricJudge({ model, rubric: RUBRIC });
-    const policy = { attempts: 1, verdict: 'all', errorRetries: 1 } as const;
+    const policy = { trials: 1, verdict: 'all', errorRetries: 1 } as const;
     const result = await runEval(evalOf([judge], ['a'], policy));
     expect(result.cases[0]).toMatchObject({ outcome: 'pass', passes: 1, failures: 0, errors: 1 });
     expect(model.requests).toHaveLength(2);

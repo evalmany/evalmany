@@ -11,10 +11,11 @@ import {
   type TestReport,
   type TrialHooks,
 } from '@trialkit/core/adapter';
+import { withDefaultReporters } from '@trialkit/core/node';
 
 /**
  * Jest's default `testTimeout` is 5 s, and `0` means that default. A case runs up to
- * `attempts + errorRetries` trials, and a reporter may upload when it closes, so the eval's tests
+ * `trials + errorRetries` trials, and a reporter may upload when it closes, so the eval's tests
  * and its closing hook use the longest timer that Jest accepts instead. Bound each trial with
  * `trialTimeoutMs`.
  */
@@ -26,25 +27,29 @@ const NO_TIMEOUT = 2 ** 31 - 1;
  * follows when the eval has set checks. Call it at the top level of a test file. It calls `declare`
  * once, when it is called, and throws for a wrong option or test, and for an eval with no test. The
  * tests run in order: `set checks` ends the run, so do not randomize the order.
+ * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
+ * (`withDefaultReporters`); `reporters: []` records nothing.
  */
 export function describeEval<I, O>(
   name: string,
   options: EvalOptions<I, O>,
   declare: (it: EvalIt<I, O>) => void,
 ): void {
-  declareSuite(createTestSuite(name, options, declare, describeEval));
+  declareSuite(createTestSuite(name, withDefaultReporters(options), declare, describeEval));
 }
 
 /**
  * Declares a Jest suite for an eval definition: one test per case, named by the case id, and a last
  * test, `set checks`, when the eval has set checks. Call it at the top level of a test file. The
  * tests run in order: `set checks` ends the run, so do not randomize the order.
+ * With no `reporters` option, the suite writes each run to `eval-results/` as JSON Lines
+ * (`withDefaultReporters`); `reporters: []` records nothing.
  */
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  options?: SuiteOptions,
+  options: SuiteOptions = {},
 ): void {
-  declareSuite(createSuite(definition, options, evalSuite));
+  declareSuite(createSuite(definition, withDefaultReporters(options), evalSuite));
 }
 
 function declareSuite(suite: Suite): void {

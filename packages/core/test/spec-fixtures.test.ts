@@ -365,7 +365,7 @@ function assertion(message: string): Error {
 /** The events of one run of the test of a case of the test form, and what the test did. */
 async function runTestForm(
   task: (input: unknown) => unknown,
-  options: { attempts?: number; verdict?: 'all' | 'majority'; errorRetries?: number },
+  options: { trials?: number; verdict?: 'all' | 'majority'; errorRetries?: number },
   declare: (it: EvalIt<unknown, unknown>) => void,
 ): Promise<{ events: TrialkitEvent[]; report: TestReport }> {
   const reporter = memoryReporter();
@@ -521,7 +521,7 @@ describe('trial-outcomes.json', () => {
   }
   interface Row {
     why: string;
-    policy?: { attempts?: number; verdict?: 'all' | 'majority'; errorRetries?: number };
+    policy?: { trials?: number; verdict?: 'all' | 'majority'; errorRetries?: number };
     marks?: { xfail?: string };
     trials: Step[][];
     expected: {
@@ -598,7 +598,7 @@ describe('trial-outcomes.json', () => {
   function bodyOf(row: Row) {
     return async (ctx: EvalTestContext<unknown, unknown>) => {
       let output: unknown;
-      const steps = row.trials[Math.min(ctx.attempt, row.trials.length) - 1] ?? [];
+      const steps = row.trials[Math.min(ctx.trial, row.trials.length) - 1] ?? [];
       for (const step of steps) output = await runStep(ctx, step, output);
     };
   }

@@ -7,6 +7,7 @@ Model-graded scorers for trialkit. A judge is a scorer that asks a model about a
 - A `context` picker for both: the retrieved sources, or other background, that the output is checked against (see Judge against a context).
 - Versioned prompt templates. Each score records the template, a hash of the system prompt and the judge model, so you know when verdicts stop being comparable.
 - `calibrate`: runs a judge on outputs that people labeled, and reports agreement, Cohen's kappa and a confusion matrix.
+- `openaiModel` and `aiSdkModel`: model clients for an `openai` client and for the Vercel AI SDK, in the subpaths `@trialkit/judge/openai` and `@trialkit/judge/ai-sdk` (see Model clients).
 
 A judge reads the reply of the model strictly. A reply that is not exactly the JSON that the template asks for ends the trial in `error`. It never counts as a pass or a fail.
 
@@ -16,7 +17,7 @@ A judge reads the reply of the model strictly. A reply that is not exactly the J
 npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
-Node.js 22.12 or later; the code also runs in Bun, Deno and other runtimes that have `crypto.subtle`. TypeScript 5.4 or later, because the types use `NoInfer`. The package has no dependencies; `@trialkit/core` is a peer. A judge needs a model client. Use `@trialkit/model-openai` (peer `openai`), `@trialkit/model-ai-sdk` (peer `ai`), or `fromFunction` from `@trialkit/core` for any other client.
+Node.js 22.12 or later; the code also runs in Bun, Deno and other runtimes that have `crypto.subtle`. TypeScript 5.4 or later, because the types use `NoInfer`. The package has no dependencies; `@trialkit/core` is a peer. A judge needs a model client: `openaiModel` (for an `openai` client), `aiSdkModel` (for the Vercel AI SDK), or `fromFunction` from `@trialkit/core` for any other client. `openai` and `ai` are optional peers: install the one that you use. See Model clients.
 
 The package also exports the type `Scorer` of `@trialkit/core`. With it, `tsc` can write the declaration of a judge that your code exports, also when your code cannot import `@trialkit/core` (error TS2883 or TS2742). That happens with pnpm when `@trialkit/core` is not in your own `package.json`.
 
@@ -42,12 +43,12 @@ const refundPolicy = rubricJudge({
 });
 ```
 
-With `@trialkit/model-openai`:
+With `openaiModel`:
 
 ```ts
 import { defineEval } from '@trialkit/core';
 import { rubricJudge } from '@trialkit/judge';
-import { openaiModel } from '@trialkit/model-openai';
+import { openaiModel } from '@trialkit/judge/openai';
 import OpenAI from 'openai';
 
 const model = openaiModel({ client: new OpenAI(), model: 'gpt-5-mini' });
@@ -57,7 +58,6 @@ const refundPolicy = rubricJudge({
   model,
   rubric: 'The answer says that a refund is possible within 30 days, and promises nothing else.',
   input: (input: { question: string }) => input.question, // the judge sees the question, not the whole input object
-  temperature: null, // the gpt-5 models reject `temperature: 0`, so leave the field out of the request
 });
 
 export const supportEval = defineEval({
@@ -74,7 +74,7 @@ export const supportEval = defineEval({
   },
   task: (input, ctx) => answerQuestion(input.question, { signal: ctx.signal }),
   scorers: [refundPolicy],
-  attempts: 3,
+  trials: 3,
   verdict: 'majority',
   earlyStop: false,
   errorRetries: 1,
@@ -86,9 +86,9 @@ You write no generic argument. A picker (`input`, `output` or `expected`) has on
 Each call does this:
 
 1. It renders the template. The rubric goes into the system prompt. The case input, the reference answer, the context (when you set one) and the output go into the user prompt, each in its own tag.
-2. It calls `model.generate({ messages, jsonSchema, temperature }, ctx.signal)`. The schema is the schema of the template, so a provider with structured output returns the right JSON. The request has no `temperature` field when the option is `null`.
+2. It calls `model.generate({ messages, jsonSchema, temperature }, ctx.signal)`. The schema is the schema of the template, so a provider with structured output returns the right JSON. The request has a `temperature` only when you set the option.
 3. It adds the token usage of the reply to the trial (`ctx.addUsage`), also when the reply turns out to be unreadable.
-4. It reads the reply (see below) and returns the score. There is no cache: each attempt calls the model again, so repeated trials also measure the variance of the judge.
+4. It reads the reply (see below) and returns the score. There is no cache: each trial calls the model again, so repeated trials also measure the variance of the judge.
 
 ### The score
 
@@ -115,15 +115,15 @@ Each call does this:
 | `output`      | the output; a non-string becomes JSON                                        | `(output) => string \| undefined`. The text that the judge grades. An `undefined` result throws.                                                                                                                                                                           |
 | `context`     | none                                                                         | `(evalCase, output) => string \| undefined`. Background that the output is checked against, for example retrieved sources. It gets the case and the output of the task (not the result of the `output` picker). An `undefined` result throws. See Judge against a context. |
 | `expected`    | the `expected` of the case, when it is a string                              | A string for every case, or `(expected) => string \| undefined`. The reference answer. The function gets the `expected` of the case, and is not called for a case without one. An `undefined` result throws. See below.                                                    |
-| `temperature` | `0`                                                                          | A number from 0 to 2, or `null`. Passed to the model. `null` leaves the field out of the request.                                                                                                                                                                          |
+| `temperature` | none                                                                         | A number from 0 to 2. Passed to the model. Without it, the request has no `temperature` field and the model uses its own.                                                                                                                                                  |
 | `choices`     | required (classifier)                                                        | `{ [label]: score }`. Each score is from 0 to 1.                                                                                                                                                                                                                           |
 | `pass`        | the score of the label is at least 0.5 (classifier)                          | `(label) => boolean`.                                                                                                                                                                                                                                                      |
 
-An invalid option throws when you make the judge, as a `TypeError` or a `RangeError`: an empty rubric, a `name` that is not a string, a model that is not a `ModelClient`, a picker or `pass` that is not a function, an `expected` that is neither a string nor a function, a score outside 0 to 1, a temperature that is not a number from 0 to 2 or `null`, a template of the other kind, or a `context` that does not fit the template. A picker that returns `undefined` is a mistake in the dataset or in the option, not a wrong answer: it throws a `TypeError` that core knows, so the trial ends in `error`, and the case does not count in the pass rate. A picker or `pass` function that throws is an error of your code, not of the infrastructure: the score does not pass (a `fail`), with the message as the reason. The message names the judge and the picker.
+An invalid option throws when you make the judge, as a `TypeError` or a `RangeError`: an empty rubric, a `name` that is not a string, a model that is not a `ModelClient`, a picker or `pass` that is not a function, an `expected` that is neither a string nor a function, a score outside 0 to 1, a temperature that is not a number from 0 to 2, a template of the other kind, or a `context` that does not fit the template. A picker that returns `undefined` is a mistake in the dataset or in the option, not a wrong answer: it throws a `TypeError` that core knows, so the trial ends in `error`, and the case does not count in the pass rate. A picker or `pass` function that throws is an error of your code, not of the infrastructure: the score does not pass (a `fail`), with the message as the reason. The message names the judge and the picker.
 
 **The reference answer.** By default the judge sends the `expected` of the case only when it is a string. Any other value (an object, an array, a number) is not sent, and the prompt shows `(none)`. A judge is a paid call, so it does not put structured data into the prompt that nobody chose to show it. To send a field of an object, name it: `expected: (expected: { answer: string }) => expected.answer`. To send an object as text, write the text: `expected: (expected) => JSON.stringify(expected)`.
 
-**Temperature.** The default is `0`. It lowers the variance of the verdicts but does not remove it. Some models do not accept a temperature: the OpenAI reasoning models (the gpt-5 family) answer `temperature: 0` with HTTP 400. For these, set `temperature: null`. The judge then leaves the field out, and the model runs at its own fixed or default temperature, so expect more variance between trials than at 0. Calibrate and compare with the same setting.
+**Temperature.** The judge sends none by default, so the model runs at its own temperature. A fixed one, for example `temperature: 0`, lowers the variance of the verdicts but does not remove it. Some models reject it: the OpenAI reasoning models (the gpt-5 family) answer `temperature: 0` with HTTP 400, so leave the option out for them. Calibrate and compare with the same setting.
 
 ### Strict reading of the reply
 
@@ -277,6 +277,171 @@ Read kappa with the agreement. When one label is common, a judge that always say
 
 Label real outputs, with the judge's verdict hidden, and include cases near the boundary. Keep some cases aside: do not tune the rubric on the cases that you report.
 
+## Model clients
+
+A judge calls a `ModelClient`: an `id` and `generate(request, signal)`. Two subpaths of this package make one from the SDK that your app uses. `fromFunction` from `@trialkit/core` wraps any other client, and makes a fake model in a test. Give the model to a judge: it passes the signal of the trial and adds `reply.usage` to the trial.
+
+Both clients work the same way:
+
+- They send `temperature` only when the request sets it (`0` is a value), and `maxOutputTokens` only when it is set. A judge sets `temperature` only when you give it the option.
+- With a `jsonSchema` in the request, they ask the provider for structured output, and they set `json` when the reply text parses. When it does not, `json` stays unset and `text` keeps the raw reply: the judge decides what an unreadable reply means.
+- They do not retry and do not stream: the SDK owns transport retries. An error of the SDK (a timeout, a 429 or 5xx after its retries, an abort) is thrown as it is. A judge wraps it as an infrastructure error, so the trial ends in `error`, never in `fail`. The error of an HTTP reply has a `status`, so core also counts it as infrastructure in your own scorer (see the Errors section of the [`@trialkit/core` README](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors)).
+- They throw a `TypeError` when you make them with an empty `model` or `id`, so a wrong option fails at once and not on the first request.
+
+### `openaiModel`, from `@trialkit/judge/openai`
+
+`openaiModel` turns the `openai` client that your app already uses into a `ModelClient`. A judge then calls the same kind of server as your app: OpenAI, Databricks Unity Gateway, OpenRouter, vLLM, or any other server that implements the Chat Completions API. `openai` (`^6.0.0 || ^7.0.0`) is an optional peer, so your own copy of the SDK makes the requests. The types of the subpath do not import `openai`: the client is described by a small local interface, `OpenAIChatClient`.
+
+```sh
+npm install --save-dev @trialkit/judge @trialkit/core openai
+```
+
+```ts
+import { openaiModel } from '@trialkit/judge/openai';
+import OpenAI from 'openai';
+
+const judgeModel = openaiModel({ client: new OpenAI(), model: 'gpt-5-mini' });
+judgeModel.id; // 'openai:gpt-5-mini'
+```
+
+| Option                 | Default                 | Meaning                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `client`               | required                | Your `openai` client, v6 or v7. Its `baseURL` selects the server. Any object with `chat.completions.create` fits, for example a test double.                                                                                                                                                                                                                                   |
+| `model`                | required                | The model name that the server expects, for example `gpt-5-mini`. It must not be empty.                                                                                                                                                                                                                                                                                        |
+| `id`                   | `<server>:<model>`      | The id that judge scores record. The server comes from the host of the `baseURL` of the client: `openai` for api.openai.com, `openrouter` for openrouter.ai, `databricks` for a Databricks workspace (`*.databricks.com`, `*.azuredatabricks.net`), else the first label of the host, for example `localhost`. A client without a `baseURL` is `openai`. It must not be empty. |
+| `maxOutputTokensParam` | `max_completion_tokens` | The request field for `maxOutputTokens`. Use `max_tokens` for a server that does not accept the newer field.                                                                                                                                                                                                                                                                   |
+
+`openaiModel` also throws a `TypeError` when the `baseURL` of the client has no host and you set no `id`.
+
+| `ModelRequest`    | Chat Completions request                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `messages`        | `messages`, with `role` and `content` only                                                 |
+| `temperature`     | `temperature`, when set                                                                    |
+| `maxOutputTokens` | `max_completion_tokens`, or `max_tokens` with `maxOutputTokensParam`                       |
+| `jsonSchema`      | `response_format: { type: 'json_schema', json_schema: { name, schema, strict: true } }`    |
+| the signal        | the `signal` request option of the SDK; an abort ends the HTTP call and `generate` rejects |
+
+| `ModelReply` | From the completion                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `text`       | The content of the first choice (`''` when it is `null`, for example after a refusal)                |
+| `json`       | The text, parsed. Only when the request has a `jsonSchema`. Not set when the text is not valid JSON. |
+| `model`      | `completion.model`: the model that answered, as the server names it                                  |
+| `usage`      | `prompt_tokens` as `inputTokens`, and `completion_tokens` as `outputTokens`                          |
+
+- A reply with no `choices` throws an error about infrastructure: the server sent no answer. Set `maxRetries` on the `OpenAI` client for transport retries.
+- `strict: true` asks the server to enforce the schema. OpenAI requires `additionalProperties: false` and every property in `required`. A server that does not support `json_schema` rejects the request with its own error.
+- Some models, for example the OpenAI reasoning models, reject a `temperature` other than their default, and the error of the server then ends the trial in `error`. A judge sends none unless you set one.
+- `max_completion_tokens` counts the visible output and the reasoning tokens together. A small `maxOutputTokens` on a reasoning model can return an empty `text`.
+
+Every server below speaks the Chat Completions API, so the same function reaches it: set `baseURL` on the client. The id then names the server.
+
+```ts
+// Databricks Unity Gateway. The base URL is <workspace URL>/ai-gateway/mlflow/v1, the model is the
+// name of a model service in Unity Catalog, and Databricks documents `max_tokens` for this API.
+const databricks = openaiModel({
+  client: new OpenAI({
+    apiKey: process.env.DATABRICKS_TOKEN,
+    baseURL: `${process.env.DATABRICKS_HOST}/ai-gateway/mlflow/v1`,
+  }),
+  model: 'system.ai.claude-sonnet-4-5',
+  maxOutputTokensParam: 'max_tokens',
+});
+databricks.id; // 'databricks:system.ai.claude-sonnet-4-5'
+
+// OpenRouter. Structured output works only for the models that support `response_format` with a
+// JSON schema.
+const openrouter = openaiModel({
+  client: new OpenAI({
+    apiKey: process.env.OPENROUTER_API_KEY,
+    baseURL: 'https://openrouter.ai/api/v1',
+  }),
+  model: 'deepseek/deepseek-v4.1-flash',
+});
+openrouter.id; // 'openrouter:deepseek/deepseek-v4.1-flash'
+
+// vLLM, Ollama (http://localhost:11434/v1), LM Studio. The host `localhost` says little about the
+// server, so give the id.
+const vllm = openaiModel({
+  client: new OpenAI({ apiKey: 'token-abc123', baseURL: 'http://localhost:8000/v1' }),
+  model: 'NousResearch/Meta-Llama-3-8B-Instruct',
+  id: 'vllm:NousResearch/Meta-Llama-3-8B-Instruct',
+});
+```
+
+The package reads no environment variable: your code passes the key and the URL. To test without a network, give the real client a fake `fetch`. The SDK builds the request and parses the reply, and nothing leaves the process:
+
+```ts
+const client = new OpenAI({
+  apiKey: 'test',
+  maxRetries: 0,
+  fetch: async () =>
+    new Response(
+      JSON.stringify({
+        id: 'x',
+        object: 'chat.completion',
+        created: 0,
+        model: 'gpt-5-mini',
+        choices: [
+          { index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'ok' } },
+        ],
+      }),
+      { headers: { 'content-type': 'application/json' } },
+    ),
+});
+```
+
+### `aiSdkModel`, from `@trialkit/judge/ai-sdk`
+
+`aiSdkModel` turns any AI SDK language model into a `ModelClient`, so a judge can use every provider that the AI SDK supports: Anthropic, Google, Amazon Bedrock, Mistral, the AI Gateway and more. `ai` (`^6.0.0 || ^7.0.0`) is an optional peer, so your own copy of the AI SDK makes the calls. `ai` has its own peer, `zod`, and you install the provider packages that you use. The types of the subpath do not import `ai`.
+
+```sh
+npm install --save-dev @trialkit/judge @trialkit/core ai @ai-sdk/anthropic
+```
+
+```ts
+import { anthropic } from '@ai-sdk/anthropic';
+import { aiSdkModel } from '@trialkit/judge/ai-sdk';
+
+const judgeModel = aiSdkModel({ model: anthropic('claude-haiku-5.5') });
+judgeModel.id; // 'anthropic:claude-haiku-5.5'
+```
+
+| Option  | Default                 | Meaning                                                                                                                                                                                                                                                                                                                                     |
+| ------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model` | required                | An AI SDK language model, such as `anthropic('claude-haiku-5.5')`, or a model id string that the AI SDK's default provider (the AI Gateway) serves, such as `'anthropic/claude-haiku-5.5'`. A string must not be empty, and a language model needs a `modelId`.                                                                             |
+| `id`    | `<provider>:<model id>` | The id that judge scores record. The provider is the part of the `provider` of the model before the first dot: `anthropic('claude-haiku-5.5')` has the provider `anthropic.messages` and gets `anthropic:claude-haiku-5.5`. A model that you give as a string gets `gateway:<model>`. Set `id` to name another route. It must not be empty. |
+
+Use one id per provider and model, so that a change of model shows in the scores. The adapter calls `generateText`:
+
+| `ModelRequest`    | `generateText` option                                         |
+| ----------------- | ------------------------------------------------------------- |
+| `messages`        | `messages`, with `role` and `content` only, in order          |
+| `temperature`     | `temperature`, when set                                       |
+| `maxOutputTokens` | `maxOutputTokens`                                             |
+| `jsonSchema`      | `output: Output.object({ schema: jsonSchema(schema), name })` |
+| the signal        | `abortSignal`                                                 |
+
+| `ModelReply` | From the result                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `text`       | `result.text`                                                                                   |
+| `json`       | `result.output`. Only when the request has a `jsonSchema`. Not set when the text is not JSON.   |
+| `model`      | `result.response.modelId`: the model that answered, as the provider reports it                  |
+| `usage`      | `result.totalUsage`: `inputTokens` and `outputTokens`, for the counts that the provider reports |
+
+- The AI SDK passes the schema to the provider as a JSON response format (`{ type: 'json', schema, name }`). How the provider enforces it depends on the provider and the model.
+- The adapter checks that the text is JSON. It does not validate the JSON against the schema: the judge does. When structured output is on but the text is not JSON, the AI SDK throws `NoObjectGeneratedError`. The adapter catches it and returns the raw `text`, the `model` and the `usage`, with no `json`. A reply with no content at all (for example after the token limit) gives `text` `''` and no `json`. The `usage` is kept because an unreadable reply cost tokens too.
+- The AI SDK retries a failed call (default: 2 retries) before it throws.
+- A provider can ignore a setting that its model does not support, for example `temperature`. The AI SDK then reports a warning.
+
+One adapter covers `ai` 6 and `ai` 7, and it calls the same `generateText` options on both. The one difference that matters is the system message, and judge prompts have one:
+
+| `generateText` with a system message in `messages` | `ai` 6                                      | `ai` 7                      |
+| -------------------------------------------------- | ------------------------------------------- | --------------------------- |
+| `allowSystemInMessages` not set                    | logs a warning (from 6.0.170; before, none) | throws `InvalidPromptError` |
+| `allowSystemInMessages: true`                      | works                                       | works                       |
+
+The adapter always sets `allowSystemInMessages: true`. The messages come from your judge template, not from an end user, so the system message is trusted input. Nothing in the adapter depends on the version string of `ai`. The tests run the adapter on `ai` 6 and `ai` 7 with the mock models of `ai/test`, and call no model.
+
 ## Use judges for free text only
 
 A judge adds cost, latency and variance. For a class, an extracted field or a number, use a deterministic scorer (`@trialkit/scorers`). Use a judge when only a reader can decide: tone, faithfulness to a source, whether a free-text answer covers the points that it must.
@@ -286,3 +451,5 @@ A judge adds cost, latency and variance. For a class, an extracted field or a nu
 - A template that matches the verdict rules of promptfoo's `llm-rubric`, when the license terms for a copied prompt are clear.
 - `trialkit-judge` for Python, reading the same templates.
 - `trialkit compare` warnings when the template, the prompt hash or the judge model differ between two runs.
+- The OpenAI Responses API, in `@trialkit/judge/openai`.
+- Support for the next `openai` and `ai` majors, after the tests of this package pass on them.

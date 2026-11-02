@@ -196,7 +196,7 @@ def run_params(event: RunStarted) -> list[Entry]:
     verdict = policy["verdict"]
     return [
         {"key": "dataset.id", "value": event["dataset"]["id"]},
-        {"key": "policy.attempts", "value": js_number(policy["attempts"])},
+        {"key": "policy.trials", "value": js_number(policy["trials"])},
         {
             "key": "policy.verdict",
             "value": verdict
@@ -337,7 +337,7 @@ def assessments_of(
         _SOURCE_RUN: mlflow_run_id,
         "trialkit.run_id": trial["runId"],
         "trialkit.case_id": trial["caseId"],
-        "trialkit.attempt": js_number(trial["attempt"]),
+        "trialkit.trial": js_number(trial["trial"]),
     }
     common = {"trace_id": trace_id, "create_time": trial["time"], "last_update_time": trial["time"]}
 

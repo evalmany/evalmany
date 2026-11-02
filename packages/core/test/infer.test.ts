@@ -115,7 +115,7 @@ async function capital(country: string, { signal }: TrialContext): Promise<strin
 
 describe('createTestSuite (describeEval) without generic arguments', () => {
   it('takes the types of run and score from the task', async () => {
-    const suite = createTestSuite('capitals', { task: capital, attempts: 2 }, (it) => {
+    const suite = createTestSuite('capitals', { task: capital, trials: 2 }, (it) => {
       it('france', async ({ run, score }) => {
         const output = await run('France');
         expectTypeOf(output).toEqualTypeOf<string>();

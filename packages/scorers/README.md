@@ -1,6 +1,6 @@
 # @trialkit/scorers
 
-Deterministic scorers for trialkit: exact match, regex, substring, numeric tolerance, set match, edit distance, and schema validation. Each scorer is a plain `Scorer` from `@trialkit/core`. No model is called.
+Deterministic scorers for trialkit: exact match, regex, substring, numeric tolerance, set match, agent tool calls, edit distance, and schema validation. Each scorer is a plain `Scorer` from `@trialkit/core`. No model is called.
 
 ## Install
 
@@ -121,6 +121,36 @@ import { setMatch } from '@trialkit/scorers';
 
 const scorer = setMatch({ metric: 'jaccard', threshold: 0.8 });
 ```
+
+### `toolCalls({ name = 'tool-calls', order = 'exact', args = 'equal', output?, expected? })`
+
+Scores the tool calls of an agent. The output (or the field that `output` picks) is an array of `{ name, args? }`, and so is `expected`. Other properties of a call, such as an `id`, are ignored. A call without `args` has no arguments.
+
+`order` sets how the lists compare:
+
+- `exact`: the same calls in the same order, and no other call.
+- `inOrder`: the expected calls in that order. Other calls may come between them and after them.
+- `any`: all the expected calls, in any order. Other calls may come too.
+
+`args` sets how the arguments of two calls compare: `equal` (the same arguments), `subset` (the output has every expected argument, and may have more, at every depth of an object; arrays must be equal), or `ignore` (the names only).
+
+The value is the share of calls that match. With `exact` it is the longest run of calls that both lists have in the same order, over the length of the longer list, so one skipped call costs one call, not the rest. With `inOrder` and `any` it is the expected calls that were found, over the expected calls. A call that is expected twice must be made twice. The score passes when the value is 1. The reason names the first difference, for example `call 2: expected find_order({"status":"paid"}), got refund({"order":"o-9"}); matched 2 of 3 calls`. An empty expected list is valid only with `exact` (no call is allowed); with `inOrder` and `any` it would pass for any output, so it throws.
+
+```ts
+import { toolCalls } from '@trialkit/scorers';
+
+const scorer = toolCalls({
+  order: 'inOrder',
+  args: 'subset',
+  output: (run: { calls: { name: string; args: object }[] }) => run.calls,
+  expected: [
+    { name: 'find_order', args: { status: 'paid' } },
+    { name: 'refund', args: { order: 'o-9' } },
+  ],
+});
+```
+
+Arguments must be an object of JSON values, as `canonicalJson` in `@trialkit/core/util` reads them: a `Date` counts as its text, and a member that is a function or `undefined` is left out. Text that holds JSON (the `arguments` string of some SDKs) is refused: parse it first. Bad arguments in `expected` end the trial in `error`, as every unusable `expected` does. Bad arguments in the output are a wrong answer: the score fails with the message as the reason.
 
 ### `editDistance({ name = 'edit-distance', threshold = 0.8, ignoreCase?, output?, expected? })`
 

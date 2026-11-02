@@ -77,7 +77,7 @@ def settings_of(policy: dict[str, Any] | None = None, **fields: Any) -> EvalSett
     return eval_settings(
         "fixture",
         task=task_of_the_fixtures,
-        attempts=spec.get("attempts", 1),
+        trials=spec.get("trials", 1),
         verdict=AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
         early_stop=spec.get("earlyStop", True),
         error_retries=spec.get("errorRetries", 0),

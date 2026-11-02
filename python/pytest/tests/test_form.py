@@ -125,7 +125,7 @@ def test_trials_run_the_body_again_with_the_same_fixture_values_and_show_their_c
         pytester,
         """
         pytestmark = describe_eval(
-            "flaky", task=classify, attempts=3, verdict="majority", early_stop=False,
+            "flaky", task=classify, trials=3, verdict="majority", early_stop=False,
             reporters=[RECORD],
         )
         SEEN = []
@@ -166,7 +166,7 @@ def test_a_failed_body_fails_its_test_with_the_counts_the_assertion_and_the_line
         pytester,
         """
         pytestmark = describe_eval(
-            "classify", task=classify, attempts=2, early_stop=False, reporters=[RECORD]
+            "classify", task=classify, trials=2, early_stop=False, reporters=[RECORD]
         )
 
         def test_wrong(run):
@@ -1065,18 +1065,20 @@ def test_describe_eval_takes_the_options_of_the_eval_with_the_same_types_and_def
             if parameter.kind is inspect.Parameter.KEYWORD_ONLY
         }
 
-    # The adapter reuses the options of core: a new one must reach the users.
-    assert options(describe_eval) == {
-        name: value for name, value in options(eval_settings).items() if name != "assertion_errors"
-    }
+    mine, core = options(describe_eval), options(eval_settings)
+    del core["assertion_errors"]
+    # The adapter reuses the options of core: a new one must reach the users. One default differs:
+    # a suite of the adapter records when it gets no `reporters` (`None`), and core records nothing.
+    assert mine.pop("reporters") == (None, core.pop("reporters")[1])
+    assert mine == core
 
 
 def test_describe_eval_checks_its_options_when_it_is_called_and_returns_a_mark() -> None:
-    mark = describe_eval("classify", task=lambda text: text, attempts=2)
+    mark = describe_eval("classify", task=lambda text: text, trials=2)
 
     assert mark.name == "trialkit_eval"
-    with pytest.raises(ValueError, match=r"attempts must be an integer >= 1, got 0"):
-        describe_eval("classify", task=lambda text: text, attempts=0)
+    with pytest.raises(ValueError, match=r"trials must be an integer >= 1, got 0"):
+        describe_eval("classify", task=lambda text: text, trials=0)
     with pytest.raises(TypeError, match=r"name must be a non-empty string"):
         describe_eval("", task=lambda text: text)
 

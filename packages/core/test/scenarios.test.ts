@@ -108,10 +108,10 @@ async function runScenario(name: string, scenario: Scenario) {
     name,
     dataset: { ...(scenario.dataset.id !== undefined && { id: scenario.dataset.id }), cases },
     task: async (_input, ctx) => {
-      const scripted = scripts.get(ctx.caseId)?.[ctx.attempt - 1];
+      const scripted = scripts.get(ctx.caseId)?.[ctx.trial - 1];
       if (scripted === undefined) {
-        overruns.push(`${ctx.caseId} trial ${ctx.attempt}`);
-        throw new Error(`the script of ${ctx.caseId} has no step ${ctx.attempt}`);
+        overruns.push(`${ctx.caseId} trial ${ctx.trial}`);
+        throw new Error(`the script of ${ctx.caseId} has no step ${ctx.trial}`);
       }
       const {
         step,
@@ -121,11 +121,11 @@ async function runScenario(name: string, scenario: Scenario) {
       if (usage) ctx.addUsage(usage);
       if (step === 'skip') ctx.skip(reason);
       if (step === 'error') {
-        throw new ScriptedError(`scripted error in ${ctx.caseId} trial ${ctx.attempt}`);
+        throw new ScriptedError(`scripted error in ${ctx.caseId} trial ${ctx.trial}`);
       }
       // A value that is not about infrastructure, as a parser of the reply throws: a `fail`.
       if (step === 'throw') {
-        throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.attempt}`);
+        throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.trial}`);
       }
       return step === 'pass' ? 'right' : 'wrong';
     },

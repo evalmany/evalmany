@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/scorers",
   "version": "0.1.0",
-  "description": "Deterministic scorers for trialkit: exact, regex, includes, numeric, set match, edit distance, schema.",
+  "description": "Deterministic scorers for LLM evals: exact, includes, regex, numeric, set match, edit distance, schema, tool calls.",
   "keywords": [
     "trialkit",
     "eval",

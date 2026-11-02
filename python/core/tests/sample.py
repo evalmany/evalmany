@@ -75,7 +75,7 @@ def sample_definition() -> EvalDefinition[str, str, str]:
         dataset=Dataset(id="sample", cases=cases),
         task=task,
         scorers=[equals],
-        attempts=2,
+        trials=2,
         verdict=AtLeast(1),
         error_retries=1,
         checks=[rate("geo cases", where=tag("geo")).at_least(0.5)],

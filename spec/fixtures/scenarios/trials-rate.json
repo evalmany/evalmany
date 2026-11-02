@@ -8,13 +8,13 @@
       { "id": "c", "input": "c", "expected": "right", "script": ["pass", "pass", "pass"] }
     ]
   },
-  "policy": { "attempts": 3, "verdict": "majority", "earlyStop": false },
+  "policy": { "trials": 3, "verdict": "majority", "earlyStop": false },
   "checks": [
     { "name": "trial rate", "over": "trials", "atLeast": 0.6 },
     { "name": "case rate", "over": "cases", "atLeast": 0.9 }
   ],
   "expected": {
-    "policy": { "attempts": 3, "verdict": "majority", "earlyStop": false, "errorRetries": 0 },
+    "policy": { "trials": 3, "verdict": "majority", "earlyStop": false, "errorRetries": 0 },
     "datasetHash": "sha256:a162cad131b58b2e6cb802e8c60ced8837307ad82999b7c2f8f8c80bd1b92b29",
     "cases": [
       { "caseId": "a", "outcome": "pass", "passes": 2, "failures": 1, "errors": 0, "trials": 3 },

@@ -468,7 +468,7 @@ describe('set checks in a history', () => {
         evalName: 'e',
         dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 0 },
         library: { name: '@trialkit/core', version: '0.0.0' },
-        policy: { attempts: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
         labels: {},
       },
       { ...event, type: 'CheckCompleted', name: 'fine', outcome: 'pass', reason: 'ok' },

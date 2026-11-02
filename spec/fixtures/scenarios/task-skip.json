@@ -31,7 +31,7 @@
     { "name": "other cases", "where": { "tag": "other" }, "atLeast": 1 }
   ],
   "expected": {
-    "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
     "datasetHash": "sha256:0e43b4cd70b3fd5ef24cf775fd9c9135f5268ead708d5a1f59f40063cbdf210f",
     "cases": [
       {

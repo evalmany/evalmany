@@ -1,7 +1,7 @@
 import { generateText, InvalidPromptError } from 'ai';
 import { MockLanguageModelV3, MockLanguageModelV4 } from 'ai/test';
 import { describe, expect, it } from 'vitest';
-import { describeAiSdkModel, type MockFactory, messages, textResult } from './suite.js';
+import { describeAiSdkModel, type MockFactory, messages, textResult } from './ai-sdk-suite.js';
 
 // `ai` 7 has the mock for language model spec 4, and keeps the one for spec 3: an app on `ai` 7 can
 // still use a provider package that implements spec 3.

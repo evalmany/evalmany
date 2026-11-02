@@ -95,6 +95,18 @@ export function jsonlFile(options: RunFileOptions): Reporter {
   };
 }
 
+/**
+ * The options of the suite of a runner adapter (`evalSuite`, `describeEval`), with the default
+ * reporter when `reporters` is missing or `undefined`: one `jsonlFile` that writes each run to
+ * `eval-results/<eval name>.<run id>.jsonl` in the working directory. `reporters: []` records
+ * nothing. A value that is not an object stays as it is, for the suite to refuse.
+ */
+export function withDefaultReporters<T>(options: T): T {
+  if (typeof options !== 'object' || options === null || Array.isArray(options)) return options;
+  if ('reporters' in options && options.reporters !== undefined) return options;
+  return { ...options, reporters: [jsonlFile({ dir: 'eval-results' })] };
+}
+
 const MAX_SLUG = 100;
 
 /**

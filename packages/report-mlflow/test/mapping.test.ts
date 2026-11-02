@@ -30,7 +30,7 @@ function started(overrides: Partial<RunStarted> = {}): RunStarted {
     evalName: 'demo',
     dataset: { id: 'd1', hash: `sha256:${'0'.repeat(64)}`, size: 2 },
     library: { name: '@trialkit/core', version: '1.2.3' },
-    policy: { attempts: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+    policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
     labels: {},
     ...overrides,
   };
@@ -56,7 +56,7 @@ function trial(overrides: Partial<TrialCompleted> = {}): TrialCompleted {
     ...base,
     type: 'TrialCompleted',
     caseId: 'c',
-    attempt: 1,
+    trial: 1,
     outcome: 'pass',
     scores: [],
     durationMs: 1,
@@ -141,11 +141,11 @@ describe('runTags and runParams', () => {
     [{ atLeast: 3 }, 'atLeast:3'],
   ] as const)('writes the verdict %j as %s', (verdict, text) => {
     const params = runParams(
-      started({ policy: { attempts: 5, verdict, earlyStop: false, errorRetries: 2 } }),
+      started({ policy: { trials: 5, verdict, earlyStop: false, errorRetries: 2 } }),
     );
 
     expect(params.find((param) => param.key === 'policy.verdict')?.value).toBe(text);
-    expect(params.find((param) => param.key === 'policy.attempts')?.value).toBe('5');
+    expect(params.find((param) => param.key === 'policy.trials')?.value).toBe('5');
     expect(params.find((param) => param.key === 'policy.earlyStop')?.value).toBe('false');
     expect(params.find((param) => param.key === 'policy.errorRetries')?.value).toBe('2');
   });

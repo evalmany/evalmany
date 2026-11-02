@@ -130,7 +130,7 @@ describe('tokenBudget', () => {
         return 'right';
       },
       ['a', 'b', 'c', 'd'],
-      { attempts: 2, verdict: 'all', earlyStop: false },
+      { trials: 2, verdict: 'all', earlyStop: false },
     );
 
   it('stops starting trials at the budget, skips the rest, and makes the run not ok', async () => {

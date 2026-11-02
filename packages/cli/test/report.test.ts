@@ -176,13 +176,13 @@ describe('summarizeHistory', () => {
         ids.c2,
         false,
         [
-          { field: 'attempts', previous: 3, value: 5 },
+          { field: 'trials', previous: 3, value: 5 },
           { field: 'verdict', previous: 'majority', value: { atLeast: 4 } },
         ],
       ],
     ]);
     expect(runs[1]?.policy).toEqual({
-      attempts: 5,
+      trials: 5,
       verdict: { atLeast: 4 },
       earlyStop: false,
       errorRetries: 0,
@@ -193,7 +193,7 @@ describe('summarizeHistory', () => {
       ...c2,
       runId: 'same-policy',
       time: '2026-10-05T00:00:00.000Z',
-      policy: { errorRetries: 0, verdict: { atLeast: 4 }, earlyStop: false, attempts: 5 },
+      policy: { errorRetries: 0, verdict: { atLeast: 4 }, earlyStop: false, trials: 5 },
     };
     const series = summarizeHistory([c2, same], { by: [] }).evals[0]?.series[0];
     expect(series?.runs.map((r) => r.policyChanges)).toEqual([[], []]);
@@ -296,7 +296,7 @@ describe('renderReport as HTML', () => {
     expect(page).toContain('&lt;other &amp; &quot;eval&quot;&gt;');
     expect(page).not.toContain(OTHER_EVAL);
     expect(page).toContain('Incomplete runs');
-    expect(page).toContain('policy changed: attempts 3 → 5, verdict majority → at least 4');
+    expect(page).toContain('policy changed: trials 3 → 5, verdict majority → at least 4');
     expect(page).toContain('prefers-color-scheme: dark');
   });
 });
@@ -310,8 +310,8 @@ describe('renderReport as Markdown', () => {
     expect(text).toContain(
       `| model-a | p@2 | 3 | 80.0% (${interval(4, 5)}) | 73.3% (${interval(11, 15)}) | \`▆▅▆\` | 0 | 2026-10-03 10:00 · 0123456 · ⚠ dataset changed | dataset changed at 2026-10-03 10:00; prompt changed to p@2 at 2026-10-03 10:00 |`,
     );
-    // C2 has 5 attempts and needs 4 passes; C1 had 3 attempts and a majority verdict.
-    const policy = 'policy changed: attempts 3 → 5, verdict majority → at least 4';
+    // C2 has 5 trials and needs 4 passes; C1 had 3 trials and a majority verdict.
+    const policy = 'policy changed: trials 3 → 5, verdict majority → at least 4';
     expect(text).toContain(
       `| model-c | p@1 | 2 | 100.0% (${interval(1, 1)}) | 80.0% (${interval(4, 5)}) | \`█▇\` | 0 | 2026-10-02 12:00 · ⚠ ${policy} | ${policy} at 2026-10-02 12:00 |`,
     );

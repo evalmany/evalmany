@@ -59,10 +59,10 @@ export interface JudgeOptions<I, O, E> {
    */
   expected?: string | ((expected: E) => string | undefined);
   /**
-   * A number from 0 to 2. Default: 0. `null` leaves the temperature out of the request, for a model
-   * that does not accept one (the OpenAI gpt-5 models reject `temperature: 0`).
+   * A number from 0 to 2. Default: none, so the request has no `temperature` and the model uses its
+   * own (a reasoning model such as gpt-5 rejects `temperature: 0`).
    */
-  temperature?: number | null;
+  temperature?: number;
 }
 
 export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
@@ -228,7 +228,7 @@ function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>): v
 function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Scorer<I, O, E> {
   const { judge, name, template, vars, read } = setup;
   checkOptions(judge, options);
-  const { model, temperature = 0, input = asText, output = asText, context } = options;
+  const { model, temperature, input = asText, output = asText, context } = options;
   checkTemperature(judge, temperature);
   checkContextPlaceholder(judge, template, context);
   const reference = referenceFrom(judge, options);
@@ -264,7 +264,7 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
             { role: 'user', content: prompt.user },
           ],
           jsonSchema: { name: template.id, schema: template.schema },
-          ...(temperature !== null && { temperature }),
+          ...(temperature !== undefined && { temperature }),
         },
         ctx.signal,
       );
@@ -341,12 +341,12 @@ function rubricText(judge: string, rubric: unknown): string {
   return rubric;
 }
 
-/** A number from 0 to 2 (NaN and Infinity are out), or `null` for no temperature in the request. */
+/** A number from 0 to 2 (NaN and Infinity are out), or nothing: the request then has none. */
 function checkTemperature(judge: string, temperature: unknown): void {
-  if (temperature === null) return;
+  if (temperature === undefined) return;
   if (!(typeof temperature === 'number' && temperature >= 0 && temperature <= MAX_TEMPERATURE)) {
     throw new RangeError(
-      `${judge}: temperature must be a number from 0 to ${MAX_TEMPERATURE}, or null, got ${describeValue(temperature)}`,
+      `${judge}: temperature must be a number from 0 to ${MAX_TEMPERATURE}, got ${describeValue(temperature)}`,
     );
   }
 }

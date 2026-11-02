@@ -85,7 +85,7 @@ const HEAD_LABELS = {
   branch: 'feature',
 };
 /** One pass in three trials is enough for the case to pass. */
-const AT_LEAST_ONE = { attempts: 3, verdict: { atLeast: 1 }, earlyStop: false };
+const AT_LEAST_ONE = { trials: 3, verdict: { atLeast: 1 }, earlyStop: false };
 
 /**
  * Writes two directories with real runs of six evals.

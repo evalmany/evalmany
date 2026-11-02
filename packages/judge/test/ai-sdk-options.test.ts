@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AiSdkLanguageModel, type AiSdkModelOptions, aiSdkModel } from '../src/index.js';
+import { type AiSdkLanguageModel, type AiSdkModelOptions, aiSdkModel } from '../src/ai-sdk.js';
 
 /** A language model as far as the id is concerned. No call reaches it. */
 function languageModel(provider: string, modelId: string): AiSdkLanguageModel {

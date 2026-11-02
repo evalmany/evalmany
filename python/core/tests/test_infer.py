@@ -149,8 +149,8 @@ def test_an_event_has_the_type_of_its_kind_after_a_check_of_its_type_key() -> No
             )
             return event["outcome"]
         if event["type"] == "TrialStarted":
-            assert_type(event["attempt"], int)
+            assert_type(event["trial"], int)
         return None
 
-    started: Any = {"type": "TrialStarted", "attempt": 1}
+    started: Any = {"type": "TrialStarted", "trial": 1}
     assert outcome_of(started) is None

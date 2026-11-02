@@ -96,7 +96,7 @@ function seriesRow(series: SeriesSummary, mark: readonly string[], changes: stri
   ]);
 }
 
-/** `policy changed: attempts 3 → 5 at 2026-10-31 14:40; prompt changed to p@2 at …`, or empty. */
+/** `policy changed: trials 3 → 5 at 2026-10-31 14:40; prompt changed to p@2 at …`, or empty. */
 function changesText(runs: readonly SeriesRun[]): string {
   const changes = runs.flatMap((run) =>
     changeTexts(run).map((change) => `${escapeMarkdown(change)} at ${timeText(run.time)}`),

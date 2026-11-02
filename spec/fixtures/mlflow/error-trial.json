@@ -15,7 +15,7 @@
         "size": 4
       },
       "library": { "name": "@trialkit/core", "version": "0.0.0" },
-      "policy": { "attempts": 1, "verdict": "all", "earlyStop": true, "errorRetries": 1 },
+      "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 1 },
       "labels": { "model": "openai:gpt-5-mini" }
     },
     {
@@ -32,7 +32,7 @@
       "time": "2026-01-15T09:30:05.623Z",
       "type": "TrialStarted",
       "caseId": "ok",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -40,7 +40,7 @@
       "time": "2026-01-15T09:30:05.873Z",
       "type": "TrialCompleted",
       "caseId": "ok",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "pass",
       "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
       "durationMs": 12.5,
@@ -71,7 +71,7 @@
       "time": "2026-01-15T09:30:06.623Z",
       "type": "TrialStarted",
       "caseId": "crash",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -79,7 +79,7 @@
       "time": "2026-01-15T09:30:06.873Z",
       "type": "TrialCompleted",
       "caseId": "crash",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "error",
       "scores": [],
       "durationMs": 12.5,
@@ -96,7 +96,7 @@
       "time": "2026-01-15T09:30:07.123Z",
       "type": "TrialStarted",
       "caseId": "crash",
-      "attempt": 2
+      "trial": 2
     },
     {
       "schemaVersion": 1,
@@ -104,7 +104,7 @@
       "time": "2026-01-15T09:30:07.373Z",
       "type": "TrialCompleted",
       "caseId": "crash",
-      "attempt": 2,
+      "trial": 2,
       "outcome": "error",
       "scores": [],
       "durationMs": 12.5,
@@ -141,7 +141,7 @@
       "time": "2026-01-15T09:30:08.123Z",
       "type": "TrialStarted",
       "caseId": "recover",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -149,7 +149,7 @@
       "time": "2026-01-15T09:30:08.373Z",
       "type": "TrialCompleted",
       "caseId": "recover",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "error",
       "scores": [],
       "durationMs": 12.5,
@@ -162,7 +162,7 @@
       "time": "2026-01-15T09:30:08.623Z",
       "type": "TrialStarted",
       "caseId": "recover",
-      "attempt": 2
+      "trial": 2
     },
     {
       "schemaVersion": 1,
@@ -170,7 +170,7 @@
       "time": "2026-01-15T09:30:08.873Z",
       "type": "TrialCompleted",
       "caseId": "recover",
-      "attempt": 2,
+      "trial": 2,
       "outcome": "pass",
       "scores": [{ "name": "exact", "version": "1", "value": 1, "pass": true }],
       "durationMs": 12.5,
@@ -201,7 +201,7 @@
       "time": "2026-01-15T09:30:09.623Z",
       "type": "TrialStarted",
       "caseId": "untraced",
-      "attempt": 1
+      "trial": 1
     },
     {
       "schemaVersion": 1,
@@ -209,7 +209,7 @@
       "time": "2026-01-15T09:30:09.873Z",
       "type": "TrialCompleted",
       "caseId": "untraced",
-      "attempt": 1,
+      "trial": 1,
       "outcome": "error",
       "scores": [],
       "durationMs": 12.5,
@@ -225,7 +225,7 @@
       "time": "2026-01-15T09:30:10.123Z",
       "type": "TrialStarted",
       "caseId": "untraced",
-      "attempt": 2
+      "trial": 2
     },
     {
       "schemaVersion": 1,
@@ -233,7 +233,7 @@
       "time": "2026-01-15T09:30:10.373Z",
       "type": "TrialCompleted",
       "caseId": "untraced",
-      "attempt": 2,
+      "trial": 2,
       "outcome": "error",
       "scores": [],
       "durationMs": 12.5,
@@ -304,7 +304,7 @@
         "run_id": "{{mlflowRunId}}",
         "params": [
           { "key": "dataset.id", "value": "flaky-v1" },
-          { "key": "policy.attempts", "value": "1" },
+          { "key": "policy.trials", "value": "1" },
           { "key": "policy.verdict", "value": "all" },
           { "key": "policy.earlyStop", "value": "true" },
           { "key": "policy.errorRetries", "value": "1" },
@@ -438,7 +438,7 @@
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
             "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
             "trialkit.case_id": "ok",
-            "trialkit.attempt": "1",
+            "trialkit.trial": "1",
             "trialkit.pass": "true"
           }
         }
@@ -466,7 +466,7 @@
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
             "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
             "trialkit.case_id": "crash",
-            "trialkit.attempt": "1"
+            "trialkit.trial": "1"
           }
         }
       }
@@ -493,7 +493,7 @@
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
             "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
             "trialkit.case_id": "crash",
-            "trialkit.attempt": "2"
+            "trialkit.trial": "2"
           }
         }
       }
@@ -519,7 +519,7 @@
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
             "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
             "trialkit.case_id": "recover",
-            "trialkit.attempt": "1"
+            "trialkit.trial": "1"
           }
         }
       }
@@ -539,7 +539,7 @@
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
             "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
             "trialkit.case_id": "recover",
-            "trialkit.attempt": "2",
+            "trialkit.trial": "2",
             "trialkit.pass": "true"
           }
         }

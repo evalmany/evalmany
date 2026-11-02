@@ -25,7 +25,7 @@ export interface Recording {
   /** Default: `exact` and `closeness`. */
   scorers?: Scorer<string, string, string>[];
   evalName?: string;
-  /** Default: 3 attempts, majority, no early stop. */
+  /** Default: 3 trials, majority, no early stop. */
   policy?: TrialPolicy;
   /** Set checks of the eval. Default: none. */
   checks?: readonly SetCheck[];
@@ -88,11 +88,11 @@ export async function record(dir: string, recording: Recording): Promise<string>
       name: evalName ?? 'classify',
       dataset: { id: 'tickets', cases },
       scorers: scorers ?? [exact, closeness],
-      ...(policy ?? { attempts: 3, verdict: 'majority', earlyStop: false }),
+      ...(policy ?? { trials: 3, verdict: 'majority', earlyStop: false }),
       ...(checks && { checks }),
       async task(_input, ctx) {
         ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
-        const step = script[ctx.caseId]?.[ctx.attempt - 1] ?? 'error';
+        const step = script[ctx.caseId]?.[ctx.trial - 1] ?? 'error';
         if (step === 'error') {
           // An HTTP error reply: about infrastructure, so the trial ends in `error`.
           throw Object.assign(new Error(`scripted error in ${ctx.caseId}`), { status: 503 });
@@ -194,7 +194,7 @@ export async function writeHistory(dir: string): Promise<RunIds> {
       time: '2026-10-02T12:00:00.000Z',
       labels: C,
       script: { a: ['pass', 'pass', 'pass', 'pass', 'fail'] },
-      policy: { attempts: 5, verdict: { atLeast: 4 }, earlyStop: false },
+      policy: { trials: 5, verdict: { atLeast: 4 }, earlyStop: false },
     });
 
     // A file that holds its run twice, as after `cat run.jsonl run.jsonl`.

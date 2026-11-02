@@ -1,7 +1,7 @@
 """The trial policy: validation, the passes that a verdict needs, and the verdict of a case.
 
 A definition (and an eval of the test form) has the four fields of the policy at the top level:
-`attempts`, `verdict`, `early_stop` and `error_retries`. `resolve_policy` checks them and gives the
+`trials`, `verdict`, `early_stop` and `error_retries`. `resolve_policy` checks them and gives the
 `TrialPolicy` that a run uses. That class is not part of the API: nobody gives a policy to a run.
 """
 
@@ -19,30 +19,31 @@ class TrialPolicy:
     """The policy of a run, with every default filled in and every number an `int`."""
 
     # The most trials that count toward the verdict. An integer >= 1.
-    attempts: int
-    # How many of the attempts must pass. `"all"` needs `attempts` passes, `"majority"` needs
-    # `attempts // 2 + 1`, `AtLeast(n)` needs `n`.
+    trials: int
+    # How many of the trials must pass. `"all"` needs `trials` passes, `"majority"` needs
+    # `trials // 2 + 1`, `AtLeast(n)` needs `n`.
     verdict: Verdict
-    # Stop when the remaining attempts cannot change the verdict.
+    # Stop when the remaining trials cannot change the verdict.
     early_stop: bool
-    # Extra trials for trials that end in `error`. They do not count as attempts. An integer >= 0.
+    # Extra trials for trials that end in `error`. They do not count toward `trials`. An integer
+    # >= 0.
     error_retries: int
 
 
 def resolve_policy(
-    attempts: object, verdict: object, early_stop: object, error_retries: object
+    trials: object, verdict: object, early_stop: object, error_retries: object
 ) -> TrialPolicy:
     """The policy to run, from the four fields that a definition or a test form eval gives.
 
-    A field that is `None` has its default: one attempt, the verdict `"all"`, early stop, and no
+    A field that is `None` has its default: one trial, the verdict `"all"`, early stop, and no
     retry of an `error`. A whole `float`, such as `3.0`, counts as the `int`. Raises a `ValueError`
-    for `attempts` or `error_retries` that is not an integer in range, for a verdict that is not
+    for `trials` or `error_retries` that is not an integer in range, for a verdict that is not
     `"all"`, `"majority"` or `AtLeast(n)`, for an `AtLeast(n)` whose `n` is not an integer from 1,
-    and for a verdict that needs more passes than there are attempts. Raises a `TypeError` for an
+    and for a verdict that needs more passes than there are trials. Raises a `TypeError` for an
     `early_stop` that is not a `bool`: an event with it would not match the schema.
     """
     __tracebackhide__ = True
-    checked_attempts = _count("attempts", _given(attempts, 1), 1)
+    checked_trials = _count("trials", _given(trials, 1), 1)
     retries = _count("error_retries", _given(error_retries, 0), 0)
     stops_early = _given(early_stop, True)
     if not isinstance(stops_early, bool):
@@ -55,13 +56,11 @@ def resolve_policy(
     if isinstance(chosen, AtLeast):
         chosen = AtLeast(_count("verdict.n", chosen.n, 1))
     checked = TrialPolicy(
-        attempts=checked_attempts, verdict=chosen, early_stop=stops_early, error_retries=retries
+        trials=checked_trials, verdict=chosen, early_stop=stops_early, error_retries=retries
     )
     required = required_passes(checked)
-    if required > checked_attempts:
-        raise ValueError(
-            f"verdict needs {required} passes, but there are {checked_attempts} attempts"
-        )
+    if required > checked_trials:
+        raise ValueError(f"verdict needs {required} passes, but there are {checked_trials} trials")
     return checked
 
 
@@ -69,9 +68,9 @@ def required_passes(policy: TrialPolicy) -> int:
     """How many counted trials must pass for the case to pass."""
     verdict = policy.verdict
     if verdict == "all":
-        return policy.attempts
+        return policy.trials
     if verdict == "majority":
-        return policy.attempts // 2 + 1
+        return policy.trials // 2 + 1
     assert isinstance(verdict, AtLeast)
     return verdict.n
 
@@ -84,7 +83,7 @@ def decide(passes: int, counted: int, policy: TrialPolicy) -> Literal["pass", "f
     required = required_passes(policy)
     if passes >= required:
         return "pass"
-    if passes + (policy.attempts - counted) < required:
+    if passes + (policy.trials - counted) < required:
         return "fail"
     return None
 

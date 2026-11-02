@@ -5,7 +5,7 @@ The Vitest adapter for trialkit. It runs an eval as ordinary Vitest tests, in tw
 - `describeEval(name, options, (it) => { ... })` is the test form. Each `it` is one case, and the body of the test runs as the trials of the case. Use it first.
 - `evalSuite(definition, options)` is the definition form: it declares the suite of an eval that a script also runs (`runEval`, `calibrate`).
 
-Both forms declare one Vitest suite, with one test for each case, named by the case id, and a last test, `set checks`, when the eval has set checks. A person reads the result in the Vitest output. Reporters from `@trialkit/core` write the record of the run.
+Both forms declare one Vitest suite, with one test for each case, named by the case id, and a last test, `set checks`, when the eval has set checks. A person reads the result in the Vitest output. Each run writes a JSON Lines file to `eval-results/`, unless the `reporters` option says otherwise.
 
 Pre-release: nothing is published yet.
 
@@ -23,60 +23,50 @@ TypeScript 5.4 or later, because the types use `NoInfer`. The types resolve unde
 
 ```ts
 // classify.eval.test.ts
-import { jsonlFile } from '@trialkit/core/node';
 import { exact } from '@trialkit/scorers';
 import { describeEval } from '@trialkit/vitest';
 import { expect } from 'vitest';
 import { classify } from '../src/classify'; // the app's code: (text, { signal }) => Promise<string>
 import { tickets } from './tickets'; // [{ id, input, expected, tags? }, ...]
 
-describeEval(
-  'classify',
-  {
-    task: classify,
-    attempts: 3,
-    verdict: 'majority',
-    reporters: [jsonlFile({ dir: 'eval-results' })],
-  },
-  (it) => {
-    it('double-charge', async ({ run }) => {
-      expect(await run('I was charged twice.')).toBe('billing');
-    });
+describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it) => {
+  it('double-charge', async ({ run }) => {
+    expect(await run('I was charged twice.')).toBe('billing');
+  });
 
-    it('crash', { tags: ['regression'] }, async ({ run }) => {
-      expect(await run('I see an error on upload.')).toBe('bug');
-    });
+  it('crash', { tags: ['regression'] }, async ({ run }) => {
+    expect(await run('I see an error on upload.')).toBe('bug');
+  });
 
-    it.for(tickets)('$id', async ({ input, expected }, { run, score }) => {
-      await score(exact(), await run(input), expected);
-    });
-  },
-);
+  it.for(tickets)('$id', async ({ input, expected }, { run, score }) => {
+    await score(exact(), await run(input), expected);
+  });
+});
 ```
 
-Run it with `vitest run`. Call `describeEval` at the top level of the test file. `vitest run -t crash` runs one case, and `vitest run --changed` runs the file again when `classify` changes.
+Run it with `vitest run`. Call `describeEval` at the top level of the test file. `vitest run -t crash` runs one case, and `vitest run --changed` runs the file again when `classify` changes. Each run writes `eval-results/classify.<run id>.jsonl` in the working directory, for `trialkit report` and `trialkit compare`.
 
 ## Options of `describeEval`
 
 `describeEval(name, options, declare)`. The `name` is the eval name, which is also the dataset id. `options` has these fields (`EvalOptions` from `@trialkit/core/adapter` is the type). Only `task` is required.
 
-| Option           | Meaning                                                                                                                                                                                                                                                                                                                 | Default               |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| `task`           | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It may be async. `ctx` is the trial context (`signal`, ...).                                                                                                                                                                      | Required.             |
-| `attempts`       | The most trials of a case that count toward the verdict. An integer of at least 1.                                                                                                                                                                                                                                      | `1`                   |
-| `verdict`        | How many attempts must pass: `'all'`, `'majority'` or `{ atLeast: n }`.                                                                                                                                                                                                                                                 | `'all'`               |
-| `earlyStop`      | Stop when the remaining attempts cannot change the verdict.                                                                                                                                                                                                                                                             | `true`                |
-| `errorRetries`   | Extra trials for trials that end in `error`. They do not count as attempts. An integer of at least 0.                                                                                                                                                                                                                   | `0`                   |
-| `checks`         | Set checks over the cases, with unique names, for example `rate({ name: 'all pass' }).atLeast(0.9)`. They run in the `set checks` test.                                                                                                                                                                                 | None.                 |
-| `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                                                                                                                                                                                                 | The eval name.        |
-| `reporters`      | `Reporter[]`. They receive the events of the run.                                                                                                                                                                                                                                                                       | None.                 |
-| `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                                                                                                                                                                                           | `120000` (2 minutes). |
-| `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                                                                                                                                                                                          | None.                 |
-| `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                                                                                                                                                                                    | `'skip'`              |
-| `tokenBudget`    | Stops the run when its trials have used this many tokens. A positive integer. It counts only the tokens that reach `ctx.addUsage` (judges call it; your task must call it for its own model calls). When it keeps a case from starting, the closing hook fails the suite; so it does when the trials reported no token. | No budget.            |
-| `filter`         | `(evalCase) => boolean`. A case that does not match skips with the reason `filtered out`.                                                                                                                                                                                                                               | All cases.            |
+| Option           | Meaning                                                                                                                                                                                                                                                                                                                 | Default                                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `task`           | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It may be async. `ctx` is the trial context (`signal`, ...).                                                                                                                                                                      | Required.                                                                                     |
+| `trials`         | The most trials of a case that count toward the verdict. An integer of at least 1.                                                                                                                                                                                                                                      | `1`                                                                                           |
+| `verdict`        | How many trials must pass: `'all'`, `'majority'` or `{ atLeast: n }`.                                                                                                                                                                                                                                                   | `'all'`                                                                                       |
+| `earlyStop`      | Stop when the remaining trials cannot change the verdict.                                                                                                                                                                                                                                                               | `true`                                                                                        |
+| `errorRetries`   | Extra trials for trials that end in `error`. They do not count toward `trials`. An integer of at least 0.                                                                                                                                                                                                               | `0`                                                                                           |
+| `checks`         | Set checks over the cases, with unique names, for example `rate({ name: 'all pass' }).atLeast(0.9)`. They run in the `set checks` test.                                                                                                                                                                                 | None.                                                                                         |
+| `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                                                                                                                                                                                                 | The eval name.                                                                                |
+| `reporters`      | `Reporter[]`. They receive the events of the run, in place of the default file. `[]` records nothing.                                                                                                                                                                                                                   | A `jsonlFile` that writes `eval-results/<eval name>.<run id>.jsonl` in the working directory. |
+| `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                                                                                                                                                                                           | `120000` (2 minutes).                                                                         |
+| `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                                                                                                                                                                                          | None.                                                                                         |
+| `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                                                                                                                                                                                    | `'skip'`                                                                                      |
+| `tokenBudget`    | Stops the run when its trials have used this many tokens. A positive integer. It counts only the tokens that reach `ctx.addUsage` (judges call it; your task must call it for its own model calls). When it keeps a case from starting, the closing hook fails the suite; so it does when the trials reported no token. | No budget.                                                                                    |
+| `filter`         | `(evalCase) => boolean`. A case that does not match skips with the reason `filtered out`.                                                                                                                                                                                                                               | All cases.                                                                                    |
 
-`describeEval` checks the name and the options when you call it, and a wrong one fails the test file with one error. The message names the option and the value (`attempts must be an integer >= 1, got 0`). A key that is not an option throws too, and the message says where the option belongs or which option the key is close to (`"attempt" is not an option; did you mean "attempts"?`). An eval with no test throws too: a run that ran nothing must not pass. So do `it.for([])` and a callback that returns a promise: load data with a top-level `await` before `describeEval`.
+`describeEval` checks the name and the options when you call it, and a wrong one fails the test file with one error. The message names the option and the value (`trials must be an integer >= 1, got 0`). A key that is not an option throws too, and the message says where the option belongs or which option the key is close to (`"trial" is not an option; did you mean "trials"?`). An eval with no test throws too: a run that ran nothing must not pass. So do `it.for([])` and a callback that returns a promise: load data with a top-level `await` before `describeEval`.
 
 ## The tests
 
@@ -85,7 +75,7 @@ Run it with `vitest run`. Call `describeEval` at the top level of the test file.
 - `it.for(rows)(name, body)` declares one case for each row. In the name, `$key` stands for the field `key` of the row (`$a.b` for a nested field). The `tags`, `metadata`, `skip` and `xfail` fields of a row are the marks of its case. The body gets `(row, ctx)`.
 - `it.only` and `it.skip` are the `only` and `skip` of Vitest. The cases that do not run are left out, as by a name filter, so a set check that covers one is partial.
 
-The body gets the trial context (`caseId`, `attempt`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`) and two more members. Each trial calls the body again with a new context:
+The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`) and two more members. Each trial calls the body again with a new context:
 
 - `run(input)` calls the task with the input and the trial context, and returns its output as it is. The input must be JSON. It records the attachment `run`. The input of the first `run` call of a trial is the input of the case: a later trial that calls `run` with another input ends in `error`, because its trials would not measure one thing. Await it: `expect(run(x)).toBeTruthy()` and a bare `run(x)` check nothing, so a `run` call that the body did not await, or that has not settled when the body returns, ends the trial in `error` (`run() was not awaited`), also when the body then failed an assertion.
 - `score(scorer, output, expected?)` runs a scorer or a judge in this trial and records its score. When the score does not pass, `score` throws an error, `<scorer name>: <reason>`, and the trial fails, as with a failed `expect`. Await it: a score that the body did not await, or that has not settled when the body returns, ends the trial in `error`.
@@ -113,18 +103,18 @@ A test of an eval runs once for all the trials of its case. These Vitest feature
 | Snapshots (`toMatchSnapshot`, `toMatchInlineSnapshot`, `toMatchFileSnapshot`) | Refused. Each trial asserts on a new output, so a snapshot would hold the output of one trial. After each trial the adapter compares the counters of the snapshot state of the file: the case ends in `error`, and the message says why. Assert on the parts of the output that must hold. |
 | Fake timers (`vi.useFakeTimers()`)                                            | Refused. The adapter turned the Vitest timeout off, so the time limit of a trial (`trialTimeoutMs`) is the only limit, and fake timers stop it. A trial that starts with fake timers does not run: the case ends in `error`. Call `vi.useRealTimers()` in the file of the eval.            |
 | `beforeEach`, `afterEach`, `test.extend` fixtures                             | They run once for each test, so the trials of a case share their state (a mock with a call count). Make per-trial state in the body. `run`, `score` and the context are new.                                                                                                               |
-| Retries, repeats and the timeout of Vitest                                    | Turned off for the tests of an eval. The trial fields (`attempts`, `errorRetries`) own the trials, and `trialTimeoutMs` bounds each one.                                                                                                                                                   |
+| Retries, repeats and the timeout of Vitest                                    | Turned off for the tests of an eval. The trial fields (`trials`, `errorRetries`) own the trials, and `trialTimeoutMs` bounds each one.                                                                                                                                                     |
 | `it.concurrent`, `it.fails`                                                   | Not in the `it` of `describeEval`. Concurrent cases break the order that `set checks` needs, and `fails` would invert a verdict. Use the `xfail` mark for a known failure.                                                                                                                 |
 
 ## In Vitest
 
 - **Test names.** A test is named `<suite name> > <case id>`. `vitest run -t <case id>` runs one case. A pattern that spans the suite name and the case id differs between versions: Vitest 4 joins them with a space, and Vitest 5 with `' > '`. Use the case id alone.
 - **Order and repeats.** The suite runs with the Vitest options `concurrent: false`, `shuffle: false`, `retry: 0` and `repeats: 0`. The tests therefore run in order, also with `--sequence.concurrent` or `--sequence.shuffle`, and Vitest does not retry a case.
-- **Timeouts.** There is no Vitest timeout by default. The adapter sets the timeout of each test and of the closing hook to `0`. A case runs up to `attempts + errorRetries` trials, and a reporter can upload when it closes. The default `testTimeout` of Vitest (5 s) would stop a model call. Limit each trial with `trialTimeoutMs`: core ends a trial that takes longer, after 120 seconds by default.
+- **Timeouts.** There is no Vitest timeout by default. The adapter sets the timeout of each test and of the closing hook to `0`. A case runs up to `trials + errorRetries` trials, and a reporter can upload when it closes. The default `testTimeout` of Vitest (5 s) would stop a model call. Limit each trial with `trialTimeoutMs`: core ends a trial that takes longer, after 120 seconds by default.
 - **Cancel.** Vitest gives each test an abort signal, `ctx.signal`. The adapter passes it to the case. Vitest aborts it when it cancels the run, for example when a person presses Ctrl+C. The running trial then ends in `error`, and the `ctx.signal` of the task and of the body aborts. A model call that got this signal stops. The run still ends: the closing hook finishes it, and the reporters get a complete record in which the case has the outcome `error`.
 - **The closing hook.** It is an `afterAll` hook. When it fails, Vitest fails the suite. It fails when a reporter threw, when the run stopped early, and when cases ran but none ran to a verdict (for example, every case skipped). The tests keep their outcomes.
 - **Declaration.** `describeEval` calls its callback when you call it, not inside the Vitest `describe`. A hook that you declare in the callback (`beforeEach`) therefore applies to the whole test file. Declare hooks outside it.
-- **Workers.** Vitest runs test files in separate workers. Use `jsonlFile({ dir })`, so that each eval and each run writes its own results file.
+- **Workers.** Vitest runs test files in separate workers. The default reporter writes one file for each run, so two workers never share a file. Give a file reporter of your own `{ dir }` for the same reason.
 
 ## The definition form
 
@@ -132,17 +122,13 @@ A test of an eval runs once for all the trials of its case. These Vitest feature
 
 ```ts
 // capital-cities.eval.test.ts
-import { jsonlFile } from '@trialkit/core/node';
 import { evalSuite } from '@trialkit/vitest';
 import { capitalCities } from './capital-cities.eval';
 
-evalSuite(capitalCities, {
-  reporters: [jsonlFile({ dir: 'eval-results' })],
-  trialTimeoutMs: 30_000,
-});
+evalSuite(capitalCities, { trialTimeoutMs: 30_000 });
 ```
 
-Its options are `SuiteOptions`: the last seven rows of the table above (`name` to `filter`). The trial fields (`attempts`, `verdict`, `earlyStop`, `errorRetries`) and the checks are fields of the definition, and `evalSuite` rejects them as options (`evalSuite: "attempts" is not an option; attempts is a field of the definition`). The [Runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) section of the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
+Its options are `SuiteOptions`: the last seven rows of the table above (`name` to `filter`). The trial fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) and the checks are fields of the definition, and `evalSuite` rejects them as options (`evalSuite: "trials" is not an option; trials is a field of the definition`). The [Runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) section of the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
 
 ## Vitest 4 and 5
 

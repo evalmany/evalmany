@@ -12,7 +12,7 @@
       "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
       "@trialkit/core/util": ["../../packages/core/src/util.ts"],
       "@trialkit/judge": ["../../packages/judge/src/index.ts"],
-      "@trialkit/model-openai": ["../../packages/model-openai/src/index.ts"],
+      "@trialkit/judge/openai": ["../../packages/judge/src/openai.ts"],
       "@trialkit/replay": ["../../packages/replay/src/index.ts"],
       "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"],
       "@trialkit/vitest": ["../../packages/vitest/src/index.ts"]

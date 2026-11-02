@@ -22,7 +22,7 @@ export const RUN_ATTACHMENT = 'run';
 
 export interface TrialInput<I, E> {
   evalCase: EvalCase<I, E>;
-  attempt: number;
+  trial: number;
   /** Aborts the trial from outside: the run signal, combined with the signal of the case if it has one. */
   signal: AbortSignal;
   timeoutMs: number;
@@ -39,11 +39,11 @@ const FAKE_TIMERS =
  * is the only one, and fake timers would stop it: the trial does not run, and its case ends in
  * `error`. The error has no frame, so the test error gets those of the call that declared the suite.
  */
-export function refusedForFakeTimers(attempt: number): TrialStopped | undefined {
+export function refusedForFakeTimers(trial: number): TrialStopped | undefined {
   if (!fakeTimers()) return undefined;
   const error = toErrorInfo(misuse(new TypeError(FAKE_TIMERS), ''));
   return {
-    stopped: { attempt, outcome: 'error', scores: [], durationMs: 0, error, attachments: [] },
+    stopped: { trial, outcome: 'error', scores: [], durationMs: 0, error, attachments: [] },
   };
 }
 
@@ -97,7 +97,7 @@ export async function runTrial<I, E>(
   input: TrialInput<I, E>,
   work: (frame: TrialFrame) => Promise<TrialVerdict>,
 ): Promise<TrialEnd> {
-  const { evalCase, attempt, signal, timeoutMs, bus } = input;
+  const { evalCase, trial, signal, timeoutMs, bus } = input;
   const controller = new AbortController();
   const onAbort = () => controller.abort(signal.reason);
   if (signal.aborted) onAbort();
@@ -120,11 +120,11 @@ export async function runTrial<I, E>(
   const metrics: Record<string, number> = {};
   const attach = (name: string, value: unknown) => {
     attachments.push({ name, value });
-    bus.emit({ type: 'Attachment', caseId: evalCase.id, attempt, name, value });
+    bus.emit({ type: 'Attachment', caseId: evalCase.id, trial, name, value });
   };
   const ctx: TrialContext = {
     caseId: evalCase.id,
-    attempt,
+    trial,
     signal: controller.signal,
     attach(name, value) {
       if (ended) return;
@@ -201,7 +201,7 @@ export async function runTrial<I, E>(
   // `performance`, and their time would make the duration negative.
   const clock = performance;
   const started = clock.now();
-  const result: TrialResult = { attempt, outcome: 'error', scores: [], durationMs: 0, attachments };
+  const result: TrialResult = { trial, outcome: 'error', scores: [], durationMs: 0, attachments };
   let stopped = false;
   try {
     const verdict = await untilAborted(work(frame), controller.signal);

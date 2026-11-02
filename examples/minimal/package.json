@@ -14,33 +14,29 @@
     "openai": "^7.47.0"
   },
   "devDependencies": {
-    "@trialkit/cli": "workspace:*",
     "@trialkit/core": "workspace:*",
     "@trialkit/judge": "workspace:*",
-    "@trialkit/model-openai": "workspace:*",
     "@trialkit/replay": "workspace:*",
     "@trialkit/vitest": "workspace:*",
     "@types/node": "^22.19.0",
+    "trialkit": "workspace:*",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/cli": {
-      "injected": true
-    },
     "@trialkit/core": {
       "injected": true
     },
     "@trialkit/judge": {
       "injected": true
     },
-    "@trialkit/model-openai": {
-      "injected": true
-    },
     "@trialkit/replay": {
       "injected": true
     },
     "@trialkit/vitest": {
+      "injected": true
+    },
+    "trialkit": {
       "injected": true
     }
   }

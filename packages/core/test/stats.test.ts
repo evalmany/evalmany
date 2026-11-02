@@ -115,7 +115,7 @@ describe('passRates', () => {
     const definition = scriptedEval(
       { a: ['pass', 'pass', 'fail'], b: ['fail', 'fail', 'pass'], c: ['pass', 'pass', 'pass'] },
       {
-        attempts: 3,
+        trials: 3,
         verdict: 'majority',
         earlyStop: false,
         checks: [

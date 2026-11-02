@@ -23,7 +23,7 @@ The root entry exports the definitions, the runner, the statistics, the model po
 import { defineEval, runEval } from '@trialkit/core';
 ```
 
-The `@trialkit/core/node` subpath exports `jsonlFile`, `runFileOpener` and `readRuns`, which use the file system:
+The `@trialkit/core/node` subpath exports `jsonlFile`, `runFileOpener`, `readRuns` and `withDefaultReporters`, which use the file system:
 
 ```ts
 import { jsonlFile, readRuns } from '@trialkit/core/node';
@@ -53,7 +53,7 @@ const capitals: Record<string, string> = { France: 'Paris', Japan: 'Tokyo' };
 
 describeEval(
   'capital-cities',
-  { task: async (country: string) => capitals[country] ?? '', attempts: 3, verdict: 'majority' },
+  { task: async (country: string) => capitals[country] ?? '', trials: 3, verdict: 'majority' },
   (it) => {
     it('france', async ({ run }) => {
       expect(await run('France')).toBe('Paris');
@@ -118,7 +118,7 @@ The dataset and the task decide `I`, `O` and `E`. The `scorers` field uses `NoIn
 - `dataset: Dataset<I, E>`: the cases, and an optional id.
 - `task: Task<I, O>`: the function under test.
 - `scorers: readonly Scorer<I, O, E>[]`: at least one scorer. Every case is scored by every scorer, and the scorers of one trial run at the same time. Each scorer needs a non-empty `name` and `version`, and the names must differ.
-- `attempts?`, `verdict?`, `earlyStop?` and `errorRetries?`: the four fields of [`TrialPolicy`](#trialpolicy), at the top level of the definition: how many trials a case runs and how the verdict is reached. Default: one attempt. A definition has no `policy` key (a `policy` key throws `policy was removed: put attempts at the top level`), and a key that the definition does not have throws a `TypeError` that names it and the field that it is close to (`definition: "attemps" is not a field of an eval definition; did you mean "attempts"?`).
+- `trials?`, `verdict?`, `earlyStop?` and `errorRetries?`: the four fields of [`TrialPolicy`](#trialpolicy), at the top level of the definition: how many trials a case runs and how the verdict is reached. Default: one trial. A definition has no `policy` key (a `policy` key throws `policy was removed: put trials at the top level`), and a key that the definition does not have throws a `TypeError` that names it and the field that it is close to (`definition: "trial" is not a field of an eval definition; did you mean "trials"?`).
 - `checks?: readonly SetCheck[]`: checks over the cases.
 
 ### `EvalCase<I, E>`
@@ -144,7 +144,7 @@ The dataset and the task decide `I`, `O` and `E`. The `scorers` field uses `NoIn
 
 `(input: I, ctx: TrialContext) => O | Promise<O>`. It may return the output or a promise of it. It is usually a function that production code also calls. The `TrialContext` has these members:
 
-- `caseId: string` and `attempt: number`: the case id and the 1-based trial number. A trial that ends in `error` also gets a number.
+- `caseId: string` and `trial: number`: the case id and the number of the trial, from 1. A trial that ends in `error` also gets a number.
 - `signal: AbortSignal`: aborts when the run aborts, when the trial times out, and when the trial ends, whatever its outcome. Pass it to every call that can wait, for example `fetch`: work that outlives the trial then stops with it.
 - `traceId?: string`: set it to link the trial to a trace in your tracing backend. The trial result records the value. It must be a string. Any other value, `null` included, makes the assignment throw a `TypeError` (`ctx.traceId must be a string, got <value>`): the task fails at that line, and the trial ends in `error`. Assign `undefined` to clear the value.
 - `attach(name, value)`: records a named value on the trial, for example the raw response. Each call adds one attachment and emits an `Attachment` event. An `undefined` value is recorded as `null`. `name` must be a string: `ctx.attach: name must be a string, got <value>`. The value must be JSON (see [JSON values](#json-values)). A value that is not JSON makes the call throw a `TypeError` where the task calls it: `ctx.attach: the value of "<name>" must be JSON: <reason>`, for example `... must be JSON: NaN is not valid JSON` or `... must be JSON: a Map is not a JSON value`. The line of the task is in the stack of the error, and the trial ends in `error` unless the task catches it. A reporter never meets such a value, so it cannot fail on it. Convert the value first, for example with `Object.fromEntries(map)`.
@@ -167,14 +167,14 @@ The scorers of one trial start together, after the task returned, and run at the
 
 ### `TrialPolicy`
 
-`TrialPolicy` is the type of four fields that `EvalDefinition` and the options of `describeEval` have at their top level, so a definition is `{ name, dataset, task, scorers, attempts: 3, verdict: 'majority' }`. You can also keep them in one object and spread it (`...policy`). Each field is optional, and a field that is missing or `undefined` takes its default.
+`TrialPolicy` is the type of four fields that `EvalDefinition` and the options of `describeEval` have at their top level, so a definition is `{ name, dataset, task, scorers, trials: 3, verdict: 'majority' }`. You can also keep them in one object and spread it (`...policy`). Each field is optional, and a field that is missing or `undefined` takes its default.
 
-- `attempts?: number`: the most trials that count toward the verdict. An integer of at least 1. Default: `1`.
-- `verdict?: 'all' | 'majority' | { atLeast: number }`: how many counted trials must pass. `'all'` needs `attempts` passes. `'majority'` needs more than half: `Math.floor(attempts / 2) + 1` passes (2 of 2, 3 of 4). `{ atLeast: n }` needs `n` passes: `n` must be an integer from 1 to `attempts`. Default: `'all'`.
-- `earlyStop?: boolean`: stop when the remaining attempts cannot change the verdict. Default: `true`.
-- `errorRetries?: number`: extra trials for trials that end in `error`. They do not count toward `attempts`. An integer of at least 0. Default: `0`. It retries only `error` trials, which are infrastructure problems (see [Errors](#errors)). A trial that ends in `fail` counts as an attempt and is never retried.
+- `trials?: number`: the most trials that count toward the verdict. An integer of at least 1. Default: `1`.
+- `verdict?: 'all' | 'majority' | { atLeast: number }`: how many counted trials must pass. `'all'` needs `trials` passes. `'majority'` needs more than half: `Math.floor(trials / 2) + 1` passes (2 of 2, 3 of 4). `{ atLeast: n }` needs `n` passes: `n` must be an integer from 1 to `trials`. Default: `'all'`.
+- `earlyStop?: boolean`: stop when the remaining trials cannot change the verdict. Default: `true`.
+- `errorRetries?: number`: extra trials for trials that end in `error`. They do not count toward `trials`. An integer of at least 0. Default: `0`. It retries only `error` trials, which are infrastructure problems (see [Errors](#errors)). A trial that ends in `fail` counts toward `trials` and is never retried.
 
-A field that is missing, `undefined` or `null` takes its default, so `earlyStop: undefined` keeps early stop on. The `RunStarted` event records the four fields after the defaults, under its `policy` key, and no other key. `startRun` throws a `TypeError` for an `earlyStop` that is not a boolean, because the event needs a boolean. It throws a `RangeError` for a `verdict` that is not `'all'`, `'majority'` or `{ atLeast }`, for an `atLeast` that is not an integer of at least 1, and for a verdict that needs more passes than there are `attempts`.
+A field that is missing, `undefined` or `null` takes its default, so `earlyStop: undefined` keeps early stop on. The `RunStarted` event records the four fields after the defaults, under its `policy` key, and no other key. `startRun` throws a `TypeError` for an `earlyStop` that is not a boolean, because the event needs a boolean. It throws a `RangeError` for a `verdict` that is not `'all'`, `'majority'` or `{ atLeast }`, for an `atLeast` that is not an integer of at least 1, and for a verdict that needs more passes than there are `trials`.
 
 ### `SetCheck`
 
@@ -247,9 +247,9 @@ Every option is optional. An option that is `undefined` counts as not given.
 - Two cases have the same id. It throws a `TypeError`: `dataset "<id>" has two cases with id "<id>"`.
 - A case has `tags` that are not an array of strings. It throws a `TypeError`: `dataset.cases[<i>].tags must be an array of strings, got <value>`.
 - `labels` is not an object, or one of its values is not a string. It throws a `TypeError`: `labels.<key> must be a string, got <value>`.
-- `attempts` is not an integer of at least 1, `errorRetries` is not an integer of at least 0, `verdict` is not `'all'`, `'majority'` or `{ atLeast: n }`, `atLeast` is not an integer of at least 1, or the verdict needs more passes than there are `attempts`. It throws a `RangeError`: `verdict.atLeast must be an integer >= 1, got 1.5`, or `verdict needs 4 passes, but there are 3 attempts`.
+- `trials` is not an integer of at least 1, `errorRetries` is not an integer of at least 0, `verdict` is not `'all'`, `'majority'` or `{ atLeast: n }`, `atLeast` is not an integer of at least 1, or the verdict needs more passes than there are `trials`. It throws a `RangeError`: `verdict.atLeast must be an integer >= 1, got 1.5`, or `verdict needs 4 passes, but there are 3 trials`.
 - `earlyStop` is not a boolean. It throws a `TypeError`: `earlyStop must be a boolean, got <value>`.
-- The definition has a key that is not one of its fields, or a `policy` key. It throws a `TypeError`: `definition: "attemps" is not a field of an eval definition; did you mean "attempts"?`, or `policy was removed: put attempts at the top level`. The options of `startRun` and `runEval` are checked the same way: `runEval: "attempts" is not an option; attempts is a field of the definition`.
+- The definition has a key that is not one of its fields, or a `policy` key. It throws a `TypeError`: `definition: "trial" is not a field of an eval definition; did you mean "trials"?`, or `policy was removed: put trials at the top level`. The options of `startRun` and `runEval` are checked the same way: `runEval: "trials" is not an option; trials is a field of the definition`.
 - `tokenBudget` or `trialTimeoutMs` is outside its range, or `partialChecks` is not `'skip'` or `'fail'`. It throws a `RangeError`.
 - A case holds a value that is not JSON (see `Dataset` above). It throws a `TypeError` that names the first field: `dataset.cases[<i>].<field> must be a JSON value: <reason>`, for example `dataset.cases[2].input must be a JSON value: a string has a lone surrogate`. The reasons are in [JSON values](#json-values). `<field>` is the first of `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail` that is not JSON.
 - `definition` is not an object (`definition must be an EvalDefinition, got <value>`), `task` is not a function, `scorers` or `checks` is not an array, a scorer has no `score` function, a set check has no `evaluate` function (or a `where` that is not a function), `dataset` is not an object, `dataset.cases` is not an array, a case is not an object, `reporters` is not an array of objects that have an `onEvent` function, `filter` is not a function, or `signal` is not an `AbortSignal` (an `AbortController` is not one). Each throws a `TypeError` that names the place and shows the value, for example `scorers[0].score must be a function, got undefined`.
@@ -268,7 +268,7 @@ Each trial has an outcome. Each case has an outcome. Each set check has an outco
 
 **Case outcome** (`CaseResult.outcome`)
 
-- `pass`: the verdict of the trial fields (`attempts`, `verdict`) is `pass`. A case passes when the required number of counted trials pass. A trial that ends in `error` does not count.
+- `pass`: the verdict of the trial fields (`trials`, `verdict`) is `pass`. A case passes when the required number of counted trials pass. A trial that ends in `error` does not count.
 - `fail`: the verdict is `fail`. The reason gives the pass count and the failing score of the last failed trial, or `<name>: <message>` of the error that the task threw.
 - `error`: the `error` trials ended the case before the counted trials decided the verdict (more `error` trials than `errorRetries`, or an aborted run). The reason is the last trial error (`name: message`). An error trial never turns into a fail. When the counted trials already decided the verdict, the verdict stands. A case with `xfail` that ends in `error` is also `error`.
 - `skip`: the case did not run to a verdict. This happens for a case with `skip` in the dataset (the reason is its text), for a case that did not match `filter` (`filtered out`), for a case that started after the run was aborted (`run aborted`), for a case whose own signal (the `runCase` option) was aborted before it started (`case aborted`), for a case where the task called `ctx.skip(reason)`, and for a case that the token budget stopped before its verdict.
@@ -360,7 +360,7 @@ export interface ModelClient {
 - `ModelReply`: `text`, optional `json` (the parsed JSON, when the provider returned structured output), `model` (the model that answered, as the provider reports it), and optional `usage` (`TokenUsage`).
 - `fromFunction(id, generate): ModelClient`: makes a `ModelClient` from a function. Use it for a client that has no adapter, or for a fake client in a test.
 
-Core contains only the types and `fromFunction`. The adapter packages are `@trialkit/model-openai` and `@trialkit/model-ai-sdk`.
+Core contains only the types and `fromFunction`. The adapters are `openaiModel` and `aiSdkModel`, in the subpaths `@trialkit/judge/openai` and `@trialkit/judge/ai-sdk`.
 
 ## Streaming
 
@@ -403,9 +403,9 @@ A run emits events. Each event has `schemaVersion`, `runId` and `time` (ISO 8601
 | ---------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `RunStarted`     | the run starts                                    | `evalName`, `dataset` (`id`, `hash`, `size`), `library`, `policy`, `labels`                                                 |
 | `CaseStarted`    | a case starts to run                              | `caseId`, `tags`                                                                                                            |
-| `TrialStarted`   | a trial starts                                    | `caseId`, `attempt`                                                                                                         |
-| `TrialCompleted` | a trial ends with `pass`, `fail` or `error`       | `caseId`, `attempt`, the trial fields (`metrics`, `usage` and others)                                                       |
-| `Attachment`     | `ctx.attach` is called, and each call of the task | `caseId`, `attempt`, `name`, `value`. The name `run` holds `{ input, output }` of one call of the task                      |
+| `TrialStarted`   | a trial starts                                    | `caseId`, `trial`                                                                                                           |
+| `TrialCompleted` | a trial ends with `pass`, `fail` or `error`       | `caseId`, `trial`, the trial fields (`metrics`, `usage` and others)                                                         |
+| `Attachment`     | `ctx.attach` is called, and each call of the task | `caseId`, `trial`, `name`, `value`. The name `run` holds `{ input, output }` of one call of the task                        |
 | `CaseCompleted`  | a case has an outcome                             | `caseId`, `outcome`, `reason?`, `passes`, `failures`, `errors`, `inputHash?` (the hash of the input of a case that started) |
 | `CheckCompleted` | a set check has an outcome                        | `name`, `outcome`, `value?`, `reason?`, `data?`                                                                             |
 | `RunCompleted`   | the run finishes                                  | `summary`                                                                                                                   |
@@ -443,7 +443,7 @@ Writes each event as one line of JSON to a file. It works in Node.js, Bun and De
 - `{ dir }`: creates the directory and writes `<dir>/<slug>.<run id>.jsonl`. The slug is the eval name, with each run of characters other than letters and digits (of any script), `_`, `.` and `-` replaced by `-`. The run id is unique, so two evals, two workers or two runs never write one file.
 - `{ path }`: writes exactly this file and creates its parent directories. The file is opened for exclusive creation. When it exists, the reporter fails with the message `jsonlFile: <path> already exists; delete it, or use { dir } for one file per run`, and the error is in `RunResult.reporterErrors`. Lines from two writers never interleave.
 
-The file closes at the run's `RunCompleted`, or when a write fails.
+The file closes at the run's `RunCompleted`, or when a write fails. A suite of a runner adapter with no `reporters` option writes with `jsonlFile({ dir: 'eval-results' })` (see [`withDefaultReporters`](#withdefaultreportersoptions-from-trialkitcorenode)).
 
 ### `runFileOpener(options, reporter, extension)` from `@trialkit/core/node`
 
@@ -466,7 +466,7 @@ The returned function takes the `evalName` and the `runId` of the run; a `RunSta
 
 ## Reading JSON Lines files
 
-`readRuns(paths, options?)` from `@trialkit/core/node` reads the runs from JSON Lines files, for example the files that `jsonlFile` wrote. `@trialkit/cli` and `@trialkit/report-mlflow` use it, so that no package needs its own reader. It works in Node.js, Bun and Deno.
+`readRuns(paths, options?)` from `@trialkit/core/node` reads the runs from JSON Lines files, for example the files that `jsonlFile` wrote. `trialkit` (the CLI) and `@trialkit/report-mlflow` use it, so that no package needs its own reader. It works in Node.js, Bun and Deno.
 
 ```ts
 import { readRuns } from '@trialkit/core/node';
@@ -481,6 +481,7 @@ for await (const { file, runs, problems } of readRuns(['eval-results'])) {
 
 - `paths`: an array of non-empty strings. Each one is a file, or a directory. For a directory, the reader takes the `.jsonl` files under it, at any depth. A file that you name twice is read once. Any other value makes `readRuns` throw a `TypeError` when you call it. A path that does not exist makes the iteration throw (`ENOENT`).
 - `options.check?: (event) => string | undefined`: returns why an event cannot be used, or `undefined`. The reader leaves such an event out and records the reason as a problem, with the line of the event. It calls `check` for each event that passed the checks of the reader, except `Attachment` events. Use it to check the values that your code reads: the reader checks that the required fields are there, not their values.
+- `options.attachments?: string[]`: the names of the `Attachment` events to return, for example `['run']`, the input and output of each task call. Default: none, because an attachment can be large. Any other value makes `readRuns` throw a `TypeError` when you call it.
 
 Each item has these fields:
 
@@ -488,6 +489,7 @@ Each item has these fields:
 - `runs`: the runs of this file that no earlier file has. Each run has:
   - `runId`.
   - `events`: the events of the run in file order. The first one is `RunStarted`. `Attachment` events are not in the list, because they can be large.
+  - `attachments`: the `Attachment` events of the run whose names are in `options.attachments`, in file order. It is empty without that option. The reader does not check the fields of these events. It leaves out an attachment of a run that has not started, and an attachment after `RunCompleted`, with or without the option, so the problems of a file stay the same.
   - `complete`: `true` when the run has its `RunCompleted` event. A run is not complete when its writer stopped before the end, for example when the process crashed.
 - `problems`: what the reader left out. Each problem has a `reason` and, when it is about one line, the number of that line (`line`, from 1). The reader never throws for a file that it cannot use.
 
@@ -542,7 +544,7 @@ import {
 Every adapter exports `describeEval`. Call it at the top level of a test file. It returns nothing. `name` is the eval name, which is also the dataset id. `declare` gets `it`, and each test that `it` declares is one case: the name of the test is the case id. One call is one eval and one run: the first test that runs starts it, and the closing hook ends it.
 
 ```ts
-describeEval('classify', { task: classify, attempts: 3, verdict: 'majority' }, (it) => {
+describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it) => {
   it('double-charge', async ({ run }) => {
     expect(await run('I was charged twice.')).toBe('billing');
   });
@@ -558,19 +560,19 @@ describeEval('classify', { task: classify, attempts: 3, verdict: 'majority' }, (
 | Option         | Meaning                                                                                                                                                | Default   |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
 | `task`         | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It gets the trial context, so a model call can use `ctx.signal`. | Required. |
-| `attempts`     | The most trials of a case that count toward the verdict. An integer of at least 1.                                                                     | `1`       |
-| `verdict`      | How many attempts must pass: `'all'`, `'majority'` or `{ atLeast: n }`.                                                                                | `'all'`   |
-| `earlyStop`    | Stop when the remaining attempts cannot change the verdict.                                                                                            | `true`    |
-| `errorRetries` | Extra trials for trials that end in `error`. They do not count as attempts. An integer of at least 0.                                                  | `0`       |
+| `trials`       | The most trials of a case that count toward the verdict. An integer of at least 1.                                                                     | `1`       |
+| `verdict`      | How many trials must pass: `'all'`, `'majority'` or `{ atLeast: n }`.                                                                                  | `'all'`   |
+| `earlyStop`    | Stop when the remaining trials cannot change the verdict.                                                                                              | `true`    |
+| `errorRetries` | Extra trials for trials that end in `error`. They do not count toward `trials`. An integer of at least 0.                                              | `0`       |
 | `checks`       | Set checks over the cases, with unique names. They run in the `set checks` test.                                                                       | None.     |
 
 - **The tests.** `it(name, body)` declares one case, and `it(name, marks, body)` gives it marks: `tags`, `metadata`, `skip` (the case does not run, with this reason) and `xfail` (a fail becomes `xfail`, and a pass becomes `xpass`). `it.for(rows)(name, body)` declares one case for each row; `$key` and `$a.b` in the name stand for fields of the row, and the `tags`, `metadata`, `skip` and `xfail` fields of a row are its marks. `it.only` and `it.skip` are the runner's own: the cases that do not run are left out as by a name filter, so a set check that covers one is partial. `it` throws when its second argument has a key that is not a mark, for example a runner option such as `timeout` (the message names `trialTimeoutMs`).
-- **The body is the trial.** The body gets the trial context (`caseId`, `attempt`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`), `run` and `score`. It runs once for each trial: up to `attempts` counted trials plus `errorRetries`, one at a time, with early stop and the verdict of the trial fields. `trialTimeoutMs` bounds each trial.
+- **The body is the trial.** The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`), `run` and `score`. It runs once for each trial: up to `trials` counted trials plus `errorRetries`, one at a time, with early stop and the verdict of the trial fields. `trialTimeoutMs` bounds each trial.
 - **The outcome of a trial.** A body that returns passes. A body that throws is sorted by the rule of [Errors](#errors). A value about infrastructure (a timeout, an abort, an HTTP error status from 400 to 599, a network failure, the brand of `infrastructureError`, on the value or on one of its causes) is an `error`. Any other thrown value fails the trial, and its message is the reason: a failed `expect` (also the custom matchers of Vitest and the errors of Jest and `node:assert`), the error of a score that does not pass, a `SyntaxError` of a parser, a `TypeError` in the app. The adapter needs no list of assertion errors: the rule reads the structure of the value, never its class. What the task throws is sorted by the same rule when it leaves the body. The body can catch the error, for example `await expect(run('')).rejects.toThrow('empty ticket')`, but an error about infrastructure ends the trial in `error` also then. Each trial that passes or fails records the score `assert@1`: 1 when the body passed, and 0 with the message of what the body threw when it failed. The name `assert` is reserved. When several things went wrong in one trial, the first of these decides: a refused runner feature, a call that was not awaited, a call that core refused, and then what the body threw.
 - **`run(input)`** calls the task with the input and the trial context, and returns its output as it is. It records the attachment `run`, `{ input, output }`. The input must be JSON. The input of the first `run` call of a trial is the input of the case, and a later trial whose first call has another input ends in `error`. After its trial ended, `run` throws and calls nothing. A `run` call whose promise the body did not await, or that has not settled when the body returns, ends the trial in `error` (`run() was not awaited`), also when the body then failed an assertion: `expect(run(x)).toBeTruthy()` and a bare `run(x)` check nothing.
 - **`score(scorer, output, expected?)`** runs a scorer or a judge in this trial and records its score. The scorer gets the case id, the tags, the metadata, the latest input of `run` and `expected`. A bad result, and a scorer that throws a value about infrastructure, end the trial in `error`, also when the body catches the error. A scorer that throws any other value records a score that does not pass, with the message as the reason. A score that does not pass throws an error, `<scorer name>: <reason>`, and the trial fails; a body that catches this error passes, and the score stays recorded. A second score with one name, a scorer named `assert`, and a `score` call that the body did not await or that has not settled when the body returns (`score() was not awaited`) end the trial in `error`.
 - **Comparable runs.** The dataset hash covers the id and the marks of each case, not the rows of `it.for`. Each case records `CaseCompleted.inputHash`, the hash of the first `run` input, and `trialkit compare` leaves out a case whose input changed.
-- **Declaration.** `describeEval` validates when you call it, with the messages of `startRun` and `createSuite`: the name, the options (the four trial fields are options, with their own names: `attempts must be an integer >= 1, got 0`), each case id and each mark. A key that is not an option throws, with where it belongs or the option that it is close to (`describeEval: "attempt" is not an option; did you mean "attempts"?`; `evalSuite: "attempts" is not an option; attempts is a field of the definition`); so do `startRun` and `runEval`. It throws for an eval with no test, for `it.for([])`, for a callback that returns a promise (load data with a top-level `await` first), for two tests with one name, for a test named `set checks` when the eval has set checks, and for `it` that you call after the callback returned. It calls `declare` when you call it, so a hook that you declare in the callback applies to the whole test file.
+- **Declaration.** `describeEval` validates when you call it, with the messages of `startRun` and `createSuite`: the name, the options (the four trial fields are options, with their own names: `trials must be an integer >= 1, got 0`), each case id and each mark. A key that is not an option throws, with where it belongs or the option that it is close to (`describeEval: "trial" is not an option; did you mean "trials"?`; `evalSuite: "trials" is not an option; trials is a field of the definition`); so do `startRun` and `runEval`. It throws for an eval with no test, for `it.for([])`, for a callback that returns a promise (load data with a top-level `await` first), for two tests with one name, for a test named `set checks` when the eval has set checks, and for `it` that you call after the callback returned. It calls `declare` when you call it, so a hook that you declare in the callback applies to the whole test file.
 - **In the output.** Every case test shows its trial counts: `<passes>/<passes + failures> trials passed`, then `, 1 error` or `, <n> errors` when trials ended in `error` (an annotation of type `trials` in Vitest, a `console.info` line in Jest, a diagnostic in `node:test`). The message of a failed case starts with the counts and the verdict (`0/2 trials passed, needs 2; <message of the last failing trial>`), then one line for each other trial that did not pass. The error is the one that the body of the last failing trial threw (an assertion error, the error of a score, an error of the app), with its stack and its `actual` and `expected` values, so the runner prints its diff and the code frame of the `expect`, `score` or `throw`. When the task threw, the frames are those of its `throw` and its cause. An `error` case has one line, `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`, with the stack of the throw in the task and its cause as `cause`. A mistake in the use of trialkit (a call that was not awaited, an input that is not JSON, a bad scorer or scorer result, a refused runner feature) is not about infrastructure: the error keeps its class (`TypeError: 0/0 trials passed, 1 error, needs 2; TypeError: run() was not awaited`) and the frames of the call.
 - **Fake timers.** A trial of a suite (`describeEval` or `evalSuite`) that would start with the fake timers of Vitest or Jest does not run, and its case ends in `error`: the adapter turned the runner's timeout off, so the time limit of the trial is the only one, and fake timers would stop it. `runEval` keeps them: a unit test can drive the time limit with fake timers.
 
@@ -610,17 +612,17 @@ An eval that is not valid fails the test file when it is declared. The closing h
 
 All options are optional. `SuiteOptions` from `@trialkit/core/adapter` is the type of `options`.
 
-| Option           | Meaning                                                                                                                                                                                                                  | Default               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
-| `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                                                                                                  | The eval name.        |
-| `reporters`      | `Reporter[]`. They receive the events of the run.                                                                                                                                                                        | None.                 |
-| `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                                                                                            | `120000` (2 minutes). |
-| `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                                                                                           | None.                 |
-| `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                                                                                     | `'skip'`.             |
-| `tokenBudget`    | Stops the run when its trials have used this many tokens. A positive integer. It counts only `ctx.addUsage`. When it keeps a case from starting, or when the trials reported no token, the closing hook fails the suite. | No budget.            |
-| `filter`         | `(evalCase) => boolean`. A case that does not match skips with the reason `filtered out`.                                                                                                                                | All cases.            |
+| Option           | Meaning                                                                                                                                                                                                                  | Default                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                                                                                                  | The eval name.                                                                                |
+| `reporters`      | `Reporter[]`. They receive the events of the run, in place of the default file. `[]` records nothing.                                                                                                                    | A `jsonlFile` that writes `eval-results/<eval name>.<run id>.jsonl` in the working directory. |
+| `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                                                                                            | `120000` (2 minutes).                                                                         |
+| `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                                                                                           | None.                                                                                         |
+| `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                                                                                     | `'skip'`.                                                                                     |
+| `tokenBudget`    | Stops the run when its trials have used this many tokens. A positive integer. It counts only `ctx.addUsage`. When it keeps a case from starting, or when the trials reported no token, the closing hook fails the suite. | No budget.                                                                                    |
+| `filter`         | `(evalCase) => boolean`. A case that does not match skips with the reason `filtered out`.                                                                                                                                | All cases.                                                                                    |
 
-Except for `name`, these are the options of the same name in [`StartRunOptions`](#startrunoptions). There is no `signal` option, because each test passes its own abort signal to its case, and no `concurrency` option, because the cases of a suite run one after another. For a wide comparison of many models, call `runEval` with `concurrency`, and let the runner gate only the model that you ship. The options of the runner itself (timeouts, retries, order) are not options of `evalSuite`: each adapter sets them, and its README says how.
+Except for `name` and the default of `reporters`, these are the options of the same name in [`StartRunOptions`](#startrunoptions). There is no `signal` option, because each test passes its own abort signal to its case, and no `concurrency` option, because the cases of a suite run one after another. For a wide comparison of many models, call `runEval` with `concurrency`, and let the runner gate only the model that you ship. The options of the runner itself (timeouts, retries, order) are not options of `evalSuite`: each adapter sets them, and its README says how.
 
 #### What a test does
 
@@ -649,33 +651,26 @@ The last test calls `run.finish()`, which evaluates the set checks, and maps the
 
 - **Name filter.** A name filter of the runner runs one case, for example `-t <case id>` in Vitest and Jest. The other cases do not run, so a check that covers one of them ends in `skip` with the reason `partial: <k> of <n> cases ran`. With `partialChecks: 'fail'`, a partial check fails instead. A filter that matches only `set checks` runs no case, so every check that covers cases is partial.
 - **Order.** `set checks` ends the run, so it must run after the cases. Vitest keeps the tests in order. Jest and node:test cannot keep the order of one suite under random order (`--randomize`, `--test-randomize`). When a case runs after `set checks`, its test fails with `<suite> > <case id> ran after "set checks"`, and the message tells you not to randomize or reorder the tests.
-- **Retries.** A case runs once. When the runner runs a test again (Jest with `jest.retryTimes`), the test reports the first result and runs nothing. The trial fields own the repeats: set `attempts` and `errorRetries` on the eval.
+- **Retries.** A case runs once. When the runner runs a test again (Jest with `jest.retryTimes`), the test reports the first result and runs nothing. The trial fields own the repeats: set `trials` and `errorRetries` on the eval.
 
 #### One suite per model
 
 `name` makes the suite name unique, so one file can run the same eval for each model. Set `labels` so that the reports can group the runs:
 
 ```ts
-import { jsonlFile } from '@trialkit/core/node';
 import { evalSuite } from '@trialkit/vitest';
 import { triageEval } from './triage.eval';
 
-const results = jsonlFile({ dir: 'eval-results' });
-
 for (const model of ['openai:gpt-5-mini', 'openai:gpt-5']) {
-  evalSuite(triageEval(model), {
-    name: `triage [${model}]`,
-    labels: { model },
-    reporters: [results],
-  });
+  evalSuite(triageEval(model), { name: `triage [${model}]`, labels: { model } });
 }
 ```
 
-One `jsonlFile` reporter can serve all the suites: it writes one file for each run. The runners run test files in separate workers or processes, so use `jsonlFile({ dir })`, so that each eval and each run writes its own results file.
+Each run writes its own file to `eval-results/`, so the suites, and the workers or processes of the runner, never share a file. A file reporter of your own needs `{ dir }` for the same reason.
 
 #### The closing hook
 
-The adapter sends the events to your `reporters`. It does not send them through the hooks or the reporters of the runner, and it prints nothing (Jest is the exception: see its README). The hook after the tests finishes the run and closes the reporters. It has no timeout, because a reporter may upload when it closes. It fails the suite in three cases. The tests keep their outcomes.
+The adapter sends the events to the reporters of the suite: the `reporters` option, or else the default `jsonlFile`. It does not send them through the hooks or the reporters of the runner, and it prints nothing (Jest is the exception: see its README). The hook after the tests finishes the run and closes the reporters. It has no timeout, because a reporter may upload when it closes. It fails the suite in three cases. The tests keep their outcomes.
 
 - **A reporter threw.** The hook fails with one line for each error: `reporter error: <name>: <message>`. A missing record must not go unnoticed in CI.
 - **The run stopped early.** The token budget kept a case or a trial from starting, or `filter` threw (`summary.stoppedBy` is set). The cases without a verdict skipped, and a skipped test does not fail. So the hook fails with `run stopped early by tokenBudget: not every case ran to a verdict` (or `by error`): a run that did not run everything is not a pass. When `filter` threw, the test of that case fails as well, with the error of `filter`.
@@ -695,17 +690,18 @@ An adapter for another runner uses `createSuite` from `@trialkit/core/adapter`. 
 
 A `SuiteTest` has a `name` (the case id, or `set checks`) and `run(signal?, hooks?)`. `run` returns a `TestReport`: `{ status: 'pass'; warning?: string }`, `{ status: 'skip'; message: string }` or `{ status: 'fail'; error: Error }`, and for a case also `case: { outcome, trials }`, which the runner shows (`trials` is the text of the trial counts). It rejects only when the test cannot run: the run did not start, or a case ran after `set checks`. For `fail`, throw `report.error`, so that the runner fails the test. `signal` is the abort signal of the runner's test, when it has one. It stops that case only. `hooks.afterTrial` lets the adapter refuse a runner feature that does not combine with trials: it returns `'expect.soft'` or `'expect.assertions'` after a trial that used it, and the case ends in `error`. A test runs once: a second call, for example the retry of the runner, gets the first result. `createTestSuite(name, options, declare, caller?)` is the same for the test form, and `describeEval` of each adapter calls it.
 
-`createSuite` validates when you call it, as `evalSuite` does (see above), and starts the run when the first test runs. It also guards the order: a case that runs after `set checks` gets the error that says so. The adapter declares a test for each of `tests`, maps the report to the calls of its runner, and calls `close` from a hook after the tests. In this example, `t.skip` and `t.warn` stand for the calls of your runner:
+`createSuite` validates when you call it, as `evalSuite` does (see above), and starts the run when the first test runs. It also guards the order: a case that runs after `set checks` gets the error that says so. It uses the `reporters` of the options as `startRun` does, with no default file: pass the options through `withDefaultReporters` first, as the adapters do. The adapter declares a test for each of `tests`, maps the report to the calls of its runner, and calls `close` from a hook after the tests. In this example, `t.skip` and `t.warn` stand for the calls of your runner:
 
 ```ts
 import type { EvalDefinition } from '@trialkit/core';
 import { createSuite, type SuiteOptions } from '@trialkit/core/adapter';
+import { withDefaultReporters } from '@trialkit/core/node';
 
 export function evalSuite<I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  options?: SuiteOptions,
+  options: SuiteOptions = {},
 ): void {
-  const suite = createSuite(definition, options, evalSuite);
+  const suite = createSuite(definition, withDefaultReporters(options), evalSuite);
   describe(suite.name, () => {
     for (const { name, run } of suite.tests) {
       test(name, async (t) => {
@@ -722,12 +718,16 @@ export function evalSuite<I, O, E>(
 
 The runner needs a few settings that `createSuite` cannot make for it:
 
-- Turn off the timeout of the runner for the tests and for the closing hook. A case runs up to `attempts + errorRetries` trials, and a reporter may upload when it closes. Core bounds each trial with `trialTimeoutMs`.
+- Turn off the timeout of the runner for the tests and for the closing hook. A case runs up to `trials + errorRetries` trials, and a reporter may upload when it closes. Core bounds each trial with `trialTimeoutMs`.
 - Keep the tests in order, and turn off the retries of the runner, where the runner allows it.
+
+#### `withDefaultReporters(options)` from `@trialkit/core/node`
+
+Returns the options of a suite with the default reporter: when `reporters` is missing or `undefined`, the options with `reporters: [jsonlFile({ dir: 'eval-results' })]`, a new reporter for each call. Otherwise it returns the options as they are, so `reporters: []` records nothing. A value that is not an object also stays as it is, and `createSuite` refuses it. `evalSuite` and `describeEval` of the three adapters call it.
 
 ### The Python twin
 
-[`trialkit-pytest`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) is the adapter for pytest 8 and 9. It maps the outcomes in the same way: one test for each case, named by the case id, and a last test, `set checks`, when the eval has set checks. Its `eval_suite(definition, ...)` takes the options of `SuiteOptions` as keyword arguments (`trial_timeout_ms`, `partial_checks`, `token_budget`, and the others with the same name), and it returns the test function that pytest collects. The code that does not depend on pytest is `create_suite` in `trialkit.core.adapter`, the twin of `createSuite` above: it validates when you call it, with the same rules (including the case ids), runs each test once, and guards the order. See the [core README of the Python package](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#runner-adapters).
+[`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) is the adapter for pytest 8 and 9. It maps the outcomes in the same way: one test for each case, named by the case id, and a last test, `set checks`, when the eval has set checks. Its `eval_suite(definition, ...)` takes the options of `SuiteOptions` as keyword arguments (`trial_timeout_ms`, `partial_checks`, `token_budget`, and the others with the same name), and it returns the test function that pytest collects. The code that does not depend on pytest is `create_suite` in `trialkit.core.adapter`, the twin of `createSuite` above: it validates when you call it, with the same rules (including the case ids), runs each test once, and guards the order. See the [core README of the Python package](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#runner-adapters).
 
 The Python side differs in these points:
 
