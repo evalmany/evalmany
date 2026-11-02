@@ -1,0 +1,114 @@
+{
+  "description": "Folders that readRuns (TypeScript) and read_runs (Python) read: which files they take, in which order, and which of two files that hold one run gives the run. A test makes a new folder for each case, and reads it with the paths. files: each key is a path in the folder, with / as separator, and its value is a run id; the file holds the run of read-runs/clean.jsonl with that id. links: each key is a symlink, and its value is the path (in the folder) that it points to; a value of the empty string is the folder itself. A case with links is left out where a symlink cannot be made (Windows needs a privilege). paths: the paths to read, in the folder; the empty string is the folder. expected: the files that the reader yields, in order: file (a path in the folder), runs (the run ids) and problems. A problem is { reason }, or { reasonStartsWith } when the text comes from the operating system; {file:NAME} in a reason stands for the path of the file NAME in the folder, as the reader gives it.",
+  "cases": [
+    {
+      "why": "files come in the order of their paths by UTF-16 code units, so U+1F600 comes before U+FF01",
+      "files": { "！.jsonl": "r3", "a.jsonl": "r1", "😀.jsonl": "r2" },
+      "paths": [""],
+      "expected": [
+        { "file": "a.jsonl", "runs": ["r1"], "problems": [] },
+        { "file": "😀.jsonl", "runs": ["r2"], "problems": [] },
+        { "file": "！.jsonl", "runs": ["r3"], "problems": [] }
+      ]
+    },
+    {
+      "why": "a run that two files hold comes from the first of them in that order",
+      "files": { "！.jsonl": "r1", "😀.jsonl": "r1" },
+      "paths": [""],
+      "expected": [
+        { "file": "😀.jsonl", "runs": ["r1"], "problems": [] },
+        {
+          "file": "！.jsonl",
+          "runs": [],
+          "problems": [{ "reason": "run r1 is also in {file:😀.jsonl}" }]
+        }
+      ]
+    },
+    {
+      "why": "a file that is named twice is read once, also when its folder is named too",
+      "files": { "a.jsonl": "r1", "b.jsonl": "r2" },
+      "paths": ["b.jsonl", "a.jsonl", "", "b.jsonl"],
+      "expected": [
+        { "file": "a.jsonl", "runs": ["r1"], "problems": [] },
+        { "file": "b.jsonl", "runs": ["r2"], "problems": [] }
+      ]
+    },
+    {
+      "why": "the files under a folder are the .jsonl files at any depth, and no other file",
+      "files": {
+        "a/b/c.jsonl": "r1",
+        "a/notes.txt": "r2",
+        "a/results.json": "r3",
+        "d.jsonl": "r4"
+      },
+      "paths": [""],
+      "expected": [
+        { "file": "a/b/c.jsonl", "runs": ["r1"], "problems": [] },
+        { "file": "d.jsonl", "runs": ["r4"], "problems": [] }
+      ]
+    },
+    {
+      "why": "a symlink to a file is read as a file, under a folder",
+      "files": { "outside/x.jsonl": "r1" },
+      "links": { "results/latest.jsonl": "outside/x.jsonl" },
+      "paths": ["results"],
+      "expected": [{ "file": "results/latest.jsonl", "runs": ["r1"], "problems": [] }]
+    },
+    {
+      "why": "a symlink to a file is read as a file, as a path of its own",
+      "files": { "outside/x.jsonl": "r1" },
+      "links": { "latest.jsonl": "outside/x.jsonl" },
+      "paths": ["latest.jsonl"],
+      "expected": [{ "file": "latest.jsonl", "runs": ["r1"], "problems": [] }]
+    },
+    {
+      "why": "a symlink and its target in one folder: the file is read once, under the first of the two",
+      "files": { "real.jsonl": "r1" },
+      "links": { "a-link.jsonl": "real.jsonl", "z-link.jsonl": "real.jsonl" },
+      "paths": [""],
+      "expected": [{ "file": "a-link.jsonl", "runs": ["r1"], "problems": [] }]
+    },
+    {
+      "why": "a symlink and its target in one folder: the target comes first",
+      "files": { "real.jsonl": "r1" },
+      "links": { "z-link.jsonl": "real.jsonl" },
+      "paths": [""],
+      "expected": [{ "file": "real.jsonl", "runs": ["r1"], "problems": [] }]
+    },
+    {
+      "why": "a symlink to a folder under a folder is not entered, and a link to the parent folder does not loop",
+      "files": { "runs/a.jsonl": "r1", "elsewhere/b.jsonl": "r2" },
+      "links": { "runs/linked": "elsewhere", "runs/up": "" },
+      "paths": ["runs"],
+      "expected": [{ "file": "runs/a.jsonl", "runs": ["r1"], "problems": [] }]
+    },
+    {
+      "why": "a symlink to a folder that is named is followed",
+      "files": { "elsewhere/b.jsonl": "r2" },
+      "links": { "runs/linked": "elsewhere" },
+      "paths": ["runs/linked"],
+      "expected": [{ "file": "runs/linked/b.jsonl", "runs": ["r2"], "problems": [] }]
+    },
+    {
+      "why": "two paths that reach one folder: its files are read once, under the first path in the order",
+      "files": { "real/a.jsonl": "r1" },
+      "links": { "link": "real" },
+      "paths": ["real", "link"],
+      "expected": [{ "file": "link/a.jsonl", "runs": ["r1"], "problems": [] }]
+    },
+    {
+      "why": "a symlink that leads nowhere is a file that cannot be read, and the other files are read",
+      "files": { "good.jsonl": "r1" },
+      "links": { "broken.jsonl": "missing.jsonl" },
+      "paths": [""],
+      "expected": [
+        {
+          "file": "broken.jsonl",
+          "runs": [],
+          "problems": [{ "reasonStartsWith": "cannot read the file (" }]
+        },
+        { "file": "good.jsonl", "runs": ["r1"], "problems": [] }
+      ]
+    }
+  ]
+}
