@@ -244,7 +244,6 @@ def eval_suite(
 
     declaration = Declaration(
         name=names.name,
-        tests=tuple(test.name for test in names.tests),
         cases=tuple(case.id for case in definition.dataset.cases if case.skip is None),
         location=(caller.f_code.co_filename, caller.f_lineno),
         make_suite=make_suite,
@@ -261,5 +260,5 @@ def eval_suite(
     filename, lineno = declaration.location
     run_test.__code__ = run_test.__code__.replace(co_filename=filename, co_firstlineno=lineno)
     setattr(run_test, DECLARATION_ATTRIBUTE, declaration)
-    ids = [pytest.param(test, id=test) for test in declaration.tests]
+    ids = [pytest.param(test.name, id=test.name) for test in names.tests]
     return pytest.mark.parametrize(TEST_PARAMETER, ids)(run_test)

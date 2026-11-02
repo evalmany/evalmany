@@ -2,8 +2,8 @@
 
 A pytest test is a normal function, and the tests of a suite from `trialkit.core.adapter` are
 coroutines. `Declaration` is what `eval_suite` records when pytest imports a test module, and what
-the plugin builds for a module or class that `describe_eval` marks: the names of the tests, and
-the way to make the suite. It holds no run state. `SuiteRun` makes the suite for one session and
+the plugin builds for a module or class that `describe_eval` marks: the ids of its cases, and the
+way to make the suite. It holds no run state. `SuiteRun` makes the suite for one session and
 runs its tests on an event loop of its own. `Registry` keeps the runs of one session. This module
 is part of the plugin, so pytest must not rewrite its assertions: PYTEST_DONT_REWRITE
 """
@@ -44,7 +44,7 @@ DECLARATION_ATTRIBUTE = "trialkit_declaration"
 class Declaration:
     """What `eval_suite` records when pytest imports a test module.
 
-    It holds the names of the tests and the way to make the `Suite`, and no run state. A `Suite`
+    It holds the ids of the cases and the way to make the `Suite`, and no run state. A `Suite`
     runs each test once and keeps the result for ever, and one process can run several pytest
     sessions on one imported module (`pytest.main()` in a script, a notebook). So each session
     makes its own suite with `make_suite`. Declarations are compared by identity: two declarations
@@ -54,8 +54,6 @@ class Declaration:
 
     # The suite name, for messages.
     name: str
-    # The names of the tests, in order: each case id, then `set checks` if the eval has set checks.
-    tests: tuple[str, ...]
     # The ids of the cases that a set check counts, in dataset order: the cases without a `skip`.
     cases: tuple[str, ...]
     # The file and line of the call of `eval_suite` or `describe_eval`. pytest reports it as the
@@ -95,8 +93,9 @@ def declaration_of(item: pytest.Item) -> Declaration | None:
         return binding.declaration
     if not isinstance(item, pytest.Function):
         return None
-    declaration = getattr(item.function, DECLARATION_ATTRIBUTE, None)
-    return declaration if isinstance(declaration, Declaration) else None
+    # Only `eval_suite` sets this attribute, and it sets a `Declaration`.
+    declaration: Declaration | None = getattr(item.function, DECLARATION_ATTRIBUTE, None)
+    return declaration
 
 
 def name_of(item: pytest.Item) -> str | None:
@@ -105,8 +104,9 @@ def name_of(item: pytest.Item) -> str | None:
     if binding is not None:
         return binding.name
     callspec = getattr(item, "callspec", None)
-    name = None if callspec is None else callspec.params.get(TEST_PARAMETER)
-    return name if isinstance(name, str) else None
+    # Only `eval_suite` makes a parameter of this name, and its values are the names of tests.
+    name: str | None = None if callspec is None else callspec.params.get(TEST_PARAMETER)
+    return name
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,15 +219,15 @@ class SuiteRun:
         It returns nothing when no test ran. See `Suite.close` for the lines of the suite. The
         line of the plugin follows them: see `_missing`.
         """
-        if self._runner is None:
+        runner = self._runner
+        if runner is None:
             return []
         try:
             lines = self._call(self._suite.close())
             return [*lines, *self._missing()]
         finally:
-            runner, self._runner = self._runner, None
-            if runner is not None:
-                runner.close()
+            self._runner = None
+            runner.close()
 
     def _missing(self) -> list[str]:
         """Says that a set check is partial because another pytest-xdist worker has cases.
@@ -274,7 +274,7 @@ class Registry:
     `worker` is true when the session is a worker of pytest-xdist.
     """
 
-    def __init__(self, *, worker: bool = False) -> None:
+    def __init__(self, *, worker: bool) -> None:
         self.runs: dict[Declaration, SuiteRun] = {}
         self.problems: list[str] = []
         self._worker = worker
@@ -289,7 +289,6 @@ class Registry:
 
     def run_of(self, declaration: Declaration) -> SuiteRun:
         """The run of the declared suite in this session. The first call makes it, and its suite."""
-        __tracebackhide__ = True
         run = self.runs.get(declaration)
         if run is None:
             run = self.runs[declaration] = SuiteRun(
@@ -326,21 +325,15 @@ def run_of(config: pytest.Config, declaration: Declaration) -> SuiteRun:
     return registry.run_of(declaration)
 
 
-def _hide_unless_skipped(excinfo: pytest.ExceptionInfo[BaseException]) -> bool:
-    """Hides a frame of the adapter from the traceback of a failure, so that pytest shows only the
-    message. A skip keeps it: `-rs` shows the location of the last frame that is not hidden, and
-    without this frame that is a frame inside pytest.
-    """
-    return not isinstance(excinfo.value, pytest.skip.Exception)
-
-
 def settle(report: TestReport, location: tuple[str, int]) -> None:
     """Maps the report of a test to pytest. `pytest.skip` raises, so nothing follows it.
 
     A warning gets the location that the caller gives: `stacklevel` would name a line of the
-    adapter, which is not a line of the test or of its declaration.
+    adapter, which is not a line of the test or of its declaration. The frame is hidden, so that a
+    warning that the user turns into an error shows its message and no frame of the plugin. A skip
+    gets its location from `pytest_runtest_makereport`.
     """
-    __tracebackhide__ = _hide_unless_skipped
+    __tracebackhide__ = True
     if report.status == "skip":
         pytest.skip(report.message)
     if report.warning is not None:

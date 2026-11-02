@@ -8,6 +8,7 @@ outside of the loop, the problems of a session, and the lines about a partial se
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import os
 import traceback
 from typing import Any
@@ -28,7 +29,13 @@ from trialkit.core import (
     rate,
     scorer,
 )
-from trialkit.core.adapter import TestReport
+from trialkit.core.adapter import (
+    CaseMarks,
+    EvalTestContext,
+    TestReport,
+    create_eval_suite,
+    eval_settings,
+)
 
 
 @scorer(name="exact", version="1")
@@ -70,6 +77,18 @@ def declared(
     """The declaration of a suite of cases that pass, one for each id."""
     cases = [EvalCase(id=i, input=i, expected=i) for i in ids]
     return declare(definition_of(cases, task=task, checks=checks), reporters=reporters or [])
+
+
+def declared_form(*ids: str) -> Declaration:
+    """The declaration of an eval in the test form, one case for each id."""
+    settings = eval_settings("demo", task=echo, reporters=[])
+    cases = [(case_id, CaseMarks()) for case_id in ids]
+    return Declaration(
+        name="demo",
+        cases=ids,
+        location=("test_demo.py", 1),
+        make_suite=lambda outcomes: create_eval_suite(settings, cases, reporters=[outcomes]),
+    )
 
 
 class Failing:
@@ -117,6 +136,23 @@ class TestSuiteRun:
 
         assert loops[0] is not loops[1]
 
+    def test_leaves_the_current_event_loop_of_the_thread_alone(self) -> None:
+        mine = asyncio.new_event_loop()
+        asyncio.set_event_loop(mine)
+        try:
+            run = SuiteRun(declared("one"))
+            run.run_test("one")
+            # Code of the user that asks for the current loop gets its own, not the loop of the run.
+            during = asyncio.get_event_loop()
+            run.close()
+            after = asyncio.get_event_loop()
+        finally:
+            asyncio.set_event_loop(None)
+            mine.close()
+
+        assert during is mine
+        assert after is mine
+
     def test_makes_a_new_suite_for_each_run_of_one_declaration(self) -> None:
         calls: list[str] = []
 
@@ -136,6 +172,18 @@ class TestSuiteRun:
             second.close()
 
         assert calls == ["a", "a"]
+
+    def test_runs_a_case_of_the_test_form_with_its_body_and_refuses_a_call_without_one(self) -> None:
+        async def body(context: EvalTestContext) -> None:
+            assert await context.run("one") == "one"
+
+        run = SuiteRun(declared_form("one", "two"))
+        try:
+            assert run.run_test("one", body) == TestReport("pass")
+            with pytest.raises(TypeError, match=r'the test "two" of an eval runs a body'):
+                run.run_test("two")
+        finally:
+            run.close()
 
     def test_raises_what_a_test_raises_outside_of_the_loop_with_no_frame_of_asyncio(self) -> None:
         run = SuiteRun(declared("bad", task=lambda text, ctx: "wrong"))
@@ -181,7 +229,13 @@ class TestSuiteRun:
 
         assert second.value is first.value
 
-    def test_closes_with_no_line_and_makes_no_loop_when_no_test_ran(self) -> None:
+    def test_closes_with_no_line_and_makes_no_loop_when_no_test_ran(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def forbidden() -> asyncio.AbstractEventLoop:
+            raise AssertionError("a run that ran no test made an event loop")
+
+        monkeypatch.setattr(asyncio, "new_event_loop", forbidden)
         run = SuiteRun(declared("one", reporters=[Failing()]))
 
         assert run.close() == []
@@ -320,9 +374,20 @@ class TestPartialChecks:
         assert "case-6" not in lines[0]
 
 
+class TestDeclaration:
+    def test_two_declarations_with_equal_fields_are_two_suites(self) -> None:
+        first = declared("a")
+        # `replace` copies each field, so the two have one `make_suite` and one set of names.
+        second = dataclasses.replace(first)
+        registry = Registry(worker=False)
+
+        assert first != second
+        assert registry.run_of(first) is not registry.run_of(second)
+
+
 class TestRegistry:
     def test_keeps_one_run_for_each_declaration(self) -> None:
-        registry = Registry()
+        registry = Registry(worker=False)
         first, second = declared("a"), declared("b")
 
         run = registry.run_of(first)
@@ -335,12 +400,15 @@ class TestRegistry:
         declaration = declared("a")
 
         # Two sessions in one process: each registry makes its own run, and so its own suite.
-        first, second = Registry().run_of(declaration), Registry().run_of(declaration)
+        first, second = (
+            Registry(worker=False).run_of(declaration),
+            Registry(worker=False).run_of(declaration),
+        )
 
         assert first is not second
 
     def test_names_the_suite_in_the_problems_of_each_run_and_forgets_the_runs(self) -> None:
-        registry = Registry()
+        registry = Registry(worker=False)
         registry.run_of(declared("a", reporters=[Failing()])).run_test("a")
         registry.run_of(declared("b")).run_test("b")
 
@@ -359,7 +427,7 @@ class TestRegistry:
     def test_a_run_that_cannot_close_fails_its_suite_and_not_the_others(
         self, monkeypatch: pytest.MonkeyPatch, error: Exception, text: str
     ) -> None:
-        registry = Registry()
+        registry = Registry(worker=False)
         broken = registry.run_of(declared("a"))
         registry.run_of(declared("b", reporters=[Failing()])).run_test("b")
 

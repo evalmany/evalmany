@@ -144,6 +144,8 @@ def test_it_checks_the_name_of_the_eval_also_when_the_name_option_replaces_it(
         {"config": "model=a"},
         {"config": {"temperature": math.nan}},
         {"config": {"prompt": "cut \ud83d"}},
+        {"reporters": "log"},
+        {"reporters": ["log"]},
     ],
     ids=str,
 )
@@ -222,6 +224,52 @@ def test_it_makes_no_set_checks_test_for_an_eval_without_set_checks(
     ]
 
 
+def test_the_id_of_a_test_is_the_id_of_its_case_also_when_a_plugin_renames_parameter_ids(
+    pytester: pytest.Pytester,
+) -> None:
+    # `trialkit compare` pairs cases by id, so the id of a test must not depend on other plugins.
+    result = run_module(
+        pytester,
+        'test_triage = eval_suite(define(case("a"), checks=[rate("all pass").at_least(1)]))',
+        "--collect-only",
+        "-q",
+        conftest="""
+        def pytest_make_parametrize_id(config, val, argname):
+            return val.upper() if isinstance(val, str) else None
+        """,
+    )
+
+    assert [line for line in result.outlines if line.startswith("test_demo.py::")] == [
+        "test_demo.py::test_triage[a]",
+        "test_demo.py::test_triage[set checks]",
+    ]
+
+
+def test_a_verbose_listing_says_what_each_test_of_a_suite_is(pytester: pytest.Pytester) -> None:
+    result = run_module(
+        pytester,
+        'test_triage = eval_suite(define(case("a"), name="triage"))',
+        "--collect-only",
+        "-v",
+    )
+
+    result.stdout.fnmatch_lines(
+        ["*<Function test_triage[[]a]>", "*A test of the eval suite triage: one case*"]
+    )
+
+
+def test_the_package_exports_the_three_functions_of_the_api_and_nothing_else() -> None:
+    namespace: dict[str, Any] = {}
+
+    exec("from trialkit.pytest import *", namespace)
+
+    assert sorted(name for name in namespace if name != "__builtins__") == [
+        "describe_eval",
+        "eval_case",
+        "eval_suite",
+    ]
+
+
 def test_a_mark_on_the_function_or_on_the_module_applies_to_the_tests_of_a_suite(
     pytester: pytest.Pytester,
 ) -> None:
@@ -272,7 +320,6 @@ def test_a_declaration_records_names_and_a_factory_and_each_call_of_it_makes_a_n
     declaration = declare(define("a", "b", checks=True), name="triage [model a]")
 
     assert declaration.name == "triage [model a]"
-    assert declaration.tests == ("a", "b", "set checks")
     assert declaration.cases == ("a", "b")
     first, second = declaration.make_suite(Recorder()), declaration.make_suite(Recorder())
     assert first is not second
