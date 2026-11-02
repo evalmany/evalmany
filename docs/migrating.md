@@ -1,21 +1,31 @@
 # Migrating to trialkit
 
-This page tells you how to move an existing eval to trialkit. It covers four starting points:
+Move an existing eval to trialkit. Each section maps the concepts of one tool to trialkit, then shows one eval before and after.
 
 - [From OpenAI Evals](#from-openai-evals): evals and graders on the OpenAI platform, which shuts down on 2026-11-30.
 - [From vitest-evals](#from-vitest-evals): evals as Vitest tests, with a harness and judges.
 - [From promptfoo](#from-promptfoo): a YAML config that the promptfoo CLI runs.
 - [From a hand-written judge](#from-a-hand-written-judge): a prompt string, a model call and a `JSON.parse` in your own code.
 
-Read the [guide](guide.md) first for the three levels of test, and for the way trialkit uses trial policies and set checks. Every code snippet here type-checks against the packages of this repository. Imports end in `.ts` because the [example app](../examples/support-triage) runs TypeScript directly in Node.js. The snippets show the test form first (`describeEval`: each case is a test). The definition form (`defineEval` with `evalSuite`) is for an eval that a script also runs.
+Read the [guide](guide.md) first. It explains the three levels of test, trial policies and set checks. The snippets use the test form (`describeEval`: each case is a test). The definition form (`defineEval` with `evalSuite`) is for an eval that a script also runs. Imports end in `.ts` because the [example app](../examples/support-triage) runs TypeScript directly in Node.js.
 
-The snippets are TypeScript. A Python app uses the same ideas with [`trialkit-core`](../python/core/README.md) and [`pytest-trialkit`](../python/pytest/README.md): a promptfoo `tests:` row is a test function in a module that `describe_eval` marks, or a row of `@pytest.mark.parametrize`; an assertion is an `assert`, or a scorer that the fixture `score` runs; `--repeat` is the `trials` of the trial policy; and `promptfoo eval` is `pytest`. Python has no built-in scorers, judges or model adapters yet. Write a scorer as a function with the `@scorer` decorator.
+The snippets are TypeScript. A Python app uses the same ideas with [`trialkit-core`](../python/core/README.md) and [`pytest-trialkit`](../python/pytest/README.md):
+
+- A promptfoo `tests:` row is a test function in a module that `describe_eval` marks, or a row of `@pytest.mark.parametrize`.
+- An assertion is an `assert`, or a scorer that the fixture `score` runs.
+- `--repeat` is `trials`, and `promptfoo eval` is `pytest`.
+- Python has no built-in scorers, judges or model adapters yet. Write a scorer as a function with the `@scorer` decorator.
 
 ## From OpenAI Evals
 
-OpenAI is closing its Evals platform. Existing evals became read-only on 2026-10-31, and the dashboard and the API shut down on 2026-11-30; the graders of eval workflows go with them. The claims about OpenAI Evals in this section come from OpenAI's documentation (the links are at the end of this section), read on 2026-11-01. OpenAI's notice links a guide to promptfoo; if you moved there, see [From promptfoo](#from-promptfoo).
+OpenAI is closing its Evals platform. Existing evals became read-only on 2026-10-31. The dashboard and the API shut down on 2026-11-30, and the graders of eval workflows go with them. OpenAI's notice links a guide to promptfoo; if you moved there, see [From promptfoo](#from-promptfoo). The facts about OpenAI Evals here come from OpenAI's documentation, read on 2026-11-01 (the links are at the end of this section).
 
-Save what you want to keep before 2026-11-30. `GET /v1/evals/{eval_id}` returns the data source config and the testing criteria, and `GET /v1/evals/{eval_id}/runs/{run_id}/output_items` returns each item of a run with its data source item (`datasource_item`), the sample of the model and the grader results. trialkit cannot import these runs, so its history starts with your first trialkit run.
+Save what you want to keep before 2026-11-30:
+
+- `GET /v1/evals/{eval_id}` returns the data source config and the testing criteria.
+- `GET /v1/evals/{eval_id}/runs/{run_id}/output_items` returns each item of a run: its data source item (`datasource_item`), the sample of the model and the grader results.
+
+trialkit cannot import these runs, so its history starts with your first trialkit run.
 
 ### The mapping
 
@@ -44,7 +54,7 @@ What changes in meaning:
 
 - An OpenAI run samples each item once. A trialkit case runs as up to `trials` trials, and `verdict` decides the case from them.
 - An OpenAI run sends its own copy of the prompt (`input_messages`). The trialkit task calls the app, so the eval also tests the request builder and the parser that production uses.
-- A timeout, an HTTP error status, a network failure, a failed judge call or a judge reply that does not parse ends a trial in `error`, and pass rates leave it out. Any other throw is a `fail`, with its message as the reason. `trialkit compare --fail-on-regression` fails when a case that had a verdict now ends in `error`. See [Errors and failures](guide.md#errors-and-failures).
+- A timeout, an HTTP error status, a network failure, a failed judge call or an unreadable judge reply ends a trial in `error`. Pass rates leave `error` trials out. Any other throw is a `fail`, with its message as the reason. `trialkit compare --fail-on-regression` fails when a case that had a verdict now ends in `error`. See [Errors and failures](guide.md#errors-and-failures).
 - A judge has its own versioned template, so its verdicts are not comparable with those of a model grader. Calibrate it on outputs that people labeled, and treat its first run as a new baseline (see [`llm-rubric` to `rubricJudge`](#llm-rubric-to-rubricjudge)).
 
 ### An example
@@ -167,7 +177,9 @@ describeEval(
 );
 ```
 
-Then `vitest run` replaces the run and writes it to `eval-results/`, and `trialkit report eval-results` replaces the dashboard. In Python, `describe_eval` from [`pytest-trialkit`](../python/pytest/README.md) marks the module, `@pytest.mark.parametrize` gives the items, and an `assert` replaces a `string_check`. Python has no judges yet, so a model grader becomes a scorer of your own (`@scorer`) that calls your model.
+Then `vitest run` replaces the run, and it writes the run to `eval-results/`. `trialkit report eval-results` replaces the dashboard.
+
+In Python, `describe_eval` from [`pytest-trialkit`](../python/pytest/README.md) marks the module, and `@pytest.mark.parametrize` gives the items. An `assert` replaces a `string_check`. Python has no judges yet, so a model grader becomes a scorer of your own (`@scorer`) that calls your model.
 
 ### No equivalent
 
@@ -189,7 +201,7 @@ Then `vitest run` replaces the run and writes it to `eval-results/`, and `trialk
 
 ## From vitest-evals
 
-vitest-evals 0.17 writes evals as Vitest tests: `describeEval(name, options, (it) => …)`, with `it.for` for a table. The test form of trialkit has the same shape, so a move changes the options and a few calls, not the layout of the file. The claims about vitest-evals on this page come from the README of version 0.17.0 and its npm metadata (the links are at the end of this section), read on 2026-11-01.
+vitest-evals 0.17 writes evals as Vitest tests: `describeEval(name, options, (it) => …)`, with `it.for` for a table. The test form of trialkit has the same shape. A move changes the options and a few calls, not the layout of the file. The facts about vitest-evals come from the README of version 0.17.0 and its npm metadata, read on 2026-11-01. The links are at the end of this section.
 
 ### The mapping
 
@@ -210,7 +222,8 @@ vitest-evals 0.17 writes evals as Vitest tests: `describeEval(name, options, (it
 What changes in meaning:
 
 - Each test runs as up to `trials` trials, and a verdict rule decides the case (`verdict: 'majority'`). In vitest-evals, a test runs once, as any Vitest test does.
-- A throw that is about infrastructure (a timeout, an HTTP error status such as a 401, a 404 or a 503, a network failure, a judge reply that does not parse) ends the trial in `error`, not in `fail`, and pass rates leave it out. Any other throw is a `fail`, with its message as the reason, whether it comes from an assertion, a scorer or your code: a `JSON.parse` error on the output of the model is a wrong answer. See [Errors and failures](guide.md#errors-and-failures). To mark an error of your own as infrastructure, throw `infrastructureError(message, { cause })`.
+- A throw about infrastructure ends the trial in `error`, not in `fail`. That is a timeout, an HTTP error status such as 401, 404 or 503, a network failure, or an unreadable judge reply. Pass rates leave `error` trials out.
+- Any other throw is a `fail`, with its message as the reason, from an assertion, a scorer or your code. So a `JSON.parse` error on the output of the model is a wrong answer. To mark an error of your own as infrastructure, throw `infrastructureError(message, { cause })`. See [Errors and failures](guide.md#errors-and-failures).
 - A score that does not pass fails the trial, as a failed `expect` does. A judge decides `pass` itself: a rubric judge from its reply, and a classifier judge with its `pass` option.
 
 ### An example
@@ -270,9 +283,9 @@ describeEval(
 
 ## From promptfoo
 
-promptfoo is a command-line tool. It reads a YAML file, calls the providers that the file names, and checks each output against assertions. A trialkit eval is code: TypeScript that runs in your own test runner (Vitest, Jest or `node:test`), or Python that runs in pytest. It calls the same functions that production calls.
+promptfoo is a command-line tool. It reads a YAML file, calls the providers that the file names, and checks each output against assertions. A trialkit eval is code that runs in your own test runner: Vitest, Jest, `node:test` or pytest. It calls the same functions that production calls.
 
-The claims about promptfoo on this page come from its public documentation (the links are at the end of this section), read on 2026-11-01. Check them against the version that you use.
+The facts about promptfoo come from its public documentation, read on 2026-11-01 (the links are at the end of this section). Check them against your version.
 
 ### The mapping
 
@@ -433,7 +446,7 @@ The test file calls `evalSuite(migratedEval(target, judgeModel))`, as in the [gu
 
 promptfoo calls the model itself, through the providers in the config. So the config holds a copy of the request: a prompt file, the model name and the parameters. The copy can differ from what production sends.
 
-In trialkit, the task calls the production function with the production client. Move the prompt and the request builder into the app if they live only in the config. The eval then tests what ships. To compare models, give the task a different client for each model. The example runs one Vitest suite for each model (`evalSuite(..., { name })`), and `examples/support-triage/scripts/run-evals.ts` runs a wide comparison with `runEval` and `concurrency`.
+In trialkit, the task calls the production function with the production client. Move the prompt and the request builder into the app if they live only in the config. The eval then tests what ships. To compare models, give the task a different client for each model. The example runs one Vitest suite for each model (`evalSuite(..., { name })`). `examples/support-triage/scripts/run-evals.ts` runs a wide comparison with `runEval` and `concurrency`.
 
 A judge needs a `ModelClient`. `openaiModel` from `@trialkit/judge/openai` wraps the `openai` client that the app already has. It reaches OpenAI, Databricks Unity Gateway, OpenRouter, vLLM and any other server that speaks the Chat Completions API. For other clients, use `aiSdkModel` from `@trialkit/judge/ai-sdk` or `fromFunction`.
 
@@ -459,13 +472,13 @@ For a graded result, use `classifierJudge` with labels and a score for each labe
 
 promptfoo caches the results of provider calls by default, on disk, for 14 days. `--no-cache` or `evaluateOptions.cache: false` turns it off. trialkit has no response cache for a task or for a judge. Each trial calls the model again, so repeated trials also measure the variance of the model and of the judge.
 
-So remove `--no-cache` from your scripts. If you used the cache to make a rerun cheap, use a recording instead: record the HTTP replies of a real run once, and replay them in CI (see [Record and replay model replies](guide.md#record-and-replay-model-replies)). A replay answers only the exact request that was recorded, so a changed prompt is a visible error, not a stale hit.
+So remove `--no-cache` from your scripts. If you used the cache to make a rerun cheap, use a recording instead. Record the HTTP replies of a real run once, and replay them in CI (see [Record and replay model replies](guide.md#record-and-replay-model-replies)). A replay answers only the exact request that was recorded, so a changed prompt is a visible error, not a stale hit.
 
 ### Thresholds
 
 The promptfoo CLI exits with code 100 when a test fails, or when the pass rate is below `PROMPTFOO_PASS_RATE_THRESHOLD`. The default threshold is 100%: no failure is allowed. For a nondeterministic task, such a gate says little.
 
-In trialkit, a failing case fails its test, so the runner's exit code reports it. For a rate, use a set check (the `checks` option of `describeEval`), and take the threshold from the low bound of the interval of a baseline:
+In trialkit, a failing case fails its test, so the runner's exit code reports it. For a rate, use a set check (the `checks` option of `describeEval`). Take the threshold from the low bound of the interval of a baseline:
 
 ```ts
 // evals/migrated-checks.ts
@@ -482,7 +495,7 @@ export const checks = [
 
 A set check gives a verdict over many cases, and never over a subset. If a name filter drops cases, the check is `skip` with a reason. The [guide](guide.md#set-checks-and-thresholds) has the details.
 
-A test `threshold` and `weight` in promptfoo combine the assertion scores of one test. trialkit has no weights: a trial passes when every scorer passes. When you accept a partial score, put the limit in the scorer. For example, `setMatch({ threshold: 0.8 })` passes at an F1 of 0.8, and `numeric({ tolerance: 1, scale: 3 })` gives a lower value for an answer that is one step off.
+A test `threshold` and `weight` in promptfoo combine the assertion scores of one test. trialkit has no weights: a trial passes when every scorer passes. When you accept a partial score, put the limit in the scorer. For example, `setMatch({ threshold: 0.8 })` passes at an F1 of 0.8. `numeric({ tolerance: 1, scale: 3 })` gives a lower value for an answer that is one step off.
 
 ### Checklist
 
@@ -506,7 +519,7 @@ A test `threshold` and `weight` in promptfoo combine the assertion scores of one
 
 ## From a hand-written judge
 
-A hand-written judge is often a string, a model call and a `JSON.parse`. It works on the first day. Over time its problems show: nobody knows when its prompt changed, a bad reply gives a wrong verdict, and nobody knows how well it agrees with a person.
+A hand-written judge is often a string, a model call and a `JSON.parse`. It works on the first day. Over time its problems show. Nobody knows when its prompt changed, a bad reply gives a wrong verdict, and nobody knows how well it agrees with a person.
 
 Here is a typical one:
 
@@ -634,5 +647,5 @@ export async function compareJudges(labeled: LabeledOutput<string, Pick<Triage, 
 2. Delete your parser. The judge reads the reply strictly.
 3. Delete your retry loop. Set `errorRetries`, and `maxRetries` on the SDK client.
 4. Label real outputs. Run `calibrate` for the old judge and for the new one.
-5. Run the judge with `score` in an eval with several trials (or put it in the `scorers` of a definition), and give the eval a set check with a threshold from a baseline.
+5. Run the judge with `score` in an eval with several trials, or put it in the `scorers` of a definition. Give the eval a set check with a threshold from a baseline.
 6. Record the judge replies once, so CI can run the calibration without a model call (see the [guide](guide.md#record-and-replay-model-replies)).
