@@ -230,7 +230,11 @@ def test_a_value_that_belongs_to_the_loop_of_an_async_fixture_fails_in_the_body(
     )
 
     result.assert_outcomes(failed=1)
-    assert "attached to a different loop" in read_run(pytester).case("test_wait")["reason"]
+    # CPython words this differently by version ("attached to a different loop", "belongs to
+    # a different loop"): assert our prefix and the common phrase only.
+    reason = read_run(pytester).case("test_wait")["reason"]
+    assert reason.startswith("0 of 1 trials passed, needs 1;")
+    assert "different loop" in reason
 
 
 def test_the_set_checks_of_an_eval_with_async_tests_run_in_auto_mode(
