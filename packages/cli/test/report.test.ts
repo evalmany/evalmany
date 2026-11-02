@@ -167,6 +167,43 @@ describe('summarizeHistory', () => {
     expect(b3).toMatchObject({ runId: ids.b3, completed: false, datasetChanged: false });
   });
 
+  it('marks a change between no label, the label "-" and an empty label', () => {
+    const before = run(ids.a1);
+    const summaryOf = (labels: Record<string, string>[]) =>
+      summarizeHistory(
+        labels.map((own, index) => ({
+          ...before,
+          runId: `r${index}`,
+          time: `2026-10-05T0${index}:00:00.000Z`,
+          labels: own,
+        })),
+        { by: [] },
+      );
+    const changes = (labels: Record<string, string>[]) =>
+      summaryOf(labels).evals[0]?.series[0]?.runs.map((r) => r.labelChanges);
+    const change = (previous: string, value: string) => [{ label: 'prompt', previous, value }];
+
+    // Each step is a change. No label shows as `-`, so the label `-` shows in quotes next to it.
+    expect(
+      changes([{}, { prompt: '-' }, {}, { prompt: '' }, {}, { prompt: '-' }, { prompt: '' }]),
+    ).toEqual([
+      [],
+      change('-', '"-"'),
+      change('"-"', '-'),
+      change('-', '""'),
+      change('""', '-'),
+      change('-', '"-"'),
+      change('-', '""'),
+    ]);
+    // The same label twice is no change.
+    expect(
+      changes([{}, {}, { prompt: '-' }, { prompt: '-' }, { prompt: '' }, { prompt: '' }]),
+    ).toEqual([[], [], change('-', '"-"'), [], change('-', '""'), []]);
+    // The Markdown says which label the run changed to.
+    const markdown = renderReport(summaryOf([{}, { prompt: '-' }]), 'markdown');
+    expect(markdown).toContain('prompt changed to "-" at 2026-10-05 01:00');
+  });
+
   // A run whose file is cut off can hold a half-written state, so it is no base for a change. The
   // run after it is compared with the run before it.
   it('compares a run with the previous completed run, and skips an incomplete run between them', () => {

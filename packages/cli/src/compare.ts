@@ -27,7 +27,8 @@ import type {
   SideState,
   TagRates,
 } from './types.js';
-import { byStartTime, compareNames, MISSING, SEPARATOR } from './util.js';
+import { byStartTime, compareNames, SEPARATOR } from './util.js';
+import { ABSENT, difference, type Value } from './value.js';
 
 /** The runs of one eval that are in one series (see `groupSeries`), on each side. */
 interface Pairing {
@@ -459,14 +460,23 @@ function scorerDifferences(
   });
 }
 
-/** One difference when the two sorted lists of values are not equal, else none. */
+/**
+ * One difference when the two sorted lists of values are not the same, else none. A list shows its
+ * values joined with `, `, and `-` when it is empty. When the two texts would be the same, each
+ * list shows as JSON: `["a, b"]` and `["a","b"]`.
+ */
 function valuesDifference(
   kind: DifferenceKind,
   name: string,
   base: readonly string[] = [],
   head: readonly string[] = [],
 ): Difference[] {
-  const baseText = base.join(', ') || MISSING;
-  const headText = head.join(', ') || MISSING;
-  return baseText === headText ? [] : [{ kind, name, base: baseText, head: headText }];
+  return difference(kind, name, listValue(base), listValue(head));
+}
+
+/** The values that a run recorded for a scorer. An empty list is no value. */
+function listValue(items: readonly string[]): Value {
+  if (items.length === 0) return ABSENT;
+  const json = JSON.stringify(items);
+  return { id: json, text: items.join(', '), exact: json };
 }

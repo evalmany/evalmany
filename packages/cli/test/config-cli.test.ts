@@ -25,6 +25,34 @@ let historyDir: string;
 let ids: ConfigHistoryIds;
 let history: History;
 let sides: Sides & { ids: ConfigSidesIds };
+/** The ids of the runs of the eval `values`, by the name of the value of `x` in `VALUES`. */
+let valueIds: Record<string, string>;
+
+/** A text of more than 40 characters: a report shows it as its short hash. */
+const LONG = 'x'.repeat(60);
+
+/**
+ * One run of the eval `values` for each of these values of the config field `x`: values that a
+ * selector can read as JSON or as a string. `look` is a string with the text of the short hash of
+ * `long`.
+ */
+const VALUES: Record<string, unknown> = {
+  null: null,
+  nullText: 'null',
+  number: 1,
+  numberText: '1',
+  true: true,
+  trueText: 'true',
+  list: ['###'],
+  listText: '["###"]',
+  object: { a: 1, b: 2 },
+  low: 'low',
+  quoted: '"low"',
+  equals: 'b=c',
+  empty: '',
+  long: LONG,
+  look: shortHashOf(LONG),
+};
 
 useFixtures('trialkit-config-cli-', async (made) => {
   dir = made;
@@ -32,7 +60,31 @@ useFixtures('trialkit-config-cli-', async (made) => {
   ({ ids } = await writeConfigHistory(historyDir));
   history = await readHistory([historyDir]);
   sides = await writeConfigSides(join(dir, 'sides'));
+  valueIds = await writeValues(join(dir, 'values'));
 });
+
+/** Records one run of the eval `values` for each entry of `VALUES`, a minute apart. */
+async function writeValues(valuesDir: string): Promise<Record<string, string>> {
+  return withClock(async () => {
+    const written: Record<string, string> = {};
+    for (const [index, [name, x]] of Object.entries(VALUES).entries()) {
+      written[name] = await record(valuesDir, {
+        time: `2026-10-06T10:${String(index).padStart(2, '0')}:00.000Z`,
+        labels: {},
+        evalName: 'values',
+        script: { a: ['pass', 'pass', 'pass'] },
+        config: { x },
+      });
+    }
+    return written;
+  });
+}
+
+function valueId(name: string): string {
+  const found = valueIds[name];
+  if (found === undefined) throw new Error(`the fixture has no run of the value ${name}`);
+  return found;
+}
 
 /** Runs `main` and keeps what it writes. */
 async function cli(...argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -493,6 +545,24 @@ describe('trialkit compare: candidate against production in one history', () => 
       expect(longer.code).toBe(1);
       expect(longer.stderr).toContain('nothing was compared');
     });
+
+    it('shows the hashes in full when their first 12 digits are the same, so that more digits can be chosen', async () => {
+      const same = join(dir, 'same-short-hash');
+      await mkdir(same);
+      const one = `sha256:ab1200000000${'a'.repeat(52)}`;
+      const two = `sha256:ab1200000000${'b'.repeat(52)}`;
+      await writeStarted(join(same, 'one.jsonl'), { configHash: one }, 'one');
+      await writeStarted(join(same, 'two.jsonl'), { configHash: two }, 'two');
+      const run = await cli('compare', same, same, '--base-config', 'sha256:ab');
+      expect(run.code).toBe(2);
+      expect(run.stderr).toContain(
+        `--base-config sha256:ab matches 2 configs in ${same}: ${one}, ${two}. Give more digits.`,
+      );
+      // The list of the configs that a side has shows them in full too, and lists both.
+      const none = await cli('compare', same, same, '--base-config', 'model=gpt-9');
+      expect(none.code).toBe(1);
+      expect(none.stderr).toContain(`the config hashes are: ${one}, ${two}\n`);
+    });
   });
 
   describe('an option that is not valid', () => {
@@ -513,6 +583,9 @@ describe('trialkit compare: candidate against production in one history', () => 
         `${flag} must be a config hash (sha256: and its first digits) or <field>=<value>, got "${value}"`,
       );
       expect(run.stderr).toContain('trialkit --help');
+      expect(run.stderr).toContain(
+        'A <value> that is JSON means that JSON value (x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).',
+      );
     });
 
     it('exits 2 for an option without a value', async () => {
@@ -526,6 +599,14 @@ describe('trialkit compare: candidate against production in one history', () => 
       expect(run.code).toBe(1);
       expect(run.stderr).toContain('matches --head-config a=b=c;');
     });
+
+    it('exits 2 for a JSON value that no config can hold', async () => {
+      const run = await cli('compare', historyDir, historyDir, '--base-config', 'x="\\ud800"');
+      expect(run.code).toBe(2);
+      expect(run.stderr).toContain(
+        '--base-config x="\\ud800": the value is JSON that no config can hold',
+      );
+    });
   });
 
   it('describes the options in the usage', () => {
@@ -534,9 +615,84 @@ describe('trialkit compare: candidate against production in one history', () => 
       '--head-config <match>',
       'config.<path>',
       'a field of the config',
+      // The rule for the value of <field>=<value>.
+      'x=1 is the number 1',
+      'x="1" is',
+      'x=null is null',
+      'x=low is the string low',
+      'short hash',
     ]) {
       expect(USAGE).toContain(text);
     }
+  });
+});
+
+describe('trialkit compare: the value of --base-config <field>=<value>', () => {
+  /** The runs that the option keeps on its side: how many, and the latest one. */
+  async function chosen(flag: '--base-config' | '--head-config', selector: string) {
+    const valuesDir = join(dir, 'values');
+    const run = await cli(
+      'compare',
+      valuesDir,
+      valuesDir,
+      '--by=',
+      flag,
+      selector,
+      '--format=json',
+    );
+    if (run.code !== 0) return { code: run.code, stderr: run.stderr };
+    const [found] = JSON.parse(run.stdout).evals;
+    const side = flag === '--base-config' ? found.base : found.head;
+    return { code: 0, runId: side.runId, runs: side.runs };
+  }
+
+  // A value that is JSON is that JSON value, and any other text is a string. So `x=1` is the
+  // number, `x="1"` is the string, and a string that looks like JSON needs its quotes.
+  it.each([
+    ['x=null', 'null'],
+    ['x="null"', 'nullText'],
+    ['x=1', 'number'],
+    ['x="1"', 'numberText'],
+    ['x=true', 'true'],
+    ['x="true"', 'trueText'],
+    ['x=["###"]', 'list'],
+    ['x="[\\"###\\"]"', 'listText'],
+    ['x={"b":2,"a":1}', 'object'],
+    ['x=low', 'low'],
+    ['x="low"', 'low'],
+    ['x="\\"low\\""', 'quoted'],
+    ['x=b=c', 'equals'],
+    ['x=', 'empty'],
+    ['x=""', 'empty'],
+  ])('chooses the one run whose field is the value of %s', async (selector, name) => {
+    for (const flag of ['--base-config', '--head-config'] as const) {
+      expect(await chosen(flag, selector)).toEqual({ code: 0, runId: valueId(name), runs: 1 });
+    }
+  });
+
+  it.each([['x=2'], ['x=NULL'], ['x=[]'], ['x="low "'], ['x=false'], ['x="b=c"x']])(
+    'chooses no run for %s',
+    async (selector) => {
+      const run = await chosen('--base-config', selector);
+      expect(run).toMatchObject({ code: 1 });
+      expect(run.stderr).toContain(`matches --base-config ${selector};`);
+    },
+  );
+
+  // A long text has no room in the output, so the output shows its short hash, and the option
+  // takes that text for it. A string with the text of that short hash needs its quotes.
+  it('chooses a long text by the short hash that a report shows, and the string that looks like it by its quotes', async () => {
+    const short = shortHashOf(LONG);
+    expect(await chosen('--base-config', `x=${short}`)).toEqual({
+      code: 0,
+      runId: valueId('long'),
+      runs: 1,
+    });
+    expect(await chosen('--base-config', `x="${short}"`)).toEqual({
+      code: 0,
+      runId: valueId('look'),
+      runs: 1,
+    });
   });
 });
 

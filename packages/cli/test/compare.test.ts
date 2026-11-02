@@ -703,6 +703,85 @@ describe('compareRuns', () => {
     ]);
   });
 
+  it('lists a label "-", an empty label and a missing label as three values', () => {
+    const baseRun = runOf(base, scenario.ids.stableBase);
+    const headRun = runOf(head, scenario.ids.stableHead);
+    const labelDifferences = (before: Record<string, string>, after: Record<string, string>) =>
+      compareRuns([{ ...baseRun, labels: before }], [{ ...headRun, labels: after }], {
+        by: [],
+      }).evals[0]?.differences.filter(({ kind }) => kind === 'label');
+    const label = (was: string, now: string) => [
+      { kind: 'label', name: 'env', base: was, head: now },
+    ];
+
+    // A missing label shows as `-`, so the label `-` shows in quotes next to it.
+    expect(labelDifferences({}, { env: '-' })).toEqual(label('-', '"-"'));
+    expect(labelDifferences({ env: '-' }, {})).toEqual(label('"-"', '-'));
+    expect(labelDifferences({}, { env: '' })).toEqual(label('-', '""'));
+    expect(labelDifferences({ env: '' }, {})).toEqual(label('""', '-'));
+    // The two texts differ, so they show as they are.
+    expect(labelDifferences({ env: '-' }, { env: '' })).toEqual(label('-', '""'));
+    expect(labelDifferences({ env: 'ci' }, { env: 'local' })).toEqual(label('ci', 'local'));
+    // The same value twice is no difference.
+    const same: Record<string, string>[] = [{}, { env: '-' }, { env: '' }];
+    for (const labels of same) expect(labelDifferences(labels, labels)).toEqual([]);
+
+    const result = compareRuns(
+      [{ ...baseRun, labels: {} }],
+      [{ ...headRun, labels: { env: '-' } }],
+      { by: [] },
+    );
+    for (const format of ['text', 'markdown'] as const) {
+      expect(renderComparison(result, format)).toContain('- Labels that differ: env - → "-"');
+    }
+  });
+
+  it('tells a scorer version "-" from no scorer, and one version "a, b" from two versions', () => {
+    const baseRun = runOf(base, scenario.ids.classifyBase);
+    const headRun = runOf(head, scenario.ids.classifyHead);
+    const tone = baseRun.scorers.find((s) => s.name === 'tone');
+    if (!tone) throw new Error('the base run has no tone scorer');
+    /** The head run with the dataset of the base run, and its tone scorer edited. */
+    const withTone = (edit: Partial<ScorerRecord>): HistoryRun => ({
+      ...headRun,
+      dataset: baseRun.dataset,
+      scorers: headRun.scorers.map((s) => (s.name === 'tone' ? { ...tone, ...edit } : s)),
+    });
+    const withoutTone: HistoryRun = {
+      ...headRun,
+      dataset: baseRun.dataset,
+      scorers: headRun.scorers.filter((s) => s.name !== 'tone'),
+    };
+    const differences = (before: HistoryRun, after: HistoryRun) =>
+      evalOf('classify', compareRuns([before], [after])).differences.filter(
+        ({ kind }) => kind === 'judge' || kind === 'scorer',
+      );
+    const scorer = (was: string, now: string) => [
+      { kind: 'scorer', name: 'tone version', base: was, head: now },
+    ];
+
+    // The version "-" is a version, and no scorer is none.
+    expect(differences(withoutTone, withTone({ versions: ['-'] }))).toEqual(scorer('-', '["-"]'));
+    expect(differences(withTone({ versions: ['-'] }), withoutTone)).toEqual(scorer('["-"]', '-'));
+    // One version with a comma is not two versions.
+    expect(
+      differences(withTone({ versions: ['a, b'] }), withTone({ versions: ['a', 'b'] })),
+    ).toEqual(scorer('["a, b"]', '["a","b"]'));
+    // Texts that differ show as they are.
+    expect(differences(withTone({ versions: ['a'] }), withTone({ versions: ['a', 'b'] }))).toEqual(
+      scorer('a', 'a, b'),
+    );
+    // The same holds for a judge field.
+    const model = (models: string[]) => withTone({ judge: { ...tone.judge, model: models } });
+    expect(differences(model(['x, y']), model(['x', 'y']))).toEqual([
+      { kind: 'judge', name: 'tone model', base: '["x, y"]', head: '["x","y"]' },
+    ]);
+    // The same list twice is no difference.
+    expect(differences(withTone({ versions: ['a, b'] }), withTone({ versions: ['a, b'] }))).toEqual(
+      [],
+    );
+  });
+
   it('lists a change of the trial policy', () => {
     expect(evalOf('extract').differences).toEqual([
       { kind: 'policy', name: 'errorRetries', base: '0', head: '1' },

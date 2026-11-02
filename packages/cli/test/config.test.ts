@@ -5,7 +5,6 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalJson } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
-import { fieldText } from '../src/config.js';
 import {
   type CompareOptions,
   type Comparison,
@@ -20,6 +19,7 @@ import {
   renderReport,
   summarizeHistory,
 } from '../src/index.js';
+import { fieldText } from '../src/value.js';
 import { type Sides, withClock } from './compare-history.js';
 import {
   CANDIDATE,
@@ -403,6 +403,92 @@ describe('compareRuns: the config of the two runs', () => {
     expect(configDifferences(result)).toEqual([
       { kind: 'config', name: 'constructor', base: '-', head: 'x' },
     ]);
+  });
+
+  describe('a field whose two values would show the same text', () => {
+    /** The config differences of two runs that have the configs, and no hash. */
+    const fields = (before: Record<string, unknown>, after: Record<string, unknown>) => {
+      const { configHash: _hash, ...bare } = runOf(head, sides.ids.changed.head);
+      return configDifferences(
+        compareRuns([{ ...bare, config: before }], [{ ...bare, config: after }], { by: [] }),
+      );
+    };
+    const field = (was: string, now: string) => [
+      { kind: 'config', name: 'x', base: was, head: now },
+    ];
+
+    it.each<[string, Record<string, unknown>, Record<string, unknown>, string, string]>([
+      ['null and the string "null"', { x: null }, { x: 'null' }, 'null', '"null"'],
+      ['the string "null" and null', { x: 'null' }, { x: null }, '"null"', 'null'],
+      ['the number 1 and the string "1"', { x: 1 }, { x: '1' }, '1', '"1"'],
+      ['a list and the string of its JSON', { x: [1] }, { x: '[1]' }, '[1]', '"[1]"'],
+      ['no field and the string "-"', {}, { x: '-' }, '-', '"-"'],
+      ['the string "-" and no field', { x: '-' }, {}, '"-"', '-'],
+      ['an empty string and no field', { x: '' }, {}, '""', '-'],
+    ])('shows %s apart', (_name, before, after, was, now) => {
+      expect(fields(before, after)).toEqual(field(was, now));
+    });
+
+    it('shows a value as it is when the other text differs, and lists no difference for the same value', () => {
+      expect(fields({ x: 'null' }, { x: 'low' })).toEqual(field('null', 'low'));
+      expect(fields({ x: 'low' }, { x: 'high' })).toEqual(field('low', 'high'));
+      expect(fields({ x: '-' }, { x: '' })).toEqual(field('-', '""'));
+      for (const config of [{ x: 'null' }, { x: null }, {}, { x: { b: 1, a: 2 } }]) {
+        expect(fields(config, config)).toEqual([]);
+      }
+      // The order of the keys is no difference.
+      expect(fields({ x: { b: 1, a: 2 } }, { x: { a: 2, b: 1 } })).toEqual([]);
+    });
+
+    it('shows a long string next to a long value that has the same text as two values', () => {
+      const list = Array.from({ length: 30 }, (_, i) => i);
+      const [only, ...rest] = fields({ x: list }, { x: canonicalJson(list) });
+      expect(rest).toEqual([]);
+      // Both would show the short hash of one text. The list keeps its short hash.
+      expect(only?.base).toBe(shortHashOf(canonicalJson(list)));
+      expect(only?.head).not.toBe(only?.base);
+    });
+
+    it('writes the exact texts in the output', () => {
+      const { configHash: _hash, ...bare } = runOf(head, sides.ids.changed.head);
+      const result = compareRuns(
+        [{ ...bare, config: { x: null } }],
+        [{ ...bare, config: { x: 'null' } }],
+        { by: [] },
+      );
+      for (const format of ['text', 'markdown'] as const) {
+        expect(renderComparison(result, format)).toContain('Config that differs: x: null → "null"');
+      }
+    });
+  });
+
+  describe('the hash of runs that have no config', () => {
+    const alike = `sha256:0123456789ab${'c'.repeat(52)}`;
+    const other = `sha256:0123456789ab${'d'.repeat(52)}`;
+    const far = `sha256:${'f'.repeat(64)}`;
+    const cut = (full: string) => `${full.slice(0, 19)}…`;
+    const hashes = (before: string | undefined, after: string | undefined) => {
+      const { config: _config, configHash: _hash, ...bare } = runOf(head, sides.ids.changed.head);
+      const withHash = (configHash: string | undefined): HistoryRun => ({
+        ...bare,
+        ...(configHash === undefined ? {} : { configHash }),
+      });
+      return configDifferences(compareRuns([withHash(before)], [withHash(after)], { by: [] }));
+    };
+    const hash = (was: string, now: string) => [
+      { kind: 'config', name: 'hash', base: was, head: now },
+    ];
+
+    it('shows each hash in full when their first 12 digits are the same', () => {
+      expect(hashes(alike, other)).toEqual(hash(alike, other));
+    });
+
+    it('shows each hash cut when the cut hashes differ, and `-` for no hash', () => {
+      expect(hashes(alike, far)).toEqual(hash(cut(alike), cut(far)));
+      expect(hashes(undefined, far)).toEqual(hash('-', cut(far)));
+      expect(hashes(alike, undefined)).toEqual(hash(cut(alike), '-'));
+      expect(hashes(alike, alike)).toEqual([]);
+    });
   });
 
   it('does not make the runs not comparable: only a dataset change does', () => {

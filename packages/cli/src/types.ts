@@ -249,9 +249,13 @@ export interface PolicyChange {
 
 export interface LabelChange {
   label: string;
-  /** The value in the previous completed run; `-` when the label was missing. */
+  /**
+   * The value in the previous completed run; `-` when the label was missing. An empty label is
+   * `""`. When the two values would show the same text, each shows in JSON quotes: `"-"` is the
+   * label `-`.
+   */
   previous: string;
-  /** The value in this run; `-` when the label is missing. */
+  /** The value in this run, as in `previous`. */
   value: string;
 }
 
@@ -343,7 +347,13 @@ export interface Difference {
    * `<scorer> model` or `<scorer> prompt hash`.
    */
   name: string;
-  /** The value in the base run, or `-` when the base run has none. Several values are joined with `, `. A config value that is longer than 40 characters, or that has a line break, is its short hash. */
+  /**
+   * The value in the base run, or `-` when the base run has none. Several values are joined with
+   * `, `. A config value that is longer than 40 characters, or that has a line break, is its short
+   * hash. When `base` and `head` would show the same text, each shows as its exact text: a string
+   * that reads like another kind of value in JSON quotes (`"null"` and `null`), a list as JSON
+   * (`["a, b"]`), and a config hash in full.
+   */
   base: string;
   /** The value in the head run, as in `base`. */
   head: string;

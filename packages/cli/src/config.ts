@@ -1,14 +1,11 @@
 import { canonicalJson, isPlainObject } from '@trialkit/core/util';
-import { shortHash, shortHashes } from './format.js';
+import { SHORT_HASH } from './format.js';
 import type { Difference, HistoryRun } from './types.js';
-import { MISSING } from './util.js';
+import { difference, fieldValue, hashValue, longHash } from './value.js';
 
 /** The name in `by` for the hash of the whole config. A name `config.<path>` is a field of the config. */
 export const CONFIG = 'config';
 const FIELD_PREFIX = `${CONFIG}.`;
-
-/** A config value with more characters than this, or with a line break, shows as its short hash. */
-const MAX_SHOWN = 40;
 
 /** What this module and the series read from a run. */
 export type Configured = Pick<HistoryRun, 'labels' | 'config' | 'configHash'>;
@@ -34,18 +31,6 @@ export function configValue(
   return value;
 }
 
-/**
- * A config value as the reports show it: a string as it is, any other value as canonical JSON. A
- * text of more than 40 characters, or with a line break, is its short hash (`sha256:0123456789ab…`).
- * The value must be JSON; the reader (`decodeEvent`) has checked that.
- */
-export function fieldText(value: unknown): string {
-  const text = typeof value === 'string' ? value : canonicalJson(value);
-  // A character is one or two UTF-16 units, so count the characters only when `length` is above the limit.
-  const long = text.length > MAX_SHOWN && Array.from(text).length > MAX_SHOWN;
-  return long || /[\r\n]/.test(text) ? shortHash(text) : text;
-}
-
 /** The `by` names in words: `the label model`, `the labels model, prompt`, `the config field effort`. */
 export function byText(by: readonly string[]): string {
   const fields = by
@@ -68,57 +53,78 @@ export function byText(by: readonly string[]): string {
  * order of the head config, then the fields that only the base config has. A field is one key of
  * the top level, so a nested object is one value. When a run has no config, the fields cannot be
  * compared, and the difference is the config hash, if the hashes differ.
+ *
+ * Two values are the same when their canonical JSON is, so the order of the keys does not matter,
+ * and `null` is not the string `"null"`. When two values that differ would show the same text, each
+ * shows as its exact text (`null → "null"`), and a hash in full.
  */
 export function configDifferences(base: Configured, head: Configured): Difference[] {
   if (base.config && head.config) return fieldDifferences(base.config, head.config);
-  if (base.configHash === head.configHash) return [];
-  return [
-    {
-      kind: 'config',
-      name: 'hash',
-      base: base.configHash === undefined ? MISSING : shortHashes(base.configHash),
-      head: head.configHash === undefined ? MISSING : shortHashes(head.configHash),
-    },
-  ];
+  return difference('config', 'hash', hashValue(base.configHash), hashValue(head.configHash));
 }
 
 function fieldDifferences(
   base: Record<string, unknown>,
   head: Record<string, unknown>,
 ): Difference[] {
+  const field = (config: Record<string, unknown>, name: string) =>
+    fieldValue(Object.hasOwn(config, name) ? config[name] : undefined);
   const names = [...new Set([...Object.keys(head), ...Object.keys(base)])];
-  return names.flatMap((name): Difference[] => {
-    const before = Object.hasOwn(base, name) ? base[name] : undefined;
-    const after = Object.hasOwn(head, name) ? head[name] : undefined;
-    if (sameValue(before, after)) return [];
-    return [
-      {
-        kind: 'config',
-        name,
-        base: before === undefined ? MISSING : fieldText(before),
-        head: after === undefined ? MISSING : fieldText(after),
-      },
-    ];
-  });
+  return names.flatMap((name) => difference('config', name, field(base, name), field(head, name)));
 }
 
-/** Two config values are the same when their canonical JSON is, so the order of the keys does not matter. */
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return canonicalJson(a) === canonicalJson(b);
-}
+/**
+ * How `<field>=<value>` of `--base-config` and `--head-config` reads its value: a short hash, JSON,
+ * or a string. See `fieldMatch`.
+ */
+export type FieldMatch =
+  | { kind: 'shortHash'; text: string }
+  | { kind: 'json'; json: string }
+  | { kind: 'string'; text: string };
 
 /** A choice among the runs of a side by their config: the hash, or the value of a field. */
 export type ConfigSelector =
   | { kind: 'hash'; label: string; prefix: string }
-  | { kind: 'field'; label: string; path: string[]; value: string };
+  | { kind: 'field'; label: string; path: string[]; match: FieldMatch };
+
+/**
+ * Reads the value of `<field>=<value>` in this order:
+ * - A short hash, as a report shows a long text (`sha256:` and 12 hex digits, then `…`): the field
+ *   whose text is too long to show, and has this short hash.
+ * - JSON (`null`, `true`, `1`, `"1"`, `["###"]`): that JSON value, whatever the order of its keys.
+ * - Any other text: that string.
+ *
+ * So `x=1` is the number 1, `x="1"` is the string `1`, and `x=low` is the string `low`. Throws a
+ * `TypeError` for JSON that no config can hold, such as a string with a lone surrogate.
+ */
+export function fieldMatch(text: string): FieldMatch {
+  if (SHORT_HASH.test(text)) return { kind: 'shortHash', text };
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { kind: 'string', text };
+  }
+  return { kind: 'json', json: canonicalJson(json) };
+}
 
 /**
  * True when the run has the config that the selector names: a config hash that starts with the
- * prefix, or a field whose text (`fieldText`) is the value.
+ * prefix, or a field with the value that `fieldMatch` read.
  */
 export function matchesConfig(run: Configured, selector: ConfigSelector): boolean {
   if (selector.kind === 'hash') return run.configHash?.startsWith(selector.prefix) === true;
-  const value = configValue(run.config, selector.path);
-  return value !== undefined && fieldText(value) === selector.value;
+  const field = configValue(run.config, selector.path);
+  return field !== undefined && matchesField(field, selector.match);
+}
+
+function matchesField(field: unknown, match: FieldMatch): boolean {
+  switch (match.kind) {
+    case 'shortHash':
+      return longHash(field) === match.text;
+    case 'json':
+      return canonicalJson(field) === match.json;
+    case 'string':
+      return field === match.text;
+  }
 }

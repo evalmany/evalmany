@@ -81,6 +81,9 @@ export function shortHash(text: string): string {
   return shortHashes(`sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`);
 }
 
+/** A short hash as the reports show it: `sha256:`, 12 hex digits and `…`. */
+export const SHORT_HASH = /^sha256:[0-9a-f]{12}…$/;
+
 /** `+8.3` or `-8.3`: a change in percentage points, with one decimal. `0.0` for no change. */
 export function signedPoints(fraction: number): string {
   const points = (fraction * 100).toFixed(1);

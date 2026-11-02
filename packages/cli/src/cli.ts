@@ -5,8 +5,8 @@ import { parseArgs } from 'node:util';
 import { errorMessage } from '@trialkit/core/util';
 import { compareRuns } from './compare.js';
 import { idsText, notComparedText, regressionText, renderComparison } from './compare-render.js';
-import { CONFIG, type ConfigSelector, configPath, matchesConfig } from './config.js';
-import { evalText, plural, shortHashes } from './format.js';
+import { CONFIG, type ConfigSelector, configPath, fieldMatch, matchesConfig } from './config.js';
+import { evalText, plural } from './format.js';
 import { readHistory, readTrials } from './history.js';
 import { renderReport } from './report-render.js';
 import { summarizeHistory } from './summary.js';
@@ -19,6 +19,7 @@ import type {
   SummaryOptions,
 } from './types.js';
 import { compareNames } from './util.js';
+import { hashValue, showApart } from './value.js';
 import { VERSION } from './version.js';
 
 /** Where `main` writes. */
@@ -108,10 +109,13 @@ trialkit compare <base> <head> [options]
   --base-config <match>  Use only the runs of <base> (--base-config) or of <head> (--head-config)
   --head-config <match>  whose config matches: a config hash (sha256: and its first digits, as a
                          report shows it) or <field>=<value>, for example model=gpt-5.2 or
-                         responseSchema.title=Ticket. Repeat an option to require several matches.
-                         To compare two configs of one history, give the history as <base> and
-                         <head>. With either option, --by ignores config: the two sides differ in
-                         config on purpose.
+                         responseSchema.title=Ticket. A <value> that is JSON means that JSON
+                         value, and any other <value> is a string: x=1 is the number 1, x="1" is
+                         the string 1, x=null is null, x=low is the string low. A long text is
+                         chosen by its short hash, as a report shows it (x=sha256:8ed18d338ee2…).
+                         Repeat an option to require several matches. To compare two configs of
+                         one history, give the history as <base> and <head>. With either option,
+                         --by ignores config: the two sides differ in config on purpose.
   --eval <name>          Compare only this eval.
   --format <format>      text (default), markdown or json.
   --out <file>           The output file, or - for stdout. Default: stdout.
@@ -328,6 +332,7 @@ function configSelectors(flag: string, given: readonly string[] | undefined): Co
 /**
  * A config hash, `sha256:` and its first hex digits, or `<field>=<value>`. The field is a path of
  * keys, joined by `.`. A report shows a short hash with a `…` at its end, so the `…` may be there.
+ * The value is JSON when it is JSON, and a string when it is not (see `fieldMatch`).
  */
 function configSelector(flag: string, text: string): ConfigSelector {
   const label = `${flag} ${text}`;
@@ -337,10 +342,16 @@ function configSelector(flag: string, text: string): ConfigSelector {
   const path = at > 0 ? text.slice(0, at).split('.') : [];
   if (path.length === 0 || path.includes('')) {
     throw new UsageError(
-      `${flag} must be a config hash (sha256: and its first digits) or <field>=<value>, got "${text}"`,
+      `${flag} must be a config hash (sha256: and its first digits) or <field>=<value>, got "${text}". A <value> that is JSON means that JSON value (x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).`,
     );
   }
-  return { kind: 'field', label, path, value: text.slice(at + 1) };
+  try {
+    return { kind: 'field', label, path, match: fieldMatch(text.slice(at + 1)) };
+  } catch (error) {
+    throw new UsageError(
+      `${label}: the value is JSON that no config can hold (${errorMessage(error)})`,
+    );
+  }
 }
 
 /** The options of the regression rule: `--gate-flips`, which can repeat, and `--no-gate-rate`. */
@@ -554,7 +565,7 @@ function rejectAmbiguousHashes(
   const named = configs.find((config) => config.kind === 'hash');
   const hashes = new Set(runs.flatMap(({ configHash }) => (configHash ? [configHash] : [])));
   if (named && hashes.size > 1) {
-    const shown = [...hashes].map((hash) => shortHashes(hash)).join(', ');
+    const shown = showApart([...hashes].map(hashValue)).join(', ');
     throw new UsageError(
       `${named.label} matches ${plural(hashes.size, 'config')} in ${path}: ${shown}. Give more digits.`,
     );
@@ -626,10 +637,12 @@ function noConfigText(
   configs: readonly ConfigSelector[],
 ): string {
   const hashes = new Set(
-    runs.flatMap(({ configHash }) => (configHash === undefined ? [] : [shortHashes(configHash)])),
+    runs.flatMap(({ configHash }) => (configHash === undefined ? [] : [configHash])),
   );
   const known =
-    hashes.size === 0 ? 'no run has a config' : `the config hashes are: ${idsText([...hashes])}`;
+    hashes.size === 0
+      ? 'no run has a config'
+      : `the config hashes are: ${idsText(showApart([...hashes].map(hashValue)))}`;
   const ofEval = evalName === undefined ? '' : ` of eval "${evalName}"`;
   return `no run${ofEval} in ${path} matches ${configs.map(({ label }) => label).join(' ')}; ${known}`;
 }
