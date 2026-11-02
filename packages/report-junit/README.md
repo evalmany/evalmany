@@ -80,7 +80,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx tsx evals/run.ts # calls runEval({ reporters: [junitFile({ dir: 'reports' })] })
-      - uses: dorny/test-reporter@v1
+      - uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0
         if: always()
         with:
           name: evals
@@ -89,4 +89,4 @@ jobs:
           fail-on-error: true
 ```
 
-`if: always()` publishes the report also when the eval fails. Set `fail-on-error` to match your policy. A tag such as `@v1` can move to other code: in your workflow, pin the action to a full commit SHA.
+`if: always()` publishes the report also when the eval fails. Set `fail-on-error` to match your policy. The action is pinned to a full commit SHA, because a tag such as `@v3` can move to other code.
