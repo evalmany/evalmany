@@ -99,8 +99,10 @@ describe('the regression rule', () => {
     // 42% of the comparisons. The default rule fails when the rate falls for sure: in about 2.5%.
     const random = seeded(7);
     const template = runOf(base, 'flaky');
+    let runNumber = 0;
     const simulate = (): HistoryRun => ({
       ...template,
+      runId: `simulated-${++runNumber}`,
       cases: template.cases.map((record) => {
         const passes = [0, 1, 2].filter(() => random() < 0.9).length;
         const outcome = passes >= 2 ? ('pass' as const) : ('fail' as const);
@@ -129,6 +131,7 @@ describe('the regression rule', () => {
     const template = runOf(base, 'flaky');
     const covered = new Set(template.cases.slice(0, 5).map(({ caseId }) => caseId));
     const mustPass = rate({ name: 'must pass', where: ({ id }) => covered.has(id) }).atLeast(1);
+    let runNumber = 0;
     const simulate = (): HistoryRun => {
       const cases = template.cases.map((record) => {
         const passes = [0, 1, 2].filter(() => random() < 0.9).length;
@@ -139,7 +142,12 @@ describe('the regression rule', () => {
         .filter(({ caseId }) => covered.has(caseId))
         .map((record): CaseResult => ({ ...record, trials: [] }));
       const outcome = mustPass.evaluate(results).pass ? ('pass' as const) : ('fail' as const);
-      return { ...template, cases, checks: [{ name: 'must pass', outcome }] };
+      return {
+        ...template,
+        runId: `simulated-${++runNumber}`,
+        cases,
+        checks: [{ name: 'must pass', outcome }],
+      };
     };
     const comparisons = 400;
     let setCheck = 0;

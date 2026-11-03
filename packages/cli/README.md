@@ -202,7 +202,7 @@ A series under **Not compared** does not make the command fail. But when nothing
 | `--format <f>`          | `text` (default), `markdown` or `json`.                                                                                                                                                                                                                       |
 | `--out <file>`          | The output file, or `-` for stdout. Default: stdout.                                                                                                                                                                                                          |
 | `--fail-on-regression`  | Exit with code 1 when an eval regressed (see [The regression rule](#the-regression-rule)). The output says why. Default: off, so the exit code is 0.                                                                                                          |
-| `--gate-flips <tags>`   | The tags of the cases that fail the gate when they change from `pass` to `fail` or `error`. Comma-separated, and the option can repeat. `all`: every case. `none`: no case. Default: `regression`.                                                            |
+| `--gate-flips <tags>`   | Tags of cases that fail the gate when they change from `pass` to `fail` or `error`, or had a verdict in base and are absent in head. Comma-separated and repeatable. `all`: every case. `none`: no case. Default: `regression`.                               |
 | `--no-gate-rate`        | A fall of the trial pass rate does not make an eval regress. Default: it does, when the 95% interval of its change is below 0.                                                                                                                                |
 | `--allow-missing-base`  | Exit with code 0, with a notice on stderr, when `<base>` does not exist or has no run (see [The first pull request](#the-first-pull-request)). A `<head>` without a run still fails. Default: off.                                                            |
 | `--base-config <match>` | Use only the runs of `<base>` whose config matches. The option can repeat (see [Compare two configs of one history](#compare-two-configs-of-one-history)).                                                                                                    |
@@ -216,6 +216,8 @@ Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, n
 - For a side with no completed run, and for runs that no name tells apart, it writes no output.
 - With `--allow-missing-base`, a base that does not exist or has no run does not make the exit code 1.
 
+If base and head choose the same run id for a series, the command exits 1 with a reason, also without `--fail-on-regression`. Comparing a run with its copy proves no change.
+
 ### What the output means
 
 - **Which runs**: per series and side, the latest completed run. A run without `RunCompleted` is not used; it counts in `of 3 runs`. A run that stopped early (`stoppedBy` in its `RunCompleted`: `tokenBudget`, `signal` or `error`; a reason from a newer writer is read too) is used, and the output says `stopped early (tokenBudget)`.
@@ -223,6 +225,7 @@ Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, n
 - **Input changed**: each case records the hash of its input, `inputHash` in the `CaseCompleted` event: the input of the case in the definition form, and the input of the first `run` call in the test form. When both runs have a hash for a case and the hashes differ, the runs did not test one thing. So the case has no flip, no rate and no gate: the command only lists it. A case that fails in the head run with another input cannot be a regression. When one run has no hash for a case (a run that an earlier version wrote, a case that did not start, a test body that never called `run`), the case is compared as before. A series whose shared cases all have another input is not compared. What the hash does not see: the expected values and the checks in a test body, and an input that reaches the app without `run`.
 - **Flips**: the cases whose outcome differs, and the set checks whose outcome differs. A `regression` is `pass` to `fail` or `error` of a case that the gate covers, or of a set check. An `errored` case passed or failed in the base run and ended in `error` in the head run, and the gate does not cover it by its tags. A `flipped` case is `pass` to `fail` of any other case. The table says `flipped, within noise` for it when the 95% interval of the change of the trial pass rate includes 0. An `improvement` is `fail` or `error` to `pass`. Any other change (for example `pass` to `skip`) is a `change`.
 - **Pass rates**: the case pass rate and the trial pass rate, as in the report, over the cases that passed or failed in both runs. The change is head minus base, in percentage points (pp), with its 95% interval. When the interval includes 0, the data do not show a change.
+- **Early stop**: `report` and `compare` print one warning per series when they show a trial pass rate from a run with `policy.earlyStop: true` and `policy.trials > 1`. Cases that stop after different numbers of trials can bias the pooled rate. Use `earlyStop: false` for measurements.
 - **The interval** comes from `rateDifference` in `@trialkit/core`: Newcombe's method for two independent samples. Your data are not independent. The two runs have the same cases, and a case that is hard in one run is hard in the other. A method for independent samples ignores this pairing, so its interval is wider than it needs to be (conservative). The trials of one case are not independent either, because they have the same input. The method counts each trial as a new sample, so its interval is narrower than it should be (optimistic). Which effect is stronger depends on your data. Use the interval as a guide, not as a test.
 - **Tags**: a case counts for each of its tags, which the `CaseStarted` event holds. A case that was skipped before it started has no `CaseStarted` event, so it has no tags.
 - **Regression**: see [The regression rule](#the-regression-rule). `--fail-on-regression` checks it.
@@ -259,6 +262,8 @@ The config line comes after the `Base:` and `Head:` lines and before `Labels tha
 3. **A set check changed.** A set check changed from `pass` to `fail` or `error`. A set check that only one run has is not compared.
 4. **The trial pass rate fell (the interval rule).** The 95% interval of the change of the trial pass rate (`rateDifference(head, base)`) is below 0. The rate covers the cases that passed or failed in both runs. An interval that includes 0 is not a regression.
 5. **The head run stopped early.** The `RunCompleted` event of the head run has `stoppedBy`. The cases that did not run cannot show a regression, so a run that did not run everything does not pass. A base run that stopped early does not count.
+6. **A gated case was removed.** A case that passed or failed in base, with a tag that `--gate-flips` covers, has no result in head: `1 case tagged regression removed (guard)`. The default tag is `regression`. The rates still use only shared cases.
+7. **The head run is partial.** It has fewer case results than `RunStarted.dataset.size`, even when `summary.ok` is true and no `stoppedBy` is set: `1 of 4 cases ran in head`. A name filter such as `vitest -t a` can write such a run. A partial base does not count.
 
 Any other case that changed from `pass` to `fail` is **flipped**. The output lists it, and the gate passes. The pass rate of a tag, an improvement and a series that only one side has never make an eval regress.
 
@@ -270,13 +275,13 @@ For example, take five covered cases that each pass a majority of 3 trials at 90
 
 So prefer the interval rule: let reason 4 catch a fall of the pass rate. Use `atLeast` only on a set with many cases, or with a threshold below 1 that you took from the low bound of the 95% interval of a baseline (`wilson(passes, n).low` in `@trialkit/core`), not from the rate of one run. Give the tag `regression` only to the few cases that must never fail.
 
-`--gate-flips` changes reason 1, and `--no-gate-rate` turns reason 4 off. Reasons 2, 3 and 5 have no option, because a case that ended in `error`, a set check that failed and a run that did not run everything must not pass.
+`--gate-flips` changes reasons 1 and 6, and `--no-gate-rate` turns reason 4 off. Reasons 2, 3, 5 and 7 have no option, because an infrastructure error, a failed check and unfinished coverage must not pass.
 
 ```sh
 trialkit compare eval-history eval-results --fail-on-regression                  # the default rule
 trialkit compare eval-history eval-results --fail-on-regression --gate-flips all # the strict rule: every case that got worse fails the gate
 trialkit compare eval-history eval-results --fail-on-regression --gate-flips regression,critical
-trialkit compare eval-history eval-results --fail-on-regression --gate-flips none --no-gate-rate # only errors, set checks and a stopped run fail the gate
+trialkit compare eval-history eval-results --fail-on-regression --gate-flips none --no-gate-rate # only errors, set checks and stopped or partial runs fail the gate
 ```
 
 `--gate-flips` takes tags, comma-separated, and the option can repeat. `all` and `none` are words of the option, not tags, and they stand alone. The command warns when no case has a tag that you list, so that a misspelled tag does not leave the gate open without a sign. `--no-gate-rate` turns reason 4 off, for example when you accept a lower rate on purpose and your set checks hold the floor. The options also decide which evals the output calls a regression, with or without `--fail-on-regression`.

@@ -3,8 +3,25 @@ import type { ErrorInfo } from './types.js';
 import { describeValue, errorMessage } from './util.js';
 
 const MAX_CAUSE_DEPTH = 3;
-/** The names of the errors of an aborted or timed-out operation: `fetch`, `AbortSignal.timeout`, an SDK. */
-const STOPPED = ['AbortError', 'TimeoutError'];
+const MAX_ERROR_VALUES = 64;
+/** Names used by fetch and common SDKs for timeouts, aborts and connection failures. */
+const INFRASTRUCTURE_NAMES: readonly string[] = [
+  'AbortError',
+  'TimeoutError',
+  'APIConnectionTimeoutError',
+  'APIConnectionError',
+  'APIUserAbortError',
+  'APITimeoutError',
+  'TimeoutException',
+  'ReadTimeout',
+  'ConnectTimeout',
+  'WriteTimeout',
+  'PoolTimeout',
+  'ConnectError',
+  'RemoteProtocolError',
+  'ServerDisconnectedError',
+  'ClientConnectorError',
+];
 /**
  * The `code` of an error whose connection failed, broke or timed out: Node.js and Bun sockets and
  * DNS, and undici, which is the `fetch` of Node.js.
@@ -40,24 +57,50 @@ export function infrastructureError(message: string, options?: { cause?: unknown
   return error;
 }
 
+type ErrorLink = { value: unknown; depth: number };
+
 /**
- * True when a thrown value is about infrastructure, so that its trial ends in `error`: the value or
- * one of the first three causes behind it (the causes that a trial records) has the brand of
- * `infrastructureError`, has the name `AbortError` or `TimeoutError`, has an integer `status` or
- * `statusCode` from 400 to 599 (the error of an SDK for an HTTP error reply: a 401, a 404, a 429, a
- * 5xx), has the `code` of a network failure (`ECONNRESET`, `ECONNREFUSED`, `ETIMEDOUT`,
- * `ENOTFOUND`, ...), or is the `TypeError` "fetch failed" of the `fetch` of Node.js. It reads the
- * structure of the value, never its class, so it works for a second copy of a package and for an
- * error of another realm. Never throws.
+ * True for an infrastructure signal on the value or a linked error. The breadth-first walk follows
+ * `cause`, `lastError` and `errors` up to three links and at most 64 values. It checks brands, SDK
+ * class and error names, exhausted retry errors, network codes, HTTP statuses on the value or its
+ * response, and Node's `TypeError: fetch failed`. It never imports SDKs and never throws.
  */
 export function isInfrastructureError(value: unknown): boolean {
-  let current = value;
-  for (let depth = 0; depth <= MAX_CAUSE_DEPTH; depth++) {
-    if (typeof current !== 'object' || current === null) return false;
+  if (typeof value !== 'object' || value === null) return false;
+  if (infrastructureShape(value)) return true;
+  const pending: ErrorLink[] = [{ value, depth: 0 }];
+  const seen = new Set<object>();
+  seen.add(value);
+  appendLinkedErrors(value, 1, pending);
+  for (const { value: current, depth } of pending) {
+    if (typeof current !== 'object' || current === null || seen.has(current)) continue;
+    seen.add(current);
     if (infrastructureShape(current)) return true;
-    current = read(current, 'cause');
+    if (depth < MAX_CAUSE_DEPTH) appendLinkedErrors(current, depth + 1, pending);
   }
   return false;
+}
+
+function appendLinkedErrors(value: object, depth: number, pending: ErrorLink[]): void {
+  const cause = read(value, 'cause');
+  if (cause != null && pending.length < MAX_ERROR_VALUES) pending.push({ value: cause, depth });
+  const lastError = read(value, 'lastError');
+  if (lastError != null && pending.length < MAX_ERROR_VALUES) {
+    pending.push({ value: lastError, depth });
+  }
+  const errors = read(value, 'errors');
+  let length = 0;
+  try {
+    if (Array.isArray(errors)) {
+      const size = read(errors, 'length');
+      if (typeof size === 'number' && Number.isSafeInteger(size) && size >= 0) length = size;
+    }
+  } catch {
+    // A revoked proxy is not a readable array.
+  }
+  for (let item = 0; item < length && pending.length < MAX_ERROR_VALUES; item++) {
+    pending.push({ value: read(errors, item), depth });
+  }
 }
 
 /**
@@ -81,17 +124,43 @@ export function failureReason(value: unknown): string {
   return typeof name === 'string' && name !== '' ? name : 'Error';
 }
 
-/** True for one error of a cause chain that is about infrastructure (see `isInfrastructureError`). */
+/** True for one value of the error graph, without its linked errors. */
 function infrastructureShape(value: object): boolean {
   if (read(value, BRAND) === 'infrastructure' || read(value, QUIET_BRAND) === 'infrastructure') {
     return true;
   }
   const name = read(value, 'name');
-  if (typeof name === 'string' && STOPPED.includes(name)) return true;
+  if (isInfrastructureName(name, value) || isInfrastructureName(constructorName(value), value)) {
+    return true;
+  }
   if (name === 'TypeError' && read(value, 'message') === 'fetch failed') return true;
   const code = read(value, 'code');
   if (typeof code === 'string' && NETWORK_CODES.includes(code)) return true;
-  return isErrorStatus(read(value, 'status')) || isErrorStatus(read(value, 'statusCode'));
+  const response = read(value, 'response');
+  return (
+    isErrorStatus(read(value, 'status')) ||
+    isErrorStatus(read(value, 'statusCode')) ||
+    isErrorStatus(read(response, 'status')) ||
+    isErrorStatus(read(response, 'statusCode'))
+  );
+}
+
+function isInfrastructureName(name: unknown, value: object): boolean {
+  if (typeof name !== 'string') return false;
+  if (INFRASTRUCTURE_NAMES.includes(name)) return true;
+  return (
+    (name === 'RetryError' || name === 'AI_RetryError') &&
+    read(value, 'reason') === 'maxRetriesExceeded'
+  );
+}
+
+function constructorName(value: object): unknown {
+  const errorType = read(value, 'constructor');
+  try {
+    return typeof errorType === 'function' ? errorType.name : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The HTTP status of an error reply: 400 to 599. Such a reply is no answer of the model. */

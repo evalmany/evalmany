@@ -370,10 +370,14 @@ describe('compareRuns: the config of the two runs', () => {
 
   it('compares the fields of two configs that have no hash, and a field that is null or empty', () => {
     const { configHash: _hash, ...bare } = runOf(base, sides.ids.changed.base);
-    const withConfig = (config: Record<string, unknown>): HistoryRun => ({ ...bare, config });
+    const withConfig = (runId: string, config: Record<string, unknown>): HistoryRun => ({
+      ...bare,
+      runId,
+      config,
+    });
     const result = compareRuns(
-      [withConfig({ note: null, effort: 'low', tools: [] })],
-      [withConfig({ effort: 'low', empty: {} })],
+      [withConfig('before', { note: null, effort: 'low', tools: [] })],
+      [withConfig('after', { effort: 'low', empty: {} })],
       { by: [] },
     );
     expect(configDifferences(result)).toEqual([
@@ -385,9 +389,13 @@ describe('compareRuns: the config of the two runs', () => {
 
   it('takes an empty config as a config: every field of the other one is new', () => {
     const run = runOf(head, sides.ids.changed.head);
-    const result = compareRuns([{ ...run, config: {} }], [{ ...run, config: { effort: 'high' } }], {
-      by: [],
-    });
+    const result = compareRuns(
+      [{ ...run, runId: 'before', config: {} }],
+      [{ ...run, runId: 'after', config: { effort: 'high' } }],
+      {
+        by: [],
+      },
+    );
     expect(configDifferences(result)).toEqual([
       { kind: 'config', name: 'effort', base: '-', head: 'high' },
     ]);
@@ -396,8 +404,8 @@ describe('compareRuns: the config of the two runs', () => {
   it('does not read an inherited property as a field of the config', () => {
     const run = runOf(head, sides.ids.changed.head);
     const result = compareRuns(
-      [{ ...run, config: { effort: 'low' } }],
-      [{ ...run, config: { effort: 'low', constructor: 'x' } }],
+      [{ ...run, runId: 'before', config: { effort: 'low' } }],
+      [{ ...run, runId: 'after', config: { effort: 'low', constructor: 'x' } }],
       { by: [] },
     );
     expect(configDifferences(result)).toEqual([
@@ -410,7 +418,11 @@ describe('compareRuns: the config of the two runs', () => {
     const fields = (before: Record<string, unknown>, after: Record<string, unknown>) => {
       const { configHash: _hash, ...bare } = runOf(head, sides.ids.changed.head);
       return configDifferences(
-        compareRuns([{ ...bare, config: before }], [{ ...bare, config: after }], { by: [] }),
+        compareRuns(
+          [{ ...bare, runId: 'before', config: before }],
+          [{ ...bare, runId: 'after', config: after }],
+          { by: [] },
+        ),
       );
     };
     const field = (was: string, now: string) => [
@@ -452,8 +464,8 @@ describe('compareRuns: the config of the two runs', () => {
     it('writes the exact texts in the output', () => {
       const { configHash: _hash, ...bare } = runOf(head, sides.ids.changed.head);
       const result = compareRuns(
-        [{ ...bare, config: { x: null } }],
-        [{ ...bare, config: { x: 'null' } }],
+        [{ ...bare, runId: 'before', config: { x: null } }],
+        [{ ...bare, runId: 'after', config: { x: 'null' } }],
         { by: [] },
       );
       for (const format of ['text', 'markdown'] as const) {
@@ -473,7 +485,13 @@ describe('compareRuns: the config of the two runs', () => {
         ...bare,
         ...(configHash === undefined ? {} : { configHash }),
       });
-      return configDifferences(compareRuns([withHash(before)], [withHash(after)], { by: [] }));
+      return configDifferences(
+        compareRuns(
+          [{ ...withHash(before), runId: 'before' }],
+          [{ ...withHash(after), runId: 'after' }],
+          { by: [] },
+        ),
+      );
     };
     const hash = (was: string, now: string) => [
       { kind: 'config', name: 'hash', base: was, head: now },

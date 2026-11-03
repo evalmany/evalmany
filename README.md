@@ -46,7 +46,7 @@ Two passes decide the majority, so the test stops early. Each run saves to `eval
 ## Why trialkit
 
 - **Check consistency.** Decide a case from repeated trials, not a single answer.
-- **Keep failures clear.** Wrong answers fail; network and judge errors stay separate.
+- **Keep failures clear.** Wrong answers fail; SDK timeouts, network and judge errors stay separate. See [Errors and failures](docs/guide.md#errors-and-failures).
 - **Use results in CI.** Compare runs and block regressions without failing on every random case flip.
 
 ## Compare with other tools

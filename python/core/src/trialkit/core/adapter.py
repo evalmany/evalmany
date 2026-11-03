@@ -245,6 +245,8 @@ class _SuiteBase:
           `xfail` or `xpass`: every case skipped, for example with `ctx.skip` or with a `filter`
           that drops each case. The set checks skip then, so nothing was checked. When the runner
           selected the `set checks` test only, no case ran, and there is no line.
+        - Each check that ended in `fail` or `error` when the runner did not run `set checks`.
+          A check that its test already reported is not repeated.
         - `set checks are partial: <k> of <n> cases skipped while they ran: ...`, when a set check
           skipped and a case skipped while it ran (`ctx.skip`, `filter`, the token budget). A set
           check over part of the cases is not a pass, and a skipped test does not fail. `n` counts
@@ -260,7 +262,12 @@ class _SuiteBase:
         """
         if self._run is None:
             return []
-        return _problems(await self._run.finish(), self._dataset, self._token_budget)
+        return _problems(
+            await self._run.finish(),
+            self._dataset,
+            self._token_budget,
+            checks_started=self._checks_started,
+        )
 
     async def _start_run(self) -> Run[Any, Any]:
         __tracebackhide__ = True
@@ -584,6 +591,8 @@ def _problems(
     result: RunResult,
     dataset: Sequence[EvalCase[Any, Any]] = (),
     token_budget: int | None = None,
+    *,
+    checks_started: bool = True,
 ) -> list[str]:
     """What fails the suite after its tests: the lines of `close`, in the order that it lists.
 
@@ -607,6 +616,10 @@ def _problems(
     verdicts = sum(summary.cases[outcome] for outcome in _VERDICTS)
     if failed == 0 and summary.stopped_by is None and ran > 0 and verdicts == 0:
         lines.append(_NO_VERDICT)
+    if not checks_started:
+        lines.extend(
+            _check_line(check) for check in result.checks if check.outcome in ("fail", "error")
+        )
     lines.extend(_partial_lines(result, dataset))
     if token_budget is not None and _reported_no_usage(summary):
         lines.append(_NO_USAGE)

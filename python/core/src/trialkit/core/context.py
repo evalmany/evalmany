@@ -30,15 +30,17 @@ class TrialContext:
     `attach`, `add_usage`, `metric` or `span` needs no lock of yours.
 
     Cancellation does not go through the context: a trial that times out, and a run that stops,
-    cancel the asyncio task of the trial (`asyncio.CancelledError`). After the trial ended (for
-    example, it timed out), later calls to `attach`, `add_usage`, `metric` and `span`, and later
-    assignments to `trace_id`, do nothing.
+    cancel the asyncio task of the trial (`asyncio.CancelledError`). Core gives one cancellation
+    turn, then cancels again and closes a task that still ignores it. After the trial ended, later
+    calls to `attach`, `add_usage`, `metric` and `span`, and later assignments to `trace_id`, do
+    nothing.
     """
 
     __slots__ = (
         "_attach",
         "_attachments",
         "_case_id",
+        "_deadline",
         "_end_callbacks",
         "_ended",
         "_input_tokens",
@@ -53,6 +55,7 @@ class TrialContext:
 
     def __init__(self, case_id: str, trial: int, attach: Callable[[str, Any], None]) -> None:
         self._case_id = case_id
+        self._deadline: float | None = None
         self._trial = trial
         self._attach = attach
         self._attachments: list[Attachment] = []
@@ -225,6 +228,11 @@ class TrialContext:
     def skip(self, reason: str) -> NoReturn:
         """Ends the case with the outcome `skip`, for example when its setup failed."""
         raise SkipSignal(reason)
+
+    def _past_deadline(self, now: float) -> bool:
+        """Whether the trial returned after its timer had to run."""
+        deadline = self._deadline
+        return deadline is not None and now > deadline
 
     def _end(self) -> None:
         """Called by the runner when the trial ends: later calls of the task do nothing."""

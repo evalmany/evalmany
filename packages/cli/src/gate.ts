@@ -79,29 +79,66 @@ function covers(flips: GateRule['flips'], base: CaseRecord, head: CaseRecord): b
   return [...base.tags, ...head.tags].some((tag) => flips.includes(tag));
 }
 
+/** The gated cases that had a verdict in base and have no result in head. */
+export function removedCases(base: HistoryRun, head: HistoryRun, { flips }: GateRule): string[] {
+  const present = new Set(head.cases.map(({ caseId }) => caseId));
+  return base.cases
+    .filter(
+      (record) =>
+        (record.outcome === 'pass' || record.outcome === 'fail') &&
+        !present.has(record.caseId) &&
+        covers(flips, record, record),
+    )
+    .map(({ caseId }) => caseId)
+    .sort(compareNames);
+}
+
+/** A completed run can still lack cases, for example after a runner name filter. */
+export function partialRun({ cases, dataset }: HistoryRun): Regression['partial'] {
+  return cases.length < dataset.size ? { ran: cases.length, size: dataset.size } : undefined;
+}
+
 /**
  * Why the eval regressed, or null. The reasons: a case that the rule covers changed from pass to
  * fail or error; a case that passed or failed in the base run ended in `error` in the head run,
  * whatever its tags; a set check changed from pass to fail or error; the rule counts the trial pass
- * rate and its 95% interval is below 0; the head run stopped early (the cases that did not run
- * cannot show a regression).
+ * rate and its 95% interval is below 0; a gated case with a verdict was removed; or head stopped
+ * early or has fewer case results than its recorded dataset size.
  */
 export function regressionOf(
   flips: readonly CaseFlip[],
   checkFlips: readonly CheckFlip[],
   rates: PassRates,
-  { stoppedBy }: HistoryRun,
+  head: HistoryRun,
   { rate }: GateRule,
+  removed: string[] = [],
 ): Regression | null {
   const cases = flips.filter(({ kind }) => kind === 'regression').map(({ caseId }) => caseId);
   const errored = flips
-    .filter(({ base, head }) => endedInError(base, head))
+    .filter(({ base, head: after }) => endedInError(base, after))
     .map(({ caseId }) => caseId)
     .sort(compareNames);
   const checks = checkFlips.filter(({ kind }) => kind === 'regression').map(({ name }) => name);
   const trialPassRate = rate && trialRateFell(rates);
-  const stoppedEarly = stoppedBy !== undefined;
+  const stoppedEarly = head.stoppedBy !== undefined;
+  const partial = partialRun(head);
   const regressed =
-    cases.length > 0 || errored.length > 0 || checks.length > 0 || trialPassRate || stoppedEarly;
-  return regressed ? { cases, errored, checks, trialPassRate, stoppedEarly } : null;
+    cases.length > 0 ||
+    errored.length > 0 ||
+    removed.length > 0 ||
+    checks.length > 0 ||
+    trialPassRate ||
+    stoppedEarly ||
+    partial !== undefined;
+  return regressed
+    ? {
+        cases,
+        errored,
+        checks,
+        trialPassRate,
+        stoppedEarly,
+        ...(removed.length > 0 && { removed }),
+        ...(partial !== undefined && { partial }),
+      }
+    : null;
 }

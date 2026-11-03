@@ -55,6 +55,8 @@ Run it with `jest`. Call `describeEval` at the top level of the test file. In a 
 
 `describeEval(name, options, declare)`. The `name` is the eval name, which is also the dataset id. `options` has these fields (`EvalOptions` from `@trialkit/core/adapter` is the type). Only `task` is required.
 
+Declare each eval name and label mapping once per test file. `describeEval` and `evalSuite` reject a second suite in that file with the same eval name and value-equal labels. Label key order, the suite display name and config do not change this check. It is per test file, not per process.
+
 | Option           | Meaning                                                                                                                                                                                                                            | Default                                                                                       |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `task`           | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It may be async. `ctx` is the trial context (`signal`, ...).                                                                                 | Required.                                                                                     |
@@ -131,6 +133,8 @@ Each trial that passes or fails also records the score `assert@1`: 1 when the bo
 - **Skip and warning.** Jest cannot skip a test that is running. So a case that did not run to a verdict passes its test, and the adapter prints a line: `console.info` for a skip (`<suite name> > <case id>: skipped (<reason>)`), or `console.warn` for a warning (`<suite name> > <case id>: <text>`). `set checks` does the same. It passes with a note when every check skipped, and with a warning when only some did. The reporters of the run still record the true outcome: use `consoleReporter()` from `@trialkit/core` to see it in the Jest output.
 
 A failure of `set checks`, and of a case of the definition form, has no frame in your code. The error gets the stack of the `describeEval` or `evalSuite` call, so Jest shows the code frame of that line.
+
+If a name filter leaves out `set checks`, the closing hook still reports each failed or errored check. It does not repeat a failure that the check's test already reported.
 
 ## Runner features that do not combine with trials
 

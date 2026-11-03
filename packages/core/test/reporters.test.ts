@@ -21,6 +21,35 @@ async function readEvents(path: string): Promise<{ type: string; runId: string }
     .map((line) => JSON.parse(line));
 }
 
+describe('event timestamps', () => {
+  it('uses the process clock when Date is frozen or moved backwards', async () => {
+    const reporter = memoryReporter();
+    let tick = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => {
+      tick += 1000;
+      return tick;
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2000-01-01T00:00:00.000Z'));
+      await runEval(scriptedEval({ a: ['pass'] }), { reporters: [reporter] });
+      vi.setSystemTime(new Date('1990-01-01T00:00:00.000Z'));
+      await runEval(scriptedEval({ a: ['pass'] }), { reporters: [reporter] });
+      const times = reporter.events.map((event) => Date.parse(event.time));
+      expect(times.every((time) => time >= performance.timeOrigin)).toBe(true);
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      const starts = reporter.events.filter((event) => event.type === 'RunStarted');
+      expect(starts).toHaveLength(2);
+      expect(Date.parse(starts[1]?.time as string)).toBeGreaterThan(
+        Date.parse(starts[0]?.time as string),
+      );
+    } finally {
+      clock.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('jsonl', () => {
   it('writes one schema-valid line for each event, in order, and closes the sink once', async () => {
     const lines: string[] = [];

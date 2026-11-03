@@ -523,9 +523,13 @@ export async function writeUnlabeled(dir: string): Promise<Sides & { ids: Unlabe
 /** Runs `fn` with a fake clock, which `record` sets to the start time of each run. */
 export async function withClock<T>(fn: () => Promise<T>): Promise<T> {
   vi.useFakeTimers({ toFake: ['Date'] });
+  const clock = vi
+    .spyOn(performance, 'now')
+    .mockImplementation(() => Date.now() - performance.timeOrigin);
   try {
     return await fn();
   } finally {
+    clock.mockRestore();
     vi.useRealTimers();
   }
 }

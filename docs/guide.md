@@ -564,11 +564,11 @@ test('the summary judge agrees with the human labels', { timeout: 120_000 }, asy
 
 A thrown error is either a wrong answer or an infrastructure problem. A `fail` lowers the pass rate. An `error` leaves the pass rates, and `errorRetries` can retry it. `trialkit compare` fails the gate when a case that had a verdict now ends in `error`. One rule sorts what the task, a scorer, a set check or the body of a test throws, and the Python package has the same rule.
 
-A thrown value is an `error` when it is about infrastructure. Every other value is a `fail`, and its message is the reason. A value is about infrastructure when it, or one of the three causes behind it, has one of these signals:
+A thrown value is an `error` when it is about infrastructure. Every other value is a `fail`, and its message is the reason. The rule reads the value and the errors linked by `cause`, `lastError` and `errors`: at most three links and 64 values, breadth-first. Python follows `__cause__`, or an unsuppressed `__context__`, for `cause`. A value is about infrastructure when it has one of these signals:
 
 - the brand of `infrastructureError` (see below);
-- the name `AbortError` or `TimeoutError`: an aborted `fetch`, `AbortSignal.timeout`, the time limit of a trial;
-- an integer `status` or `statusCode` from 400 to 599: the error of an SDK for an HTTP error reply;
+- a name such as `AbortError`, `TimeoutError`, `APIConnectionTimeoutError`, `APITimeoutError` or `ReadTimeout`, or `RetryError` / `AI_RetryError` with `reason: 'maxRetriesExceeded'`. The full list is in [the spec](../spec/README.md#error-classification). Core reads the error's `name` and its constructor or class name, without importing an SDK;
+- an integer `status` or `statusCode` from 400 to 599 on the error or its `response` (`status_code` in Python);
 - a network `code`: `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, and the undici codes for a socket error (`UND_ERR_SOCKET`) and for connect, headers and body timeouts;
 - the `TypeError` `fetch failed` of Node.js.
 
@@ -617,7 +617,7 @@ export async function callService(
 }
 ```
 
-- **An SDK needs no mark.** The OpenAI SDK, the AI SDK and `fetch` already give their errors a `status`, a `statusCode`, a `code` or the message `fetch failed`. Your own client, or code that reads `response.status` itself, has no signal: a plain `Error('HTTP 502')` would be a `fail`. Throw `infrastructureError(message, { cause })` for it. `callService` above does it.
+- **An SDK needs no mark for these signals.** OpenAI, Anthropic, the AI SDK and HTTP clients expose the listed names, statuses, network codes or linked errors. Other errors still need a signal: a plain `Error('HTTP 502')` would be a `fail`. Throw `infrastructureError(message, { cause })` for it. `callService` above does it.
 - **Which side of the line is the service?** In a component eval, the code under test is yours: a parser that refuses the reply is a wrong answer. In a black-box eval, the service is the infrastructure: its bad reply is an `error`, and a wrong category is a failed score.
 - **A validator that throws is a wrong answer.** The `schema` scorer gives a score that does not pass, with the message as the reason, so the trial fails. A validator that throws an error about infrastructure (an SDK error with `status: 503`) ends the trial in `error`.
 - **A mistake in the use of trialkit is an `error`**, never a `fail`. For example: a `run` or a `score` that the body did not await, an input that is not JSON, a scorer result that is not valid, or a runner feature that does not combine with trials. The test error keeps its class (a `TypeError`) and points at your call.
@@ -903,16 +903,20 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 
 - `trialkit report` shows, per series, the trial pass rate of each run over time with 95% intervals. It also shows the consistency of each case, the score histograms, and the cases that flipped since the last run.
 - The report marks a run whose dataset or trial policy differs from the previous completed run of its series, because those rates do not compare. An incomplete run between two completed runs is skipped.
+- When a series uses `earlyStop: true` with more than one trial, `report` and `compare` warn that its trial pass rate can be biased. Use `earlyStop: false` when you measure or compare rates.
 - In the HTML file, select the start time of a run to see its cases and trials. A trial shows the input and output of each task call, the scores with their reasons, the judge of a score, and the errors.
 - `trialkit compare <base> <head>` pairs the runs by eval name and `model` label. It shows the cases that changed outcome and the change of the pass rates with 95% intervals. It leaves out a case whose input changed.
+- If both sides choose the same run id, `compare` exits 1 with a reason, even without `--fail-on-regression`.
 - `trialkit compare` warns when the dataset, the policy, a scorer version, or the template, prompt hash or model of a judge differs. It lists the config fields that differ without a warning, because a config change is often the thing under test.
 - With `--fail-on-regression`, `trialkit compare` exits 1 when:
   - a case tagged `regression` or a set check goes from pass to fail or error;
   - a case that passed or failed now ends in `error`;
   - the trial pass rate falls, and the whole 95% interval of the change is below 0;
-  - the head run stopped early.
+  - the head run stopped early, or has fewer case results than `RunStarted.dataset.size` (`1 of 4 cases ran in head`);
+  - a case that passed or failed in base and has a gated tag is absent in head (`removed`).
 - Tag the cases that must never break `regression`. The flip of another case from pass to fail shows as `flipped`, and it does not fail the gate by itself.
 - Label every run with `model`. When several runs of an eval have no label, `trialkit compare` stops, because it cannot tell which run stands for the eval.
+- Declare each eval name and label mapping once per test file. The adapters reject two suites with the same name and value-equal labels in one file; they do not keep a process-wide registry.
 - For the first pull request, which has no history, `--allow-missing-base` makes a missing or empty base pass with a notice.
 - [`.github/workflows/evals.yml`](../.github/workflows/evals.yml) keeps the history on an `eval-history` branch, and builds the report from the whole branch. It runs only by hand.
 - This repository gates its own pull requests the same way: [`.github/workflows/check.yml`](../.github/workflows/check.yml) compares the replayed evals of a pull request with those of its base commit, and posts the comparison as one comment that each push updates. The replays use recorded replies, so they call no model.
@@ -1073,21 +1077,24 @@ def test_ticket(run, ticket):
 - A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both, and a history can mix runs from both. It writes them to `eval-results/` unless you give `reporters`. Both languages write a number as JavaScript does, give one dataset one hash, and read a folder of runs in the same files and the same order.
 - `skip` and `xfail` of an `EvalCase` are a reason (a non-empty string) or `None`. A `False` or an empty string raises a `TypeError` when the run starts, so a row of data with `"xfail": false` cannot hide a failure. In pytest, `eval_case(skip=..., xfail=...)` follows the same rule, and a bad value fails the collection of that test. The closest mark wins: a class with its own `describe_eval` beats the one that it inherits, and the closest `eval_case` replaces the ones farther away.
 - Python has no built-in scorers, judges or model adapters yet. Write your scorers as functions with the `@scorer` decorator. The [README of the pytest adapter](../python/pytest/README.md) has the full reference, and every option with its default.
+- A coroutine task that ignores cancellation gets one loop turn, then core cancels it again and closes it so it cannot keep a Python session open. Do not call a blocking SDK or `time.sleep` directly in an `async def` task. If it returns after `trial_timeout_ms`, Python reports that it blocked the event loop; a call that never returns cannot be interrupted. Use a plain `def` task for an unbounded synchronous call. `asyncio.to_thread` keeps the loop free, but its default-executor work can delay session shutdown.
+- With pytest-xdist, require `--dist loadfile` (`--dist loadscope` for a class eval) so one eval stays in one worker. If default distribution already split an eval, the partial-run rule of `trialkit compare` catches the partial runs.
+
 
 ## Anti-patterns
 
-| Anti-pattern                                                               | Do this instead                                                                                                                                                     |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One trial per case as a gate for a nondeterministic task                   | A trial policy with several trials, and a set check with a threshold from a baseline                                                                                |
-| An infrastructure error (a judge 5xx, a timeout) counted as a failure      | Let the SDK error through: it has a `status` or a `code`, so the trial ends in `error` and pass rates leave it out. For an error of your own, `infrastructureError` |
-| A plain `throw new Error('HTTP 502')` for an outage                        | It has no signal, so it is a `fail`. Throw `infrastructureError(message, { cause })`                                                                                |
-| A judge response cache during a measurement                                | No cache: each trial calls the model, so trials also measure the variance                                                                                           |
-| Assertions on the exact model text                                         | A scorer for the part that matters (a class, a number, a required phrase), or a judge                                                                               |
-| A threshold taken from one small run                                       | The low bound of the interval of a baseline (`wilson`)                                                                                                              |
-| Set checks or reporting in `afterAll` hooks                                | Set checks (`checks`) and reporters: a reporter reads events and does not copy to tests                                                                             |
-| Test-only routes, or debug fields in production responses, to reach a step | Import the step in a component eval                                                                                                                                 |
-| A comparison of runs whose judge prompt, judge model or dataset changed    | Compare only runs with the same dataset hash, policy, scorer versions and judge; `trialkit compare` warns when they differ                                          |
-| A judge that nobody calibrated                                             | `calibrate` on human labels; keep a held-out set                                                                                                                    |
-| A real model call in required CI                                           | A fake `fetch` for unit tests; recorded replies for the whole eval                                                                                                  |
-| A failing recording "fixed" by marking cases `xfail`                       | Fix the cause (the prompt), record again, and say so in the change                                                                                                  |
-| A judge for a class, a field or a number                                   | `exact`, `numeric`, `schema` or `setMatch`                                                                                                                          |
+| Anti-pattern                                                               | Do this instead                                                                                                                                                                                |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One trial per case as a gate for a nondeterministic task                   | A trial policy with several trials, and a set check with a threshold from a baseline                                                                                                           |
+| An infrastructure error (a judge 5xx, a timeout) counted as a failure      | Let the SDK error through when it has a listed name, status, code or linked error. The trial ends in `error` and pass rates leave it out. For an error of your own, use `infrastructureError`. |
+| A plain `throw new Error('HTTP 502')` for an outage                        | It has no signal, so it is a `fail`. Throw `infrastructureError(message, { cause })`                                                                                                           |
+| A judge response cache during a measurement                                | No cache: each trial calls the model, so trials also measure the variance                                                                                                                      |
+| Assertions on the exact model text                                         | A scorer for the part that matters (a class, a number, a required phrase), or a judge                                                                                                          |
+| A threshold taken from one small run                                       | The low bound of the interval of a baseline (`wilson`)                                                                                                                                         |
+| Set checks or reporting in `afterAll` hooks                                | Set checks (`checks`) and reporters: a reporter reads events and does not copy to tests                                                                                                        |
+| Test-only routes, or debug fields in production responses, to reach a step | Import the step in a component eval                                                                                                                                                            |
+| A comparison of runs whose judge prompt, judge model or dataset changed    | Compare only runs with the same dataset hash, policy, scorer versions and judge; `trialkit compare` warns when they differ                                                                     |
+| A judge that nobody calibrated                                             | `calibrate` on human labels; keep a held-out set                                                                                                                                               |
+| A real model call in required CI                                           | A fake `fetch` for unit tests; recorded replies for the whole eval                                                                                                                             |
+| A failing recording "fixed" by marking cases `xfail`                       | Fix the cause (the prompt), record again, and say so in the change                                                                                                                             |
+| A judge for a class, a field or a number                                   | `exact`, `numeric`, `schema` or `setMatch`                                                                                                                                                     |

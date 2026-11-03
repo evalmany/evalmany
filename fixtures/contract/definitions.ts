@@ -576,6 +576,33 @@ function formMarks(describeEval: DescribeEval, expect: Expect): void {
   );
 }
 
+/** A second declaration of the same eval and labels must not hide the first run in history. */
+function formDuplicate(describeEval: DescribeEval, expect: Expect): void {
+  let thrown = 'the duplicate did not throw';
+  const prefix =
+    'eval "form duplicate" has two suites with the same labels {"model":"m","prompt":"p"} in ';
+  describeEval(
+    'form duplicate',
+    {
+      task: async (_script: Script) => (thrown.startsWith(prefix) ? 'right' : thrown),
+      labels: { model: 'm', prompt: 'p' },
+      reporters,
+    },
+    (it) => it('duplicate suite throws', rightAnswer(expect, ['right'])),
+  );
+  try {
+    describeEval(
+      'form duplicate',
+      { task, name: 'another display name', labels: { prompt: 'p', model: 'm' }, reporters },
+      (it) => {
+        it('must not register', rightAnswer(expect, ['right']));
+      },
+    );
+  } catch (error) {
+    thrown = errorMessage(error);
+  }
+}
+
 /** What a runner gives to the evals of its refused features, besides its `expect`. */
 export interface RunnerFeatures {
   /** The runner's `expect(actual)` has `toMatchInlineSnapshot`. */
@@ -710,6 +737,7 @@ export const suites = {
     formPolicies(describeEval, expect);
     formSkipAfterVerdict(describeEval, expect);
     formMarks(describeEval, expect);
+    formDuplicate(describeEval, expect);
     // No `reporters` option: the adapter writes the run to eval-results/.
     describeEval('form default reporter', { task }, (it) => {
       it('first', rightAnswer(expect, ['right']));

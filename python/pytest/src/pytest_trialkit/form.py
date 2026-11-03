@@ -276,6 +276,8 @@ def bind_cases(items: list[pytest.Item]) -> None:
         has_checks = len(settings.checks) > 0
         declaration = Declaration(
             name=settings.name,
+            eval_name=settings.name,
+            labels=dict(settings.options.labels),
             cases=tuple(case_id for case_id, marks in cases if marks.skip is None),
             location=first.declaration.location,
             make_suite=functools.partial(_make_suite, settings, cases),

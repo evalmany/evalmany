@@ -123,14 +123,15 @@ trialkit compare <base> <head> [options]
   --fail-on-regression   Exit with code 1 when an eval regressed. The output says why. An eval
                          regressed when
                          - a case that --gate-flips covers changed from pass to fail or error,
+                         - a gated case that passed or failed in base is absent in head,
                          - a case that passed or failed in base ended in error in head,
                          - a set check changed from pass to fail or error,
                          - the 95% interval of the change of the trial pass rate is below 0, or
-                         - the head run stopped early.
+                         - the head run stopped early or has fewer results than its dataset size.
                          Another case that changed from pass to fail is shown as flipped, and
                          does not fail the gate.
   --gate-flips <tags>    The cases with one of these tags regress when they change from pass to
-                         fail or error. Comma-separated; repeat the option for more tags.
+                         fail or error, or are removed. Comma-separated; repeat for more tags.
                          all: every case. none: no case. Default: regression.
   --no-gate-rate         A fall of the trial pass rate does not make an eval regress.
   --allow-missing-base   Exit with code 0, with a notice on stderr, when <base> does not exist or has

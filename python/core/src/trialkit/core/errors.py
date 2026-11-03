@@ -22,6 +22,7 @@ from trialkit.core.util import describe_value, whole_number
 # an error that another package defines can carry it as well.
 _BRAND = "trialkit"
 _MAX_CAUSE_DEPTH = 3
+_MAX_ERROR_VALUES = 64
 
 E = TypeVar("E", bound=BaseException)
 
@@ -65,9 +66,26 @@ _NETWORK_ERRNOS = frozenset(
     for prefix in ("", "WSA")
     if hasattr(errno, prefix + name)
 )
-# The names of the same rule in TypeScript: a timeout, and the abort of a signal. A library may
-# define a class with one of them that is not the built-in one.
-_ERROR_NAMES = frozenset({"AbortError", "TimeoutError"})
+# These SDK names also count when a second copy of a package defines the class.
+_ERROR_NAMES = frozenset(
+    {
+        "AbortError",
+        "TimeoutError",
+        "APIConnectionTimeoutError",
+        "APIConnectionError",
+        "APIUserAbortError",
+        "APITimeoutError",
+        "TimeoutException",
+        "ReadTimeout",
+        "ConnectTimeout",
+        "WriteTimeout",
+        "PoolTimeout",
+        "ConnectError",
+        "RemoteProtocolError",
+        "ServerDisconnectedError",
+        "ClientConnectorError",
+    }
+)
 # Where an HTTP error keeps the status of its response: on itself, or on its `response`.
 _STATUS_ATTRIBUTES = ("status_code", "status")
 
@@ -87,24 +105,13 @@ class InfrastructureError(Exception):
 def is_infrastructure_error(value: object) -> bool:
     """True when the value is an error about infrastructure, and not about the quality of an answer.
 
-    It reads the structure of the error and not only its class, because the class may come from
-    another package or from a second copy of this one. An error counts when it has the brand
-    `trialkit = "infrastructure"` (`InfrastructureError`), or when it is:
+    It checks the brand, common SDK timeout, abort and connection names, exhausted SDK retry
+    errors, built-in network types and errno values, and HTTP statuses from 400 to 599 on the value
+    or its response. An integral float such as 503.0 counts as 503.
 
-    - a timeout (`TimeoutError`, also `asyncio.TimeoutError`), or a class that is named
-      `TimeoutError` or `AbortError`;
-    - the stop of an asyncio task (`asyncio.CancelledError`);
-    - a failed network: a `ConnectionError`, a `socket.gaierror`, a `socket.herror`, an
-      `ssl.SSLError`, or an `OSError` with a network `errno` (`ECONNRESET`, `ECONNREFUSED`,
-      `ETIMEDOUT`, `EHOSTUNREACH`, `ENETUNREACH`, `EPIPE` and the like);
-    - an HTTP error: a whole number from 400 to 599 in its `status_code` or `status`, or in those
-      of its `response`. `503` and `503.0` count alike, as they do in TypeScript, which has one
-      kind of number. An answer of the model is never an HTTP error, so a 401 (a bad key) and a 400
-      (a prompt that is too long) are no quality result either.
-
-    The value and the errors behind it count, up to three levels (`raise ... from cause`, and the
-    error that was being handled when this one was raised), so an SDK error that wraps a lost
-    connection counts. The function never raises, whatever the value is. A mistake in the use of
+    It also reads the errors behind the value: its cause or unsuppressed context, `lastError` and
+    each entry of `errors`. It walks at most three links and 64 values, breadth-first. It matches
+    names without importing an SDK, and never raises. A mistake in the use of
     trialkit (`is_misuse`) is not an infrastructure error.
     """
     try:
@@ -149,45 +156,90 @@ def error_class(error: object) -> Literal["error", "fail"]:
 
 
 def _is_infrastructure(error: object) -> bool:
-    """Walks from the error to the errors behind it, and stops at the first one that counts."""
+    """Walk the bounded error graph in breadth-first order."""
+    pending: list[tuple[object, int]] = [(error, 0)]
     seen: set[int] = set()
-    link: object = error
-    for _ in range(_MAX_CAUSE_DEPTH + 1):
+    index = 0
+    while index < len(pending):
+        link, depth = pending[index]
+        index += 1
         if link is None or id(link) in seen:
-            return False
+            continue
         seen.add(id(link))
         if _is_infrastructure_link(link):
             return True
-        link = _behind(link)
+        if depth == _MAX_CAUSE_DEPTH:
+            continue
+        for child in (_behind(link), _read_attribute(link, "lastError")):
+            if child is not None and len(pending) < _MAX_ERROR_VALUES:
+                pending.append((child, depth + 1))
+        errors = _read_attribute(link, "errors")
+        if isinstance(errors, list):
+            try:
+                count = min(len(errors), _MAX_ERROR_VALUES - len(pending))
+            except Exception:
+                count = 0
+            for item in range(count):
+                try:
+                    child = errors[item]
+                except Exception:
+                    child = None
+                pending.append((child, depth + 1))
     return False
+
+
+def _read_attribute(value: object, name: str) -> object:
+    try:
+        return getattr(value, name, None)
+    except Exception:
+        return None
 
 
 def _behind(error: object) -> object:
     """The error that this one came from: its cause, else the error that was being handled."""
-    cause = getattr(error, "__cause__", None)
+    cause = _read_attribute(error, "__cause__")
     if cause is not None:
         return cause
-    if getattr(error, "__suppress_context__", False):
+    if _read_attribute(error, "__suppress_context__"):
         return None
-    return getattr(error, "__context__", None)
+    return _read_attribute(error, "__context__")
 
 
 def _is_infrastructure_link(error: object) -> bool:
-    """One error of the chain, without its causes."""
-    if getattr(error, _BRAND, None) == "infrastructure":
+    """One value of the graph, without its linked errors."""
+    if _read_attribute(error, _BRAND) == "infrastructure":
         return True
     if isinstance(error, _INFRASTRUCTURE_TYPES):
         return True
-    if isinstance(error, OSError) and error.errno in _NETWORK_ERRNOS:
+    if isinstance(error, OSError):
+        try:
+            network = _read_attribute(error, "errno") in _NETWORK_ERRNOS
+        except Exception:
+            network = False
+        if network:
+            return True
+    if _is_infrastructure_name(_read_attribute(error, "name"), error):
         return True
-    if any(cls.__name__ in _ERROR_NAMES for cls in type(error).__mro__):
+    if any(_is_infrastructure_name(cls.__name__, error) for cls in type(error).__mro__):
         return True
-    return _has_http_error_status(error) or _has_http_error_status(getattr(error, "response", None))
+    return _has_http_error_status(error) or _has_http_error_status(
+        _read_attribute(error, "response")
+    )
+
+
+def _is_infrastructure_name(name: object, error: object) -> bool:
+    if not isinstance(name, str):
+        return False
+    if name in _ERROR_NAMES:
+        return True
+    return name in {"RetryError", "AI_RetryError"} and (
+        _read_attribute(error, "reason") == "maxRetriesExceeded"
+    )
 
 
 def _has_http_error_status(holder: object) -> bool:
     for attribute in _STATUS_ATTRIBUTES:
-        status = whole_number(getattr(holder, attribute, None))
+        status = whole_number(_read_attribute(holder, attribute))
         if status is not None and 400 <= status <= 599:
             return True
     return False

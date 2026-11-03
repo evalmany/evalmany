@@ -55,6 +55,8 @@ Run it with `vitest run`. Call `describeEval` at the top level of the test file.
 
 `describeEval(name, options, declare)`. The `name` is the eval name, which is also the dataset id. `options` has these fields (`EvalOptions` from `@trialkit/core/adapter` is the type). Only `task` is required.
 
+Declare each eval name and label mapping once per test file. `describeEval` and `evalSuite` reject a second suite in that file with the same eval name and value-equal labels. Label key order, the suite display name and config do not change this check. It is per test file, not per process.
+
 | Option           | Meaning                                                                                                                                                                                                                            | Default                                                                                       |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `task`           | The function that `run` calls, usually the app's own entry: `(input, ctx) => output`. It may be async. `ctx` is the trial context (`signal`, ...).                                                                                 | Required.                                                                                     |
@@ -138,6 +140,7 @@ Each trial that passes or fails also records the score `assert@1`: 1 when the bo
   - a reporter threw;
   - the run stopped early, for example at the `tokenBudget`;
   - cases ran, but none ran to a verdict (every case skipped);
+  - the `set checks` test did not run, and a check ended in `fail` or `error`;
   - a set check is partial because a case skipped while it ran (`ctx.skip`, `filter`): `set checks are partial: 1 of 3 cases skipped while they ran: "b" (no API key). …`;
   - `tokenBudget` is set, but no trial reported a token.
 

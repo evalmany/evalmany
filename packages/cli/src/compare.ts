@@ -3,7 +3,15 @@ import { labelChanges, policyChanges } from './changes.js';
 import { byText, configDifferences } from './config.js';
 import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { plural, policyValueText } from './format.js';
-import { caseFlipKind, changeKind, endedInError, regressionOf, resolveGate } from './gate.js';
+import {
+  caseFlipKind,
+  changeKind,
+  endedInError,
+  partialRun,
+  regressionOf,
+  removedCases,
+  resolveGate,
+} from './gate.js';
 import { estimates } from './rates.js';
 import { groupSeries } from './series.js';
 import type {
@@ -111,18 +119,19 @@ const MAX_LISTED_RUNS = 5;
  * or a set check changed from pass to fail or error; when a case that passed or failed in the base
  * run ended in `error` in the head run, whatever its tags (an error takes the case out of the
  * pass rates, so no rate shows it); when `gateRate` is on (default) and the 95% interval of the
- * change of the trial pass rate is below 0; or when the head run stopped early. The `regression`
- * of each eval says which of these reasons apply. Any other case that changed from pass to fail is
- * `flipped`: it does not make the eval regress. Throws when `gateFlips` or `gateRate` is not valid.
+ * change of the trial pass rate is below 0; when a gated case with a verdict is absent in head;
+ * or when head stopped early or has fewer case results than its dataset size. The `regression`
+ * of each eval names the reasons. Other pass-to-fail flips are `flipped`, not regressions.
  *
  * A series that cannot be compared is listed in `notCompared`: a side has no completed run of it,
  * or no case can be compared (the two runs have no case in common, every case in common has
  * another input, or no case in common passed or failed in both runs and none ended in `error` after
- * it passed or failed).
+ * it passed or failed), unless removed gated cases or a partial head already fail the gate.
  *
  * Throws an `Error` that names the runs when a side has several completed runs of a series and no
  * run has a value for any `by` name: nothing tells those runs apart, so the latest run would stand
- * for all of them. An empty `by` pairs the latest completed run of each eval and does not throw.
+ * for all of them. An empty `by` accepts unlabeled histories. Throws too when both sides choose
+ * the same run id: a run compared with itself proves no change.
  */
 export function compareRuns(
   base: readonly HistoryRun[],
@@ -229,11 +238,22 @@ function compareSeries(
   if (!(baseLatest && headLatest)) {
     return { name, key, base: sideState(base, baseLatest), head: sideState(head, headLatest) };
   }
+  if (baseLatest.run.runId === headLatest.run.runId) {
+    throw new Error(
+      `cannot compare eval "${name}": base and head chose the same run id ${baseLatest.run.runId}; choose two different runs`,
+    );
+  }
   const cases = pairCases(baseLatest.run, headLatest.run);
-  // The pass rates cover the cases that passed or failed in both runs. Without such a case, there
-  // is nothing to compare, unless a case lost its verdict to an error: the gate must see that.
+  // Rates need verdicts in both runs. Errors, removed gated cases and partial coverage still
+  // fail the gate when there is no rate to compare.
   const lost = cases.pairs.some(({ base: before, head: after }) => endedInError(before, after));
-  if (cases.counted.length === 0 && !lost) {
+  const removed = removedCases(baseLatest.run, headLatest.run, gate);
+  if (
+    cases.counted.length === 0 &&
+    !lost &&
+    removed.length === 0 &&
+    partialRun(headLatest.run) === undefined
+  ) {
     const { uncounted, inputChanged, onlyBase, onlyHead } = cases;
     return {
       name,
@@ -330,13 +350,20 @@ function compareEval(
     tags: tagRates(counted),
     flips,
     checkFlips,
-    regression: regressionOf(flips, checkFlips, rates, head.run, gate),
+    regression: regressionOf(
+      flips,
+      checkFlips,
+      rates,
+      head.run,
+      gate,
+      removedCases(base.run, head.run, gate),
+    ),
   };
 }
 
 function runRef({ run, runs }: Latest): RunRef {
-  const { runId, time, labels, file, stoppedBy } = run;
-  return { runId, time, labels, file, runs, ...(stoppedBy !== undefined && { stoppedBy }) };
+  const { runId, time, labels, file, stoppedBy, policy } = run;
+  return { runId, time, labels, file, runs, policy, ...(stoppedBy !== undefined && { stoppedBy }) };
 }
 
 /** The ids of the cases in `cases` that `other` does not have, sorted. */

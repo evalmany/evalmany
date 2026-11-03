@@ -1,0 +1,65 @@
+{
+  "description": "Two runner suite declarations in one test file share an identity when the eval names and the full label mappings are equal. Label order does not matter. A suite display name or config does not change the eval identity. Each row is an isolated file registration scope; separate test files may reuse the identity.",
+  "cases": [
+    {
+      "title": "no labels and empty labels",
+      "base": { "name": "shared" },
+      "head": { "name": "shared", "labels": {} },
+      "duplicate": true
+    },
+    {
+      "title": "labels in another key order",
+      "base": { "name": "shared", "labels": { "model": "m1", "prompt": "p1" } },
+      "head": { "name": "shared", "labels": { "prompt": "p1", "model": "m1" } },
+      "duplicate": true
+    },
+    {
+      "title": "different eval names",
+      "base": { "name": "one", "labels": { "model": "m1" } },
+      "head": { "name": "two", "labels": { "model": "m1" } },
+      "duplicate": false
+    },
+    {
+      "title": "different label values",
+      "base": { "name": "shared", "labels": { "model": "m1" } },
+      "head": { "name": "shared", "labels": { "model": "m2" } },
+      "duplicate": false
+    },
+    {
+      "title": "missing label is not a dash",
+      "base": { "name": "shared" },
+      "head": { "name": "shared", "labels": { "model": "-" } },
+      "duplicate": false
+    },
+    {
+      "title": "missing label is not an empty string",
+      "base": { "name": "shared" },
+      "head": { "name": "shared", "labels": { "model": "" } },
+      "duplicate": false
+    },
+    {
+      "title": "label keys are exact",
+      "base": { "name": "shared", "labels": { "a": "b", "c": "d" } },
+      "head": { "name": "shared", "labels": { "a": "b,c=d" } },
+      "duplicate": false
+    },
+    {
+      "title": "all labels contribute to identity",
+      "base": { "name": "shared", "labels": { "model": "m1", "prompt": "p1" } },
+      "head": { "name": "shared", "labels": { "model": "m1", "prompt": "p2" } },
+      "duplicate": false
+    },
+    {
+      "title": "lone surrogate labels remain valid strings",
+      "base": { "name": "shared", "labels": { "model": "\ud800" } },
+      "head": { "name": "shared", "labels": { "model": "\ud801" } },
+      "duplicate": false
+    },
+    {
+      "title": "equal lone surrogate labels are duplicates",
+      "base": { "name": "shared", "labels": { "model": "\ud800" } },
+      "head": { "name": "shared", "labels": { "model": "\ud800" } },
+      "duplicate": true
+    }
+  ]
+}

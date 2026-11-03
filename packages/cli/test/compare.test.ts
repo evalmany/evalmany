@@ -388,6 +388,7 @@ describe('compareRuns', () => {
       time: '2026-10-02T10:00:00.000Z',
       labels: runOf(base, scenario.ids.classifyBase).labels,
       file: runOf(base, scenario.ids.classifyBase).file,
+      policy: runOf(base, scenario.ids.classifyBase).policy,
       runs: 2,
     });
     expect(headRef).toMatchObject({ runId: scenario.ids.classifyHead, runs: 2 });
@@ -398,8 +399,9 @@ describe('compareRuns', () => {
     expect(compareRuns([...base.runs].reverse(), [...head.runs].reverse())).toEqual(comparison);
     const run = runOf(base, scenario.ids.stableBase);
     const other = { ...run, runId: 'zzz' };
-    expect(evalOf('stable', compareRuns([run, other], [run, other])).base.runId).toBe('zzz');
-    expect(evalOf('stable', compareRuns([other, run], [other, run])).base.runId).toBe('zzz');
+    const next = { ...run, runId: 'head' };
+    expect(evalOf('stable', compareRuns([run, other], [next])).base.runId).toBe('zzz');
+    expect(evalOf('stable', compareRuns([other, run], [next])).base.runId).toBe('zzz');
   });
 
   it('lists the cases that changed outcome, regressions first', () => {
@@ -753,9 +755,10 @@ describe('compareRuns', () => {
       scorers: headRun.scorers.filter((s) => s.name !== 'tone'),
     };
     const differences = (before: HistoryRun, after: HistoryRun) =>
-      evalOf('classify', compareRuns([before], [after])).differences.filter(
-        ({ kind }) => kind === 'judge' || kind === 'scorer',
-      );
+      evalOf(
+        'classify',
+        compareRuns([before], [{ ...after, runId: 'other-run' }]),
+      ).differences.filter(({ kind }) => kind === 'judge' || kind === 'scorer');
     const scorer = (was: string, now: string) => [
       { kind: 'scorer', name: 'tone version', base: was, head: now },
     ];
@@ -787,7 +790,11 @@ describe('compareRuns', () => {
       { kind: 'policy', name: 'errorRetries', base: '0', head: '1' },
     ]);
     const run = runOf(base, scenario.ids.stableBase);
-    const verdict = { ...run, policy: { ...run.policy, verdict: { atLeast: 2 } } };
+    const verdict = {
+      ...run,
+      runId: 'changed-policy',
+      policy: { ...run.policy, verdict: { atLeast: 2 } },
+    };
     expect(evalOf('stable', compareRuns([run], [verdict])).differences).toEqual([
       { kind: 'policy', name: 'verdict', base: 'majority', head: 'at least 2' },
     ]);
@@ -988,28 +995,20 @@ describe('a series without a case in both runs', () => {
     }
   });
 
-  it('is compared as soon as one case is in both runs', () => {
+  it('compares partial coverage even when no case is shared, so the gate sees it', () => {
     const baseRun = runOf(base, scenario.ids.classifyBase);
     const headRun = runOf(head, scenario.ids.classifyHead);
     const none = compareRuns([baseRun], [{ ...headRun, cases: [] }]);
-    expect(none.evals).toEqual([]);
-    expect(none.notCompared).toEqual([
-      {
-        name: 'classify',
-        key: ['openai:gpt-5.2'],
-        base: 'completed',
-        head: 'completed',
-        cases: {
-          uncounted: [],
-          inputChanged: [],
-          onlyBase: ['a', 'b', 'c', 'd', 'e', 'f'],
-          onlyHead: [],
-        },
-      },
-    ]);
+    expect(none.evals[0]?.regression).toMatchObject({
+      partial: { ran: 0, size: headRun.dataset.size },
+      removed: ['b'],
+    });
+    expect(none.evals[0]?.cases.onlyBase).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(none.notCompared).toEqual([]);
     const one = compareRuns([baseRun], [{ ...headRun, cases: headRun.cases.slice(0, 1) }]);
     expect(one.evals.map((e) => e.cases.compared)).toEqual([1]);
     expect(one.notCompared).toEqual([]);
+    expect(one.evals[0]?.regression?.partial).toEqual({ ran: 1, size: headRun.dataset.size });
   });
 });
 

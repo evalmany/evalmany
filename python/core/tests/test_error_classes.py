@@ -2,8 +2,8 @@
 
 `spec/fixtures/error-classes.json` pins the rule for both languages: each row has the shape of a
 thrown value and its class. The tests below build a Python error of each shape. The second part
-tests what only Python has: the error that was being handled, the `response` of an HTTP error, the
-`OSError` of a network, the stop of a task, and values that raise when they are read.
+tests what only Python has: the error that was being handled, network types and errno values, the
+stop of a task, and values that raise when they are read.
 """
 
 from __future__ import annotations
@@ -15,12 +15,21 @@ import math
 import socket
 import ssl
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from python.core.tests.support import read_spec
-from trialkit.core import InfrastructureError, is_infrastructure_error
+from python.core.tests.support import asynctest, equals, read_spec
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    is_infrastructure_error,
+    pass_rates,
+    run_eval,
+)
 from trialkit.core.errors import error_class, is_misuse, misuse
 
 FIXTURE = read_spec("fixtures/error-classes.json")
@@ -29,7 +38,7 @@ ROWS = [row for row in FIXTURE["cases"] if row.get("only", "python") == "python"
 
 def build(shape: dict[str, Any]) -> BaseException:
     """The Python error that a shape of the fixture stands for."""
-    name = shape.get("name", "Error")
+    name = shape.get("constructorName", shape.get("name", "Error"))
     message = shape.get("message", "")
     if "errno" in shape:
         error: BaseException = OSError(getattr(errno, shape["errno"]), message)
@@ -41,14 +50,30 @@ def build(shape: dict[str, Any]) -> BaseException:
             else type(name, (Exception,), {})
         )
         error = kind(message)
+    if "constructorName" in shape:
+        error.name = shape.get("name", "Error")  # type: ignore[attr-defined]
     if "status" in shape:
         error.status = shape["status"]  # type: ignore[attr-defined]
     if "statusCode" in shape:
         error.status_code = shape["statusCode"]  # type: ignore[attr-defined]
+    if "response" in shape:
+        response = shape["response"]
+        error.response = SimpleNamespace(  # type: ignore[attr-defined]
+            **{
+                ("status_code" if key == "statusCode" else key): value
+                for key, value in response.items()
+            }
+        )
+    if "reason" in shape:
+        error.reason = shape["reason"]  # type: ignore[attr-defined]
     if shape.get("infrastructure"):
         error.trialkit = "infrastructure"  # type: ignore[attr-defined]
     if "cause" in shape:
         error.__cause__ = build(shape["cause"])
+    if "lastError" in shape:
+        error.lastError = build(shape["lastError"])  # type: ignore[attr-defined]
+    if "errors" in shape:
+        error.errors = [build(child) for child in shape["errors"]]  # type: ignore[attr-defined]
     return error
 
 
@@ -63,6 +88,122 @@ def test_a_thrown_value_has_the_class_of_the_fixture(row: dict[str, Any]) -> Non
 
     assert error_class(error) == row["class"]
     assert is_infrastructure_error(error) == (row["class"] == "error")
+
+
+def test_sdk_names_match_classes_and_the_name_attribute_without_sdk_imports() -> None:
+    timeout_base = type("TimeoutException", (Exception,), {})
+    custom_timeout = type("CustomTimeout", (timeout_base,), {})
+    openai_timeout = type("APITimeoutError", (Exception,), {})
+    named = Exception("stopped")
+    named.name = "APIConnectionError"  # type: ignore[attr-defined]
+
+    assert is_infrastructure_error(custom_timeout("slow"))
+    assert is_infrastructure_error(openai_timeout("slow"))
+    assert is_infrastructure_error(named)
+
+
+def test_error_graph_is_bounded_and_handles_cycles() -> None:
+    class Wrapper(Exception):
+        def __init__(self) -> None:
+            super().__init__()
+            self.lastError: object = None
+            self.errors: list[object] = []
+
+    timeout = type("ReadTimeout", (Exception,), {})("slow")
+    cycle = Wrapper()
+    cycle.__cause__ = cycle
+    cycle.lastError = timeout
+    cycle.errors = [cycle]
+    assert is_infrastructure_error(cycle)
+
+    within = Wrapper()
+    within.errors = [Exception() for _ in range(63)]
+    within.errors[62] = timeout
+    assert is_infrastructure_error(within)
+    beyond = Wrapper()
+    beyond.errors = [Exception() for _ in range(63)] + [timeout]
+    assert not is_infrastructure_error(beyond)
+
+
+def test_unreadable_errors_entries_do_not_hide_other_linked_errors() -> None:
+    class BadLength(list[object]):
+        def __len__(self) -> int:
+            raise RuntimeError("length trap")
+
+    class BadFirst(list[object]):
+        def __getitem__(self, index: Any) -> Any:
+            if index == 0:
+                raise RuntimeError("index trap")
+            return super().__getitem__(index)
+
+    timeout = type("ReadTimeout", (Exception,), {})("slow")
+    with_bad_length = SimpleNamespace(errors=BadLength(), lastError=timeout)
+    with_bad_entry = SimpleNamespace(errors=BadFirst([Exception(), timeout]))
+    assert is_infrastructure_error(with_bad_length)
+    assert is_infrastructure_error(with_bad_entry)
+
+
+def test_unreadable_link_properties_do_not_hide_other_linked_errors() -> None:
+    class BadLast(Exception):
+        @property
+        def lastError(self) -> object:
+            raise RuntimeError("lastError trap")
+
+    class BadErrors(Exception):
+        @property
+        def errors(self) -> object:
+            raise RuntimeError("errors trap")
+
+    timeout = type("ReadTimeout", (Exception,), {})("slow")
+    with_bad_last = BadLast()
+    with_bad_last.errors = [timeout]  # type: ignore[attr-defined]
+    with_bad_errors = BadErrors()
+    with_bad_errors.lastError = timeout  # type: ignore[attr-defined]
+    assert is_infrastructure_error(with_bad_last)
+    assert is_infrastructure_error(with_bad_errors)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        {"name": "ReadTimeout"},
+        {"name": "Error", "lastError": {"name": "Error", "status": 503}},
+        {"name": "AI_RetryError", "reason": "maxRetriesExceeded"},
+    ],
+    ids=["SDK timeout", "wrapped HTTP error", "exhausted SDK retries"],
+)
+@asynctest
+async def test_sdk_errors_are_retried_and_leave_the_pass_rates(shape: dict[str, Any]) -> None:
+    calls = 0
+
+    async def task(value: str) -> str:
+        nonlocal calls
+        if value == "outage":
+            calls += 1
+            raise build(shape)
+        return "right"
+
+    definition = EvalDefinition(
+        name="sdk timeout",
+        dataset=Dataset(
+            cases=[
+                EvalCase(id="healthy", input="healthy", expected="right"),
+                EvalCase(id="outage", input="outage", expected="right"),
+            ]
+        ),
+        task=task,
+        scorers=[equals],
+        error_retries=1,
+    )
+    result = await run_eval(definition)
+    assert calls == 2
+    assert [case.outcome for case in result.cases] == ["pass", "error"]
+    outage = result.cases[1]
+    assert (outage.passes, outage.failures, outage.errors) == (0, 0, 2)
+    assert [trial.outcome for trial in outage.trials] == ["error", "error"]
+    rates = pass_rates(result.cases)
+    assert (rates.cases.passes, rates.cases.n) == (1, 1)
+    assert (rates.trials.passes, rates.trials.n) == (1, 1)
 
 
 # --- what only Python has -------------------------------------------------------------------------

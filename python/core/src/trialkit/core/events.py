@@ -12,9 +12,10 @@ import contextlib
 import inspect
 import threading
 from collections import deque
-from collections.abc import Awaitable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from time import perf_counter_ns, time_ns
 from typing import Any, Literal, NotRequired, Protocol, TypedDict, cast
 
 from trialkit.core.definitions import AtLeast
@@ -23,6 +24,8 @@ from trialkit.core.policy import TrialPolicy
 from trialkit.core.results import ErrorInfo, RunSummary, Score, StoppedBy, TokenUsage, TrialResult
 from trialkit.core.spans import Span
 
+# The process clock, as performance.timeOrigin + performance.now() is in TypeScript.
+_TIME_ORIGIN_NS = time_ns() - perf_counter_ns()
 # Bump on a breaking change to an event shape. Adding an optional field is not breaking.
 SCHEMA_VERSION = 1
 
@@ -375,5 +378,11 @@ class EventBus:
         self._errors.append(to_error_info(error))
 
 
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+def _now(clock: Callable[[], int] = perf_counter_ns) -> str:
+    # The default captures the real clock before a test patches the time module.
+    timestamp = (_TIME_ORIGIN_NS + clock()) / 1_000_000_000
+    return (
+        datetime.fromtimestamp(timestamp, UTC)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
+    )

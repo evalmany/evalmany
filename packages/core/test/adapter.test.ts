@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Suite, SuiteOptions, TestReport } from '../src/adapter.js';
 import * as adapter from '../src/adapter.js';
-import { createSuite, type Suite, type SuiteOptions, type TestReport } from '../src/adapter.js';
 import {
   defineEval,
   isInfrastructureError,
@@ -12,6 +12,13 @@ import {
   tag,
 } from '../src/index.js';
 import { memoryReporter } from './helpers.js';
+
+let createSuite: typeof adapter.createSuite;
+beforeEach(async () => {
+  // Each test is a separate declaration scope; a static import would share its suite registry.
+  vi.resetModules();
+  ({ createSuite } = await import('../src/adapter.js'));
+});
 
 // A network error behind the error of the task: the cause makes the trial end in `error`.
 const cause = Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
@@ -167,15 +174,16 @@ describe('createSuite: declaration', () => {
     ]);
   });
 
-  it('has no `set checks` test when the eval has no set checks', () => {
+  it.each([undefined, []])('has no `set checks` test when checks is %j', (checks) => {
     const { checks: _, ...withoutChecks } = outcomes;
-    for (const definition of [withoutChecks, { ...outcomes, checks: [] }]) {
-      expect(createSuite(definition).tests.map(({ name }) => name)).not.toContain('set checks');
-    }
+    const definition = checks === undefined ? withoutChecks : { ...outcomes, checks };
+    expect(createSuite(definition).tests.map(({ name }) => name)).not.toContain('set checks');
   });
 
   it('names the suite with the name option, and with the eval name when the option is missing', () => {
-    expect(createSuite(outcomes, { name: 'report [model a]' }).name).toBe('report [model a]');
+    expect(createSuite(outcomes, { name: 'report [model a]', labels: { model: 'a' } }).name).toBe(
+      'report [model a]',
+    );
     expect(createSuite(outcomes, { name: undefined } as unknown as SuiteOptions).name).toBe(
       'report',
     );

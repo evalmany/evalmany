@@ -140,6 +140,7 @@ interface CaseState {
  * `createSuite` does. It throws when a value is not valid, so that the test file fails at once, and
  * when no case was declared: a run that ran nothing must not pass. `caller` is the function of the
  * adapter that the app called (`describeEval`): a failure of the set checks points at that call.
+ * A second suite with the same eval name and value-equal labels in that file is misuse.
  */
 export function createTestSuite<I, O>(
   name: string,
@@ -167,6 +168,8 @@ export function createTestSuite<I, O>(
   };
   return buildSuite({
     name: options.name ?? name,
+    evalName: name,
+    labels: runOptions.labels,
     cases,
     modes,
     hasChecks: checks.length > 0,

@@ -11,7 +11,7 @@ import {
   signedPoints,
   timeText,
 } from './format.js';
-import { trialRateFell } from './rates.js';
+import { earlyStopWarning, trialRateFell } from './rates.js';
 import type {
   CaseFlip,
   CheckFlip,
@@ -112,7 +112,7 @@ export function regressionText(
 ): string {
   if (!regression) return '';
   const { change } = rates.trials;
-  const { cases, errored, checks } = regression;
+  const { cases, errored, checks, removed = [], partial } = regression;
   const worse = 'changed from pass to fail or error';
   // A rule that covers some tags names them. `all` covers every case, so it needs no words.
   const tagged = typeof flips === 'string' ? '' : `tagged ${flips.join(' or ')} `;
@@ -122,6 +122,9 @@ export function regressionText(
       : []),
     ...(errored.length > 0
       ? [`${plural(errored.length, 'case')} ended in error in head (${idsText(errored)})`]
+      : []),
+    ...(removed.length > 0
+      ? [`${plural(removed.length, 'case')} ${tagged}removed (${idsText(removed)})`]
       : []),
     ...(checks.length > 0
       ? [`${plural(checks.length, 'set check')} ${worse} (${idsText(checks)})`]
@@ -134,6 +137,7 @@ export function regressionText(
     ...(regression.stoppedEarly
       ? [`the head run stopped early${head.stoppedBy ? ` (${head.stoppedBy})` : ''}`]
       : []),
+    ...(partial ? [`${partial.ran} of ${partial.size} cases ran in head`] : []),
   ];
   return reasons.join('; ');
 }
@@ -251,7 +255,7 @@ function checkFlipBlocks(flips: readonly CheckFlip[]): Block[] {
   ];
 }
 
-function rateBlocks({ cases, rates, tags }: EvalComparison): Block[] {
+function rateBlocks({ cases, rates, tags, base, head }: EvalComparison): Block[] {
   const counted = cases.compared - cases.uncounted.length;
   if (counted === 0) {
     return [
@@ -261,11 +265,13 @@ function rateBlocks({ cases, rates, tags }: EvalComparison): Block[] {
       },
     ];
   }
+  const warning = earlyStopWarning(base.policy) ?? earlyStopWarning(head.policy);
   const scopes = [
     { scope: 'All cases', rates },
     ...tags.map((tag) => ({ scope: `Tag ${tag.tag}`, rates: tag })),
   ];
   return [
+    ...(warning ? [{ type: 'paragraph' as const, text: warning }] : []),
     {
       type: 'paragraph',
       text: `Trial pass rate (passed / counted trials), over the ${plural(counted, 'case')} that passed or failed in both runs:`,

@@ -1,13 +1,7 @@
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it, vi } from 'vitest';
-import {
-  createTestSuite,
-  type EvalOptions,
-  type EvalTestBody,
-  type Suite,
-  type TestReport,
-  type TrialHooks,
-} from '../src/adapter.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as adapter from '../src/adapter.js';
+import type { EvalOptions, EvalTestBody, Suite, TestReport, TrialHooks } from '../src/adapter.js';
 import {
   type Dataset,
   infrastructureError,
@@ -18,6 +12,13 @@ import {
   type TrialkitEvent,
 } from '../src/index.js';
 import { memoryReporter, readSpec } from './helpers.js';
+
+let createTestSuite: typeof adapter.createTestSuite;
+beforeEach(async () => {
+  // Each test is a separate declaration scope; a static import would share its suite registry.
+  vi.resetModules();
+  ({ createTestSuite } = await import('../src/adapter.js'));
+});
 
 // The test form (`describeEval` in the adapters). The shared fixtures (trial-outcomes.json,
 // run-attachment.json, input-hash.json, the testForm block of dataset-hash.json) pin what a trial
@@ -468,7 +469,7 @@ describe('createTestSuite: the run', () => {
             calls += 1;
           });
         },
-        { trials: 3, verdict: 'majority', earlyStop },
+        { trials: 3, verdict: 'majority', earlyStop, labels: { earlyStop: String(earlyStop) } },
       );
       await execute(suite, 'a');
       expect(calls).toBe(expected);
@@ -964,9 +965,12 @@ describe('createTestSuite: runner features that do not combine with trials', () 
 });
 
 describe('createTestSuite: a run or score call that the body did not await', () => {
+  let bodyVariant = 0;
   /** The test error of the one test of a suite with this body. */
   async function errorOfBody(body: EvalTestBody<string, string>): Promise<Error> {
-    const suite = suiteOf((evalIt) => evalIt('case', body));
+    const suite = suiteOf((evalIt) => evalIt('case', body), {
+      labels: { body: String(++bodyVariant) },
+    });
     return errorOf(await execute(suite, 'case'));
   }
 

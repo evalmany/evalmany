@@ -33,6 +33,7 @@ from pytest_trialkit.runs import (
     REGISTRY,
     Declaration,
     Registry,
+    check_declarations,
     item_location,
     test_of,
 )
@@ -106,6 +107,9 @@ class _BindCases:
     @pytest.hookimpl(tryfirst=True)
     def pytest_collection_modifyitems(self, items: list[pytest.Item]) -> None:
         form.bind_cases(items)
+        check_declarations(
+            (str(item.path), found[0]) for item in items if (found := test_of(item)) is not None
+        )
 
 
 @pytest.hookimpl(trylast=True)

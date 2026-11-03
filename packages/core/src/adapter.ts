@@ -34,6 +34,8 @@ export type { TestReport };
  * also a key that is not an option of `evalSuite` (for example `trials`, which is a field of the
  * definition). It also throws when the eval has set checks and a case has the id `set checks`, the
  * name of the last test.
+ * It refuses a second suite with the same eval name and value-equal labels in the declaration
+ * file. The file's registrations end when all its suites close.
  *
  * `caller` is the function of the adapter that the app called (`evalSuite`). The failure of a case
  * or of the set checks has no stack frame in the app's code, so it gets the frames of the call of
@@ -60,6 +62,8 @@ export function createSuite<I, O, E>(
   const context = { needs: requiredPasses(policy), declared };
   return buildSuite({
     name: suiteName ?? definition.name,
+    evalName: definition.name,
+    labels: runOptions.labels,
     cases,
     hasChecks,
     declared,

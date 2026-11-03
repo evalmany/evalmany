@@ -11,9 +11,10 @@ is part of the plugin, so pytest must not rewrite its assertions: PYTEST_DONT_RE
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import warnings
-from collections.abc import Callable, Collection, Coroutine, Iterable
+from collections.abc import Callable, Collection, Coroutine, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 
@@ -30,7 +31,7 @@ from trialkit.core.adapter import (
     named_cases,
     trial_counts,
 )
-from trialkit.core.util import error_message
+from trialkit.core.util import describe_value, error_message
 
 T = TypeVar("T")
 
@@ -54,6 +55,9 @@ class Declaration:
 
     # The suite name, for messages.
     name: str
+    # History identity uses the eval name, not its display name.
+    eval_name: str
+    labels: Mapping[str, str]
     # The ids of the cases that a set check counts, in dataset order: the cases without a `skip`.
     cases: tuple[str, ...]
     # The file and line of the call of `eval_suite` or `describe_eval`. pytest reports it as the
@@ -101,6 +105,24 @@ def test_of(item: pytest.Item) -> tuple[Declaration, str] | None:
     if declaration is None:
         return None
     return declaration, cast("str", item.callspec.params[TEST_PARAMETER])
+
+
+def check_declarations(entries: Iterable[tuple[str, Declaration]]) -> None:
+    """Refuses two suites of one test file that history would merge. A suite counts once."""
+    checked: set[tuple[str, Declaration]] = set()
+    identities: set[tuple[str, str, str]] = set()
+    for file, declaration in entries:
+        if (file, declaration) in checked:
+            continue
+        checked.add((file, declaration))
+        labels = json.dumps(dict(declaration.labels), sort_keys=True, separators=(",", ":"))
+        identity = (file, declaration.eval_name, labels)
+        if identity in identities:
+            raise pytest.UsageError(
+                f"eval {describe_value(declaration.eval_name)} has two suites with the same "
+                f"labels {labels} in {file}; give each eval a unique name or labels"
+            )
+        identities.add(identity)
 
 
 @dataclass(frozen=True, slots=True)

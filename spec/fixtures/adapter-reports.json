@@ -1173,6 +1173,22 @@
         "set checks are partial: 1 of 2 cases skipped while they ran: \"b\" (no API key). A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset.",
         "tokenBudget set but the task reported no usage: call ctx.addUsage"
       ]
+    },
+    {
+      "title": "a failed check whose runner test did not run",
+      "summary": { "cases": { "pass": 1 }, "checks": { "fail": 1 }, "ok": false },
+      "reporterErrors": [],
+      "checksStarted": false,
+      "checks": [{ "name": "quality floor", "outcome": "fail", "reason": "below threshold" }],
+      "lines": ["✗ quality floor: fail — below threshold"]
+    },
+    {
+      "title": "an errored check whose runner test did not run",
+      "summary": { "cases": { "pass": 1 }, "checks": { "error": 1 }, "ok": false },
+      "reporterErrors": [],
+      "checksStarted": false,
+      "checks": [{ "name": "quality floor", "outcome": "error", "reason": "HTTP 503" }],
+      "lines": ["! quality floor: error — HTTP 503"]
     }
   ]
 }

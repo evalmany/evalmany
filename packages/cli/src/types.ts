@@ -298,9 +298,9 @@ export interface CompareOptions {
    */
   by?: readonly string[];
   /**
-   * Which cases fail the gate when they change from `pass` to `fail` or `error`: the cases that have
-   * one of these tags in the base run or in the head run, `'all'` for every case, or `'none'` for no
-   * case. A list needs at least one tag, and a tag is a non-empty string. Any other case that
+   * Which cases fail the gate when they change from `pass` to `fail` or `error`, or had a verdict
+   * in base and are absent in head: cases with one of these tags, `'all'` for every case, or
+   * `'none'` for no case. A list needs at least one non-empty tag. Any other case that
    * changed from `pass` to `fail` is `flipped`: the comparison lists it, and it does not make the
    * eval regress. A case that ended in `error` makes the eval regress whatever this option says
    * (see `Regression.errored`). Default: `['regression']`.
@@ -329,6 +329,8 @@ export interface RunRef {
   file: string;
   /** How many runs of the series this side has, completed or not. The comparison uses the latest completed one. */
   runs: number;
+  /** The recorded trial policy, for warnings about early-stopped trial rates. */
+  policy: RunPolicy;
   /** `stoppedBy` of the `RunCompleted` of the run. Absent when the run did not stop early. */
   stoppedBy?: StoppedBy;
 }
@@ -414,6 +416,10 @@ export interface Regression {
    * out of the pass rates, so no rate shows it.
    */
   errored: string[];
+  /** Gated cases that had a verdict in base and are absent in head, sorted. Absent when none. */
+  removed?: string[];
+  /** Fewer case results than RunStarted.dataset.size. Absent when every case has a result. */
+  partial?: { ran: number; size: number };
   /** The names of the set checks that changed from pass to fail or error, sorted. */
   checks: string[];
   /** True when `gateRate` is on and the 95% interval of the change of the overall trial pass rate is below 0. */
@@ -492,7 +498,7 @@ export interface Comparison {
   by: string[];
   /** The rule that decided which evals regressed. */
   gate: GateRule;
-  /** The series that have a completed run on both sides and a case to compare, sorted by eval name, then by key. */
+  /** Series with a completed run on both sides and a comparable verdict or a coverage regression, sorted by eval name, then key. */
   evals: EvalComparison[];
   /** The other series, sorted in the same way. */
   notCompared: NotCompared[];

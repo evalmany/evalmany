@@ -136,6 +136,9 @@ const C = { model: 'model-c', prompt: 'p@1' };
  */
 export async function writeHistory(dir: string): Promise<RunIds> {
   vi.useFakeTimers({ toFake: ['Date'] });
+  const clock = vi
+    .spyOn(performance, 'now')
+    .mockImplementation(() => Date.now() - performance.timeOrigin);
   try {
     const a1 = await record(dir, {
       time: '2026-10-01T10:00:00.000Z',
@@ -235,6 +238,7 @@ export async function writeHistory(dir: string): Promise<RunIds> {
     await writeFile(join(dir, 'notes.txt'), 'not a history file\n');
     return { a1, a2, a3, b1, b2, b3, c1, c2, other };
   } finally {
+    clock.mockRestore();
     vi.useRealTimers();
   }
 }

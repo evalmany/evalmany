@@ -174,6 +174,8 @@ export interface CloseContext {
   cases: readonly Pick<EvalCase<unknown, unknown>, 'id' | 'skip'>[];
   /** The `tokenBudget` option of the run, when it has one. */
   tokenBudget?: number | undefined;
+  /** Whether the runner's set checks test already reported the check results. Default: true. */
+  checksStarted?: boolean | undefined;
 }
 
 /**
@@ -186,6 +188,7 @@ export interface CloseContext {
  *   example when every case skipped, and nothing else failed. No test fails for a skipped case, so
  *   without this line such a run would pass. A failed test says enough. A run with no case at all
  *   has no such line: a name filter chose the `set checks` test alone, and its test skips;
+ * - failed or errored set checks whose runner test did not run;
  * - set checks that are partial because cases skipped while they ran (`ctx.skip`, `filter`, the
  *   token budget): a set check skipped, and a case without a skip mark has the outcome `skip`. A
  *   case that did not start (a name filter, `it.skip`) does not count: the person who ran the
@@ -200,13 +203,18 @@ export function problems(
     cases,
     checks,
   }: Pick<RunResult, 'reporterErrors' | 'summary' | 'cases' | 'checks'>,
-  { cases: dataset, tokenBudget }: CloseContext,
+  { cases: dataset, tokenBudget, checksStarted = true }: CloseContext,
 ): string[] {
   const lines = reporterErrors.map(({ name, message }) => `reporter error: ${name}: ${message}`);
   if (summary.stoppedBy !== undefined) {
     lines.push(`run stopped early by ${summary.stoppedBy}: not every case ran to a verdict`);
   }
   if (noVerdict(summary)) lines.push('no case ran to a verdict');
+  if (!checksStarted) {
+    lines.push(
+      ...checks.filter(({ outcome }) => outcome === 'fail' || outcome === 'error').map(checkLine),
+    );
+  }
   const partial = skippedWhileRunning(cases, checks, dataset);
   if (partial !== undefined) {
     const names = partial.skipped.map(({ caseId, reason }) =>

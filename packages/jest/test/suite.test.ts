@@ -365,8 +365,8 @@ describe('the default reporter', () => {
   });
 
   it('writes one file for each run: two suites of one eval write two files', async () => {
-    evalSuite(single, { name: 'single [model a]' });
-    evalSuite(single, { name: 'single [model b]' });
+    evalSuite(single, { name: 'single [model a]', labels: { model: 'a' } });
+    evalSuite(single, { name: 'single [model b]', labels: { model: 'b' } });
     await runAll();
     const runs = await recorded();
     expect(runs.map(({ file, runId }) => file === `single.${runId}.jsonl`)).toEqual([true, true]);

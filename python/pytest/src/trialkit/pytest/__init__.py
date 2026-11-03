@@ -245,6 +245,8 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
 
     declaration = Declaration(
         name=names.name,
+        eval_name=definition.name,
+        labels={} if labels is None else dict(labels),
         cases=tuple(case.id for case in definition.dataset.cases if case.skip is None),
         location=(caller.f_code.co_filename, caller.f_lineno),
         make_suite=make_suite,

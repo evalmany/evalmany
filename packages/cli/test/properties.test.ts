@@ -87,16 +87,16 @@ function expectNoRateChange(found: EvalComparison): void {
   }
 }
 
-/** A series with one run on both sides: nothing differs, and only a run that stopped early regresses. */
-function expectSameRun(found: EvalComparison, runs: readonly HistoryRun[]): void {
-  expect(found.base.runId).toBe(found.head.runId);
+/** Independent runs with identical results differ only in run id. */
+function expectSameResults(found: EvalComparison, runs: readonly HistoryRun[]): void {
+  expect(found.head.runId).toBe(`copy-${found.base.runId}`);
   expect(found.flips).toEqual([]);
   expect(found.checkFlips).toEqual([]);
   expect(found.differences).toEqual([]);
   expect(found.cases).toMatchObject({ inputChanged: [], onlyBase: [], onlyHead: [] });
   expectNoRateChange(found);
   // The cases of a run that stopped early did not run, so they cannot show a regression.
-  const stopped = runs.find(({ runId }) => runId === found.head.runId)?.stoppedBy;
+  const stopped = runs.find(({ runId }) => runId === found.base.runId)?.stoppedBy;
   expect(found.regression).toEqual(
     stopped === undefined
       ? null
@@ -104,7 +104,7 @@ function expectSameRun(found: EvalComparison, runs: readonly HistoryRun[]): void
   );
 }
 
-describe('a history compared with itself', () => {
+describe('a history and independent runs with the same results', () => {
   // A case writes up to 5 runs, as a fixture does. The limit ends a hang; it does not bound the work.
   it('has no regression, except a run that stopped early', {
     timeout: FIXTURE_LIMIT_MS,
@@ -116,19 +116,23 @@ describe('a history compared with itself', () => {
           await writeRuns(dir, specs);
           const { runs, warnings } = await readHistory([dir]);
           expect(warnings).toEqual([]);
-          const comparison = compareRuns(runs, runs);
+          expect(() => compareRuns(runs, runs)).toThrow(/same run id/);
+          const comparison = compareRuns(
+            runs,
+            runs.map((run) => ({ ...run, runId: `copy-${run.runId}` })),
+          );
 
           // Each series is compared, or listed with the reason that it is not: none goes missing.
           const series = new Set(specs.map(({ evalName, model }) => `${evalName}/${model}`));
           expect(comparison.evals.length + comparison.notCompared.length).toBe(series.size);
-          for (const found of comparison.evals) expectSameRun(found, runs);
+          for (const found of comparison.evals) expectSameResults(found, runs);
           const stopped = comparison.evals.some(({ regression }) => regression !== null);
           expect(comparison.regressed).toBe(stopped);
 
-          // The command exits 1 for a regression, and for a history in which nothing compares.
+          // A history compared with itself is not evidence, whatever its verdicts.
           const io = { stdout: () => undefined, stderr: () => undefined };
           const code = await main(['compare', dir, dir, '--fail-on-regression'], io);
-          expect(code).toBe(stopped || comparison.evals.length === 0 ? 1 : 0);
+          expect(code).toBe(1);
         } finally {
           await rm(dir, { recursive: true, force: true });
         }

@@ -404,7 +404,7 @@ Step 2 is what `partialChecks` controls. Its default is `'skip'`. With `partialC
 ## Errors
 
 - `infrastructureError(message, options?)`: returns an `Error` with the name `InfrastructureError` and a brand that marks it as infrastructure. Use it for an error of your own that is about infrastructure, not about quality: a service that answered 502, or a client that throws a plain `Error` for a failed call. `options.cause` sets the `cause`. The stack starts at the caller, not inside this function, so the code frame of a test runner points at your code (where the runtime has `Error.captureStackTrace`).
-- `isInfrastructureError(value): boolean`: true when the value, or one of the first three causes behind it, has one of the signals below. It reads the structure of the value and never uses `instanceof`, so it works across copies of the package, across realms and across serialization. It never throws.
+- `isInfrastructureError(value): boolean`: true when the value or a linked error has one of the signals below. It reads names and structure without SDK imports or `instanceof`, so it works across copies of a package and across realms. It never throws.
 
 The brand is a plain property, `trialkit: 'infrastructure'`. Core reads it, with the other signals, to sort a thrown value, and it tells reporters and adapters which errors are about infrastructure. `ctx.skip()` throws an error with the brand `trialkit: 'skip'`, which core turns into the outcome `skip`.
 
@@ -417,13 +417,14 @@ Trial errors are recorded as `ErrorInfo` values (`name`, `message`, optional `st
 - `error`: the value is about infrastructure (`isInfrastructureError`), or core made it about a mistake in the use of trialkit. Such a mistake is a `run` or `score` that nobody awaited, an input that is not JSON, a scorer result that is not valid, or a refused runner feature. It keeps its own class, for example `TypeError`, and `isInfrastructureError` is false for it.
 - `fail`: any other value, with its message as the reason. A wrong answer can show as a thrown value: `JSON.parse` of a reply that is not JSON throws a `SyntaxError`, and your code throws a `TypeError` on an output of the wrong kind. These lower the pass rate.
 
-The signals, on the value or on one of its first three causes:
+The rule checks the value and its linked errors breadth-first, at most three links and 64 values. It follows `cause`, `lastError` and each entry of `errors`, in that order. The signals are:
 
 | Signal                                              | Examples                                                                                                                                                                                                                    |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The brand of `infrastructureError`                  | The errors that a judge throws for an unreadable reply and for a failed model call                                                                                                                                          |
-| The name `AbortError` or `TimeoutError`             | An aborted `fetch`, `AbortSignal.timeout`                                                                                                                                                                                   |
-| An integer `status` or `statusCode` from 400 to 599 | The error of an SDK for an HTTP error reply: a 400 (a request that is too long), a 401 (a key that is not valid), a 404 (a model that does not exist, or a request that a replay has no recording for), a 429, a 500, a 503 |
+| A timeout, abort or connection name                 | `AbortError`, `TimeoutError`, `APIConnectionTimeoutError`, `APITimeoutError`, `ReadTimeout`; see [the fixed list](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#error-classification)                       |
+| An exhausted SDK retry name and reason              | `RetryError` or `AI_RetryError` with `reason: 'maxRetriesExceeded'`; linked errors count independently of the reason                                                                                                        |
+| An integer `status` or `statusCode` from 400 to 599 | On the value or its `response`: a 400, 401, 404, 429, 500 or 503                                                                                                                                                            |
 | A network `code`                                    | `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT`, `UND_ERR_BODY_TIMEOUT` |
 | The `TypeError` `fetch failed`                      | The `fetch` of Node.js when the network fails                                                                                                                                                                               |
 
@@ -519,6 +520,8 @@ A run emits events. Each event has `schemaVersion`, `runId` and `time` (ISO 8601
 Order within a run: `RunStarted` is first and `RunCompleted` is last. A case that runs has `CaseStarted`, then for each trial `TrialStarted`, any `Attachment` events and `TrialCompleted`, then `CaseCompleted`. `CheckCompleted` events follow the last `CaseCompleted`. A trial whose task calls `ctx.skip` has no `TrialCompleted`. A case that is skipped before it runs (a `skip` mark, `filter`, an aborted run or case, the token budget) has only `CaseCompleted`. A case whose `filter` throws has no event at all. Events of different cases interleave when `concurrency` is more than 1.
 
 The types of the events are exported (`TrialkitEvent` and one type for each event; the type of the `Attachment` event is `AttachmentAdded`). The JSON Schema is `spec/schemas/events.schema.json`, in the repository root.
+
+Event `time` uses `performance.timeOrigin + performance.now()`. A frozen or moved `Date` does not change it, so date-dependent application tests do not reorder the history.
 
 `Reporter` has these members:
 
@@ -653,6 +656,8 @@ import {
 
 Every adapter exports `describeEval`. Call it at the top level of a test file. It returns nothing. `name` is the eval name, which is also the dataset id. `declare` gets `it`, and each test that `it` declares is one case: the name of the test is the case id. One call is one eval and one run: the first test that runs starts it, and the closing hook ends it.
 
+Declare each eval name and label mapping once per test file. Both forms reject duplicate suites with the same eval name and value-equal labels, regardless of label key order, display name or config. The error names the eval and labels. This check is per test file, not per process; `close()` releases the file's registrations after all its suites close.
+
 ```ts
 describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it) => {
   it('double-charge', async ({ run }) => {
@@ -681,8 +686,8 @@ describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it
 - **Focus and skip.** `it.only` and `it.skip` are the runner's own. The cases that do not run are left out as by a name filter, so a set check that covers one is partial.
 - **The body is the trial.** The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `span`, `spans`, `addUsage`, `metric`, `skip`), `run` and `score`. It runs once for each trial: up to `trials` counted trials plus `errorRetries`, one at a time, with early stop and the verdict of the trial fields. `trialTimeoutMs` limits each trial.
 - **The outcome of a trial.** A body that returns passes. A body that throws is sorted by the rule of [Errors](#errors):
-  - A value about infrastructure is an `error`: a timeout, an abort, an HTTP error status from 400 to 599, a network failure, or the brand of `infrastructureError`, on the value or on one of its causes.
-  - Any other thrown value fails the trial, and its message is the reason: a failed `expect` (also the custom matchers of Vitest and the errors of Jest and `node:assert`), the error of a score that does not pass, a `SyntaxError` of a parser, a `TypeError` in the app. The adapter needs no list of assertion errors: the rule reads the structure of the value, never its class.
+  - A value about infrastructure is an `error`: a timeout, an abort, an HTTP error status, a network failure or the brand of `infrastructureError`, on the value or its bounded linked errors.
+  - Any other thrown value fails the trial, and its message is the reason: a failed `expect` (also the custom matchers of Vitest and the errors of Jest and `node:assert`), the error of a score that does not pass, a `SyntaxError` of a parser, a `TypeError` in the app. The adapter needs no list of assertion errors: the rule reads infrastructure signals without checking class identity.
   - What the task throws is sorted by the same rule when it leaves the body. The body can catch the error, for example `await expect(run('')).rejects.toThrow('empty ticket')`. An error about infrastructure still ends the trial in `error`.
   - When several things went wrong in one trial, the first of these decides: a refused runner feature, a call that was not awaited, a call that core refused, and then what the body threw.
   - Each trial that passes or fails records the score `assert@1`: 1 when the body passed, and 0 with the message of what the body threw when it failed. The name `assert` is reserved.
@@ -804,6 +809,7 @@ The adapter sends the events to the reporters of the suite: the `reporters` opti
 - **A reporter threw.** The hook fails with one line for each error: `reporter error: <name>: <message>`. A missing record must not go unnoticed in CI.
 - **The run stopped early.** The token budget kept a case or a trial from starting, or `filter` threw (`summary.stoppedBy` is set). The cases without a verdict skipped, and a skipped test does not fail. So the hook fails with `run stopped early by tokenBudget: not every case ran to a verdict` (or `by error`): a run that did not run everything is not a pass. When `filter` threw, the test of that case fails as well, with the error of `filter`.
 - **No case ran to a verdict.** Cases ran, no case and no set check failed or ended in `error`, and the run did not stop early. But no case has the outcome `pass`, `fail`, `xfail` or `xpass`: every case skipped (`ctx.skip`, a `skip` mark, a `filter` that drops every case, a runner that aborted every test). A skipped test does not fail, so the hook fails with `no case ran to a verdict`: a run that checked nothing is not a pass. When a test failed or the run stopped early, that says enough, so there is no such line. An eval whose cases are all `xfail` or `xpass` ran to a verdict, so it has no such line either.
+- **A failed check whose test did not run.** If a filter left out `set checks`, the hook still evaluates the checks and reports each `fail` or `error` by name and reason. It does not repeat checks that their test already reported.
 - **A set check is partial because cases skipped while they ran.** A set check skipped, and a case without a skip mark has the outcome `skip` (`ctx.skip`, `filter`, the token budget, an aborted test). The message is `set checks are partial: <k> of <n> cases skipped while they ran: "<id>" (<reason>), …. A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset.` `n` counts the cases without a skip mark that ran. A case that did not start (a name filter, `it.skip`, `it.only`) does not count: the person who ran the tests chose that.
 - **A token budget that counted nothing.** `tokenBudget` is set, trials ran, and none reported a token: `tokenBudget set but the task reported no usage: call ctx.addUsage`. The budget counts only the tokens that reach `ctx.addUsage`, so it could stop nothing.
 

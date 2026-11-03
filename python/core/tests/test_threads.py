@@ -469,6 +469,57 @@ class TestAThreadThatNeverEnds:
         assert completed.stdout.strip() == "error"
 
 
+class TestAsyncioToThread:
+    def test_runner_close_waits_for_default_executor_work_that_outlives_a_trial(self) -> None:
+        entered = threading.Event()
+        release = threading.Event()
+        shutdown_started = threading.Event()
+        completed = threading.Event()
+        failures: list[BaseException] = []
+        outcomes: list[tuple[str, str | None]] = []
+
+        class NotifyingLoop(asyncio.SelectorEventLoop):
+            async def shutdown_default_executor(self, timeout: float | None = None) -> None:
+                shutdown_started.set()
+                if sys.version_info >= (3, 12):
+                    await super().shutdown_default_executor(timeout)
+                else:
+                    await super().shutdown_default_executor()
+
+        def blocks() -> str:
+            entered.set()
+            release.wait(WAIT)
+            return RIGHT
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            return await asyncio.to_thread(blocks)
+
+        def execute() -> None:
+            try:
+                with asyncio.Runner(loop_factory=NotifyingLoop) as runner:
+                    result = runner.run(run_eval(single_case_eval(task), trial_timeout_ms=200))
+                    case = result.cases[0]
+                    outcomes.append((case.outcome, case.reason))
+            except BaseException as error:
+                failures.append(error)
+            finally:
+                completed.set()
+
+        thread = threading.Thread(target=execute, daemon=True)
+        thread.start()
+        try:
+            # These safety waits turn a broken shutdown into a failed test. They do not measure
+            # duration: the 200 ms trial timer is the behavior under test.
+            assert entered.wait(WAIT)
+            assert shutdown_started.wait(WAIT)
+            assert not completed.is_set()
+        finally:
+            release.set()
+        assert completed.wait(WAIT)
+        assert failures == []
+        assert outcomes == [("error", "TimeoutError: trial timed out after 200 ms")]
+
+
 class TestAPlainFunctionThatReturnsACoroutine:
     @asynctest
     async def test_awaits_the_coroutine_on_the_loop(self) -> None:

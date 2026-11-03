@@ -85,6 +85,8 @@ def declared_form(*ids: str) -> Declaration:
     cases = [(case_id, CaseMarks()) for case_id in ids]
     return Declaration(
         name="demo",
+        eval_name="demo",
+        labels={},
         cases=ids,
         location=("test_demo.py", 1),
         make_suite=lambda outcomes: create_eval_suite(settings, cases, reporters=[outcomes]),

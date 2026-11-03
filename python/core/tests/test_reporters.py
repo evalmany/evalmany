@@ -11,12 +11,14 @@ import os
 import re
 import sys
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any
 
 import pytest
 
 from python.core.tests.support import (
+    MemoryReporter,
     assert_valid_event,
     asynctest,
     events_of_the_task,
@@ -32,6 +34,7 @@ from trialkit.core import (
     run_eval,
     start_run,
 )
+from trialkit.core import events as events_module
 from trialkit.core import reporters as reporters_module
 
 RIGHT = "right"
@@ -61,6 +64,26 @@ class WatchedFile:
     def close(self) -> None:
         self.closes += 1
         self._file.close()
+
+
+@asynctest
+async def test_event_time_ignores_frozen_datetime(monkeypatch: pytest.MonkeyPatch) -> None:
+    frozen = datetime(2000, 1, 1, tzinfo=UTC)
+
+    class FrozenDate(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> FrozenDate:
+            return cls.fromtimestamp(frozen.timestamp(), tz)
+
+    monkeypatch.setattr(events_module, "datetime", FrozenDate)
+    reporter = MemoryReporter()
+    definition, _ = scripted_eval({"a": ["pass"]})
+    await run_eval(definition, reporters=[reporter])
+    frozen = datetime(1990, 1, 1, tzinfo=UTC)
+    await run_eval(definition, reporters=[reporter])
+    times = [event["time"] for event in reporter.events]
+    assert all(not time.startswith(("2000-", "1990-")) for time in times)
+    assert times == sorted(times)
 
 
 class TestJsonlFile:

@@ -1,5 +1,5 @@
 {
-  "description": "Which values that the task, a scorer, a set check or the test body throws end in error and which end in fail. error: the value is about infrastructure (isInfrastructureError, is_infrastructure_error). fail: anything else, with the message of the value as the reason. Each row has why, error (the shape of the thrown value), class (error or fail) and, for a shape that one language cannot build, only (typescript or python). A shape has these keys: name and message (TypeScript: an Error with this name; Python: an exception of the built-in class of that name when Python has one, else of a new subclass of Exception with that name), status (an attribute status), statusCode (TypeScript: statusCode; Python: status_code), code (TypeScript: the property code), errno (Python: an OSError with the errno of that name), infrastructure (true: the brand of infrastructureError, the attribute trialkit with the value infrastructure), cause (a shape: TypeScript cause, Python __cause__) and value (TypeScript: a thrown value that is not an error, a JSON value). A status written as an integral float (503.0) is a float in Python and the integer in TypeScript; it counts as the integer in both. The rule reads the value and up to three causes behind it, the causes that a trial records. A trial whose signal aborted ends in error whatever was thrown; no row here has an abort.",
+  "description": "Which values thrown by a task, scorer, set check or test body end in error or fail. Each row has why, error (the thrown shape), class (error or fail) and optionally only (typescript or python). name and message make an error of that name; constructorName overrides its constructor or class name while name stays the name property. status is an attribute; statusCode is statusCode in TypeScript and status_code in Python. response holds those same status fields. code is a TypeScript property; errno makes a Python OSError. infrastructure marks the value with the infrastructure brand. cause, lastError and each errors entry are nested shapes; reason is a property. value is a TypeScript thrown JSON value. Integral floats count as integer statuses. See spec/README.md for the bounded walk and the fixed SDK names.",
   "cases": [
     {
       "why": "an error of the app: a field that the output does not have",
@@ -414,6 +414,325 @@
       "error": { "name": "OSError", "message": "no such file", "errno": "ENOENT" },
       "class": "fail",
       "only": "python"
+    },
+    {
+      "why": "an HTTP error status on the response",
+      "error": { "name": "HTTPError", "response": { "status": 503 } },
+      "class": "error"
+    },
+    {
+      "why": "an HTTP error statusCode on the response",
+      "error": { "name": "HTTPError", "response": { "statusCode": 429 } },
+      "class": "error"
+    },
+    {
+      "why": "a response with a success status is not infrastructure",
+      "error": { "name": "HTTPError", "response": { "status": 200 } },
+      "class": "fail"
+    },
+    {
+      "why": "a response with a non-integer status is not infrastructure",
+      "error": { "name": "HTTPError", "response": { "statusCode": 503.5 } },
+      "class": "fail"
+    },
+    {
+      "why": "the lastError of a wrapper carries a response status",
+      "error": {
+        "name": "Error",
+        "lastError": { "name": "HTTPError", "response": { "status": 503 } }
+      },
+      "class": "error"
+    },
+    {
+      "why": "an error in the errors array carries a status",
+      "error": {
+        "name": "Error",
+        "errors": [{ "name": "Error" }, { "name": "APIError", "statusCode": 429 }]
+      },
+      "class": "error"
+    },
+    {
+      "why": "the 64th value including the root is still read",
+      "error": {
+        "errors": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          { "status": 503 }
+        ]
+      },
+      "class": "error"
+    },
+    {
+      "why": "the 65th value including the root is not read",
+      "error": {
+        "errors": [
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          {},
+          { "status": 503 }
+        ]
+      },
+      "class": "fail"
+    },
+    {
+      "why": "a mixture of cause, lastError and errors reaches the third level",
+      "error": {
+        "name": "Error",
+        "cause": {
+          "name": "Error",
+          "lastError": { "name": "Error", "errors": [{ "name": "Error", "status": 503 }] }
+        }
+      },
+      "class": "error"
+    },
+    {
+      "why": "the fourth nested error is not read even through lastError or errors",
+      "error": {
+        "name": "Error",
+        "lastError": {
+          "name": "Error",
+          "errors": [
+            {
+              "name": "Error",
+              "cause": { "name": "Error", "lastError": { "name": "Error", "status": 503 } }
+            }
+          ]
+        }
+      },
+      "class": "fail"
+    },
+    {
+      "why": "a retry wrapper without a matching reason or a matching child fails",
+      "error": {
+        "name": "RetryError",
+        "reason": "errorNotRetryable",
+        "errors": [{ "name": "Error" }]
+      },
+      "class": "fail"
+    },
+    {
+      "why": "an AI retry wrapper without a reason fails",
+      "error": { "name": "AI_RetryError" },
+      "class": "fail"
+    },
+    {
+      "why": "the retry wrapper's own name and exhausted reason count",
+      "error": { "name": "RetryError", "reason": "maxRetriesExceeded" },
+      "class": "error"
+    },
+    {
+      "why": "the AI retry wrapper's own name and exhausted reason count",
+      "error": { "name": "AI_RetryError", "reason": "maxRetriesExceeded" },
+      "class": "error"
+    },
+    {
+      "why": "a retry wrapper's constructor name and exhausted reason count",
+      "error": { "name": "Error", "constructorName": "RetryError", "reason": "maxRetriesExceeded" },
+      "class": "error"
+    },
+    {
+      "why": "a non-exhausted retry wrapper still carries its infrastructure error",
+      "error": {
+        "name": "AI_RetryError",
+        "reason": "errorNotRetryable",
+        "errors": [{ "name": "Error", "status": 503 }]
+      },
+      "class": "error"
+    },
+    {
+      "why": "an OpenAI JavaScript timeout whose name property is Error",
+      "error": { "name": "Error", "constructorName": "APIConnectionTimeoutError" },
+      "class": "error"
+    },
+    {
+      "why": "an SDK connection timeout by name",
+      "error": { "name": "APIConnectionTimeoutError" },
+      "class": "error"
+    },
+    {
+      "why": "an SDK connection error by name",
+      "error": { "name": "APIConnectionError" },
+      "class": "error"
+    },
+    {
+      "why": "an SDK name property counts when the class has another name",
+      "error": { "name": "APIConnectionError", "constructorName": "ForeignError" },
+      "class": "error"
+    },
+    {
+      "why": "an SDK user abort by name",
+      "error": { "name": "APIUserAbortError" },
+      "class": "error"
+    },
+    {
+      "why": "an SDK timeout by name",
+      "error": { "name": "APITimeoutError" },
+      "class": "error"
+    },
+    {
+      "why": "an httpx timeout base by name",
+      "error": { "name": "TimeoutException" },
+      "class": "error"
+    },
+    {
+      "why": "an httpx read timeout by name",
+      "error": { "name": "ReadTimeout" },
+      "class": "error"
+    },
+    {
+      "why": "an httpx connect timeout by name",
+      "error": { "name": "ConnectTimeout" },
+      "class": "error"
+    },
+    {
+      "why": "an httpx write timeout by name",
+      "error": { "name": "WriteTimeout" },
+      "class": "error"
+    },
+    {
+      "why": "an httpx pool timeout by name",
+      "error": { "name": "PoolTimeout" },
+      "class": "error"
+    },
+    {
+      "why": "an httpx connection error by name",
+      "error": { "name": "ConnectError" },
+      "class": "error"
+    },
+    {
+      "why": "an httpx remote protocol error by name",
+      "error": { "name": "RemoteProtocolError" },
+      "class": "error"
+    },
+    {
+      "why": "an aiohttp server disconnect by name",
+      "error": { "name": "ServerDisconnectedError" },
+      "class": "error"
+    },
+    {
+      "why": "an aiohttp client connection error by name",
+      "error": { "name": "ClientConnectorError" },
+      "class": "error"
     }
   ]
 }

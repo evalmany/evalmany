@@ -12,6 +12,7 @@ import {
   timeText,
 } from './format.js';
 import { type Html, html, raw } from './markup.js';
+import { earlyStopWarning } from './rates.js';
 import { CASES_STYLE, caseList } from './run-cases.js';
 import { configDetails } from './run-config.js';
 import type {
@@ -106,6 +107,12 @@ function evalSection(
 <h2>${evalSummary.name}</h2>
 ${datasets(items)}
 <h3>Trial pass rate over time</h3>
+${items.map(({ series }) => {
+  const warned = series.runs.find(
+    (run) => run.completed && run.trialPassRate && earlyStopWarning(run.policy),
+  );
+  return warned ? html`<p class="flag">${series.name}: ${earlyStopWarning(warned.policy)}</p>` : '';
+})}
 <figure>
 ${trendChart(items, `Trial pass rate over time, eval ${evalSummary.name}`)}
 <ul class="legend">${items.map(

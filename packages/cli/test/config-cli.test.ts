@@ -61,6 +61,14 @@ useFixtures('trialkit-config-cli-', async (made) => {
   history = await readHistory([historyDir]);
   sides = await writeConfigSides(join(dir, 'sides'));
   valueIds = await writeValues(join(dir, 'values'));
+  await withClock(() =>
+    record(join(dir, 'value-reference'), {
+      time: '2026-10-06T09:00:00.000Z',
+      labels: {},
+      evalName: 'values',
+      script: { a: ['pass', 'pass', 'pass'] },
+    }),
+  );
 });
 
 /** Records one run of the eval `values` for each entry of `VALUES`, a minute apart. */
@@ -633,8 +641,8 @@ describe('trialkit compare: the value of --base-config <field>=<value>', () => {
     const valuesDir = join(dir, 'values');
     const run = await cli(
       'compare',
-      valuesDir,
-      valuesDir,
+      flag === '--base-config' ? valuesDir : join(dir, 'value-reference'),
+      flag === '--head-config' ? valuesDir : join(dir, 'value-reference'),
       '--by=',
       flag,
       selector,

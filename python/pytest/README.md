@@ -103,6 +103,8 @@ The options are the trial policy fields (`trials`, `verdict`, `early_stop`, `err
 
 Each module or class that `describe_eval` marks is its own eval, with its own trial policy, its own run and its own series in a report. There is no policy for one case: put a case that needs another bar in a class of its own, with a distinct eval name.
 
+The plugin rejects two suites with the same eval name and value-equal labels in one test file, across both forms and before name filters run. Label key order does not matter. A suite display name or config does not make it another eval. This check is per test file, not per process, and each pytest session checks its own collection.
+
 ```python
 from trialkit.core import AtLeast
 from trialkit.pytest import describe_eval
@@ -365,6 +367,8 @@ In the test form, give `config` to the `describe_eval` of each class. Two suites
 
 The adapter sends the events to your `reporters`, or to a JSON Lines file when you give none. A hook of the plugin ends each run at the end of the session. It runs when every test is done, also after `-x` and after Ctrl+C. It finishes every run that started, also a run whose `set checks` test did not run (a name filter dropped it). It runs the set checks that no test ran, emits `RunCompleted` and closes the reporters. A reporter may upload when it closes, so nothing limits the time of this step. The hook fails the session in the cases below. No test fails: the tests keep their outcomes.
 
+When a name filter leaves out `set checks`, this step reports each check that ended in `fail` or `error`, with its name and reason. It does not repeat a failure that the check's own test already reported.
+
 - **A reporter raised.** One line for each error: `<name>: reporter error: <name>: <message>`. A missing record must not go unnoticed in CI.
 - **The run stopped early.** The token budget kept a case or a trial from starting, the `filter` function raised, or Ctrl+C cancelled a case (`summary.stopped_by` is set). The cases without a verdict skipped, and a skipped test does not fail. So the line is `<name>: run stopped early by tokenBudget: not every case ran to a verdict`: a run that did not run everything is not a pass.
 - **The run could not close.** One line: `<name>: the run did not close: <name>: <message>`.
@@ -394,7 +398,7 @@ Each worker of `pytest-xdist` is a pytest session, and it runs the tests that it
 
 With the default `--dist load`, a worker gets only some of the tests of a module, so the `set checks` test of a worker sees only the cases that its worker ran. Its checks are partial: they skip, or fail with `partial_checks="fail"`. A gate that checked some of the cases must not pass in CI, so the session fails. The closing step of the worker names the cases that another worker has, and the fix, `--dist loadfile`: `[gw0] <name>: set checks are partial: <k> of <n> cases did not run in this pytest-xdist worker: ...`.
 
-Use `--dist loadfile` to keep the tests of one module in one worker (for the test form of a class, `--dist loadscope`). The module then has one run, and `set checks` sees every case. A selection with `-k` or a node id works with it, as it does without xdist. A worker cannot fail the session of the controller by itself, so each worker gives the lines of its closing step to the controller. The controller prints them with the id of the worker (`[gw0] <name>: reporter error: ...`), and fails the session.
+Use `--dist loadfile` whenever pytest-xdist runs an eval (`--dist loadscope` is also safe for a class eval). This is required so one eval is not split across workers. If a split run reaches the results directory, the partial-run rule of `trialkit compare` catches it. A selection with `-k` or a node id works with either mode, as it does without xdist. A worker cannot fail the session of the controller by itself, so each worker gives the lines of its closing step to the controller. The controller prints them with the id of the worker (`[gw0] <name>: reporter error: ...`), and fails the session.
 
 ## pytest-timeout
 

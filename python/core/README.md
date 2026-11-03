@@ -121,7 +121,7 @@ All of these are frozen dataclasses with `__slots__`, except `TrialContext` and 
 `skip(reason)`.
 
 - Assign a `str` to `trace_id` to link the trial to a trace in your tracing backend, and `None` to clear it. Any other value (for example the integer id of an OpenTelemetry trace) raises a `TypeError` where you assign it, and the trial ends in `error`: the event needs a string.
-- `TrialContext` has no `signal`. A trial that times out, and a run that stops, cancel the asyncio task of the trial (`asyncio.CancelledError`).
+- `TrialContext` has no `signal`. A trial that times out, and a run that stops, cancel the asyncio task of the trial (`asyncio.CancelledError`). Core gives a task that ignores cancellation one loop turn, then cancels it again and closes its coroutine.
 - After a trial ended, later calls of `attach`, `add_usage`, `metric` and `span`, and later assignments to `trace_id`, do nothing.
 - `ctx.skip` raises a `BaseException`, so that an `except Exception` in your task does not swallow it. The tokens that the trial added with `add_usage` before it called `ctx.skip` still count toward `summary.usage` and the token budget. No `TrialCompleted` event records them, because the trial has no result. A skip while the verdict is still open ends the case in `skip`. A skip after the counted trials decided the verdict (`early_stop=False`, `trials=2`, a failure and then a skip) keeps the verdict: the later trials could not change it, so the case does not become `skip` only because the early stop is off.
 - Token counts are rounded half up, as `Math.round` does in TypeScript.
@@ -166,7 +166,7 @@ async def start_run(definition, *, <the same options, without concurrency>) -> R
 
 - `reporters`: a list or tuple of reporters. They receive the events. Default: none.
 - `concurrency` (`run_eval` only): the number of cases that run at the same time, an integer of at least 1 or `math.inf`. Default: 1. The trials of one case run in sequence.
-- `trial_timeout_ms`: an integer from 1 to 2147483647. Default: 120000 (2 minutes). A trial that takes longer ends in `error` (`TimeoutError: trial timed out after <n> ms`), also when the task ignores the cancellation or blocks in a plain function.
+- `trial_timeout_ms`: an integer from 1 to 2147483647. Default: 120000 (2 minutes). A trial that takes longer ends in `error` (`TimeoutError: trial timed out after <n> ms`), also when the task ignores the cancellation or blocks in a plain function. Core does not wait for a coroutine that ignores cancellation when `asyncio.run` or a runner closes its loop.
 - `labels`: free-form labels for the run, a dict of strings. Default: none.
 - `config`: the settings that the run tests, a dict of JSON values: for example the model, the effort, the system prompt, the first prompt and the response schema. `RunStarted` records a copy as `config` and the hash of its canonical JSON as `configHash` (see [The config of a run](#the-config-of-a-run)). Default: none, and `RunStarted` has neither field.
 - `filter`: a function of a case. A case that does not match gets the outcome `skip` (`filtered out`). The result counts as true or false. Default: no filter, all cases run.
@@ -213,6 +213,15 @@ A task, a scorer and a set check may be coroutine functions or plain functions. 
 - `Ctrl+C` and a cancelled run end the run, with `stopped_by` set to `"signal"`.
 
 Python cannot stop a thread. The thread of a trial that timed out goes on in the background, and its result is dropped. It is a daemon thread, so the process does not wait for it when it exits. A later call of `ctx.attach`, `ctx.add_usage`, `ctx.metric` or an assignment to `ctx.trace_id` does nothing, as for a coroutine that ignores its cancellation.
+
+### Coroutine tasks and blocking calls
+
+Do not call a blocking SDK or `time.sleep` directly in an `async def` task. The event loop cannot run the trial timer while the call runs. If the call returns after the deadline, core ends the trial in `error` with `TimeoutError: task blocked the event loop past the trial timeout`. It cannot interrupt a call that never returns. Use a plain `def` task so core runs it in its daemon worker thread, and set the SDK's own time limit.
+
+`asyncio.to_thread` releases the event loop, but it uses the loop's default executor. `asyncio.run` and `asyncio.Runner.close()` wait for that executor, so work that outlives the trial limit can delay the process or session exit. Use `asyncio.to_thread` only for bounded work. Use a plain `def` task for an unbounded synchronous call.
+
+This after-the-fact Python check has no TypeScript twin. A JavaScript timer cannot run until a synchronous call yields, and `@trialkit/core` reports the ordinary timeout then.
+
 
 Every method of `ctx` and `EventBus.emit` are safe to call from any thread, so `await asyncio.to_thread(ctx.attach, "reply", reply)` works in an `async` task, with a reporter attached, and so does a thread that your plain task starts. A plain function has no running event loop: use `async def` when the function needs `asyncio`. A function that returns an awaitable (a coroutine, for example) has its result awaited on the loop.
 
@@ -262,6 +271,8 @@ A lone surrogate in an attachment or in `data` is fine: the writer escapes it as
 
 An event is a plain `dict` with the keys of [`spec/schemas/events.schema.json`](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json), `schemaVersion` 1, and a time in ISO 8601 with milliseconds and a `Z`. `Event` is the union of the `TypedDict` classes of the event kinds, for type checkers. `RunStarted` has the optional fields `config` and `configHash`, and `CaseCompleted` has the optional field `inputHash`. Each call of the task records an `Attachment` event named `run` (see [The test form](#the-test-form)).
 
+Event time uses a wall-time origin and a captured `perf_counter_ns` clock, not `datetime.now()`. Patching the calendar clock for application tests does not reorder runs.
+
 A reporter has `on_event(event)` and, optionally, `close()`; both may be coroutine functions. A reporter gets the events in order, but the run does not wait for a slow one. A reporter that raises is recorded once in `reporter_errors`, gets no more events from that run, and is still closed. Its error never changes an outcome.
 
 - `console_reporter(write=print, verbose=False)`: prints one summary when a run completes. `write` is a function that receives the text. `verbose` is a `bool`: when it is true, the summary lists the cases that passed too. `None` for an option is its default. A `write` that is not a function, or a `verbose` that is not a `bool`, raises a `TypeError` when you create the reporter. A terminal that cannot show a mark gets `?`.
@@ -275,14 +286,14 @@ A number has the value and the text that ECMAScript gives it, so TypeScript read
 
 `InfrastructureError` is an `Exception` for errors about infrastructure (a timeout, an HTTP error, a reply that cannot be read). Core ends a trial in `error` for an error about infrastructure, and for a mistake in the use of trialkit (`misuse`). It fails the trial for any other error that the task, a scorer, a set check or the test body raises, and the message of the error is the reason.
 
-`is_infrastructure_error(value)` is true for an error that has the brand `trialkit = "infrastructure"`, and for an error that is about infrastructure by its structure, not by its class:
+`is_infrastructure_error(value)` is true for an error that has the brand `trialkit = "infrastructure"`, or one of these infrastructure signals:
 
-- a timeout: `TimeoutError`, or a class that is named `TimeoutError` or `AbortError`;
+- a timeout or connection error with a listed class or `name`, such as `APITimeoutError`, `APIConnectionError` or `ReadTimeout`. `RetryError` and `AI_RetryError` also count when `reason` is `maxRetriesExceeded`. The [spec](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#error-classification) gives the full name list;
 - the stop of an asyncio task: `asyncio.CancelledError`;
 - a network failure: a `ConnectionError`, a `socket.gaierror`, a `socket.herror`, an `ssl.SSLError`, or an `OSError` with the `errno` `ECONNRESET`, `ECONNREFUSED`, `ETIMEDOUT`, `EHOSTUNREACH`, `ENETUNREACH`, `EPIPE` and the like;
 - an HTTP error: a whole number from 400 to 599 in `status_code` or `status` of the error or of its `response` (`503` and `503.0` count alike, as TypeScript has one kind of number). An answer of the model is never an HTTP error.
 
-The error and up to three errors behind it count: its `__cause__`, or else the error that was being handled when it was raised. So an SDK error that wraps a lost connection counts. `spec/fixtures/error-classes.json` pins the rule in both languages.
+The rule follows `__cause__`, or the unsuppressed `__context__` when no cause is set, plus `lastError` and each entry of `errors`. It reads at most three links and 64 values, breadth-first. It checks class and base-class names without importing an SDK. `spec/fixtures/error-classes.json` pins the rule in both languages.
 
 - A trial that fails because the task raised an error keeps that error (`TrialResult.error`).
 - A scorer that raises an error that is no infrastructure problem has a failing score with the message as its reason, and the other scorers go on.
@@ -373,6 +384,8 @@ from trialkit.core.util import (
 It exports `create_suite`, `Suite`, `SuiteTest`, `TestReport`, `CHECKS_TEST` (`"set checks"`) and `DEFAULT_TRIAL_TIMEOUT_MS`. For the test form (see [The test form](#the-test-form)), it exports `eval_settings`, `EvalSettings`, `create_eval_suite`, `EvalSuite`, `EvalTest`, `EvalTestContext`, `CaseMarks`, `Body`, `ASSERT_SCORE`, `ASSERT_VERSION` and `trial_counts`.
 
 The message of a case that failed is `<counts>, needs <k>; <the failing score of the last failing trial>`. One line follows for each failing score and each error of each trial (for a body of the test form: the message of the assertion, then one line for each other trial). The traceback of such an error is the one of the assertion of the body.
+
+The pytest plugin rejects duplicate eval names and value-equal labels per test file, not per process. If a filter leaves out the `set checks` test, `close()` still reports each check that failed or errored, unless its test already reported it.
 
 ```python
 import asyncio

@@ -8,6 +8,7 @@ import {
   rateText,
   timeText,
 } from './format.js';
+import { earlyStopWarning } from './rates.js';
 import { valueText } from './run-cases.js';
 import type { EvalSummary, HistorySummary, SeriesRun, SeriesSummary, Trials } from './types.js';
 import { label } from './util.js';
@@ -90,6 +91,14 @@ function evalLines({ name, series }: EvalSummary, mark: readonly string[]): stri
     '',
     `_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ${BLOCKS.charAt(0)} 0% to ${BLOCKS.charAt(BLOCKS.length - 1)} 100%, so rows compare._`,
     '',
+    ...series.flatMap(({ name: seriesName, runs }) => {
+      const warned = runs.find(
+        (run) => run.completed && run.trialPassRate && earlyStopWarning(run.policy),
+      );
+      return warned
+        ? [`${escapeMarkdown(seriesName)}: ${earlyStopWarning(warned.policy)}`, '']
+        : [];
+    }),
     ...flipLines(series),
     ...incompleteLines(series),
   ];

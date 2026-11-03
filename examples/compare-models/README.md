@@ -12,6 +12,8 @@ Compare models on the same eval. Each comparison is called a set: `compare-class
 - `history/` holds the JSON Lines record of the recorded runs of each model of each set, in `history/<set>/<model>/`. Each run has the labels `model` and `env=local`.
 - `compare-models.test.ts` is the only test file. See Why a script, and what the test checks, below.
 
+The duplicate-suite check is per test file, not across saved histories. Keep eval names distinct across examples, because a report can read their files together.
+
 ## The models
 
 OpenRouter's models API listed these prices on 2026-11-01, in US dollars for one million tokens. The list price of a model is the price of its cheapest endpoint (Relace for GLM, Novita for Ling). Neither endpoint lists `response_format` among its parameters, and neither answered a call in the recording. The providers that answered charge more:

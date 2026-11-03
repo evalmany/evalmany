@@ -382,6 +382,39 @@ def test_each_suite_has_its_own_event_loop_that_the_session_closes(
     )
 
 
+def test_session_close_does_not_wait_for_a_task_that_ignores_cancellation(
+    pytester: pytest.Pytester,
+) -> None:
+    write_module(
+        pytester,
+        """
+        async def stubborn(text, ctx):
+            while True:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    pass
+
+        definition = EvalDefinition(
+            name="stubborn",
+            dataset=Dataset(id="stubborn", cases=[case("only")]),
+            task=stubborn,
+            scorers=[exact],
+        )
+        test_stubborn = eval_suite(definition, reporters=[RECORD], trial_timeout_ms=200)
+        """,
+    )
+
+    # The subprocess safety timeout turns a broken session close into a test failure. It is not a
+    # duration assertion: the 200 ms trial timeout is the behavior this test checks.
+    result = pytester.runpytest_subprocess(timeout=30)
+
+    result.assert_outcomes(failed=1)
+    run = read_run(pytester)
+    assert run.types[-1] == "RunCompleted"
+    assert run.case("only")["reason"] == "TimeoutError: trial timed out after 200 ms"
+
+
 def test_ctrl_c_stops_the_session_and_the_run_still_ends(pytester: pytest.Pytester) -> None:
     write_module(
         pytester,

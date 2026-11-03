@@ -372,6 +372,10 @@ export const tests = {
     state: 'passed',
     annotations: counts('1/1 trials passed'),
   },
+  'form duplicate > duplicate suite throws': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed'),
+  },
   'form default reporter > first': { state: 'passed', annotations: counts('1/1 trials passed') },
 };
 
@@ -566,6 +570,11 @@ export const events = {
     checks: {},
   },
   'form marks': { cases: { 'declaring the test throws': 'pass 1/1' }, checks: {} },
+  'form duplicate': {
+    labels: { model: 'm', prompt: 'p' },
+    cases: { 'duplicate suite throws': 'pass 1/1' },
+    checks: {},
+  },
 };
 
 /**
@@ -627,6 +636,35 @@ export const nameFilters = [
         },
       },
     },
+  },
+  // Every case of the two checks runs, but the runner drops their `set checks` tests.
+  {
+    pattern: '(?:^| > | )(?:passes|fails|flaky)$',
+    tests: Object.fromEntries(
+      ['outcomes', 'form outcomes'].flatMap((suite) =>
+        ['passes', 'fails', 'flaky'].map((name) => [
+          `${suite} > ${name}`,
+          tests[`${suite} > ${name}`],
+        ]),
+      ),
+    ),
+    suiteErrors: Object.fromEntries(
+      ['outcomes', 'form outcomes'].map((suite) => [
+        suite,
+        [
+          'Error: ✗ core cases pass: fail — 2/3 cases passed (66.7%, 95% CI 20.8%–93.9%); needs ≥ 100.0%',
+        ],
+      ]),
+    ),
+    events: Object.fromEntries(
+      ['outcomes', 'form outcomes'].map((suite) => [
+        suite,
+        {
+          cases: { passes: 'pass 2/2', fails: 'fail 0/2', flaky: 'pass 2/3' },
+          checks: { 'core cases pass': 'fail', 'stable cases pass': 'pass' },
+        },
+      ]),
+    ),
   },
   // Each set checks test starts the run of its eval, and no case runs: every check is partial.
   {

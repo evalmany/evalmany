@@ -116,6 +116,7 @@ export class EventBus {
   readonly #runId: string;
   readonly #queues: Queue[];
   readonly #errors: ErrorInfo[] = [];
+  readonly #clock = globalThis.performance;
   #closed = false;
 
   constructor(runId: string, reporters: readonly Reporter[]) {
@@ -136,7 +137,7 @@ export class EventBus {
     const event = {
       schemaVersion: SCHEMA_VERSION,
       runId: this.#runId,
-      time: new Date().toISOString(),
+      time: new Date(this.#clock.timeOrigin + this.#clock.now()).toISOString(),
       ...input,
     } as TrialkitEvent;
     for (const queue of this.#queues) {

@@ -76,10 +76,10 @@ async def run_trial(
 
     The program runs in its own asyncio task. A coroutine function of the user runs on the event
     loop, and a plain function runs in a worker thread, so that a blocking call does not stop the
-    timer. A trial that takes longer than `timeout_ms` ends in `error`, even when the task ignores
-    the cancellation of its asyncio task or sits in a call that blocks: nobody waits for it. When
-    the asyncio task that awaits `run_trial` is cancelled, the asyncio task of the trial is
-    cancelled too, and the cancellation propagates.
+    timer. A trial that takes longer than `timeout_ms` ends in `error`. Core gives its task one
+    cancellation turn, then cancels it again and closes its coroutine instead of waiting for a task
+    that ignores cancellation. When the asyncio task that awaits `run_trial` is cancelled, the
+    asyncio task of the trial is cancelled too, and the cancellation propagates.
     """
 
     def attach(name: str, value: Any) -> None:
@@ -93,17 +93,19 @@ async def run_trial(
             }
         )
 
-    ctx = TrialContext(case_id, trial, attach)
     started = time.perf_counter()
-    task: asyncio.Future[Executed] = asyncio.ensure_future(program.execute(ctx))
+    ctx = TrialContext(case_id, trial, attach)
+    ctx._deadline = started + timeout_ms / 1000
+    task: asyncio.Task[Executed] = asyncio.create_task(program.execute(ctx))
     task.add_done_callback(_retrieve)
     try:
         done, _ = await asyncio.wait({task}, timeout=timeout_ms / 1000)
     finally:
-        # A task that ignores the cancellation can still call `ctx` later: those calls do
-        # nothing. Work that outlives the trial stops with it.
+        # A task that ignores cancellation can still call `ctx` later: those calls do
+        # nothing. Work that outlives the trial gets one cancellation turn, then core cancels
+        # again and closes it.
         ctx._end()
-        task.cancel()
+        await _cancel_task(task)
     duration_ms = (time.perf_counter() - started) * 1000
 
     outcome: TrialOutcome = "error"
@@ -182,13 +184,21 @@ async def call_task(
     __tracebackhide__ = True
     try:
         output = await call_function(task, *arguments)
-    except (SkipSignal, asyncio.CancelledError):
+    except (SkipSignal, asyncio.CancelledError, GeneratorExit):
         raise
     except BaseException:
+        _raise_if_task_blocked_loop(ctx)
         ctx._record_run(input)
         raise
+    _raise_if_task_blocked_loop(ctx)
     ctx._record_run(input, output)
     return output
+
+
+def _raise_if_task_blocked_loop(ctx: TrialContext) -> None:
+    """Turns a task return after its deadline into the timeout that it missed."""
+    if ctx._past_deadline(time.perf_counter()):
+        raise TimeoutError("task blocked the event loop past the trial timeout")
 
 
 async def call_function(function: Callable[..., Any], *arguments: Any) -> Any:
@@ -277,3 +287,17 @@ def _retrieve(task: asyncio.Future[Any]) -> None:
     """Marks the error of a task as read, so that an abandoned task logs nothing."""
     if not task.cancelled():
         task.exception()
+
+
+async def _cancel_task(task: asyncio.Task[Any]) -> None:
+    """Cancels a task without making shutdown wait for one that ignores cancellation."""
+    if task.done():
+        return
+    task.cancel()
+    # Give ordinary cancellation cleanup one loop turn. Do not wait for a task that catches the
+    # cancellation and waits again: a second cancellation plus closing its coroutine bounds it.
+    await asyncio.sleep(0)
+    if task.done():
+        return
+    task.cancel()
+    task.get_coro().close()

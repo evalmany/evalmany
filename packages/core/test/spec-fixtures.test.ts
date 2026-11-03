@@ -96,7 +96,7 @@ describe('validation.json', () => {
 
   async function perform(name: Name, { definition, options }: Arguments): Promise<void> {
     if (name === 'startRun') await startRun(definition, options as StartRunOptions);
-    else if (name === 'createSuite') createSuite(definition, options as SuiteOptions);
+    else if (name === 'createSuite') await createSuite(definition, options as SuiteOptions).close();
     else await runEval(definition, options as RunOptions);
   }
 
@@ -168,6 +168,7 @@ describe('adapter-reports.json', () => {
       cases?: { caseId: string; outcome: string; reason?: string }[];
       checks?: unknown[];
       tokenBudget?: number;
+      checksStarted?: boolean;
       lines: string[];
     }[];
   }>('fixtures/adapter-reports.json');
@@ -190,7 +191,7 @@ describe('adapter-reports.json', () => {
 
   it.each(fixture.close.map((row) => [row.title, row] as const))(
     'the lines that fail the suite when it closes: %s',
-    (_, { summary, reporterErrors, dataset, cases, checks, tokenBudget, lines }) => {
+    (_, { summary, reporterErrors, dataset, cases, checks, tokenBudget, checksStarted, lines }) => {
       const caseCounts = { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 };
       const checkCounts = { pass: 0, fail: 0, error: 0, skip: 0 };
       const result = {
@@ -204,7 +205,7 @@ describe('adapter-reports.json', () => {
         cases: cases ?? [],
         checks: checks ?? [],
       } as unknown as RunResult;
-      expect(problems(result, { cases: dataset ?? [], tokenBudget })).toEqual(lines);
+      expect(problems(result, { cases: dataset ?? [], tokenBudget, checksStarted })).toEqual(lines);
     },
   );
 });
@@ -448,13 +449,18 @@ describe('config-hash.json', () => {
 describe('error-classes.json', () => {
   interface Shape {
     name?: string;
+    constructorName?: string;
     message?: string;
     status?: unknown;
     statusCode?: unknown;
+    response?: { status?: unknown; statusCode?: unknown };
+    reason?: string;
     code?: string;
     errno?: string;
     infrastructure?: true;
     cause?: Shape;
+    lastError?: Shape;
+    errors?: Shape[];
     value?: unknown;
   }
   interface Row {
@@ -470,11 +476,18 @@ describe('error-classes.json', () => {
   /** The value of a shape, as the format says. */
   function thrownOf(shape: Shape): unknown {
     if ('value' in shape) return revive(shape.value);
-    const error = new Error(shape.message, shape.cause && { cause: thrownOf(shape.cause) });
+    const ErrorClass = shape.constructorName
+      ? Object.defineProperty(class extends Error {}, 'name', { value: shape.constructorName })
+      : Error;
+    const error = new ErrorClass(shape.message, shape.cause && { cause: thrownOf(shape.cause) });
     return Object.assign(error, {
       name: shape.name ?? 'Error',
       ...(shape.status !== undefined && { status: shape.status }),
       ...(shape.statusCode !== undefined && { statusCode: shape.statusCode }),
+      ...(shape.response !== undefined && { response: shape.response }),
+      ...(shape.reason !== undefined && { reason: shape.reason }),
+      ...(shape.lastError !== undefined && { lastError: thrownOf(shape.lastError) }),
+      ...(shape.errors !== undefined && { errors: shape.errors.map(thrownOf) }),
       ...(shape.code !== undefined && { code: shape.code }),
       ...(shape.infrastructure && { trialkit: 'infrastructure' }),
     });

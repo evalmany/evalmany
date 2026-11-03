@@ -8,6 +8,8 @@ import gc
 import itertools
 import math
 import re
+import threading
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -330,6 +332,55 @@ class TestTimeouts:
         assert (result.cases[0].outcome, result.cases[0].reason) == (
             "error",
             "TimeoutError: trial timed out after 20 ms",
+        )
+
+    @asynctest
+    async def test_asyncio_run_does_not_wait_for_a_task_that_ignores_cancellation(
+        self,
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        completed = asyncio.Event()
+        failures: list[BaseException] = []
+        outcomes: list[tuple[str, str | None]] = []
+
+        async def stubborn(_: str, ctx: TrialContext) -> str:
+            while True:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    continue
+
+        def execute() -> None:
+            try:
+                result = asyncio.run(run_eval(single_case_eval(stubborn), trial_timeout_ms=200))
+                case = result.cases[0]
+                outcomes.append((case.outcome, case.reason))
+            except BaseException as error:
+                failures.append(error)
+            finally:
+                loop.call_soon_threadsafe(completed.set)
+
+        thread = threading.Thread(target=execute, daemon=True)
+        thread.start()
+        # This wait_for is a regression watchdog, not a duration assertion: the 200 ms trial
+        # timeout is the behavior this test checks. Without it, a broken shutdown would hang.
+        await asyncio.wait_for(completed.wait(), timeout=LOOP_LIMIT_S)
+        assert failures == []
+        assert outcomes == [("error", "TimeoutError: trial timed out after 200 ms")]
+
+    @asynctest
+    async def test_ends_in_error_when_a_coroutine_blocks_the_event_loop(self) -> None:
+        async def blocks(_: str, ctx: TrialContext) -> str:
+            time.sleep(0.2)
+            return RIGHT
+
+        # A real blocking call is required to starve the loop. The assertion checks the observable
+        # outcome, not how long the call took.
+        result = await run_eval(single_case_eval(blocks), trial_timeout_ms=20)
+
+        assert (result.cases[0].outcome, result.cases[0].reason) == (
+            "error",
+            "TimeoutError: task blocked the event loop past the trial timeout",
         )
 
     @asynctest
@@ -1528,8 +1579,9 @@ class TestDurations:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # The readings, in the order in which core asks for them: the run starts, the trial
-        # starts, the trial ends, the run ends. A clock does not start at 0.
-        readings = iter([10.0, 11.0, 11.25, 12.5])
+        # starts, the task checks that it did not block the loop past its deadline, the trial ends,
+        # then the run ends. A clock does not start at 0.
+        readings = iter([10.0, 11.0, 11.125, 11.25, 12.5])
         clock = SimpleNamespace(perf_counter=lambda: next(readings))
         monkeypatch.setattr("trialkit.core.run.time", clock)
         monkeypatch.setattr("trialkit.core.trial.time", clock)

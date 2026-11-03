@@ -1,5 +1,5 @@
 import { passRates, type Rate, wilson } from '@trialkit/core';
-import type { CaseRecord, PassRates, RateEstimate } from './types.js';
+import type { CaseRecord, PassRates, RateEstimate, RunPolicy } from './types.js';
 
 /**
  * The case pass rate and the trial pass rate of the cases, as `passRates` of `@trialkit/core`
@@ -25,4 +25,11 @@ function estimate({ passes, n }: Rate): RateEstimate | null {
  */
 export function trialRateFell({ trials }: PassRates): boolean {
   return trials.change !== null && trials.change.high < 0;
+}
+
+/** Early stop weights a pooled trial rate toward cases that ran more trials. */
+export function earlyStopWarning({ earlyStop, trials }: RunPolicy): string | undefined {
+  return earlyStop && trials > 1
+    ? 'Warning: earlyStop is on with trials > 1; the trial pass rate can be biased. Use earlyStop: false for comparisons.'
+    : undefined;
 }

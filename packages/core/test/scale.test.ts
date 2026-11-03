@@ -81,13 +81,18 @@ function runOf(size: number, mark: { skip: string } | undefined) {
   };
 }
 
+let suiteNumber = 0;
 function declare(size: number) {
   const rows = Array.from({ length: size }, (_, i) => ({ id: `row ${i}` }));
-  const suite = createTestSuite('scale', { task: (input: number) => input }, (evalIt) => {
-    evalIt.for(rows)('$id', async ({ id }, { run }) => {
-      await run(id.length);
-    });
-  });
+  const suite = createTestSuite(
+    `scale ${++suiteNumber}`,
+    { task: (input: number) => input },
+    (evalIt) => {
+      evalIt.for(rows)('$id', async ({ id }, { run }) => {
+        await run(id.length);
+      });
+    },
+  );
   expect(suite.tests).toHaveLength(size);
 }
 

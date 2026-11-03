@@ -1,8 +1,45 @@
 // The part of `createSuite` and `createTestSuite` that does not depend on the form of the eval: the
 // tests, the one run of each test, the order of the cases and the set checks, and close().
+import { misuse } from './marks.js';
 import { checksReport, problems, type TestReport } from './report.js';
 import type { Run, StartRunOptions } from './run.js';
 import type { EvalCase } from './types.js';
+import { describeValue } from './util.js';
+
+// Each test file owns its declarations until all its suites close. No process-wide registry.
+const declarations = new Map<string, { identities: Set<string>; open: number }>();
+
+function registerSuite(
+  name: string,
+  labels: Readonly<Record<string, string>> | undefined,
+  declared: string,
+): (() => void) | undefined {
+  const first = declared.split('\n', 1)[0] ?? '';
+  const file =
+    first.match(/\((.+):\d+:\d+\)$/)?.[1] ?? first.match(/^\s*at (?:async )?(.+):\d+:\d+$/)?.[1];
+  if (file === undefined) return undefined;
+  const values = labels ?? {};
+  const labelText = JSON.stringify(values, Object.keys(values).sort());
+  const identity = JSON.stringify([name, labelText]);
+  const scope = declarations.get(file) ?? { identities: new Set<string>(), open: 0 };
+  if (scope.identities.has(identity)) {
+    throw misuse(
+      new TypeError(
+        `eval ${describeValue(name)} has two suites with the same labels ${labelText} in ${file}; give each eval a unique name or labels`,
+      ),
+    );
+  }
+  scope.identities.add(identity);
+  scope.open++;
+  declarations.set(file, scope);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    scope.open--;
+    if (scope.open === 0) declarations.delete(file);
+  };
+}
 
 /**
  * The options of `evalSuite` in every runner adapter: the options of `startRun` except `signal`,
@@ -67,10 +104,10 @@ export interface Suite {
    * has no timeout: a reporter may upload when it closes. It rejects, so that the runner fails the
    * suite, with one line for each problem (`problems`): a reporter threw, the run stopped early
    * (`summary.stoppedBy`), cases ran but none ran to a verdict (for example when every case
-   * skipped), a set check is partial because cases skipped while they ran (`ctx.skip`, `filter`),
-   * or the run has a `tokenBudget` and its trials reported no token. A skipped test does not fail,
-   * so without this such a run would pass. It does nothing when no test ran, or when the run did
-   * not start: the tests reported that error.
+   * skipped), a failed or errored check whose runner test did not run, a set check made partial
+   * by cases that skipped while running, or a token budget that counted no token.
+   * Without this hook such a run could pass. When no test ran, or the run did not start, it only
+   * releases the declaration; the tests already reported a start error.
    */
   close(): Promise<void>;
 }
@@ -78,6 +115,8 @@ export interface Suite {
 /** What `buildSuite` needs to know about an eval that was validated. */
 export interface SuiteParts<I, E> {
   name: string;
+  evalName: string;
+  labels?: Readonly<Record<string, string>> | undefined;
   cases: readonly EvalCase<I, E>[];
   modes?: ReadonlyMap<string, 'only' | 'skip'>;
   hasChecks: boolean;
@@ -98,6 +137,7 @@ export interface SuiteParts<I, E> {
 
 export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
   const { name } = parts;
+  const release = registerSuite(parts.evalName, parts.labels, parts.declared);
   // The first test that runs starts the run. Thus a name filter that drops every test starts no
   // run, and no reporter writes a file.
   let run: Promise<Run<I, E>> | undefined;
@@ -134,16 +174,21 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
     name,
     tests,
     async close() {
-      // When the run did not start, the tests reported the error.
-      const current = await run?.catch(() => undefined);
-      const lines =
-        current === undefined
-          ? []
-          : problems(await current.finish(), {
-              cases: parts.cases,
-              tokenBudget: parts.tokenBudget,
-            });
-      if (lines.length > 0) throw new Error(lines.join('\n'));
+      try {
+        // When the run did not start, the tests reported the error.
+        const current = await run?.catch(() => undefined);
+        const lines =
+          current === undefined
+            ? []
+            : problems(await current.finish(), {
+                cases: parts.cases,
+                tokenBudget: parts.tokenBudget,
+                checksStarted,
+              });
+        if (lines.length > 0) throw new Error(lines.join('\n'));
+      } finally {
+        release?.();
+      }
     },
   };
 }

@@ -346,7 +346,12 @@ def test_adapter_reports_fixture_gives_the_same_answers_as_typescript() -> None:
             EvalCase(id=case["id"], input=None, skip=case.get("skip"))
             for case in row.get("dataset", [])
         ]
-        lines = _problems(finished, dataset, row.get("tokenBudget"))
+        lines = _problems(
+            finished,
+            dataset,
+            row.get("tokenBudget"),
+            checks_started=row.get("checksStarted", True),
+        )
         wanted = [words.get(line, line) for line in row["lines"]]
         if lines != wanted:
             differences.append(f"close: {row['title']}\n    Python: {lines}\n    fixture: {wanted}")
