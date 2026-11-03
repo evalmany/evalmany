@@ -409,7 +409,7 @@ reporter = mlflow_reporter(
 )
 ```
 
-An OAuth token of a service principal lasts one hour. Give `token` a function. The reporter calls it before each request, in a worker thread, and does not keep the result, so the function must keep the token until it expires. The function may block: it runs in a worker thread. This function does that. The request is the one that the [OAuth M2M documentation](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m) describes:
+An OAuth token of a service principal lasts one hour. Give `token` a function. The reporter calls it before each request and does not keep the result, so the function must keep the token until it expires. The function may block, because it runs in a worker thread. This function does that. The request is the one that the [OAuth M2M documentation](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m) describes:
 
 ```python
 import base64

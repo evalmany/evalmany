@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 // unit:     the code around the model call, with a fake HTTP response. Every change.
-// replay:   the evals end to end (three models, the judge, the calibration), with recorded HTTP
+// replay:   the evals end to end (every model, the judge, the calibration), with recorded HTTP
 //           responses from evals/cassettes. The black-box eval runs the service in the test process.
 //           Every change; no network but the loopback interface, no model calls, no fees.
 // evals:    the component eval against real models (TRIAGE_EVAL_MODELS). On demand; it costs money.

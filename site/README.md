@@ -1,6 +1,6 @@
 # The trialkit site
 
-The documentation site and home page of trialkit, made with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). It is a private workspace of the monorepo: nobody publishes it to npm, and `pnpm check` does not build it.
+The documentation site and home page of trialkit, made with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). It is a private workspace of the monorepo, and `pnpm check` does not build it.
 
 ## Run it
 
@@ -13,7 +13,7 @@ pnpm --filter site preview  # serves site/dist
 pnpm --filter site test     # the tests of the content pipeline (node:test, no browser)
 ```
 
-`pnpm site:dev` and `pnpm site:build` at the root run the first two.
+At the root, `pnpm site:dev` and `pnpm site:build` run `dev` and `build`.
 
 The build fails for a link to a page or a heading that does not exist (`starlight-links-validator`), and for a link of the repository's Markdown that the site cannot follow (see below).
 
@@ -33,7 +33,7 @@ The pages of the docs are not written in `site/`. `scripts/` makes them from the
 | `README.md`, the `## Packages` table | `/reference/`, in the order of the table           |
 | `README.md`, its top                 | the home page (`src/pages/index.astro`), see below |
 
-A page is its source with three changes: the `# Title` heading becomes the page title, the headings of a page that comes from a `##` section rise one level, and each link gets the address that it needs on the site.
+A page is its source, except that the `# Title` heading becomes the page title, the headings of a page that comes from a `##` section rise one level, each link gets the address that it needs on the site, and a report block gets a box and a frame (see [The reports](#the-reports)).
 
 - A link to a source that has a page goes to that page. A link to a heading goes to the page that has the heading, with its id there. An address of this repository on GitHub (`https://github.com/lzehrung/trialkit/blob/main/docs/design.md`, as the package READMEs write it) follows the same rule.
 - A link to any other file or folder of the repository goes to that file or folder on GitHub.
@@ -46,7 +46,7 @@ The words of the home page come from the top of the root `README.md`, so the cop
 
 ## The reports
 
-The history reports of the docs have two forms. A doc marks the place of a report with `<!-- report:start <name> -->` and `<!-- report:end -->`, and `scripts/reports.mjs` at the root (`pnpm docs:reports`) writes the Markdown report between them. The site shows that text as it is, because it is part of the source. The site adds the HTML report of the same history:
+A doc marks the place of a report with `<!-- report:start <name> -->` and `<!-- report:end -->`, and `scripts/reports.mjs` at the root (`pnpm docs:reports`) writes the Markdown report between them. The site shows that text as it is, because it is part of the source. The site adds the HTML report of the same history:
 
 - `scripts/report-pages.mjs` runs the built `trialkit report` on each history that `REPORTS` of `scripts/reports.mjs` lists, when `astro dev` or `astro build` starts. It writes one self-contained file to `public/reports/<name>.html` (`/reports/<name>.html` on the site: the dev server of Astro does not serve the `index.html` of a folder) and puts a link back to the docs at its top. Git ignores `public/reports/`.
 - After each block, `scripts/pages.mjs` adds a frame that shows the HTML report, and a link to it (`blockEdits` in `scripts/report-pages.mjs`). It also puts the text of the block in a box (`.report-text` in `src/styles/custom.css`), so that its wide table keeps its rows on one line and scrolls. `starlight-links-validator` checks the link to the file but not the frame, so `test/report-pages.test.mjs` checks that every frame has its file, and that the file links back to a page of the site.

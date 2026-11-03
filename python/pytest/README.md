@@ -7,7 +7,7 @@ Pre-release: nothing is published yet.
 - Python 3.11 or later, and pytest 8 or 9 (`pytest>=8,<10`). The only other dependency is `trialkit-core`. CI runs the tests on pytest 8.0.0, the lowest version, and on the newest pytest 9.
 - Typed: the package has `py.typed`, and `mypy --strict` passes. You write no generic arguments.
 - Design: [docs/design.md](https://github.com/lzehrung/trialkit/blob/main/docs/design.md), section 10.
-- Two forms. The test form (`describe_eval`, below) is the one to start with. The definition form (`eval_suite`, [further down](#the-definition-form-eval_suite)) runs an `EvalDefinition` that a script shares: one test for each case, and a last test for its set checks. Both forms make the same run and the same record.
+- The test form (`describe_eval`, below) is the one to start with. The definition form (`eval_suite`, [further down](#the-definition-form-eval_suite)) runs an `EvalDefinition` that a script shares: one test for each case, and a last test for its set checks. Both forms make the same run and the same record.
 
 ## Install
 
@@ -97,7 +97,7 @@ All options except `name` and `task` are optional and keyword-only. Each of them
 | `partial_checks`   | `"skip"` or `"fail"`: the outcome of a set check when some of its cases did not run.                                                                                                                                                                                                                                         | `"skip"`                                           |
 | `token_budget`     | Stops the run when its trials have used this many tokens. A positive integer.                                                                                                                                                                                                                                                | No budget.                                         |
 
-The options are the four fields of the trial policy (`trials`, `verdict`, `early_stop`, `error_retries`) and the options of `eval_suite` and `start_run` of `trialkit.core`. They have the same meaning and defaults, and a test checks that. The one default that differs is `reporters`: `start_run` records nothing, and a suite of the adapter records to `eval-results/`. There is no suite name option: the eval name is the name in the messages (`<name>: reporter error: ...`), and pytest names the tests by module and class. There is no `concurrency`: the cases of an eval run one after another.
+The options are the trial policy fields (`trials`, `verdict`, `early_stop`, `error_retries`) and the options of `eval_suite` and `start_run` of `trialkit.core`. They have the same meaning and defaults, and a test checks that. Only the default of `reporters` differs: `start_run` records nothing, and a suite of the adapter records to `eval-results/`. There is no suite name option: the eval name is the name in the messages (`<name>: reporter error: ...`), and pytest names the tests by module and class. There is no `concurrency`: the cases of an eval run one after another.
 
 ### One trial policy for each module or class
 
@@ -291,7 +291,7 @@ All options are optional. They are keyword-only. Each of them may be `None`: tha
 | `partial_checks`   | `"skip"` or `"fail"`: the outcome of a set check when some of its cases did not run. With `"skip"`, a check that is partial because of your selection with pytest only skips. A check that is partial for another reason skips, and the closing step fails the session.                                                      | `"skip"`.                                          |
 | `token_budget`     | Stops the run when its trials have used this many tokens. A positive integer. When it keeps a case from starting, the closing step fails the session.                                                                                                                                                                        | No budget.                                         |
 
-These are the options of the same name of `start_run` in `trialkit.core`, and `name`. The adapter takes them from `create_suite` of `trialkit.core.adapter`, the code that the Python runner adapters share, and a test checks that both have the same options. The one default that differs is `reporters`: `create_suite` and `start_run` record nothing, and a suite of the adapter records to `eval-results/`. There is no `concurrency` option: the cases of a suite run one after another, and so do the suites of one session. For a wide comparison of many models, call `run_eval` with `concurrency`, and let pytest gate only the model that you ship.
+These are the options of the same name of `start_run` in `trialkit.core`, and `name`. The adapter takes them from `create_suite` of `trialkit.core.adapter`, the code that the Python runner adapters share, and a test checks that both have the same options. Only the default of `reporters` differs: `create_suite` and `start_run` record nothing, and a suite of the adapter records to `eval-results/`. There is no `concurrency` option: the cases of a suite run one after another, and so do the suites of one session. For a wide comparison of many models, call `run_eval` with `concurrency`, and let pytest gate only the model that you ship.
 
 ### What a test does
 
@@ -432,7 +432,7 @@ The adapters map the outcomes in the same way, and both forms exist in each. The
 
 ## Package layout
 
-The distribution has two top-level packages. `trialkit.pytest` is the API: it has `describe_eval`, `eval_case` and `eval_suite`. `pytest_trialkit` is the plugin: the hooks, the fixtures, the collection of the test form (`form.py`), the runs of a session and the event loop of each eval (`runs.py`). The part that does not depend on pytest is `trialkit.core.adapter` (see the [core README](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#runner-adapters)).
+`trialkit.pytest` is the API: it has `describe_eval`, `eval_case` and `eval_suite`. `pytest_trialkit` is the plugin: the hooks, the fixtures, the collection of the test form (`form.py`), the runs of a session and the event loop of each eval (`runs.py`). The part that does not depend on pytest is `trialkit.core.adapter` (see the [core README](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#runner-adapters)).
 
 The plugin is a package at the top level, not a module of `trialkit.pytest`. In a namespace package, pytest reads the wrong module name for assertion rewriting, so a non-editable install warned on every run: `PytestAssertRewriteWarning: Module already imported so cannot be rewritten; pytest`. An editable install lists no Python file, so only a wheel shows the problem. `tests/test_packaging.py` checks the files of the wheel.
 
@@ -442,5 +442,5 @@ The tests of this package are in `python/pytest/tests`. They run small test modu
 
 - The tests of the part that does not depend on pytest are in `python/core/tests`: `test_adapter.py`, `test_testform.py`, and `test_spec_test_form.py`, which runs the shared fixtures of the test form.
 - The tests do not call a model or the network. `test_packaging.py` builds the wheel with `uv build` and opens it.
-- A few tests use a plugin that this package does not depend on (`pytest-xdist`, `pytest-rerunfailures`, `pytest-random-order`, `pytest-timeout` and `pytest-asyncio`), and skip when it is not installed. The workspace dev group installs all five, so CI runs them, and `test_environment.py` fails when the variable `CI` is set and one is missing: a run in CI must not skip the tests that need a plugin. Without these plugins, other tests change the order, and repeat a test, by hand.
+- A few tests use a plugin that this package does not depend on (`pytest-xdist`, `pytest-rerunfailures`, `pytest-random-order`, `pytest-timeout` and `pytest-asyncio`), and skip when it is not installed. The workspace dev group installs them, so CI runs these tests, and `test_environment.py` fails when the variable `CI` is set and one is missing: a run in CI must not skip the tests that need a plugin. Without these plugins, other tests change the order, and repeat a test, by hand.
 - CI also runs the tests on the lowest pytest: `uv run --with 'pytest==8.0.0' pytest python/pytest`.

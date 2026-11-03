@@ -2,7 +2,7 @@
 
 The command line of trialkit. `trialkit report` turns the JSON Lines files of many eval runs into a trend report. `trialkit compare` compares two sets of results, and it can gate a pull request on regressions.
 
-`trialkit report` reads the JSON Lines files of many eval runs and shows how the results change over time. Per eval and series (for example per model and prompt version), the report shows:
+`trialkit report` shows how the results change over time. Per eval and series (for example per model and prompt version), the report shows:
 
 - the trial pass rate of each run as a trend, with 95% intervals;
 - a histogram of case consistency and a histogram of the values of each scorer;
@@ -10,7 +10,7 @@ The command line of trialkit. `trialkit report` turns the JSON Lines files of ma
 
 Formats: one self-contained HTML file (the start time of each run opens a page with its cases and trials), Markdown (for `$GITHUB_STEP_SUMMARY` or a pull request comment), or JSON.
 
-`trialkit compare` compares two sets of results, for example the results of your main branch and of a pull request. It pairs the runs of an eval by their `model` label. For each pair, it shows:
+`trialkit compare` takes two sets of results, for example those of your main branch and of a pull request. It pairs the runs of an eval by their `model` label. For each pair, it shows:
 
 - the cases and the set checks that changed outcome;
 - the change of the pass rates (overall and per tag), with 95% intervals;
@@ -187,7 +187,7 @@ The heading of a series shows the eval and the values of the `--by` labels, for 
 
 Several runs of one series are normal: a history holds many runs of one model, and the latest one stands for them. But when no run of a series has a value for any of the `--by` names, nothing tells its runs apart. They may be one run for each model of a matrix that nobody labeled, and the latest run would stand for all of them, so a regression in the others could not show.
 
-When a side has several completed runs of such a series, the command stops with exit code 1, writes no output, and names the side, the runs and the names in a message on stderr (for example `no run has a value for the config field nope`). Give each run the label (see [Record each run](#record-each-run)), or pass `--by` with names that tell the runs apart, for example `config.model`. `--by=` pairs the latest completed run of each eval, whatever its labels, and it does not stop: use it when each side has the runs of one model only.
+When a side has several completed runs of such a series, the command stops with exit code 1, writes no output, and names the side, the runs and the names in a message on stderr (for example `no run has a value for the config field nope`). Give each run the label (see [Record each run](#record-each-run)), or pass `--by` with names that tell the runs apart, for example `config.model`. `--by=` does not stop: use it when each side has the runs of one model only.
 
 A series that cannot be compared is listed under **Not compared**: a side has no run of it, a side has no completed run of it, or no case can be compared. No case can be compared when the two runs have no case in common (for example, after you rename the cases), when every case that they share has another input, or when no case passed or failed in both runs (for example, when every case of the base run ended in `error`).
 
@@ -221,10 +221,10 @@ Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, n
 - **Input changed**: each case records the hash of its input, `inputHash` in the `CaseCompleted` event: the input of the case in the definition form, and the input of the first `run` call in the test form. When both runs have a hash for a case and the hashes differ, the runs did not test one thing. So the case has no flip, no rate and no gate: the command only lists it. A case that fails in the head run with another input cannot be a regression. When one run has no hash for a case (a run that an earlier version wrote, a case that did not start, a test body that never called `run`), the case is compared as before. A series whose shared cases all have another input is not compared. What the hash does not see: the expected values and the checks in a test body, and an input that reaches the app without `run`.
 - **Flips**: the cases whose outcome differs, and the set checks whose outcome differs. A `regression` is `pass` to `fail` or `error` of a case that the gate covers, or of a set check. An `errored` case passed or failed in the base run and ended in `error` in the head run, and the gate does not cover it by its tags. A `flipped` case is `pass` to `fail` of any other case. The table says `flipped, within noise` for it when the 95% interval of the change of the trial pass rate includes 0. An `improvement` is `fail` or `error` to `pass`. Any other change (for example `pass` to `skip`) is a `change`.
 - **Pass rates**: the case pass rate and the trial pass rate, as in the report, over the cases that passed or failed in both runs. The change is head minus base, in percentage points (pp), with its 95% interval. When the interval includes 0, the data do not show a change.
-- **The interval** comes from `rateDifference` in `@trialkit/core`: Newcombe's method for two independent samples. Your data are not independent in two ways. The two runs have the same cases, and a case that is hard in one run is hard in the other. A method for independent samples ignores this pairing, so its interval is wider than it needs to be (conservative). The trials of one case are not independent either, because they have the same input. The method counts each trial as a new sample, so its interval is narrower than it should be (optimistic). Which effect is stronger depends on your data. Use the interval as a guide, not as a test.
+- **The interval** comes from `rateDifference` in `@trialkit/core`: Newcombe's method for two independent samples. Your data are not independent. The two runs have the same cases, and a case that is hard in one run is hard in the other. A method for independent samples ignores this pairing, so its interval is wider than it needs to be (conservative). The trials of one case are not independent either, because they have the same input. The method counts each trial as a new sample, so its interval is narrower than it should be (optimistic). Which effect is stronger depends on your data. Use the interval as a guide, not as a test.
 - **Tags**: a case counts for each of its tags, which the `CaseStarted` event holds. A case that was skipped before it started has no `CaseStarted` event, so it has no tags.
 - **Regression**: see [The regression rule](#the-regression-rule). `--fail-on-regression` checks it.
-- **Differences**: see the table. The first four kinds get a warning (`⚠ The runs may not compare`): the outcomes and the rates of the two runs may not compare. The command still computes them, and `--fail-on-regression` still checks them. Labels such as `commit`, and the config, differ on purpose in many comparisons, so they are listed without a warning. A config difference never makes an eval regress.
+- **Differences**: see the table. A difference in the dataset, the policy, a scorer or a judge gets a warning (`⚠ The runs may not compare`): the outcomes and the rates of the two runs may not compare. The command still computes them, and `--fail-on-regression` still checks them. Labels such as `commit`, and the config, differ on purpose in many comparisons, so they are listed without a warning. A config difference never makes an eval regress.
 - **Pairing**: the first line of the output names the pairing in words, for example `by the label model`, `by the config`, `by the config fields model, effort` or `by the label env and the config field effort`.
 
 | Kind    | What it compares                                                                                  | Output                                                                                   |
@@ -268,7 +268,7 @@ For example, take five covered cases that each pass a majority of 3 trials at 90
 
 So prefer the interval rule: let reason 4 catch a fall of the pass rate. Use `atLeast` only on a set with many cases, or with a threshold below 1 that you took from the low bound of the 95% interval of a baseline (`wilson(passes, n).low` in `@trialkit/core`), not from the rate of one run. Give the tag `regression` only to the few cases that must never fail.
 
-Two options change the rule: `--gate-flips` changes reason 1, and `--no-gate-rate` turns reason 4 off. Reasons 2, 3 and 5 have no option, because a case that ended in `error`, a set check that failed and a run that did not run everything must not pass.
+`--gate-flips` changes reason 1, and `--no-gate-rate` turns reason 4 off. Reasons 2, 3 and 5 have no option, because a case that ended in `error`, a set check that failed and a run that did not run everything must not pass.
 
 ```sh
 trialkit compare eval-history eval-results --fail-on-regression                  # the default rule
@@ -495,7 +495,7 @@ The result of `compareRuns` has `by`, `gate`, `evals`, `notCompared` and `regres
 - `regression` is null, or it has one finding for each reason: `cases` (the ids of the cases that a gated tag covers and that changed from pass to fail or error), `errored` (the ids of the cases that passed or failed in the base run and ended in `error` in the head run, whatever their tags), `checks` (the names of the set checks that changed from pass to fail or error), `trialPassRate` and `stoppedEarly` (each true or false).
 - A series that cannot be compared is in `notCompared`, with the state of each side (`completed`, `incomplete` or `none`). For two completed runs with no case to compare, it has the ids of the cases that explain it.
 
-`cases` of a comparison has `compared` (the cases in both runs that were compared), `uncounted` (the ids of the compared cases that did not pass or fail in both runs), `inputChanged` (the ids of the cases in both runs whose `inputHash` differs, sorted: they have no flip, no rate and no tag), `onlyBase` and `onlyHead`. A case of a `HistoryRun` has the optional `inputHash`. A series in `notCompared` that has two completed runs but no case to compare has `cases` with the same four lists. Its `uncounted` has the cases that both runs have with the same input, and that did not pass or fail in both runs.
+`cases` of a comparison has `compared` (the cases in both runs that were compared), `uncounted` (the ids of the compared cases that did not pass or fail in both runs), `inputChanged` (the ids of the cases in both runs whose `inputHash` differs, sorted: they have no flip, no rate and no tag), `onlyBase` and `onlyHead`. A case of a `HistoryRun` has the optional `inputHash`. A series in `notCompared` that has two completed runs but no case to compare has `cases` with the same lists, except `compared`. Its `uncounted` has the cases that both runs have with the same input, and that did not pass or fail in both runs.
 
 `renderReport(summary, format, trials)` writes `'html'` (default) or `'markdown'`. With the `trials` that `readTrials` returns, the HTML report has a page for each run. Without them, it has none, and Markdown never has them. `renderComparison(comparison, format)` writes `'text'` (default) or `'markdown'`. Any other format throws a `RangeError`. For JSON, use `JSON.stringify`.
 

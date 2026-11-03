@@ -102,7 +102,7 @@ export type Verdict = 'all' | 'majority' | { atLeast: number };
 
 /**
  * The trial policy: how many trials a case runs and how they decide its verdict. A definition and
- * the options of `describeEval` take these four fields at their top level, and `RunStarted` records
+ * the options of `describeEval` take these fields at their top level, and `RunStarted` records
  * them with their defaults. Each field that is missing or `undefined` takes its default.
  */
 export interface TrialPolicy {
@@ -139,7 +139,7 @@ export interface SetCheck {
   evaluate(results: readonly CaseResult[]): ScoreValue;
 }
 
-/** An eval as data. The four fields of `TrialPolicy` are at its top level; the default is one trial. */
+/** An eval as data. The fields of `TrialPolicy` are at its top level; the default is one trial. */
 export interface EvalDefinition<I, O, E = unknown> extends TrialPolicy {
   /** A non-empty string. */
   name: string;

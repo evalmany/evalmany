@@ -1,13 +1,13 @@
 ---
 
 title: Introducing trialkit
-description: trialkit turns each eval case into a test in Vitest, Jest, node:test or pytest, decides it from repeated trials, and keeps outages out of the pass rates.
+description: Repeat LLM tests in Vitest, Jest, node:test or pytest, with results for reports and CI.
 date: 2026-11-01T12:00:00Z
 draft: true
-excerpt: LLM evals that tell noise from a regression, and an outage from a wrong answer.
+excerpt: LLM evals in your test runner.
 ---
 
-trialkit turns each eval case into a test in Vitest, Jest, `node:test` or pytest. It runs each case as repeated trials, decides a verdict by a rule, and keeps outages out of the pass rates. Each run is a JSON Lines file, so the history and the pull request gate need no hosted service.
+Use Vitest, Jest, `node:test` or pytest to test LLM features. Repeat each test, set a pass rule, and save results for reports and CI. No hosted service required.
 
 > Pre-release: nothing is on npm or PyPI yet. The install commands work after the first release.
 
@@ -99,8 +99,8 @@ A case stops as soon as its verdict is certain. Two passes decide a majority of 
 ## Why trialkit
 
 - **Verdicts from trials.** A model can answer one input in different ways. `trials` and `verdict` run a case up to n times and decide it by a rule: `'all'`, `'majority'` or `{ atLeast: k }`. Trials that cannot change the verdict do not run.
-- **A 503 is not a wrong answer.** A timeout, an HTTP error status, a network failure, a failed judge call or an unreadable judge reply ends the trial in `error`. Pass rates leave `error` trials out. A failed assertion fails the trial, and so does any other throw, such as a `JSON.parse` error on the model's reply.
-- **A gate that knows noise.** `trialkit compare --fail-on-regression` fails a pull request when a case tagged `regression` flips or a set check gets worse. It also fails when a case that had a verdict now ends in `error`. A fall of the trial pass rate fails it when the whole 95% interval of the change is below 0. On its own, the flip of an untagged case does not fail it.
+- **A 503 is not a wrong answer.** A timeout, an HTTP error status, a network failure, a failed judge call or an unreadable judge reply ends the trial in `error`, and pass rates leave it out. A failed assertion fails the trial, and so does any other throw, such as a `JSON.parse` error on the model's reply.
+- **A gate that knows noise.** `trialkit compare --fail-on-regression` fails a pull request when a case tagged `regression` flips, a set check gets worse, a case that had a verdict now ends in `error`, or the whole 95% interval of the change in the trial pass rate is below 0. On its own, the flip of an untagged case does not fail it.
 
 ## Start here
 
@@ -108,6 +108,6 @@ A case stops as soon as its verdict is certain. Two passes decide a majority of 
 - [`examples/compare-models`](https://github.com/lzehrung/trialkit/tree/main/examples/compare-models): one eval on two similarly priced models, and a test of a model router (`typesafe/jev-router`) against a fixed model. Each has a history of runs and a report.
 - [`examples/config-from-db`](https://github.com/lzehrung/trialkit/tree/main/examples/config-from-db): gate a config that lives in a database. `pnpm promote candidate` runs the eval on production and on a candidate, and `trialkit compare` decides.
 - [Guide](/trialkit/guide/): unit tests, component evals, black-box evals, judges, trial policies, record and replay, and CI.
-- [`examples/support-triage`](https://github.com/lzehrung/trialkit/tree/main/examples/support-triage): the whole guide in one app, with three models, a black-box eval of an HTTP service, a calibrated judge and a history of runs.
+- [`examples/support-triage`](https://github.com/lzehrung/trialkit/tree/main/examples/support-triage): the whole guide in one app, with a model comparison, a black-box eval of an HTTP service, a calibrated judge and a history of runs.
 - [Migrating](/trialkit/migrating/) from OpenAI Evals (it shuts down on 2026-11-30), vitest-evals, promptfoo or a hand-written judge.
 - [Python and pytest](/trialkit/reference/python/pytest/) · [Design](/trialkit/design/) · [Contributing](/trialkit/contributing/)

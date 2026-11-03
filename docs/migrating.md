@@ -1,13 +1,13 @@
 # Migrating to trialkit
 
-Move an existing eval to trialkit. Each section maps the concepts of one tool to trialkit, then shows one eval before and after.
+Move an existing eval to trialkit.
 
 - [From OpenAI Evals](#from-openai-evals): evals and graders on the OpenAI platform, which shuts down on 2026-11-30.
 - [From vitest-evals](#from-vitest-evals): evals as Vitest tests, with a harness and judges.
 - [From promptfoo](#from-promptfoo): a YAML config that the promptfoo CLI runs.
 - [From a hand-written judge](#from-a-hand-written-judge): a prompt string, a model call and a `JSON.parse` in your own code.
 
-Read the [guide](guide.md) first. It explains the three levels of test, trial policies and set checks. The snippets use the test form (`describeEval`: each case is a test). The definition form (`defineEval` with `evalSuite`) is for an eval that a script also runs. Imports end in `.ts` because the [example app](../examples/support-triage) runs TypeScript directly in Node.js.
+Read the [guide](guide.md) first. It explains the levels of test, trial policies and set checks. The snippets use the test form (`describeEval`: each case is a test). The definition form (`defineEval` with `evalSuite`) is for an eval that a script also runs. Imports end in `.ts` because the [example app](../examples/support-triage) runs TypeScript directly in Node.js.
 
 The snippets are TypeScript. A Python app uses the same ideas with [`trialkit-core`](../python/core/README.md) and [`pytest-trialkit`](../python/pytest/README.md):
 
@@ -18,7 +18,7 @@ The snippets are TypeScript. A Python app uses the same ideas with [`trialkit-co
 
 ## From OpenAI Evals
 
-OpenAI is closing its Evals platform. Existing evals became read-only on 2026-10-31. The dashboard and the API shut down on 2026-11-30, and the graders of eval workflows go with them. OpenAI's notice links a guide to promptfoo; if you moved there, see [From promptfoo](#from-promptfoo). The facts about OpenAI Evals here come from OpenAI's documentation, read on 2026-11-01 (the links are at the end of this section).
+OpenAI is closing its Evals platform. Existing evals became read-only on 2026-10-31. The dashboard and the API shut down on 2026-11-30, and the graders of eval workflows go with them. OpenAI's notice links a guide to promptfoo; if you moved there, see [From promptfoo](#from-promptfoo). The facts about OpenAI Evals here come from OpenAI's documentation, read on 2026-11-01.
 
 Save what you want to keep before 2026-11-30:
 
@@ -187,21 +187,20 @@ In Python, `describe_eval` from [`pytest-trialkit`](../python/pytest/README.md) 
 - Grading of logged traffic: the `logs` and `stored_completions` data sources, and a `responses` source that selects stored responses. A trialkit task runs on the cases that the test declares.
 - The `text_similarity` metrics other than fuzzy match: BLEU, GLEU, METEOR, ROUGE and `cosine` (embeddings). Write a scorer for them.
 - A sandbox for `python` graders. A trialkit scorer runs in the test process, with its dependencies and its network access.
-- An import of old runs. Keep your export, and treat the first trialkit run as the baseline.
 
 ### Sources
 
 - Deprecations, "2026-06-03: Evals platform" (read-only on 2026-10-31, shutdown on 2026-11-30, graders, the promptfoo guide): <https://developers.openai.com/api/docs/deprecations#2026-06-03-evals-platform>
 - Working with evals (`data_source_config`, `testing_criteria`, runs, `result_counts`, `report_url`): <https://developers.openai.com/api/docs/guides/evals>
 - Graders (templates, `string_check`, `text_similarity`, `score_model`, `python`): <https://developers.openai.com/api/docs/guides/graders>
-- Create eval (the five types of testing criteria, `label_model`): <https://developers.openai.com/api/reference/resources/evals/methods/create>
+- Create eval (the types of testing criteria, `label_model`): <https://developers.openai.com/api/reference/resources/evals/methods/create>
 - Get an eval: <https://developers.openai.com/api/reference/resources/evals/methods/retrieve>
 - Create eval run (the `jsonl`, `completions` and `responses` data sources, `sampling_params`): <https://developers.openai.com/api/reference/resources/evals/subresources/runs/methods/create>
 - Get eval run output items: <https://developers.openai.com/api/reference/resources/evals/subresources/runs/subresources/output_items/methods/list>
 
 ## From vitest-evals
 
-vitest-evals 0.17 writes evals as Vitest tests: `describeEval(name, options, (it) => …)`, with `it.for` for a table. The test form of trialkit has the same shape. A move changes the options and a few calls, not the layout of the file. The facts about vitest-evals come from the README of version 0.17.0 and its npm metadata, read on 2026-11-01. The links are at the end of this section.
+vitest-evals 0.17 writes evals as Vitest tests: `describeEval(name, options, (it) => …)`, with `it.for` for a table. The test form of trialkit has the same shape. A move changes the options and a few calls, not the layout of the file. The facts about vitest-evals come from the README of version 0.17.0 and its npm metadata, read on 2026-11-01.
 
 ### The mapping
 
@@ -285,7 +284,7 @@ describeEval(
 
 promptfoo is a command-line tool. It reads a YAML file, calls the providers that the file names, and checks each output against assertions. A trialkit eval is code that runs in your own test runner: Vitest, Jest, `node:test` or pytest. It calls the same functions that production calls.
 
-The facts about promptfoo come from its public documentation, read on 2026-11-01 (the links are at the end of this section). Check them against your version.
+The facts about promptfoo come from its public documentation, read on 2026-11-01. Check them against your version.
 
 ### The mapping
 
@@ -519,9 +518,7 @@ A test `threshold` and `weight` in promptfoo combine the assertion scores of one
 
 ## From a hand-written judge
 
-A hand-written judge is often a string, a model call and a `JSON.parse`. It works on the first day. Over time its problems show. Nobody knows when its prompt changed, a bad reply gives a wrong verdict, and nobody knows how well it agrees with a person.
-
-Here is a typical one:
+A hand-written judge is often a string, a model call and a `JSON.parse`. A typical one:
 
 ```ts
 // evals/old-judge.ts
@@ -545,7 +542,7 @@ Summary: ${summary}`;
 }
 ```
 
-This code has four problems:
+Its problems:
 
 - **A bad reply can give a verdict.** An empty reply and a reply with no `pass` field give `false`, and a reply with `"pass": "false"` gives `true`. A reply in a Markdown fence makes `JSON.parse` throw, and so does an SDK error. Then the caller decides what a throw means. If the caller counts a throw as a fail, an infrastructure problem and a wrong answer look the same.
 - **The prompt has no version.** Edit the string, and old and new results look comparable. They are not.

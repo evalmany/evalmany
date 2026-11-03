@@ -11,7 +11,7 @@ const categoryOf = (ticket: string) =>
     'Reply with the category only.',
   ].join('\n');
 
-/** The refund rules of five clauses. Two questions ask which clause gives an amount. */
+/** The refund rules. The clause questions ask which clause gives an amount. */
 const POLICY = [
   'Refund rules of a file-sharing service (extract):',
   '4.1 Monthly plan: a refund is made within 7 days of the first payment, if the customer used less than 1 GB.',
@@ -24,7 +24,7 @@ const POLICY = [
 /**
  * Easy and hard requests for a router, each with one exact answer: a word, a number of cents or a
  * clause number. The tag is the kind of the request: `rate` checks and `trialkit compare` give a
- * pass rate for each tag. All ten cases were written before any model answered one of them, and the
+ * pass rate for each tag. The cases were written before any model answered one of them, and the
  * answers of the hard cases were worked out by hand and by a script.
  */
 export const questions: EvalCase<string, string>[] = [

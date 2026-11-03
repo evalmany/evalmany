@@ -38,7 +38,7 @@ export function classifyEval(client: OpenAI, model: string) {
     ],
     trials: 3,
     verdict: 'majority',
-    // Every case runs all 3 trials, so the trial pass rates of two models count the same trials.
+    // Every case runs all its trials, so the trial pass rates of two models count the same trials.
     earlyStop: false,
   });
 }

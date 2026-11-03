@@ -75,16 +75,12 @@ The names of the scorers of one eval must differ, so give a name to a second sco
 
 ### Pickers
 
-Most scorers take the same two options, `output` and `expected`.
-
 - `output` picks the field to score from the output of the task. Default: the output itself. The function may return `undefined`. `exact` then fails the score, because nothing equals `undefined`. `schema` gives `undefined` to the validator. The other scorers throw a `TypeError`, which is a `fail`.
 - `expected` is a value, or a function that picks the value from the `expected` of the case. Default: the `expected` of the case. A value in the option (`exact({ expected: 'OK' })`) does not need an `expected` in the case.
 
 The function of `expected` gets the `expected` value of the case, not the case. It is not called for a case that has no `expected`.
 
-When the case has no `expected`, or the function returns `undefined`, the scorer throws `<name>: case <id> has no expected value`. The same holds for an `expected` value that the scorer refuses, for example `numeric` with `expected: 'four'`. An unusable `expected` is a mistake in the dataset, not a wrong answer. So the trial ends in `error` (the error keeps its class, `TypeError`), and the case does not count in the pass rate. The message names the case: fix the dataset.
-
-An unusable output is different: it is a wrong answer, so the score does not pass and the trial fails.
+When the case has no `expected`, or the function returns `undefined`, the scorer throws `<name>: case <id> has no expected value`. The same holds for an `expected` value that the scorer refuses, for example `numeric` with `expected: 'four'`. That is a mistake in the dataset, not a wrong answer: the trial ends in `error` (the error keeps its class, `TypeError`), and the case does not count in the pass rate. The message names the case.
 
 Write the type of a picker once, on its parameter: `output: (triage: Triage) => triage.category`. TypeScript takes the output type of the scorer from it, and checks it against the type that the task returns. When the definition has its types already (`const definition: EvalDefinition<string, Triage, Expected> = { … }`), a picker needs no annotation. A scorer without a picker type fits any task and any dataset.
 

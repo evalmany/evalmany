@@ -17,7 +17,7 @@ npm install --save-dev @trialkit/node-test @trialkit/core
 
 - Peer: `@trialkit/core`. The package has no other peer and no runtime dependencies: `node:test` is part of Node.js.
 - It has an ESM build and a CommonJS build.
-- Node.js 22.12 or later (`engines.node` is `>=22.12`).
+- Node.js 22.12 or later.
 - TypeScript 5.4 or later, because the types use `NoInfer`.
 
 ## Example
@@ -107,7 +107,7 @@ describeEval('classify-strict', { task: classify, trials: 20, verdict: { atLeast
 - `it.for(rows)(name, body)` declares one case for each row. In the name, `$key` stands for the field `key` of the row (`$a.b` for a nested field). The `tags`, `metadata`, `skip` and `xfail` fields of a row are the marks of its case. The body gets `(row, ctx)`.
 - `it.only` and `it.skip` are the `only` and `skip` options of `node:test` (`--test-only` runs the `only` tests). The cases that do not run are left out, as by a name filter, so a set check that covers one is partial.
 
-The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`) and two more members. Each trial calls the body again with a new context.
+The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`), `run` and `score`. Each trial calls the body again with a new context.
 
 - `run(input)` calls the task with the input and the trial context, and returns its output as it is. The input must be JSON, and the call records the attachment `run`. The input of the first `run` call of a trial is the input of the case: a later trial that calls `run` with another input ends in `error`.
 - `score(scorer, output, expected?)` runs a scorer or a judge in this trial and records its score. When the score does not pass, `score` throws `<scorer name>: <reason>`, and the trial fails.
@@ -176,7 +176,7 @@ import { capitalCities } from './capital-cities.eval.mjs';
 evalSuite(capitalCities, { trialTimeoutMs: 30_000 });
 ```
 
-Its options are `SuiteOptions`: the last eight rows of the table above (`name` to `filter`). The trial fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) and the checks are fields of the definition. `evalSuite` rejects them as options (`evalSuite: "trials" is not an option; trials is a field of the definition`).
+Its options are `SuiteOptions`: the rows of the table above from `name` to `filter`. The trial fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) and the checks are fields of the definition. `evalSuite` rejects them as options (`evalSuite: "trials" is not an option; trials is a field of the definition`).
 
 [Runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) in the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
 

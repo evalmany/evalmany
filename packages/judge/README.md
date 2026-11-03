@@ -293,11 +293,11 @@ Label real outputs with the verdict of the judge hidden, and include cases near 
 
 ## Model clients
 
-A judge calls a `ModelClient`: an `id` and `generate(request, signal)`. Two subpaths of this package make one from the SDK that your app uses. `fromFunction` from `@trialkit/core` wraps any other client, and makes a fake model in a test. Give the model to a judge: it passes the signal of the trial and adds `reply.usage` to the trial.
+A judge calls a `ModelClient`: an `id` and `generate(request, signal)`. The subpaths `@trialkit/judge/openai` and `@trialkit/judge/ai-sdk` make one from the SDK that your app uses. `fromFunction` from `@trialkit/core` wraps any other client, and makes a fake model in a test. Give the model to a judge: it passes the signal of the trial and adds `reply.usage` to the trial.
 
 Both clients work the same way:
 
-- They send `temperature` only when the request sets it (`0` is a value), and `maxOutputTokens` only when it is set. A judge sets `temperature` only when you give it the option.
+- They send `temperature` only when the request sets it (`0` is a value), and `maxOutputTokens` only when it is set.
 - With a `jsonSchema` in the request, they ask the provider for structured output, and they set `json` when the reply text parses. When it does not, `json` stays unset and `text` keeps the raw reply: the judge decides what an unreadable reply means.
 - They do not retry and do not stream: the SDK owns transport retries. An error of the SDK (a timeout, a 429 or 5xx after its retries, an abort) is thrown as it is. A judge wraps it as an infrastructure error, so the trial ends in `error`, never in `fail`.
 - The error of an HTTP reply has a `status`, so core also counts it as infrastructure in your own scorer (see [Errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) in the `@trialkit/core` README).
@@ -449,7 +449,7 @@ Use one id per provider and model, so that a change of model shows in the scores
 - The AI SDK retries a failed call (default: 2 retries) before it throws.
 - A provider can ignore a setting that its model does not support, for example `temperature`. The AI SDK then reports a warning.
 
-One adapter covers `ai` 6 and `ai` 7, and it calls the same `generateText` options on both. The one difference that matters is the system message, and judge prompts have one:
+One adapter covers `ai` 6 and `ai` 7 with the same `generateText` options. They differ in how they treat a system message in `messages`, which every judge prompt has:
 
 | `generateText` with a system message in `messages` | `ai` 6                                      | `ai` 7                      |
 | -------------------------------------------------- | ------------------------------------------- | --------------------------- |

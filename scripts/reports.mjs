@@ -1,20 +1,17 @@
-// The history reports of the docs. A Markdown file marks where the report of a history goes:
+// Generates documentation reports between these Markdown markers:
 //
 //   <!-- report:start support-triage -->
-//   ...the text that `trialkit report` writes, made by this script...
+//   ...generated `trialkit report` output...
 //   <!-- report:end -->
 //
-// The name after `report:start` is a key of `REPORTS`: it says which history to read and how to group
-// it. A reader on GitHub sees the report as Markdown. The site shows the same text, and adds the HTML
-// report of the same history in a frame (see `site/scripts/report-pages.mjs`).
+// The marker name selects history and grouping from REPORTS.
+// GitHub shows Markdown; the site adds an HTML frame (site/scripts/report-pages.mjs).
 //
 //   node scripts/reports.mjs            # write the blocks that are out of date (pnpm docs:reports)
 //   node scripts/reports.mjs --check    # list them, and exit with code 1 when there is one
 //
-// A block is generated, so nobody edits it: change the history, then run the script. It runs the
-// built `trialkit` command (`pnpm build` first), and it formats each block with Biome, because Biome
-// formats the Markdown files of the repository (it pads the cells of a table). `pnpm check:docs` runs
-// the check, so a block that nobody refreshed fails `pnpm check`.
+// Change the history, not the generated block. Run `pnpm build`, then this script.
+// Biome formats each block. `pnpm check:docs` rejects stale blocks.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

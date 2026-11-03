@@ -1,7 +1,7 @@
 // The black-box eval of the triage service. It has the dataset, the scorers, the trial policy and the
 // set checks of the component eval. The task differs: it calls the service over HTTP
-// (`POST /triage`), as the client of a user does. It needs only the URL of the service. It does not
-// import the service. Importing this file runs nothing.
+// (`POST /triage`), as the client of a user does, so it needs only the URL of the service and does
+// not import it. Importing this file runs nothing.
 //
 // What the design guide asks of a black-box eval:
 //   - The environment is configuration: `connect(url)`, and the Vitest file reads `TRIAGE_URL`.
@@ -9,7 +9,6 @@
 //     `ctx.skip`, and the suite sets `partialChecks: 'fail'`, so a set check that covers skipped
 //     cases fails. Without that, a service that is down would show as a page of skipped tests.
 //   - Each trial records the request, the response and the request id as its trace link.
-//   - Deterministic scorers check the facts: the category and the priority. The judge reads the summary.
 //
 // The service reports no token usage, so a trial counts the tokens of the judge only.
 import {

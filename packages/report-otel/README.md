@@ -11,7 +11,7 @@ npm install --save-dev @trialkit/report-otel @trialkit/core @opentelemetry/api
 ```
 
 - `@trialkit/core` and `@opentelemetry/api` are peer dependencies. This package has no runtime dependencies.
-- Node.js 22.12 or later (`engines.node` is `>=22.12`).
+- Node.js 22.12 or later.
 - The app must register its own tracer provider, or no spans are exported.
 
 ## API
@@ -86,7 +86,7 @@ A task that calls `ctx.skip` ends its trial without `TrialCompleted`. The report
 
 ## Send to Datadog LLM Observability
 
-Datadog LLM Observability drops every span that has no `gen_ai.*` attribute, and the whole trace when no span has one. Set `genAi: true`, and the three span levels pass that check. The `trialkit.*` attributes stay.
+Datadog LLM Observability drops every span that has no `gen_ai.*` attribute, and the whole trace when no span has one. Set `genAi: true` and every span passes that check. The `trialkit.*` attributes stay.
 
 ```ts
 import { trace } from '@opentelemetry/api';

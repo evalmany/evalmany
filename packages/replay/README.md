@@ -13,7 +13,7 @@ npm install --save-dev @trialkit/replay @trialkit/core
 ```
 
 - `@trialkit/core` is a peer. The package has no runtime dependencies. It uses the helpers of `@trialkit/core/util` (`canonicalJson`, `describeValue`, `errorMessage` and `isPlainObject`), so that your app holds one copy of each.
-- Node.js 22.12 or later (`engines.node` is `>=22.12`).
+- Node.js 22.12 or later.
 - The root entry is runtime-neutral. It needs only `fetch`, `Request`, `Response`, `Headers`, `URL`, `TextDecoder` and the ES2024 string method `toWellFormed`. The `@trialkit/replay/node` subpath uses the file system to load and save cassette files.
 - No global state. The package never patches `fetch` and never reads the environment: the app chooses when to record and when to replay.
 - ESM and CommonJS builds, each with its own type declarations.
@@ -21,7 +21,7 @@ npm install --save-dev @trialkit/replay @trialkit/core
 
 ## Example
 
-A person records the cassette once, with the real server, and this costs money. CI replays it on every change. Your code decides which of the two it does. This example reads one environment variable for it:
+A person records the cassette once, with the real server, which costs money. CI replays it on every change. Your code picks the mode, here with an environment variable:
 
 ```ts
 // model.ts
@@ -199,7 +199,7 @@ A `Cassette` is an array of entries, and each entry is the recording of one requ
 
 `replayFetch`, `recordingFetch`, `loadCassette` and `saveCassette` check a cassette. They throw a `TypeError` that names the part that is wrong, for example `replayFetch: cassette[3].request.url must be an absolute URL, got "/v1/chat"`.
 
-They also refuse a cassette with two entries for the same request, for example `cassette[5] has the same request as cassette[2]; keep one entry`. This holds also when the entries spell the request in two ways that [The same request](#the-same-request) treats as one (`post` and `POST`, or a URL with and without a fragment). Merge such entries.
+They also refuse a cassette with two entries for the same request, for example `cassette[5] has the same request as cassette[2]; keep one entry`. This holds also when the entries spell the request in ways that [The same request](#the-same-request) treats as one (`post` and `POST`, or a URL with and without a fragment). Merge such entries.
 
 A cassette keeps the URL, the body and the responses as they are. Treat it as a file that you commit:
 

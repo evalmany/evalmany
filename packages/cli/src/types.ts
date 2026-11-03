@@ -10,7 +10,6 @@ import type {
 /** The trial policy of a run, as `RunStarted` records it: every field is set. */
 export type RunPolicy = Required<TrialPolicy>;
 
-/** Why a run stopped early: the token budget kept a trial from starting, or the run signal aborted. */
 /** Why a run stopped early: core writes `tokenBudget`, `signal` or `error`; a newer writer may add others. */
 export type StoppedBy = NonNullable<RunSummary['stoppedBy']> | (string & {});
 

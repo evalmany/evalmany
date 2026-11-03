@@ -20,7 +20,7 @@ export function triageEval(client: OpenAI, config: Config) {
     scorers: [exact({ name: 'category', output: ({ category }: Reply) => category })],
     trials: 3,
     verdict: 'majority',
-    // Every case runs all 3 trials, so two configs count the same trials.
+    // Every case runs all its trials, so two configs count the same trials.
     earlyStop: false,
   });
 }

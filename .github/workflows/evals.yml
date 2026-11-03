@@ -1,21 +1,17 @@
 name: evals (real models, paid)
 
-# The only workflow that calls real models. It runs only by hand, with the models typed in, so CI
-# never pays for inference: `check.yml` runs the same eval on recorded replies (the `replay` project).
-#
-# It runs the support-triage eval, appends the JSON Lines records to the `eval-history` branch, and
-# publishes a trend report. Each of its three jobs has the one right that it needs:
+# Manual, paid support-triage eval. `check.yml` replays recorded replies without paid calls.
+# Appends JSON Lines records to `eval-history` and publishes a trend report.
+# Jobs use separate permissions:
 #
 #   eval     has the key and runs the code of the repository. It cannot push.
 #   publish  pushes to the `eval-history` branch. It has no key and runs no code of the repository.
 #   report   builds the report from the branch. It has no key and cannot push.
 #
-# The key is the OPENROUTER_API_KEY secret of the `evals` environment, not a repository secret, so
-# that a workflow on another branch cannot read it. Set the environment up once, in the settings of
-# the repository (see "The evals environment" in examples/support-triage/README.md):
+# Store OPENROUTER_API_KEY in the `evals` environment, not as a repository secret.
+# Restrict the environment to `main` (see examples/support-triage/README.md):
 #
-#   1. Make an OpenRouter key for this workflow only, with a credit limit (for example USD 5). The
-#      limit is what a leaked key can spend.
+#   1. Create a workflow-only OpenRouter key with a credit limit (for example USD 5).
 #   2. Environments > New environment, named `evals`. Deployment branches: only `main`. Required
 #      reviewers: optional; a reviewer then approves each run before it can use the key.
 #   3. Add the secret OPENROUTER_API_KEY to that environment. Delete a repository secret of that name.

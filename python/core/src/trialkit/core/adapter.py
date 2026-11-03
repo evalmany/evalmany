@@ -431,8 +431,8 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
 
     The eval has a name, a `task` that each `run(input)` of a test calls (`(input)` or
     `(input, ctx)`, a coroutine function or a plain function), and the options of the definition
-    form: the four fields of the trial policy (`trials`, `verdict`, `early_stop` and
-    `error_retries`), `checks`, and the options of `create_suite` (`name` is the first argument).
+    form: the trial policy fields (`trials`, `verdict`, `early_stop` and `error_retries`), `checks`,
+    and the options of `create_suite` (`name` is the first argument).
     Each of them may be `None`: that is its default. The eval name is also the id of its dataset.
 
     - `assertion_errors`: the classes of the errors that mean a body failed, and not that it went

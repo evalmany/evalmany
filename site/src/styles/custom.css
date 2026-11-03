@@ -1,6 +1,6 @@
 /*
  * Starlight's defaults, with one accent colour: the green-blue of a passing trial.
- * The colours are the three accent variables of Starlight, for the dark and the light theme.
+ * The colours are the accent variables of Starlight, for the dark and the light theme.
  * Text on `accent` in the light theme has a contrast of at least 4.5:1.
  */
 :root {

@@ -37,8 +37,8 @@ import { describeValue, errorMessage, isPlainObject } from './util.js';
 import { requireText, suggestion, validateTestOptions } from './validate.js';
 
 /**
- * The options of `describeEval`: the options of `evalSuite`, the task, the four fields of the trial
- * policy (as in a definition) and the checks.
+ * The options of `describeEval`: the options of `evalSuite`, the task, the trial policy fields
+ * (as in a definition) and the checks.
  */
 export interface EvalOptions<I, O> extends SuiteOptions, TrialPolicy {
   /** The function that `run` calls: usually the app's own entry, `(input, { signal }) => output`. */

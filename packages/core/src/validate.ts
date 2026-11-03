@@ -54,7 +54,7 @@ export interface Validated {
  * `TypeError` for any other value that is not valid. `createSuite` calls it too, so that a test
  * file fails when the suite is declared, not in each test. The first error that it finds wins: the
  * options come first, then the definition (its name, task, scorers, set checks, dataset, a field
- * that a definition does not have, and the four fields of the policy). It does not check that the
+ * that a definition does not have, and the policy fields). It does not check that the
  * values of the dataset are JSON: `canonicalCases` does that.
  */
 export function validate<I, O, E>(
@@ -176,8 +176,8 @@ export interface ValidatedTestOptions {
 
 /**
  * Throws for the eval name or the options of `describeEval` that `startRun` or `createSuite` would
- * refuse, with the same messages, and for a key that is not an option of `describeEval`. The four
- * fields of the policy are top-level options, as in a definition.
+ * refuse, with the same messages, and for a key that is not an option of `describeEval`. The policy
+ * fields are top-level options, as in a definition.
  */
 export function validateTestOptions(name: unknown, options: unknown): ValidatedTestOptions {
   if (!isObject(options)) {

@@ -1,6 +1,6 @@
 """The trial policy: validation, the passes that a verdict needs, and the verdict of a case.
 
-A definition (and an eval of the test form) has the four fields of the policy at the top level:
+A definition (and an eval of the test form) has the policy fields at the top level:
 `trials`, `verdict`, `early_stop` and `error_retries`. `resolve_policy` checks them and gives the
 `TrialPolicy` that a run uses. That class is not part of the API: nobody gives a policy to a run.
 """
@@ -33,7 +33,7 @@ class TrialPolicy:
 def resolve_policy(
     trials: object, verdict: object, early_stop: object, error_retries: object
 ) -> TrialPolicy:
-    """The policy to run, from the four fields that a definition or a test form eval gives.
+    """The policy to run, from the fields that a definition or a test form eval gives.
 
     A field that is `None` has its default: one trial, the verdict `"all"`, early stop, and no
     retry of an `error`. A whole `float`, such as `3.0`, counts as the `int`. Raises a `ValueError`

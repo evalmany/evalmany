@@ -1,10 +1,8 @@
 # Example: config from a database
 
-This example teaches one thing: gate a config that lives outside the code.
+Gate a config that lives outside the code. The model, the effort, the prompts and the response schema of an LLM step often sit in a database that a person edits in an admin screen. Such an edit goes live without a pull request, so no test runs. trialkit never stores or edits a config. It records which config each run used, and `trialkit compare` can fail a change to a config before it goes live.
 
-The model, the effort, the prompts and the response schema of an LLM step often sit in a database that a person edits in an admin screen. Such an edit goes live without a pull request, so no test runs. trialkit never stores or edits a config. It records which config each run used, and `trialkit compare` can fail a change to a config before it goes live.
-
-`db.json` stands in for the product database. It has two rows: `production`, which the app uses, and `candidate`, a change that someone wants to make. The rows differ in two fields. The model, the first prompt and the response schema are the same.
+`db.json` stands in for the product database. Its rows are `production`, which the app uses, and `candidate`, a change that someone wants to make. They differ in `effort` and `systemPrompt`; the model, the first prompt and the response schema are the same.
 
 | Field          | `production`                                                                                                                                     | `candidate`                                                                                                   |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
@@ -17,11 +15,11 @@ The candidate lowers the effort to save tokens, and it states the rule in fewer 
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `db.json`, `src/db.ts`             | The database, and the only code that reads it: `readConfig(name)`.                                                                                                                   |
 | `src/classify.ts`                  | The app: one model call. It builds the whole request from a config and the ticket: the model, `reasoning_effort`, the system prompt, the first user message and the response schema. |
-| `tickets.ts`, `triage.eval.ts`     | The eval of one config, `triageEval(client, config)`: 7 tickets with 3 trials each, and an exact check of the category. The config is the only thing that differs between two calls. |
+| `tickets.ts`, `triage.eval.ts`     | The eval of one config, `triageEval(client, config)`: the tickets, 3 trials each, and an exact check of the category. The config is the only thing that differs between two calls.   |
 | `triage.eval.test.ts`              | The gate on `production`: `evalSuite` runs the eval on the row that the app reads now. It runs in `pnpm test`, on a recording.                                                       |
 | `promote.ts`, `scripts/promote.ts` | The promotion check: the same eval on `production` and on a candidate, and then `trialkit compare`.                                                                                  |
 | `openrouter.ts`                    | The OpenAI client for [OpenRouter](https://openrouter.ai), and where its HTTP calls go: to the network or to the cassette.                                                           |
-| `cassette.json`, `history/`        | The replies of the model in two recordings, and the JSON Lines record of each run, with its `config`.                                                                                |
+| `cassette.json`, `history/`        | The replies of the model in the latest recording, and the JSON Lines record of each run, with its `config`.                                                                          |
 
 ## Run it
 
@@ -47,7 +45,7 @@ evalSuite(
 );
 ```
 
-`runOptions` gives the run its `config` and two labels. The run records the config as it is, with its `sha256:` hash. The label `configName` is the name of the row. The label `model` says `replay:` for a replayed run, so that a report never mixes it with a real run.
+`runOptions` gives the run its `config` and its labels. The run records the config as it is, with its `sha256:` hash. The label `configName` is the name of the row. The label `model` says `replay:` for a replayed run, so that a report never mixes it with a real run.
 
 A case that fails turns the test red. So does an edit of the row: the request is new, the cassette has no reply for it, the replay answers 404, and the case ends in `error`. Record again (see below).
 
@@ -90,7 +88,7 @@ trialkit: regression in 1 eval:
 Do not promote "candidate": trialkit compare exited with code 1. "production" stays as it is.
 ```
 
-The run ids change in each run. The two tables of pass rates are cut. The script passes the full hashes that the two runs recorded. The history is `history/` in a recording, and a temporary folder in any other mode. This command, with the short hashes that a report shows, gives the same decision on `history/`:
+The run ids change in each run. The tables of pass rates are cut. The script passes the full hashes that the two runs recorded. The history is `history/` in a recording, and a temporary folder in any other mode. This command, with the short hashes that a report shows, gives the same decision on `history/`:
 
 ```sh
 trialkit compare history history --by config --base-config sha256:e45aace9b6d9 --head-config sha256:3224dc6fbb33 --fail-on-regression
@@ -101,8 +99,6 @@ Both runs are in one history, so `--base-config` and `--head-config` keep the ru
 `--fail-on-regression` makes the exit code the decision: 1 when a case tagged `regression` goes from pass to fail, when a case ends in `error`, or when the interval of the change of the trial pass rate is below 0. The script exits with that code. It never writes to the database. For a candidate that passes, it prints the update that it would make, and your deploy step makes it.
 
 ## The result
-
-The report below comes from the four runs in `history/`: two recordings of each row. `pnpm docs:reports` (in the repository root) writes it from them. Do not edit it by hand.
 
 <!-- report:start config-from-db -->
 
@@ -127,11 +123,11 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-`--by config,configName` makes one series for each config and row name: the short hash says which config ran, and the name says which row it came from. Production passed all 7 cases in both recordings. The candidate failed the same two cases in both: `crash-and-charge` and `feature-and-login`.
+`--by config,configName` makes one series for each config and row name: the short hash says which config ran, and the name says which row it came from. Production passed all 7 cases in both recordings. The candidate failed the same cases in both: `crash-and-charge` and `feature-and-login`.
 
 ## The same for another store
 
-The moves do not depend on where the config lives: read the active config, give it to the run as `config`, and compare the candidate with production by config. This example runs the first case only.
+Read the active config, pass it to the run as `config`, and compare the candidate with production. The same pattern works outside a database:
 
 - **A file in the repository.** Read it as `readConfig` does. The pull request that edits the file is the candidate, and its CI run compares it with the base.
 - **An MLflow Prompt Registry alias.** `loadPrompt({ host, name: 'triage', alias: 'production' })` of `@trialkit/report-mlflow` reads an open-source MLflow server, and returns the template, the version and the URI of the version that the alias points to. Pass it as `config`, load the candidate by its `version`, and move the alias when the gate passes.

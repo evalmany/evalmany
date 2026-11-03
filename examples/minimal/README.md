@@ -1,11 +1,11 @@
 # Example: minimal
 
-This example teaches one thing: an eval as tests, with exact checks and a judge.
+Write an eval as Vitest tests: exact checks for the category of a support ticket, and a judge for its summary.
 
 - `src/classify.ts` is the production code: one model call that returns the category of a support ticket and a one-sentence summary. It takes the OpenAI client as an argument, so an eval can give it a client that replays.
-- `classify.eval.test.ts` is the eval. It is a normal Vitest file. `describeEval` makes each `it` one case, and the body of an `it` runs as up to three trials (`trials: 3`). A case passes when most of its trials pass (`verdict: 'majority'`).
-  - Three cases check the category with `expect`, because a category is a class. One of them has the tag `regression`.
-  - Two cases grade the summary with a judge, because a summary is free text. `score(summary, output)` runs a `rubricJudge` from `@trialkit/judge`: a second model call that reads the ticket and the summary, and decides whether the summary meets the rubric.
+- `classify.eval.test.ts` is the eval, a normal Vitest file. `describeEval` makes each `it` one case, and the body of an `it` runs as up to three trials (`trials: 3`). A case passes when most of its trials pass (`verdict: 'majority'`).
+  - Cases check the category with `expect`, because a category is a class. `crash` has the tag `regression`.
+  - Cases grade the summary with a judge, because a summary is free text. `score(summary, output)` runs a `rubricJudge` from `@trialkit/judge`: a second model call that reads the ticket and the summary and decides whether the summary meets the rubric.
 - `openrouter.ts` makes the OpenAI client for [OpenRouter](https://openrouter.ai) and decides where its HTTP calls go: to the cassette, or to the network. The app step and the judge use this one client.
 - `cassette.json` holds the replies of the models in one real run: the task model (`z-ai/glm-5.3-flash`) and the judge model (`anthropic/claude-haiku-5.5`).
 - `vitest.config.ts` turns on the verbose reporter, and makes `pnpm record` set `TRIALKIT_RECORD` in every shell.
@@ -47,8 +47,6 @@ A replay answers only the exact request that was recorded. A change to the promp
 
 A recording is one sample of the models. When a case fails in a recording, that is a result: fix the prompt in `src/classify.ts` and record again. Do not edit the cassette, and do not mark the case as expected to fail.
 
-The recording in this repository made 14 model calls: 10 for the task (5 cases, 2 trials each) and 4 for the judge (2 cases, 2 trials each). They used 3,827 input tokens and 2,615 output tokens, and OpenRouter billed $0.0013 (the `usage.cost` of each reply in `cassette.json`). A failing trial adds calls, because a case runs at most three trials.
+The recording in this repository made 14 model calls (10 for the task, 4 for the judge). They used 3,827 input tokens and 2,615 output tokens, and OpenRouter billed $0.0013 (the `usage.cost` of each reply in `cassette.json`). A failing trial adds calls, because a case runs at most three trials.
 
-Models: [`examples/compare-models`](../compare-models) runs one eval on two similarly priced models, and its report and `trialkit compare` show how they differ.
-
-Next: [`examples/support-triage`](../support-triage) shows everything together: unit tests, a component eval on three models, a black-box eval of an HTTP service, a calibrated judge, recorded replies for CI, and a history of runs.
+Next: [`examples/compare-models`](../compare-models) runs one eval on two similarly priced models, and its report and `trialkit compare` show how they differ. [`examples/support-triage`](../support-triage) combines unit tests, a component eval, a black-box eval of an HTTP service, a calibrated judge, recorded replies for CI, and a history of runs.

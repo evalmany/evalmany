@@ -2,10 +2,9 @@
 // and no fees.
 //
 // A cassette is one JSON file. For each request body it holds the response bodies that the server
-// gave, in the order of the calls. `recordingFetch` wraps the real `fetch` and writes the file during
-// a real run. `replayFetch` serves the file back. Give either one to the app's real SDK client (the
-// `fetch` option of `modelFromEnv`): the request builder, the SDK and the parser still run, and only
-// the network is replaced.
+// gave, in the order of the calls. Give `recordingFetch` or `replayFetch` to the app's real SDK
+// client (the `fetch` option of `modelFromEnv`): the request builder, the SDK and the parser still
+// run, and only the network is replaced.
 //
 // A request finds its replies by the SHA-256 of its body, so a replay only answers the exact request
 // that was recorded. A changed prompt, model or judge rubric is a different request: it gets HTTP 404

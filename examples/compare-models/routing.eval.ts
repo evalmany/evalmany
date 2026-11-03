@@ -7,9 +7,9 @@ import { ask } from './src/ask.ts';
 
 /**
  * The routing eval of one model: easy and hard questions, each with one exact answer. Every trial
- * records the model that served it (a router picks one) and the price. The thresholds of the two
- * set checks are in the README. Each is a bar on the cases of one tag, not a gate: a comparison is
- * a measurement.
+ * records the model that served it (a router picks one) and the price. The thresholds of the set
+ * checks are in the README. Each is a bar on the cases of one tag, not a gate: a comparison is a
+ * measurement.
  */
 export function routingEval(client: OpenAI, model: string) {
   return defineEval({
@@ -29,7 +29,7 @@ export function routingEval(client: OpenAI, model: string) {
     ],
     trials: 3,
     verdict: 'majority',
-    // Every case runs all 3 trials, so the cost and the served models of a model count the same trials.
+    // Every case runs all its trials, so the cost and the served models of a model count the same trials.
     earlyStop: false,
   });
 }

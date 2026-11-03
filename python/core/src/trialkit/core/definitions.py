@@ -241,11 +241,11 @@ class EvalDefinition(Generic[InputT, OutputT, ExpectedT]):
     function. A plain function runs in a worker thread, so a call that blocks does not stop the
     time limit of the trial or the other cases.
 
-    The trial policy is four fields, with the names and the defaults of the options of
-    `describe_eval`: how many trials a case gets, and how they become one verdict. Each of them,
-    and `checks`, may be `None`: that is the default. A whole `float` such as `3.0` counts as `3`.
-    Give them by keyword. `policy` is gone: a definition that gives it raises a `TypeError` that
-    says where its fields went.
+    The trial policy fields have the names and the defaults of the options of `describe_eval`: how
+    many trials a case gets, and how they become one verdict. Each of them, and `checks`, may be
+    `None`: that is the default. A whole `float` such as `3.0` counts as `3`. Give them by keyword.
+    `policy` is gone: a definition that gives it raises a `TypeError` that says where its fields
+    went.
     """
 
     name: str

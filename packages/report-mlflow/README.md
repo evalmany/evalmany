@@ -16,7 +16,7 @@ npm install --save-dev @trialkit/report-mlflow @trialkit/core
 ```
 
 - `@trialkit/core` is a peer dependency.
-- Node.js 22.12 or later (`engines.node` is `>=22.12`). The root entry needs only a runtime that has `fetch`.
+- Node.js 22.12 or later. The root entry needs only a runtime that has `fetch`.
 
 ## Example
 

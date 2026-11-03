@@ -168,7 +168,7 @@ export function judgeParams(judges: ReadonlyMap<string, Judge>): Entry[] {
  * - `cases.pass_rate` and `trials.pass_rate`, each with its 95% Wilson bounds (`.low` and
  *   `.high`). They count the cases that ended in `pass` or `fail`, as `rate()` of
  *   `@trialkit/core` does, and the trials of those cases.
- * - The same six rate metrics for each case tag, under `tag.<tag>.`.
+ * - The same rate metrics for each case tag, under `tag.<tag>.`.
  *
  * A rate over no case, or over no trial, is left out.
  */

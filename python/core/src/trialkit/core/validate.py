@@ -138,7 +138,7 @@ def check_eval(name: object, task: object, checks: object) -> bool:
     """Checks the parts of an eval of the test form that it declares before it has cases.
 
     They are the name, the task and the set checks, with the checks of `check_definition`. Returns
-    whether the task takes `(input, ctx)`. The four fields of the trial policy have their own check:
+    whether the task takes `(input, ctx)`. The trial policy fields have their own check:
     `resolve_policy`.
     """
     __tracebackhide__ = True
@@ -161,7 +161,7 @@ def check_marks(cases: Sequence[EvalCase[Any, Any]]) -> None:
 def check_case_marks(
     tags: object, metadata: object, skip: object, xfail: object, path: str
 ) -> None:
-    """Checks the four marks of one case. `path` names the case in the message.
+    """Checks the marks of one case. `path` names the case in the message.
 
     `tags` is a list or tuple of strings, `metadata` is a dict whose keys are strings and whose
     values are JSON (the hash of the dataset checks the values), and `skip` and `xfail` are

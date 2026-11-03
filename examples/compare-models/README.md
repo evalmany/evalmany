@@ -1,15 +1,15 @@
 # Example: compare models
 
-This example teaches one thing: compare models on the same eval. It has two comparisons, called sets: `compare-classify`, the default, and `routing` (see Testing Jev, below).
+Compare models on the same eval. Each comparison is called a set: `compare-classify` (the default) and `routing` (see Testing Jev, below).
 
-The first eval, `compare-classify`, classifies 12 support tickets with each of two models that cost about the same: `z-ai/glm-5.3-flash` and `inclusionai/ling-3.0-flash`. The prompt, the tickets, the checks and the trial policy are the same for both, so the model is the only thing that varies. A comparison is a measurement, not a gate: a ticket that one model gets wrong is a result. So the eval runs as a script, not as a Vitest suite that goes red.
+`compare-classify` classifies support tickets with each of two models that cost about the same: `z-ai/glm-5.3-flash` and `inclusionai/ling-3.0-flash`. The prompt, the tickets, the checks and the trial policy are the same for both, so the model is the only thing that varies. A comparison is a measurement, not a gate: a ticket that one model gets wrong is a result. So the eval runs as a script, not as a Vitest suite that goes red.
 
 - `src/classify.ts` is the production code: one model call that returns the category of a support ticket and a one-sentence summary. The prompt gives the rule for a ticket that fits more than one category: the first of `billing`, `account`, `bug` and `other` wins.
-- `tickets.ts` is the dataset: 12 tickets, each with its expected category and a tag for its kind. 3 are `plain`. 9 are hard on purpose, so that the models can differ: 3 `ambiguous` (one problem that fits two categories), 2 `sarcasm`, 2 `non-english` (German and Japanese) and 2 `two-problems`.
-- `classify.eval.ts` is the eval definition, `classifyEval(client, model)`. Its name is `compare-classify`, because the eval of [`examples/minimal`](../minimal) is named `classify` and a report pairs runs by eval name. The `category` scorer is `exact`, because a category is a class. The `summary` scorer is a `rubricJudge` from `@trialkit/judge`: a second model (`anthropic/claude-haiku-5.5`) that reads the ticket and the summary. A definition scores every case with every scorer, so the judge grades all 12 summaries. A case runs 3 trials and passes when 2 pass (`verdict: 'majority'`). `earlyStop: false` makes every case run all 3 trials, so both models count the same 36 trials.
+- `tickets.ts` is the dataset: 12 tickets, each with its expected category and a tag for its kind. `plain` tickets are easy. The others are hard on purpose, so that the models can differ: `ambiguous` (one problem that fits two categories), `sarcasm`, `non-english` (German and Japanese) and `two-problems`.
+- `classify.eval.ts` is the eval definition, `classifyEval(client, model)`. Its name is `compare-classify`, because the eval of [`examples/minimal`](../minimal) is named `classify` and a report pairs runs by eval name. The `category` scorer is `exact`, because a category is a class. The `summary` scorer is a `rubricJudge` from `@trialkit/judge`: a second model (`anthropic/claude-haiku-5.5`) that reads the ticket and the summary. A definition scores every case with every scorer, so the judge grades every summary. A case runs 3 trials and passes when 2 pass (`verdict: 'majority'`). `earlyStop: false` makes every case run all its trials, so both models count the same trials.
 - `compare-models.ts` lists the sets (`SETS`: an eval and its models) and runs the eval of a set for each of its models with `runEval`, four cases at a time. It labels each run with its `model` and `env`. `scripts/compare.ts` calls it and prints the result of each model. `--set <name>` chooses the set.
 - `openrouter.ts` makes the OpenAI client for [OpenRouter](https://openrouter.ai) and decides where its HTTP calls go: to the network or to a cassette. A model has one client for its task and for the judge that grades it, so its cassette in `cassettes/<set>/` holds its task replies and, in `compare-classify`, the judge replies about them.
-- `history/` holds the JSON Lines record of two recorded runs of each model of each set, in `history/<set>/<model>/`. Each run has the labels `model` and `env=local`.
+- `history/` holds the JSON Lines record of the recorded runs of each model of each set, in `history/<set>/<model>/`. Each run has the labels `model` and `env=local`.
 - `compare-models.test.ts` is the only test file. See Why a script, and what the test checks, below.
 
 ## The models
@@ -49,15 +49,13 @@ The run ids change in each run. The label `replay:` keeps a replayed run apart f
 
 ## Why a script, and what the test checks
 
-A Vitest suite for each model (`describeEval`, or `evalSuite` for a definition) fails when a case fails. That is right for a gate on the model that you ship. It is wrong for a comparison: a ticket that one model gets wrong is the result, and it must not turn `pnpm test` red. So the comparison is a script with `runEval`, as the [guide](../../docs/guide.md) shows for a comparison of models.
+A Vitest suite for each model (`describeEval`, or `evalSuite` for a definition) would fail when a case fails: right for a gate on the model that you ship, wrong for a comparison. So the comparison is a script with `runEval`, as the [guide](../../docs/guide.md) shows for a comparison of models.
 
-`pnpm test` replays the cassettes through the same code as the script, and for each set it checks two things. Every case gets a verdict: a case in `error` means that the cassette is stale, because the prompt, a ticket, a question or the rubric changed and the replay answers 404. And the outcomes of each case and of each set check equal those of the latest run in `history/<set>/<model>/`. A wrong answer in the recording does not fail the test. A third test checks that every trial of `routing` recorded the model that served it and its price.
+`pnpm test` replays the cassettes through the same code as the script. For each set, it checks that every case gets a verdict (a case in `error` means that the cassette is stale: the prompt, a ticket, a question or the rubric changed, and the replay answers 404), and that the outcomes of each case and of each set check equal those of the latest run in `history/<set>/<model>/`. A wrong answer in the recording does not fail the test. Another test checks that every trial of `routing` recorded the model that served it and its price.
 
-This example stays out of the PR gate (`.github/workflows/check.yml`): a comparison is a measurement, and its test writes no `eval-results/` for the gate to compare.
+This example stays out of the PR gate (`.github/workflows/check.yml`): its test writes no `eval-results/` for the gate to compare.
 
 ## The result
-
-The report below comes from the four runs in `history/compare-classify/`. `pnpm docs:reports` (in the repository root) writes it from them. Do not edit it by hand.
 
 <!-- report:start compare-models -->
 
@@ -82,7 +80,7 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-The report has no cost. This table has it, and the cases that did not pass. The cost is the sum of `usage.cost` of the replies in the cassette of the model: 36 task replies and 36 judge replies. The cassette holds the second run.
+The report has no cost. This table adds it, and the cases that did not pass. The cost is the sum of `usage.cost` of the replies in the cassette of the model (36 task replies and 36 judge replies). The cassette holds the second run.
 
 | Model                        | Cost of the run | Task calls | Judge calls | Cases that failed            | Cases with trials that disagreed              |
 | ---------------------------- | --------------- | ---------- | ----------- | ---------------------------- | --------------------------------------------- |
@@ -91,18 +89,18 @@ The report has no cost. This table has it, and the cases that did not pass. The 
 
 How to read it:
 
-- **No proven difference in the rates.** The 95% intervals of the two trial pass rates overlap (94.4% with 81.9–98.5%, and 97.2% with 85.8–99.5%), and so do those of the case pass rates. Overlapping intervals mean that the data do not prove a difference. `trialkit compare` says the same: the trial pass rate is 2.8 points higher for Ling, with a 95% interval from −9.3 to +15.6 points. With 36 trials, the interval of a trial pass rate is 14 to 17 points wide.
+- **No proven difference in the rates.** The 95% intervals of the two trial pass rates overlap (94.4% with 81.9–98.5%, and 97.2% with 85.8–99.5%), and so do those of the case pass rates. `trialkit compare` says the same: the trial pass rate is 2.8 points higher for Ling, with a 95% interval from −9.3 to +15.6 points. With 36 trials, the interval of a trial pass rate is 14 to 17 points wide.
 - **One ticket is a lead.** The models differ on `invite-greyed`, and only there. The rule of the prompt gives `account`: the ticket is about team members and the plan, and it is also a broken button. In the two runs, GLM answered `bug` in 5 of 6 trials, and Ling answered `account` in 6 of 6. Two earlier recordings of this eval (made with a Vitest suite for each model, and not kept here) gave `bug` in 6 of 6 trials of GLM. The ticket was not picked blind: before the first recording I tried 26 tickets on both models, 10 of the 12 tickets here are among them, and `invite-greyed` stayed in after GLM answered `bug` once in three trials. A lead is not a proof. Read the replies, and add tickets of that kind.
 - **A provider is not a model.** OpenRouter picks a provider for each request. In the cassette, OpenInference answered the three trials of `invite-greyed` for GLM (`bug`, `bug`, `account`), and it answered that ticket in the two earlier recordings too. Nothing here pins a provider, so the comparison measures what OpenRouter routed. To compare the models alone, pin one provider with the `provider` field of the request: `only` and `allow_fallbacks` in [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection).
 - **The judge costs more than the task.** The 36 judge calls cost 2.5 to 3.5 times as much as the 36 task calls, because a judge call has a prompt about four times as long: the rubric, the ticket and the summary. The judge is also a source of failures: in run 2 it failed one summary of Ling, because the summary added the word "recent" before "update".
 
 ## Testing Jev
 
-[`typesafe/jev-router`](https://openrouter.ai/typesafe/jev-router) (Jev) is a router: it picks the model and the reasoning effort for each request. The models API lists no price for it (`-1`): a request costs what the model that Jev picked costs. A router promises two things: it is cheap on easy requests, and it loses no quality on hard ones. The `routing` eval tests both, with `z-ai/glm-5.3-flash` as the baseline. Run it with `pnpm compare --set routing`. The default set stays `compare-classify`.
+[`typesafe/jev-router`](https://openrouter.ai/typesafe/jev-router) (Jev) is a router: it picks the model and the reasoning effort for each request. The models API lists no price for it (`-1`): a request costs what the model that Jev picked costs. A router promises to be cheap on easy requests and to lose no quality on hard ones. The `routing` eval tests both, with `z-ai/glm-5.3-flash` as the baseline.
 
-- `questions.ts` has 10 questions with one exact answer each. 5 are `easy`: the category of a one-line ticket. 5 are `hard`: the refund for three invoice lines under a rule with a trap (a line that began in the middle of the period, a currency, a credit), or the clause of a short policy that decides, when a date has to be counted. I wrote all 10 before any model answered one of them.
-- `src/ask.ts` is the production code: one model call that returns the answer, the model that served the request (`completion.model`) and its price (`usage.cost`). `routing.eval.ts` scores each answer with `exact`: no judge. A case runs 3 trials and passes when 2 pass, and `earlyStop: false` runs all 3. Each trial records the served model (the attachment `servedModel`) and the price (the metric `costUsd`).
-- Two set checks are the bars, and I set them before the first recording. `easy` needs all 5 easy cases (`atLeast(1)`). `hard` needs at least 4 of the 5 hard cases (`atLeast(0.8)`). A bar is a result of one run, not a gate. "Cheap on easy requests" is a reading of the cost tables below, because a `rate` check counts passes only: Jev must cost less for an easy trial than for a hard trial.
+- `questions.ts` has 10 questions with one exact answer each. `easy` questions ask the category of a one-line ticket. `hard` questions ask the refund for three invoice lines under a rule with a trap (a line that began in the middle of the period, a currency, a credit), or the clause of a short policy that decides, when a date has to be counted. I wrote them all before any model answered one.
+- `src/ask.ts` is the production code: one model call that returns the answer, the model that served the request (`completion.model`) and its price (`usage.cost`). `routing.eval.ts` scores each answer with `exact`: no judge. It has the trial policy of `compare-classify`. Each trial records the served model (the attachment `servedModel`) and the price (the metric `costUsd`).
+- The set checks are the bars, and I set them before the first recording. `easy` needs all 5 easy cases (`atLeast(1)`). `hard` needs at least 4 of the 5 hard cases (`atLeast(0.8)`). A bar is a result of one run, not a gate. "Cheap on easy requests" is a reading of the cost tables below, because a `rate` check counts passes only: Jev must cost less for an easy trial than for a hard trial.
 
 ```text
 $ pnpm compare --set routing
@@ -115,7 +113,7 @@ routing [model=replay:z-ai/glm-5.3-flash, env=local]: 10 pass (run 7bff5baf-f3d1
   ✓ check "hard"  pass  5/5 cases passed (100.0%, 95% CI 56.6%–100.0%); needs ≥ 80.0%
 ```
 
-The report below comes from the four runs in `history/routing/`, two for each model. It shows the latest run of each model, and it has no price and no served model. The two tables read those from the same files (the metric `costUsd` and the attachment `servedModel` of each trial), and they pool the two runs of a model, so each row counts 30 trials.
+The report shows the latest run of each model, and it has no price and no served model. The tables after it read those from the same files (the metric `costUsd` and the attachment `servedModel` of each trial) and pool the two runs of a model, so each row counts 30 trials.
 
 <!-- report:start compare-models-routing -->
 
@@ -140,14 +138,14 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-Easy tickets, 5 cases:
+Easy tickets:
 
 | Model                 | Trials passed (95% CI)         | Mean cost per trial | Served models (trials)                                                                                                                   |
 | --------------------- | ------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `typesafe/jev-router` | 30 of 30, 100.0% (88.6–100.0%) | $0.000700           | `anthropic/claude-sonnet-5.5` 12, `moonshotai/kimi-k3.1-pro` 6, `x-ai/grok-4.7` 6, `openai/gpt-6.1-sol` 5, `anthropic/claude-opus-5.5` 1 |
 | `z-ai/glm-5.3-flash`  | 30 of 30, 100.0% (88.6–100.0%) | $0.000033           | `z-ai/glm-5.3-flash` 30                                                                                                                  |
 
-Hard questions, 5 cases:
+Hard questions:
 
 | Model                 | Trials passed (95% CI)       | Mean cost per trial | Served models (trials)                                                                           |
 | --------------------- | ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
@@ -166,6 +164,6 @@ A replay answers only the exact request that was recorded. A change to the promp
 
 A recording is one sample, and OpenRouter can route a model to other providers the next time. Jev can pick other models, too. A case that a model fails is a result of the comparison. Do not edit a cassette, do not mark the case as expected to fail, and do not tune the prompt to one model: a change of the prompt changes the question for both.
 
-A recording of `compare-classify` makes 144 model calls: for each model, 36 task calls (12 tickets, 3 trials) and 36 judge calls. OpenRouter billed $0.013 for the two cassettes together (`usage.cost` of each reply). A recording of `routing` makes 60 model calls: for each model, 30 task calls (10 questions, 3 trials). OpenRouter billed $0.029 for the two cassettes together, and $0.060 for the two recordings.
+A recording of `compare-classify` makes 144 model calls (for each model, 36 task calls and 36 judge calls). OpenRouter billed $0.013 for the two cassettes together (`usage.cost` of each reply). A recording of `routing` makes 60 model calls (30 task calls for each model). OpenRouter billed $0.029 for the two cassettes together, and $0.060 for the two recordings.
 
-Next: [`examples/support-triage`](../support-triage) shows everything together: unit tests, a component eval on three models, a black-box eval of an HTTP service, a calibrated judge, recorded replies for CI, and a history of runs.
+Next: [`examples/support-triage`](../support-triage) combines unit tests, a component eval, a black-box eval of an HTTP service, a calibrated judge, recorded replies for CI, and a history of runs.

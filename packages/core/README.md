@@ -1,8 +1,8 @@
 # @trialkit/core
 
-The engine of trialkit. It runs each case of an eval as repeated trials, decides the outcome of each case, evaluates set checks over the cases, and sends events to reporters. It also has the pass-rate statistics, the model port, two reporters and a few utilities.
+The engine of trialkit. It runs each case of an eval as repeated trials, decides the outcome of each case, evaluates set checks over the cases, and sends events to reporters. It also has the pass-rate statistics, the model port, reporters and utilities.
 
-An eval has two forms that make the same run and write the same record:
+An eval is declared as a test or as a definition. Both forms make the same run and write the same record:
 
 - The test form: `describeEval` in `@trialkit/vitest`, `@trialkit/jest` and `@trialkit/node-test`. Each test is a case.
 - The definition form: `defineEval` with `runEval`, or with `evalSuite` in a runner.
@@ -20,7 +20,7 @@ Pre-release: nothing is published yet.
 npm install --save-dev @trialkit/core
 ```
 
-- Node.js 22.12 or later (`engines.node` is `>=22.12`). The root entry also runs in Bun and Deno.
+- Node.js 22.12 or later. The root entry also runs in Bun and Deno.
 - TypeScript 5.4 or later, because the types use `NoInfer`. The types of the root entry and of each subpath resolve under `moduleResolution` `node10`, `node16`, `nodenext` and `bundler`.
 - `@trialkit/core` is a peer dependency of every other trialkit package.
 
@@ -73,7 +73,7 @@ describeEval(
 );
 ```
 
-The same eval as a definition, which a script runs with `runEval` and a runner runs with `evalSuite`. This example defines one eval with two cases, one scorer and one set check, and runs it with a console reporter.
+The same eval as a definition, which a script runs with `runEval` and a runner runs with `evalSuite`:
 
 ```ts
 import { consoleReporter, defineEval, rate, runEval, type Scorer } from '@trialkit/core';
@@ -111,7 +111,7 @@ if (!result.summary.ok) process.exitCode = 1;
 
 ## Definitions
 
-The definition form is made of the parts below. The test form uses the same `Task`, `TrialContext`, `Scorer`, `TrialPolicy` and `SetCheck`.
+The test form uses the same `Task`, `TrialContext`, `Scorer`, `TrialPolicy` and `SetCheck`.
 
 ### `defineEval(definition)`
 
@@ -125,7 +125,7 @@ The dataset and the task decide `I`, `O` and `E`. The `scorers` field uses `NoIn
 - `dataset: Dataset<I, E>`: the cases, and an optional id.
 - `task: Task<I, O>`: the function under test.
 - `scorers: readonly Scorer<I, O, E>[]`: at least one scorer. Every case is scored by every scorer, and the scorers of one trial run at the same time. Each scorer needs a non-empty `name` and `version`, and the names must differ.
-- `trials?`, `verdict?`, `earlyStop?` and `errorRetries?`: the four fields of [`TrialPolicy`](#trialpolicy), at the top level of the definition. They say how many trials a case runs and how the verdict is reached. Default: one trial. A `policy` key throws `policy was removed: put trials at the top level`. A key that the definition does not have throws a `TypeError` that names it and the field that it is close to (`definition: "trial" is not a field of an eval definition; did you mean "trials"?`).
+- `trials?`, `verdict?`, `earlyStop?` and `errorRetries?`: the fields of [`TrialPolicy`](#trialpolicy), at the top level of the definition. They say how many trials a case runs and how the verdict is reached. Default: one trial. A `policy` key throws `policy was removed: put trials at the top level`. A key that the definition does not have throws a `TypeError` that names it and the field that it is close to (`definition: "trial" is not a field of an eval definition; did you mean "trials"?`).
 - `checks?: readonly SetCheck[]`: checks over the cases.
 
 ### `EvalCase<I, E>`
@@ -145,9 +145,9 @@ The dataset and the task decide `I`, `O` and `E`. The `scorers` field uses `NoIn
 
 `startRun` hashes the dataset, and `RunResult.datasetHash` holds the hash. It is `sha256:<hex>` of the canonical JSON (sorted keys, ECMAScript number formatting, as in RFC 8785) of the `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail` of each case.
 
-- A field that has no value is left out: an optional field (`expected`, `tags`, `metadata`, `skip` or `xfail`) that is `undefined` or `null`, and `tags` or `metadata` that are `[]` or `{}`. So a missing `expected` and `expected: null` give one hash, and so do missing `tags` and `tags: []`. A dataset that you read from JSON, where an absent field is often `null`, has the same hash as in Python.
+- A field that has no value is left out: an optional field (`expected`, `tags`, `metadata`, `skip` or `xfail`) that is `undefined` or `null`, and `tags` or `metadata` that are `[]` or `{}`. So a missing `expected` and `expected: null` give one hash, and so do missing `tags` and `tags: []`.
 - Any other value counts, for example `expected: 0`, `false` or `[]`, and an `input` that is `null`. A changed `skip` or `xfail` mark changes the hash.
-- Two datasets with the same cases have the same hash. The Python package leaves out the same fields, so a dataset has one hash in both languages.
+- The Python package leaves out the same fields, so a dataset has one hash in both languages, also a dataset that you read from JSON, where an absent field is often `null`.
 
 `input`, `expected` and `metadata` must be JSON values (see [JSON values](#json-values)). A `Date` works, through `toJSON`. A `bigint`, `NaN`, `Map` or class instance makes `startRun` throw a `TypeError`. So does a value with more than 500 levels of arrays and objects.
 
@@ -178,18 +178,18 @@ A scorer that throws is sorted by the rule of [Errors](#errors):
 - A mistake in the dataset that the scorer finds, such as a missing `expected`, ends the trial in `error` when the scorer throws it with `misuseError` (see [Utilities](#utilities)).
 - Any other value (a `TypeError` on an output of the wrong kind) is a score that does not pass: its `value` is 0, its `reason` is the message, and the trial fails. The other scorers of the trial still run.
 
-The scorers of one trial start together, after the task returned, and run at the same time. When one scorer throws a value about infrastructure, the trial ends in `error` at once, and `ctx.signal` aborts. A sibling scorer that passes `ctx.signal` to its model call stops that call. A sibling that ignores the signal keeps running, but its later `ctx.addUsage`, `ctx.attach` and `ctx.metric` calls do nothing.
+The scorers of one trial run at the same time, after the task returned. When one scorer throws a value about infrastructure, the trial ends in `error` at once, and `ctx.signal` aborts. A sibling scorer that passes `ctx.signal` to its model call stops that call. A sibling that ignores the signal keeps running, but its later `ctx.addUsage`, `ctx.attach` and `ctx.metric` calls do nothing.
 
 ### `TrialPolicy`
 
-`TrialPolicy` is the type of four fields. `EvalDefinition` and the options of `describeEval` have them at their top level, so a definition is `{ name, dataset, task, scorers, trials: 3, verdict: 'majority' }`. You can also keep them in one object and spread it (`...policy`). Each field is optional, and a field that is missing or `undefined` takes its default.
+`TrialPolicy` holds the trial fields. `EvalDefinition` and the options of `describeEval` have them at their top level, so a definition is `{ name, dataset, task, scorers, trials: 3, verdict: 'majority' }`. You can also keep them in one object and spread it (`...policy`). Each field is optional.
 
 - `trials?: number`: the most trials that count toward the verdict. An integer of at least 1. Default: `1`.
 - `verdict?: 'all' | 'majority' | { atLeast: number }`: how many counted trials must pass. `'all'` needs `trials` passes. `'majority'` needs more than half: `Math.floor(trials / 2) + 1` passes (2 of 2, 3 of 4). `{ atLeast: n }` needs `n` passes: `n` must be an integer from 1 to `trials`. Default: `'all'`.
 - `earlyStop?: boolean`: stop when the remaining trials cannot change the verdict. Default: `true`.
 - `errorRetries?: number`: extra trials for trials that end in `error`. They do not count toward `trials`. An integer of at least 0. Default: `0`. It retries only `error` trials, which are infrastructure problems (see [Errors](#errors)). A trial that ends in `fail` counts toward `trials` and is never retried.
 
-A field that is missing, `undefined` or `null` takes its default, so `earlyStop: undefined` keeps early stop on. The `RunStarted` event records the four fields after the defaults, under its `policy` key, and no other key. `startRun` throws a `TypeError` for an `earlyStop` that is not a boolean, because the event needs a boolean. It throws a `RangeError` for:
+A field that is missing, `undefined` or `null` takes its default, so `earlyStop: undefined` keeps early stop on. The `RunStarted` event records the fields after the defaults, under its `policy` key, and no other key. `startRun` throws a `TypeError` for an `earlyStop` that is not a boolean, because the event needs a boolean. It throws a `RangeError` for:
 
 - a `verdict` that is not `'all'`, `'majority'` or `{ atLeast }`;
 - an `atLeast` that is not an integer of at least 1;
@@ -300,8 +300,6 @@ evalSuite(triageEval, {
 
 ## Outcomes
 
-Each trial has an outcome. Each case has an outcome. Each set check has an outcome.
-
 **Trial outcome** (`TrialResult.outcome`)
 
 - `pass`: every score of the trial passed.
@@ -312,7 +310,7 @@ Each trial has an outcome. Each case has an outcome. Each set check has an outco
 
 - `pass`: the verdict of the trial fields (`trials`, `verdict`) is `pass`. A case passes when the required number of counted trials pass. A trial that ends in `error` does not count.
 - `fail`: the verdict is `fail`. The reason gives the pass count and the failing score of the last failed trial, or `<name>: <message>` of the error that the task threw.
-- `error`: the counted trials did not decide the verdict, and no more trials start. Two things end a case this way. The errors used up `errorRetries`: the reason is the error of the last trial (`name: message`; an abort that ended the last retry shows as `AbortError: ...`). Or an abort or `finish()` kept the next trial from starting: the reason names it, `run aborted before the verdict` (the run signal; `summary.stoppedBy` is `'signal'`), `case aborted before the verdict` (the signal of the `runCase` option; no `stoppedBy`) or `run finished before the verdict` (`finish()` ended the run while the case ran, and nobody records that result). When the last trial ended in `error`, `; last error: <name>: <message>` follows. An error that a later trial superseded is not in the reason, and a trial that failed adds no `last error`. An error trial never turns into a fail. When the counted trials already decided the verdict, the verdict stands. A case with `xfail` that ends in `error` is also `error`.
+- `error`: the counted trials did not decide the verdict, and no more trials start. The errors used up `errorRetries`: the reason is the error of the last trial (`name: message`; an abort that ended the last retry shows as `AbortError: ...`). Or an abort or `finish()` kept the next trial from starting: the reason names it, `run aborted before the verdict` (the run signal; `summary.stoppedBy` is `'signal'`), `case aborted before the verdict` (the signal of the `runCase` option; no `stoppedBy`) or `run finished before the verdict` (`finish()` ended the run while the case ran, and nobody records that result). When the last trial ended in `error`, `; last error: <name>: <message>` follows. An error that a later trial superseded is not in the reason, and a trial that failed adds no `last error`. An error trial never turns into a fail. When the counted trials already decided the verdict, the verdict stands. A case with `xfail` that ends in `error` is also `error`.
 - `skip`: the case did not run to a verdict. This happens for:
   - a case with `skip` in the dataset (the reason is its text);
   - a case that did not match `filter` (`filtered out`);
@@ -338,7 +336,7 @@ Returns a `SetCheck` that passes when the rate is at least `threshold`.
 - `over` must be `'cases'` or `'trials'`. Otherwise `rate` throws a `RangeError` when you call it, not when the run starts: `rate "<name>": over must be 'cases' or 'trials', got <value>`.
 - `threshold` must be a number from 0 to 1. Otherwise `atLeast` throws a `RangeError`: `rate "<name>": threshold must be from 0 to 1, got <value>`. A string that holds a number, such as `'1'`, is not a number.
 
-The check's reason gives the counts, the rate, the 95% Wilson interval and the threshold. Its `data` has `passes`, `n`, `low`, `high` and `threshold`. The counts are the ones that [`passRates`](#statistics) gives, so a report that uses `passRates` shows the same numbers.
+The check's reason gives the counts, the rate, the 95% Wilson interval and the threshold. Its `data` has `passes`, `n`, `low`, `high` and `threshold`. The counts are the ones that [`passRates`](#statistics) gives.
 
 ### `tag(name)`
 
@@ -385,7 +383,6 @@ The signals, on the value or on one of its first three causes:
 | The `TypeError` `fetch failed`                      | The `fetch` of Node.js when the network fails                                                                                                                                                                               |
 
 An HTTP 4xx counts, because an HTTP error reply is never an answer of the model. A `status` of 399 or 600, a status that is a string, and a `code` such as `ENOENT` do not count. The `SyntaxError` of a `JSON.parse`, a plain `Error('unknown tool')` and a failed assertion are a `fail`. The trial records the error under `TrialCompleted.error` in both classes. `errorRetries` retries `error` trials only. `spec/fixtures/error-classes.json` pins the rule in both languages.
-
 
 ## Statistics
 
@@ -583,7 +580,7 @@ A number in a line is a double, as `JSON.parse` reads it. An integer that no dou
 
 ## Utilities
 
-The `@trialkit/core/util` subpath exports six small functions. Core uses them itself. Other trialkit packages and your own scorers can use them instead of private copies. They use only ECMAScript and web APIs, so they run in every runtime. The root entry does not export them.
+The `@trialkit/core/util` subpath exports small functions that core uses itself. Other trialkit packages and your own scorers can use them instead of private copies. They use only ECMAScript and web APIs, so they run in every runtime. The root entry does not export them.
 
 ```ts
 import {
@@ -605,7 +602,7 @@ import {
 
 ## Runner adapters
 
-`@trialkit/vitest`, `@trialkit/jest` and `@trialkit/node-test` declare an eval as tests in the runner. They have two forms: `describeEval`, the test form, and `evalSuite`, the runner form of a definition. They share their options, the outcome of each test and the closing hook, and this section describes what they share. The README of each adapter has its install steps, an example, and what differs for its runner. The pytest adapter for Python follows the same rules (see [The Python twin](#the-python-twin)).
+`@trialkit/vitest`, `@trialkit/jest` and `@trialkit/node-test` declare an eval as tests in the runner. They export `describeEval`, the test form, and `evalSuite`, the runner form of a definition. Their options, the outcome of each test and the closing hook are the same. The README of each adapter has its install steps, an example, and what differs for its runner. The pytest adapter for Python follows the same rules (see [The Python twin](#the-python-twin)).
 
 ### `describeEval(name, options, declare)`
 
@@ -651,7 +648,7 @@ describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it
   - A score that does not pass throws `<scorer name>: <reason>`, and the trial fails. A body that catches this error passes, and the score stays recorded.
   - A second score with one name, a scorer named `assert`, and a `score` call that the body did not await or that has not settled when the body returns (`score() was not awaited`) end the trial in `error`.
 - **Comparable runs.** The dataset hash covers the id and the marks of each case, not the rows of `it.for`. Each case records `CaseCompleted.inputHash`, the hash of the first `run` input, and `trialkit compare` leaves out a case whose input changed.
-- **Declaration.** `describeEval` validates when you call it, with the messages of `startRun` and `createSuite`: the name, the options, each case id and each mark. The four trial fields are options, with their own names (`trials must be an integer >= 1, got 0`).
+- **Declaration.** `describeEval` validates when you call it, with the messages of `startRun` and `createSuite`: the name, the options, each case id and each mark. The trial fields are options, with their own names (`trials must be an integer >= 1, got 0`).
   - A key that is not an option throws, with where it belongs or the option that it is close to: `describeEval: "trial" is not an option; did you mean "trials"?`, or `evalSuite: "trials" is not an option; trials is a field of the definition`. `startRun` and `runEval` do the same.
   - It throws for an eval with no test, for `it.for([])`, and for a callback that returns a promise: load data with a top-level `await` first.
   - It throws for two tests with one name, for a test named `set checks` when the eval has set checks, and for `it` that you call after the callback returned.

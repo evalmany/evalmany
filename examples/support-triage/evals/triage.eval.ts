@@ -75,7 +75,6 @@ export const promptLabel = `${TRIAGE_PROMPT.id}@${TRIAGE_PROMPT.version}+${creat
 
 /**
  * The scorers of the component eval and of the black-box eval: the same checks of the same dataset.
- * Without a `judge` there is no model call except the task's: category and priority only.
  */
 export function triageScorers(judge?: ModelClient) {
   return judge ? [category, priority, summaryJudge(judge)] : [category, priority];

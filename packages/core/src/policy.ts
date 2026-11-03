@@ -11,10 +11,10 @@ const DEFAULT_POLICY: ResolvedPolicy = {
 };
 
 /**
- * The four fields of the trial policy, each one set. Each field that is missing, `undefined` or
+ * The trial policy fields, each one set. Each field that is missing, `undefined` or
  * `null` takes its default: a spread of the defaults and the fields would let an explicit
- * `undefined` win, and `earlyStop: undefined` would then switch early stop off. The result has the
- * four fields only. Throws a `RangeError` for a number or a verdict that is out of range, and a
+ * `undefined` win, and `earlyStop: undefined` would then switch early stop off. The result has
+ * these fields only. Throws a `RangeError` for a number or a verdict that is out of range, and a
  * `TypeError` for an `earlyStop` that is not a boolean: an event with it would not match the
  * schema. A message names a field as a definition and the options of `describeEval` have it, at
  * their top level: `trials must be an integer >= 1, got 0`.

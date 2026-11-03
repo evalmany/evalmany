@@ -4,10 +4,10 @@ title: Moving from OpenAI Evals
 description: OpenAI Evals shuts down on 2026-11-30. Move each eval to a test in your own repository, decided from repeated trials, with the history in JSON Lines files.
 date: 2026-11-02T12:00:00Z
 draft: true
-excerpt: OpenAI Evals shuts down on 2026-11-30. Move each eval to a test in your own repository; here is the mapping, an example, and what has no equivalent.
+excerpt: OpenAI Evals shuts down on 2026-11-30. Move each eval to a test in your own repository.
 ---
 
-OpenAI is closing its Evals platform. Existing evals became read-only on 2026-10-31. The dashboard and the API shut down on 2026-11-30, and the graders of eval workflows go with them ([OpenAI deprecations](https://developers.openai.com/api/docs/deprecations#2026-06-03-evals-platform)). OpenAI's notice links a guide to promptfoo. This post moves an eval into the test runner that your app already uses. Each item becomes a case, decided from repeated trials, and each run becomes a JSON Lines file in your repository.
+OpenAI is closing its Evals platform. Existing evals became read-only on 2026-10-31. The dashboard and the API shut down on 2026-11-30, and the graders of eval workflows go with them ([OpenAI deprecations](https://developers.openai.com/api/docs/deprecations#2026-06-03-evals-platform)). OpenAI's notice links a guide to promptfoo. Move an eval into the test runner that your app already uses: each item becomes a case, decided from repeated trials, and each run becomes a JSON Lines file in your repository.
 
 > Pre-release: trialkit is not on npm or PyPI yet.
 

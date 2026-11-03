@@ -89,8 +89,7 @@ const changes = [
       '[unit] test/eval.test.ts',
     ],
   },
-  // Setup, which the evals use, and three unit tests import the model code. The service imports only
-  // its types, so its tests stay out.
+  // Eval setup and unit tests import model code. The service imports only types.
   {
     name: 'a change to the model code',
     file: 'src/model.ts',

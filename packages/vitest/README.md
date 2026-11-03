@@ -16,7 +16,7 @@ npm install --save-dev @trialkit/vitest @trialkit/core vitest
 ```
 
 - Peers: `@trialkit/core` and `vitest` (`^4.0.0 || ^5.0.0`). The package has no runtime dependencies, and it is ESM only.
-- Node.js 22.12 or later (`engines.node` is `>=22.12`). Vitest 5 needs Node.js 22.12 or later and `vite` as a peer. The adapter adds neither: they are part of your runner setup.
+- Node.js 22.12 or later. Vitest 5 needs the same version and `vite` as a peer. The adapter adds neither: they are part of your runner setup.
 - TypeScript 5.4 or later, because the types use `NoInfer`. The types resolve under every `moduleResolution`.
 - A TypeScript project without `"type": "module"` imports an ESM-only package with `moduleResolution: bundler`, or with `nodenext` in TypeScript 5.8 or later. With `node16`, TypeScript reports error TS1479: write `import()`, or set `"type": "module"`. Vitest loads test files as ESM, so a test file is not affected at run time.
 
@@ -109,7 +109,7 @@ describeEval('classify-strict', { task: classify, trials: 20, verdict: { atLeast
 - `it.for(rows)(name, body)` declares one case for each row. In the name, `$key` stands for the field `key` of the row (`$a.b` for a nested field). The `tags`, `metadata`, `skip` and `xfail` fields of a row are the marks of its case. The body gets `(row, ctx)`.
 - `it.only` and `it.skip` are the `only` and `skip` of Vitest. The cases that do not run are left out, as by a name filter, so a set check that covers one is partial.
 
-The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`) and two more members. Each trial calls the body again with a new context.
+The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`), `run` and `score`. Each trial calls the body again with a new context.
 
 - `run(input)` calls the task with the input and the trial context, and returns its output as it is.
   - The input must be JSON. The call records the attachment `run`.
@@ -180,12 +180,12 @@ import { capitalCities } from './capital-cities.eval';
 evalSuite(capitalCities, { trialTimeoutMs: 30_000 });
 ```
 
-Its options are `SuiteOptions`: the last eight rows of the table above (`name` to `filter`). The trial fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) and the checks are fields of the definition. `evalSuite` rejects them as options (`evalSuite: "trials" is not an option; trials is a field of the definition`).
+Its options are `SuiteOptions`: the rows of the table above from `name` to `filter`. The trial fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) and the checks are fields of the definition. `evalSuite` rejects them as options (`evalSuite: "trials" is not an option; trials is a field of the definition`).
 
 [Runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) in the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
 
 ## Vitest 4 and 5
 
-- One package supports both. The contract suite runs the same evals, in both forms, at Vitest 4.0.0, Vitest 5.0.0 and the latest Vitest 5. It also runs a file with `it.only`, a cancelled run, and a run in a vm context (`--pool=vmThreads`), where `fetch().json()` returns objects of another realm.
+- The contract suite runs the same evals, in both forms, at Vitest 4.0.0, Vitest 5.0.0 and the latest Vitest 5. It also runs a file with `it.only`, a cancelled run, and a run in a vm context (`--pool=vmThreads`), where `fetch().json()` returns objects of another realm.
 - The adapter imports only `describe`, `test`, `afterAll` and `expect` from `vitest`, and the `skip` and `annotate` methods, the `task` and the `signal` of the test context. These have the same shape in both versions. The declarations of the package do not reference Vitest types.
 - [Design section 10](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#10-runner-adapters) describes the contract suite.

@@ -61,6 +61,7 @@ For docs, READMEs, PR descriptions, commit messages and agent reports:
 - Each sentence adds a fact, a step or a decision. Delete preamble, restatement and summaries of what was just said.
 - Specifics over adjectives: files, commands, ids, numbers, exact errors.
 - State what you did not verify, in a few words.
+- Respect the reader's time. Remove count announcements ("teaches one thing", "does three things"), filler and repeated explanations. Keep numbers that define behavior or support a result.
 - READMEs and the site: one or two sentences of why, then an example, then at most three bullets. Detail goes in the guide or the package README, linked.
 
 ## Quality bar

@@ -1,6 +1,6 @@
 // The HTML reports of the site. `scripts/reports.mjs` (the root of the repository) writes the
 // Markdown of each report into the docs, between `report:start` and `report:end` markers. The site
-// shows that text as it is, and adds two things:
+// shows that text as it is, and adds:
 //
 //   - `publishReports` makes the HTML report of each history with the built `trialkit report`, and
 //     puts it in `public/reports/<name>.html`. It is one self-contained file: the page of each run
