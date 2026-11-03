@@ -18,6 +18,7 @@ import type {
   HistorySummary,
   SummaryOptions,
 } from './types.js';
+import { numberText } from './usage.js';
 import { compareNames } from './util.js';
 import { hashValue, showApart } from './value.js';
 import { VERSION } from './version.js';
@@ -134,6 +135,8 @@ trialkit compare <base> <head> [options]
                          fail or error, or are removed. Comma-separated; repeat for more tags.
                          all: every case. none: no case. Default: regression.
   --no-gate-rate         A fall of the trial pass rate does not make an eval regress.
+  --max-cost <usd>       Fail when the head cost exceeds this amount, or a head trial's cost is
+                         unknown. A finite number >= 0. Default: no cost gate.
   --allow-missing-base   Exit with code 0, with a notice on stderr, when <base> does not exist or has
                          no run (of the --eval). For the first pull request, which has no history
                          yet. A <head> that has no run still fails.
@@ -198,6 +201,7 @@ interface Values {
   'fail-on-regression'?: boolean | undefined;
   'gate-flips'?: string[] | undefined;
   'no-gate-rate'?: boolean | undefined;
+  'max-cost'?: string | undefined;
   'allow-missing-base'?: boolean | undefined;
   'base-config'?: string[] | undefined;
   'head-config'?: string[] | undefined;
@@ -221,6 +225,7 @@ function parse(argv: readonly string[]): ReportArgs | CompareArgs | 'help' | 've
       'fail-on-regression': { type: 'boolean' },
       'gate-flips': { type: 'string', multiple: true },
       'no-gate-rate': { type: 'boolean' },
+      'max-cost': { type: 'string' },
       'allow-missing-base': { type: 'boolean' },
       'base-config': { type: 'string', multiple: true },
       'head-config': { type: 'string', multiple: true },
@@ -242,6 +247,7 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
     'fail-on-regression',
     'gate-flips',
     'no-gate-rate',
+    'max-cost',
     'allow-missing-base',
     'base-config',
     'head-config',
@@ -357,11 +363,19 @@ function configSelector(flag: string, text: string): ConfigSelector {
 }
 
 /** The options of the regression rule: `--gate-flips`, which can repeat, and `--no-gate-rate`. */
-function gateOptions(values: Values): Pick<CompareOptions, 'gateFlips' | 'gateRate'> {
+function gateOptions(values: Values): Pick<CompareOptions, 'gateFlips' | 'gateRate' | 'maxCost'> {
   const flips = values['gate-flips'];
+  const text = values['max-cost'];
+  const maxCost = text === undefined ? undefined : Number(text);
+  if (
+    text !== undefined &&
+    (text.trim() === '' || maxCost === undefined || !Number.isFinite(maxCost) || maxCost < 0)
+  )
+    throw new UsageError(`--max-cost must be finite and >= 0, got ${JSON.stringify(text)}`);
   return {
     ...(flips !== undefined && { gateFlips: gateFlipsOption(flips) }),
     ...(values['no-gate-rate'] === true && { gateRate: false }),
+    ...(maxCost !== undefined && { maxCost }),
   };
 }
 
@@ -466,13 +480,15 @@ async function compare(args: CompareArgs, io: Io): Promise<number> {
   }
   if (noBase !== undefined) {
     io.stderr(
-      `trialkit: notice: ${noBase}. Nothing was compared, and --allow-missing-base lets the command exit with code 0.\n`,
+      `trialkit: notice: ${noBase}. Nothing was compared, and --allow-missing-base ${options.maxCost === undefined ? 'lets the command exit with code 0' : 'permits the missing base; the cost gate still applies'}.\n`,
     );
   }
   const comparison = compareRuns(baseRuns, headRuns, options);
   warnAboutGateTags(options, [...baseRuns, ...headRuns], io);
   const text = format === 'json' ? toJson(comparison) : renderComparison(comparison, format);
   await writeOutput(out, text, io);
+  const costProblems = headCostProblems(headRuns, options);
+  if (costProblems.length > 0) return reportCostProblems(costProblems, comparison, io);
   if (comparison.evals.length === 0 && noBase === undefined) {
     const lines = comparison.notCompared.map((series) => `- ${notComparedText(series)}\n`);
     io.stderr(
@@ -485,6 +501,32 @@ async function compare(args: CompareArgs, io: Io): Promise<number> {
     return 1;
   }
   return 0;
+}
+
+function reportCostProblems(problems: readonly string[], comparison: Comparison, io: Io): number {
+  if (comparison.regressed) io.stderr(regressionMessage(comparison));
+  for (const problem of problems) io.stderr(`trialkit: ${problem}\n`);
+  return 1;
+}
+
+/** A cost limit also applies to head-only series and to the first run without a base. */
+function headCostProblems(runs: readonly HistoryRun[], options: CompareOptions): string[] {
+  const limit = options.maxCost;
+  if (limit === undefined) return [];
+  const summary = summarizeHistory(runs, { by: options.by ?? ['model'] });
+  return summary.evals.flatMap(({ name, series }) =>
+    series.flatMap(({ key, runs: candidates }) => {
+      const run = candidates.findLast((candidate) => candidate.completed);
+      if (!run) return [`${evalText(name, key)}: head cost is unknown (no completed run)`];
+      if (run.cost == null)
+        return [`${evalText(name, key)}: head cost is unknown (run ${run.runId})`];
+      return run.cost > limit
+        ? [
+            `${evalText(name, key)}: head cost ${numberText(run.cost)} USD exceeds ${numberText(limit)} USD`,
+          ]
+        : [];
+    }),
+  );
 }
 
 /** What `compare` reads from the two paths. */

@@ -1,0 +1,108 @@
+"""Look-ahead cancellation, trial policy, and budget bounds in the shared adapter."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+
+import pytest
+
+from python.core.tests.support import MemoryReporter, asynctest, equals
+from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext
+from trialkit.core.adapter import create_suite
+
+
+@asynctest
+async def test_filter_error_cancels_inflight_lookahead() -> None:
+    entered = asyncio.Event()
+    cancelled: list[str] = []
+
+    async def task(_: str, ctx: TrialContext) -> str:
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.append(ctx.case_id)
+        return "right"
+
+    def select(case: EvalCase[str, str]) -> bool:
+        if case.id == "b":
+            raise ValueError("filter broke")
+        return True
+
+    definition = EvalDefinition(
+        name="throwing",
+        dataset=Dataset(cases=[EvalCase(id=i, input=i, expected="right") for i in "abc"]),
+        task=task,
+        scorers=[equals],
+    )
+    suite = create_suite(definition, concurrency=2, filter=select)
+    first = asyncio.create_task(suite.tests[0].run())
+    await entered.wait()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    with pytest.raises(ValueError, match="filter broke"):
+        await suite.tests[1].run()
+    assert cancelled == ["a"]
+    assert any("run stopped early by error" in line for line in await suite.close())
+
+
+@asynctest
+async def test_cancelling_current_test_cancels_other_cases() -> None:
+    both = asyncio.Event()
+    calls: list[str] = []
+    cancelled: list[str] = []
+
+    async def task(_: str, ctx: TrialContext) -> str:
+        calls.append(ctx.case_id)
+        if len(calls) == 2:
+            both.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.append(ctx.case_id)
+        return "right"
+
+    definition = EvalDefinition(
+        name="cancelled",
+        dataset=Dataset(cases=[EvalCase(id=i, input=i, expected="right") for i in "abc"]),
+        task=task,
+        scorers=[equals],
+    )
+    suite = create_suite(definition, concurrency=2)
+    first = asyncio.create_task(suite.tests[0].run())
+    await both.wait()
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    await suite.close()
+    assert calls == ["a", "b"]
+    assert sorted(cancelled) == ["a", "b"]
+
+
+@asynctest
+async def test_concurrent_budget_is_a_bound_and_preserves_early_stop() -> None:
+    calls: list[int] = []
+
+    async def task(_: str, ctx: TrialContext) -> str:
+        calls.append(ctx.trial)
+        ctx.add_usage(input_tokens=1)
+        await asyncio.sleep(0)
+        return "wrong"
+
+    definition = EvalDefinition(
+        name="budget",
+        trials=3,
+        dataset=Dataset(cases=[EvalCase(id=i, input=i, expected="right") for i in "abcd"]),
+        task=task,
+        scorers=[equals],
+    )
+    reporter = MemoryReporter()
+    suite = create_suite(definition, concurrency=2, token_budget=1, reporters=[reporter])
+    for test in suite.tests:
+        with contextlib.suppress(AssertionError):
+            await test.run()
+    assert any("run stopped early by tokenBudget" in line for line in await suite.close())
+    assert 1 <= len(calls) <= 2
+    assert all(trial == 1 for trial in calls)
+    assert reporter.events[-1]["summary"]["usage"]["inputTokens"] == len(calls)

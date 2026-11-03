@@ -3,7 +3,7 @@
 // uses only ECMAScript and web APIs, so it runs in every runtime. The package exports this file as
 // `@trialkit/core/adapter`.
 import { canonicalCases } from './hash.js';
-import { requiredPasses } from './policy.js';
+import { requiredPasses, resolveConcurrency } from './policy.js';
 import { callerFrames, caseReport, type TestReport } from './report.js';
 import { startDefinitionRun } from './run.js';
 import { buildSuite, CHECKS_TEST, type Suite, type SuiteOptions } from './suite.js';
@@ -48,7 +48,8 @@ export function createSuite<I, O, E>(
 ): Suite {
   const declared = callerFrames(caller);
   rejectUnknownOptions('evalSuite', options);
-  const { name: suiteName, ...runOptions } = options as SuiteOptions;
+  const { name: suiteName, concurrency, ...runOptions } = options as SuiteOptions;
+  const limit = resolveConcurrency(concurrency);
   if (suiteName !== undefined) requireText('name', suiteName);
   const { datasetId, policy } = validate(definition, runOptions);
   canonicalCases(definition.dataset);
@@ -65,10 +66,11 @@ export function createSuite<I, O, E>(
     evalName: definition.name,
     labels: runOptions.labels,
     cases,
+    concurrency: limit,
     hasChecks,
     declared,
     tokenBudget: runOptions.tokenBudget,
-    start: () => startDefinitionRun(definition, runOptions, true),
+    start: (signal) => startDefinitionRun(definition, { ...runOptions, signal }, true),
     runCase: async (run, evalCase, signal) =>
       caseReport(await run.runCase(evalCase, signal && { signal }), context),
   });

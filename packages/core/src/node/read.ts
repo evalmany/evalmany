@@ -266,7 +266,9 @@ async function* splitLines(chunks: AsyncIterable<string>): AsyncGenerator<string
  * The lines of the file that are not blank, with their numbers from 1. A line is blank when it
  * holds only spaces and tabs, the whitespace that JSON allows around a value.
  */
-async function* contentLines(file: string): AsyncGenerator<{ number: number; text: string }> {
+export async function* contentLines(
+  file: string,
+): AsyncGenerator<{ number: number; text: string }> {
   const input = createReadStream(file, 'utf8');
   try {
     let number = 0;
@@ -310,16 +312,24 @@ function keepAttachment(
   if (run && !run.complete && names?.includes(event.name)) run.attachments.push(event);
 }
 
+/** A JSON Lines value, or why the line is invalid. Shared by the run and case readers. */
+export function parseJsonLine(
+  text: string,
+): { value: unknown; reason?: never } | { value?: never; reason: string } {
+  // Before the parse, and without it: the answer must not depend on how deep a parser can go.
+  if (nestsTooDeep(text)) return { reason: LINE_TOO_DEEP };
+  try {
+    return { value: JSON.parse(text) as unknown };
+  } catch {
+    return { reason: INVALID_JSON };
+  }
+}
+
 /** The event on the line, or why the line is not an event that this reader supports. */
 function parseEvent(text: string): TrialkitEvent | string {
-  // Before the parse, and without it: the answer must not depend on how deep a parser can go.
-  if (nestsTooDeep(text)) return LINE_TOO_DEEP;
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return INVALID_JSON;
-  }
+  const parsed = parseJsonLine(text);
+  if (parsed.reason !== undefined) return parsed.reason;
+  const { value } = parsed;
   if (!isPlainObject(value)) return NOT_AN_EVENT;
   const { type, schemaVersion, runId } = value;
   if (typeof type !== 'string') return NOT_AN_EVENT;

@@ -67,10 +67,20 @@ export interface TrialEvent {
   trial: number;
   outcome: TrialOutcome;
   durationMs: number;
-  usage: { input: number; output: number } | null;
+  usage: DecodedUsage | null;
+  scorerUsage?: DecodedUsage | null;
+  metrics?: Record<string, number>;
   scores: TrialScore[];
   /** `<name>: <message>` of `error`, when the trial has one. */
   error?: string;
+}
+
+interface DecodedUsage {
+  input: number;
+  output: number;
+  cached?: number;
+  reasoning?: number;
+  cost?: number;
 }
 
 export interface CompletedEvent {
@@ -78,6 +88,8 @@ export interface CompletedEvent {
   runId: string;
   /** `summary.ok`. */
   ok: boolean;
+  usage?: DecodedUsage | null;
+  scorerUsage?: DecodedUsage | null;
   /** `summary.stoppedBy`, when the run stopped early. */
   stoppedBy?: StoppedBy;
 }
@@ -215,14 +227,25 @@ function optionalConfig(value: unknown): Record<string, unknown> | undefined {
 }
 
 function trialCompleted(event: Json): Omit<TrialEvent, 'type' | 'runId'> {
-  const { error: errorValue, usage: usageValue } = event;
+  const { error: errorValue, usage: usageValue, usageBy, metrics } = event;
   const error = trialError(errorValue);
+  const by = usageBy === undefined ? undefined : object(usageBy, 'usageBy');
+  const { scorers } = by ?? {};
+  const recordedMetrics = metrics === undefined ? {} : object(metrics, 'metrics');
+  if (
+    Object.values(recordedMetrics).some(
+      (value) => typeof value !== 'number' || !Number.isFinite(value),
+    )
+  )
+    throw new InvalidEvent('invalid metrics');
   return {
     caseId: field(event, 'caseId', isString),
     trial: field(event, 'trial', isPositiveCount),
     outcome: field(event, 'outcome', isTrialOutcome),
     durationMs: field(event, 'durationMs', isDuration),
     usage: usage(usageValue),
+    ...(by !== undefined && { scorerUsage: usage(scorers) }),
+    ...(metrics !== undefined && { metrics: recordedMetrics as Record<string, number> }),
     scores: field(event, 'scores', isArray).map(trialScore),
     ...(error !== undefined && { error }),
   };
@@ -263,13 +286,28 @@ function judgeFields(data: unknown): JudgeFields {
   return fields;
 }
 
-function usage(value: unknown): { input: number; output: number } | null {
+function usage(value: unknown): DecodedUsage | null {
   if (value === undefined) return null;
-  const { inputTokens, outputTokens } = object(value, 'usage');
+  const { inputTokens, outputTokens, cachedInputTokens, reasoningTokens, cost } = object(
+    value,
+    'usage',
+  );
   const input = inputTokens ?? 0;
   const output = outputTokens ?? 0;
-  if (!(isCount(input) && isCount(output))) throw new InvalidEvent('invalid usage');
-  return { input, output };
+  if (
+    !(isCount(input) && isCount(output)) ||
+    (cachedInputTokens !== undefined && !isCount(cachedInputTokens)) ||
+    (reasoningTokens !== undefined && !isCount(reasoningTokens)) ||
+    (cost !== undefined && !isDuration(cost))
+  )
+    throw new InvalidEvent('invalid usage');
+  return {
+    input,
+    output,
+    ...(cachedInputTokens !== undefined && { cached: cachedInputTokens as number }),
+    ...(reasoningTokens !== undefined && { reasoning: reasoningTokens as number }),
+    ...(cost !== undefined && { cost: cost as number }),
+  };
 }
 
 function caseStarted(event: Json): { caseId: string; tags: string[] } {
@@ -324,10 +362,17 @@ function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
   const { summary: summaryValue } = event;
   const summary = object(summaryValue, 'summary');
   const ok = field(summary, 'ok', isBoolean, 'summary.ok');
-  const { stoppedBy } = summary;
-  if (stoppedBy === undefined) return { ok };
-  if (!isStoppedBy(stoppedBy)) throw new InvalidEvent('invalid summary.stoppedBy');
-  return { ok, stoppedBy };
+  const { stoppedBy, usage: summaryUsage, usageBy } = summary;
+  if (stoppedBy !== undefined && !isStoppedBy(stoppedBy))
+    throw new InvalidEvent('invalid summary.stoppedBy');
+  const by = usageBy === undefined ? undefined : object(usageBy, 'summary.usageBy');
+  const { scorers } = by ?? {};
+  return {
+    ok,
+    ...(stoppedBy !== undefined && { stoppedBy: stoppedBy as StoppedBy }),
+    ...(summaryUsage !== undefined && { usage: usage(summaryUsage) }),
+    ...(by !== undefined && { scorerUsage: usage(scorers) }),
+  };
 }
 
 function field<T>(json: Json, name: string, check: (value: unknown) => value is T, path = name): T {

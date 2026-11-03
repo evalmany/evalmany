@@ -28,16 +28,28 @@ export interface CassetteRequest {
   text?: string;
 }
 
-/** One response of the server. */
-export interface CassetteResponse {
-  /** The HTTP status: 200 to 299, but not 204 or 205 (they have no body). */
-  status: number;
-  /**
-   * The body of the response, as `JSON.parse` read it. A replay and `saveCassette` write it with
-   * `JSON.stringify`, so `-0` comes back as `0`, and `Infinity` (from `1e400`) as `null`.
-   */
-  body: unknown;
-}
+/**
+ * One response of the server. A response has a parsed JSON body, or the text chunks and headers of
+ * a streamed body.
+ */
+export type CassetteResponse =
+  | {
+      /** The HTTP status: 200 to 299, but not 204 or 205 (they have no body). */
+      status: number;
+      /**
+       * The body of the response, as `JSON.parse` read it. A replay and `saveCassette` write it
+       * with `JSON.stringify`, so `-0` comes back as `0`, and `Infinity` (from `1e400`) as `null`.
+       */
+      body: unknown;
+    }
+  | {
+      /** The HTTP status: 200 to 299, but not 204 or 205 (they have no body). */
+      status: number;
+      /** The response headers, by lower-case name. */
+      headers: Record<string, string>;
+      /** The UTF-8 text chunks, in the byte-chunk order that the recorder received. */
+      chunks: string[];
+    };
 
 /** A request, and the responses that the server gave to it, in the order of the calls. */
 export interface CassetteEntry {
@@ -223,15 +235,36 @@ function checkResponse(value: unknown, path: string, who: string): void {
       `${path} must be an object with a status and a body, got ${describeValue(value)}`,
     );
   }
-  const { status, body } = value;
+  const { status, body, headers, chunks } = value;
   if (!isReplayableStatus(status)) {
     throw problem(
       who,
       `${path}.status must be an integer from 200 to 299, but not 204 or 205, got ${describeValue(status)}`,
     );
   }
-  if (body === undefined) {
-    throw problem(who, `${path}.body is missing: a response has a JSON body`);
+  if (chunks === undefined) {
+    if (body === undefined) {
+      throw problem(who, `${path}.body is missing: a response has a JSON body`);
+    }
+    return;
+  }
+  if (body !== undefined) {
+    throw problem(who, `${path} has a body and chunks: it can have only one`);
+  }
+  checkHeaders(headers, `${path}.headers`, who);
+  if (!Array.isArray(chunks)) {
+    throw problem(
+      who,
+      `${path}.chunks must be an array of text chunks, got ${describeValue(chunks)}`,
+    );
+  }
+  for (const [position, chunk] of chunks.entries()) {
+    if (typeof chunk !== 'string') {
+      throw problem(
+        who,
+        `${path}.chunks[${position}] must be a string, got ${describeValue(chunk)}`,
+      );
+    }
   }
 }
 

@@ -1,0 +1,4 @@
+﻿{"id":"billing","input":{"message":"charged twice"},"expected":{"category":"billing"},"tags":["regression","billing"],"metadata":{"source":"review","weight":2},"xfail":null}
+ 	
+{"id":"other","input":"line separator inside","expected":null,"tags":null,"metadata":null,"skip":null,"xfail":"known issue"}
+{"id":"null-input","input":null,"expected":false,"metadata":{"golden":true}}

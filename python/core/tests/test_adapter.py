@@ -277,8 +277,8 @@ class TestDeclaration:
 
         suite, run = options(create_suite), options(start_run)
 
-        # The cases of a suite run one after another, and the runner owns the cancellation.
-        assert suite.keys() == run.keys() | {"name"}
+        # Definition suites add look-ahead; the runner owns cancellation.
+        assert suite.keys() == run.keys() | {"name", "concurrency"}
         assert {name: suite[name] for name in run} == run
 
     @pytest.mark.parametrize(("name", "shown"), [("", '""'), (5, "5"), (["a"], '["a"]')])
@@ -401,9 +401,9 @@ class TestDeclaration:
         with pytest.raises(TypeError, match="signal"):
             create_suite(OUTCOMES, signal=object())  # type: ignore[call-arg]
 
-    def test_takes_no_concurrency_the_cases_of_a_suite_run_one_after_another(self) -> None:
-        with pytest.raises(TypeError, match="concurrency"):
-            create_suite(OUTCOMES, concurrency=2)  # type: ignore[call-arg]
+    def test_validates_concurrency_when_the_suite_is_declared(self) -> None:
+        with pytest.raises(ValueError, match="concurrency must be"):
+            create_suite(OUTCOMES, concurrency=0)
 
     def test_infers_the_types_from_the_definition(self) -> None:
         # mypy checks this: no generic argument. `input` is a `str` only if the types are inferred.

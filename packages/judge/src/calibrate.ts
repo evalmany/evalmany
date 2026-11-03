@@ -70,7 +70,7 @@ export interface CalibrationReport {
   disagreements: Disagreement[];
   errors: CalibrationError[];
   /** The tokens that the judge calls used, including the calls that threw. */
-  usage: Required<TokenUsage>;
+  usage: TokenUsage & { inputTokens: number; outputTokens: number };
 }
 
 type Label = boolean | string;

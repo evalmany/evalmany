@@ -29,7 +29,13 @@ export interface OpenAIChatReply {
   model: string;
   /** A compatible server can omit `choices`, for example in an error reply with status 200. */
   choices?: { message: { content?: string | null } }[] | null;
-  usage?: { prompt_tokens?: number | null; completion_tokens?: number | null } | null;
+  usage?: {
+    prompt_tokens?: number | null;
+    completion_tokens?: number | null;
+    prompt_tokens_details?: { cached_tokens?: number | null } | null;
+    completion_tokens_details?: { reasoning_tokens?: number | null } | null;
+    cost?: number | null;
+  } | null;
 }
 
 /** The request options that `openaiModel` sets. */
@@ -177,5 +183,10 @@ function toUsage(usage: OpenAIChatReply['usage']): TokenUsage | undefined {
   const result: TokenUsage = {};
   if (typeof inputTokens === 'number') result.inputTokens = inputTokens;
   if (typeof outputTokens === 'number') result.outputTokens = outputTokens;
+  if (typeof usage?.prompt_tokens_details?.cached_tokens === 'number')
+    result.cachedInputTokens = usage.prompt_tokens_details.cached_tokens;
+  if (typeof usage?.completion_tokens_details?.reasoning_tokens === 'number')
+    result.reasoningTokens = usage.completion_tokens_details.reasoning_tokens;
+  if (typeof usage?.cost === 'number') result.cost = usage.cost;
   return Object.keys(result).length > 0 ? result : undefined;
 }

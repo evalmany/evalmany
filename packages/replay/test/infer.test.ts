@@ -42,6 +42,7 @@ describe('the types of recordingFetch and replayFetch', () => {
 
     expectTypeOf(recordingOptions.matchHeaders).toEqualTypeOf<readonly string[] | undefined>();
     expectTypeOf(recordingOptions.redactQuery).toEqualTypeOf<readonly string[] | undefined>();
+    expectTypeOf(recordingOptions.mode).toEqualTypeOf<'record' | 'auto' | undefined>();
     expectTypeOf(recordingOptions.save).toEqualTypeOf<
       ((cassette: Cassette) => void | Promise<void>) | undefined
     >();
@@ -61,6 +62,8 @@ describe('the types of recordingFetch and replayFetch', () => {
     expect(() => replayFetch([], { redactQuery: 'key' })).toThrow();
     // @ts-expect-error The hint is text.
     expect(() => replayFetch([], { hint: 5 })).toThrow();
+    // @ts-expect-error The mode records every call, or replays hits and records misses.
+    expect(() => recordingFetch(numberedFetch(), [], { mode: 'replay' })).toThrow();
     // @ts-expect-error `save` is an option of recordingFetch, not of replayFetch.
     expect(() => replayFetch([], { save: () => {} })).not.toThrow();
   });

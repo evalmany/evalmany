@@ -1,3 +1,4 @@
+from trialkit.core.cases import read_cases
 from trialkit.core.checks import rate, tag
 from trialkit.core.context import TrialContext
 from trialkit.core.definitions import (
@@ -46,6 +47,7 @@ from trialkit.core.results import (
     TokenUsage,
     TrialOutcome,
     TrialResult,
+    UsageBy,
 )
 from trialkit.core.run import Run, run_eval, start_run
 from trialkit.core.spans import ModelCall, Span, SpanAttributes, ToolCall, model_calls, tool_calls
@@ -59,6 +61,7 @@ from trialkit.core.stats import (
     wilson,
 )
 from trialkit.core.version import VERSION
+from trialkit.core.with_usage import with_usage
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -112,6 +115,7 @@ __all__ = [
     "TrialOutcome",
     "TrialResult",
     "TrialStarted",
+    "UsageBy",
     "Verdict",
     "console_reporter",
     "dataset_hash",
@@ -121,6 +125,7 @@ __all__ = [
     "pass_rates",
     "rate",
     "rate_difference",
+    "read_cases",
     "read_runs",
     "run_eval",
     "scorer",
@@ -128,4 +133,5 @@ __all__ = [
     "tag",
     "tool_calls",
     "wilson",
+    "with_usage",
 ]

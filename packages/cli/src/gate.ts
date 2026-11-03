@@ -23,11 +23,24 @@ const DEFAULT_FLIPS = ['regression'];
 export function resolveGate({
   gateFlips = DEFAULT_FLIPS,
   gateRate = true,
+  maxCost,
 }: CompareOptions): GateRule {
   if (typeof gateRate !== 'boolean') {
     throw new TypeError(`compareRuns: gateRate must be a boolean, got ${describeValue(gateRate)}`);
   }
-  return { flips: checkedFlips(gateFlips), rate: gateRate };
+  if (
+    maxCost !== undefined &&
+    (typeof maxCost !== 'number' || !Number.isFinite(maxCost) || maxCost < 0)
+  ) {
+    throw new RangeError(
+      `compareRuns: maxCost must be finite and >= 0, got ${describeValue(maxCost)}`,
+    );
+  }
+  return {
+    flips: checkedFlips(gateFlips),
+    rate: gateRate,
+    ...(maxCost !== undefined && { maxCost }),
+  };
 }
 
 function checkedFlips(value: unknown): GateRule['flips'] {
@@ -110,7 +123,7 @@ export function regressionOf(
   checkFlips: readonly CheckFlip[],
   rates: PassRates,
   head: HistoryRun,
-  { rate }: GateRule,
+  { rate, maxCost }: GateRule,
   removed: string[] = [],
 ): Regression | null {
   const cases = flips.filter(({ kind }) => kind === 'regression').map(({ caseId }) => caseId);
@@ -122,6 +135,10 @@ export function regressionOf(
   const trialPassRate = rate && trialRateFell(rates);
   const stoppedEarly = head.stoppedBy !== undefined;
   const partial = partialRun(head);
+  const cost =
+    maxCost !== undefined && (head.cost == null || head.cost > maxCost)
+      ? { limit: maxCost, actual: head.cost ?? null }
+      : undefined;
   const regressed =
     cases.length > 0 ||
     errored.length > 0 ||
@@ -129,7 +146,8 @@ export function regressionOf(
     checks.length > 0 ||
     trialPassRate ||
     stoppedEarly ||
-    partial !== undefined;
+    partial !== undefined ||
+    cost !== undefined;
   return regressed
     ? {
         cases,
@@ -139,6 +157,7 @@ export function regressionOf(
         stoppedEarly,
         ...(removed.length > 0 && { removed }),
         ...(partial !== undefined && { partial }),
+        ...(cost !== undefined && { cost }),
       }
     : null;
 }

@@ -54,13 +54,27 @@ export function evalSuite<I, O, E>(
 
 function declareSuite(suite: Suite): void {
   describe(suite.name, () => {
+    let selected = false;
     for (const { name, mode, run } of suite.tests) {
       const declareTest = mode === undefined ? test : test[mode];
       const testName = `${suite.name} > ${name}`;
       // A Jest test has no abort signal, so the case runs without one.
       declareTest(
         name,
-        async () => settle(await run(undefined, trialHooks()), testName),
+        async () => {
+          if (!selected) {
+            // Jest has no public selected-test list. Do not look ahead under a name filter.
+            const { testNamePattern } = expect.getState() as { testNamePattern?: unknown };
+            const filtered =
+              testNamePattern != null ||
+              process.argv.some(
+                (arg) => arg.startsWith('-t') || arg.startsWith('--testNamePattern'),
+              );
+            suite.select(filtered ? [name] : suite.tests.map((entry) => entry.name));
+            selected = true;
+          }
+          settle(await run(undefined, trialHooks()), testName);
+        },
         NO_TIMEOUT,
       );
     }

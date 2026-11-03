@@ -57,7 +57,7 @@ describe('a key that the call does not take', () => {
     [
       'describeEval',
       { concurrency: 4 },
-      '"concurrency" is not an option; the cases of a suite run one after another: concurrency is an option of runEval',
+      '"concurrency" is not an option; concurrency is an option of evalSuite and runEval; test bodies run in runner order',
     ],
     [
       'describeEval',
@@ -87,7 +87,7 @@ describe('a key that the call does not take', () => {
     [
       'startRun',
       { concurrency: 2 },
-      '"concurrency" is not an option; the cases of a suite run one after another: concurrency is an option of runEval',
+      '"concurrency" is not an option; concurrency is an option of evalSuite and runEval; test bodies run in runner order',
     ],
     [
       'startRun',

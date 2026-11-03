@@ -1,0 +1,2 @@
+# Keep BOMs, CRLF, and quoted newlines as checked into the corpus.
+* -text

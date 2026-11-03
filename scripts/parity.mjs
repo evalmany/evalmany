@@ -4,7 +4,8 @@
 // run), and fails when the two answer differently. The properties are: canonical JSON, the
 // description of a value, the check of a value in an event, the text of a number, Wilson intervals
 // and the difference of two rates, the class of a thrown value, the dataset hash, the readers of
-// JSON Lines files, and runs of scenarios (outcomes, counts, set checks, summary, events). Each
+// JSON Lines files, case files and their hashes, and runs of scenarios (outcomes, counts, set
+// checks, summary, events). Each
 // property has a fixed seed, so a failure is the same on every run, and the counts keep a run under
 // 30 s. A failure prints the seed and the smallest case that fast-check found.
 // The step needs the build (`pnpm build`) and the Python workspace (`uv sync`).
@@ -14,6 +15,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fc from 'fast-check';
+import { casesProperties } from './parity/cases.mjs';
 import { datasetProperties } from './parity/dataset.mjs';
 import { errorProperties } from './parity/errors.mjs';
 import { startOracle } from './parity/oracle.mjs';
@@ -51,6 +53,7 @@ try {
     ...errorProperties(oracle),
     ...datasetProperties(oracle),
     ...readerProperties(oracle, { directory }),
+    ...casesProperties(oracle, { directory }),
     ...scenarioProperties(oracle),
   ].filter(({ name }) => parts.length === 0 || parts.some((part) => name.includes(part)));
   // A run that selected nothing, or never started a property, must not pass.

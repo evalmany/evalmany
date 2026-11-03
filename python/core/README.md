@@ -117,7 +117,7 @@ All of these are frozen dataclasses with `__slots__`, except `TrialContext` and 
 - `EvalDefinition(name, dataset, task, scorers, *, trials=1, verdict="all", early_stop=True, error_retries=0, checks=())`. The fields after `*` are keyword only, and each may be `None`: that is the default. `policy` is gone: a definition that gives it raises `TypeError: policy was removed: put trials at the top level`. `name` is the eval name, and the default dataset id.
 
 `TrialContext` has `case_id`, `trial` (from 1), `trace_id`, `attach(name, value)`,
-`add_usage(input_tokens=0, output_tokens=0)`, `metric(name, value)`, `span(span)`, `spans` and
+`add_usage(input_tokens=0, output_tokens=0, *, cached_input_tokens=None, reasoning_tokens=None, cost=None)`, `metric(name, value)`, `span(span)`, `spans` and
 `skip(reason)`.
 
 - Assign a `str` to `trace_id` to link the trial to a trace in your tracing backend, and `None` to clear it. Any other value (for example the integer id of an OpenTelemetry trace) raises a `TypeError` where you assign it, and the trial ends in `error`: the event needs a string.
@@ -125,8 +125,23 @@ All of these are frozen dataclasses with `__slots__`, except `TrialContext` and 
 - After a trial ended, later calls of `attach`, `add_usage`, `metric` and `span`, and later assignments to `trace_id`, do nothing.
 - `ctx.skip` raises a `BaseException`, so that an `except Exception` in your task does not swallow it. The tokens that the trial added with `add_usage` before it called `ctx.skip` still count toward `summary.usage` and the token budget. No `TrialCompleted` event records them, because the trial has no result. A skip while the verdict is still open ends the case in `skip`. A skip after the counted trials decided the verdict (`early_stop=False`, `trials=2`, a failure and then a skip) keeps the verdict: the later trials could not change it, so the case does not become `skip` only because the early stop is off.
 - Token counts are rounded half up, as `Math.round` does in TypeScript.
+- `cost` is USD. It and all counts must be finite and non-negative. Optional values default to `None`, meaning unknown, not zero. `input_tokens` and `output_tokens` take `None` as zero. A total omits an optional count or cost when a contributing call did not report it.
+- Trial and run `usage` include both task and scorer calls. When a scorer reports usage, `usage_by` separates `task` from `scorers`; events use `usageBy`.
 
-`attach` records a JSON value (see [JSON values](#json-values)). The name `run` is reserved: core records an attachment with that name for each call of the task (`ctx.attach: the name "run" is reserved for the input and output of each task call`). Some values raise a `TypeError` where you call `attach` (`ctx.attach: the value of "reply" must be JSON: ...`): a dataclass, a `datetime`, a `Path`, a `set`, `bytes`, a `NaN`, a dict with a key that is not a string, and a value with more than 500 levels of lists and dicts (also one that holds itself). So the traceback has the line of your code, and the JSON Lines file is never cut short. Convert the value first (`dataclasses.asdict`, `model_dump()`). A lone surrogate is fine: the writer escapes it. The `name` must be a `str`: `ctx.attach: name must be a string, got <value>`. `add_usage` takes `None` as `0`. Every method is safe to call from another thread.
+`attach` records a JSON value (see [JSON values](#json-values)). The name `run` is reserved: core records an attachment with that name for each call of the task (`ctx.attach: the name "run" is reserved for the input and output of each task call`). Some values raise a `TypeError` where you call `attach` (`ctx.attach: the value of "reply" must be JSON: ...`): a dataclass, a `datetime`, a `Path`, a `set`, `bytes`, a `NaN`, a dict with a key that is not a string, and a value with more than 500 levels of lists and dicts (also one that holds itself). So the traceback has the line of your code, and the JSON Lines file is never cut short. Convert the value first (`dataclasses.asdict`, `model_dump()`). A lone surrogate is fine: the writer escapes it. The `name` must be a `str`: `ctx.attach: name must be a string, got <value>`. Every method is safe to call from another thread.
+
+Use `with_usage(task, usage)` when a plain task returns usage in its output. The picker returns a `TokenUsage`; the wrapper preserves the task output.
+
+```python
+from trialkit.core import TokenUsage, with_usage
+
+
+def task(text: str) -> str:
+    return text
+
+
+measured_task = with_usage(task, lambda output: TokenUsage(input_tokens=len(output), cost=0.01))
+```
 
 ## Agent spans
 
@@ -159,6 +174,7 @@ Neither projection sorts. Recording a span does not report token usage or change
 async def run_eval(
     definition, *, reporters=(), concurrency=1, trial_timeout_ms=120_000,
     labels=None, config=None, filter=None, partial_checks="skip", token_budget=None,
+    run_timeout_ms=None, max_errors=None,
 ) -> RunResult
 
 async def start_run(definition, *, <the same options, without concurrency>) -> Run
@@ -167,6 +183,11 @@ async def start_run(definition, *, <the same options, without concurrency>) -> R
 - `reporters`: a list or tuple of reporters. They receive the events. Default: none.
 - `concurrency` (`run_eval` only): the number of cases that run at the same time, an integer of at least 1 or `math.inf`. Default: 1. The trials of one case run in sequence.
 - `trial_timeout_ms`: an integer from 1 to 2147483647. Default: 120000 (2 minutes). A trial that takes longer ends in `error` (`TimeoutError: trial timed out after <n> ms`), also when the task ignores the cancellation or blocks in a plain function. Core does not wait for a coroutine that ignores cancellation when `asyncio.run` or a runner closes its loop.
+- `run_timeout_ms`: a whole-run case-execution deadline in milliseconds, an integer from 1 to 2147483647. Default: off. It aborts running trials and prevents new work; unstarted cases skip with `run timed out after <n> ms`. The timer ends before set checks and reporter closing.
+- `max_errors`: a positive integer. Default: off. It counts trials that ended in `error`, including retries. At the limit, in-flight trials stop and unstarted cases skip with `error limit of <n> reached`.
+
+Both guards preserve a decided verdict. A stopped case that needs another trial skips with `<cause> before the verdict`, unless it used its error retries already. Partial set checks follow `partial_checks`. `summary.stopped_by` is `"runTimeout"` or `"maxErrors"` only when the guard stopped work, and `summary.ok` is false. The adapter closing hook and `compare` fail on it.
+
 - `labels`: free-form labels for the run, a dict of strings. Default: none.
 - `config`: the settings that the run tests, a dict of JSON values: for example the model, the effort, the system prompt, the first prompt and the response schema. `RunStarted` records a copy as `config` and the hash of its canonical JSON as `configHash` (see [The config of a run](#the-config-of-a-run)). Default: none, and `RunStarted` has neither field.
 - `filter`: a function of a case. A case that does not match gets the outcome `skip` (`filtered out`). The result counts as true or false. Default: no filter, all cases run.
@@ -304,6 +325,20 @@ The rule follows `__cause__`, or the unsuppressed `__context__` when no cause is
 - `wilson(passes, n) -> Interval`, `rate_difference(a, b) -> RateDifference` and `pass_rates(results) -> PassRates`: as in TypeScript. The result types are `Interval(low, high)`, `RateDifference(difference, low, high)` and `PassRates(cases, trials)`, and `Rate(passes, n)` is a count that `pass_rates` gives and `rate_difference` takes: `rate_difference(Rate(222, 240), Rate(208, 240))` is the difference of two pass rates with its 95% interval. A count is a whole number: an `int`, or a `float` such as `3.0`. They raise a `ValueError` for counts that are not valid.
 - `dataset_hash(dataset)`: `sha256:<hex>` of the canonical JSON of the cases (see [Utilities](#utilities)). A field that has no value is left out, so an absent field and an empty one hash alike: `expected`, `skip` or `xfail` that is `None`, and `tags` or `metadata` that is empty. `@trialkit/core` leaves out the same fields (`expected: null`, `[]` and `{}` there), so a dataset has one hash in both languages. Any other value stays, for example `expected=0`, `False` or `[]`, and an `input` that is `None`.
 
+## Cases from a file
+
+`read_cases(path)` reads one UTF-8 JSON Lines (`.jsonl`) or CSV (`.csv`) file into ordered `EvalCase` values. Use the result in `Dataset(cases=...)`. Keep the file with the eval so a change to its cases is reviewed.
+
+```python
+from trialkit.core import Dataset, read_cases
+
+dataset = Dataset(id="support-tickets-v1", cases=read_cases("tickets.jsonl"))
+```
+
+- JSON Lines requires `id` and `input` on each case. It accepts `expected`, `tags`, `metadata`, `skip` and `xfail`; `None` optional fields are absent. It shares the line-ending, blank-line, BOM, depth and number rules of `read_runs`.
+- CSV requires `id` and `input` columns, with optional `expected` and `tags`. Other columns become string-valued `metadata`. Quoted commas, quotes and line ends follow RFC 4180. An empty input is `""`, an empty expected cell is absent, and tags split on `;`. There are no options; the extension chooses the format. There is no fixed CSV field-size limit; the returned cases still occupy memory.
+- A file with no cases, an invalid line or row, or a duplicate or empty id raises a `TypeError` that includes the file, its physical line and the reason. `dataset_hash(dataset)` is the same for file cases and identical inline cases. See the [shared case contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#cases-from-a-file).
+
 ## Reading JSON Lines files
 
 `read_runs(paths)` reads the runs from JSON Lines files, for example the files that `jsonl_file` wrote. It is the twin of [`readRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#reading-json-lines-files) in `@trialkit/core/node`: for one file, both give the same runs and the same problems, with the same reasons. `trialkit-report-mlflow` uses it, so that no package needs its own reader.
@@ -409,7 +444,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-`create_suite(definition, *, name=None, reporters=(), trial_timeout_ms=120_000, labels=None, config=None, filter=None, partial_checks="skip", token_budget=None)` returns a `Suite`. The options are the options of `start_run`, and `name`. Each may be `None`: that is its default. There is no `concurrency`, because the cases of a suite run one after another, and there is no `signal`, because the runner cancels the asyncio task that awaits a test. `name` is the suite name. Default: the eval name. Set it when one module runs the same eval for each model. `create_suite` records nothing unless you give `reporters`, as `start_run` does. The adapter decides what to record when it gets none: `pytest-trialkit` writes a JSON Lines file for each run to `eval-results/`.
+`create_suite(definition, *, name=None, reporters=(), concurrency=1, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, labels=None, config=None, filter=None, partial_checks="skip", token_budget=None)` returns a `Suite`. Its options are those of `start_run`, plus `name` and `concurrency` (the same limit as `run_eval`). Each may be `None`: that is its default. There is no `signal`: the runner cancels the task awaiting a test. The suite starts selected cases ahead of their tests, within the limit, and each test reports its own result. It records nothing unless given `reporters`.
 
 `create_suite` makes every check of `start_run` when you call it, so that a wrong eval or option fails the test module at once, with the line of your code in the traceback, and not each of its tests. The frames of core set `__tracebackhide__`, so a runner such as pytest does not show them. It raises:
 
@@ -426,6 +461,7 @@ A `Suite` has:
 
 - `name`: the suite name.
 - `tests`: a tuple with one `SuiteTest` for each case, in dataset order, and `set checks` after them when the eval has set checks.
+- `select(names)`: supplies selected test names before the first case starts look-ahead. Cases excluded by the runner never start. Case results and set checks stay in dataset order; events from different cases can interleave, but each case keeps its event order.
 - `await close()`: ends the run, closes the reporters, and returns the lines that fail the suite. Call it once, from a hook that runs after the tests and has no timeout: a reporter may upload when it closes. The lines, in this order:
   - `reporter error: <name>: <message>` for each error that a reporter raised;
   - `run stopped early by <cause>: not every case ran to a verdict` when the token budget kept a case from starting, when `filter` raised, or when a test was cancelled (`summary.stopped_by` is set);

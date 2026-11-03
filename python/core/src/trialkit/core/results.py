@@ -14,9 +14,10 @@ TrialOutcome = Literal["pass", "fail", "error"]
 CaseOutcome = Literal["pass", "fail", "error", "skip", "xfail", "xpass"]
 CheckOutcome = Literal["pass", "fail", "error", "skip"]
 # Why a run stopped early. "tokenBudget": the token budget kept a case or a trial from starting.
+# "runTimeout" and "maxErrors": the run deadline or error-trial limit stopped work.
 # "signal": a stop from outside (a cancelled run) kept work from starting. "error": a callback
 # (`filter`) raised, so a case did not run. The first cause wins.
-StoppedBy = Literal["tokenBudget", "signal", "error"]
+StoppedBy = Literal["tokenBudget", "runTimeout", "maxErrors", "signal", "error"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +26,17 @@ class TokenUsage:
 
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_input_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    cost: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UsageBy:
+    """Usage reported by the task and by scorers."""
+
+    task: TokenUsage | None = None
+    scorers: TokenUsage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +92,7 @@ class TrialResult:
     # the test form in `fail`: a runner adapter shows its traceback. No event records it, and a
     # result that was not made by a run (a timeout, a cancellation) has none.
     exception: BaseException | None = field(default=None, repr=False, compare=False)
+    usage_by: UsageBy | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +141,7 @@ class RunSummary:
     # `ctx.skip`.
     usage: TokenUsage
     stopped_by: StoppedBy | None = None
+    usage_by: UsageBy | None = None
 
 
 @dataclass(frozen=True, slots=True)

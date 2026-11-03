@@ -68,6 +68,8 @@ Declare each eval name and label mapping once per test file. `describeEval` and 
 | `name`           | The suite name. Set it when one file runs the same eval several times, for example once for each model.                                                                                                                            | The eval name.                                                                                |
 | `reporters`      | `Reporter[]`. They receive the events of the run, in place of the default file. `[]` records nothing.                                                                                                                              | A `jsonlFile` that writes `eval-results/<eval name>.<run id>.jsonl` in the working directory. |
 | `trialTimeoutMs` | Aborts a trial that takes longer. The trial ends in `error`. An integer from 1 to 2147483647.                                                                                                                                      | `120000` (2 minutes).                                                                         |
+| `runTimeoutMs`   | Whole-run deadline, in milliseconds. An integer from 1 to 2147483647. Aborts running trials and prevents new work.                                                                                                                 | Off.                                                                                          |
+| `maxErrors`      | Stops the run after this many error trials, including retries. A positive integer.                                                                                                                                                 | Off.                                                                                          |
 | `labels`         | Free-form labels for the run, for example the git commit or the model. Each value is a string.                                                                                                                                     | None.                                                                                         |
 | `config`         | The configuration under test, a JSON object: for example the model, the effort and the prompts. The run records it on `RunStarted`, with its hash.                                                                                 | None.                                                                                         |
 | `partialChecks`  | `'skip'` or `'fail'`: the outcome of a set check when some of its cases did not run.                                                                                                                                               | `'skip'`                                                                                      |
@@ -140,15 +142,17 @@ If a name filter leaves out `set checks`, the closing hook still reports each fa
 
 A test of an eval runs once for all the trials of its case. These features therefore work differently:
 
-| Feature                         | What trialkit does                                                                                                                                                                                             |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Snapshots (`t.assert.snapshot`) | Not reachable: the body gets the context of the eval, not the `TestContext` of `node:test`. Each trial would add a snapshot, and model output is not stable. Assert on the parts of the output that must hold. |
-| `mock.timers`                   | Do not enable them in an eval file. They stop the time limit of each trial (`trialTimeoutMs`), and the adapter turns `--test-timeout` off. The adapter does not detect them.                                   |
-| `beforeEach`, `afterEach`       | They run once for each test, so the trials of a case share their state (a mock with a call count). Make per-trial state in the body: `run`, `score` and the context are new in each trial.                     |
-| `--test-timeout`                | Turned off for the tests of an eval and for the closing hook. `trialTimeoutMs` limits each trial.                                                                                                              |
-| Concurrent tests                | The suite runs with `concurrency: false`: concurrent cases would break the order that `set checks` needs.                                                                                                      |
+| Feature                         | What trialkit does                                                                                                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Snapshots (`t.assert.snapshot`) | Not reachable: the body gets the context of the eval, not the `TestContext` of `node:test`. Each trial would add a snapshot, and model output is not stable. Assert on the parts of the output that must hold.            |
+| `mock.timers`                   | Do not enable them in an eval file. They stop the time limit of each trial (`trialTimeoutMs`), and the adapter turns `--test-timeout` off. The adapter does not detect them.                                              |
+| `beforeEach`, `afterEach`       | They run once for each test, so the trials of a case share their state (a mock with a call count). Make per-trial state in the body: `run`, `score` and the context are new in each trial.                                |
+| `--test-timeout`                | Turned off for the tests of an eval and for the closing hook. `trialTimeoutMs` limits each trial.                                                                                                                         |
+| Concurrent tests                | Test bodies stay in runner order: body order is trial order, and set checks must run last. `test.concurrent` and `it.concurrent` are not supported. The `concurrency` option of `evalSuite` runs cases, not runner tests. |
 
 `node:test` has no `expect.soft`, no `expect.assertions`, and no retries.
+
+For parallel test-form evals, put independent blocks in separate test files with distinct eval names. node:test can run the files in parallel. Keep each set check in the file with all its cases.
 
 ## In node:test
 
@@ -177,10 +181,14 @@ A test of an eval runs once for all the trials of its case. These features there
 import { evalSuite } from '@trialkit/node-test';
 import { capitalCities } from './capital-cities.eval.mjs';
 
-evalSuite(capitalCities, { trialTimeoutMs: 30_000 });
+evalSuite(capitalCities, { concurrency: 4, trialTimeoutMs: 30_000 });
 ```
 
-Its options are `SuiteOptions`: the rows of the table above from `name` to `filter`. The trial fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) and the checks are fields of the definition. `evalSuite` rejects them as options (`evalSuite: "trials" is not an option; trials is a field of the definition`).
+Its options are `SuiteOptions`: the rows above from `name` to `filter`, plus `concurrency`. The latter has the meaning of `runEval`'s option: cases at the same time, an integer of at least 1 or `Infinity`, default 1. The trial fields (`trials`, `verdict`, `earlyStop`, `errorRetries`) and the checks belong to the definition.
+
+Look-ahead starts only when the first case test runs. node:test has no public list of selected tests. With `--test-name-pattern` or `--test-skip-pattern` in the process arguments, look-ahead is disabled: cases start only in their own tests. Excluded cases cost nothing. When a programmatic `run()` supplies name filters without command-line flags, set `concurrency: 1`.
+
+Without a name filter, up to `concurrency` cases run while the runner awaits the current test. Each test still reports its own case. Results stay in dataset order; events from different cases can interleave, but each case keeps its event order. A thrown callback or an aborted runner test aborts in-flight cases. Tasks started ahead cannot depend on their tests' `beforeEach` setup. `tokenBudget` can overshoot by about one trial per concurrent case. `runTimeoutMs` and `maxErrors` default to off; when either stops work, its `stoppedBy` value (`'runTimeout'` or `'maxErrors'`) fails the closing hook.
 
 [Runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) in the `@trialkit/core` README describes what each case outcome does to its test, the `set checks` test, one suite per model, and the closing hook.
 

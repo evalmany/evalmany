@@ -20,7 +20,7 @@ import { assertValidEvent, equals, memoryReporter } from './helpers.js';
 // The scenarios in spec/fixtures/scenarios pin the behavior of the runner. The Python tests run the
 // same files, so the two implementations stay equal. See spec/README.md for the file format.
 
-type StepKind = 'pass' | 'fail' | 'error' | 'throw' | 'skip';
+type StepKind = 'pass' | 'fail' | 'error' | 'throw' | 'skip' | 'hang';
 interface StepObject {
   step: StepKind;
   /** For `skip`: the reason that the task gives to `ctx.skip`. */
@@ -85,6 +85,8 @@ interface Scenario {
    */
   options?: {
     tokenBudget?: number;
+    runTimeoutMs?: number;
+    maxErrors?: number;
     partialChecks?: 'skip' | 'fail';
     filterTag?: string;
     config?: Record<string, unknown>;
@@ -162,15 +164,20 @@ async function runScenario(name: string, scenario: Scenario) {
           usage,
         } = typeof scripted === 'string' ? ({ step: scripted } as StepObject) : scripted;
         if (usage) ctx.addUsage(usage);
-        if (step === 'skip') ctx.skip(reason);
-        if (step === 'error') {
-          throw new ScriptedError(`scripted error in ${ctx.caseId} trial ${ctx.trial}`);
+        switch (step) {
+          case 'hang':
+            return await new Promise<string>(() => {});
+          case 'skip':
+            return ctx.skip(reason);
+          case 'error':
+            throw new ScriptedError(`scripted error in ${ctx.caseId} trial ${ctx.trial}`);
+          case 'throw':
+            throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.trial}`);
+          case 'pass':
+            return 'right';
+          case 'fail':
+            return 'wrong';
         }
-        // A value that is not about infrastructure, as a parser of the reply throws: a `fail`.
-        if (step === 'throw') {
-          throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.trial}`);
-        }
-        return step === 'pass' ? 'right' : 'wrong';
       } finally {
         running--;
       }

@@ -236,10 +236,15 @@ evalSuite(triageEval(target, judge), {
   name: `support-triage [${target.id}]`,
   labels: runLabels(target, judge),
   trialTimeoutMs: 60_000,
+  concurrency: 4,
 });
 ```
 
 Run one case with the runner's name filter: `vitest run -t double-charge`. A set check never passes or fails over a subset of cases. When a name filter drops cases, the check is `skip` with the reason `partial: <k> of <n> cases ran`.
+
+`evalSuite(definition, { concurrency: 4 })` overlaps up to four selected cases while runner tests stay in order. The default is 1, as in `runEval`. Each case keeps sequential trials; result arrays stay in dataset order, while events from different cases can interleave. Vitest and pytest can read selected cases before look-ahead. Jest and node:test fall back to one case at a time under CLI name filters; use `concurrency: 1` for configuration-only or programmatic name filters. Excluded cases cost no calls.
+
+The test form keeps bodies in runner order. `test.concurrent` and `it.concurrent` are not supported: body order is trial order, and set checks must run last. To run test-form evals in parallel, split independent blocks into test files with distinct eval names. Keep every set check with all its cases. With pytest-xdist, use `--dist loadfile`.
 
 A script runs the same definition without a test runner. [`scripts/run-evals.ts`](../examples/support-triage/scripts/run-evals.ts) compares models with `runEval`: one run for each model, with four cases at a time, and the same record as the test runner. `runEval` writes no file by default, so the script names its reporters.
 
@@ -263,6 +268,19 @@ const results = await Promise.all(
 );
 process.exitCode = results.every((result) => result.summary.ok) ? 0 : 1;
 ```
+
+### Cases from a file
+
+Put reviewed cases in a JSON Lines file if a test and a script must share them. `readCases` reads one `.jsonl` or `.csv` file and returns its cases in file order:
+
+```ts
+import { readCases } from '@trialkit/core/node';
+
+const cases = await readCases('tickets.jsonl');
+const dataset = { id: 'support-tickets-v1', cases };
+```
+
+Each JSON Lines line is an object with `id` and `input`, and optional `expected`, `tags`, `xfail` and `metadata`. CSV uses an `id,input,expected,tags` header; other columns become string metadata, and `tags` uses `;`. CSV inputs and expected values are strings, but JSON Lines values can be objects. Check the shape of a file's values before a typed task uses them: the reader returns `EvalCase<unknown, unknown>[]`. A bad row raises an error with its path, physical line and reason. A dataset has the same hash whether its cases came from a file or from code. See [the core reader](../packages/core/README.md#cases-from-a-file).
 
 ## Agent sessions
 
@@ -815,6 +833,10 @@ Pin each action to a full commit SHA, as the checkout step does. A tag can move 
   evalSuite(triageEval(target, judge), { tokenBudget: 400_000, trialTimeoutMs: 60_000 });
   ```
 
+  For an outage, also set `runTimeoutMs: 600_000` or `maxErrors: 5` on `evalSuite` or `runEval` (Python: `run_timeout_ms`, `max_errors`). Both default to off. The deadline bounds case execution across the whole run; the error limit counts error trials, including retries. Either stops in-flight work and skips unstarted cases, with `stoppedBy: 'runTimeout'` or `'maxErrors'`. Partial set checks skip by default, and the closing hook and compare gate fail. Unlike `tokenBudget`, these guards do not need reported usage.
+
+  Report the task's model usage with `ctx.addUsage(result.totalUsage)` for AI SDK v6 or v7, or wrap a plain task with `withUsage(task, result => result.totalUsage)`. Add `cost` in USD when the provider supplies it. The report separates scorer usage from task usage and shows metric means. `trialkit compare base head --max-cost 1.00` fails when the head run exceeds one dollar or any trial has unknown cost. No cost gate is set by default.
+
 - **Run only what a change affects.** Vitest selects tests by changed files: `vitest run --changed origin/main` runs the test files whose import graph reaches a changed file. This works because the evals import the production code and the dataset (`import dataset from './tickets.json'`, not a file read). With a checkout, use `fetch-depth: 0`, so the base commit exists. For the other runners, see the table in [design section 10](design.md#10-runner-adapters).
 - **Test the selection.** A selection that is too wide reruns evals for nothing. One that is too narrow lets a regression through unrun. [`scripts/changed-check.mjs`](../scripts/changed-check.mjs) (`pnpm check:changed`, the last step of `pnpm check`) tests the selection of the example. It copies the example into a temporary Git repository, makes one change at a time, and asserts the exact files that `vitest list --changed HEAD` selects:
 
@@ -830,7 +852,7 @@ Pin each action to a full commit SHA, as the checkout step does. A tag can move 
   | A recording or a README                        | Nothing. A test reads a recording from disk when it runs, so Vitest does not see it as an import                                                                                    |
 
   After a new recording, run the tests yourself.
-- **Keep a time limit.** `trialTimeoutMs` (default 120 s) ends a hung trial in `error`. The runner's own test timeout is off for eval tests, so this is the only limit.
+- **Keep a time limit.** `trialTimeoutMs` (default 120 s) ends a hung trial in `error`. The runner's own test timeout is off for eval tests. Add `runTimeoutMs` to bound case execution across the run, not only one trial.
 - **Label replayed runs** (`model=replay:<model>`), so they never mix with real runs in a report.
 
 ## Record and replay model replies
@@ -848,7 +870,7 @@ import { modelFromEnv } from '../src/model.ts';
 
 const path = fileURLToPath(new URL('./cassettes/guide.json', import.meta.url));
 
-/** Record: real requests, and each 2xx JSON reply goes into the cassette, which is saved at once. */
+/** Record: real requests, and each 2xx JSON reply or text stream goes into the cassette. */
 export function recordingModel() {
   const cassette: Cassette = [];
   return modelFromEnv('openrouter:z-ai/glm-5.3-flash', process.env, {
@@ -866,14 +888,15 @@ export function replayingModel() {
 }
 ```
 
-- A cassette is a JSON array. Each entry holds one request (the method, the URL and the JSON body). It also holds the responses that the server gave to it, in the order of the calls. A replay answers only the exact request that was recorded. No header counts, unless the `matchHeaders` option names it. The option refuses a header that holds a credential (`authorization`, `cookie`, `x-api-key`). A key that an SDK puts in the URL needs `redactQuery`.
-- A changed prompt, model, rubric or case is a different request. It gets a 404 that names the request and ends with your `hint`. A 404 is an HTTP error status, so the SDK error ends the trial in `error`: it never passes or fails by accident. A person records again after such a change, because that costs money and no CI job does it.
-- The recorder keeps only 2xx JSON responses without an `error` member, so the SDK retries as in a live run, and an error never replays. It writes no file itself: give it `save`, or save the cassette when the run ends.
-- A cassette keeps each body as parsed JSON, so a replay and `saveCassette` write it with `JSON.stringify`: `-0` comes back as `0`, and a number beyond the largest double (`1e400`) as `null`.
+- A cassette is a JSON array. Each entry holds one request and the responses that the server gave to it, in the order of the calls. A whole-body response holds parsed JSON. A streamed response holds its status, headers and text chunks. A replay answers only the exact request that was recorded. No request header counts, unless the `matchHeaders` option names it. The option refuses a header that holds a credential (`authorization`, `cookie`, `x-api-key`). A key that an SDK puts in the URL needs `redactQuery`.
+- A changed prompt, model, rubric or case is a different request. It gets a 404 that names the request and ends with your `hint`. A 404 is an HTTP error status, so the SDK error ends the trial in `error`: it never passes or fails by accident. A person records the changed request, because that costs money and no CI job does it.
+- To add one case, load the current cassette and call `recordingFetch(fetch, cassette, { mode: 'auto', save })`. It replays a hit without a network call, calls the real server for a miss and saves the changed cassette file.
+- The recorder keeps a 2xx JSON response only when it has no `error` member, so the SDK retries as in a live run, and an error never replays. It also keeps SSE and chunked JSON formats such as NDJSON as chunks. It writes no file itself: give it `save`, or save the cassette when the run ends. A stream calls `save` after its final chunk.
+- A whole-body cassette response keeps parsed JSON, so a replay and `saveCassette` write it with `JSON.stringify`: `-0` comes back as `0`, and a number beyond the largest double (`1e400`) as `null`.
 - A replay checks the wiring and the scoring, not the model. A recording is one sample. When a recording fails a case, that is a result: fix the prompt or the dataset, then record again. Do not edit a cassette, and do not mark the case `xfail` to hide it.
 - Judge calls go through the same mechanism. Give the judge the same client, or the same wrapper. Then the calls of a model under test and the judge calls that grade it share one cassette.
 - If you use a framework that makes the HTTP calls for you, record and replay at the same layer: the `fetch` that the SDK client takes. Do not add a test-only code path to the app.
-- [`examples/minimal/openrouter.ts`](../examples/minimal/openrouter.ts) is a complete setup: replay (the default), live calls, and a new recording. `examples/support-triage` still has an older copy of the recorder (`evals/cassette.ts`). It keys a request by the SHA-256 of its body, so its cassettes do not load in `@trialkit/replay`.
+- [`examples/minimal/openrouter.ts`](../examples/minimal/openrouter.ts) is a complete setup: replay (the default), live calls, and a mode that replays known calls while it records misses. `examples/support-triage` still has an older copy of the recorder (`evals/cassette.ts`). It keys a request by the SHA-256 of its body, so its cassettes do not load in `@trialkit/replay`.
 
 ## History and reports
 
@@ -967,6 +990,69 @@ The output of `trialkit report examples/support-triage/history-sample --by model
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
+**openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb usage** (series total of completed runs): Tokens in / out / cached / reasoning: 48390 / 10667 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb metric means**: none.
+
+- Run `75a75702-874d-41a0-965f-ea935521e996`: Tokens in / out / cached / reasoning: 24195 / 5778 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `9b0035e6-4312-42e2-8b11-4fc0cf4caa01`: Tokens in / out / cached / reasoning: 24195 / 4889 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 51270 / 12268 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6 metric means**: none.
+
+- Run `d03d1344-15f2-4477-a509-22ee13950699`: Tokens in / out / cached / reasoning: 25635 / 6197 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `03378131-9f85-483d-9096-fb35368d1e08`: Tokens in / out / cached / reasoning: 25635 / 6071 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 54438 / 14237 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1 metric means**: none.
+
+- Run `b108cdab-a644-4e7b-a8a6-a7428b36490d`: Tokens in / out / cached / reasoning: 27219 / 7350 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `581f294d-9557-4ab6-a412-250db41fab6d`: Tokens in / out / cached / reasoning: 27219 / 6887 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb usage** (series total of completed runs): Tokens in / out / cached / reasoning: 18364 / 23641 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb metric means**: none.
+
+- Run `e00d49cb-a385-4d81-b929-51c9ceb67f69`: Tokens in / out / cached / reasoning: 9184 / 11375 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `533881ac-803e-41c8-8075-e4569cc2258a`: Tokens in / out / cached / reasoning: 9180 / 12266 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 17922 / 22438 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 metric means**: none.
+
+- Run `6686e7b7-8372-4b3b-b42f-29db62cd13a9`: Tokens in / out / cached / reasoning: 8961 / 11164 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `0cc6b085-9194-4d9f-893d-aae81e227695`: Tokens in / out / cached / reasoning: 8961 / 11274 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 19854 / 25991 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 metric means**: none.
+
+- Run `17fa6703-f6c5-486c-8355-b41482a566d3`: Tokens in / out / cached / reasoning: 9792 / 14538 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `49b37ff7-f799-4c85-9e3d-f2aeccc2f4b3`: Tokens in / out / cached / reasoning: 10062 / 11453 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@1+b590cb usage** (series total of completed runs): Tokens in / out / cached / reasoning: 14082 / 18683 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@1+b590cb metric means**: none.
+
+- Run `19c1db5c-c3a9-4dd7-a0bc-54a027ee2ef9`: Tokens in / out / cached / reasoning: 7053 / 9394 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `04afa8f6-4ef2-46fc-85bd-aef41ae5358c`: Tokens in / out / cached / reasoning: 7029 / 9289 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@2+1721e6 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 16524 / 26971 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@2+1721e6 metric means**: none.
+
+- Run `95e215e0-380f-4982-9c55-4475c1229d2b`: Tokens in / out / cached / reasoning: 8253 / 13253 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `36fd9f0d-411c-4a0d-848d-7f5d4a5afd43`: Tokens in / out / cached / reasoning: 8271 / 13718 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 18390 / 25833 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1 metric means**: none.
+
+- Run `f1daf85e-fe94-45c1-bb51-bbbc600943ff`: Tokens in / out / cached / reasoning: 9189 / 13074 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `029fb86b-4958-4fc2-b187-c6406017f867`: Tokens in / out / cached / reasoning: 9201 / 12759 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
 No flips since the previous completed run of each series.
 
 <!-- report:end -->
@@ -989,6 +1075,20 @@ The output of `trialkit report examples/compare-models/history/compare-classify 
 | z-ai/glm-5.3-flash         | -      |    2 |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 | 2026-11-02 03:29 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+**inclusionai/ling-3.0-flash usage** (series total of completed runs): Tokens in / out / cached / reasoning: 54563 / 8185 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**inclusionai/ling-3.0-flash metric means**: none.
+
+- Run `77e054ea-7575-447e-a628-f477c92e722b`: Tokens in / out / cached / reasoning: 27289 / 3931 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `228174ab-dead-47ac-9b6a-153dab3347f0`: Tokens in / out / cached / reasoning: 27274 / 4254 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**z-ai/glm-5.3-flash usage** (series total of completed runs): Tokens in / out / cached / reasoning: 54673 / 8415 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**z-ai/glm-5.3-flash metric means**: none.
+
+- Run `1fc4b72c-67ce-484a-a7b4-31271775362c`: Tokens in / out / cached / reasoning: 27341 / 4226 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `22dda106-96fa-4aae-a9d9-7a511a9088a0`: Tokens in / out / cached / reasoning: 27332 / 4189 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
 
 No flips since the previous completed run of each series.
 
@@ -1013,6 +1113,20 @@ The output of `trialkit report examples/compare-models/history/routing --by mode
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
+**typesafe/jev-router usage** (series total of completed runs): Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**typesafe/jev-router metric means**: costUsd: 0.0009284423333.
+
+- Run `c1fd9ee0-26e5-47b9-b0b7-a3d482c454bb`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `e6510e32-6e14-4556-9b3f-a090e42a655e`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**z-ai/glm-5.3-flash usage** (series total of completed runs): Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**z-ai/glm-5.3-flash metric means**: costUsd: 0.00007655463333.
+
+- Run `172b1821-1e76-43a0-81fe-90be27286b01`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `a1d65af4-5763-40ca-a1ce-322e7462cee2`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
 No flips since the previous completed run of each series.
 
 <!-- report:end -->
@@ -1035,6 +1149,20 @@ The output of `trialkit report examples/config-from-db/history --by config,confi
 | sha256:e45aace9b6d9… · production | -      |    2 |    100.0% (64.6–100.0%) |       95.2% (77.3–99.2%) | `██`  |            0 | 2026-11-02 05:03 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+**sha256:3224dc6fbb33… · candidate usage** (series total of completed runs): Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**sha256:3224dc6fbb33… · candidate metric means**: none.
+
+- Run `81fb8293-356d-4f61-bf80-af3a09fb5632`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**sha256:e45aace9b6d9… · production usage** (series total of completed runs): Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**sha256:e45aace9b6d9… · production metric means**: none.
+
+- Run `05b9d3af-aafc-4e90-86c3-c6db4465a9ea`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `e81bb33f-e10b-45ed-b49e-3da2bb2d39c5`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
 
 No flips since the previous completed run of each series.
 

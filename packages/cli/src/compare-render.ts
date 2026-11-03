@@ -24,6 +24,7 @@ import type {
   RateEstimate,
   RunRef,
 } from './types.js';
+import { numberText } from './usage.js';
 
 /** Per eval, the flips that get a table row; one more row counts the rest. */
 const MAX_FLIP_ROWS = 20;
@@ -92,6 +93,27 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
     ...flipBlocks(flips, trialRateFell(comparison.rates)),
     ...checkFlipBlocks(checkFlips),
     ...rateBlocks(comparison),
+    ...valueBlocks('Usage', comparison.usage),
+    ...valueBlocks('Trial metric means', comparison.metrics),
+  ];
+}
+
+function valueBlocks(title: string, values: EvalComparison['usage']): Block[] {
+  if (values === undefined) return [];
+  const shown = (value: number | null) => (value === null ? 'unknown' : numberText(value));
+  return [
+    { type: 'paragraph', text: `${title} (head minus base):` },
+    {
+      type: 'table',
+      header: ['Name', 'Base', 'Head', 'Change'],
+      align: ['left', 'right', 'right', 'right'],
+      rows: Object.entries(values).map(([name, value]) => [
+        name,
+        shown(value.base),
+        shown(value.head),
+        shown(value.change),
+      ]),
+    },
   ];
 }
 
@@ -138,6 +160,13 @@ export function regressionText(
       ? [`the head run stopped early${head.stoppedBy ? ` (${head.stoppedBy})` : ''}`]
       : []),
     ...(partial ? [`${partial.ran} of ${partial.size} cases ran in head`] : []),
+    ...(regression.cost
+      ? [
+          regression.cost.actual === null
+            ? `head cost is unknown (limit ${numberText(regression.cost.limit)} USD)`
+            : `head cost ${numberText(regression.cost.actual)} USD exceeds ${numberText(regression.cost.limit)} USD`,
+        ]
+      : []),
   ];
   return reasons.join('; ');
 }

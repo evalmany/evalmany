@@ -22,6 +22,13 @@ export function checkFunction(value: unknown, name: string, who: string): void {
   }
 }
 
+/** The way that `recordingFetch` handles a request that the cassette already holds. */
+export function recordingMode(value: unknown, who: string): 'record' | 'auto' {
+  if (value === undefined) return 'record';
+  if (value === 'record' || value === 'auto') return value;
+  throw new TypeError(`${who}: mode must be "record" or "auto", got ${describeValue(value)}`);
+}
+
 /**
  * The names of the `matchHeaders` option in lower case, without a repeat. An absent option names
  * none. A header that holds a credential is refused: the cassette keeps the value of each header

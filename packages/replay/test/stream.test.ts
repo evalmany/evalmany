@@ -1,0 +1,214 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
+
+interface StreamServer {
+  url: string;
+  release(): void;
+  close(): Promise<void>;
+}
+
+const servers: StreamServer[] = [];
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => server.close()));
+});
+
+/** A local server that sends each text chunk only after the test reads the previous one. */
+async function startStreamServer(
+  contentType: string,
+  chunks: readonly string[],
+): Promise<StreamServer> {
+  let gate = Promise.withResolvers<void>();
+  let closing: Promise<void> | undefined;
+  const server = createServer(async (_request, response) => {
+    response.writeHead(202, { 'content-type': contentType, 'x-replay-id': 'stream-1' });
+    for (const [position, chunk] of chunks.entries()) {
+      response.write(chunk);
+      if (position < chunks.length - 1) {
+        await gate.promise;
+        gate = Promise.withResolvers<void>();
+      }
+    }
+    response.end();
+  });
+  const listening = Promise.withResolvers<void>();
+  server.listen(0, '127.0.0.1', () => listening.resolve());
+  await listening.promise;
+  const { port } = server.address() as AddressInfo;
+
+  return {
+    url: `http://127.0.0.1:${port}`,
+    release: () => gate.resolve(),
+    close: () => {
+      if (closing === undefined) {
+        const closed = Promise.withResolvers<void>();
+        closing = closed.promise;
+        server.close(() => closed.resolve());
+        server.closeAllConnections();
+      }
+      return closing;
+    },
+  };
+}
+
+/** Reads each server chunk before allowing the server to write the next one. */
+async function readLiveChunks(
+  response: Response,
+  server: StreamServer,
+  count: number,
+): Promise<string[]> {
+  if (response.body === null) throw new Error('The response has no body.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  for (let position = 0; position < count; position += 1) {
+    const next = await reader.read();
+    if (next.done || next.value === undefined)
+      throw new Error('The stream ended before its chunk.');
+    chunks.push(decoder.decode(next.value));
+    if (position < count - 1) server.release();
+  }
+  if (!(await reader.read()).done) throw new Error('The stream has an unexpected chunk.');
+  return chunks;
+}
+
+/** A small SSE consumer, like an SDK consumer that reads data events from a response stream. */
+async function consumeSse(response: Response): Promise<{ chunks: string[]; events: string[] }> {
+  if (response.body === null) throw new Error('The response has no body.');
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  const events: string[] = [];
+  let text = '';
+  for await (const chunk of response.body) {
+    const part = decoder.decode(chunk, { stream: true });
+    chunks.push(part);
+    text = takeSseEvents(text + part, events);
+  }
+  takeSseEvents(text + decoder.decode(), events);
+  return { chunks, events };
+}
+
+function takeSseEvents(text: string, events: string[]): string {
+  let remainder = text;
+  let end = remainder.indexOf('\n\n');
+  while (end !== -1) {
+    const event = remainder.slice(0, end);
+    const data = event
+      .split('\n')
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n');
+    if (data !== '') events.push(data);
+    remainder = remainder.slice(end + 2);
+    end = remainder.indexOf('\n\n');
+  }
+  return remainder;
+}
+
+async function readChunks(response: Response): Promise<string[]> {
+  if (response.body === null) throw new Error('The response has no body.');
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  for await (const chunk of response.body) chunks.push(decoder.decode(chunk));
+  return chunks;
+}
+
+async function recordedStream(contentType: string, chunks: readonly string[]) {
+  const server = await startStreamServer(contentType, chunks);
+  servers.push(server);
+  const cassette: Cassette = [];
+  let saves = 0;
+  const url = `${server.url}/stream`;
+  const live = await recordingFetch(globalThis.fetch, cassette, {
+    save: () => {
+      saves += 1;
+    },
+  })(url);
+  const liveChunks = await readLiveChunks(live, server, chunks.length);
+  await server.close();
+  const replayed = await replayFetch(cassette)(url);
+  return { cassette, liveChunks, replayed, saves, url };
+}
+
+describe('streaming responses', () => {
+  it('records SSE chunks and headers from a local server, then replays them for an SSE consumer', async () => {
+    const chunks = [
+      'data: {"type":"text-delta","text":"one"}\n\n',
+      'data: {"type":"text-delta","text":"two"}\n\n',
+      'data: [DONE]\n\n',
+    ];
+    const { cassette, liveChunks, replayed, saves, url } = await recordedStream(
+      'text/event-stream',
+      chunks,
+    );
+
+    expect(liveChunks).toEqual(chunks);
+    expect(cassette).toMatchObject([
+      {
+        request: { method: 'GET', url },
+        responses: [
+          {
+            status: 202,
+            headers: { 'content-type': 'text/event-stream', 'x-replay-id': 'stream-1' },
+            chunks,
+          },
+        ],
+      },
+    ]);
+    expect(JSON.parse(JSON.stringify(cassette))).toEqual(cassette);
+    expect(saves).toBe(1);
+    expect(replayed.status).toBe(202);
+    expect(replayed.headers.get('content-type')).toBe('text/event-stream');
+    expect(replayed.headers.get('x-replay-id')).toBe('stream-1');
+    expect(await consumeSse(replayed)).toEqual({
+      chunks,
+      events: [
+        '{"type":"text-delta","text":"one"}',
+        '{"type":"text-delta","text":"two"}',
+        '[DONE]',
+      ],
+    });
+  });
+
+  it('records newline-delimited JSON chunks and replays their byte chunk order', async () => {
+    const chunks = ['{"choice":{"text":"one"}}\n', '{"choice":{"text":"two"}}\n'];
+    const cassette: Cassette = [];
+    const encoder = new TextEncoder();
+    let saves = 0;
+    const real: typeof fetch = async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+            controller.close();
+          },
+        }),
+        {
+          status: 202,
+          headers: {
+            'content-type': 'application/x-ndjson',
+            'x-replay-id': 'json-1',
+          },
+        },
+      );
+    const url = 'https://api.example.test/v1/stream';
+    const live = await recordingFetch(real, cassette, {
+      save: () => {
+        saves += 1;
+      },
+    })(url);
+
+    expect(await readChunks(live)).toEqual(chunks);
+    expect(cassette).toMatchObject([
+      {
+        request: { method: 'GET', url },
+        responses: [{ status: 202, chunks }],
+      },
+    ]);
+    expect(saves).toBe(1);
+    const replayed = await replayFetch(cassette)(url);
+    expect(replayed.headers.get('content-type')).toBe('application/x-ndjson');
+    expect(await readChunks(replayed)).toEqual(chunks);
+  });
+});

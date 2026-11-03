@@ -49,3 +49,4 @@ export {
 export { fromStream } from './stream.js';
 export type * from './types.js';
 export { VERSION } from './version.js';
+export { withUsage } from './with-usage.js';

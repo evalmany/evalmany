@@ -9,8 +9,9 @@ from typing import Any, NoReturn
 
 from trialkit.core.errors import SkipSignal, misuse
 from trialkit.core.jsontext import ATTACHMENT_LEVELS, RUN_VALUE_LEVELS, json_problem
-from trialkit.core.results import Attachment
+from trialkit.core.results import Attachment, TokenUsage, UsageBy
 from trialkit.core.spans import Span, validate_span
+from trialkit.core.usage import UsageCounter
 from trialkit.core.util import describe_value
 
 # The name of the attachment that core records for each call of the task: its input and its output.
@@ -47,10 +48,13 @@ class TrialContext:
         "_lock",
         "_metrics",
         "_output_tokens",
+        "_scorer_usage",
         "_span_bytes",
         "_spans",
+        "_task_usage",
         "_trace_id",
         "_trial",
+        "_usage",
     )
 
     def __init__(self, case_id: str, trial: int, attach: Callable[[str, Any], None]) -> None:
@@ -61,6 +65,9 @@ class TrialContext:
         self._attachments: list[Attachment] = []
         self._input_tokens = 0
         self._output_tokens = 0
+        self._usage = UsageCounter()
+        self._task_usage = UsageCounter()
+        self._scorer_usage = UsageCounter()
         self._metrics: dict[str, float] = {}
         self._spans: list[Span] = []
         self._span_bytes = 2
@@ -187,12 +194,27 @@ class TrialContext:
         callback()
 
     def add_usage(
-        self, input_tokens: int | float | None = 0, output_tokens: int | float | None = 0
+        self,
+        input_tokens: int | float | None = 0,
+        output_tokens: int | float | None = 0,
+        *,
+        cached_input_tokens: int | float | None = None,
+        reasoning_tokens: int | float | None = None,
+        cost: int | float | None = None,
     ) -> None:
-        """Adds token usage to the trial. Counts must be finite and >= 0; they are rounded.
+        """Adds token usage and optional USD cost. Counts are rounded; unknown cost is absent."""
+        self._add_usage(input_tokens, output_tokens, cached_input_tokens, reasoning_tokens, cost)
 
-        `None` counts as 0, as `undefined` does in TypeScript.
-        """
+    def _add_usage(
+        self,
+        input_tokens: int | float | None = 0,
+        output_tokens: int | float | None = 0,
+        cached_input_tokens: int | float | None = None,
+        reasoning_tokens: int | float | None = None,
+        cost: int | float | None = None,
+        *,
+        _scorer: bool = False,
+    ) -> None:
         if self._ended:
             return
         input_count = 0 if input_tokens is None else input_tokens
@@ -204,10 +226,41 @@ class TrialContext:
                     f"got {describe_value(input_count)}, {describe_value(output_count)}"
                 )
             )
+        for name, value in (
+            ("cached_input_tokens", cached_input_tokens),
+            ("reasoning_tokens", reasoning_tokens),
+            ("cost", cost),
+        ):
+            if value is not None and not _is_count(value):
+                raise misuse(
+                    ValueError(
+                        f"add_usage: {name} must be finite and >= 0, got {describe_value(value)}"
+                    )
+                )
+        usage = TokenUsage(
+            _round_half_up(input_count),
+            _round_half_up(output_count),
+            _round_half_up(cached_input_tokens) if cached_input_tokens is not None else None,
+            _round_half_up(reasoning_tokens) if reasoning_tokens is not None else None,
+            float(cost) if cost is not None else None,
+        )
         with self._lock:
             if not self._ended:
-                self._input_tokens += _round_half_up(input_count)
-                self._output_tokens += _round_half_up(output_count)
+                self._input_tokens += usage.input_tokens
+                self._output_tokens += usage.output_tokens
+                self._usage.add(usage)
+                (self._scorer_usage if _scorer else self._task_usage).add(usage)
+
+    def _usage_by(self) -> UsageBy | None:
+        if not self._scorer_usage.recorded:
+            return None
+        return UsageBy(
+            task=self._task_usage.snapshot() if self._task_usage.recorded else None,
+            scorers=self._scorer_usage.snapshot(),
+        )
+
+    def _scorer_context(self) -> TrialContext:
+        return _ScorerContext(self)
 
     def metric(self, name: str, value: int | float) -> None:
         """Records a number on the trial, for example a latency. The last value of a name wins."""
@@ -242,6 +295,26 @@ class TrialContext:
         # Outside of the lock: a callback may call the context.
         for callback in callbacks:
             callback()
+
+
+class _ScorerContext(TrialContext):
+    """Forwards context operations while attributing usage to scorers."""
+
+    __slots__ = ("_parent",)
+
+    def __init__(self, parent: TrialContext) -> None:
+        object.__setattr__(self, "_parent", parent)
+
+    def __getattribute__(self, name: str) -> Any:
+        if name in ("_parent", "add_usage"):
+            return object.__getattribute__(self, name)
+        return getattr(object.__getattribute__(self, "_parent"), name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        setattr(object.__getattribute__(self, "_parent"), name, value)
+
+    def add_usage(self, *args: Any, **kwargs: Any) -> None:
+        self._parent._add_usage(*args, **kwargs, _scorer=True)
 
 
 def _is_count(value: object) -> bool:

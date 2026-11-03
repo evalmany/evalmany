@@ -91,8 +91,10 @@ Each call does this:
 
 1. It renders the template. The rubric goes into the system prompt. The case input, the reference answer, the context (when you set one) and the output go into the user prompt, each in its own tag.
 2. It calls `model.generate({ messages, jsonSchema, temperature }, ctx.signal)`. The schema is the schema of the template, so a provider with structured output returns the right JSON. The request has a `temperature` only when you set the option.
-3. It adds the token usage of the reply to the trial (`ctx.addUsage`), also when the reply turns out to be unreadable.
+3. It adds the usage of the reply to the trial (`ctx.addUsage`), also when the reply turns out to be unreadable. Core attributes it to `usageBy.scorers` and includes it in `usage` and the token budget.
 4. It reads the reply (see below) and returns the score. There is no cache: each trial calls the model again, so repeated trials also measure the variance of the judge.
+
+The OpenAI adapter retains cached and reasoning tokens and a provider-reported USD `cost` when present. The AI SDK adapter retains cached and reasoning token details. An unreported cost remains unknown.
 
 ### Options
 

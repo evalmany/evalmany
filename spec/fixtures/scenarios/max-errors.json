@@ -1,0 +1,52 @@
+{
+  "description": "maxErrors counts error trials including retries. It stops the open verdict and skips unstarted cases. Set checks are partial and the run is not ok.",
+  "dataset": {
+    "id": "max-errors",
+    "cases": [
+      { "id": "a", "input": "a", "expected": "right", "script": ["error", "error"] },
+      { "id": "b", "input": "b", "expected": "right", "script": [] }
+    ]
+  },
+  "policy": { "errorRetries": 5 },
+  "options": { "maxErrors": 2 },
+  "checks": [{ "name": "all cases", "atLeast": 1 }],
+  "expected": {
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 5 },
+    "datasetHash": "sha256:dffe476dda78243af74c944feeda7e2d0a21ff6fcf4a828c4f3b8733ce38ba03",
+    "cases": [
+      {
+        "caseId": "a",
+        "outcome": "skip",
+        "reason": "error limit of 2 reached before the verdict",
+        "passes": 0,
+        "failures": 0,
+        "errors": 2,
+        "trials": 2
+      },
+      {
+        "caseId": "b",
+        "outcome": "skip",
+        "reason": "error limit of 2 reached",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      }
+    ],
+    "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 0 of 2 cases ran" }],
+    "summary": {
+      "cases": { "pass": 0, "fail": 0, "error": 0, "skip": 2, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 1 },
+      "ok": false,
+      "stoppedBy": "maxErrors",
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted Attachment TrialCompleted TrialStarted Attachment TrialCompleted CaseCompleted",
+      "CaseCompleted",
+      "CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

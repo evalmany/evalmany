@@ -55,6 +55,8 @@ from trialkit.core.util import describe_value
 
 _OPTIONS = {
     "trialTimeoutMs": "trial_timeout_ms",
+    "runTimeoutMs": "run_timeout_ms",
+    "maxErrors": "max_errors",
     "tokenBudget": "token_budget",
     "partialChecks": "partial_checks",
 }

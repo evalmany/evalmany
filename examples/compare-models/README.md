@@ -78,6 +78,20 @@ The output of `trialkit report examples/compare-models/history/compare-classify 
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
+**inclusionai/ling-3.0-flash usage** (series total of completed runs): Tokens in / out / cached / reasoning: 54563 / 8185 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**inclusionai/ling-3.0-flash metric means**: none.
+
+- Run `77e054ea-7575-447e-a628-f477c92e722b`: Tokens in / out / cached / reasoning: 27289 / 3931 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `228174ab-dead-47ac-9b6a-153dab3347f0`: Tokens in / out / cached / reasoning: 27274 / 4254 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**z-ai/glm-5.3-flash usage** (series total of completed runs): Tokens in / out / cached / reasoning: 54673 / 8415 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**z-ai/glm-5.3-flash metric means**: none.
+
+- Run `1fc4b72c-67ce-484a-a7b4-31271775362c`: Tokens in / out / cached / reasoning: 27341 / 4226 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `22dda106-96fa-4aae-a9d9-7a511a9088a0`: Tokens in / out / cached / reasoning: 27332 / 4189 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
 No flips since the previous completed run of each series.
 
 <!-- report:end -->
@@ -135,6 +149,20 @@ The output of `trialkit report examples/compare-models/history/routing --by mode
 | z-ai/glm-5.3-flash  | -      |    2 |    100.0% (72.2–100.0%) |       93.3% (78.7–98.2%) | `██`  |            0 | 2026-11-02 04:42 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+**typesafe/jev-router usage** (series total of completed runs): Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**typesafe/jev-router metric means**: costUsd: 0.0009284423333.
+
+- Run `c1fd9ee0-26e5-47b9-b0b7-a3d482c454bb`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `e6510e32-6e14-4556-9b3f-a090e42a655e`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**z-ai/glm-5.3-flash usage** (series total of completed runs): Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**z-ai/glm-5.3-flash metric means**: costUsd: 0.00007655463333.
+
+- Run `172b1821-1e76-43a0-81fe-90be27286b01`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `a1d65af4-5763-40ca-a1ce-322e7462cee2`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
 
 No flips since the previous completed run of each series.
 

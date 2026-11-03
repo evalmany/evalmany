@@ -7,6 +7,7 @@ The command line of trialkit. `trialkit report` turns the JSON Lines files of ma
 - the trial pass rate of each run as a trend, with 95% intervals;
 - a histogram of case consistency and a histogram of the values of each scorer;
 - the latest run, the cases that changed outcome since the run before it, and the runs that did not complete.
+- token usage, USD cost, scorer share and named metric means, per run and per series.
 
 Formats: one self-contained HTML file (the start time of each run opens a page with its cases and trials), Markdown (for `$GITHUB_STEP_SUMMARY` or a pull request comment), or JSON. HTML and Markdown show recorded tool calls in each trial, in their span order.
 
@@ -15,6 +16,7 @@ Formats: one self-contained HTML file (the start time of each run opens a page w
 - the cases and the set checks that changed outcome;
 - the change of the pass rates (overall and per tag), with 95% intervals;
 - what differs between the two runs: the dataset, the trial policy, the scorers, the judges, the config and the labels.
+- token, cost and named metric mean changes (head minus base).
 
 It compares a case only when both runs ran the same input: a case whose input hash changed is listed as `input changed`, not as a flip. Formats: text, Markdown (for a pull request comment), or JSON. It can fail a CI job when an eval regressed. The rule does not fail for one case that flips by chance, but it does fail for a case that ends in `error` (see [The regression rule](#the-regression-rule)).
 
@@ -139,6 +141,8 @@ With `--format json`, each run in `series[].runs[]` has `config` and `configHash
   - For example, `--by config.model,config.effort` gives the series `gpt-5.2 · low`, `gpt-5.3 · high`, `gpt-4.1 · -` and `- · -`.
 - **Case pass rate**: `pass / (pass + fail)` over the cases of a run; `error`, `skip`, `xfail` and `xpass` cases are not in it. **Trial pass rate**: passed trials / (passed + failed trials), over the trials of the cases that passed or failed; the trials of the other cases are not in it. Each rate has its 95% Wilson interval.
 - **Error trials**: the trials that ended in `error` (a timeout, an HTTP error status such as a 503, a network failure). They tell you about infrastructure, not quality. A trial that threw anything else is a `fail`, and it is in the pass rates.
+- **Usage and cost**: input, output, cached input and reasoning tokens, and cost in USD. The series total covers completed runs in the window. Unknown optional values are shown as `unknown`, not zero. The judge share is the scorers' share of tokens and cost; it is unknown without attribution or a nonzero total.
+- **Metric means**: per series, the mean of each `TrialCompleted.metrics` value over the completed trials that recorded that name. Names carry no assumed unit. `compare` shows the mean of each run and head minus base.
 - **Incomplete run**: a run without `RunCompleted` (the process stopped, or the file is cut off). The report lists it, but it is not in the trend, the histograms or the flips.
 - **Dataset or policy change**: the dataset hash, or the trial policy (`trials`, `verdict`, `earlyStop`, `errorRetries`, compared as canonical JSON), differs from the previous completed run of the series. The rates do not compare, so the HTML trend marks the run with a hollow diamond and a dashed line and breaks the series line there. The tables and the Markdown flag it, for example `policy changed: trials 3 → 5`.
 - **Label change**: a `--mark` label differs from the previous completed run of the series. The trend shows a dotted line with the new value. Use it to see how one model does as the prompt changes.
@@ -204,13 +208,14 @@ A series under **Not compared** does not make the command fail. But when nothing
 | `--fail-on-regression`  | Exit with code 1 when an eval regressed (see [The regression rule](#the-regression-rule)). The output says why. Default: off, so the exit code is 0.                                                                                                          |
 | `--gate-flips <tags>`   | Tags of cases that fail the gate when they change from `pass` to `fail` or `error`, or had a verdict in base and are absent in head. Comma-separated and repeatable. `all`: every case. `none`: no case. Default: `regression`.                               |
 | `--no-gate-rate`        | A fall of the trial pass rate does not make an eval regress. Default: it does, when the 95% interval of its change is below 0.                                                                                                                                |
+| `--max-cost <usd>`      | Fail if a latest completed head run costs more than this amount, or if any of its trials has unknown cost. A finite non-negative USD amount. Default: no cost gate.                                                                                           |
 | `--allow-missing-base`  | Exit with code 0, with a notice on stderr, when `<base>` does not exist or has no run (see [The first pull request](#the-first-pull-request)). A `<head>` without a run still fails. Default: off.                                                            |
 | `--base-config <match>` | Use only the runs of `<base>` whose config matches. The option can repeat (see [Compare two configs of one history](#compare-two-configs-of-one-history)).                                                                                                    |
 | `--head-config <match>` | Use only the runs of `<head>` whose config matches. The option can repeat.                                                                                                                                                                                    |
 | `-h`, `--help`          | Show the usage text and exit with code 0.                                                                                                                                                                                                                     |
 | `--version`             | Print the version and exit with code 0.                                                                                                                                                                                                                       |
 
-Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, no eval regressed. 1 for a regression (only with `--fail-on-regression`), when nothing was compared, when a side has no completed run (or no run of the `--eval`), when a side has several runs that no `--by` name tells apart, or when an error occurs. 2 for invalid arguments.
+Exit codes: 0 when the comparison is written and, with `--fail-on-regression`, no eval regressed. 1 for a regression with `--fail-on-regression`, a failed `--max-cost` gate, when nothing was compared, when a side has no completed run, when a side has several runs that no `--by` name tells apart, or when an error occurs. 2 for invalid arguments.
 
 - The command writes its output before it exits with code 1 for a regression or for nothing compared, so a later CI step can still post it. For a regression, it also writes the reasons to stderr, one line for each eval that regressed.
 - For a side with no completed run, and for runs that no name tells apart, it writes no output.
@@ -264,6 +269,7 @@ The config line comes after the `Base:` and `Head:` lines and before `Labels tha
 5. **The head run stopped early.** The `RunCompleted` event of the head run has `stoppedBy`. The cases that did not run cannot show a regression, so a run that did not run everything does not pass. A base run that stopped early does not count.
 6. **A gated case was removed.** A case that passed or failed in base, with a tag that `--gate-flips` covers, has no result in head: `1 case tagged regression removed (guard)`. The default tag is `regression`. The rates still use only shared cases.
 7. **The head run is partial.** It has fewer case results than `RunStarted.dataset.size`, even when `summary.ok` is true and no `stoppedBy` is set: `1 of 4 cases ran in head`. A name filter such as `vitest -t a` can write such a run. A partial base does not count.
+8. **The head cost is over the limit or unknown.** With `--max-cost`, the latest completed head run must have a known cost for every trial, and its total must not exceed the USD limit. The command fails even without `--fail-on-regression`. It applies to head-only series and with `--allow-missing-base`.
 
 Any other case that changed from `pass` to `fail` is **flipped**. The output lists it, and the gate passes. The pass rate of a tag, an improvement and a series that only one side has never make an eval regress.
 
@@ -389,7 +395,7 @@ The first pull request has no history yet: the base directory does not exist, or
 - run: trialkit compare eval-history eval-results --allow-missing-base --format markdown --out comparison.md --fail-on-regression
 ```
 
-With the option, a base that does not exist, or that has no run (of the `--eval`), is no error. The command writes a notice to stderr, writes a comparison that says nothing was compared and lists each eval as `no run in base`, and exits with code 0. Nothing is compared then, so no rule of the gate applies to the head run: the test step of the job is the check of that run. Add the results of this run to the history (see [Keep the history](#keep-the-history)), so that the next pull request has a base.
+With the option, a base that does not exist, or that has no run (of the `--eval`), is no error. The command writes a notice and a comparison that says nothing was compared. It exits with code 0 unless a `--max-cost` gate fails on head. Add the results of this run to the history (see [Keep the history](#keep-the-history)), so that the next pull request has a base.
 
 The option excuses a base without runs only. A head without a run still fails (exit code 1, or 2 for a path that does not exist), and so does a base that has runs and no completed run. A wrong base path passes with the notice too, so read the notice in the job log, and take the option out when you want a wrong path to fail.
 
@@ -488,6 +494,7 @@ if (comparison.regressed || comparison.evals.length === 0) process.exitCode = 1;
 | `by`        | `compareRuns`      | The names whose values pair the runs: labels, `config` and `config.<path>`. A run without the label or field has the value `-`. | `['model']`                                       |
 | `gateFlips` | `compareRuns`      | `'all'`, `'none'` or a non-empty list of tags: the cases that fail the gate when they change from pass to fail or error.        | `['regression']`                                  |
 | `gateRate`  | `compareRuns`      | `false`: a fall of the trial pass rate does not make an eval regress.                                                           | `true`                                            |
+| `maxCost`   | `compareRuns`      | A finite non-negative USD limit for the head run. Unknown cost is a regression.                                                 | no cost gate                                      |
 
 Both results are plain JSON: `trialkit report --format json` and `trialkit compare --format json` write them. To compare one eval, filter the runs of `compareRuns`: `runs.filter((run) => run.evalName === 'classify')`. The library has no selection by config: filter the runs by `config` and `configHash` before `compareRuns`.
 
@@ -495,8 +502,8 @@ Both results are plain JSON: `trialkit report --format json` and `trialkit compa
 
 The result of `compareRuns` has `by`, `gate`, `evals`, `notCompared` and `regressed`.
 
-- `gate` is the rule that it used: `{ flips, rate }`, the options `gateFlips` and `gateRate` with their defaults filled in.
-- `evals` holds one comparison per series, with `name`, `key` (the values of the `by` names), `base` and `head` (the run that it used), `differences`, `cases`, `rates`, `tags`, `flips`, `checkFlips` and `regression`. `evals` is empty when nothing was compared; the command exits with code 1 then.
+- `gate` is the rule that it used: `{ flips, rate, maxCost? }`. `maxCost` is absent when no limit was given.
+- `evals` holds one comparison per series, with `name`, `key`, `base`, `head`, `differences`, `cases`, `rates`, `tags`, `flips`, `checkFlips`, optional `usage` and `metrics` changes, and `regression`.
 - An entry of `differences` for a config field is `{ kind: 'config', name: 'model', base: 'gpt-5.2', head: 'gpt-5.3' }`. `name` is the field, or `hash`, and each value is the text that the output shows (a short hash for a long value). `DifferenceKind` includes `'config'`.
 - Each entry of `flips` has a `kind`: `regression`, `errored`, `flipped`, `improvement` or `change`. `checkFlips` lists the set checks whose outcome differs, with the same kinds except `errored` and `flipped`.
 - `regression` is null, or it has one finding for each reason: `cases` (the ids of the cases that a gated tag covers and that changed from pass to fail or error), `errored` (the ids of the cases that passed or failed in the base run and ended in `error` in the head run, whatever their tags), `checks` (the names of the set checks that changed from pass to fail or error), `trialPassRate` and `stoppedEarly` (each true or false).

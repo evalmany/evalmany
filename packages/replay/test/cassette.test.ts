@@ -20,6 +20,19 @@ function requestWith(change: Record<string, unknown>): unknown {
 function responseWith(change: Record<string, unknown>): unknown {
   return entryWith({ responses: [{ status: 200, body: 'a1', ...change }] });
 }
+
+function streamedResponseWith(change: Record<string, unknown>): unknown {
+  return entryWith({
+    responses: [
+      {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+        chunks: ['data: one\n\n'],
+        ...change,
+      },
+    ],
+  });
+}
 const STATUS =
   'cassette[0].responses[0].status must be an integer from 200 to 299, but not 204 or 205, got';
 
@@ -139,6 +152,34 @@ describe('a cassette that is not a cassette', () => {
 
     expect(() => recordingFetch(numberedFetch(), cassette)).not.toThrow();
     expect((await ask(replayFetch(cassette), 'a')).status).toBe(status);
+  });
+
+  it.each([
+    [
+      'has no headers',
+      [streamedResponseWith({ headers: undefined })],
+      'cassette[0].responses[0].headers must be an object of header values, got undefined',
+    ],
+    [
+      'has chunks that are not an array',
+      [streamedResponseWith({ chunks: 'data: one\\n\\n' })],
+      'cassette[0].responses[0].chunks must be an array of text chunks, got "data: one\\\\n\\\\n"',
+    ],
+    [
+      'has a chunk that is not text',
+      [streamedResponseWith({ chunks: [5] })],
+      'cassette[0].responses[0].chunks[0] must be a string, got 5',
+    ],
+    [
+      'has a JSON body and chunks',
+      [streamedResponseWith({ body: { answer: 'one' } })],
+      'cassette[0].responses[0] has a body and chunks: it can have only one',
+    ],
+  ])('is refused when it has a streamed response that %s', (_name, cassette, message) => {
+    expect(() => replayFetch(cassette as Cassette)).toThrow(`replayFetch: ${message}`);
+    expect(() => recordingFetch(numberedFetch(), cassette as Cassette)).toThrow(
+      `recordingFetch: ${message}`,
+    );
   });
 
   it('names the entry that is wrong, also when it is not the first', () => {
@@ -265,6 +306,16 @@ describe('the options', () => {
     expect(() => replayFetch([], { hint } as ReplayOptions)).toThrow(`replayFetch: ${message}`);
   });
 
+  it.each([
+    ['an empty string', '', 'mode must be "record" or "auto", got ""'],
+    ['an unknown mode', 'replay', 'mode must be "record" or "auto", got "replay"'],
+    ['a number', 5, 'mode must be "record" or "auto", got 5'],
+  ])('refuse %s as the mode of recordingFetch', (_name, mode, message) => {
+    expect(() =>
+      recordingFetch(numberedFetch(), [], { mode } as unknown as RecordingOptions),
+    ).toThrow(`recordingFetch: ${message}`);
+  });
+
   it('refuse a fetch and a save that are not functions', () => {
     expect(() => recordingFetch('fetch' as unknown as typeof fetch, [])).toThrow(
       'recordingFetch: fetch must be a function, got "fetch"',
@@ -277,7 +328,12 @@ describe('the options', () => {
   // `{ ...defaults, ...options }` would let an explicit `undefined` beat a default.
   it('take each option as not given when it is undefined', async () => {
     const nothing = { matchHeaders: undefined, redactQuery: undefined, hint: undefined };
-    const recording = { matchHeaders: undefined, redactQuery: undefined, save: undefined };
+    const recording = {
+      matchHeaders: undefined,
+      redactQuery: undefined,
+      mode: undefined,
+      save: undefined,
+    };
 
     const replay = replayFetch([entryOf('a', 'a1')], nothing as unknown as ReplayOptions);
     const record = recordingFetch(numberedFetch(), [], recording as unknown as RecordingOptions);
@@ -293,5 +349,6 @@ describe('the options', () => {
     expect(() => replayFetch([], { redactQuery: [] })).not.toThrow();
     expect(() => recordingFetch(numberedFetch(), [], { matchHeaders: [] })).not.toThrow();
     expect(() => recordingFetch(numberedFetch(), [], { redactQuery: [] })).not.toThrow();
+    expect(() => recordingFetch(numberedFetch(), [], { mode: 'auto' })).not.toThrow();
   });
 });

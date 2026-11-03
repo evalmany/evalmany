@@ -26,7 +26,22 @@
       "type": "object",
       "properties": {
         "inputTokens": { "$ref": "#/$defs/count" },
-        "outputTokens": { "$ref": "#/$defs/count" }
+        "outputTokens": { "$ref": "#/$defs/count" },
+        "cachedInputTokens": { "$ref": "#/$defs/count" },
+        "reasoningTokens": { "$ref": "#/$defs/count" },
+        "cost": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Cost in USD. Absent when unknown."
+        }
+      }
+    },
+    "usageBy": {
+      "description": "Usage attributed to the task and scorers. Present only when a scorer reported usage.",
+      "type": "object",
+      "properties": {
+        "task": { "$ref": "#/$defs/usage" },
+        "scorers": { "$ref": "#/$defs/usage" }
       }
     },
     "caseOutcome": { "enum": ["pass", "fail", "error", "skip", "xfail", "xpass"] },
@@ -154,6 +169,7 @@
         "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
         "durationMs": { "type": "number", "minimum": 0 },
         "usage": { "$ref": "#/$defs/usage" },
+        "usageBy": { "$ref": "#/$defs/usageBy" },
         "spans": {
           "description": "Finished spans in record order. A parent precedes its children.",
           "type": "array",
@@ -236,9 +252,10 @@
               "description": "Tokens of all trials of the run. It also has the tokens that a task added before it called ctx.skip: the trial has no TrialCompleted, so no trial event records them.",
               "$ref": "#/$defs/usage"
             },
+            "usageBy": { "$ref": "#/$defs/usageBy" },
             "stoppedBy": {
-              "description": "Set when the run stopped early. tokenBudget: the token budget kept a trial from starting. signal: the run signal kept a case or a trial from starting. error: a callback threw (the filter), so a case did not run. The first cause wins.",
-              "enum": ["tokenBudget", "signal", "error"]
+              "description": "Set when the run stopped early. tokenBudget: the token budget kept a trial from starting. runTimeout: the whole-run deadline stopped work. maxErrors: the error-trial limit stopped work. signal: the run signal kept a case or a trial from starting. error: a callback threw (the filter), so a case did not run. The first cause wins.",
+              "enum": ["tokenBudget", "runTimeout", "maxErrors", "signal", "error"]
             }
           }
         }

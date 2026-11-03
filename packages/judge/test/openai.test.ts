@@ -206,6 +206,32 @@ describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
     expect(reply.usage).toStrictEqual({ inputTokens: 12, outputTokens: 5 });
   });
 
+  it('retains cached and reasoning tokens and provider cost', async () => {
+    const { fetch } = fakeFetch(() =>
+      jsonResponse(
+        chatCompletion({
+          usage: {
+            prompt_tokens: 120,
+            completion_tokens: 30,
+            cost: 0.0004,
+            prompt_tokens_details: { cached_tokens: 64 },
+            completion_tokens_details: { reasoning_tokens: 20 },
+          },
+        }),
+      ),
+    );
+    const reply = await openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' }).generate({
+      messages,
+    });
+    expect(reply.usage).toEqual({
+      inputTokens: 120,
+      outputTokens: 30,
+      cachedInputTokens: 64,
+      reasoningTokens: 20,
+      cost: 0.0004,
+    });
+  });
+
   it('maps the usage fields that the server sends and leaves out the rest', async () => {
     const { fetch } = fakeFetch(() =>
       jsonResponse(chatCompletion({ usage: { prompt_tokens: 7 } })),

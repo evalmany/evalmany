@@ -28,6 +28,7 @@ All the tests and `close` of a suite must run on one event loop.
 
 from __future__ import annotations
 
+import asyncio
 import functools
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -78,6 +79,7 @@ from trialkit.core.validate import (
     check_eval,
     check_marks,
     require_text,
+    resolve_concurrency,
     resolve_options,
 )
 
@@ -288,8 +290,16 @@ class Suite(_SuiteBase):
       has set checks.
     """
 
-    def __init__(self, name: str, checked: CheckedDefinition, options: RunOptions) -> None:
+    def __init__(
+        self, name: str, checked: CheckedDefinition, options: RunOptions, concurrency: int | float
+    ) -> None:
         super().__init__(name, checked, options)
+        self._limit = concurrency
+        self._queue = self._dataset
+        self._pending: dict[str, asyncio.Task[CaseResult]] = {}
+        self._active = 0
+        self._next = 0
+        self._aborted = False
         tests = [
             SuiteTest(case.id, functools.partial(self._run_case, case)) for case in self._dataset
         ]
@@ -297,12 +307,56 @@ class Suite(_SuiteBase):
             tests.append(SuiteTest(CHECKS_TEST, self._run_checks))
         self.tests: tuple[SuiteTest, ...] = tuple(tests)
 
+    def select(self, names: Sequence[str]) -> None:
+        """Supplies the selected test names before the first test. Unselected cases never start."""
+        if self._run is None and self._limit != 1:
+            by_id = {case.id: case for case in self._dataset}
+            self._queue = [by_id[name] for name in names if name in by_id]
+
+    def _look_ahead(self, run: Run[Any, Any]) -> None:
+        while self._active < self._limit and self._next < len(self._queue) and not self._aborted:
+            case = self._queue[self._next]
+            self._next += 1
+            self._active += 1
+            task = asyncio.create_task(run.run_case(case))
+            self._pending[case.id] = task
+            task.add_done_callback(self._case_ended)
+
+    def _case_ended(self, task: asyncio.Task[CaseResult]) -> None:
+        self._active -= 1
+        if task.cancelled() or task.exception() is not None:
+            self._cancel_pending()
+
+    def _cancel_pending(self) -> None:
+        self._aborted = True
+        for task in self._pending.values():
+            if not task.done():
+                task.cancel()
+
+    async def _run_checks(self) -> TestReport:
+        __tracebackhide__ = True
+        await asyncio.gather(*self._pending.values(), return_exceptions=True)
+        return await super()._run_checks()
+
+    async def close(self) -> list[str]:
+        __tracebackhide__ = True
+        self._cancel_pending()
+        await asyncio.gather(*self._pending.values(), return_exceptions=True)
+        return await super().close()
+
     async def _run_case(self, case: EvalCase[Any, Any]) -> TestReport:
         __tracebackhide__ = True
         run = await self._started()
         if self._checks_started:
             raise RuntimeError(_out_of_order(self.name, case.id))
-        return _case_report(await run.run_case(case), self._needs)
+        if self._limit == 1:
+            return _case_report(await run.run_case(case), self._needs)
+        self._look_ahead(run)
+        task = self._pending.get(case.id)
+        if task is None:
+            # A sibling raised before this case started. It must not start a paid call.
+            return TestReport("skip", "run aborted")
+        return _case_report(await task, self._needs)
 
 
 class EvalSuite(_SuiteBase):
@@ -350,6 +404,9 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     name: str | None = None,
     reporters: Sequence[Reporter] | None = (),
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
+    run_timeout_ms: int | None = None,
+    max_errors: int | None = None,
+    concurrency: int | float | None = 1,
     labels: Mapping[str, str] | None = None,
     config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
@@ -360,9 +417,9 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     first test runs, and tells what each test does. The runner adapter declares one test for each
     of `suite.tests`, and a hook that calls `suite.close()` after them.
 
-    The options are those of `start_run`, and `name`. Each of them may be `None`: that is its
-    default. The cases of a suite run one after another, so there is no `concurrency`. There is no
-    `signal` either: the runner cancels the task that awaits a test.
+    The options are those of `start_run`, `name` and `concurrency` (default 1, as in `run_eval`).
+    The runner supplies its selected test names before the first test starts look-ahead.
+    There is no `signal`: cancelling a test cancels the cases that are in flight.
 
     - `name`: the suite name. Default: the eval name. Set it when one module runs the same eval
       several times, for example once for each model, so that each suite has its own name in the
@@ -384,9 +441,12 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     __tracebackhide__ = True
     if name is not None:
         require_text("name", name)
+    limit = resolve_concurrency(concurrency)
     options = resolve_options(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
+        run_timeout_ms=run_timeout_ms,
+        max_errors=max_errors,
         labels=labels,
         config=config,
         filter=filter,
@@ -395,7 +455,7 @@ def create_suite(  # noqa: PLR0913 - one keyword for each option of `start_run`,
     )
     checked = check_definition(definition)
     _reject_checks_test_id(checked)
-    return Suite(checked.definition.name if name is None else name, checked, options)
+    return Suite(checked.definition.name if name is None else name, checked, options, limit)
 
 
 @dataclass(frozen=True, slots=True)
@@ -427,6 +487,8 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     checks: Sequence[SetCheck] | None = (),
     reporters: Sequence[Reporter] | None = (),
     trial_timeout_ms: int | None = DEFAULT_TRIAL_TIMEOUT_MS,
+    run_timeout_ms: int | None = None,
+    max_errors: int | None = None,
     labels: Mapping[str, str] | None = None,
     config: Mapping[str, Any] | None = None,
     filter: CasePredicate | None = None,
@@ -456,6 +518,8 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     options = resolve_options(
         reporters=reporters,
         trial_timeout_ms=trial_timeout_ms,
+        run_timeout_ms=run_timeout_ms,
+        max_errors=max_errors,
         labels=labels,
         config=config,
         filter=filter,
@@ -532,6 +596,8 @@ def create_eval_suite(
     options = resolve_options(
         reporters=[*settings.options.reporters, *reporters],
         trial_timeout_ms=settings.options.trial_timeout_ms,
+        run_timeout_ms=settings.options.run_timeout_ms,
+        max_errors=settings.options.max_errors,
         labels=settings.options.labels,
         config=settings.options.config,
         filter=settings.options.filter,

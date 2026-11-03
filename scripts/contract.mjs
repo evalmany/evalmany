@@ -494,10 +494,12 @@ function schemaErrors(event) {
  */
 function summarizeRun(runEvents) {
   const { labels = {}, config, configHash, policy } = runEvents[0];
+  const { summary } = runEvents.at(-1);
   const run = {
     ...(Object.keys(labels).length > 0 && { labels }),
     ...(config !== undefined && { config, configHash }),
     policy,
+    ...(summary?.stoppedBy !== undefined && { stoppedBy: summary.stoppedBy }),
     cases: {},
     checks: {},
     completed: runEvents.at(-1).type === 'RunCompleted',
@@ -509,6 +511,9 @@ function summarizeRun(runEvents) {
     }
     if (event.type === 'CheckCompleted') {
       run.checks[event.name] = event.outcome === 'skip' ? `skip: ${event.reason}` : event.outcome;
+    }
+    if (event.type === 'TrialCompleted' && event.metrics?.contractPeak !== undefined) {
+      run.peak = Math.max(run.peak ?? 0, event.metrics.contractPeak);
     }
   }
   return run;

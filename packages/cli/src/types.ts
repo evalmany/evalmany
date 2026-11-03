@@ -138,7 +138,14 @@ export interface HistoryRun {
   /** The number of `TrialCompleted` events. */
   trials: number;
   /** Token usage, summed over the trials. Null when no trial recorded usage. */
-  tokens: { input: number; output: number } | null;
+  tokens: { input: number; output: number; cached?: number; reasoning?: number } | null;
+  /** Complete cost in USD, or null when any trial's cost is unknown. */
+  cost?: number | null;
+  /** Usage attributed to scorers, when recorded. */
+  scorerTokens?: number | null;
+  scorerCost?: number | null;
+  /** Recorded trial metric values, grouped by their unit-less names. */
+  metrics?: Record<string, number[]>;
   /** The mean trial duration in ms. Null when the run has no trials. */
   meanTrialMs: number | null;
   /** The score values per scorer, keyed by `<name>@<version>`, in event order. */
@@ -311,12 +318,15 @@ export interface CompareOptions {
    * below 0. False: an eval does not regress for this reason. Default: true.
    */
   gateRate?: boolean;
+  /** Fail the head cost gate above this USD amount. Default: no cost gate. */
+  maxCost?: number;
 }
 
 /** The rule that decided which evals regressed: `gateFlips` and `gateRate` of `compareRuns`, with their defaults. */
 export interface GateRule {
   flips: 'all' | 'none' | string[];
   rate: boolean;
+  maxCost?: number;
 }
 
 /** The run that one side contributes for a series. */
@@ -426,6 +436,7 @@ export interface Regression {
   trialPassRate: boolean;
   /** True when the head run stopped early (`head.stoppedBy`): the cases that did not run cannot show a regression. */
   stoppedEarly: boolean;
+  cost?: { limit: number; actual: number | null };
 }
 
 /** The comparison of one series of an eval: the latest completed run of each side. */
@@ -463,6 +474,8 @@ export interface EvalComparison {
   };
   /** The pass rates over the cases in both runs that passed or failed in both. */
   rates: PassRates;
+  usage?: Record<string, { base: number | null; head: number | null; change: number | null }>;
+  metrics?: Record<string, { base: number | null; head: number | null; change: number | null }>;
   /** The same pass rates per tag, sorted by tag. */
   tags: TagRates[];
   /** The cases in both runs whose outcome differs: regressions first, then errored cases, then flipped cases, then improvements, then other changes. Each group is sorted by case id. */

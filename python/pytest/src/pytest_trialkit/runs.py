@@ -200,6 +200,8 @@ class SuiteRun:
             checks = () if self._suite.checks is None else (self._suite.checks,)
             tests = (*self._suite.cases, *checks)
         else:
+            if selected is not None:
+                self._suite.select(tuple(selected))
             tests = self._suite.tests
         self._tests = {test.name: test for test in tests}
         self._runner: asyncio.Runner | None = None
@@ -294,7 +296,7 @@ class Registry:
         self.runs: dict[Declaration, SuiteRun] = {}
         self.problems: list[str] = []
         self._worker = worker
-        self._selected: dict[Declaration, set[str]] = {}
+        self._selected: dict[Declaration, list[str]] = {}
 
     def select(self, items: Iterable[pytest.Item]) -> None:
         """Takes the tests that the session will run. pytest has dropped the others on purpose."""
@@ -302,7 +304,7 @@ class Registry:
             found = test_of(item)
             if found is not None:
                 declaration, name = found
-                self._selected.setdefault(declaration, set()).add(name)
+                self._selected.setdefault(declaration, []).append(name)
 
     def run_of(self, declaration: Declaration) -> SuiteRun:
         """The run of the declared suite in this session. The first call makes it, and its suite."""

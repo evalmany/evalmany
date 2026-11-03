@@ -21,7 +21,15 @@ from typing import Any, Literal, NotRequired, Protocol, TypedDict, cast
 from trialkit.core.definitions import AtLeast
 from trialkit.core.errors import to_error_info
 from trialkit.core.policy import TrialPolicy
-from trialkit.core.results import ErrorInfo, RunSummary, Score, StoppedBy, TokenUsage, TrialResult
+from trialkit.core.results import (
+    ErrorInfo,
+    RunSummary,
+    Score,
+    StoppedBy,
+    TokenUsage,
+    TrialResult,
+    UsageBy,
+)
 from trialkit.core.spans import Span
 
 # The process clock, as performance.timeOrigin + performance.now() is in TypeScript.
@@ -33,6 +41,14 @@ SCHEMA_VERSION = 1
 class UsageEvent(TypedDict, total=False):
     inputTokens: int
     outputTokens: int
+    cachedInputTokens: int
+    reasoningTokens: int
+    cost: float
+
+
+class UsageByEvent(TypedDict, total=False):
+    task: UsageEvent
+    scorers: UsageEvent
 
 
 class ErrorEvent(TypedDict):
@@ -84,6 +100,7 @@ class SummaryEvent(TypedDict):
     ok: bool
     durationMs: float
     usage: NotRequired[UsageEvent]
+    usageBy: NotRequired[UsageByEvent]
     stoppedBy: NotRequired[StoppedBy]
 
 
@@ -127,6 +144,7 @@ class TrialCompleted(_EventBase):
     scores: list[ScoreEvent]
     durationMs: float
     usage: NotRequired[UsageEvent]
+    usageBy: NotRequired[UsageByEvent]
     metrics: NotRequired[dict[str, float]]
     error: NotRequired[ErrorEvent]
     traceId: NotRequired[str]
@@ -203,7 +221,23 @@ def error_event(error: ErrorInfo) -> ErrorEvent:
 
 
 def usage_event(usage: TokenUsage) -> UsageEvent:
-    return {"inputTokens": usage.input_tokens, "outputTokens": usage.output_tokens}
+    event: UsageEvent = {"inputTokens": usage.input_tokens, "outputTokens": usage.output_tokens}
+    if usage.cached_input_tokens is not None:
+        event["cachedInputTokens"] = usage.cached_input_tokens
+    if usage.reasoning_tokens is not None:
+        event["reasoningTokens"] = usage.reasoning_tokens
+    if usage.cost is not None:
+        event["cost"] = usage.cost
+    return event
+
+
+def usage_by_event(usage: UsageBy) -> UsageByEvent:
+    event: UsageByEvent = {}
+    if usage.task is not None:
+        event["task"] = usage_event(usage.task)
+    if usage.scorers is not None:
+        event["scorers"] = usage_event(usage.scorers)
+    return event
 
 
 def score_event(score: Score) -> ScoreEvent:
@@ -242,6 +276,8 @@ def trial_event_fields(trial: TrialResult) -> dict[str, Any]:
         fields["error"] = error_event(trial.error)
     if trial.usage is not None:
         fields["usage"] = usage_event(trial.usage)
+    if trial.usage_by is not None:
+        fields["usageBy"] = usage_by_event(trial.usage_by)
     if trial.metrics is not None:
         fields["metrics"] = dict(trial.metrics)
     if trial.trace_id is not None:
@@ -259,6 +295,8 @@ def summary_event(summary: RunSummary) -> SummaryEvent:
         "durationMs": summary.duration_ms,
         "usage": usage_event(summary.usage),
     }
+    if summary.usage_by is not None:
+        event["usageBy"] = usage_by_event(summary.usage_by)
     if summary.stopped_by is not None:
         event["stoppedBy"] = summary.stopped_by
     return event

@@ -1,0 +1,52 @@
+{
+  "description": "A real runTimeoutMs deadline aborts a hung trial before its per-trial deadline. It prevents retries and unstarted cases, makes set checks partial and fails the run. No elapsed-time bound is asserted.",
+  "dataset": {
+    "id": "run-timeout",
+    "cases": [
+      { "id": "a", "input": "a", "expected": "right", "script": ["hang"] },
+      { "id": "b", "input": "b", "expected": "right", "script": [] }
+    ]
+  },
+  "policy": { "errorRetries": 5 },
+  "options": { "runTimeoutMs": 20 },
+  "checks": [{ "name": "all cases", "atLeast": 1 }],
+  "expected": {
+    "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 5 },
+    "datasetHash": "sha256:dffe476dda78243af74c944feeda7e2d0a21ff6fcf4a828c4f3b8733ce38ba03",
+    "cases": [
+      {
+        "caseId": "a",
+        "outcome": "skip",
+        "reason": "run timed out after 20 ms before the verdict",
+        "passes": 0,
+        "failures": 0,
+        "errors": 1,
+        "trials": 1
+      },
+      {
+        "caseId": "b",
+        "outcome": "skip",
+        "reason": "run timed out after 20 ms",
+        "passes": 0,
+        "failures": 0,
+        "errors": 0,
+        "trials": 0
+      }
+    ],
+    "checks": [{ "name": "all cases", "outcome": "skip", "reason": "partial: 0 of 2 cases ran" }],
+    "summary": {
+      "cases": { "pass": 0, "fail": 0, "error": 0, "skip": 2, "xfail": 0, "xpass": 0 },
+      "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 1 },
+      "ok": false,
+      "stoppedBy": "runTimeout",
+      "usage": { "inputTokens": 0, "outputTokens": 0 }
+    },
+    "events": [
+      "RunStarted",
+      "CaseStarted TrialStarted TrialCompleted CaseCompleted",
+      "CaseCompleted",
+      "CheckCompleted",
+      "RunCompleted"
+    ]
+  }
+}

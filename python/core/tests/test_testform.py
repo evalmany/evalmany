@@ -133,9 +133,9 @@ class TestEvalSettings:
 
         mine, suite = options(eval_settings), options(create_suite)
 
-        # The options of a suite are the same, but `name`: the eval name is the first argument.
-        assert {name: mine[name] for name in suite if name != "name"} == {
-            name: suite[name] for name in suite if name != "name"
+        # Test bodies stay in runner order, so only definition suites have concurrency.
+        assert {name: mine[name] for name in suite if name not in {"name", "concurrency"}} == {
+            name: suite[name] for name in suite if name not in {"name", "concurrency"}
         }
         # And the rest are the task, the four fields of the policy, the checks and the errors
         # that mean a failure.

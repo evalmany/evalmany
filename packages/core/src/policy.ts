@@ -88,6 +88,20 @@ function isCount(value: number, min: number): boolean {
   return Number.isInteger(value) && value >= min;
 }
 
+/** The shared case limit of `runEval` and definition suites. */
+export function resolveConcurrency(value: number | undefined): number {
+  const concurrency = value ?? 1;
+  if (
+    !(Number.isInteger(concurrency) || concurrency === Number.POSITIVE_INFINITY) ||
+    concurrency < 1
+  ) {
+    throw new RangeError(
+      `concurrency must be an integer >= 1 or Infinity, got ${describeValue(concurrency)}`,
+    );
+  }
+  return concurrency;
+}
+
 /** The kinds of verdict. `resolvePolicy` checks the number of passes of `{ atLeast }` after this. */
 function isVerdict(value: unknown): value is Verdict {
   if (value === 'all' || value === 'majority') return true;

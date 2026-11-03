@@ -23,6 +23,7 @@ import type {
   SeriesSummary,
   Trials,
 } from './types.js';
+import { metricText, seriesUsageText, usageText } from './usage.js';
 import { compareNames, label } from './util.js';
 
 const CONSISTENCY_TICKS = ['0%', '≤25%', '≤50%', '≤75%', '<100%', '100%'];
@@ -125,6 +126,15 @@ ${trendChart(items, `Trial pass rate over time, eval ${evalSummary.name}`)}
 ${anchors.size > 0 && html`<p class="muted">Select the start time of a run to see its cases and trials.</p>`}
 ${latestTable(items, mark, anchors)}
 ${runList(items, mark, anchors)}
+<h3>Usage and metric means</h3>
+${items.map(
+  ({ series }) => html`<section>
+<h4>${series.name}</h4>
+<p>Series total of completed runs: ${seriesUsageText(series.runs)}</p>
+<p>Metric means: ${metricText(completedRuns(series))}</p>
+<ul>${series.runs.map((run) => html`<li>Run <code>${run.runId}</code>: ${usageText(run)}</li>`)}</ul>
+</section>`,
+)}
 <h3>Case consistency</h3>
 <p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the task gives the same result each time; the bins between hold the cases where it is not consistent.</p>
 ${consistencyPanels(items)}

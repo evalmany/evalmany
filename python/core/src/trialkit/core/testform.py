@@ -320,7 +320,7 @@ class EvalTestContext:
         __tracebackhide__ = True
         raised: BaseException | None = None
         try:
-            result = await call_function(scorer.score, case, output, self._ctx)
+            result = await call_function(scorer.score, case, output, self._ctx._scorer_context())
         except (SkipSignal, asyncio.CancelledError, KeyboardInterrupt, SystemExit):
             raise
         except BaseException as error:

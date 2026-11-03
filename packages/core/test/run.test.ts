@@ -578,6 +578,8 @@ describe('an option that is undefined', () => {
   // The record names every option: a new option needs an entry here, or tsc fails.
   const unset: Record<keyof RunOptions, undefined> = {
     trialTimeoutMs: undefined,
+    runTimeoutMs: undefined,
+    maxErrors: undefined,
     reporters: undefined,
     filter: undefined,
     signal: undefined,

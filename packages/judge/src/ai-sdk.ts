@@ -38,7 +38,16 @@ export interface AiSdkModelOptions {
 interface Generated {
   text: string;
   modelId: string | undefined;
-  usage: { inputTokens?: number | undefined; outputTokens?: number | undefined } | undefined;
+  usage:
+    | {
+        inputTokens?: number | undefined;
+        outputTokens?: number | undefined;
+        cachedInputTokens?: number | undefined;
+        reasoningTokens?: number | undefined;
+        inputTokenDetails?: { cacheReadTokens?: number | undefined } | undefined;
+        outputTokenDetails?: { reasoningTokens?: number | undefined } | undefined;
+      }
+    | undefined;
 }
 
 type JsonSchemaRequest = NonNullable<ModelRequest['jsonSchema']>;
@@ -146,5 +155,9 @@ function toUsage(usage: Generated['usage']): TokenUsage | undefined {
   const result: TokenUsage = {};
   if (typeof usage?.inputTokens === 'number') result.inputTokens = usage.inputTokens;
   if (typeof usage?.outputTokens === 'number') result.outputTokens = usage.outputTokens;
+  const cached = usage?.cachedInputTokens ?? usage?.inputTokenDetails?.cacheReadTokens;
+  const reasoning = usage?.reasoningTokens ?? usage?.outputTokenDetails?.reasoningTokens;
+  if (typeof cached === 'number') result.cachedInputTokens = cached;
+  if (typeof reasoning === 'number') result.reasoningTokens = reasoning;
   return Object.keys(result).length > 0 ? result : undefined;
 }

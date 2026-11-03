@@ -2,7 +2,7 @@ import { evaluateCheck, skippedWhileRunning } from './checks.js';
 import { EventBus, type Reporter } from './events.js';
 import { datasetHash, recordedConfig } from './hash.js';
 import { canonicalText } from './json.js';
-import { decide, type ResolvedPolicy, requiredPasses } from './policy.js';
+import { decide, type ResolvedPolicy, requiredPasses, resolveConcurrency } from './policy.js';
 import { failureDetail } from './report.js';
 import {
   refusedForFakeTimers,
@@ -26,6 +26,7 @@ import type {
   TokenUsage,
   TrialResult,
 } from './types.js';
+import { UsageCounter } from './usage.js';
 import { describeValue, sha256Hex } from './util.js';
 import { rejectUnknownOptions, validate, validateSignal } from './validate.js';
 import { VERSION } from './version.js';
@@ -37,6 +38,10 @@ export interface StartRunOptions {
    * Default: 120000 (2 minutes).
    */
   trialTimeoutMs?: number;
+  /** Whole-run deadline in milliseconds, an integer from 1 to 2147483647. Default: off. */
+  runTimeoutMs?: number;
+  /** Stops work after this many error trials, including retries. A positive integer. Default: off. */
+  maxErrors?: number;
   reporters?: readonly Reporter[];
   /**
    * Cases that do not match get the outcome `skip`. When `filter` throws, the case does not run,
@@ -159,7 +164,8 @@ export async function openRun<I, E>(
   const hash = await datasetHash({ cases: spec.cases });
   const config = options.config === undefined ? undefined : await recordedConfig(options.config);
   const bus = new EventBus(runId, options.reporters ?? []);
-  const runSignal = options.signal ?? new AbortController().signal;
+  const guard = new AbortController();
+  const runSignal = options.signal ? AbortSignal.any([options.signal, guard.signal]) : guard.signal;
   const timeoutMs = options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS;
   const refuseFakeTimers = spec.inSuite === true;
   const results = new Map<string, CaseResult>();
@@ -169,6 +175,9 @@ export async function openRun<I, E>(
   const clock = performance;
   const started = clock.now();
   const usage = { inputTokens: 0, outputTokens: 0 };
+  const totalUsage = new UsageCounter();
+  const taskUsage = new UsageCounter();
+  const scorerUsage = new UsageCounter();
   const budget = options.tokenBudget;
   const budgetReached = () =>
     budget !== undefined && usage.inputTokens + usage.outputTokens >= budget;
@@ -177,6 +186,31 @@ export async function openRun<I, E>(
   // exactly, or that was aborted after its last case, is complete: it has no reason.
   let stoppedBy: RunSummary['stoppedBy'];
   let finished: Promise<RunResult> | undefined;
+  let guardCause: 'runTimeout' | 'maxErrors' | undefined;
+  let activeTrials = 0;
+  let errorTrials = 0;
+  const guardReason = () =>
+    guardCause === 'runTimeout'
+      ? `run timed out after ${options.runTimeoutMs} ms`
+      : `error limit of ${options.maxErrors} reached`;
+  function halt(cause: 'runTimeout' | 'maxErrors'): void {
+    if (guardCause !== undefined || finished !== undefined) return;
+    guardCause = cause;
+    if (activeTrials > 0) stoppedBy ??= cause;
+    const error = new DOMException(
+      guardReason(),
+      cause === 'runTimeout' ? 'TimeoutError' : 'AbortError',
+    );
+    // Core made the deadline, not user code: an adapter points at the eval declaration.
+    delete error.stack;
+    guard.abort(error);
+  }
+  // A ref'd timer also bounds a run in a plain Node.js process with no other handles.
+  const clearRunTimer = globalThis.clearTimeout;
+  const runTimer =
+    options.runTimeoutMs === undefined
+      ? undefined
+      : setTimeout(() => halt('runTimeout'), options.runTimeoutMs);
 
   bus.emit({
     type: 'RunStarted',
@@ -195,6 +229,10 @@ export async function openRun<I, E>(
   ): string | undefined {
     if (evalCase.skip != null) return evalCase.skip;
     if (options.filter && !options.filter(evalCase)) return 'filtered out';
+    if (guardCause !== undefined) {
+      stoppedBy ??= guardCause;
+      return guardReason();
+    }
     if (runSignal.aborted) {
       stoppedBy ??= 'signal';
       return 'run aborted';
@@ -282,7 +320,13 @@ export async function openRun<I, E>(
     ) {
       const trial = result.trials.length + 1;
       bus.emit({ type: 'TrialStarted', caseId: evalCase.id, trial });
-      const end = await startTrial(evalCase, trial, signal);
+      let end: TrialEnd;
+      activeTrials++;
+      try {
+        end = await startTrial(evalCase, trial, signal);
+      } finally {
+        activeTrials--;
+      }
       if ('skip' in end) return skipped(evalCase, result, end);
       if ('stopped' in end) {
         // The runner refused what the trial did: the case ends in `error`, whatever the counted
@@ -302,7 +346,7 @@ export async function openRun<I, E>(
    * is open ends the case in `skip`.
    */
   function skipped(evalCase: EvalCase<I, E>, result: CaseResult, end: TrialSkipped): CaseResult {
-    addUsage(end.usage);
+    addUsage(end.usage, end.usageBy);
     const verdict = decide(result.passes, result.passes + result.failures, policy);
     return verdict === undefined
       ? { ...result, outcome: 'skip', reason: end.skip }
@@ -327,9 +371,10 @@ export async function openRun<I, E>(
     if (verdict !== undefined) {
       return { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
     }
-    // The budget stopped the trials before the verdict: the case did not finish; it is not an error.
-    if (stop === 'tokenBudget' && result.errors <= policy.errorRetries) {
-      return { ...result, outcome: 'skip', reason: `${budgetReason()} before the verdict` };
+    // A guard can leave a case without a verdict, like the token budget.
+    if (stop !== undefined && stop !== 'signal' && result.errors <= policy.errorRetries) {
+      const reason = stop === 'tokenBudget' ? budgetReason() : guardReason();
+      return { ...result, outcome: 'skip', reason: `${reason} before the verdict` };
     }
     // The errors used up the retries: the error of the last trial is the reason.
     if (!wanted) return erroredCase(result);
@@ -342,6 +387,7 @@ export async function openRun<I, E>(
    * of the case aborted, or `finish()` ended the run.
    */
   function cutShort(caseSignal: AbortSignal | undefined): string {
+    if (guardCause !== undefined) return `${guardReason()} before the verdict`;
     if (runSignal.aborted) return 'run aborted before the verdict';
     return caseSignal?.aborted
       ? 'case aborted before the verdict'
@@ -349,28 +395,37 @@ export async function openRun<I, E>(
   }
 
   /** What kept the next trial from starting. The signal of one case is no cause: it stops that case only. */
-  function stopCause(): 'signal' | 'tokenBudget' | undefined {
+  function stopCause(): RunSummary['stoppedBy'] {
+    if (guardCause !== undefined) return guardCause;
     if (runSignal.aborted) return 'signal';
     return budgetReached() ? 'tokenBudget' : undefined;
   }
 
-  function addUsage(tokens: TokenUsage | undefined): void {
+  function addUsage(tokens: TokenUsage | undefined, by: TrialResult['usageBy']): void {
     usage.inputTokens += tokens?.inputTokens ?? 0;
     usage.outputTokens += tokens?.outputTokens ?? 0;
+    totalUsage.add(tokens);
+    taskUsage.add(by === undefined ? tokens : by.task);
+    if (by?.scorers !== undefined) scorerUsage.add(by.scorers);
   }
 
   function recordTrial(evalCase: EvalCase<I, E>, result: CaseResult, trial: TrialResult): void {
     const { attachments: _, ...event } = trial;
     bus.emit({ type: 'TrialCompleted', caseId: evalCase.id, ...event });
     result.trials.push(trial);
-    addUsage(trial.usage);
+    addUsage(trial.usage, trial.usageBy);
     result.passes += Number(trial.outcome === 'pass');
     result.failures += Number(trial.outcome === 'fail');
     result.errors += Number(trial.outcome === 'error');
+    if (options.maxErrors !== undefined && trial.outcome === 'error') {
+      errorTrials++;
+      if (errorTrials >= options.maxErrors) halt('maxErrors');
+    }
   }
 
   function finish(): Promise<RunResult> {
     finished ??= (async () => {
+      clearRunTimer(runTimer);
       const cases = spec.cases.flatMap((c) => results.get(c.id) ?? []);
       const checks = spec.checks.map((check) =>
         evaluateCheck(check, spec.cases, results, options.partialChecks ?? 'skip'),
@@ -378,7 +433,13 @@ export async function openRun<I, E>(
       for (const check of checks) bus.emit({ type: 'CheckCompleted', ...check });
       const durationMs = Math.max(0, clock.now() - started);
       const summary = summarize(cases, checks, spec.cases, durationMs, {
-        usage: { ...usage },
+        usage: totalUsage.snapshot(),
+        ...(scorerUsage.recorded && {
+          usageBy: {
+            ...(taskUsage.recorded && { task: taskUsage.snapshot() }),
+            scorers: scorerUsage.snapshot(),
+          },
+        }),
         ...(stoppedBy !== undefined && { stoppedBy }),
       });
       bus.emit({ type: 'RunCompleted', summary });
@@ -418,15 +479,8 @@ export async function runEval<I, O, E>(
   options: RunOptions = {},
 ): Promise<RunResult> {
   rejectUnknownOptions('runEval', options);
-  const { concurrency = 1, signal, ...runOptions } = options;
-  if (
-    !(Number.isInteger(concurrency) || concurrency === Number.POSITIVE_INFINITY) ||
-    concurrency < 1
-  ) {
-    throw new RangeError(
-      `concurrency must be an integer >= 1 or Infinity, got ${describeValue(concurrency)}`,
-    );
-  }
+  const { concurrency: requestedConcurrency, signal, ...runOptions } = options;
+  const concurrency = resolveConcurrency(requestedConcurrency);
   // Check the signal before it joins the abort of the run below: the platform error of
   // `AbortSignal.any` does not name the option.
   validateSignal(signal);
@@ -525,7 +579,7 @@ function summarize(
   checks: CheckResult[],
   dataset: readonly EvalCase<unknown, unknown>[],
   durationMs: number,
-  extra: Pick<RunSummary, 'usage' | 'stoppedBy'>,
+  extra: Pick<RunSummary, 'usage' | 'usageBy' | 'stoppedBy'>,
 ): RunSummary {
   const caseCounts: Record<CaseOutcome, number> = {
     pass: 0,

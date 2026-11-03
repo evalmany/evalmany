@@ -1,0 +1,88 @@
+{
+  "description": "Each file yields these cases or fails at this physical line with this reason. {file} stands for its path.",
+  "files": {
+    "valid.jsonl": {
+      "hash": "sha256:92517896c0fdd20ffe1a04a459c1f6ec614abee4701e8ce96a6861c508d94eaa",
+      "cases": [
+        {
+          "id": "billing",
+          "input": { "message": "charged twice" },
+          "expected": { "category": "billing" },
+          "tags": ["regression", "billing"],
+          "metadata": { "source": "review", "weight": 2 }
+        },
+        { "id": "other", "input": "line separator inside", "xfail": "known issue" },
+        { "id": "null-input", "input": null, "expected": false, "metadata": { "golden": true } }
+      ]
+    },
+    "valid.csv": {
+      "hash": "sha256:a30c4773c00c6bc2211225a640d1914d831b92a302a46ac7d9cfe32878edde32",
+      "cases": [
+        {
+          "id": "comma",
+          "input": "ticket, charged twice",
+          "expected": "billing",
+          "tags": ["billing", "regression"],
+          "metadata": { "source": "review", "note": "with \"quotes\"" }
+        },
+        {
+          "id": "newline",
+          "input": "two\r\nlines",
+          "expected": "resolved",
+          "metadata": { "source": "golden", "note": "one, two" }
+        },
+        {
+          "id": "empty",
+          "input": "",
+          "expected": "false",
+          "metadata": { "source": "", "note": "" }
+        }
+      ]
+    },
+    "duplicate.jsonl": {
+      "error": { "line": 2, "reason": "dataset \"{file}\" has two cases with id \"same\"" }
+    },
+    "duplicate.csv": {
+      "error": { "line": 3, "reason": "dataset \"{file}\" has two cases with id \"same\"" }
+    },
+    "blank-row.csv": {
+      "error": { "line": 2, "reason": "CSV row has 0 fields, expected 2" }
+    },
+    "empty-id.csv": {
+      "error": {
+        "line": 2,
+        "reason": "dataset.cases[0].id must be a non-empty string, got \"\""
+      }
+    },
+    "missing-id.jsonl": {
+      "error": {
+        "line": 1,
+        "reason": "dataset.cases[0].id must be a non-empty string, got undefined"
+      }
+    },
+    "not-object.jsonl": {
+      "error": { "line": 1, "reason": "dataset.cases[0] must be an EvalCase, got [\"not a case\"]" }
+    },
+    "depth.jsonl": {
+      "error": { "line": 1, "reason": "invalid JSON: nested deeper than 500 levels" }
+    },
+    "non-double.jsonl": {
+      "error": {
+        "line": 1,
+        "reason": "dataset.cases[0].input must be a JSON value: Infinity is not valid JSON"
+      }
+    },
+    "bad-metadata.jsonl": {
+      "error": {
+        "line": 1,
+        "reason": "dataset.cases[0].metadata must be an object of strings, numbers or booleans, got {\"nested\":{}}"
+      }
+    },
+    "unknown-field.jsonl": {
+      "error": { "line": 1, "reason": "dataset.cases[0] has unknown field \"oops\"" }
+    },
+    "bad-quote.csv": {
+      "error": { "line": 2, "reason": "unterminated quoted field" }
+    }
+  }
+}

@@ -93,7 +93,11 @@ describe('values from another realm', () => {
       cassette,
     )(CHAT);
 
-    expect(cassette[0]?.responses[0]?.body).toEqual({ error: null, choices: [{ text: 'hi' }] });
+    const response = cassette[0]?.responses[0];
+    expect(response !== undefined && 'body' in response ? response.body : undefined).toEqual({
+      error: null,
+      choices: [{ text: 'hi' }],
+    });
     expect(json(body).status).toBe(200);
   });
 });

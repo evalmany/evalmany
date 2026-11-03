@@ -33,8 +33,24 @@ export interface Dataset<I, E = unknown> {
 }
 
 export interface TokenUsage {
-  inputTokens?: number;
-  outputTokens?: number;
+  inputTokens?: number | undefined;
+  outputTokens?: number | undefined;
+  cachedInputTokens?: number | undefined;
+  reasoningTokens?: number | undefined;
+  /** Cost in USD. Absent when unknown. */
+  cost?: number | undefined;
+}
+
+/** Usage accepted from an AI SDK v6 or v7 result, including its detailed token counts. */
+export interface UsageInput extends TokenUsage {
+  inputTokenDetails?: { cacheReadTokens?: number | undefined } | undefined;
+  outputTokenDetails?: { reasoningTokens?: number | undefined } | undefined;
+}
+
+/** Usage of the task and of scorers, when a scorer reported usage. */
+export interface UsageBy {
+  task?: TokenUsage;
+  scorers?: TokenUsage;
 }
 
 export interface TrialContext {
@@ -61,7 +77,7 @@ export interface TrialContext {
   /** Recorded spans in record order. Neither the view nor its snapshots can mutate the store. */
   readonly spans: readonly Span[];
   /** Adds model token usage to the trial. Counts must be finite and >= 0; they are rounded. */
-  addUsage(usage: TokenUsage): void;
+  addUsage(usage: UsageInput): void;
   /** Records a number on the trial, for example a latency. The last value for a name wins. */
   metric(name: string, value: number): void;
   /** Ends the case with the outcome `skip`, for example when its setup failed. */
@@ -184,6 +200,7 @@ export interface TrialResult {
   scores: Score[];
   durationMs: number;
   usage?: TokenUsage;
+  usageBy?: UsageBy;
   /** Finished spans in record order. Absent when the trial recorded none. */
   spans?: readonly Span[];
   /** Numbers that the task recorded with `ctx.metric`, for example `firstChunkMs`. */
@@ -240,13 +257,15 @@ export interface RunSummary {
   ok: boolean;
   durationMs: number;
   /** Tokens of all trials of the run, also the tokens that a task added before it called `ctx.skip`. */
-  usage: Required<TokenUsage>;
+  usage: TokenUsage & { inputTokens: number; outputTokens: number };
+  usageBy?: UsageBy;
   /**
    * Set when the run stopped early. `'tokenBudget'`: the token budget kept a case or a trial from
-   * starting. `'signal'`: the run signal kept a case or a trial from starting. `'error'`: a callback
-   * threw (`filter`), so a case did not run. The first cause wins.
+   * starting. `'runTimeout'` or `'maxErrors'`: the run deadline or error-trial limit stopped work.
+   * `'signal'`: the run signal kept work from starting. `'error'`: a callback threw (`filter`),
+   * so a case did not run. The first cause wins.
    */
-  stoppedBy?: 'tokenBudget' | 'signal' | 'error';
+  stoppedBy?: 'tokenBudget' | 'runTimeout' | 'maxErrors' | 'signal' | 'error';
 }
 
 export interface RunResult {

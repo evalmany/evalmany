@@ -18,7 +18,6 @@ async function apiServer(): Promise<LocalServer> {
         ? { status: 503, body: '{"error":{"message":"overloaded"}}' }
         : { body: '{"ok":true}' };
     }
-    if (path === '/stream') return { type: 'text/event-stream', body: 'data: one\n\n' };
     return { body: JSON.stringify({ n, method: call.method, body: call.body }) };
   });
   servers.push(server);
@@ -32,7 +31,7 @@ describe('against a local HTTP server', () => {
     const send = (fetch: typeof globalThis.fetch, path: string, body?: string) =>
       fetch(`${server.url}${path}`, body === undefined ? undefined : { method: 'POST', body });
 
-    // The recording. The caller sees every response: the 503 and the stream too.
+    // The recording. The caller sees every response, including the 503.
     const recording = recordingFetch(globalThis.fetch, cassette);
     expect((await send(recording, '/flaky', '{}')).status).toBe(503);
     expect(await (await send(recording, '/flaky', '{}')).json()).toEqual({ ok: true });
@@ -42,9 +41,8 @@ describe('against a local HTTP server', () => {
       await (await send(recording, '/answer', '{"q":"b"}')).json(),
       await (await send(recording, '/models?b=2&a=1')).json(),
     ];
-    expect(await (await send(recording, '/stream')).text()).toBe('data: one\n\n');
 
-    // The cassette has the 2xx JSON responses only: not the 503, and not the stream.
+    // The cassette has the 2xx JSON responses only: not the 503.
     expect(
       cassette.map(({ request, responses }) => [
         `${request.method} ${new URL(request.url).pathname}`,

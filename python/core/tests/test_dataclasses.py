@@ -19,6 +19,7 @@ import trialkit.core
 # The dataclasses that change on purpose, each with the reason. Every one is private.
 MUTABLE = {
     "events._Delivery": "the last task that delivers an event to a reporter",
+    "cases._CsvState": "the field and row that the streaming CSV reader is building",
     "read._Collected": "the events of a run, while the reader collects them",
     "run._CaseState": "the trials of a case, while the case runs",
 }

@@ -43,9 +43,9 @@ function registerSuite(
 
 /**
  * The options of `evalSuite` in every runner adapter: the options of `startRun` except `signal`,
- * and `name`. The cases of a suite run one after another, so there is no `concurrency`. An adapter
- * passes the abort signal of the test, when the runner has one, to its case. The adapters of
- * Vitest, Jest and node:test give a suite with no `reporters` one `jsonlFile` that writes to
+ * plus `name` and `concurrency`. Definition suites can run cases ahead of their runner tests.
+ * The runner selects their names before the first case starts. Vitest, Jest and node:test
+ * give a suite with no `reporters` one `jsonlFile` that writes to
  * `eval-results/` (`withDefaultReporters` in `@trialkit/core/node`).
  */
 export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
@@ -54,6 +54,8 @@ export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
    * for example once per model, so each suite has its own name in the test output.
    */
   name?: string;
+  /** Cases that run at the same time, as in `runEval`. Default: 1. Definition form only. */
+  concurrency?: number;
 }
 
 /** The name of the last test of a suite whose eval has set checks. */
@@ -85,7 +87,8 @@ export interface SuiteTest {
   readonly mode?: 'only' | 'skip';
   /**
    * Runs the test and returns what the runner does with it (`TestReport`). `signal` is the abort
-   * signal of the runner's test, when it has one: it stops this case only. `hooks` let the adapter
+   * signal of the runner's test. With definition-form look-ahead it aborts all in-flight cases;
+   * otherwise it stops this case only. `hooks` let the adapter
    * check each trial of a test-form case. A test runs once. A second call, for example when the
    * runner retries the test, gets the first result. The promise rejects when the test cannot run:
    * the run did not start, the case ran after `set checks`, or `filter` threw.
@@ -99,6 +102,8 @@ export interface Suite {
   readonly name: string;
   /** One test for each case, in order, and `set checks` after them when the eval has checks. */
   readonly tests: readonly SuiteTest[];
+  /** Supplies the selected test names before the first test runs. Unselected cases never start. */
+  select(names: readonly string[]): void;
   /**
    * Ends the run and closes the reporters. Call it once, from a hook that runs after the tests and
    * has no timeout: a reporter may upload when it closes. It rejects, so that the runner fails the
@@ -119,13 +124,14 @@ export interface SuiteParts<I, E> {
   labels?: Readonly<Record<string, string>> | undefined;
   cases: readonly EvalCase<I, E>[];
   modes?: ReadonlyMap<string, 'only' | 'skip'>;
+  concurrency?: number;
   hasChecks: boolean;
   /** The stack frames of the call that declared the suite, for a failure of the set checks. */
   declared: string;
   /** The `tokenBudget` option of the run, for the line of `close()` about a budget that counted nothing. */
   tokenBudget?: number | undefined;
   /** Starts the run. The first test that runs calls it, once. */
-  start(): Promise<Run<I, E>>;
+  start(signal: AbortSignal): Promise<Run<I, E>>;
   /** Runs one case in the run and tells what its test does. */
   runCase(
     run: Run<I, E>,
@@ -138,15 +144,40 @@ export interface SuiteParts<I, E> {
 export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
   const { name } = parts;
   const release = registerSuite(parts.evalName, parts.labels, parts.declared);
+  const failure = new AbortController();
+  const limit = parts.concurrency ?? 1;
+  let queue = parts.cases;
+  const pending = new Map<string, Promise<TestReport>>();
+  let active = 0;
+  let next = 0;
   // The first test that runs starts the run. Thus a name filter that drops every test starts no
   // run, and no reporter writes a file.
   let run: Promise<Run<I, E>> | undefined;
   const started = (): Promise<Run<I, E>> => {
-    run ??= parts.start();
+    run ??= parts.start(failure.signal);
     return run;
   };
   // The run ends with the `set checks` test, so every case must run before it.
   let checksStarted = false;
+
+  function lookAhead(current: Run<I, E>): void {
+    while (active < limit && next < queue.length && !failure.signal.aborted) {
+      const evalCase = queue[next++] as EvalCase<I, E>;
+      active++;
+      const result = parts
+        .runCase(current, evalCase, undefined, undefined)
+        .catch((error: unknown) => {
+          failure.abort(error);
+          throw error;
+        })
+        .finally(() => {
+          active--;
+        });
+      pending.set(evalCase.id, result);
+      // The runner may not await this case until a later test. Observe failures now.
+      void result.catch(() => {});
+    }
+  }
 
   const tests: SuiteTest[] = parts.cases.map((evalCase) => {
     const mode = parts.modes?.get(evalCase.id);
@@ -156,7 +187,18 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
       run: once(async (signal, hooks) => {
         const current = await started();
         if (checksStarted) throw new Error(outOfOrder(name, evalCase.id));
-        return parts.runCase(current, evalCase, signal, hooks);
+        if (limit === 1) return parts.runCase(current, evalCase, signal, hooks);
+        const aborted = () => failure.abort(signal?.reason);
+        if (signal?.aborted) aborted();
+        else signal?.addEventListener('abort', aborted, { once: true });
+        try {
+          lookAhead(current);
+          const result = pending.get(evalCase.id);
+          if (result === undefined) return parts.runCase(current, evalCase, failure.signal, hooks);
+          return await result;
+        } finally {
+          signal?.removeEventListener('abort', aborted);
+        }
       }),
     };
   });
@@ -165,6 +207,7 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
       name: CHECKS_TEST,
       run: once(async () => {
         checksStarted = true;
+        await Promise.allSettled(pending.values());
         return checksReport((await (await started()).finish()).checks, parts.declared);
       }),
     });
@@ -173,10 +216,17 @@ export function buildSuite<I, E>(parts: SuiteParts<I, E>): Suite {
   return {
     name,
     tests,
+    select(names) {
+      if (run !== undefined || limit === 1) return;
+      const byId = new Map(parts.cases.map((evalCase) => [evalCase.id, evalCase]));
+      queue = names.flatMap((caseId) => byId.get(caseId) ?? []);
+    },
     async close() {
       try {
         // When the run did not start, the tests reported the error.
         const current = await run?.catch(() => undefined);
+        failure.abort(new Error('the suite ended'));
+        await Promise.allSettled(pending.values());
         const lines =
           current === undefined
             ? []

@@ -101,6 +101,27 @@ describe('recordingFetch', () => {
     ]);
   });
 
+  it('replays a hit and records a miss in auto mode', async () => {
+    const cassette: Cassette = [entryOf('known', { reply: 'kept' })];
+    const real = numberedFetch();
+    let saves = 0;
+    const fetch = recordingFetch(real, cassette, {
+      mode: 'auto',
+      save: () => {
+        saves += 1;
+      },
+    });
+
+    expect(await (await ask(fetch, 'known')).json()).toEqual({ reply: 'kept' });
+    expect(real.calls).toEqual([]);
+    expect(await (await ask(fetch, 'new')).json()).toEqual({ reply: 1 });
+    expect(real.calls).toHaveLength(1);
+    expect(cassette).toEqual([entryOf('known', { reply: 'kept' }), entryOf('new', { reply: 1 })]);
+    expect(await (await ask(fetch, 'new')).json()).toEqual({ reply: 1 });
+    expect(real.calls).toHaveLength(1);
+    expect(saves).toBe(1);
+  });
+
   it('keeps the status of a 2xx response that is not 200', async () => {
     const cassette: Cassette = [];
     await ask(
@@ -178,7 +199,12 @@ describe('recordingFetch', () => {
 
     for (const question of ['a', 'b', 'c', 'd', 'e']) await ask(fetch, question);
 
-    expect(cassette.map((entry) => entry.responses[0]?.body)).toEqual(bodies);
+    expect(
+      cassette.map((entry) => {
+        const response = entry.responses[0];
+        return response !== undefined && 'body' in response ? response.body : undefined;
+      }),
+    ).toEqual(bodies);
   });
 
   // An error that a server sends with status 200 would replay for ever. A response that is not 2xx goes
@@ -209,14 +235,15 @@ describe('recordingFetch', () => {
     expect(await response.text()).toBe(expected);
   });
 
-  // The recorder must not read a stream to its end: the caller would see nothing until the stream ends.
-  // If it did, the second chunk below would never come, and this test would time out.
-  it('does not hold back a response that is a stream, and does not record it', async () => {
+  // The recorder reads a clone, so the caller gets the first event before a later event exists.
+  it('records a streamed response without holding it back', async () => {
     const cassette: Cassette = [];
     const encoder = new TextEncoder();
     const chunks = ['data: one\n\n', 'data: two\n\n'];
     const secondChunk = Promise.withResolvers<void>();
+    const saved = Promise.withResolvers<void>();
     let sent = 0;
+    let saves = 0;
     const stream = new ReadableStream<Uint8Array>({
       async pull(controller) {
         if (sent === 1) await secondChunk.promise;
@@ -229,14 +256,40 @@ describe('recordingFetch', () => {
       () => new Response(stream, { headers: { 'content-type': 'text/event-stream' } }),
     );
 
-    const response = await ask(recordingFetch(real, cassette), 'a');
+    const response = await ask(
+      recordingFetch(real, cassette, {
+        save: () => {
+          saves += 1;
+          saved.resolve();
+        },
+      }),
+      'a',
+    );
     const reader = response.body?.getReader();
-    const first = await reader?.read();
-    expect(new TextDecoder().decode(first?.value)).toBe('data: one\n\n');
-    secondChunk.resolve();
-    const second = await reader?.read();
-    expect(new TextDecoder().decode(second?.value)).toBe('data: two\n\n');
+    if (reader === undefined) throw new Error('The response has no body.');
+
+    const first = await reader.read();
+    expect(new TextDecoder().decode(first.value)).toBe('data: one\n\n');
     expect(cassette).toEqual([]);
+    secondChunk.resolve();
+    const second = await reader.read();
+    expect(new TextDecoder().decode(second.value)).toBe('data: two\n\n');
+    expect((await reader.read()).done).toBe(true);
+
+    expect(cassette).toEqual([
+      {
+        request: { method: 'POST', url: CHAT, body: { question: 'a' } },
+        responses: [
+          {
+            status: 200,
+            headers: { 'content-type': 'text/event-stream' },
+            chunks,
+          },
+        ],
+      },
+    ]);
+    await saved.promise;
+    expect(saves).toBe(1);
   });
 
   it('lets a failure of fetch through, and records nothing', async () => {

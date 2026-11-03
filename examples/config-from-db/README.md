@@ -119,6 +119,20 @@ The output of `trialkit report examples/config-from-db/history --by config,confi
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
+**sha256:3224dc6fbb33… · candidate usage** (series total of completed runs): Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**sha256:3224dc6fbb33… · candidate metric means**: none.
+
+- Run `81fb8293-356d-4f61-bf80-af3a09fb5632`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**sha256:e45aace9b6d9… · production usage** (series total of completed runs): Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**sha256:e45aace9b6d9… · production metric means**: none.
+
+- Run `05b9d3af-aafc-4e90-86c3-c6db4465a9ea`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `e81bb33f-e10b-45ed-b49e-3da2bb2d39c5`: Tokens in / out / cached / reasoning: unknown / unknown / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
 No flips since the previous completed run of each series.
 
 <!-- report:end -->

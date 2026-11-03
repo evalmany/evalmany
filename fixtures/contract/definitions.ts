@@ -13,11 +13,10 @@ import {
   rate,
   type Scorer,
   type SetCheck,
-  type StartRunOptions,
   type TrialContext,
   tag,
 } from '@trialkit/core';
-import type { EvalIt, EvalOptions, EvalTestBody } from '@trialkit/core/adapter';
+import type { EvalIt, EvalOptions, EvalTestBody, SuiteOptions } from '@trialkit/core/adapter';
 import { jsonlFile } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
 
@@ -219,6 +218,51 @@ export const overBudget = scripted(
   [
     { id: 'first', input: ['spend'] },
     { id: 'second', input: ['right'] },
+  ],
+  {},
+);
+
+/** Look-ahead overlaps cases, but the set check still gets results in dataset order. */
+const concurrentIds = ['overlap-first', 'overlap-second', 'overlap-third'];
+let concurrentActive = 0;
+let concurrentPeak = 0;
+const concurrentCases = defineEval({
+  name: 'concurrency',
+  dataset: { cases: concurrentIds.map((id) => ({ id, input: ['right'] as Script })) },
+  trials: 2,
+  earlyStop: false,
+  task: async (_script, ctx) => {
+    concurrentPeak = Math.max(concurrentPeak, ++concurrentActive);
+    await Promise.resolve();
+    concurrentActive--;
+    ctx.metric('contractPeak', concurrentPeak);
+    return 'right';
+  },
+  scorers: [exact],
+  checks: [
+    {
+      name: 'dataset order',
+      evaluate: (results) => {
+        const pass = results.map((result) => result.caseId).join(',') === concurrentIds.join(',');
+        return { value: Number(pass), pass };
+      },
+    },
+  ],
+});
+
+const runGuard = scripted(
+  'run guard',
+  [
+    { id: 'guard-hangs', input: ['hang'] },
+    { id: 'guard-not-started', input: ['right'] },
+  ],
+  {},
+);
+const errorGuard = scripted(
+  'error guard',
+  [
+    { id: 'guard-errors', input: ['throw'] },
+    { id: 'guard-not-started', input: ['right'] },
   ],
   {},
 );
@@ -686,7 +730,7 @@ function formOnly(describeEval: DescribeEval, expect: Expect): void {
  */
 export type EvalSuite = <I, O, E>(
   definition: EvalDefinition<I, O, E>,
-  options?: Omit<StartRunOptions, 'signal'>,
+  options?: SuiteOptions,
 ) => void;
 
 /**
@@ -785,6 +829,18 @@ export const suites = {
     evalSuite(slowClose, { reporters: [...reporters, slowReporter] });
     // The task never answers, and the trial timeout ends the case in `error`.
     evalSuite(trialTimeout, { reporters, trialTimeoutMs: 50 });
+  },
+
+  concurrency(evalSuite: EvalSuite): void {
+    evalSuite(concurrentCases, { concurrency: 2, reporters });
+  },
+
+  runGuard(evalSuite: EvalSuite): void {
+    evalSuite(runGuard, { runTimeoutMs: 50, reporters });
+  },
+
+  errorGuard(evalSuite: EvalSuite): void {
+    evalSuite(errorGuard, { maxErrors: 1, reporters });
   },
 
   /**

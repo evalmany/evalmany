@@ -110,6 +110,9 @@ async def run_scenario(
         try:
             # One yield before the step: the trials of cases that run together overlap.
             await asyncio.sleep(0)
+            steps = scripts[ctx.case_id]
+            if ctx.trial <= len(steps) and steps[ctx.trial - 1] == "hang":
+                await asyncio.Event().wait()
             return act(ctx)
         finally:
             running -= 1
@@ -136,6 +139,8 @@ async def run_scenario(
     result = await run_eval(
         definition,
         reporters=[reporter],
+        run_timeout_ms=options.get("runTimeoutMs"),
+        max_errors=options.get("maxErrors"),
         token_budget=options.get("tokenBudget"),
         config=options.get("config"),
         labels=options.get("labels"),

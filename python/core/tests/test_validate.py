@@ -330,6 +330,8 @@ RUN_OPTIONS = (
     "reporters",
     "concurrency",
     "trial_timeout_ms",
+    "run_timeout_ms",
+    "max_errors",
     "labels",
     "config",
     "filter",
@@ -354,7 +356,7 @@ class TestNoneIsTheDefault:
 
         assert keyword_options(run_eval) == every
         assert keyword_options(start_run) == every - {"concurrency"}
-        assert keyword_options(create_suite) == (every - {"concurrency"}) | {"name"}
+        assert keyword_options(create_suite) == every | {"name"}
 
     @pytest.mark.parametrize("option", RUN_OPTIONS)
     @asynctest

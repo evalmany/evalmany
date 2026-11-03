@@ -3,7 +3,8 @@
 //
 //   (default)          replay: `cassette.json` answers. No network, no key, no fee.
 //   TRIALKIT_LIVE=1    live: real calls. Needs OPENROUTER_API_KEY. Costs money.
-//   TRIALKIT_RECORD=1  live, and each reply goes into `cassette.json` (`pnpm record`). Costs money.
+//   TRIALKIT_RECORD=1  replay known calls, and record each miss in `cassette.json` (`pnpm record`). Costs money for misses.
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
 import { loadCassette, saveCassette } from '@trialkit/replay/node';
@@ -21,8 +22,11 @@ function modelFetch(): typeof fetch {
     return replayFetch(loadCassette(CASSETTE), { hint: 'Run `pnpm record` to record again.' });
   }
   if (!record) return fetch;
-  const cassette: Cassette = [];
-  return recordingFetch(fetch, cassette, { save: () => saveCassette(CASSETTE, cassette) });
+  const cassette: Cassette = existsSync(CASSETTE) ? loadCassette(CASSETTE) : [];
+  return recordingFetch(fetch, cassette, {
+    mode: 'auto',
+    save: () => saveCassette(CASSETTE, cassette),
+  });
 }
 
 const apiKey = replaying ? 'replay' : OPENROUTER_API_KEY;

@@ -16,7 +16,7 @@ Write an eval as Vitest tests: exact checks for the category of a support ticket
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------- |
 | `pnpm test`                                              | Replay: `cassette.json` answers each model call. No network and no key. The SDK and `classify` still run. | Nothing        |
 | `TRIALKIT_LIVE=1 OPENROUTER_API_KEY=sk-or-... pnpm test` | Live: the same eval calls the real models.                                                                | Under one cent |
-| `OPENROUTER_API_KEY=sk-or-... pnpm record`               | Record: a live run that also replaces `cassette.json`.                                                    | About 0.1 cent |
+| `OPENROUTER_API_KEY=sk-or-... pnpm record`               | Record misses: replay known calls and add each new reply to `cassette.json`.                              | New calls only |
 | `pnpm report`                                            | Reads `eval-results/` and writes `trialkit-report.html`. `pnpm report --format markdown` prints a table.  | Nothing        |
 
 In PowerShell, set the variables first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
@@ -41,9 +41,10 @@ Each case is one Vitest test, named by the case id, so `pnpm test -t crash` runs
 
 A replay answers only the exact request that was recorded. A change to the prompt, the schema, a ticket, the rubric or a model makes a new request, and `pnpm test` fails: the trial ends in `error` with `404 No recording matches POST …`. Then:
 
-1. Run `pnpm record` with `OPENROUTER_API_KEY` set. A recording replaces the whole file, so record all the cases in one run (do not use `-t`).
-2. Format the new file. `saveCassette` writes short arrays on many lines, and this repository's formatter (`pnpm format` in the root) puts them on one line.
-3. Read the diff of `cassette.json`, and commit it.
+1. Run `pnpm record` with `OPENROUTER_API_KEY` set. It replays known calls and records only misses, so add one case without re-recording the other cases.
+2. `cassette.json` changes only when the run records a miss. To replace every reply, delete the file and record all the cases in one run (do not use `-t`).
+3. Format the new file. `saveCassette` writes short arrays on many lines, and this repository's formatter (`pnpm format` in the root) puts them on one line.
+4. Read the diff of `cassette.json`, and commit it.
 
 A recording is one sample of the models. When a case fails in a recording, that is a result: fix the prompt in `src/classify.ts` and record again. Do not edit the cassette, and do not mark the case as expected to fail.
 

@@ -56,10 +56,21 @@ export function evalSuite<I, O, E>(
 function declareSuite(suite: Suite): void {
   // `concurrency: false` keeps the tests in order, also inside a suite that sets `concurrency`.
   describe(suite.name, { concurrency: false }, () => {
+    let selected = false;
     for (const { name, mode, run } of suite.tests) {
       const options = { timeout: NO_TIMEOUT, ...(mode !== undefined && { [mode]: true }) };
       // node:test aborts the signal when it cancels the test: the case then stops its work.
-      test(name, options, async (t) => settle(await run(t.signal), t));
+      test(name, options, async (t) => {
+        if (!selected) {
+          // node:test has no public selected-test list. A CLI name filter disables look-ahead.
+          const nameFilter = (arg: string) =>
+            arg.startsWith('--test-name-pattern') || arg.startsWith('--test-skip-pattern');
+          const filtered = process.execArgv.some(nameFilter) || process.argv.some(nameFilter);
+          suite.select(filtered ? [name] : suite.tests.map((entry) => entry.name));
+          selected = true;
+        }
+        settle(await run(t.signal), t);
+      });
     }
     after(() => suite.close(), { timeout: NO_TIMEOUT });
   });

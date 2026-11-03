@@ -30,6 +30,14 @@
       "python": "trial_timeout_ms"
     },
     {
+      "typescript": "runTimeoutMs",
+      "python": "run_timeout_ms"
+    },
+    {
+      "typescript": "maxErrors",
+      "python": "max_errors"
+    },
+    {
       "typescript": "tokenBudget",
       "python": "token_budget"
     },
@@ -139,6 +147,47 @@
       "error": {
         "kind": "range",
         "message": "trialTimeoutMs must be an integer from 1 to 2147483647, got {value}"
+      }
+    },
+    {
+      "title": "runTimeoutMs",
+      "put": "options.runTimeoutMs",
+      "values": [
+        "5",
+        "",
+        0,
+        -1,
+        1.5,
+        2147483648,
+        { "$number": "NaN" },
+        { "$number": "Infinity" },
+        true,
+        [1],
+        {}
+      ],
+      "error": {
+        "kind": "range",
+        "message": "runTimeoutMs must be an integer from 1 to 2147483647, got {value}"
+      }
+    },
+    {
+      "title": "maxErrors",
+      "put": "options.maxErrors",
+      "values": [
+        "5",
+        "",
+        0,
+        -1,
+        1.5,
+        { "$number": "NaN" },
+        { "$number": "Infinity" },
+        true,
+        [1],
+        {}
+      ],
+      "error": {
+        "kind": "range",
+        "message": "maxErrors must be a positive integer, got {value}"
       }
     },
     {
@@ -1388,7 +1437,7 @@
     },
     {
       "title": "concurrency",
-      "calls": ["runEval"],
+      "calls": ["runEval", "createSuite"],
       "put": "options.concurrency",
       "values": [
         0,

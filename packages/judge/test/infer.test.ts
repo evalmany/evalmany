@@ -1,4 +1,6 @@
 import { defineEval, type EvalCase, type EvalDefinition, runEval } from '@trialkit/core';
+import type { LanguageModelUsage as Usage7 } from 'ai';
+import type { LanguageModelUsage as Usage6 } from 'ai6';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { calibrate, classifierJudge, rubricJudge } from '../src/index.js';
 import { choiceText, fakeContext, fakeModel, verdictText } from './helpers.js';
@@ -43,6 +45,46 @@ const model = fakeModel((request) =>
 const RUBRIC = 'The summary is faithful.';
 const CHOICES = { good: 1, bad: 0 };
 
+it('accepts AI SDK v6 and v7 totalUsage directly in an inferred task', async () => {
+  const sdk6: Usage6 = {
+    inputTokens: undefined,
+    outputTokens: 2,
+    totalTokens: undefined,
+    inputTokenDetails: {
+      noCacheTokens: undefined,
+      cacheReadTokens: 3,
+      cacheWriteTokens: undefined,
+    },
+    outputTokenDetails: { textTokens: undefined, reasoningTokens: 4 },
+  };
+  const sdk7: Usage7 = {
+    inputTokens: 5,
+    outputTokens: undefined,
+    totalTokens: undefined,
+    inputTokenDetails: {
+      noCacheTokens: undefined,
+      cacheReadTokens: 1,
+      cacheWriteTokens: undefined,
+    },
+    outputTokenDetails: { textTokens: undefined, reasoningTokens: 2 },
+  };
+  const definition = defineEval({
+    name: 'sdk usage',
+    dataset: tickets,
+    task: (ticket, ctx) => {
+      ctx.addUsage(sdk6);
+      ctx.addUsage(sdk7);
+      return ticket.text;
+    },
+    scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
+  });
+  expect((await runEval(definition)).summary.usage).toMatchObject({
+    inputTokens: 5,
+    outputTokens: 2,
+    cachedInputTokens: 4,
+    reasoningTokens: 6,
+  });
+});
 describe('judges in defineEval, without generic arguments', () => {
   it('take the types from the task and the dataset when they have no pickers', async () => {
     const definition = defineEval({

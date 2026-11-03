@@ -16,6 +16,7 @@ import type {
   TrialContext,
   TrialResult,
 } from './types.js';
+import { UsageCounter } from './usage.js';
 import { describeValue } from './util.js';
 
 /** The attachment that records each call of the task: `{ input, output }`. `ctx.attach` refuses the name. */
@@ -52,7 +53,8 @@ export function refusedForFakeTimers(trial: number): TrialStopped | undefined {
 export interface TrialSkipped {
   skip: string;
   /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
-  usage: Required<TokenUsage>;
+  usage: TokenUsage;
+  usageBy?: TrialResult['usageBy'];
 }
 
 /**
@@ -77,6 +79,7 @@ export type TrialVerdict =
 /** What the work of a trial gets from the trial. */
 export interface TrialFrame {
   readonly ctx: TrialContext;
+  readonly scorerCtx: TrialContext;
   /** True after the trial ended, for example at its time limit. Work after that changes nothing. */
   readonly ended: boolean;
   /**
@@ -127,8 +130,17 @@ export async function runTrial<I, E>(
     setPrototypeOf: refuseMutation,
     preventExtensions: refuseMutation,
   });
-  const usage: Required<TokenUsage> = { inputTokens: 0, outputTokens: 0 };
-  const metrics: Record<string, number> = {};
+  const usage = new UsageCounter();
+  const taskUsage = new UsageCounter();
+  const scorerUsage = new UsageCounter();
+  const usageBy = () =>
+    scorerUsage.recorded
+      ? {
+          ...(taskUsage.recorded && { task: taskUsage.snapshot() }),
+          scorers: scorerUsage.snapshot(),
+        }
+      : undefined;
+  const metrics: Record<string, number> = Object.create(null);
   const attach = (name: string, value: unknown) => {
     attachments.push({ name, value });
     bus.emit({ type: 'Attachment', caseId: evalCase.id, trial, name, value });
@@ -150,11 +162,10 @@ export async function runTrial<I, E>(
     get spans() {
       return spanView;
     },
-    addUsage({ inputTokens = 0, outputTokens = 0 }) {
+    addUsage(value) {
       if (ended) return;
-      checkUsage(inputTokens, outputTokens);
-      usage.inputTokens += Math.round(inputTokens);
-      usage.outputTokens += Math.round(outputTokens);
+      taskUsage.add(value);
+      usage.add(value);
     },
     metric(name, value) {
       if (ended) return;
@@ -186,12 +197,21 @@ export async function runTrial<I, E>(
       traceId = value;
     },
   });
+  const scorerCtx: TrialContext = Object.create(ctx);
+  Object.defineProperty(scorerCtx, 'addUsage', {
+    value: (value: TokenUsage) => {
+      if (ended) return;
+      scorerUsage.add(value);
+      usage.add(value);
+    },
+  });
 
   // The work of the trial sees the trial as over as soon as its signal aborts (a timeout, the run
   // signal), not only when `runTrial` ends it: code that runs between the two must not start a task.
   const over = () => ended || controller.signal.aborted;
   const frame: TrialFrame = {
     ctx,
+    scorerCtx,
     get ended() {
       return over();
     },
@@ -228,7 +248,14 @@ export async function runTrial<I, E>(
     stopped = 'stop' in verdict;
     applyVerdict(result, verdict);
   } catch (error) {
-    if (isSkipSignal(error)) return { skip: error.message, usage: { ...usage } };
+    if (isSkipSignal(error)) {
+      const by = usageBy();
+      return {
+        skip: error.message,
+        usage: usage.snapshot(),
+        ...(by !== undefined && { usageBy: by }),
+      };
+    }
     result.error = timedOut
       ? { name: 'TimeoutError', message: `trial timed out after ${timeoutMs} ms` }
       : toErrorInfo(error);
@@ -242,29 +269,13 @@ export async function runTrial<I, E>(
   }
 
   result.durationMs = Math.max(0, clock.now() - started);
-  if (usage.inputTokens > 0 || usage.outputTokens > 0) result.usage = usage;
+  if (usage.visible) result.usage = usage.snapshot();
+  const by = usageBy();
+  if (by !== undefined) result.usageBy = by;
   if (spans.length > 0) result.spans = spanView;
   if (Object.keys(metrics).length > 0) result.metrics = metrics;
   if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
   return stopped ? { stopped: result } : result;
-}
-
-/** Throws a `RangeError` marked as `misuse` for a token count that is not finite and >= 0. */
-function checkUsage(inputTokens: unknown, outputTokens: unknown): void {
-  // `typeof` first: `'5' + 0` is text, and `+` throws for an object without a prototype or a Symbol.
-  const valid =
-    typeof inputTokens === 'number' &&
-    typeof outputTokens === 'number' &&
-    inputTokens >= 0 &&
-    outputTokens >= 0 &&
-    Number.isFinite(inputTokens + outputTokens);
-  if (!valid) {
-    throw misuse(
-      new RangeError(
-        `addUsage: token counts must be finite and >= 0, got ${describeValue(inputTokens)}, ${describeValue(outputTokens)}`,
-      ),
-    );
-  }
 }
 
 /** Records the verdict of the work in the result of the trial. */
@@ -324,7 +335,7 @@ export async function scoreTask<I, O, E>(
     if (!isFailure(error)) throw error;
     return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
   }
-  const args = { evalCase, output, ctx: frame.ctx, spans: frame.ctx.spans };
+  const args = { evalCase, output, ctx: frame.scorerCtx, spans: frame.ctx.spans };
   const scores = await Promise.all(
     definition.scorers.map(async (scorer) => {
       let result: unknown;

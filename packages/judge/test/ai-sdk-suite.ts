@@ -140,6 +140,24 @@ export function describeAiSdkModel(title: string, mock: MockFactory): void {
       expect(onlyCall(calls).responseFormat?.type).not.toBe('json');
     });
 
+    it('retains cached and reasoning tokens from SDK usage', async () => {
+      const { model } = mock(() =>
+        textResult('ok', {
+          usage: {
+            inputTokens: { total: 120, noCache: 10, cacheRead: 110, cacheWrite: undefined },
+            outputTokens: { total: 30, text: 5, reasoning: 25 },
+          },
+        }),
+      );
+      const reply = await aiSdkModel({ model }).generate({ messages });
+      expect(reply.usage).toEqual({
+        inputTokens: 120,
+        outputTokens: 30,
+        cachedInputTokens: 110,
+        reasoningTokens: 25,
+      });
+    });
+
     it('names the model of the request when the provider reports none', async () => {
       const { model } = mock(() => {
         const { response: _response, ...result } = textResult('ok');

@@ -2,6 +2,8 @@ import { type FileHandle, mkdir, open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Reporter } from '../events.js';
 
+export { readCases } from './cases.js';
+
 export {
   type FileRuns,
   type ReadEvent,

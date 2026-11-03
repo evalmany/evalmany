@@ -11,6 +11,7 @@ import {
 import { earlyStopWarning } from './rates.js';
 import { valueText } from './run-cases.js';
 import type { EvalSummary, HistorySummary, SeriesRun, SeriesSummary, Trials } from './types.js';
+import { metricText, seriesUsageText, usageText } from './usage.js';
 import { label } from './util.js';
 
 const BLOCKS = '▁▂▃▄▅▆▇█';
@@ -99,6 +100,16 @@ function evalLines({ name, series }: EvalSummary, mark: readonly string[]): stri
         ? [`${escapeMarkdown(seriesName)}: ${earlyStopWarning(warned.policy)}`, '']
         : [];
     }),
+    ...series.flatMap(({ name: seriesName, runs }) => [
+      `**${escapeMarkdown(seriesName)} usage** (series total of completed runs): ${escapeMarkdown(seriesUsageText(runs))}.`,
+      '',
+      `**${escapeMarkdown(seriesName)} metric means**: ${escapeMarkdown(metricText(runs.filter((run) => run.completed)))}.`,
+      '',
+      ...runs.map(
+        (run) => `- Run \`${escapeMarkdown(run.runId)}\`: ${escapeMarkdown(usageText(run))}.`,
+      ),
+      '',
+    ]),
     ...flipLines(series),
     ...incompleteLines(series),
   ];

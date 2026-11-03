@@ -92,6 +92,26 @@ const CORE_CHECKS = [
  * no annotations) are left out.
  */
 export const tests = {
+  'concurrency > overlap-first': { state: 'passed', annotations: counts('2/2 trials passed') },
+  'concurrency > overlap-second': { state: 'passed', annotations: counts('2/2 trials passed') },
+  'concurrency > overlap-third': { state: 'passed', annotations: counts('2/2 trials passed') },
+  'concurrency > set checks': { state: 'passed' },
+  'run guard > guard-hangs': coreError(
+    counts('0/0 trials passed, 1 error'),
+    '0/0 trials passed, 1 error, needs 1; TimeoutError: run timed out after 50 ms',
+    'definitions.ts',
+  ),
+  'run guard > guard-not-started': {
+    state: 'skipped',
+    note: 'run timed out after 50 ms',
+    annotations: counts('0/0 trials passed'),
+  },
+  'error guard > guard-errors': taskFailed(1),
+  'error guard > guard-not-started': {
+    state: 'skipped',
+    note: 'error limit of 1 reached',
+    annotations: counts('0/0 trials passed'),
+  },
   'outcomes > passes': { state: 'passed', annotations: counts('2/2 trials passed') },
   'outcomes > fails': {
     state: 'failed',
@@ -459,6 +479,8 @@ const reporterErrors = { 'reporter errors': ['Error: reporter error: Error: disk
 export const suiteErrors = {
   ...reporterErrors,
   'token budget': ['Error: run stopped early by tokenBudget: not every case ran to a verdict'],
+  'run guard': ['Error: run stopped early by runTimeout: not every case ran to a verdict'],
+  'error guard': ['Error: run stopped early by maxErrors: not every case ran to a verdict'],
   'all skipped': ['Error: no case ran to a verdict'],
   // A case skipped while it ran (ctx.skip), so the set check over all cases is partial.
   'partial checks': [partialLine('1 of 2', '"no-account" (no test account)')],
@@ -495,6 +517,25 @@ const outcomeCases = {
 const outcomeChecks = { 'core cases pass': 'fail', 'stable cases pass': 'pass' };
 
 export const events = {
+  concurrency: {
+    peak: 2,
+    cases: {
+      'overlap-first': 'pass 2/2',
+      'overlap-second': 'pass 2/2',
+      'overlap-third': 'pass 2/2',
+    },
+    checks: { 'dataset order': 'pass' },
+  },
+  'run guard': {
+    stoppedBy: 'runTimeout',
+    cases: { 'guard-hangs': 'error 0/1', 'guard-not-started': 'skip 0/0' },
+    checks: {},
+  },
+  'error guard': {
+    stoppedBy: 'maxErrors',
+    cases: { 'guard-errors': 'error 0/1', 'guard-not-started': 'skip 0/0' },
+    checks: {},
+  },
   outcomes: { cases: outcomeCases, checks: outcomeChecks },
   'passing checks': {
     cases: { first: 'pass 1/1', second: 'pass 1/1' },
@@ -519,7 +560,11 @@ export const events = {
   'invalid definition': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
   'false skip mark': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
   'all skipped': { cases: { first: 'skip 0/0', second: 'skip 0/0' }, checks: {} },
-  'token budget': { cases: { first: 'pass 1/1', second: 'skip 0/0' }, checks: {} },
+  'token budget': {
+    stoppedBy: 'tokenBudget',
+    cases: { first: 'pass 1/1', second: 'skip 0/0' },
+    checks: {},
+  },
   'foreign realm': { cases: { object: 'pass 1/1' }, checks: {} },
   // The runs of the suites with no `reporters` option, which are in eval-results/. The suite with
   // `reporters: []` has none.
@@ -614,6 +659,18 @@ export const focused = {
  */
 export const nameFilters = [
   {
+    pattern: 'overlap-first$',
+    tests: { 'concurrency > overlap-first': tests['concurrency > overlap-first'] },
+    suiteErrors: {},
+    events: {
+      concurrency: {
+        peak: 1,
+        cases: { 'overlap-first': 'pass 2/2' },
+        checks: { 'dataset order': 'skip: partial: 1 of 3 cases ran' },
+      },
+    },
+  },
+  {
     pattern: 'flaky',
     tests: {
       'outcomes > flaky': tests['outcomes > flaky'],
@@ -670,6 +727,10 @@ export const nameFilters = [
   {
     pattern: 'set checks',
     tests: {
+      'concurrency > set checks': {
+        state: 'skipped',
+        note: '- dataset order: skip — partial: 0 of 3 cases ran',
+      },
       'outcomes > set checks': {
         state: 'skipped',
         note: '- core cases pass: skip — partial: 0 of 3 cases ran; - stable cases pass: skip — partial: 0 of 2 cases ran',
@@ -707,6 +768,7 @@ export const nameFilters = [
     // chose only `set checks` knows that no case ran.
     suiteErrors: reporterErrors,
     events: {
+      concurrency: { cases: {}, checks: { 'dataset order': 'skip: partial: 0 of 3 cases ran' } },
       outcomes: {
         cases: {},
         checks: {

@@ -40,7 +40,7 @@ import { requireText, suggestion, validateTestOptions } from './validate.js';
  * The options of `describeEval`: the options of `evalSuite`, the task, the trial policy fields
  * (as in a definition) and the checks.
  */
-export interface EvalOptions<I, O> extends SuiteOptions, TrialPolicy {
+export interface EvalOptions<I, O> extends Omit<SuiteOptions, 'concurrency'>, TrialPolicy {
   /** The function that `run` calls: usually the app's own entry, `(input, { signal }) => output`. */
   task: Task<I, O>;
   /** Checks over the cases, with unique names. Default: none. */
@@ -472,7 +472,12 @@ async function runBody<I, O>(
       try {
         return checkedScore(
           scorer,
-          await scorer.score({ evalCase: scoredCase, output, ctx, spans: ctx.spans }),
+          await scorer.score({
+            evalCase: scoredCase,
+            output,
+            ctx: frame.scorerCtx,
+            spans: ctx.spans,
+          }),
         );
       } catch (error) {
         if (isFailure(error)) return thrownScore(scorer, error);

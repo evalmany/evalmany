@@ -298,6 +298,69 @@ The output of `trialkit report examples/support-triage/history-sample --by model
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
+**openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb usage** (series total of completed runs): Tokens in / out / cached / reasoning: 48390 / 10667 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb metric means**: none.
+
+- Run `75a75702-874d-41a0-965f-ea935521e996`: Tokens in / out / cached / reasoning: 24195 / 5778 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `9b0035e6-4312-42e2-8b11-4fc0cf4caa01`: Tokens in / out / cached / reasoning: 24195 / 4889 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 51270 / 12268 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6 metric means**: none.
+
+- Run `d03d1344-15f2-4477-a509-22ee13950699`: Tokens in / out / cached / reasoning: 25635 / 6197 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `03378131-9f85-483d-9096-fb35368d1e08`: Tokens in / out / cached / reasoning: 25635 / 6071 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 54438 / 14237 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1 metric means**: none.
+
+- Run `b108cdab-a644-4e7b-a8a6-a7428b36490d`: Tokens in / out / cached / reasoning: 27219 / 7350 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `581f294d-9557-4ab6-a412-250db41fab6d`: Tokens in / out / cached / reasoning: 27219 / 6887 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb usage** (series total of completed runs): Tokens in / out / cached / reasoning: 18364 / 23641 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb metric means**: none.
+
+- Run `e00d49cb-a385-4d81-b929-51c9ceb67f69`: Tokens in / out / cached / reasoning: 9184 / 11375 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `533881ac-803e-41c8-8075-e4569cc2258a`: Tokens in / out / cached / reasoning: 9180 / 12266 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 17922 / 22438 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 metric means**: none.
+
+- Run `6686e7b7-8372-4b3b-b42f-29db62cd13a9`: Tokens in / out / cached / reasoning: 8961 / 11164 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `0cc6b085-9194-4d9f-893d-aae81e227695`: Tokens in / out / cached / reasoning: 8961 / 11274 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 19854 / 25991 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 metric means**: none.
+
+- Run `17fa6703-f6c5-486c-8355-b41482a566d3`: Tokens in / out / cached / reasoning: 9792 / 14538 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `49b37ff7-f799-4c85-9e3d-f2aeccc2f4b3`: Tokens in / out / cached / reasoning: 10062 / 11453 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@1+b590cb usage** (series total of completed runs): Tokens in / out / cached / reasoning: 14082 / 18683 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@1+b590cb metric means**: none.
+
+- Run `19c1db5c-c3a9-4dd7-a0bc-54a027ee2ef9`: Tokens in / out / cached / reasoning: 7053 / 9394 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `04afa8f6-4ef2-46fc-85bd-aef41ae5358c`: Tokens in / out / cached / reasoning: 7029 / 9289 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@2+1721e6 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 16524 / 26971 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@2+1721e6 metric means**: none.
+
+- Run `95e215e0-380f-4982-9c55-4475c1229d2b`: Tokens in / out / cached / reasoning: 8253 / 13253 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `36fd9f0d-411c-4a0d-848d-7f5d4a5afd43`: Tokens in / out / cached / reasoning: 8271 / 13718 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1 usage** (series total of completed runs): Tokens in / out / cached / reasoning: 18390 / 25833 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
+**openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1 metric means**: none.
+
+- Run `f1daf85e-fe94-45c1-bb51-bbbc600943ff`: Tokens in / out / cached / reasoning: 9189 / 13074 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+- Run `029fb86b-4958-4fc2-b187-c6406017f867`: Tokens in / out / cached / reasoning: 9201 / 12759 / unknown / unknown; cost (USD): unknown; judge share: unknown tokens, unknown cost.
+
 No flips since the previous completed run of each series.
 
 <!-- report:end -->

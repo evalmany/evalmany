@@ -23,7 +23,10 @@ interface TestContext {
    * The running test: `expect.soft` records its failures in `result.errors` and sets `result.state`
    * to `fail`, and Vitest lets a test annotate only while the state is `run`.
    */
-  task: { result?: { state?: string; errors?: unknown[] } };
+  task: {
+    result?: { state?: string; errors?: unknown[] };
+    suite?: { tasks: readonly { name: string; mode: string; type: string }[] };
+  };
 }
 
 /**
@@ -79,10 +82,22 @@ export function evalSuite<I, O, E>(
 function declareSuite(suite: Suite): void {
   // Each suite gets its own copy: Vitest keeps a reference to the options object.
   describe(suite.name, { ...SUITE_OPTIONS }, () => {
+    let selected = false;
     for (const { name, mode, run } of suite.tests) {
       const declareTest = mode === undefined ? test : test[mode];
       // Vitest aborts the signal when it cancels the run: the case then stops its work.
       declareTest(name, async (ctx) => {
+        if (!selected) {
+          // Vitest resolves `only` and name filters before the first test starts.
+          suite.select(
+            ctx.task.suite?.tasks
+              .filter(
+                (task) => task.type === 'test' && (task.mode === 'run' || task.mode === 'only'),
+              )
+              .map((task) => task.name) ?? [name],
+          );
+          selected = true;
+        }
         const report = await run(ctx.signal, trialHooks(ctx));
         await settle(report, ctx);
       });

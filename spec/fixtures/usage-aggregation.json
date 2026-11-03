@@ -1,0 +1,23 @@
+{
+  "task": {
+    "inputTokens": 100,
+    "outputTokens": 20,
+    "cachedInputTokens": 40,
+    "reasoningTokens": 3,
+    "cost": 0.002
+  },
+  "scorers": {
+    "inputTokens": 50,
+    "outputTokens": 10,
+    "cachedInputTokens": 5,
+    "reasoningTokens": 7,
+    "cost": 0.001
+  },
+  "total": {
+    "inputTokens": 150,
+    "outputTokens": 30,
+    "cachedInputTokens": 45,
+    "reasoningTokens": 10,
+    "cost": 0.003
+  }
+}

@@ -37,6 +37,7 @@ from trialkit.core import (
     ScoreValue,
     TrialContext,
     rate,
+    read_cases,
     read_runs,
     run_eval,
     scorer,
@@ -173,6 +174,13 @@ def op_read(request: dict[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
+def op_cases(request: dict[str, Any]) -> dict[str, Any]:
+    """The cases and dataset hash of one file, for the TypeScript parity property."""
+    cases = read_cases(request["path"])
+    dataset = Dataset(cases=cases)
+    return {"cases": hashed_cases(dataset), "hash": dataset_hash(dataset)}
+
+
 # --- scenarios ---------------------------------------------------------------------------------
 
 
@@ -198,6 +206,23 @@ def definition_of(
     """The eval of a scenario (`spec/fixtures/scenarios`): its task follows a script per case."""
     scripts = {case["id"]: case["script"] for case in scenario["dataset"]["cases"]}
 
+    def add_usage(ctx: TrialContext, usage: dict[str, Any]) -> None:
+        ctx.add_usage(
+            usage.get("inputTokens", 0),
+            usage.get("outputTokens", 0),
+            cached_input_tokens=usage.get("cachedInputTokens"),
+            reasoning_tokens=usage.get("reasoningTokens"),
+            cost=usage.get("cost"),
+        )
+
+    @scorer(name="equals", version="1")
+    def scored(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        step = scripts[ctx.case_id][ctx.trial - 1]
+        if isinstance(step, dict) and step.get("scorerUsage"):
+            add_usage(ctx, step["scorerUsage"])
+        passed = output == case.expected
+        return ScoreValue(1.0 if passed else 0.0, passed, f"expected {case.expected}, got {output}")
+
     async def task(_: str, ctx: TrialContext) -> str:
         calls[ctx.case_id] = calls.get(ctx.case_id, 0) + 1
         steps = scripts[ctx.case_id]
@@ -208,11 +233,13 @@ def definition_of(
         step = {"step": step} if isinstance(step, str) else step
         usage = step.get("usage")
         if usage:
-            ctx.add_usage(usage.get("inputTokens", 0), usage.get("outputTokens", 0))
+            add_usage(ctx, usage)
         if step["step"] == "skip":
             ctx.skip(step.get("reason", "scripted skip"))
         if step["step"] == "error":
             raise InfrastructureError(f"scripted error in {ctx.case_id} trial {ctx.trial}")
+        if step["step"] == "hang":
+            await asyncio.Event().wait()
         if step["step"] == "throw":
             raise TypeError(f"scripted throw in {ctx.case_id} trial {ctx.trial}")
         return "right" if step["step"] == "pass" else "wrong"
@@ -236,7 +263,7 @@ def definition_of(
             ],
         ),
         task=task,
-        scorers=[equals],
+        scorers=[scored],
         trials=policy.get("trials", 1),
         verdict=AtLeast(verdict["atLeast"]) if isinstance(verdict, dict) else verdict,
         early_stop=policy.get("earlyStop", True),
@@ -262,12 +289,17 @@ async def run_scenario(name: str, scenario: dict[str, Any]) -> dict[str, Any]:
         definition_of(name, scenario, overruns, calls),
         reporters=[reporter],
         token_budget=options.get("tokenBudget"),
+        run_timeout_ms=options.get("runTimeoutMs"),
+        max_errors=options.get("maxErrors"),
         partial_checks=options.get("partialChecks", "skip"),
         filter=tag(filter_tag) if filter_tag is not None else None,
         concurrency=options.get("concurrency", 1),
     )
     started = reporter.events[0]
     summary = result.summary
+    recorded_summary = next(
+        event["summary"] for event in reporter.events if event["type"] == "RunCompleted"
+    )
     return {
         "datasetId": started["dataset"]["id"],
         "policy": started["policy"],
@@ -298,11 +330,17 @@ async def run_scenario(name: str, scenario: dict[str, Any]) -> dict[str, Any]:
             "checks": dict(summary.checks),
             "ok": summary.ok,
             **({"stoppedBy": summary.stopped_by} if summary.stopped_by else {}),
-            "usage": {
-                "inputTokens": summary.usage.input_tokens,
-                "outputTokens": summary.usage.output_tokens,
-            },
+            "usage": recorded_summary["usage"],
+            **({"usageBy": recorded_summary["usageBy"]} if "usageBy" in recorded_summary else {}),
         },
+        "trialUsage": sorted(
+            (
+                {key: event[key] for key in ("caseId", "trial", "usage", "usageBy") if key in event}
+                for event in reporter.events
+                if event["type"] == "TrialCompleted"
+            ),
+            key=lambda event: (event["caseId"], event["trial"]),
+        ),
         "events": [event["type"] for event in reporter.events],
         "overruns": overruns,
         "calls": calls,
@@ -328,6 +366,7 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "rateDifference": op_rate_difference,
     "classify": op_classify,
     "dataset": op_dataset,
+    "cases": op_cases,
     "read": op_read,
     "scenario": op_scenario,
 }

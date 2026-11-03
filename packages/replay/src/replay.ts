@@ -7,6 +7,7 @@ import {
 } from './cassette.js';
 import { headerNames, optionsObject, redactedNames } from './options.js';
 import { isRequest, readRequest } from './request.js';
+import { responseFrom } from './response.js';
 
 export interface ReplayOptions {
   /**
@@ -38,9 +39,10 @@ const JSON_HEADERS = { 'content-type': 'application/json' };
  * next response, in the order of the recording. When the calls pass the number of recorded
  * responses, the answers start again from the first one. Each `replayFetch` counts its own calls.
  *
- * A response has the recorded status and body, and the header `content-type: application/json`; it
- * has no other header. A request that the cassette does not hold gets a 404 response whose body is
- * `{ "error": { "message": … } }`; the message says which request has no recording.
+ * A whole-body response has its recorded status and JSON body. A streamed response has its
+ * recorded status, headers and text chunks, in order and with no timing delay. A request that the
+ * cassette does not hold gets a 404 response whose body is `{ "error": { "message": … } }`; the
+ * message says which request has no recording.
  *
  * The function reads the cassette when you call `replayFetch`. A call with a signal that is already
  * aborted rejects, as `fetch` does.
@@ -63,10 +65,7 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
     const response = responses[count % responses.length];
     if (response === undefined) return notRecorded(request, index, names.length > 0, hint);
     served.set(key, count + 1);
-    return new Response(JSON.stringify(response.body), {
-      status: response.status,
-      headers: JSON_HEADERS,
-    });
+    return responseFrom(response);
   };
 }
 

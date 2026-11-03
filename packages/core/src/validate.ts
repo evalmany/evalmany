@@ -17,6 +17,8 @@ const POLICY_FIELDS: readonly string[] = ['trials', 'verdict', 'earlyStop', 'err
 const RUN_OPTIONS: readonly string[] = [
   'reporters',
   'trialTimeoutMs',
+  'runTimeoutMs',
+  'maxErrors',
   'labels',
   'config',
   'filter',
@@ -26,7 +28,7 @@ const RUN_OPTIONS: readonly string[] = [
 /** The options that each call takes. */
 const OPTIONS: Readonly<Record<OptionsOf, readonly string[]>> = {
   describeEval: ['task', ...POLICY_FIELDS, 'checks', 'name', ...RUN_OPTIONS],
-  evalSuite: ['name', ...RUN_OPTIONS],
+  evalSuite: ['name', ...RUN_OPTIONS, 'concurrency'],
   startRun: [...RUN_OPTIONS, 'signal'],
   runEval: [...RUN_OPTIONS, 'signal', 'concurrency'],
 };
@@ -115,7 +117,7 @@ function hintFor(call: OptionsOf, key: string): string {
       : '; retry a trial that ends in error with errorRetries';
   }
   if (key === 'concurrency') {
-    return '; the cases of a suite run one after another: concurrency is an option of runEval';
+    return '; concurrency is an option of evalSuite and runEval; test bodies run in runner order';
   }
   if (key === 'signal')
     return "; the adapter gives each case the abort signal of the runner's test";
@@ -186,10 +188,13 @@ export function validateTestOptions(name: unknown, options: unknown): ValidatedT
   rejectUnknownOptions('describeEval', options);
   const { task, trials, verdict, earlyStop, errorRetries, checks, name: suiteName } = options;
   const { reporters, trialTimeoutMs, labels, config, filter, partialChecks, tokenBudget } = options;
+  const { runTimeoutMs, maxErrors } = options;
   if (suiteName !== undefined) requireText('name', suiteName);
   const run = {
     reporters,
     trialTimeoutMs,
+    runTimeoutMs,
+    maxErrors,
     labels,
     config,
     filter,
@@ -241,6 +246,8 @@ export function validateSignal(signal: unknown): void {
 function validateOptions({
   reporters,
   trialTimeoutMs,
+  runTimeoutMs,
+  maxErrors,
   labels,
   config,
   filter,
@@ -249,13 +256,10 @@ function validateOptions({
   tokenBudget,
 }: StartRunOptions): void {
   if (reporters !== undefined) validateReporters(reporters);
-  if (
-    trialTimeoutMs !== undefined &&
-    !(Number.isInteger(trialTimeoutMs) && trialTimeoutMs >= 1 && trialTimeoutMs <= MAX_TIMER_MS)
-  ) {
-    throw new RangeError(
-      `trialTimeoutMs must be an integer from 1 to ${MAX_TIMER_MS}, got ${describeValue(trialTimeoutMs)}`,
-    );
+  validateTimeoutMs('trialTimeoutMs', trialTimeoutMs);
+  validateTimeoutMs('runTimeoutMs', runTimeoutMs);
+  if (maxErrors !== undefined && !(Number.isInteger(maxErrors) && maxErrors >= 1)) {
+    throw new RangeError(`maxErrors must be a positive integer, got ${describeValue(maxErrors)}`);
   }
   if (labels !== undefined) validateLabels(labels);
   if (config !== undefined) validateConfig(config);
@@ -269,6 +273,14 @@ function validateOptions({
   if (tokenBudget !== undefined && !(Number.isInteger(tokenBudget) && tokenBudget >= 1)) {
     throw new RangeError(
       `tokenBudget must be a positive integer, got ${describeValue(tokenBudget)}`,
+    );
+  }
+}
+
+function validateTimeoutMs(name: string, value: number | undefined): void {
+  if (value !== undefined && !(Number.isInteger(value) && value >= 1 && value <= MAX_TIMER_MS)) {
+    throw new RangeError(
+      `${name} must be an integer from 1 to ${MAX_TIMER_MS}, got ${describeValue(value)}`,
     );
   }
 }
@@ -369,7 +381,7 @@ function validateDataset(evalName: string, dataset: unknown): string {
  * A field of a case that is `undefined` or `null` (from JavaScript or JSON) is not given. A `skip`
  * or `xfail` mark is a reason: `false`, `0` or `''` would skip the case or hide its failure.
  */
-function validateCase(index: number, evalCase: unknown): void {
+export function validateCase(index: number, evalCase: unknown): void {
   if (!isObject(evalCase)) {
     throw new TypeError(
       `dataset.cases[${index}] must be an EvalCase, got ${describeValue(evalCase)}`,

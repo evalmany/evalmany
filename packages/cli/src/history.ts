@@ -37,7 +37,18 @@ interface RunBuilder {
   completion: CompletedEvent | undefined;
   trials: number;
   durationMs: number;
-  tokens: { input: number; output: number } | null;
+  tokens: HistoryRun['tokens'];
+  startedTrials: number;
+  cost: number;
+  missingCost: boolean;
+  missingCached: boolean;
+  missingReasoning: boolean;
+  scorerTokens: number;
+  scorerCost: number;
+  scorerSeen: boolean;
+  missingScorerCost: boolean;
+  missingScorer: boolean;
+  metrics: Map<string, number[]>;
   scores: Map<string, number[]>;
   scorers: Map<string, ScorerRecord>;
 }
@@ -143,10 +154,22 @@ function readRun({ events }: ReadRun, file: string): HistoryRun {
     trials: 0,
     durationMs: 0,
     tokens: null,
+    startedTrials: 0,
+    cost: 0,
+    missingCost: false,
+    missingCached: false,
+    missingReasoning: false,
+    scorerTokens: 0,
+    scorerCost: 0,
+    scorerSeen: false,
+    missingScorerCost: false,
+    missingScorer: false,
+    metrics: new Map(),
     scores: new Map(),
     scorers: new Map(),
   };
   for (const event of rest) {
+    if (event.type === 'TrialStarted') builder.startedTrials++;
     const decoded = decodeEvent(event);
     if (decoded) addEvent(builder, decoded);
   }
@@ -163,14 +186,17 @@ function addEvent(run: RunBuilder, event: DecodedEvent): void {
   if (event.type === 'RunCompleted') run.completion = event;
 }
 
-function addTrial(run: RunBuilder, { durationMs, usage, scores }: TrialEvent): void {
+function addTrial(
+  run: RunBuilder,
+  { durationMs, usage, scorerUsage, metrics, scores }: TrialEvent,
+): void {
   run.trials++;
   run.durationMs += durationMs;
-  if (usage) {
-    run.tokens = {
-      input: (run.tokens?.input ?? 0) + usage.input,
-      output: (run.tokens?.output ?? 0) + usage.output,
-    };
+  addTrialUsage(run, usage, scorerUsage);
+  for (const [name, value] of Object.entries(metrics ?? {})) {
+    const values = run.metrics.get(name) ?? [];
+    values.push(value);
+    run.metrics.set(name, values);
   }
   for (const score of scores) {
     const key = `${score.name}@${score.version}`;
@@ -179,6 +205,41 @@ function addTrial(run: RunBuilder, { durationMs, usage, scores }: TrialEvent): v
     else run.scores.set(key, [score.value]);
     addScorer(run, score);
   }
+}
+
+/** Accumulates the values from a trial without treating a missing cost as zero. */
+function addTrialUsage(
+  run: RunBuilder,
+  usage: TrialEvent['usage'],
+  scorerUsage: TrialEvent['scorerUsage'],
+): void {
+  if (usage) {
+    const previous = run.tokens;
+    const tokens: NonNullable<HistoryRun['tokens']> = {
+      input: (previous?.input ?? 0) + usage.input,
+      output: (previous?.output ?? 0) + usage.output,
+    };
+    if (usage.cached !== undefined) tokens.cached = (previous?.cached ?? 0) + usage.cached;
+    if (usage.reasoning !== undefined)
+      tokens.reasoning = (previous?.reasoning ?? 0) + usage.reasoning;
+    run.tokens = tokens;
+  }
+  if (usage?.cached === undefined) run.missingCached = true;
+  if (usage?.reasoning === undefined) run.missingReasoning = true;
+  if (usage?.cost === undefined) run.missingCost = true;
+  else run.cost += usage.cost;
+  addScorerUsage(run, scorerUsage);
+}
+
+function addScorerUsage(run: RunBuilder, scorerUsage: TrialEvent['scorerUsage']): void {
+  if (!scorerUsage) {
+    run.missingScorer = true;
+    return;
+  }
+  run.scorerSeen = true;
+  run.scorerTokens += scorerUsage.input + scorerUsage.output;
+  if (scorerUsage.cost === undefined) run.missingScorerCost = true;
+  else run.scorerCost += scorerUsage.cost;
 }
 
 /** Remembers the version of the scorer and the judge fields of the score, once each. */
@@ -200,6 +261,7 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
   const { cases, completion } = builder;
   const outcomes = countOutcomes(cases);
   const rates = estimates(cases);
+  const usage = runUsage(builder);
   return {
     runId: started.runId,
     evalName: started.evalName,
@@ -220,13 +282,63 @@ function buildRun(started: StartedEvent, builder: RunBuilder, file: string): His
     trialPassRate: rates.trials,
     errors: sum(cases, (c) => c.errors),
     trials: builder.trials,
-    tokens: builder.tokens,
+    ...usage,
+    metrics: Object.fromEntries(builder.metrics),
     meanTrialMs: builder.trials === 0 ? null : builder.durationMs / builder.trials,
     scores: Object.fromEntries(builder.scores),
     scorers: [...builder.scorers.values()]
       .map(sortedScorer)
       .sort((a, b) => compareNames(a.name, b.name)),
   };
+}
+
+/** Usage of a run, including summary usage from trials that skipped. */
+function runUsage(
+  builder: RunBuilder,
+): Pick<HistoryRun, 'tokens' | 'cost' | 'scorerTokens' | 'scorerCost'> {
+  const recorded = builder.completion?.usage;
+  const completeTrials = builder.startedTrials <= builder.trials;
+  const completeCost = builder.trials > 0 && completeTrials && !builder.missingCost;
+  const scorer = builder.completion?.scorerUsage;
+  let scorerTokens: number | null = null;
+  if (scorer) scorerTokens = scorer.input + scorer.output;
+  else if (completeTrials && builder.scorerSeen && !builder.missingScorer)
+    scorerTokens = builder.scorerTokens;
+  let scorerCost: number | null = null;
+  if (scorer) scorerCost = scorer.cost ?? null;
+  else if (
+    completeTrials &&
+    builder.scorerSeen &&
+    !builder.missingScorer &&
+    !builder.missingScorerCost
+  )
+    scorerCost = builder.scorerCost;
+  const cost = recorded ? (recorded.cost ?? null) : builder.cost;
+  return {
+    tokens: runTokens(builder, completeTrials),
+    cost: completeCost ? cost : null,
+    scorerTokens,
+    scorerCost,
+  };
+}
+
+function runTokens(builder: RunBuilder, completeTrials: boolean): HistoryRun['tokens'] {
+  const recorded = builder.completion?.usage;
+  const hasRecorded =
+    recorded &&
+    (builder.tokens ||
+      recorded.input ||
+      recorded.output ||
+      recorded.cached !== undefined ||
+      recorded.reasoning !== undefined);
+  const raw = hasRecorded ? recorded : builder.tokens;
+  if (!raw) return null;
+  const tokens: NonNullable<HistoryRun['tokens']> = { input: raw.input, output: raw.output };
+  if (completeTrials && !builder.missingCached && raw.cached !== undefined)
+    tokens.cached = raw.cached;
+  if (completeTrials && !builder.missingReasoning && raw.reasoning !== undefined)
+    tokens.reasoning = raw.reasoning;
+  return tokens;
 }
 
 function countOutcomes(cases: readonly CaseRecord[]): Record<CaseOutcome, number> {

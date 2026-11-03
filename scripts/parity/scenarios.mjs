@@ -48,14 +48,31 @@ function definitionOf(name, scenario, record) {
         usage,
       } = typeof scripted === 'string' ? { step: scripted } : scripted;
       if (usage) ctx.addUsage(usage);
-      if (step === 'skip') ctx.skip(reason);
-      if (step === 'error')
-        throw infrastructureError(`scripted error in ${ctx.caseId} trial ${ctx.trial}`);
-      if (step === 'throw')
-        throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.trial}`);
-      return step === 'pass' ? 'right' : 'wrong';
+      switch (step) {
+        case 'hang':
+          return new Promise(() => {});
+        case 'skip':
+          return ctx.skip(reason);
+        case 'error':
+          throw infrastructureError(`scripted error in ${ctx.caseId} trial ${ctx.trial}`);
+        case 'throw':
+          throw new TypeError(`scripted throw in ${ctx.caseId} trial ${ctx.trial}`);
+        case 'pass':
+          return 'right';
+        default:
+          return 'wrong';
+      }
     },
-    scorers: [equals],
+    scorers: [
+      {
+        ...equals,
+        score(args) {
+          const step = scripts.get(args.ctx.caseId)?.[args.ctx.trial - 1];
+          if (typeof step === 'object' && step.scorerUsage) args.ctx.addUsage(step.scorerUsage);
+          return equals.score(args);
+        },
+      },
+    ],
     checks: (scenario.checks ?? []).map(({ name: checkName, where, over, atLeast }) =>
       rate({
         name: checkName,
@@ -115,7 +132,17 @@ async function runScenario(name, scenario) {
         ok: summary.ok,
         ...(summary.stoppedBy !== undefined && { stoppedBy: summary.stoppedBy }),
         usage: summary.usage,
+        ...(summary.usageBy !== undefined && { usageBy: summary.usageBy }),
       },
+      trialUsage: events
+        .filter((event) => event.type === 'TrialCompleted')
+        .map(({ caseId, trial, usage, usageBy }) => ({
+          caseId,
+          trial,
+          ...(usage !== undefined && { usage }),
+          ...(usageBy !== undefined && { usageBy }),
+        }))
+        .sort((a, b) => a.caseId.localeCompare(b.caseId) || a.trial - b.trial),
       events: events.map((e) => e.type),
       overruns: record.overruns,
       calls: record.calls,
@@ -194,6 +221,7 @@ const check = fc.record(
 const options = fc
   .record({
     tokenBudget: rarely(fc.integer({ min: 1, max: 40 }), 6),
+    maxErrors: rarely(fc.integer({ min: 1, max: 5 }), 4),
     partialChecks: rarely(fc.constantFrom('skip', 'fail'), 2),
     filterTag: rarely(fc.constantFrom('a', 'b'), 8),
   })
@@ -245,19 +273,45 @@ const budgeted = fc
   .tuple(
     scenarios,
     fc.integer({ min: 1, max: 40 }),
-    fc.array(fc.tuple(fc.integer({ min: 0, max: 6 }), fc.integer({ min: 0, max: 6 })), {
-      minLength: 50,
-      maxLength: 50,
-    }),
+    fc.array(
+      fc.tuple(
+        fc.integer({ min: 0, max: 6 }),
+        fc.integer({ min: 0, max: 6 }),
+        fc.integer({ min: 0, max: 6 }),
+        fc.integer({ min: 0, max: 6 }),
+        fc.integer({ min: 0, max: 8 }),
+        fc.boolean(),
+        fc.boolean(),
+      ),
+      {
+        minLength: 50,
+        maxLength: 50,
+      },
+    ),
   )
   .map(([chosen, tokenBudget, usages]) => {
     let next = 0;
     const withUsage = structuredClone(chosen);
     for (const c of withUsage.dataset.cases) {
       c.script = c.script.map((scripted) => {
-        const [inputTokens, outputTokens] = usages[next++ % usages.length];
+        const [
+          inputTokens,
+          outputTokens,
+          cachedInputTokens,
+          reasoningTokens,
+          cents,
+          knownCost,
+          useScorer,
+        ] = usages[next++ % usages.length];
         const base = typeof scripted === 'string' ? { step: scripted } : scripted;
-        return { ...base, usage: { inputTokens, outputTokens } };
+        const usage = {
+          inputTokens,
+          outputTokens,
+          cachedInputTokens,
+          reasoningTokens,
+          ...(knownCost && { cost: cents / 1024 }),
+        };
+        return { ...base, usage, ...(useScorer && { scorerUsage: usage }) };
       });
     }
     withUsage.options = { tokenBudget };

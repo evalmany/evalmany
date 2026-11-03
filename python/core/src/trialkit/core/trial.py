@@ -15,7 +15,7 @@ from trialkit.core.definitions import EvalCase, Scorer
 from trialkit.core.errors import SkipSignal, error_class, misuse, to_error_info
 from trialkit.core.events import EventBus
 from trialkit.core.hashing import input_hash
-from trialkit.core.results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult
+from trialkit.core.results import ErrorInfo, Score, TokenUsage, TrialOutcome, TrialResult, UsageBy
 from trialkit.core.score import parse_score
 from trialkit.core.util import call_in_thread, error_message
 from trialkit.core.validate import CheckedDefinition
@@ -31,6 +31,7 @@ class Skipped:
 
     reason: str
     usage: TokenUsage
+    usage_by: UsageBy | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,13 +65,14 @@ class CaseProgram(Protocol):
         ...
 
 
-async def run_trial(
+async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     *,
     case_id: str,
     program: CaseProgram,
     trial: int,
     timeout_ms: int,
     bus: EventBus,
+    stop: asyncio.Future[tuple[str, str]] | None = None,
 ) -> TrialResult | Skipped:
     """Runs the program of a case once, within the time limit of the trial.
 
@@ -99,7 +101,12 @@ async def run_trial(
     task: asyncio.Task[Executed] = asyncio.create_task(program.execute(ctx))
     task.add_done_callback(_retrieve)
     try:
-        done, _ = await asyncio.wait({task}, timeout=timeout_ms / 1000)
+        waiting: set[asyncio.Future[Any]] = {task}
+        if stop is not None:
+            waiting.add(stop)
+        done, _ = await asyncio.wait(
+            waiting, timeout=timeout_ms / 1000, return_when=asyncio.FIRST_COMPLETED
+        )
     finally:
         # A task that ignores cancellation can still call `ctx` later: those calls do
         # nothing. Work that outlives the trial gets one cancellation turn, then core cancels
@@ -112,14 +119,17 @@ async def run_trial(
     scores: tuple[Score, ...] = ()
     error: ErrorInfo | None = None
     exception: BaseException | None = None
-    if not done:
+    if stop is not None and stop in done:
+        name, message = stop.result()
+        error = ErrorInfo(name=name, message=message)
+    elif not done:
         error = ErrorInfo(name="TimeoutError", message=f"trial timed out after {timeout_ms} ms")
     elif task.cancelled():
         error = ErrorInfo(name="CancelledError", message="the task or a scorer was cancelled")
     else:
         failure = task.exception()
         if isinstance(failure, SkipSignal):
-            return Skipped(failure.reason, TokenUsage(ctx._input_tokens, ctx._output_tokens))
+            return Skipped(failure.reason, ctx._usage.snapshot(), ctx._usage_by())
         if failure is not None:
             error = to_error_info(failure)
             exception = failure
@@ -134,13 +144,13 @@ async def run_trial(
             passed = all(score.passed for score in scores)
             outcome = executed.outcome or ("pass" if passed else "fail")
 
-    has_usage = ctx._input_tokens > 0 or ctx._output_tokens > 0
     return TrialResult(
         trial=trial,
         outcome=outcome,
         scores=scores,
         duration_ms=duration_ms,
-        usage=TokenUsage(ctx._input_tokens, ctx._output_tokens) if has_usage else None,
+        usage=ctx._usage.snapshot() if ctx._usage.visible() else None,
+        usage_by=ctx._usage_by(),
         metrics=dict(ctx._metrics) if ctx._metrics else None,
         error=error,
         trace_id=ctx.trace_id,
@@ -227,7 +237,8 @@ async def _score_all(
     the trial ends at once. A scorer that raises any other error has a failing score, and the
     other scorers go on to their end."""
     __tracebackhide__ = True
-    tasks = [asyncio.ensure_future(_score(scorer, case, output, ctx)) for scorer in scorers]
+    scorer_ctx = ctx._scorer_context()
+    tasks = [asyncio.ensure_future(_score(scorer, case, output, scorer_ctx)) for scorer in scorers]
     for task in tasks:
         task.add_done_callback(_retrieve)
     try:

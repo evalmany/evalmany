@@ -44,6 +44,8 @@ class RunOptions:
 
     reporters: tuple[Reporter, ...]
     trial_timeout_ms: int
+    run_timeout_ms: int | None
+    max_errors: int | None
     labels: dict[str, str]
     # The config of the run, or `None` when it has none. A shallow copy: the run copies it again.
     config: dict[str, Any] | None
@@ -71,6 +73,8 @@ def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_ru
     *,
     reporters: object,
     trial_timeout_ms: object,
+    run_timeout_ms: object,
+    max_errors: object,
     labels: object,
     config: object,
     filter: object,
@@ -86,7 +90,13 @@ def resolve_options(  # noqa: PLR0913 - one keyword for each option of `start_ru
     __tracebackhide__ = True
     return RunOptions(
         reporters=_reporters(reporters),
-        trial_timeout_ms=_timeout_ms(trial_timeout_ms),
+        trial_timeout_ms=_timeout_ms(trial_timeout_ms, "trial_timeout_ms")
+        if trial_timeout_ms is not None
+        else DEFAULT_TRIAL_TIMEOUT_MS,
+        run_timeout_ms=_timeout_ms(run_timeout_ms, "run_timeout_ms")
+        if run_timeout_ms is not None
+        else None,
+        max_errors=_positive_count(max_errors, "max_errors"),
         labels=_labels(labels),
         config=_config(config),
         filter=_filter(filter),
@@ -229,17 +239,23 @@ def _reporters(value: object) -> tuple[Reporter, ...]:
     return tuple(value)
 
 
-def _timeout_ms(value: object) -> int:
+def _timeout_ms(value: object, name: str) -> int:
     __tracebackhide__ = True
-    if value is None:
-        return DEFAULT_TRIAL_TIMEOUT_MS
     milliseconds = whole_number(value)
     if milliseconds is None or not 1 <= milliseconds <= MAX_TIMER_MS:
         raise ValueError(
-            f"trial_timeout_ms must be an integer from 1 to {MAX_TIMER_MS}, "
-            f"got {describe_value(value)}"
+            f"{name} must be an integer from 1 to {MAX_TIMER_MS}, got {describe_value(value)}"
         )
     return milliseconds
+
+
+def _positive_count(value: object, name: str) -> int | None:
+    if value is None:
+        return None
+    count = whole_number(value)
+    if count is None or count < 1:
+        raise ValueError(f"{name} must be a positive integer, got {describe_value(value)}")
+    return count
 
 
 def _labels(value: object) -> dict[str, str]:

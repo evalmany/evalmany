@@ -286,11 +286,11 @@ def _keep_attachment(
         run.attachments.append(event)
 
 
-def _parse_event(text: str) -> dict[str, Any] | str:
-    """The event on the line, or why the line is not an event that this reader supports."""
+def _parse_json_line(text: str) -> tuple[object, str | None]:
+    """One JSON Lines value, or its invalid-JSON reason, shared by both file readers."""
     # Before the parse, and without it: the answer must not depend on how deep `json` can go.
     if nests_too_deep(text):
-        return LINE_TOO_DEEP
+        return None, LINE_TOO_DEEP
     try:
         value = json.loads(
             text,
@@ -298,8 +298,14 @@ def _parse_event(text: str) -> dict[str, Any] | str:
             parse_int=_read_int if _LONG_DIGITS.search(text) else None,
         )
     except (ValueError, RecursionError):
-        return INVALID_JSON
-    return _event_of(value)
+        return None, INVALID_JSON
+    return value, None
+
+
+def _parse_event(text: str) -> dict[str, Any] | str:
+    """The event on the line, or why the line is not an event that this reader supports."""
+    value, problem = _parse_json_line(text)
+    return problem if problem is not None else _event_of(value)
 
 
 def _event_of(value: object) -> dict[str, Any] | str:

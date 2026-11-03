@@ -35,6 +35,7 @@ import type {
   SideState,
   TagRates,
 } from './types.js';
+import { changes, metricMeans, usageValues } from './usage.js';
 import { byStartTime, compareNames, SEPARATOR } from './util.js';
 import { ABSENT, difference, type Value } from './value.js';
 
@@ -252,7 +253,11 @@ function compareSeries(
     cases.counted.length === 0 &&
     !lost &&
     removed.length === 0 &&
-    partialRun(headLatest.run) === undefined
+    partialRun(headLatest.run) === undefined &&
+    !(
+      gate.maxCost !== undefined &&
+      (headLatest.run.cost == null || headLatest.run.cost > gate.maxCost)
+    )
   ) {
     const { uncounted, inputChanged, onlyBase, onlyHead } = cases;
     return {
@@ -339,6 +344,8 @@ function compareEval(
   );
   const flips = caseFlips(pairs, gate);
   const checkFlips = setCheckFlips(base.run, head.run);
+  const baseMetrics = metricMeans([base.run]);
+  const headMetrics = metricMeans([head.run]);
   return {
     name,
     key,
@@ -347,6 +354,12 @@ function compareEval(
     differences: differences(base.run, head.run),
     cases: { compared: pairs.length, uncounted, inputChanged, onlyBase, onlyHead },
     rates,
+    ...((base.run.tokens || head.run.tokens || base.run.cost != null || head.run.cost != null) && {
+      usage: changes(usageValues(base.run), usageValues(head.run)),
+    }),
+    ...((Object.keys(baseMetrics).length > 0 || Object.keys(headMetrics).length > 0) && {
+      metrics: changes(baseMetrics, headMetrics),
+    }),
     tags: tagRates(counted),
     flips,
     checkFlips,
