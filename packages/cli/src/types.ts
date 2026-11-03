@@ -3,6 +3,7 @@ import type {
   CheckOutcome,
   RateDifference,
   RunSummary,
+  ToolCall,
   TrialOutcome,
   TrialPolicy,
 } from '@trialkit/core';
@@ -77,6 +78,8 @@ export interface TrialRecord {
    * when the trial has none: it ended before the call settled, or its writer did not record it.
    */
   run?: { input: unknown; output?: unknown };
+  /** Recorded execute_tool operations, in their span order. Absent for older histories. */
+  toolCalls?: ToolCall[];
 }
 
 /** The trials of the runs, per run id and then per case id, in trial order. `readTrials` makes it. */

@@ -768,6 +768,196 @@ describe('otelReporter', () => {
     });
   });
 
+  it('exports recorded spans under their actual parents, with offsets, status and attributes', async () => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      caseStarted('r1', 10, 'c1'),
+      trialStarted('r1', 20, 'c1'),
+      trialCompleted('r1', 120, {
+        caseId: 'c1',
+        outcome: 'pass',
+        spans: [
+          {
+            name: 'invoke_agent parent',
+            spanId: 'root',
+            start: 2,
+            end: 80,
+            status: 'ok',
+            attributes: {
+              text: 'hello',
+              count: 2,
+              enabled: false,
+              strings: ['one', 'two'],
+              numbers: [1, 2],
+              booleans: [true, false],
+              mixed: [true, 2],
+              object: { id: 42 },
+              nothing: null,
+            },
+          },
+          {
+            name: 'chat child',
+            spanId: 'child',
+            parentSpanId: 'root',
+            start: 5,
+            end: 25,
+            status: 'error',
+            attributes: { 'error.type': 'BadModel' },
+          },
+          {
+            name: 'execute_tool grandchild',
+            spanId: 'grandchild',
+            parentSpanId: 'child',
+            status: 'ok',
+            attributes: {},
+          },
+          {
+            name: 'execute_tool later',
+            spanId: 'later',
+            start: 150,
+            status: 'ok',
+            attributes: {},
+          },
+        ],
+      }),
+      caseCompleted('r1', 130, 'c1', 'pass'),
+      runCompleted('r1', 140, true),
+    ]);
+
+    const spans = await finished();
+    expect(spans.map((span) => span.name)).toEqual([
+      'execute_tool later',
+      'execute_tool grandchild',
+      'chat child',
+      'invoke_agent parent',
+      'trialkit.trial c1 #1',
+      'trialkit.case c1',
+      'trialkit.run qa',
+    ]);
+    const trial = named(spans, 'trialkit.trial c1 #1');
+    const parent = named(spans, 'invoke_agent parent');
+    const child = named(spans, 'chat child');
+    const grandchild = named(spans, 'execute_tool grandchild');
+    const later = named(spans, 'execute_tool later');
+    expect(childrenOf(spans, trial).map((span) => span.name)).toEqual([
+      'execute_tool later',
+      'invoke_agent parent',
+    ]);
+    expect(child.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
+    expect(grandchild.parentSpanContext?.spanId).toBe(child.spanContext().spanId);
+    expect([msOf(parent.startTime), msOf(parent.endTime)]).toEqual([T0 + 22, T0 + 100]);
+    expect([msOf(child.startTime), msOf(child.endTime)]).toEqual([T0 + 25, T0 + 45]);
+    expect([msOf(grandchild.startTime), msOf(grandchild.endTime)]).toEqual([T0 + 20, T0 + 120]);
+    expect([msOf(later.startTime), msOf(later.endTime)]).toEqual([T0 + 170, T0 + 170]);
+    expect(parent.status.code).toBe(SpanStatusCode.OK);
+    expect(child.status.code).toBe(SpanStatusCode.ERROR);
+    expect(trial.status.code).toBe(SpanStatusCode.UNSET);
+    expect(parent.attributes).toEqual({
+      text: 'hello',
+      count: 2,
+      enabled: false,
+      strings: ['one', 'two'],
+      numbers: [1, 2],
+      booleans: [true, false],
+      mixed: '[true,2]',
+      object: '{"id":42}',
+      nothing: 'null',
+    });
+  });
+
+  it('attaches a span whose parent id is unknown to the trial span', async () => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      caseStarted('r1', 10, 'c1'),
+      trialStarted('r1', 20, 'c1'),
+      trialCompleted('r1', 40, {
+        caseId: 'c1',
+        outcome: 'pass',
+        spans: [
+          {
+            name: 'orphan',
+            spanId: 'orphan',
+            parentSpanId: 'missing',
+            status: 'ok',
+            attributes: {},
+          },
+        ],
+      }),
+      caseCompleted('r1', 50, 'c1', 'pass'),
+      runCompleted('r1', 60, true),
+    ]);
+    const spans = await finished();
+    const trial = named(spans, 'trialkit.trial c1 #1');
+    const orphan = named(spans, 'orphan');
+    expect(orphan.parentSpanContext?.spanId).toBe(trial.spanContext().spanId);
+    expect([msOf(orphan.startTime), msOf(orphan.endTime)]).toEqual([T0 + 20, T0 + 40]);
+  });
+
+  it('clamps reversed offsets from an old file before calling the tracer', async () => {
+    const ends = new Map<string, number>();
+    const reporter = otelReporter({
+      tracer: {
+        startSpan(name, options) {
+          const start = options?.startTime?.getTime() ?? 0;
+          return {
+            spanContext: () => ({ traceId: '1'.repeat(32), spanId: '1'.repeat(16), traceFlags: 1 }),
+            setAttribute() {},
+            setStatus() {},
+            addEvent() {},
+            end(time) {
+              const end = time?.getTime() ?? start;
+              if (end < start) throw new Error('negative duration');
+              ends.set(name, end);
+            },
+          };
+        },
+      },
+    });
+    await emit(reporter, [
+      runStarted('old', 0, 'qa'),
+      caseStarted('old', 10, 'c1'),
+      trialStarted('old', 20, 'c1'),
+      trialCompleted('old', 40, {
+        caseId: 'c1',
+        outcome: 'pass',
+        spans: [{ name: 'reversed', spanId: 's', start: 10, end: 5, attributes: {}, status: 'ok' }],
+      }),
+      caseCompleted('old', 50, 'c1', 'pass'),
+      runCompleted('old', 60, true),
+    ]);
+    expect(ends.get('reversed')).toBe(T0 + 30);
+  });
+
+  it('exports recorded spans without genAi mode, without changing runs that have none', async () => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      caseStarted('r1', 10, 'c1'),
+      trialStarted('r1', 20, 'c1'),
+      trialCompleted('r1', 30, {
+        caseId: 'c1',
+        outcome: 'fail',
+        spans: [{ name: 'chat', spanId: 'a', attributes: {}, status: 'ok' }],
+      }),
+      trialStarted('r1', 40, 'c1', 2),
+      trialCompleted('r1', 50, { caseId: 'c1', trial: 2, outcome: 'pass' }),
+      caseCompleted('r1', 60, 'c1', 'pass'),
+      runCompleted('r1', 70, true),
+    ]);
+    const spans = await finished();
+    expect(spans.map((span) => span.name)).toEqual([
+      'chat',
+      'trialkit.trial c1 #1',
+      'trialkit.trial c1 #2',
+      'trialkit.case c1',
+      'trialkit.run qa',
+    ]);
+    expect(msOf(named(spans, 'chat').endTime)).toBe(T0 + 30);
+    expect(named(spans, 'chat').attributes).toEqual({});
+  });
+
   it('works with no tracer option, and rejects an object that is not a tracer', () => {
     expect(() => otelReporter()).not.toThrow();
     expect(() => otelReporter({ tracer: {} as never })).toThrow(TypeError);

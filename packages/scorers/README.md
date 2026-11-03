@@ -69,7 +69,7 @@ export const triageEval = defineEval({
 | `editDistance` | The similarity is at least `threshold`                       | `name = 'edit-distance'`, `threshold = 0.8`, `ignoreCase = false` |
 | `schema`       | A Standard Schema v1 validator finds no issue                | `name = 'schema'`, `schema` (required)                            |
 
-Every scorer takes an `output` picker, and all but `regex` and `schema` take `expected` (see [Pickers](#pickers)). Every factory returns a `Scorer` with `version: '1'`.
+Every scorer takes an `output` picker, and all but `regex` and `schema` take `expected` (see [Pickers](#pickers)). Factories return `version: '1'`, except `toolCalls`, which returns `version: '2'`.
 
 The names of the scorers of one eval must differ, so give a name to a second scorer of the same kind. Each factory checks its options when you call it: a bad threshold, tolerance, mode or pattern throws at once. So does an `expected` value in the options that the scorer cannot use. `exact` is the exception: it checks its JSON values when it scores.
 
@@ -140,7 +140,9 @@ const scorer = setMatch({ metric: 'jaccard', threshold: 0.8 });
 
 ### `toolCalls({ name = 'tool-calls', order = 'exact', args = 'equal', output?, expected? })`
 
-Scores the tool calls of an agent. The output (or the field that `output` picks) is an array of `{ name, args? }`, and so is `expected`. Other properties of a call, such as an `id`, are ignored. A call without `args` has no arguments.
+Scores the tool calls of an agent. When `spans` is non-empty, the scorer uses the `toolCalls(spans)` projection from `@trialkit/core` and does not call the `output` picker. This also holds when no recorded span is a tool call. Otherwise the output (or the field that `output` picks) is an array of `{ name, args? }`. The expected list always uses `{ name, args? }`. Other properties of a call, such as an `id`, are ignored.
+
+The scorer translates a projected call's `arguments` to `args`. Missing arguments mean `{}`. Explicit `null` remains `null`, which is refused with `equal` and `subset` and ignored with `ignore`. A malformed recorded tool name is not dropped: it fails the score as an invalid output call. Recorded errors still count as calls.
 
 `order` sets how the lists compare:
 

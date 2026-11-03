@@ -467,7 +467,10 @@ async function runBody<I, O>(
     // the trial: in `skip`, or in `error` also when the body catches it.
     const runScorer = async (): Promise<Score> => {
       try {
-        return checkedScore(scorer, await scorer.score({ evalCase: scoredCase, output, ctx }));
+        return checkedScore(
+          scorer,
+          await scorer.score({ evalCase: scoredCase, output, ctx, spans: ctx.spans }),
+        );
       } catch (error) {
         if (isFailure(error)) return thrownScore(scorer, error);
         if (!isSkipSignal(error)) problem ??= { error };
@@ -490,6 +493,10 @@ async function runBody<I, O>(
     trial: ctx.trial,
     signal: ctx.signal,
     attach: ctx.attach,
+    span: ctx.span,
+    get spans() {
+      return ctx.spans;
+    },
     addUsage: ctx.addUsage,
     metric: ctx.metric,
     skip: ctx.skip,

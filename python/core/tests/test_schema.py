@@ -16,6 +16,7 @@ from python.core.tests.support import (
     event_problems,
     read_spec,
 )
+from trialkit.core.spans import validate_spans
 
 BASE = {"schemaVersion": 1, "runId": "run-1", "time": "2026-11-01T10:11:12.345Z"}
 
@@ -178,6 +179,18 @@ def test_a_float_with_no_fraction_is_an_integer() -> None:
 def test_does_not_accept_a_number_that_json_cannot_write() -> None:
     assert event_problems(changed(TRIAL_COMPLETED, "durationMs", to=float("nan")))
     assert event_problems(changed(TRIAL_COMPLETED, "durationMs", to=float("inf")))
+
+
+def test_supports_the_span_limits_of_the_event_schema() -> None:
+    span = {"name": "chat", "spanId": "one", "attributes": {}, "status": "ok"}
+    event = changed(TRIAL_COMPLETED, "spans", to=[span])
+    assert event_problems(event) == []
+    assert validate_spans(event["spans"]) == (span,)
+    assert (
+        "at most 64 characters"
+        in event_problems(changed(event, "spans", 0, "spanId", to="x" * 65))[0]
+    )
+    assert "at most 1000 items" in event_problems(changed(event, "spans", to=[span] * 1001))[0]
 
 
 def test_raises_for_a_keyword_that_it_does_not_know() -> None:

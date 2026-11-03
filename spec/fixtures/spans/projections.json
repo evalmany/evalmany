@@ -1,0 +1,23 @@
+{
+  "toolCalls": [
+    {
+      "name": "lookup_order",
+      "arguments": { "id": "42" },
+      "result": { "shipment": "ship-7" },
+      "spanId": "tool-1",
+      "index": 2
+    },
+    {
+      "name": "track_shipment",
+      "arguments": { "id": "ship-7" },
+      "result": null,
+      "spanId": "tool-2",
+      "index": 3,
+      "error": true
+    }
+  ],
+  "modelCalls": [
+    { "name": "chat gpt-5-mini", "model": "gpt-5-mini", "spanId": "chat-1", "index": 1 },
+    { "name": "chat gpt-5-mini", "model": "gpt-5-mini", "spanId": "chat-2", "index": 4 }
+  ]
+}

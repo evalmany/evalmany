@@ -264,6 +264,55 @@ const results = await Promise.all(
 process.exitCode = results.every((result) => result.summary.ok) ? 0 : 1;
 ```
 
+## Agent sessions
+
+Record a hand-written agent loop with `ctx.span`. Keep returning the task's output as before. Capture arguments and results only when you choose to: they can contain sensitive data.
+
+```ts
+import { toolCalls, type TrialContext } from '@trialkit/core';
+import { describeEval } from '@trialkit/vitest';
+import { expect } from 'vitest';
+import { executeTool, nextStep } from '../src/agent.ts';
+
+async function answer(question: string, ctx: TrialContext) {
+  let index = 0;
+  let step = await nextStep(question, null, { signal: ctx.signal });
+  for (;;) {
+    if (step.type === 'answer') return step.text;
+    const result = await executeTool(step.name, step.arguments, { signal: ctx.signal });
+    ctx.span({
+      name: `execute_tool ${step.name}`,
+      spanId: `tool-${index}`,
+      attributes: {
+        'gen_ai.operation.name': 'execute_tool',
+        'gen_ai.tool.name': step.name,
+        'gen_ai.tool.call.arguments': step.arguments,
+        'gen_ai.tool.call.result': result,
+      },
+      status: 'ok',
+    });
+    index += 1;
+    step = await nextStep(question, result, { signal: ctx.signal });
+  }
+}
+
+describeEval('agent', { task: answer }, (it) => {
+  it('looks up the order', async (ctx) => {
+    expect(await ctx.run('Where is order 42?')).toContain('42');
+    expect(toolCalls(ctx.spans).map((call) => call.name)).toEqual(['lookup_order']);
+  });
+});
+```
+
+Record each parent before its children. `ctx.spans` is read-only and starts empty for each trial; `toolCalls` and `modelCalls` preserve record order. Report token usage with `ctx.addUsage`: span attributes do not affect the token budget. The [core README](../packages/core/README.md#agent-spans) describes span fields and limits.
+
+For the AI SDK, await `spansOf` after the stream finishes and record its spans in order. Content capture is opt-in and may include sensitive data:
+
+```ts
+import { spansOf } from '@trialkit/core/ai-sdk';
+for (const span of await spansOf(result)) ctx.span(span);
+```
+
 ## Level 3: a black-box eval
 
 A black-box eval calls the product through its public interface, as a user's client does. It needs the address of the product and does not import its code. It measures the whole chain: the interface, the steps behind it and the model.

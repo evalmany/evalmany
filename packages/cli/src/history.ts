@@ -1,4 +1,4 @@
-import type { CaseOutcome } from '@trialkit/core';
+import { type CaseOutcome, toolCalls } from '@trialkit/core';
 import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
 import {
   type CompletedEvent,
@@ -59,10 +59,9 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
 }
 
 /**
- * Reads the trials of the runs in the summary, for the drill-down of the HTML report. It reads the
- * files of these runs again, with the checks of `readHistory`, and keeps for each trial its
- * outcome, scores and error, and the input and output of its `run` attachment. It keeps the runs
- * of the summary only, so `since` and `last` bound the memory.
+ * Reads trials of the runs in the summary for HTML drill-down and Markdown tool calls. It reads
+ * these files again with the checks of `readHistory`, including the recorded spans, and keeps each
+ * trial's outcome, scores, error, tool calls and `run` attachment. The summary window bounds memory.
  */
 export async function readTrials({ evals }: HistorySummary): Promise<Trials> {
   const runs = evals.flatMap((evalSummary) => evalSummary.series.flatMap((series) => series.runs));
@@ -80,10 +79,17 @@ export async function readTrials({ evals }: HistorySummary): Promise<Trials> {
 function caseTrials({ events, attachments }: ReadRun): Map<string, TrialRecord[]> {
   const cases = new Map<string, TrialRecord[]>();
   for (const event of events) {
+    if (event.type !== 'TrialCompleted') continue;
     const decoded = decodeEvent(event);
     if (decoded?.type !== 'TrialCompleted') continue;
     const { caseId, trial, outcome, scores, error } = decoded;
-    const record: TrialRecord = { trial, outcome, scores, ...(error !== undefined && { error }) };
+    const record: TrialRecord = {
+      trial,
+      outcome,
+      scores,
+      ...(error !== undefined && { error }),
+      ...(event.spans?.length && { toolCalls: toolCalls(event.spans) }),
+    };
     const trials = cases.get(caseId);
     if (trials) trials.push(record);
     else cases.set(caseId, [record]);

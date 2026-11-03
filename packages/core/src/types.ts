@@ -1,3 +1,5 @@
+import type { Span } from './spans.js';
+
 export type Metadata = Record<string, string | number | boolean>;
 
 /**
@@ -54,6 +56,10 @@ export interface TrialContext {
    * a `TypeError`, so that the line of the task is in the stack. `name` must be a string.
    */
   attach(name: string, value: unknown): void;
+  /** Validates and snapshots a finished span. Calls after trial end do nothing. */
+  span(span: Span): void;
+  /** Recorded spans in record order. Neither the view nor its snapshots can mutate the store. */
+  readonly spans: readonly Span[];
   /** Adds model token usage to the trial. Counts must be finite and >= 0; they are rounded. */
   addUsage(usage: TokenUsage): void;
   /** Records a number on the trial, for example a latency. The last value for a name wins. */
@@ -89,6 +95,8 @@ export interface ScoreArgs<I, O, E> {
   evalCase: EvalCase<I, E>;
   output: O;
   ctx: TrialContext;
+  /** Core always supplies this list. Optional for direct calls of a scorer. */
+  spans?: readonly Span[];
 }
 
 export interface Scorer<I, O, E = unknown> {
@@ -176,6 +184,8 @@ export interface TrialResult {
   scores: Score[];
   durationMs: number;
   usage?: TokenUsage;
+  /** Finished spans in record order. Absent when the trial recorded none. */
+  spans?: readonly Span[];
   /** Numbers that the task recorded with `ctx.metric`, for example `firstChunkMs`. */
   metrics?: Record<string, number>;
   /**

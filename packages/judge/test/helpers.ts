@@ -96,6 +96,10 @@ export function fakeContext(caseId = 'case'): TrialContext & { usage: TokenUsage
     metric() {
       // The tests do not read metrics.
     },
+    span() {
+      // The tests do not read spans.
+    },
+    spans: [],
     addUsage(entry) {
       usage.push(entry);
     },

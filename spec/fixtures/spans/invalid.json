@@ -1,0 +1,174 @@
+[
+  {
+    "value": [
+      { "name": "chat", "spanId": "same", "attributes": {}, "status": "ok" },
+      { "name": "chat", "spanId": "same", "attributes": {}, "status": "ok" }
+    ],
+    "problem": "ctx.span: spanId must be unique within the trial, got \"same\""
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "parentSpanId": "missing",
+        "attributes": {},
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: parentSpanId must name an earlier span, got \"missing\""
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "child",
+        "parentSpanId": "parent",
+        "attributes": {},
+        "status": "ok"
+      },
+      { "name": "invoke_agent", "spanId": "parent", "attributes": {}, "status": "ok" }
+    ],
+    "problem": "ctx.span: parentSpanId must name an earlier span, got \"parent\""
+  },
+  {
+    "value": [
+      { "name": "chat", "spanId": "one", "start": 10, "end": 9, "attributes": {}, "status": "ok" }
+    ],
+    "problem": "ctx.span: end must be >= start, got 9"
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "start": { "$number": "NaN" },
+        "attributes": {},
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: start must be a finite number >= 0, got NaN"
+  },
+  {
+    "value": [{ "name": "chat", "spanId": "one", "attributes": {}, "status": "unknown" }],
+    "problem": "ctx.span: status must be \"ok\" or \"error\", got \"unknown\""
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "attributes": { "nested": { "$nested": { "levels": 497, "of": "arrays" } } },
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: attributes exceed 500 JSON levels, got 501"
+  },
+  {
+    "value": { "$spanList": { "count": 1001 } },
+    "problem": "ctx.span: spans length must be at most 1000, got 1001"
+  },
+  {
+    "value": [{ "name": "chat", "spanId": "one", "attributes": { "\ud83d": 1 }, "status": "ok" }],
+    "problem": "ctx.span: attributes key must not contain a lone surrogate, got \"\\ud83d\""
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "attributes": { "bad": { "$instance": "empty" } },
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: attributes[\"bad\"] must be a JSON value, got {}"
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "attributes": { "text": { "$repeatString": { "text": "x", "count": 1048506 } } },
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: spans must not exceed 1048576 UTF-8 bytes, got 1048577"
+  },
+  {
+    "value": [{ "name": "chat", "spanId": "", "attributes": {}, "status": "ok" }],
+    "problem": "ctx.span: spanId must be a string of 1 to 64 characters, got \"\""
+  },
+  {
+    "value": [{ "name": "chat", "spanId": "one", "attributes": [], "status": "ok" }],
+    "problem": "ctx.span: attributes must be an object, got []"
+  },
+  {
+    "value": [{ "name": "chat", "spanId": "one", "attributes": {}, "status": "ok", "events": [] }],
+    "problem": "ctx.span: unexpected field \"events\", got []"
+  },
+  {
+    "value": [
+      { "name": "chat", "spanId": "same", "attributes": {}, "status": "ok" },
+      {
+        "name": "chat",
+        "spanId": "same",
+        "start": { "$number": "NaN" },
+        "attributes": {},
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: spanId must be unique within the trial, got \"same\""
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "parentSpanId": "",
+        "start": -1,
+        "attributes": {},
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: parentSpanId must be a string of 1 to 64 characters, got \"\""
+  },
+  {
+    "value": [
+      { "name": "chat", "spanId": "one", "2": true, "10": 1, "attributes": {}, "status": "ok" }
+    ],
+    "problem": "ctx.span: unexpected field \"10\", got 1"
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "attributes": { "b": { "$number": "NaN" }, "a": { "$instance": "empty" } },
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: attributes[\"a\"] must be a JSON value, got {}"
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "attributes": { "\ud83d": 1, "a": { "$number": "NaN" } },
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: attributes[\"a\"] must be a JSON value, got NaN"
+  },
+  {
+    "value": [
+      {
+        "name": "chat",
+        "spanId": "one",
+        "attributes": { "\ud83d": { "$number": "NaN" }, "\ud800": 1 },
+        "status": "ok"
+      }
+    ],
+    "problem": "ctx.span: attributes key must not contain a lone surrogate, got \"\\ud800\""
+  }
+]

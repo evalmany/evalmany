@@ -1,4 +1,4 @@
-import type { Scorer } from '@trialkit/core';
+import { toolCalls as recordedToolCalls, type Scorer, type Span } from '@trialkit/core';
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { expectedFrom, pickOutput } from './common.js';
 
@@ -30,7 +30,7 @@ export interface ToolCallsOptions<O, E> {
   order?: ToolCallOrder;
   /** Default: `equal`. */
   args?: ToolCallArgs;
-  /** Picks the array of calls from the output. Default: the output itself. */
+  /** Picks calls from the output when no spans were recorded. Default: the output itself. */
   output?: (output: O) => readonly ToolCall[] | undefined;
   /**
    * The expected calls: an array, or a function that picks it from the `expected` of the case.
@@ -130,9 +130,10 @@ export function toolCalls<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '1',
-    score({ evalCase, output: raw }) {
-      const actual = toCalls(name, 'output', pickOutput(raw, output), args);
+    version: '2',
+    score({ evalCase, output: raw, spans }) {
+      const calls = spans?.length ? projectedCalls(spans) : pickOutput(raw, output);
+      const actual = toCalls(name, 'output', calls, args);
       const { hits, total, mismatch } = COMPARE[order](wanted(evalCase), actual, matcher);
       const tally = `matched ${hits} of ${total} calls`;
       return {
@@ -142,6 +143,16 @@ export function toolCalls<O = unknown, E = unknown>(
       };
     },
   };
+}
+
+/** Keep absent arguments as undefined: the legacy contract defaults them to {}, not null. */
+function projectedCalls(spans: readonly Span[]): { name: string | null; args: unknown }[] {
+  return recordedToolCalls(spans).map((call) => ({
+    name: call.name,
+    args: Object.hasOwn(spans[call.index]?.attributes ?? {}, 'gen_ai.tool.call.arguments')
+      ? call.arguments
+      : undefined,
+  }));
 }
 
 function toCalls(name: string, label: string, value: unknown, args: ToolCallArgs): Call[] {

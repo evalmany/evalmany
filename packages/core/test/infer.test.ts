@@ -6,7 +6,9 @@ import {
   runEval,
   type Score,
   type Scorer,
+  type Span,
   type TrialContext,
+  toolCalls,
 } from '../src/index.js';
 
 // These tests are checked by tsc (`pnpm --filter @trialkit/core typecheck`): a type error fails them.
@@ -138,6 +140,42 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
     for (const test of suite.tests) {
       expect(await test.run()).toMatchObject({ status: 'pass' });
     }
+  });
+
+  it('records and projects spans inside the test context without generic arguments', async () => {
+    const suite = createTestSuite('agent', { task: capital }, (evalIt) => {
+      evalIt('france', async (ctx) => {
+        expectTypeOf(ctx.spans).toEqualTypeOf<readonly Span[]>();
+        ctx.span({
+          name: 'execute_tool capital',
+          spanId: 'capital-1',
+          attributes: {
+            'gen_ai.operation.name': 'execute_tool',
+            'gen_ai.tool.name': 'capital',
+            'gen_ai.tool.call.arguments': { country: 'France' },
+          },
+          status: 'ok',
+        });
+        expect(toolCalls(ctx.spans)[0]?.name).toBe('capital');
+        expectTypeOf(toolCalls(ctx.spans)[0]?.arguments).not.toBeAny();
+        const output = await ctx.run('France');
+        expectTypeOf(output).toEqualTypeOf<string>();
+        await ctx.score(
+          {
+            name: 'recorded',
+            version: '1',
+            score: ({ spans, output: scored }) => {
+              expectTypeOf(spans).toEqualTypeOf<readonly Span[] | undefined>();
+              expectTypeOf(scored).toEqualTypeOf<string>();
+              return { value: 1, pass: toolCalls(spans ?? []).length === 1 };
+            },
+          },
+          output,
+        );
+      });
+    });
+    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+    await suite.close();
   });
 });
 

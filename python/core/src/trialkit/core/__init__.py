@@ -48,6 +48,7 @@ from trialkit.core.results import (
     TrialResult,
 )
 from trialkit.core.run import Run, run_eval, start_run
+from trialkit.core.spans import ModelCall, Span, SpanAttributes, ToolCall, model_calls, tool_calls
 from trialkit.core.stats import (
     Interval,
     PassRates,
@@ -82,6 +83,7 @@ __all__ = [
     "FileRuns",
     "InfrastructureError",
     "Interval",
+    "ModelCall",
     "PartialChecks",
     "PassRates",
     "Rate",
@@ -100,8 +102,11 @@ __all__ = [
     "ScoreValue",
     "Scorer",
     "SetCheck",
+    "Span",
+    "SpanAttributes",
     "Task",
     "TokenUsage",
+    "ToolCall",
     "TrialCompleted",
     "TrialContext",
     "TrialOutcome",
@@ -112,6 +117,7 @@ __all__ = [
     "dataset_hash",
     "is_infrastructure_error",
     "jsonl_file",
+    "model_calls",
     "pass_rates",
     "rate",
     "rate_difference",
@@ -120,5 +126,6 @@ __all__ = [
     "scorer",
     "start_run",
     "tag",
+    "tool_calls",
     "wilson",
 ]

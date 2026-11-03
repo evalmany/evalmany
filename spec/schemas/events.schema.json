@@ -53,6 +53,24 @@
         "data": {}
       }
     },
+    "span": {
+      "description": "One finished span recorded on a trial. See spec/README.md for the list, JSON value, size, depth, id, parent and time rules that JSON Schema cannot express.",
+      "type": "object",
+      "required": ["name", "spanId", "attributes", "status"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "spanId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "parentSpanId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "start": { "type": "number", "minimum": 0 },
+        "end": { "type": "number", "minimum": 0 },
+        "attributes": {
+          "description": "OpenTelemetry GenAI attribute names and other string-keyed JSON values.",
+          "type": "object"
+        },
+        "status": { "enum": ["ok", "error"] }
+      },
+      "additionalProperties": false
+    },
     "RunStarted": {
       "type": "object",
       "required": ["type", "evalName", "dataset", "library", "policy", "labels"],
@@ -136,6 +154,12 @@
         "scores": { "type": "array", "items": { "$ref": "#/$defs/score" } },
         "durationMs": { "type": "number", "minimum": 0 },
         "usage": { "$ref": "#/$defs/usage" },
+        "spans": {
+          "description": "Finished spans in record order. A parent precedes its children.",
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/span" }
+        },
         "metrics": {
           "description": "Numbers the task recorded with ctx.metric, for example firstChunkMs.",
           "type": "object",

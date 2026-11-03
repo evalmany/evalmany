@@ -101,6 +101,38 @@ def test_each_test_function_is_a_case_and_a_def_test_and_an_async_test_both_run(
     assert run.types[-1] == "RunCompleted"
 
 
+def test_a_pytest_eval_records_and_reads_agent_spans(pytester: pytest.Pytester) -> None:
+    result = run_form(
+        pytester,
+        """
+        def traced(text, ctx):
+            ctx.span({
+                "name": "chat",
+                "spanId": "chat-1",
+                "attributes": {"gen_ai.operation.name": "chat"},
+                "status": "ok",
+            })
+            return text
+
+        pytestmark = describe_eval("spans", task=traced, reporters=[RECORD])
+
+        def test_traced(run):
+            assert run("right") == "right"
+        """,
+    )
+
+    result.assert_outcomes(passed=1)
+    trial = next(event for event in read_run(pytester).of_type("TrialCompleted"))
+    assert trial["spans"] == [
+        {
+            "name": "chat",
+            "spanId": "chat-1",
+            "attributes": {"gen_ai.operation.name": "chat"},
+            "status": "ok",
+        }
+    ]
+
+
 def test_the_record_has_the_input_hash_the_run_attachment_and_the_implicit_score(
     pytester: pytest.Pytester,
 ) -> None:

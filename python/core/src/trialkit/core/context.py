@@ -10,6 +10,7 @@ from typing import Any, NoReturn
 from trialkit.core.errors import SkipSignal, misuse
 from trialkit.core.jsontext import ATTACHMENT_LEVELS, RUN_VALUE_LEVELS, json_problem
 from trialkit.core.results import Attachment
+from trialkit.core.spans import Span, validate_span
 from trialkit.core.util import describe_value
 
 # The name of the attachment that core records for each call of the task: its input and its output.
@@ -26,11 +27,11 @@ class TrialContext:
 
     Every method and every property is safe to use from any thread. A plain (not `async`) task or
     scorer runs in a worker thread, and it may start threads of its own: a thread that calls
-    `attach`, `add_usage` or `metric` needs no lock of yours.
+    `attach`, `add_usage`, `metric` or `span` needs no lock of yours.
 
     Cancellation does not go through the context: a trial that times out, and a run that stops,
     cancel the asyncio task of the trial (`asyncio.CancelledError`). After the trial ended (for
-    example, it timed out), later calls to `attach`, `add_usage` and `metric`, and later
+    example, it timed out), later calls to `attach`, `add_usage`, `metric` and `span`, and later
     assignments to `trace_id`, do nothing.
     """
 
@@ -44,6 +45,8 @@ class TrialContext:
         "_lock",
         "_metrics",
         "_output_tokens",
+        "_span_bytes",
+        "_spans",
         "_trace_id",
         "_trial",
     )
@@ -56,6 +59,8 @@ class TrialContext:
         self._input_tokens = 0
         self._output_tokens = 0
         self._metrics: dict[str, float] = {}
+        self._spans: list[Span] = []
+        self._span_bytes = 2
         self._ended = False
         self._trace_id: str | None = None
         self._end_callbacks: list[Callable[[], None]] = []
@@ -90,6 +95,23 @@ class TrialContext:
         with self._lock:
             if not self._ended:
                 self._trace_id = value
+
+    @property
+    def spans(self) -> tuple[Span, ...]:
+        """The immutable snapshots of finished spans that this trial has recorded so far."""
+        with self._lock:
+            return tuple(self._spans)
+
+    def span(self, span: Span) -> None:
+        """Records one finished span as an immutable snapshot."""
+        if self._ended:
+            return
+        with self._lock:
+            if self._ended:
+                return
+            snapshot, bytes_after = validate_span(span, self._spans, self._span_bytes)
+            self._spans.append(snapshot)
+            self._span_bytes = bytes_after
 
     def attach(self, name: str, value: Any) -> None:
         """Records a named value on the trial, for example the raw response.

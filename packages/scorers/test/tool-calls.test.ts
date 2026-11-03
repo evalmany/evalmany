@@ -10,6 +10,20 @@ const refund: ToolCall = { name: 'refund', args: { order: 'o-9', amount: 12.5 } 
 const trace = [lookup, find, refund];
 
 describe('toolCalls with the order exact', () => {
+  it('treats an explicit undefined option as the default', async () => {
+    const options = {};
+    Object.assign(options, {
+      name: undefined,
+      order: undefined,
+      args: undefined,
+      output: undefined,
+      expected: undefined,
+    });
+    const scorer = toolCalls(options);
+    expect(scorer).toMatchObject({ name: 'tool-calls', version: '2' });
+    expect(await scoreOf(scorer, trace, trace)).toMatchObject({ pass: true, value: 1 });
+  });
+
   it('passes the same calls in the same order', async () => {
     expect(await scoreOf(toolCalls(), trace, trace)).toEqual({
       value: 1,
@@ -334,7 +348,7 @@ describe('toolCalls options', () => {
   });
 
   it('has the name and version, and takes another name', () => {
-    expect(toolCalls()).toMatchObject({ name: 'tool-calls', version: '1' });
+    expect(toolCalls()).toMatchObject({ name: 'tool-calls', version: '2' });
     expect(toolCalls({ name: 'refund-flow' }).name).toBe('refund-flow');
   });
 

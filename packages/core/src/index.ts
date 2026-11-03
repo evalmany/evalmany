@@ -31,6 +31,14 @@ export {
   startRun,
 } from './run.js';
 export {
+  type ModelCall,
+  modelCalls,
+  type Span,
+  type SpanAttributes,
+  type ToolCall,
+  toolCalls,
+} from './spans.js';
+export {
   type Interval,
   passRates,
   type Rate,

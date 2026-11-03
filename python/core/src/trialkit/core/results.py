@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from trialkit.core.spans import Span
+
 
 TrialOutcome = Literal["pass", "fail", "error"]
 CaseOutcome = Literal["pass", "fail", "error", "skip", "xfail", "xpass"]
@@ -70,6 +74,8 @@ class TrialResult:
     error: ErrorInfo | None = None
     trace_id: str | None = None
     attachments: tuple[Attachment, ...] = ()
+    # Finished agent spans that the task recorded, in record order.
+    spans: tuple[Span, ...] = ()
     # The exception that ended the trial in `error`, or the assertion error that ended a trial of
     # the test form in `fail`: a runner adapter shows its traceback. No event records it, and a
     # result that was not made by a run (a timeout, a cancellation) has none.

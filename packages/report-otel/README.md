@@ -45,7 +45,11 @@ The reporter checks the options when you create it. A `tracer` without `startSpa
 | `trialkit.case <case id>`       | run                   | `CaseStarted.time`  | `CaseCompleted.time`  |
 | `trialkit.trial <case id> #<n>` | case                  | `TrialStarted.time` | `TrialCompleted.time` |
 
-Each run keeps its own spans, keyed by `runId`. Two runs that share the reporter never mix.
+Each run keeps its own spans, keyed by `runId`. Two runs that share the reporter never mix. Finished spans in `TrialCompleted.spans` become children of the trial span. Their recorded parent ids determine their nested OTel parent spans. A parent id that matches no recorded span, which a validated trial cannot produce but an older file might, is attached to the trial span and does not throw. The reporter starts parents first and ends children first.
+
+An offset is relative to `TrialStarted.time`, in milliseconds. A missing `start` uses the trial start. A missing `end` uses the later of the trial completion and the chosen start; missing offsets are not measured durations. Recorded `ok` and `error` become OTel OK and ERROR. Primitive values and arrays of one primitive type stay as OTel attributes; objects, mixed arrays and `null` are JSON text. This export does not require `genAi: true`. Captured messages, tool arguments and results may contain sensitive data.
+
+For an older file with `end < start`, the reporter clamps the end to the chosen start. It does not pass a negative duration to the tracer.
 
 ### Attributes
 
@@ -128,4 +132,4 @@ Limits:
 - Checked against the Datadog documentation of 2026-11-01, not against a live account. Whether Datadog keeps token counts on an `agent` span, and how it shows `unknown`, is not stated there.
 - Scores are not read from span attributes. Datadog shows them as evaluations only when you send them with its external evaluations API.
 - Trial spans carry no input, output, model or cost, because trialkit events do not have them.
-- The reporter does not make the trial span active, so the spans of the model calls of the task are in another trace. When the task sets `ctx.traceId`, the trial span records it in `trialkit.task_trace_id`.
+- The reporter does not make the trial span active, so live SDK spans from the task may use another trace. Recorded `TrialCompleted.spans` are children of the trial span in its trace. When the task sets `ctx.traceId`, the trial span records it in `trialkit.task_trace_id`.

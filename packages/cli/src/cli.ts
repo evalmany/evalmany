@@ -73,7 +73,8 @@ trialkit report <paths...> [options]
   Reads the JSON Lines files of eval runs (each file path, and the .jsonl files under each
   directory) and writes a report: per eval and series, the pass rate over time, histograms of case
   consistency and scores, the latest run, and the cases that changed outcome. In the HTML report,
-  the start time of a run opens its config, its cases and their trials.
+  the start time of a run opens its config, its cases and their trials. HTML and Markdown show
+  recorded tool calls within each trial, when present.
 
   --by <names>       The labels whose values make a series, comma-separated. Default: model,prompt.
                      config is the config hash of a run, and config.<path> a field of the config,
@@ -432,11 +433,10 @@ async function report({ paths, options, format, out }: ReportArgs, io: Io): Prom
   return 0;
 }
 
-/** The report in its format. The HTML page gets the trials of its runs, which it lists per run. */
+/** The report in its format. The HTML and Markdown pages read the trials of their runs. */
 async function reportText(summary: HistorySummary, format: ReportFormat): Promise<string> {
   if (format === 'json') return toJson(summary);
-  if (format === 'markdown') return renderReport(summary, 'markdown');
-  return renderReport(summary, 'html', await readTrials(summary));
+  return renderReport(summary, format, await readTrials(summary));
 }
 
 function nothingToReport(

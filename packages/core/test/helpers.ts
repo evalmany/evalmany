@@ -3,6 +3,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { onTestFinished } from 'vitest';
 import type { EvalCase, EvalDefinition, Reporter, Scorer, TrialkitEvent } from '../src/index.js';
+import { validateSpans } from '../src/spans.js';
 
 /** Reads a file from the repository's spec/ directory. */
 export function readSpec<T>(path: string): T {
@@ -21,28 +22,44 @@ export function nested(levels: number, of: 'arrays' | 'objects'): unknown {
 }
 
 /**
- * A value of a spec fixture as the tests use it. JSON cannot write every value, so a fixture uses
- * tags: an object with the single key `$number` stands for the number `NaN`, `Infinity` or
- * `-Infinity`, an object with the single key `$function` stands for a function, and an object with
- * the single key `$nested` stands for a value with many levels (see `nested`). Every other object,
- * array and scalar stays as it is. See spec/README.md.
+ * Expands the shared fixture tags. The span tags make a list of spans, a repeated string or an
+ * empty class instance. See spec/README.md for every tag.
  */
 export function revive(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(revive);
   if (typeof value !== 'object' || value === null) return value;
   const entries = Object.entries(value);
   const [first] = entries;
-  if (entries.length === 1 && first?.[0] === '$number') {
-    if (first[1] === 'NaN' || first[1] === 'Infinity' || first[1] === '-Infinity') {
-      return Number(first[1]);
+  const tag = entries.length === 1 ? first?.[0] : undefined;
+  const data = first?.[1];
+  switch (tag) {
+    case '$number':
+      if (data === 'NaN' || data === 'Infinity' || data === '-Infinity') return Number(data);
+      throw new Error(`a fixture has the number tag ${JSON.stringify(data)}`);
+    case '$function':
+      return () => undefined;
+    case '$nested': {
+      const { levels, of } = data as { levels: number; of: 'arrays' | 'objects' };
+      return nested(levels, of);
     }
-    throw new Error(`a fixture has the number tag ${JSON.stringify(first[1])}`);
-  }
-  if (entries.length === 1 && first?.[0] === '$function') return () => undefined;
-  if (entries.length === 1 && first?.[0] === '$nested') {
-    // The fixture is ours: the tag has `levels` and `of`.
-    const tag = first[1] as { levels: number; of: 'arrays' | 'objects' };
-    return nested(tag.levels, tag.of);
+    case '$spanList': {
+      const { count } = data as { count: number };
+      return Array.from({ length: count }, (_, index) => ({
+        name: 'chat',
+        spanId: `s-${index}`,
+        attributes: {},
+        status: 'ok',
+      }));
+    }
+    case '$repeatString': {
+      const { text, count } = data as { text: string; count: number };
+      return text.repeat(count);
+    }
+    case '$instance':
+      if (data === 'empty') return new (class {})();
+      break;
+    default:
+      break;
   }
   return Object.fromEntries(entries.map(([key, member]) => [key, revive(member)]));
 }
@@ -53,6 +70,15 @@ const validateEvent = ajv.compile(readSpec('schemas/events.schema.json'));
 
 /** Throws when an event does not match spec/schemas/events.schema.json. */
 export function assertValidEvent(event: unknown): void {
+  if (
+    typeof event === 'object' &&
+    event !== null &&
+    'type' in event &&
+    event.type === 'TrialCompleted' &&
+    'spans' in event
+  ) {
+    validateSpans(event.spans);
+  }
   if (!validateEvent(event)) {
     throw new Error(
       `invalid event ${JSON.stringify(event)}: ${ajv.errorsText(validateEvent.errors)}`,

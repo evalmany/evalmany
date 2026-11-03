@@ -21,6 +21,7 @@ from trialkit.core.definitions import AtLeast
 from trialkit.core.errors import to_error_info
 from trialkit.core.policy import TrialPolicy
 from trialkit.core.results import ErrorInfo, RunSummary, Score, StoppedBy, TokenUsage, TrialResult
+from trialkit.core.spans import Span
 
 # Bump on a breaking change to an event shape. Adding an optional field is not breaking.
 SCHEMA_VERSION = 1
@@ -126,6 +127,7 @@ class TrialCompleted(_EventBase):
     metrics: NotRequired[dict[str, float]]
     error: NotRequired[ErrorEvent]
     traceId: NotRequired[str]
+    spans: NotRequired[list[Span]]
 
 
 class AttachmentAdded(_EventBase):
@@ -241,6 +243,8 @@ def trial_event_fields(trial: TrialResult) -> dict[str, Any]:
         fields["metrics"] = dict(trial.metrics)
     if trial.trace_id is not None:
         fields["traceId"] = trial.trace_id
+    if trial.spans:
+        fields["spans"] = list(trial.spans)
     return fields
 
 

@@ -3,6 +3,7 @@ import type { EventBus } from './events.js';
 import { ATTACHMENT_LEVELS, eventProblem, RUN_LEVELS } from './json.js';
 import { misuse } from './marks.js';
 import { parseScore } from './score.js';
+import { type Span, validateSpan } from './spans.js';
 import type {
   Attachment,
   ErrorInfo,
@@ -116,6 +117,16 @@ export async function runTrial<I, E>(
   // A task that ignores the signal can still call ctx after the trial ended; those calls do nothing.
   let ended = false;
   const attachments: Attachment[] = [];
+  const spans: Span[] = [];
+  let spanBytes = 2;
+  const refuseMutation = () => false;
+  const spanView: readonly Span[] = new Proxy(spans, {
+    set: refuseMutation,
+    defineProperty: refuseMutation,
+    deleteProperty: refuseMutation,
+    setPrototypeOf: refuseMutation,
+    preventExtensions: refuseMutation,
+  });
   const usage: Required<TokenUsage> = { inputTokens: 0, outputTokens: 0 };
   const metrics: Record<string, number> = {};
   const attach = (name: string, value: unknown) => {
@@ -129,6 +140,15 @@ export async function runTrial<I, E>(
     attach(name, value) {
       if (ended) return;
       attach(name, checkedAttachment(name, value));
+    },
+    span(value) {
+      if (ended) return;
+      const checked = validateSpan(value, spans, spanBytes);
+      spans.push(checked.span);
+      spanBytes = checked.bytes;
+    },
+    get spans() {
+      return spanView;
     },
     addUsage({ inputTokens = 0, outputTokens = 0 }) {
       if (ended) return;
@@ -223,6 +243,7 @@ export async function runTrial<I, E>(
 
   result.durationMs = Math.max(0, clock.now() - started);
   if (usage.inputTokens > 0 || usage.outputTokens > 0) result.usage = usage;
+  if (spans.length > 0) result.spans = spanView;
   if (Object.keys(metrics).length > 0) result.metrics = metrics;
   if (ctx.traceId !== undefined) result.traceId = ctx.traceId;
   return stopped ? { stopped: result } : result;
@@ -303,7 +324,7 @@ export async function scoreTask<I, O, E>(
     if (!isFailure(error)) throw error;
     return { outcome: 'fail', scores: [], error: toErrorInfo(error) };
   }
-  const args = { evalCase, output, ctx: frame.ctx };
+  const args = { evalCase, output, ctx: frame.ctx, spans: frame.ctx.spans };
   const scores = await Promise.all(
     definition.scorers.map(async (scorer) => {
       let result: unknown;

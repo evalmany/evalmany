@@ -34,6 +34,7 @@ from trialkit.core import (
 SPEC = Path(__file__).resolve().parents[3] / "spec"
 
 _NUMBERS = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
+_UNTAGGED = object()
 
 
 def read_spec(path: str) -> Any:
@@ -69,25 +70,55 @@ def nothing(*arguments: Any, **keywords: Any) -> None:
     """The function that a `$function` tag stands for: it does nothing."""
 
 
+class _EmptyInstance:
+    """The non-plain empty instance that a span fixture names."""
+
+    def __repr__(self) -> str:
+        return "{}"
+
+
 def revive(value: Any) -> Any:
     """The value of a spec fixture as the tests use it.
 
     JSON cannot write every value, so a fixture uses tags. An object with the single key `$number`
     stands for `NaN`, `Infinity` or `-Infinity`, one with `$function` stands for a function that
-    does nothing, and one with `$nested` stands for a value with many levels (see `nested`). Every
-    other dict, list and scalar stays as it is. `spec/README.md` describes the tags.
+    does nothing, and one with `$nested` stands for a value with many levels (see `nested`). Span
+    fixtures also use `$spanList`, `$repeatString` and `$instance`. Every other value stays as it
+    is. `spec/README.md` describes the tags.
     """
-    if isinstance(value, dict) and set(value) == {"$number"}:
-        return _NUMBERS[value["$number"]]
-    if isinstance(value, dict) and set(value) == {"$function"}:
-        return nothing
-    if isinstance(value, dict) and set(value) == {"$nested"}:
-        return nested(value["$nested"]["levels"], value["$nested"]["of"])
+    if isinstance(value, dict):
+        tagged = _revived_tag(value)
+        if tagged is not _UNTAGGED:
+            return tagged
+        return {key: revive(item) for key, item in value.items()}
     if isinstance(value, list):
         return [revive(item) for item in value]
-    if isinstance(value, dict):
-        return {key: revive(item) for key, item in value.items()}
     return value
+
+
+def _revived_tag(value: dict[Any, Any]) -> object:
+    result: object = _UNTAGGED
+    if len(value) == 1:
+        tag = next(iter(value))
+        tagged = value[tag]
+        if tag == "$number":
+            result = _NUMBERS[tagged]
+        elif tag == "$function":
+            result = nothing
+        elif tag == "$nested":
+            result = nested(tagged["levels"], tagged["of"])
+        elif tag == "$spanList":
+            result = [
+                {"name": "chat", "spanId": f"s-{index}", "attributes": {}, "status": "ok"}
+                for index in range(tagged["count"])
+            ]
+        elif tag == "$repeatString":
+            result = tagged["text"] * tagged["count"]
+        elif tag == "$instance":
+            if tagged != "empty":
+                raise ValueError(f"unknown instance tag {tagged!r}")
+            result = _EmptyInstance()
+    return result
 
 
 def assert_frames_of_core_are_hidden(error: BaseException) -> None:
@@ -140,6 +171,8 @@ class Schema:
             "maximum": self._maximum,
             "minLength": self._min_length,
             "pattern": self._pattern,
+            "maxLength": self._max_length,
+            "maxItems": self._max_items,
             "format": self._format,
         }
 
@@ -253,6 +286,11 @@ class Schema:
             for problem in self._check(item, rule, f"{path}[{index}]")
         ]
 
+    def _max_items(self, instance: Any, rule: int, _: Mapping[str, Any], path: str) -> list[str]:
+        if not isinstance(instance, list | tuple) or len(instance) <= rule:
+            return []
+        return [f"{path} must have at most {rule} items"]
+
     def _one_of(
         self, instance: Any, rule: list[Mapping[str, Any]], _: Mapping[str, Any], path: str
     ) -> list[str]:
@@ -286,6 +324,11 @@ class Schema:
         if not isinstance(instance, str) or len(instance) >= rule:
             return []
         return [f"{path} must have at least {rule} characters"]
+
+    def _max_length(self, instance: Any, rule: int, _: Mapping[str, Any], path: str) -> list[str]:
+        if not isinstance(instance, str) or len(instance) <= rule:
+            return []
+        return [f"{path} must have at most {rule} characters"]
 
     def _pattern(self, instance: Any, rule: str, _: Mapping[str, Any], path: str) -> list[str]:
         if not isinstance(instance, str) or re.search(rule, instance):

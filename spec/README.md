@@ -3,6 +3,7 @@
 Language-neutral contracts that the TypeScript and Python packages share. Each implementation tests against these files, so the two languages give the same results.
 
 - `schemas/events.schema.json`: the event stream and the JSON Lines record (design section 11). Its description also gives the order of the events in a run. Core and the contract tests validate every event they produce against it.
+  The `$defs.span` definition is in this file, so event validators need no second schema or external reference.
 - `fixtures/`: inputs and expected outputs that every implementation must reproduce. Tests in `packages/*/test` and `python/*/tests` read them. A fixture holds no path of a local machine, such as the frame of a stack (`E:/...`, `/home/<user>/...`): `pnpm check:docs` fails for one. Write relative frames.
   - `wilson.json`: 95% Wilson intervals, to 1e-12.
   - `rate-difference.json`: Newcombe's published examples for the difference of two rates, to 1e-4.
@@ -23,6 +24,7 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
   - `trial-outcomes.json`: the outcome of a trial of the test form from what its body did, the implicit score `assert`, the case and the test of the case. See [Trial outcomes of the test form](#trial-outcomes-of-the-test-form).
   - `error-classes.json`: which thrown values end a trial in `error` (about infrastructure: the brand of `infrastructureError`, a timeout or an abort, an HTTP error status from 400 to 599, a network failure, on the value or on one of the three causes behind it) and which end it in `fail` (anything else, with the message as the reason). Each row has `why`, `error` (the shape of the value), `class` and, for a shape that one language cannot build, `only`. The `description` says how each language builds a shape. An HTTP status that is a whole number written as a float (`503.0`) counts as the integer, in both languages. There is a row for each network code of TypeScript, `Error("fetch failed")` that is not a `TypeError` is a `fail`, and rows for the errno names `EHOSTDOWN`, `ENETDOWN` and `ENETRESET` are for Python only. The TypeScript test throws each value from the task, a scorer, a set check and the body of the test form (`spec-fixtures.test.ts`).
   - `event-values.json`: what a value in an event may be: the value of `ctx.attach` and the `data` of a score, and the error for a value that is not JSON, also when it has two problems. See [Values in events](#values-in-events).
+  - `spans/`: `valid.json`, `invalid.json` and `projections.json` pin the span list, validation errors and projections. See [Agent spans](#agent-spans).
   - `read-runs/`: odd JSON Lines files (a lone `\r`, a byte order mark in the middle of a file, a byte that is not UTF-8, `NaN`, an integer of 4301 digits, lines nested deeper than 500 levels, schema versions in many forms, a second copy of a run, cut lines, attachments that the reader keeps, file names that sort differently as code points and as UTF-16, and more), and `expected.json`, the runs and the problems that `readRuns` and `read_runs` find in each file, the attachments that they keep, and the order of the files. A `.gitattributes` file keeps the bytes of the files. See [The corpus of odd files](#the-corpus-of-odd-files).
   - `read-folders.json`: folders that `readRuns` and `read_runs` read, and what they find: which files they take (also symlinks to files and to folders), the order of the files, and which of two files that hold one run gives the run. A test makes each folder, so no symlink sits in the repository. See [Folders that a reader reads](#folders-that-a-reader-reads).
 - `judge-templates/`: judge prompts as versioned data (design section 8).
@@ -33,6 +35,31 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
   - The TypeScript package `@trialkit/judge` ships a copy of these files (`src/templates.ts`, made with `pnpm --filter @trialkit/judge generate`), and a test fails when the copy differs. The Python judge package (planned) will read the same files.
 
 Change a contract here first, then update each implementation in the same commit.
+
+## Agent spans
+
+`TrialCompleted.spans` is an optional array of finished spans in record order. A span has `name`, `spanId`, `attributes` and `status`, and may have `parentSpanId`, `start` and `end`. It has no other fields: in particular, no events, links, trace id or resource. The schema version remains 1. The following rules apply to `ctx.span` in both languages:
+
+- `name` is a non-empty string. `spanId` and `parentSpanId` are strings of 1 to 64 Unicode code points. An id is unique in its trial. A parent id names a span already recorded in that trial, not the span itself or a later span. The list order is meaningful even when spans have no times.
+- `start` and `end` are optional, finite numbers of milliseconds since `TrialStarted`. Each is non-negative, and `start <= end` when both are present. The parent and child times need not be nested. `status` is `ok` or `error`.
+- `attributes` is an object of string keys and JSON values. Keys at any depth must not contain lone surrogates; string values may contain them because the event writer escapes them. Values must be writable as JSON: no non-finite number, non-plain object or cycle. A span and its attributes must be plain objects. Other event values still follow [Values in events](#values-in-events).
+- At most 1000 spans may be recorded per trial. The compact JSON text of the whole `spans` array, encoded as UTF-8, is at most 1,048,576 bytes, including its brackets and commas. Measure the text as the JSON Lines writer writes it, with no spaces and with ECMAScript number formatting; key order does not change its byte length.
+- The complete `TrialCompleted` JSON line has at most 500 levels of arrays and objects. The event, `spans`, each span and its `attributes` take four levels, so a value inside `attributes` has at most 496 levels. Count a scalar as zero levels. Check depth without recursion.
+- A `null` or absent optional field is not given; omit it from the recorded span. Validate and snapshot before appending. An invalid call raises a `misuse`-class error whose message names the field and shows the offending value with `describeValue` / `describe_value`. It does not append the span. After the trial ends `ctx.span` does nothing, including for invalid input. A caller cannot mutate recorded spans through the input or the read-only context view.
+- The first problem is the count, then an unexpected field (string keys in UTF-16 code-unit order, then any other key), then `name`, `spanId` format, uniqueness, `parentSpanId`, `start`, `end`, `start <= end`, `status`, `attributes`, then the byte length. Inside `attributes`, keys are walked in that same UTF-16 order.
+
+The schema checks the shape, field types, non-negative times, id lengths, status and count. JSON Schema cannot check unique ids by member, earlier parents, a comparison of two times, byte length, object prototypes or the complete event's depth. The core validator checks those rules and JSON validity too. The event schema test uses that same core validator in addition to the schema. A schema validator alone is not proof of the full contract.
+
+For `toolCalls` / `tool_calls`, select spans whose `gen_ai.operation.name` is `execute_tool`. Return `{ name, arguments, result, spanId, index, error? }` in record order; `index` is zero-based in the original span list. Take the first three fields from `gen_ai.tool.name`, `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`. An absent value, or a tool name that is not a string, becomes `null`. Add `error: true` only for `status: "error"`. For `modelCalls` / `model_calls`, select `chat` and `generate_content` spans and return `{ name, model, spanId, index }`, where `name` is the span name and `model` is `gen_ai.request.model`, or `null` when it is absent or not a string. Other details, including parent and messages, remain available at `spans[index]`. Both projections are pure and do not sort.
+
+`fixtures/spans/valid.json` is a span array. `projections.json` is its two expected projections. Each row of `invalid.json` has `value`, a span list, and `problem`, the complete message from the first invalid `ctx.span` call. Append its spans in order to an empty trial. A list that exceeds the count limit fails on its 1001st append. In addition to the tags in [Values in fixtures](#values-in-fixtures), these rows use three compact tags:
+
+- `{ "$spanList": { "count": n } }` makes `n` otherwise valid spans with names `chat`, ids `s-0` through `s-(n-1)`, empty attributes and status `ok`.
+- `{ "$repeatString": { "text": s, "count": n } }` makes `s` repeated `n` times.
+- `{ "$instance": "empty" }` makes a non-plain empty class instance. Its JSON description is `{}`: in Python its `repr` returns `"{}"`.
+
+`problem` reports a depth of `501`, the first level beyond the limit, rather than describing the entire deeply nested value. The size row has exactly 1,048,577 bytes after its tags expand. The too-many row has unique ids, so its count is its first problem.
+
 
 ## Scenario files
 

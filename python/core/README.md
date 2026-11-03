@@ -116,15 +116,42 @@ All of these are frozen dataclasses with `__slots__`, except `TrialContext` and 
 - `rate(name, where=None, over="cases").at_least(threshold)` makes a set check, and `tag(name)` selects the cases that have a tag. `over` is `"cases"` or `"trials"` (`None` is `"cases"`): `rate` raises a `ValueError` for another value when you call it. `where` is any function from an `EvalCase` to a truthy or falsy value. `rate(name)` alone is not a check: without `.at_least(threshold)` the run refuses it (`checks[0].evaluate must be a function, got undefined; rate("<name>") has no threshold: call .at_least(threshold)`). You can write your own check: an object with a `name` and `evaluate(results) -> ScoreValue`, and optionally a `where`. `evaluate` and `where` run in a worker thread.
 - `EvalDefinition(name, dataset, task, scorers, *, trials=1, verdict="all", early_stop=True, error_retries=0, checks=())`. The fields after `*` are keyword only, and each may be `None`: that is the default. `policy` is gone: a definition that gives it raises `TypeError: policy was removed: put trials at the top level`. `name` is the eval name, and the default dataset id.
 
-`TrialContext` has `case_id`, `trial` (from 1), `trace_id`, `attach(name, value)`, `add_usage(input_tokens=0, output_tokens=0)`, `metric(name, value)` and `skip(reason)`.
+`TrialContext` has `case_id`, `trial` (from 1), `trace_id`, `attach(name, value)`,
+`add_usage(input_tokens=0, output_tokens=0)`, `metric(name, value)`, `span(span)`, `spans` and
+`skip(reason)`.
 
 - Assign a `str` to `trace_id` to link the trial to a trace in your tracing backend, and `None` to clear it. Any other value (for example the integer id of an OpenTelemetry trace) raises a `TypeError` where you assign it, and the trial ends in `error`: the event needs a string.
 - `TrialContext` has no `signal`. A trial that times out, and a run that stops, cancel the asyncio task of the trial (`asyncio.CancelledError`).
-- After a trial ended, later calls of `attach`, `add_usage` and `metric`, and later assignments to `trace_id`, do nothing.
+- After a trial ended, later calls of `attach`, `add_usage`, `metric` and `span`, and later assignments to `trace_id`, do nothing.
 - `ctx.skip` raises a `BaseException`, so that an `except Exception` in your task does not swallow it. The tokens that the trial added with `add_usage` before it called `ctx.skip` still count toward `summary.usage` and the token budget. No `TrialCompleted` event records them, because the trial has no result. A skip while the verdict is still open ends the case in `skip`. A skip after the counted trials decided the verdict (`early_stop=False`, `trials=2`, a failure and then a skip) keeps the verdict: the later trials could not change it, so the case does not become `skip` only because the early stop is off.
 - Token counts are rounded half up, as `Math.round` does in TypeScript.
 
 `attach` records a JSON value (see [JSON values](#json-values)). The name `run` is reserved: core records an attachment with that name for each call of the task (`ctx.attach: the name "run" is reserved for the input and output of each task call`). Some values raise a `TypeError` where you call `attach` (`ctx.attach: the value of "reply" must be JSON: ...`): a dataclass, a `datetime`, a `Path`, a `set`, `bytes`, a `NaN`, a dict with a key that is not a string, and a value with more than 500 levels of lists and dicts (also one that holds itself). So the traceback has the line of your code, and the JSON Lines file is never cut short. Convert the value first (`dataclasses.asdict`, `model_dump()`). A lone surrogate is fine: the writer escapes it. The `name` must be a `str`: `ctx.attach: name must be a string, got <value>`. `add_usage` takes `None` as `0`. Every method is safe to call from another thread.
+
+## Agent spans
+
+`ctx.span(span)` records one finished agent operation. `ctx.spans` starts empty and is a read-only
+tuple of immutable snapshots in record order. A scorer sees the same tuple. `TrialCompleted.spans`
+is present only when the task recorded at least one span. Both `span` and `spans` are safe to call
+from a worker thread. After the trial ended, `span` does nothing and does not read its argument.
+
+`Span` has `name`, `spanId`, `attributes` and `status`. It may have `parentSpanId`, `start` and
+`end`. `name` is a non-empty string. Ids are 1 to 64 Unicode code points and are unique in the
+trial. A parent must already be recorded. Times are finite and non-negative milliseconds since
+`TrialStarted` (`1.0` is accepted), and `start` must not exceed `end`. A missing or `None` optional
+field is omitted. `status` is `"ok"` or `"error"`. `SpanAttributes` maps string keys to JSON values.
+Attributes are a plain dict: no cycle, no non-finite number, and no lone surrogate in a key.
+The recorded event is at most 500 JSON levels, so a value inside `attributes` can use 496. Core accepts at most 1,000
+spans and 1,048,576 compact UTF-8 bytes for the span array. An invalid span raises a misuse
+`TypeError` whose message shows the value with `describe_value`, and it does not append.
+
+Use the OpenTelemetry GenAI semantic-convention keys in `attributes` when they apply.
+`tool_calls(spans)` selects `gen_ai.operation.name == "execute_tool"` and returns, in record order,
+the `ToolCall` fields `name`, `arguments`, `result`, `spanId`, `index` and, only when the span
+status is `"error"`, `error: True`. A missing value, or a tool name that is not a string, is
+`None`. `model_calls(spans)` selects `chat` and `generate_content` and returns the `ModelCall`
+fields `name` (the span name), `model` (`gen_ai.request.model`, or `None`), `spanId` and `index`.
+Neither projection sorts. Recording a span does not report token usage or change the token budget.
 
 ## Running
 
@@ -456,6 +483,8 @@ asyncio.run(main())
 - Run: `run_eval`, `start_run`, `Run`, `PartialChecks` (`"skip"` or `"fail"`), and `VERSION`, the version of the package: every `RunStarted` event records it in `library.version`.
 - Definitions: `EvalCase`, `Dataset`, `EvalDefinition`, `Task`, `Scorer`, `scorer`, `ScoreValue`, `AtLeast`, `Verdict` (`"all"`, `"majority"` or `AtLeast(n)`), `SetCheck` (the protocol of a set check: a `name` and `evaluate(results)`), `CasePredicate` (a function from a case to any value, which counts as true or false), `TrialContext`, `rate`, `tag` and `dataset_hash`.
 - Results: `RunResult`, `RunSummary`, `CaseResult`, `TrialResult`, `CheckResult`, `Score`, `Attachment`, `TokenUsage`, `ErrorInfo`, and the outcome types `TrialOutcome`, `CaseOutcome` and `CheckOutcome`.
+- Agent spans: `Span`, `SpanAttributes`, `ToolCall`, `ModelCall`, `tool_calls` and `model_calls`.
+
 - Events and reporters: `Event` and the `TypedDict` of each kind (`RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, with `ScoreEvent` and `ErrorEvent`), `SCHEMA_VERSION`, `Reporter` (the protocol of a reporter: `on_event`, and optionally `close`), `console_reporter` and `jsonl_file`.
 - Reading: `read_runs`, `FileRuns`, `ReadRun`, `ReadProblem` and `ReadEvent`.
 - Statistics: `wilson`, `rate_difference`, `pass_rates`, `Interval`, `Rate`, `RateDifference` and `PassRates`.
@@ -469,6 +498,7 @@ The two languages must give the same results. The files in [`spec/`](https://git
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemas/events.schema.json`                                                                                                                  | Every event of every Python test, with a small validator for the part of JSON Schema that the schema uses (`tests/support.py`).                                                                                               |
 | `fixtures/scenarios/*.json`                                                                                                                   | Scripted runs: outcomes, reasons, counts, set checks, the summary, the dataset hash and the order of the events.                                                                                                              |
+| `fixtures/spans/valid.json`, `invalid.json` and `projections.json`                                                                            | Agent-span validation, limits and projections in both languages (`tests/test_spans.py`).                                                                                                                                      |
 | `fixtures/config-hash.json`, `fixtures/scenarios/config.json` and the `config` groups of `validation.json`                                    | The canonical JSON and the hash of a config, `RunStarted.config` and `configHash` in both forms, and the messages for a wrong config (`tests/test_spec_config.py`, `tests/test_scenarios.py`, `tests/test_spec_fixtures.py`). |
 | `fixtures/python-run.jsonl`                                                                                                                   | A run that `jsonl_file` wrote. The TypeScript tests read it with `readRuns` and a Python test reads it with `read_runs`; a Python test writes it again and compares.                                                          |
 | `fixtures/validation.json`                                                                                                                    | What `start_run`, `create_suite` and `run_eval` refuse and accept, with the kind of the error and its message (`tests/test_spec_fixtures.py`).                                                                                |

@@ -8,7 +8,8 @@ import {
   rateText,
   timeText,
 } from './format.js';
-import type { EvalSummary, HistorySummary, SeriesRun, SeriesSummary } from './types.js';
+import { valueText } from './run-cases.js';
+import type { EvalSummary, HistorySummary, SeriesRun, SeriesSummary, Trials } from './types.js';
 import { label } from './util.js';
 
 const BLOCKS = '▁▂▃▄▅▆▇█';
@@ -17,13 +18,43 @@ const MAX_FLIP_ROWS = 20;
 
 /**
  * GitHub-flavored Markdown, for `$GITHUB_STEP_SUMMARY` or a pull request comment: per eval, a table
- * with the latest completed run of each series, a sparkline of its trial pass rate, and the flips.
+ * with the latest completed run of each series, a sparkline, flips, and recorded tool calls.
  */
-export function renderMarkdown(summary: HistorySummary): string {
+export function renderMarkdown(summary: HistorySummary, trials?: Trials): string {
   const lines = ['## trialkit report', '', overviewText(summary).join(' '), ''];
   if (summary.evals.length === 0) lines.push('No runs to report.', '');
-  for (const evalSummary of summary.evals) lines.push(...evalLines(evalSummary, summary.mark));
+  for (const evalSummary of summary.evals) {
+    lines.push(...evalLines(evalSummary, summary.mark));
+    if (trials) lines.push(...toolLines(evalSummary, trials));
+  }
   return `${lines.join('\n').trimEnd()}\n`;
+}
+
+function toolLines({ series }: EvalSummary, trials: Trials): string[] {
+  const lines: string[] = [];
+  for (const { runs } of series) {
+    for (const run of runs) appendRunToolLines(lines, run, trials);
+  }
+  return lines;
+}
+
+function appendRunToolLines(lines: string[], run: SeriesRun, trials: Trials): void {
+  for (const [caseId, records] of trials.get(run.runId) ?? []) {
+    for (const trial of records) {
+      const calls = trial.toolCalls;
+      if (!calls?.length) continue;
+      lines.push(
+        `**Tool calls** in run ${escapeMarkdown(run.runId)}, case ${escapeMarkdown(caseId)}, trial ${trial.trial}:`,
+        '',
+      );
+      for (const call of calls) {
+        lines.push(
+          `- ${escapeMarkdown(call.name ?? 'null')}: arguments ${escapeMarkdown(valueText(call.arguments))}; result ${escapeMarkdown(valueText(call.result))}; error ${call.error === true ? 'yes' : 'no'}`,
+        );
+      }
+      lines.push('');
+    }
+  }
 }
 
 function evalLines({ name, series }: EvalSummary, mark: readonly string[]): string[] {

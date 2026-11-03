@@ -1,0 +1,138 @@
+[
+  {
+    "name": "invoke_agent support",
+    "spanId": "agent-1",
+    "start": 0,
+    "end": 1800,
+    "attributes": {
+      "gen_ai.operation.name": "invoke_agent",
+      "gen_ai.agent.name": "support"
+    },
+    "status": "ok"
+  },
+  {
+    "name": "chat gpt-5-mini",
+    "spanId": "chat-1",
+    "parentSpanId": "agent-1",
+    "start": 100,
+    "end": 1100,
+    "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.provider.name": "openai",
+      "gen_ai.request.model": "gpt-5-mini",
+      "gen_ai.response.model": "gpt-5-mini-2025-08-07",
+      "gen_ai.usage.input_tokens": 120,
+      "gen_ai.usage.output_tokens": 32,
+      "gen_ai.input.messages": [
+        { "role": "user", "parts": [{ "type": "text", "content": "Where is order 42?" }] }
+      ],
+      "gen_ai.output.messages": [
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "id": "call-1",
+              "name": "lookup_order",
+              "arguments": { "id": "42" }
+            },
+            {
+              "type": "tool_call",
+              "id": "call-2",
+              "name": "track_shipment",
+              "arguments": { "id": "ship-7" }
+            }
+          ]
+        }
+      ],
+      "gen_ai.response.finish_reasons": ["tool_call"]
+    },
+    "status": "ok"
+  },
+  {
+    "name": "execute_tool lookup_order",
+    "spanId": "tool-1",
+    "parentSpanId": "chat-1",
+    "start": 300,
+    "end": 500,
+    "attributes": {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "lookup_order",
+      "gen_ai.tool.call.id": "call-1",
+      "gen_ai.tool.call.arguments": { "id": "42" },
+      "gen_ai.tool.call.result": { "shipment": "ship-7" }
+    },
+    "status": "ok"
+  },
+  {
+    "name": "execute_tool track_shipment",
+    "spanId": "tool-2",
+    "parentSpanId": "chat-1",
+    "start": 510,
+    "end": 900,
+    "attributes": {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "track_shipment",
+      "gen_ai.tool.call.id": "call-2",
+      "gen_ai.tool.call.arguments": { "id": "ship-7" },
+      "error.type": "TrackingUnavailable"
+    },
+    "status": "error"
+  },
+  {
+    "name": "chat gpt-5-mini",
+    "spanId": "chat-2",
+    "parentSpanId": "agent-1",
+    "start": 1150,
+    "end": 1700,
+    "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.provider.name": "openai",
+      "gen_ai.request.model": "gpt-5-mini",
+      "gen_ai.response.model": "gpt-5-mini-2025-08-07",
+      "gen_ai.usage.input_tokens": 190,
+      "gen_ai.usage.output_tokens": 18,
+      "gen_ai.input.messages": [
+        { "role": "user", "parts": [{ "type": "text", "content": "Where is order 42?" }] },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "id": "call-1",
+              "name": "lookup_order",
+              "arguments": { "id": "42" }
+            },
+            {
+              "type": "tool_call",
+              "id": "call-2",
+              "name": "track_shipment",
+              "arguments": { "id": "ship-7" }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            { "type": "tool_call_response", "id": "call-1", "response": { "shipment": "ship-7" } },
+            {
+              "type": "tool_call_response",
+              "id": "call-2",
+              "response": { "message": "tracking unavailable" }
+            }
+          ]
+        }
+      ],
+      "gen_ai.output.messages": [
+        {
+          "role": "assistant",
+          "parts": [
+            { "type": "text", "content": "Tracking is unavailable. Please try again later." }
+          ]
+        }
+      ],
+      "gen_ai.response.finish_reasons": ["stop"]
+    },
+    "status": "ok"
+  }
+]

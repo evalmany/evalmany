@@ -143,6 +143,7 @@ async def run_trial(
         error=error,
         trace_id=ctx.trace_id,
         attachments=tuple(ctx._attachments),
+        spans=ctx.spans,
         exception=exception,
     )
 

@@ -1,3 +1,4 @@
+import type { ToolCall } from '@trialkit/core';
 import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { caseText, plural, shortHashes } from './format.js';
 import { type Html, html } from './markup.js';
@@ -34,15 +35,25 @@ ${
 </article>`;
 }
 
-function trialPanel({ trial, outcome, scores, error, run }: TrialRecord): Html {
+function trialPanel({ trial, outcome, scores, error, run, toolCalls }: TrialRecord): Html {
   return html`<div class="panel">
 <div class="panel-title">Trial ${trial} <span class="o-${outcome}">${outcome}</span></div>
 <dl class="fields">
 ${callFields(run)}
 ${scores.length > 0 && html`<dt>Scores</dt><dd><ul class="scores">${scores.map(scoreItem)}</ul></dd>`}
+${(toolCalls?.length ?? 0) > 0 && html`<dt>Tool calls</dt><dd><ol>${toolCalls?.map(toolItem)}</ol></dd>`}
 ${error !== undefined && html`<dt>Error</dt><dd class="o-error">${clipped(error)}</dd>`}
 </dl>
 </div>`;
+}
+
+function toolItem(call: ToolCall): Html {
+  return html`<li><code>${call.name ?? 'null'}</code>
+<dl class="fields">
+<dt>Arguments</dt><dd class="io">${clipped(valueText(call.arguments))}</dd>
+<dt>Result</dt><dd class="io">${clipped(valueText(call.result))}</dd>
+<dt>Error</dt><dd>${call.error === true ? 'yes' : 'no'}</dd>
+</dl></li>`;
 }
 
 /** The input and the output of the task call. A trial has no output when the task threw. */

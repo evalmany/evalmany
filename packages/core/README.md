@@ -159,16 +159,61 @@ The dataset and the task decide `I`, `O` and `E`. The `scorers` field uses `NoIn
 - `signal: AbortSignal`: aborts when the run aborts, when the trial times out, and when the trial ends, whatever its outcome. Pass it to every call that can wait, for example `fetch`: work that outlives the trial then stops with it.
 - `traceId?: string`: set it to link the trial to a trace in your tracing backend. The trial result records the value. It must be a string. Any other value, `null` included, makes the assignment throw a `TypeError` (`ctx.traceId must be a string, got <value>`). The task fails at that line, and the trial ends in `error`. Assign `undefined` to clear the value.
 - `attach(name, value)`: records a named value on the trial, for example the raw response. Each call adds one attachment and emits an `Attachment` event. An `undefined` value is recorded as `null`. `name` must be a string: `ctx.attach: name must be a string, got <value>`. The value must be JSON (see [JSON values](#json-values)). A value that is not JSON makes the call throw a `TypeError` where the task calls it: `ctx.attach: the value of "<name>" must be JSON: <reason>`. Examples: `... must be JSON: NaN is not valid JSON`, `... must be JSON: a Map is not a JSON value`. The line of the task is in the stack of the error, and the trial ends in `error` unless the task catches it. So a reporter never meets such a value. Convert the value first, for example with `Object.fromEntries(map)`.
+- `span(span: Span)`: validates and snapshots a finished span. See [Agent spans](#agent-spans).
+- `spans: readonly Span[]`: a read-only view of the spans recorded so far. It is empty at the start of each trial.
 - `addUsage({ inputTokens?, outputTokens? })`: adds model token usage to the trial. Each count must be finite and not negative. Otherwise the call throws a `RangeError`. Counts are rounded. Judges call it too.
 - `metric(name, value)`: records a number on the trial, for example a latency. `value` must be finite. Otherwise the call throws a `RangeError`. A later call with the same name replaces the value. The numbers are in `TrialResult.metrics` and in `TrialCompleted.metrics`.
 - `skip(reason): never`: throws a skip signal. When the counted trials of the case have not decided its verdict yet, the case ends with the outcome `skip` and this reason, and keeps the trials that ran. When they have decided it (possible with `earlyStop: false`), the case keeps that verdict, as with early stop. The tokens that the trial added with `addUsage` before the call still count toward `summary.usage` and `tokenBudget`. No `TrialCompleted` event records them, because the trial has no result.
 
-After a trial ends (for example, it timed out), later calls to `attach`, `addUsage` and `metric`, and later assignments to `traceId`, do nothing.
+After a trial ends (for example, it timed out), later calls to `attach`, `span`, `addUsage` and `metric`, and later assignments to `traceId`, do nothing. A late `span` call does not validate its input.
+
+### Agent spans
+
+Record the operations of an agent without changing its output. Core records data only: no OpenTelemetry API, SDK or global tracer is needed.
+
+```ts
+import { toolCalls, type TrialContext } from '@trialkit/core';
+
+function recordLookup(ctx: TrialContext) {
+  ctx.span({
+    name: 'execute_tool lookup_order',
+    spanId: 'lookup-1',
+    attributes: {
+      'gen_ai.operation.name': 'execute_tool',
+      'gen_ai.tool.name': 'lookup_order',
+      'gen_ai.tool.call.arguments': { id: '42' },
+      'gen_ai.tool.call.result': { shipment: 'ship-7' },
+    },
+    status: 'ok',
+  });
+  return toolCalls(ctx.spans);
+}
+```
+
+`Span` has `name`, `spanId`, `attributes: SpanAttributes` and `status: 'ok' | 'error'`. The optional `parentSpanId` names a span recorded earlier in the same trial. The optional `start` and `end` are finite, non-negative milliseconds since `TrialStarted`, with `start <= end`. A `null` or `undefined` optional field is omitted. The name is a non-empty string. Ids contain 1 to 64 Unicode code points and are unique within the trial. Record a parent before its children, even though each span is finished.
+
+`SpanAttributes` is a read-only mapping of string keys to JSON values. Spans and nested attribute objects must be plain objects. Functions, class instances, cycles and non-finite numbers are refused. Keys cannot contain lone surrogates; string values can. The limit is 1000 spans, 1,048,576 compact UTF-8 bytes for the array, and 500 JSON levels for the complete event. Values inside `attributes` can use 496 levels. Invalid input throws a misuse-class `TypeError` without appending. The stored snapshot cannot change through the input or `ctx.spans`.
+
+- `toolCalls(spans: readonly Span[]): ToolCall[]` selects `execute_tool` operations. Each result has `name`, `arguments`, `result`, `spanId` and the original zero-based `index`. Missing arguments or results, and missing or non-string tool names, become `null`. Only error spans have `error: true`.
+- `modelCalls(spans: readonly Span[]): ModelCall[]` selects `chat` and `generate_content`. Each result has the span `name`, the request `model` (or `null`), `spanId` and `index`. Both projections keep record order. Other details remain at `spans[index]`.
+- `TrialResult.spans` and `TrialCompleted.spans` are present only when at least one span was recorded. Spans do not add usage or spend the token budget; keep using `ctx.addUsage`. Captured arguments, results and messages can contain sensitive data. Record them only when you choose to.
+
+`spansOf(result)` from `@trialkit/core/ai-sdk` converts the finished steps of AI SDK v6 and v7 `generateText` or `streamText` to spans. Await it after consuming a stream, then record the spans in order with `ctx.span`:
+
+```ts
+import { spansOf } from '@trialkit/core/ai-sdk';
+
+for (const span of await spansOf(result)) ctx.span(span);
+```
+
+The converter records model metadata, token counts, finish reasons, assistant response parts, and tool calls and results that the steps expose. It does not infer request messages, missing tool results or timestamps. A v6 step's `response.messages` repeats earlier steps by object reference; only the new suffix is recorded. A v7 step's `response.messages` is that step alone. A result that is not a finished step list throws a misuse `TypeError` whose message starts with `spansOf:`. Content capture is opt-in through this call; recorded messages, arguments and results can contain sensitive data.
+
+A missing step model produces a span named `chat` without model or provider attributes. Results with no matching `toolCallId` are ignored. Missing tool lists are empty; a present list that is not an array is refused. Missing or rejected `steps` raises a misuse `TypeError` that names `steps`.
 
 ### `Scorer<I, O, E>`
 
 - `name: string` and `version: string`: both non-empty. Change `version` when the logic changes, so that old and new scores are not compared. The names of the scorers of one eval must differ, because reports key scores by name and version.
-- `score({ evalCase, output, ctx }): ScoreValue | Promise<ScoreValue>`.
+- `score({ evalCase, output, ctx, spans }): ScoreValue | Promise<ScoreValue>`. Core supplies `spans`, including an empty list. `ScoreArgs.spans` is optional so direct calls of a scorer remain valid.
 
 `ScoreValue` has `value` (a number from 0 to 1), `pass` (a boolean), and optional `reason` (a string) and `data` (any JSON, see [JSON values](#json-values)). Core checks the result. A result that is not valid throws a `TypeError` that names the scorer: a `value` outside 0 to 1, a `pass` that is not a boolean, a `reason` that is not a string, a `data` that is not JSON, or a result that is not an object. For example: `scorer "judge" returned data NaN; it must be JSON: NaN is not valid JSON`. The trial then ends in `error`, because the event for it would not match the schema, and a reporter could not write it. A recorded score keeps only `value`, `pass`, `reason` and `data`, and adds the `name` and `version` of the scorer.
 
@@ -465,7 +510,7 @@ A run emits events. Each event has `schemaVersion`, `runId` and `time` (ISO 8601
 | `RunStarted`     | the run starts                                    | `evalName`, `dataset` (`id`, `hash`, `size`), `library`, `policy`, `labels`, and `config` and `configHash` when the run has a config |
 | `CaseStarted`    | a case starts to run                              | `caseId`, `tags`                                                                                                                     |
 | `TrialStarted`   | a trial starts                                    | `caseId`, `trial`                                                                                                                    |
-| `TrialCompleted` | a trial ends with `pass`, `fail` or `error`       | `caseId`, `trial`, the trial fields (`metrics`, `usage` and others)                                                                  |
+| `TrialCompleted` | a trial ends with `pass`, `fail` or `error`       | `caseId`, `trial`, the trial fields (`metrics`, `usage`, optional `spans` and others)                                                |
 | `Attachment`     | `ctx.attach` is called, and each call of the task | `caseId`, `trial`, `name`, `value`. The name `run` holds `{ input, output }` of one call of the task                                 |
 | `CaseCompleted`  | a case has an outcome                             | `caseId`, `outcome`, `reason?`, `passes`, `failures`, `errors`, `inputHash?` (the hash of the input of a case that started)          |
 | `CheckCompleted` | a set check has an outcome                        | `name`, `outcome`, `value?`, `reason?`, `data?`                                                                                      |
@@ -634,7 +679,7 @@ describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it
 - **The tests.** `it(name, body)` declares one case, and `it(name, marks, body)` gives it marks: `tags`, `metadata`, `skip` (the case does not run, with this reason) and `xfail` (a fail becomes `xfail`, and a pass becomes `xpass`). `it` throws when its second argument has a key that is not a mark, for example a runner option such as `timeout` (the message names `trialTimeoutMs`).
 - **Tables.** `it.for(rows)(name, body)` declares one case for each row. `$key` and `$a.b` in the name stand for fields of the row, and the `tags`, `metadata`, `skip` and `xfail` fields of a row are its marks.
 - **Focus and skip.** `it.only` and `it.skip` are the runner's own. The cases that do not run are left out as by a name filter, so a set check that covers one is partial.
-- **The body is the trial.** The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `addUsage`, `metric`, `skip`), `run` and `score`. It runs once for each trial: up to `trials` counted trials plus `errorRetries`, one at a time, with early stop and the verdict of the trial fields. `trialTimeoutMs` limits each trial.
+- **The body is the trial.** The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach`, `span`, `spans`, `addUsage`, `metric`, `skip`), `run` and `score`. It runs once for each trial: up to `trials` counted trials plus `errorRetries`, one at a time, with early stop and the verdict of the trial fields. `trialTimeoutMs` limits each trial.
 - **The outcome of a trial.** A body that returns passes. A body that throws is sorted by the rule of [Errors](#errors):
   - A value about infrastructure is an `error`: a timeout, an abort, an HTTP error status from 400 to 599, a network failure, or the brand of `infrastructureError`, on the value or on one of its causes.
   - Any other thrown value fails the trial, and its message is the reason: a failed `expect` (also the custom matchers of Vitest and the errors of Jest and `node:assert`), the error of a score that does not pass, a `SyntaxError` of a parser, a `TypeError` in the app. The adapter needs no list of assertion errors: the rule reads the structure of the value, never its class.

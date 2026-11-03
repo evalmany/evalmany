@@ -1,8 +1,9 @@
 """The test form: the body of a test runs as the trials of its case.
 
 `trialkit.core.adapter` exports what a runner adapter needs from this module. A test body gets an
-`EvalTestContext`: `run(input)` calls the task and records the input and the output, and
-`score(scorer, output, expected)` runs a scorer and records its score. The body passes when it
+`EvalTestContext`: `run(input)` calls the task and records the input and the output,
+`score(scorer, output, expected)` runs a scorer and records its score, and `span(span)` records a
+finished agent operation. `spans` reads the immutable recorded operations. The body passes when it
 returns and fails when it raises: an assertion error, or any other error that is no infrastructure
 problem (a `KeyError`, a `TypeError` in the code of the app), and the message of the error is the
 reason. An infrastructure error that leaves the body (a timeout, an HTTP error response, a lost
@@ -30,6 +31,7 @@ from trialkit.core.hashing import input_hash
 from trialkit.core.jsontext import RUN_VALUE_LEVELS, json_problem
 from trialkit.core.results import Score
 from trialkit.core.score import parse_score
+from trialkit.core.spans import Span
 from trialkit.core.trial import Executed, call_function, call_task
 from trialkit.core.util import describe_value, error_message, js_number
 
@@ -160,6 +162,7 @@ class EvalTestContext:
       and `score` are the calls for a body that is a coroutine function, so a thread that is not the
       one of the event loop gets a `RuntimeError` from them.
     - `skip(reason)`: ends the case with the outcome `skip`.
+    - `span(span)` records a finished span, and `spans` gives its immutable recorded snapshots.
 
     After its trial ended (a timeout, a stopped run), `run` and `score` raise a `RuntimeError` and
     call nothing, and the calls that are still running are cancelled. An error of `run` or `score`
@@ -194,6 +197,15 @@ class EvalTestContext:
         self._lock = threading.Lock()
         self._blocking: set[concurrent.futures.Future[Any]] = set()
         ctx._at_end(self._end)
+
+    @property
+    def spans(self) -> tuple[Span, ...]:
+        """The immutable snapshots of finished spans that this trial has recorded so far."""
+        return self._ctx.spans
+
+    def span(self, span: Span) -> None:
+        """Records one finished span."""
+        self._ctx.span(span)
 
     def run(self, input: Any) -> Coroutine[Any, Any, Any]:
         """Calls the task, as the definition form does, and gives the coroutine of its output.

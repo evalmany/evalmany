@@ -4,6 +4,7 @@ import type {
   CaseCompleted,
   CaseStarted,
   CheckCompleted,
+  Span as RecordedSpan,
   Reporter,
   RunCompleted,
   RunStarted,
@@ -14,7 +15,7 @@ import type {
 import { describeValue } from '@trialkit/core/util';
 
 /** A span attribute value. */
-type Attribute = string | number | boolean;
+type Attribute = string | number | boolean | string[] | number[] | boolean[];
 
 /** The part of an OpenTelemetry span that the reporter uses. A span from `@opentelemetry/api` fits. */
 export interface OtelSpan {
@@ -53,7 +54,14 @@ interface CaseSpan {
   /** The message of the first trial that ended in `error`. */
   error?: string;
   /** The trial spans that have not ended yet, by trial number. */
-  trials: Map<number, OtelSpan>;
+  trials: Map<number, TrialSpan>;
+}
+
+interface TrialSpan {
+  span: OtelSpan;
+  ctx: Context;
+  /** Epoch milliseconds of TrialStarted, the base of recorded span offsets. */
+  start: number;
 }
 
 interface RunSpan {
@@ -136,22 +144,27 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       },
       evalCase.ctx,
     );
-    evalCase.trials.set(event.trial, span);
+    evalCase.trials.set(event.trial, {
+      span,
+      ctx: trace.setSpanContext(evalCase.ctx, span.spanContext()),
+      start: Date.parse(event.time),
+    });
   }
 
   function completeTrial(run: RunSpan, event: TrialCompleted): void {
     const evalCase = run.cases.get(event.caseId);
-    const span = evalCase?.trials.get(event.trial);
-    if (evalCase === undefined || span === undefined) return;
+    const trial = evalCase?.trials.get(event.trial);
+    if (evalCase === undefined || trial === undefined) return;
     evalCase.trials.delete(event.trial);
-    recordTrialResult(span, event);
-    if (genAi) recordTrialGenAi(span, event, run.identity);
+    recordTrialResult(trial.span, event);
+    if (genAi) recordTrialGenAi(trial.span, event, run.identity);
     let message: string | undefined;
     if (event.outcome === 'error') {
       message = event.error?.message ?? 'trial ended in error';
       if (evalCase.error === undefined) evalCase.error = message;
     }
-    endSpan(span, new Date(event.time), message);
+    if (event.spans !== undefined) recordSpans(tracer, trial, event.spans, Date.parse(event.time));
+    endSpan(trial.span, new Date(event.time), message);
   }
 
   function completeCase(run: RunSpan, event: CaseCompleted): void {
@@ -159,16 +172,16 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     if (!evalCase) return;
     run.cases.delete(event.caseId);
     // A task that calls ctx.skip ends its trial without TrialCompleted: end that span here.
-    for (const [trial, span] of evalCase.trials) {
-      span.setAttribute('trialkit.outcome', event.outcome);
+    for (const [trial, recorded] of evalCase.trials) {
+      recorded.span.setAttribute('trialkit.outcome', event.outcome);
       if (genAi)
-        setMetadata(span, {
+        setMetadata(recorded.span, {
           ...run.identity,
           case_id: event.caseId,
           trial,
           outcome: event.outcome,
         });
-      endSpan(span, new Date(event.time));
+      endSpan(recorded.span, new Date(event.time));
     }
     evalCase.span.setAttribute('trialkit.outcome', event.outcome);
     if (genAi)
@@ -269,11 +282,60 @@ function runAttributes(event: RunStarted): Record<string, Attribute> {
 /** Ends the run's open spans, children first. */
 function endRun(run: RunSpan, time: Date | undefined): void {
   for (const evalCase of run.cases.values()) {
-    for (const span of evalCase.trials.values()) endSpan(span, time);
+    for (const trial of evalCase.trials.values()) endSpan(trial.span, time);
     endSpan(evalCase.span, time);
   }
   run.cases.clear();
   endSpan(run.span, time);
+}
+
+/** Start in record order so every parent context exists, then end in reverse parent order. */
+function recordSpans(
+  tracer: OtelTracer,
+  trial: TrialSpan,
+  spans: readonly RecordedSpan[],
+  completed: number,
+): void {
+  const contexts = new Map<string, Context>();
+  const started: { span: OtelSpan; end: number }[] = [];
+  for (const recorded of spans) {
+    const start = trial.start + (recorded.start ?? 0);
+    const span = tracer.startSpan(
+      recorded.name,
+      { startTime: new Date(start), attributes: recordedAttributes(recorded.attributes) },
+      (recorded.parentSpanId && contexts.get(recorded.parentSpanId)) ?? trial.ctx,
+    );
+    span.setStatus({ code: recorded.status === 'ok' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
+    contexts.set(recorded.spanId, trace.setSpanContext(trial.ctx, span.spanContext()));
+    started.push({
+      span,
+      end: Math.max(start, recorded.end == null ? completed : trial.start + recorded.end),
+    });
+  }
+  for (let index = started.length - 1; index >= 0; index--) {
+    const item = started[index];
+    item?.span.end(new Date(item.end));
+  }
+}
+
+function recordedAttributes(attributes: RecordedSpan['attributes']): Record<string, Attribute> {
+  const recorded: Record<string, Attribute> = Object.create(null);
+  for (const [key, value] of Object.entries(attributes)) {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      recorded[key] = value;
+    } else if (
+      Array.isArray(value) &&
+      (value.length === 0 ||
+        (typeof value[0] !== 'object' &&
+          value[0] !== null &&
+          value.every((item) => typeof item === typeof value[0])))
+    ) {
+      recorded[key] = value as string[] | number[] | boolean[];
+    } else {
+      recorded[key] = JSON.stringify(value);
+    }
+  }
+  return recorded;
 }
 
 function endSpan(span: OtelSpan, time: Date | undefined, error?: string): void {

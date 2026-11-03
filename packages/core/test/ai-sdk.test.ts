@@ -1,0 +1,361 @@
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import { spansOf } from '../src/ai-sdk.js';
+import { isMisuse } from '../src/errors.js';
+import { modelCalls, toolCalls } from '../src/index.js';
+import { validateSpans } from '../src/spans.js';
+import { describeValue } from '../src/util.js';
+
+const STEPS = [
+  {
+    model: { provider: 'openai.responses', modelId: 'gpt-5' },
+    response: {
+      modelId: 'gpt-5-2026',
+      messages: [
+        {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: 'Checking <order>.' },
+            {
+              type: 'tool-call',
+              toolCallId: 'provider-call-a',
+              toolName: 'lookup',
+              input: { id: 42 },
+            },
+            { type: 'custom.provider', payload: { keep: ['this'] } },
+          ],
+        },
+        {
+          role: 'tool',
+          content: [{ type: 'tool-result', toolCallId: 'provider-call-a', output: 42 }],
+        },
+      ],
+    },
+    usage: { inputTokens: 13, outputTokens: 2 },
+    finishReason: 'tool-calls',
+    toolCalls: [
+      { toolName: 'lookup', toolCallId: 'provider-call-a', input: { id: 42 } },
+      { toolName: 'ship', toolCallId: 'provider-call-b', input: { id: 9 } },
+      { toolName: 'missing', toolCallId: 'provider-call-c' },
+    ],
+    toolResults: [
+      { toolCallId: 'provider-call-b', output: ['ready'] },
+      { toolCallId: 'provider-call-a', output: { status: 'sent' } },
+    ],
+    content: [{ type: 'text', text: 'Checking <order>.' }],
+  },
+  {
+    model: { provider: 'provider.without-known-mapping', modelId: 'custom-1' },
+    response: { messages: [{ role: 'assistant', content: 'Done.' }] },
+    finishReason: 'content-filter',
+    toolCalls: [
+      { toolName: 'broken', toolCallId: 'provider-call-d', input: 'bad' },
+      {
+        toolName: 'invalid',
+        toolCallId: 'provider-call-e',
+        invalid: true,
+        error: { name: 'InvalidCall' },
+      },
+      { toolName: 'content-invalid', toolCallId: 'provider-call-f' },
+    ],
+    toolResults: [{ toolCallId: 'provider-call-d', output: 'must not be a successful result' }],
+    content: [
+      { type: 'tool-error', toolCallId: 'provider-call-d', error: { name: 'ToolFailed' } },
+      {
+        type: 'tool-call',
+        toolCallId: 'provider-call-f',
+        invalid: true,
+        error: { name: 'BadInput' },
+      },
+    ],
+  },
+] as const;
+
+describe('spansOf', () => {
+  it('converts generateText steps to validated model and ordered tool operations', async () => {
+    const spans = await spansOf({ steps: STEPS });
+    expect(validateSpans(spans)).toEqual(spans);
+    expect(spans.map(({ name, parentSpanId }) => [name, parentSpanId])).toEqual([
+      ['chat gpt-5', undefined],
+      ['execute_tool lookup', spans[0]?.spanId],
+      ['execute_tool ship', spans[0]?.spanId],
+      ['execute_tool missing', spans[0]?.spanId],
+      ['chat custom-1', undefined],
+      ['execute_tool broken', spans[4]?.spanId],
+      ['execute_tool invalid', spans[4]?.spanId],
+      ['execute_tool content-invalid', spans[4]?.spanId],
+    ]);
+    expect(spans[0]?.attributes).toEqual({
+      'gen_ai.operation.name': 'chat',
+      'gen_ai.provider.name': 'openai',
+      'gen_ai.request.model': 'gpt-5',
+      'gen_ai.response.model': 'gpt-5-2026',
+      'gen_ai.usage.input_tokens': 13,
+      'gen_ai.usage.output_tokens': 2,
+      'gen_ai.response.finish_reasons': ['tool_call'],
+      'gen_ai.output.messages': [
+        {
+          role: 'assistant',
+          parts: [
+            { type: 'text', content: 'Checking <order>.' },
+            { type: 'tool_call', id: 'provider-call-a', name: 'lookup', arguments: { id: 42 } },
+            { type: 'custom.provider', payload: { keep: ['this'] } },
+          ],
+        },
+      ],
+    });
+    expect(spans[4]?.attributes).toEqual({
+      'gen_ai.operation.name': 'chat',
+      'gen_ai.provider.name': 'provider.without-known-mapping',
+      'gen_ai.response.finish_reasons': ['content_filter'],
+      'gen_ai.request.model': 'custom-1',
+      'gen_ai.output.messages': [
+        { role: 'assistant', parts: [{ type: 'text', content: 'Done.' }] },
+      ],
+    });
+    expect(toolCalls(spans)).toEqual([
+      {
+        name: 'lookup',
+        arguments: { id: 42 },
+        result: { status: 'sent' },
+        spanId: spans[1]?.spanId,
+        index: 1,
+      },
+      { name: 'ship', arguments: { id: 9 }, result: ['ready'], spanId: spans[2]?.spanId, index: 2 },
+      { name: 'missing', arguments: null, result: null, spanId: spans[3]?.spanId, index: 3 },
+      {
+        name: 'broken',
+        arguments: 'bad',
+        result: null,
+        spanId: spans[5]?.spanId,
+        index: 5,
+        error: true,
+      },
+      {
+        name: 'invalid',
+        arguments: null,
+        result: null,
+        spanId: spans[6]?.spanId,
+        index: 6,
+        error: true,
+      },
+      {
+        name: 'content-invalid',
+        arguments: null,
+        result: null,
+        spanId: spans[7]?.spanId,
+        index: 7,
+        error: true,
+      },
+    ]);
+    expect(modelCalls(spans)).toEqual([
+      { name: 'chat gpt-5', model: 'gpt-5', spanId: spans[0]?.spanId, index: 0 },
+      { name: 'chat custom-1', model: 'custom-1', spanId: spans[4]?.spanId, index: 4 },
+    ]);
+    expect(spans[5]?.attributes['error.type']).toBe('ToolFailed');
+    expect(spans[6]?.attributes['error.type']).toBe('InvalidCall');
+    expect(spans[7]?.attributes['error.type']).toBe('BadInput');
+    expect(
+      spans.every((span) => !(Object.hasOwn(span, 'start') || Object.hasOwn(span, 'end'))),
+    ).toBe(true);
+    expect(new Set(spans.map((span) => span.spanId)).size).toBe(spans.length);
+    expect(
+      spans.every((span) => span.spanId.length <= 64 && !span.spanId.startsWith('provider-call')),
+    ).toBe(true);
+    const another = await spansOf({ steps: STEPS });
+    expect(new Set([...spans, ...another].map((span) => span.spanId)).size).toBe(spans.length * 2);
+  });
+
+  it('awaits streamText PromiseLike steps and converts JSON-compatible tool result parts', async () => {
+    const pending =
+      Promise.withResolvers<
+        readonly {
+          response: {
+            messages: {
+              role: string;
+              content: { type: string; toolCallId: string; output: string }[];
+            }[];
+          };
+          toolCalls: { toolName: string; toolCallId: string }[];
+        }[]
+      >();
+    const result = spansOf({ steps: pending.promise });
+    pending.resolve([
+      {
+        response: {
+          messages: [
+            {
+              role: 'assistant',
+              content: [{ type: 'tool-result', toolCallId: 'id', output: 'done' }],
+            },
+          ],
+        },
+        toolCalls: [{ toolName: 'tool', toolCallId: 'id' }],
+      },
+    ]);
+    const spans = await result;
+    expect(validateSpans(spans)).toEqual(spans);
+    expect(spans[0]?.attributes).toEqual({
+      'gen_ai.operation.name': 'chat',
+      'gen_ai.output.messages': [
+        { role: 'assistant', parts: [{ type: 'tool_call_response', id: 'id', response: 'done' }] },
+      ],
+    });
+    expect(toolCalls(spans)).toEqual([
+      { name: 'tool', arguments: null, result: null, spanId: spans[1]?.spanId, index: 1 },
+    ]);
+  });
+
+  it('keeps only the new v6 messages and a v7 step that repeats the same text', async () => {
+    const first = { role: 'assistant', content: 'one' };
+    const aside = { role: 'user', content: 'not model output' };
+    const second = { role: 'assistant', content: 'two' };
+    const firstStep = {
+      request: { messages: [{ role: 'user', content: 'partial history' }] },
+      response: { messages: [first, aside] },
+    };
+    const spans = await spansOf({
+      steps: [
+        firstStep,
+        {
+          model: { provider: 'anthropic.messages', modelId: 'claude' },
+          response: { messages: [first, aside, second] },
+        },
+        {
+          model: { provider: 'openai.chat', modelId: 'gpt-5' },
+          response: { messages: [{ role: 'assistant', content: 'one' }] },
+        },
+      ],
+    });
+    expect(spans.map((span) => span.attributes['gen_ai.output.messages'])).toEqual([
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'one' }] }],
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'two' }] }],
+      [{ role: 'assistant', parts: [{ type: 'text', content: 'one' }] }],
+    ]);
+    expect(spans[1]?.attributes['gen_ai.provider.name']).toBe('anthropic');
+    expect(spans[2]?.attributes['gen_ai.provider.name']).toBe('openai');
+    for (const span of spans) expect(span.attributes).not.toHaveProperty('gen_ai.input.messages');
+  });
+
+  it('keeps one provider part that was not wrapped in an array', async () => {
+    const spans = await spansOf({
+      steps: [
+        {
+          response: {
+            messages: [
+              { role: 'assistant', content: { type: 'custom.part', payload: { keep: true } } },
+            ],
+          },
+        },
+      ],
+    });
+    expect(spans[0]?.attributes['gen_ai.output.messages']).toEqual([
+      { role: 'assistant', parts: [{ type: 'custom.part', payload: { keep: true } }] },
+    ]);
+  });
+
+  it('reads a null-prototype step and an error from another realm', async () => {
+    const error = runInNewContext('new TypeError("no")') as { name: string };
+    expect(error instanceof TypeError).toBe(false);
+    const model = Object.assign(Object.create(null) as object, {
+      provider: 'google.generative-ai',
+      modelId: 'gemini',
+    });
+    const message = Object.assign(Object.create(null) as object, {
+      role: 'assistant',
+      content: 'hi',
+    });
+    const response = Object.assign(Object.create(null) as object, { messages: [message] });
+    const call = Object.assign(Object.create(null) as object, {
+      toolName: 'lookup',
+      toolCallId: 'id',
+      invalid: true,
+      error,
+    });
+    const step = Object.assign(Object.create(null) as object, {
+      model,
+      response,
+      finishReason: 'stop',
+      toolCalls: [call],
+    });
+    const spans = await spansOf({ steps: [step] });
+    expect(spans[0]?.attributes['gen_ai.provider.name']).toBe('google');
+    expect(spans[0]?.attributes['gen_ai.response.finish_reasons']).toEqual(['stop']);
+    expect(spans[1]?.attributes['error.type']).toBe('TypeError');
+    expect(spans[1]?.status).toBe('error');
+  });
+
+  it.each(['offline', Object.create(null), Symbol('offline')])(
+    'classifies rejected PromiseLike steps as misuse: %s',
+    async (reason: unknown) => {
+      const steps = Promise.reject(reason);
+      steps.catch(() => undefined);
+      await expect(misuseOf(spansOf({ steps } as never))).resolves.toBe(
+        `spansOf: steps rejected, got ${describeValue(reason)}`,
+      );
+    },
+  );
+
+  it('keeps absent models and ignores results without a matching call', async () => {
+    const spans = await spansOf({
+      steps: [
+        { toolResults: [{ toolCallId: 'orphan', output: 'ignored' }] },
+        {
+          model: { provider: 'constructor' },
+          toolCalls: [{ toolCallId: '__proto__', toolName: 'lookup' }],
+          toolResults: [{ toolCallId: 'other', output: 'ignored' }],
+        },
+      ],
+    });
+    expect(modelCalls(spans).map(({ name, model }) => ({ name, model }))).toEqual([
+      { name: 'chat', model: null },
+      { name: 'chat', model: null },
+    ]);
+    expect(spans[1]?.attributes['gen_ai.provider.name']).toBe('constructor');
+    expect(toolCalls(spans)[0]?.result).toBeNull();
+  });
+
+  it('rejects deeply nested input without recursive overflow', async () => {
+    let input: unknown = null;
+    for (let index = 0; index < 10_000; index++) input = { child: input };
+    await expect(
+      misuseOf(spansOf({ steps: [{ toolCalls: [{ toolName: 't', toolCallId: 'id', input }] }] })),
+    ).resolves.toBe('spansOf: attributes exceed 500 JSON levels, got 501');
+  });
+
+  it('rejects a missing steps list, a toolCalls value that is not an array, and a cycle', async () => {
+    await expect(misuseOf(spansOf({} as never))).resolves.toBe(
+      'spansOf: steps must be an array, got undefined',
+    );
+    await expect(
+      misuseOf(spansOf({ steps: [{ toolCalls: { length: 1 } }] } as never)),
+    ).resolves.toBe('spansOf: toolCalls must be an array, got {"length":1}');
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    await expect(
+      misuseOf(
+        spansOf({
+          steps: [{ toolCalls: [{ toolName: 't', toolCallId: 'id', input: circular }] }],
+        } as never),
+      ),
+    ).resolves.toBe(
+      'spansOf: attributes["gen_ai.tool.call.arguments"]["self"] must be a JSON value, got [object Object]',
+    );
+    const result: { steps?: unknown } = {};
+    result.steps = result;
+    await expect(misuseOf(spansOf(result as never))).resolves.toBe(
+      'spansOf: steps must be an array, got [object Object]',
+    );
+  });
+});
+
+async function misuseOf(pending: Promise<unknown>): Promise<string> {
+  try {
+    await pending;
+  } catch (error) {
+    expect(isMisuse(error)).toBe(true);
+    expect(error).toBeInstanceOf(TypeError);
+    return error instanceof Error ? error.message : '';
+  }
+  throw new Error('expected spansOf to throw');
+}

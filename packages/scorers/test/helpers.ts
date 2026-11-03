@@ -5,6 +5,8 @@ export const ctx: TrialContext = {
   trial: 1,
   signal: new AbortController().signal,
   attach() {},
+  span() {},
+  spans: [],
   addUsage() {},
   metric() {},
   skip(reason: string): never {

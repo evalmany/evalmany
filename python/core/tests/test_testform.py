@@ -2048,7 +2048,15 @@ class TestTheFramesOfCoreAreHidden:
 def test_the_context_has_the_documented_calls() -> None:
     names = {name for name in dir(EvalTestContext) if not name.startswith("_")}
 
-    assert names == {"run", "score", "run_from_thread", "score_from_thread", "skip"}
+    assert names == {
+        "run",
+        "score",
+        "run_from_thread",
+        "score_from_thread",
+        "skip",
+        "span",
+        "spans",
+    }
     # `run` makes the coroutine of its call itself, so that it can take the input at once.
     assert not inspect.iscoroutinefunction(EvalTestContext.run)
     assert not inspect.iscoroutinefunction(EvalTestContext.score)
