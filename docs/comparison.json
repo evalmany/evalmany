@@ -1,0 +1,871 @@
+{
+  "snapshot": "2026-11-03",
+  "notes": [
+    "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
+    "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
+    "Evalite features and install counts use the 1.0 beta, while npm latest remains 0.19.0. Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability."
+  ],
+  "tools": [
+    {
+      "name": "promptfoo",
+      "package": "promptfoo",
+      "facts": {
+        "version": {
+          "value": "0.125.1",
+          "source": "https://registry.npmjs.org/promptfoo/0.125.1",
+          "retrieved": "2026-11-03",
+          "method": "version from npm latest, then pinned to this release URL",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": "Not declared",
+          "source": "https://registry.npmjs.org/promptfoo/0.125.1",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 76,
+          "source": "https://registry.npmjs.org/promptfoo/0.125.1",
+          "retrieved": "2026-11-03",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 613,
+          "source": "https://registry.npmjs.org/promptfoo/0.125.1",
+          "retrieved": "2026-11-03",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> promptfoo@0.125.1; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "Own CLI/config runner",
+          "source": "https://www.promptfoo.dev/docs/usage/command-line/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "--repeat",
+          "source": "https://www.promptfoo.dev/docs/usage/command-line/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "outcome": {
+          "value": "ERROR filtering and --retry-errors, separate from assertion failures",
+          "source": "https://www.promptfoo.dev/docs/usage/command-line/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "history": {
+          "value": "Local results, viewer and exports",
+          "source": "https://www.promptfoo.dev/docs/usage/command-line/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "hosted": {
+          "value": "No; cloud sharing optional",
+          "source": "https://www.promptfoo.dev/docs/usage/command-line/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "JavaScript/TypeScript and YAML",
+          "source": "https://www.promptfoo.dev/docs/usage/command-line/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "evalite",
+      "package": "evalite",
+      "facts": {
+        "version": {
+          "value": "1.0.0-beta.16",
+          "source": "https://registry.npmjs.org/evalite/1.0.0-beta.16",
+          "retrieved": "2026-11-03",
+          "method": "version of the reviewed 1.0 beta; npm latest is recorded separately",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": "Not declared",
+          "source": "https://registry.npmjs.org/evalite/1.0.0-beta.16",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 14,
+          "source": "https://registry.npmjs.org/evalite/1.0.0-beta.16",
+          "retrieved": "2026-11-03",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 129,
+          "source": "https://registry.npmjs.org/evalite/1.0.0-beta.16",
+          "retrieved": "2026-11-03",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> evalite@1.0.0-beta.16; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "Own CLI/UI, built on Vitest",
+          "source": "https://v1.evalite.dev/guides/configuration",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "trialCount (1.0 beta)",
+          "source": "https://v1.evalite.dev/guides/configuration",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "outcome": {
+          "value": "Separate infrastructure outcome not established",
+          "source": "https://v1.evalite.dev/guides/configuration",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "history": {
+          "value": "Local UI and HTML export",
+          "source": "https://v1.evalite.dev/guides/configuration",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "hosted": {
+          "value": "No; local execution",
+          "source": "https://v1.evalite.dev/guides/configuration",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "languages": {
+          "value": "TypeScript",
+          "source": "https://v1.evalite.dev/guides/configuration",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "latestVersion": {
+          "value": "0.19.0",
+          "source": "https://registry.npmjs.org/evalite/latest",
+          "retrieved": "2026-11-03",
+          "method": "Read npm latest separately from the 1.0 beta used for the feature and install measurements",
+          "verified": true
+        },
+        "cache": {
+          "value": "cache defaults true (AI SDK model outputs)",
+          "source": "https://v1.evalite.dev/guides/configuration",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "vitest-evals",
+      "package": "vitest-evals",
+      "facts": {
+        "version": {
+          "value": "0.17.0",
+          "source": "https://registry.npmjs.org/vitest-evals/0.17.0",
+          "retrieved": "2026-11-03",
+          "method": "version from npm latest, then pinned to this release URL",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": ">=4 <5",
+          "source": "https://registry.npmjs.org/vitest-evals/0.17.0",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 2,
+          "source": "https://registry.npmjs.org/vitest-evals/0.17.0",
+          "retrieved": "2026-11-03",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 48,
+          "source": "https://registry.npmjs.org/vitest-evals/0.17.0",
+          "retrieved": "2026-11-03",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> vitest-evals@0.17.0; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "Vitest extension with harness/report CLI",
+          "source": "https://github.com/getsentry/vitest-evals",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "Suite repeat option not established",
+          "source": "https://github.com/getsentry/vitest-evals",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "outcome": {
+          "value": "Separate infrastructure outcome not established",
+          "source": "https://github.com/getsentry/vitest-evals",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "history": {
+          "value": "Local JSON reports and viewer",
+          "source": "https://github.com/getsentry/vitest-evals",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "hosted": {
+          "value": "No; local execution",
+          "source": "https://github.com/getsentry/vitest-evals",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "TypeScript",
+          "source": "https://github.com/getsentry/vitest-evals",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "viteval",
+      "package": "viteval",
+      "facts": {
+        "version": {
+          "value": "0.5.9",
+          "source": "https://registry.npmjs.org/viteval/0.5.9",
+          "retrieved": "2026-11-03",
+          "method": "version from npm latest, then pinned to this release URL",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": "Not declared",
+          "source": "https://registry.npmjs.org/viteval/0.5.9",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 5,
+          "source": "https://registry.npmjs.org/viteval/0.5.9",
+          "retrieved": "2026-11-03",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 451,
+          "source": "https://registry.npmjs.org/viteval/0.5.9",
+          "retrieved": "2026-11-03",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> viteval@0.5.9; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "Own viteval CLI, powered by Vitest",
+          "source": "https://viteval.dev/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "Repeat option not established",
+          "source": "https://viteval.dev/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "outcome": {
+          "value": "Separate infrastructure outcome not established",
+          "source": "https://viteval.dev/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "history": {
+          "value": "Local datasets/results and dashboard",
+          "source": "https://viteval.dev/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "hosted": {
+          "value": "No; hosted account not required",
+          "source": "https://viteval.dev/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "TypeScript",
+          "source": "https://viteval.dev/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "advertisedRelease": {
+          "value": "1.0.0-rc.6",
+          "source": "https://viteval.dev/",
+          "retrieved": "2026-11-03",
+          "method": "Read the website badge; this is not npm latest; the release-specific npm endpoint returned HTTP 404",
+          "verified": true
+        },
+        "vitestDependency": {
+          "value": "^4.1.2",
+          "source": "https://registry.npmjs.org/viteval/0.5.9",
+          "retrieved": "2026-11-03",
+          "method": "Read dependencies.vitest; not a peer range",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "Braintrust",
+      "package": "braintrust",
+      "facts": {
+        "version": {
+          "value": "3.42.0",
+          "source": "https://registry.npmjs.org/braintrust/3.42.0",
+          "retrieved": "2026-11-03",
+          "method": "version from npm latest, then pinned to this release URL",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": "Not declared",
+          "source": "https://registry.npmjs.org/braintrust/3.42.0",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 28,
+          "source": "https://registry.npmjs.org/braintrust/3.42.0",
+          "retrieved": "2026-11-03",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 116,
+          "source": "https://registry.npmjs.org/braintrust/3.42.0",
+          "retrieved": "2026-11-03",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> braintrust@3.42.0; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "Eval() SDK and bt eval CLI",
+          "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "trialCount (TS); trial_count (Python)",
+          "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "outcome": {
+          "value": "Execution errors; exact quality/error policy not rechecked",
+          "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "history": {
+          "value": "Console locally; experiment history on platform",
+          "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "hosted": {
+          "value": "No for no-upload runs; platform for experiment history",
+          "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "TypeScript, Python, Go, Ruby, Java and C#",
+          "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "LangSmith",
+      "package": "langsmith",
+      "facts": {
+        "version": {
+          "value": "0.11.8",
+          "source": "https://registry.npmjs.org/langsmith/0.11.8",
+          "retrieved": "2026-11-03",
+          "method": "version from npm latest, then pinned to this release URL",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": "Not declared",
+          "source": "https://registry.npmjs.org/langsmith/0.11.8",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 1,
+          "source": "https://registry.npmjs.org/langsmith/0.11.8",
+          "retrieved": "2026-11-03",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 5,
+          "source": "https://registry.npmjs.org/langsmith/0.11.8",
+          "retrieved": "2026-11-03",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> langsmith@0.11.8; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "Vitest/Jest and pytest integrations; evaluate() SDK",
+          "source": "https://docs.langchain.com/langsmith/vitest-jest",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "Repeat option in test integrations not established",
+          "source": "https://docs.langchain.com/langsmith/vitest-jest",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "outcome": {
+          "value": "Assertions logged as pass/fail feedback; portable error policy not established",
+          "source": "https://docs.langchain.com/langsmith/vitest-jest",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "history": {
+          "value": "Runner output locally; tracked datasets/experiments on platform",
+          "source": "https://docs.langchain.com/langsmith/vitest-jest",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "hosted": {
+          "value": "No for untracked tests; platform for experiment history",
+          "source": "https://docs.langchain.com/langsmith/vitest-jest",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "JavaScript/TypeScript and Python",
+          "source": "https://docs.langchain.com/langsmith/vitest-jest",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "DeepEval",
+      "package": "deepeval",
+      "facts": {
+        "version": {
+          "value": "0.9.24",
+          "source": "https://registry.npmjs.org/deepeval/0.9.24",
+          "retrieved": "2026-11-03",
+          "method": "version from npm latest, then pinned to this release URL",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": ">=1.0.0",
+          "source": "https://registry.npmjs.org/deepeval/0.9.24",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 20,
+          "source": "https://registry.npmjs.org/deepeval/0.9.24",
+          "retrieved": "2026-11-03",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 212,
+          "source": "https://registry.npmjs.org/deepeval/0.9.24",
+          "retrieved": "2026-11-03",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> deepeval@0.9.24; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "pytest/Vitest; deepeval test run advised",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "CLI repeats; exact flag not rechecked",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "outcome": {
+          "value": "Metric failures and execution errors; exact policy not rechecked",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "history": {
+          "value": "Local runs; durable history format not rechecked",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "hosted": {
+          "value": "No; Confident AI upload optional",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "TypeScript and Python",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "pydantic-evals",
+      "facts": {
+        "version": {
+          "value": "2.6.0",
+          "source": "https://pypi.org/project/pydantic-evals/",
+          "retrieved": "2026-11-02",
+          "method": "2026-11-02 market review snapshot; PyPI version not rechecked",
+          "verified": false
+        },
+        "vitestPeer": {
+          "value": "Not applicable (Python distribution)",
+          "source": "https://pypi.org/project/pydantic-evals/",
+          "retrieved": "2026-11-03",
+          "method": "npm-only measurement; not a Python dependency or install-tree count",
+          "verified": true
+        },
+        "dependencies": {
+          "value": "Not applicable (Python distribution)",
+          "source": "https://pypi.org/project/pydantic-evals/",
+          "retrieved": "2026-11-03",
+          "method": "npm-only measurement; not a Python dependency or install-tree count",
+          "verified": true
+        },
+        "installPackages": {
+          "value": "Not applicable (Python distribution)",
+          "source": "https://pypi.org/project/pydantic-evals/",
+          "retrieved": "2026-11-03",
+          "method": "npm-only measurement; not a Python dependency or install-tree count",
+          "verified": true
+        },
+        "runner": {
+          "value": "Dataset.evaluate() library/CLI",
+          "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "repeat",
+          "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "outcome": {
+          "value": "Report failures/exceptions apart from aggregated scores",
+          "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "history": {
+          "value": "Local report objects; persistence not rechecked",
+          "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "hosted": {
+          "value": "No; Logfire optional",
+          "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "languages": {
+          "value": "Python",
+          "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "Inspect AI",
+      "facts": {
+        "version": {
+          "value": "0.3.287",
+          "source": "https://pypi.org/project/inspect-ai/",
+          "retrieved": "2026-11-02",
+          "method": "2026-11-02 market review snapshot; PyPI version not rechecked",
+          "verified": false
+        },
+        "vitestPeer": {
+          "value": "Not applicable (Python distribution)",
+          "source": "https://pypi.org/project/inspect-ai/",
+          "retrieved": "2026-11-03",
+          "method": "npm-only measurement; not a Python dependency or install-tree count",
+          "verified": true
+        },
+        "dependencies": {
+          "value": "Not applicable (Python distribution)",
+          "source": "https://pypi.org/project/inspect-ai/",
+          "retrieved": "2026-11-03",
+          "method": "npm-only measurement; not a Python dependency or install-tree count",
+          "verified": true
+        },
+        "installPackages": {
+          "value": "Not applicable (Python distribution)",
+          "source": "https://pypi.org/project/inspect-ai/",
+          "retrieved": "2026-11-03",
+          "method": "npm-only measurement; not a Python dependency or install-tree count",
+          "verified": true
+        },
+        "runner": {
+          "value": "Own inspect eval runner and Inspect View",
+          "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "epochs",
+          "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "outcome": {
+          "value": "Sample errors; fail_on_error, retry_on_error and score_on_error",
+          "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "history": {
+          "value": "Local eval/JSON logs and Inspect View",
+          "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "hosted": {
+          "value": "No; local logs by default",
+          "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "Python",
+          "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "Mastra evals",
+      "package": "@mastra/evals",
+      "facts": {
+        "version": {
+          "value": "1.10.11",
+          "source": "https://registry.npmjs.org/@mastra%2fevals/1.10.11",
+          "retrieved": "2026-11-03",
+          "method": "version from npm latest, then pinned to this release URL",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": ">=3.0.0 <6.0.0 (optional)",
+          "source": "https://registry.npmjs.org/@mastra%2fevals/1.10.11",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 4,
+          "source": "https://registry.npmjs.org/@mastra%2fevals/1.10.11",
+          "retrieved": "2026-11-03",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 153,
+          "source": "https://registry.npmjs.org/@mastra%2fevals/1.10.11",
+          "retrieved": "2026-11-03",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> @mastra/evals@1.10.11; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "Mastra framework scorers and Vitest helpers",
+          "source": "https://mastra.ai/docs/evals/overview",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "Repeat option not established",
+          "source": "https://mastra.ai/docs/evals/overview",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "outcome": {
+          "value": "Separate infrastructure outcome not established",
+          "source": "https://mastra.ai/docs/evals/overview",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "history": {
+          "value": "Scores in configured database; Studio",
+          "source": "https://mastra.ai/docs/evals/overview",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "hosted": {
+          "value": "No; configured storage can be local",
+          "source": "https://mastra.ai/docs/evals/overview",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "TypeScript",
+          "source": "https://mastra.ai/docs/evals/overview",
+          "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "trialkit",
+      "facts": {
+        "version": {
+          "value": "0.1.0 (unpublished)",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/package.json",
+          "retrieved": "2026-11-03",
+          "method": "Read local packages/core/package.json and README pre-release notice",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": "^4.0.0 || ^5.0.0",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json",
+          "retrieved": "2026-11-03",
+          "method": "Read peerDependencies.vitest in local Vitest adapter",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 0,
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/package.json",
+          "retrieved": "2026-11-03",
+          "method": "Count dependencies keys in local core manifest; no registry release",
+          "verified": true
+        },
+        "installPackages": {
+          "value": "Not measured (unpublished)",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/README.md",
+          "retrieved": "2026-11-03",
+          "method": "No registry install available; do not compare a workspace or tarball install to registry dry runs",
+          "verified": false
+        },
+        "runner": {
+          "value": "Vitest, Jest, node:test and pytest adapters; standalone core",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
+          "retrieved": "2026-11-03",
+          "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
+          "verified": true
+        },
+        "repeat": {
+          "value": "trials + verdict; early stop",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
+          "retrieved": "2026-11-03",
+          "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
+          "verified": true
+        },
+        "outcome": {
+          "value": "Typed error apart from fail through trials, cases and sets",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
+          "retrieved": "2026-11-03",
+          "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
+          "verified": true
+        },
+        "history": {
+          "value": "Portable TypeScript/Python JSONL; static HTML reports",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
+          "retrieved": "2026-11-03",
+          "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
+          "verified": true
+        },
+        "hosted": {
+          "value": "No; optional reporters/uploaders",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
+          "retrieved": "2026-11-03",
+          "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
+          "verified": true
+        },
+        "languages": {
+          "value": "TypeScript and Python",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
+          "retrieved": "2026-11-03",
+          "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
+          "verified": true
+        }
+      }
+    }
+  ]
+}

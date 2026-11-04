@@ -40,6 +40,7 @@ test('the Markdown of this repository makes the pages of the site', () => {
     'design/index.md',
     'migrating.md',
     'contributing.md',
+    'comparison.md',
     'reference/index.md',
     'reference/typescript/core.md',
     'reference/python/pytest.md',

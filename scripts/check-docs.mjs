@@ -5,6 +5,7 @@
 // AGENTS.md lists which docs to update when a file changes.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { comparisonProblems } from './comparison.mjs';
 import { localPathProblems } from './local-paths.mjs';
 import { reportProblems } from './reports.mjs';
 
@@ -77,6 +78,7 @@ for (const [, step] of scripts.check.matchAll(/pnpm ([\w:-]+)/g)) {
 
 // Each report block that a doc shows: the text that `trialkit report` writes now (needs `pnpm build`).
 problems.push(...reportProblems());
+problems.push(...comparisonProblems());
 
 // Each JSON and JSON Lines file of examples/ and spec/: no path of the machine that made it.
 problems.push(...localPathProblems());
@@ -85,6 +87,7 @@ for (const problem of problems) console.log(`✗ ${problem}`);
 if (problems.length === 0) {
   console.log('✓ docs name every package, spec file, event, directory and check step');
   console.log('✓ every report block is current');
+  console.log('✓ the comparison block and page are current');
   console.log('✓ no data file of the examples and the spec names a local path');
 }
 process.exitCode = problems.length > 0 ? 1 : 0;

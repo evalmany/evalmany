@@ -14,7 +14,7 @@ The snippets are TypeScript. A Python app uses the same ideas with [`trialkit-co
 - A promptfoo `tests:` row is a test function in a module that `describe_eval` marks, or a row of `@pytest.mark.parametrize`.
 - An assertion is an `assert`, or a scorer that the fixture `score` runs.
 - `--repeat` is `trials`, and `promptfoo eval` is `pytest`.
-- Python has no built-in scorers, judges or model adapters yet. Write a scorer as a function with the `@scorer` decorator.
+- Use `trialkit.scorers` for deterministic checks and `trialkit.judge` for rubric or classifier judges and an OpenAI-compatible model client. Custom scorers can use `@scorer`.
 
 ## From OpenAI Evals
 
@@ -179,7 +179,7 @@ describeEval(
 
 Then `vitest run` replaces the run, and it writes the run to `eval-results/`. `trialkit report eval-results` replaces the dashboard.
 
-In Python, `describe_eval` from [`pytest-trialkit`](../python/pytest/README.md) marks the module, and `@pytest.mark.parametrize` gives the items. An `assert` replaces a `string_check`. Python has no judges yet, so a model grader becomes a scorer of your own (`@scorer`) that calls your model.
+In Python, `describe_eval` from [`pytest-trialkit`](../python/pytest/README.md) marks the module, and `@pytest.mark.parametrize` gives the items. An `assert` replaces a `string_check`; `rubric_judge` or `classifier_judge` replaces a model grader.
 
 ### No equivalent
 

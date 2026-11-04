@@ -51,6 +51,7 @@ export default defineConfig({
           items: [{ autogenerate: { directory: 'examples' } }],
         },
         { slug: 'migrating', label: 'Migrating' },
+        { slug: 'comparison', label: 'Tool comparison' },
         {
           label: 'Reference',
           collapsed: true,

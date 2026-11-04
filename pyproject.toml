@@ -6,12 +6,16 @@ members = ["python/*"]
 trialkit-core = { workspace = true }
 pytest-trialkit = { workspace = true }
 trialkit-report-mlflow = { workspace = true }
+trialkit-scorers = { workspace = true }
+trialkit-judge = { workspace = true }
 
 [dependency-groups]
 dev = [
   "trialkit-core",
   "pytest-trialkit",
   "trialkit-report-mlflow",
+  "trialkit-scorers",
+  "trialkit-judge",
   "pytest>=8",
   "ruff>=0.9",
   "mypy>=2.4",
@@ -65,4 +69,4 @@ python_version = "3.11"
 strict = true
 files = ["python/*/src", "python/*/tests"]
 explicit_package_bases = true
-mypy_path = ["python/core/src", "python/pytest/src", "python/report-mlflow/src"]
+mypy_path = ["python/core/src", "python/pytest/src", "python/report-mlflow/src", "python/scorers/src", "python/judge/src"]

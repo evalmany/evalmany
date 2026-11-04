@@ -4,16 +4,16 @@ Instructions for coding agents and contributors in this repository. Design and p
 
 ## Repository
 
-| Path        | Contents                                                                                              |
-| ----------- | ----------------------------------------------------------------------------------------------------- |
-| `packages/` | TypeScript packages, published as `@trialkit/*` and `trialkit` (pnpm workspace)                       |
-| `python/`   | Python distributions (`trialkit-*` and `pytest-trialkit`), imported as `trialkit.*` (uv workspace)    |
-| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates, shared fixtures                       |
-| `fixtures/` | Private workspaces that run the runner-adapter contract suite per runner version                      |
-| `examples/` | Example apps that use trialkit as an app would                                                        |
-| `scripts/`  | Build, package verification, smoke, contract and docs checks                                          |
-| `site/`     | The docs site (Astro + Starlight); its pages are generated from the repository Markdown at build time |
-| `docs/`     | Design, plan and guides                                                                               |
+| Path        | Contents                                                                                                                                       |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/` | TypeScript packages, published as `@trialkit/*` and `trialkit` (pnpm workspace)                                                                |
+| `python/`   | Python distributions (`trialkit-*` and `pytest-trialkit`), including scorers in `python/scorers/` and judges in `python/judge/` (uv workspace) |
+| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates, shared fixtures                                                                |
+| `fixtures/` | Private workspaces that run the runner-adapter contract suite per runner version                                                               |
+| `examples/` | Example apps that use trialkit as an app would                                                                                                 |
+| `scripts/`  | Build, package verification, smoke, contract and docs checks                                                                                   |
+| `site/`     | The docs site (Astro + Starlight); its pages are generated from the repository Markdown at build time                                          |
+| `docs/`     | Design, plan and guides                                                                                                                        |
 
 ## Commands
 
@@ -25,6 +25,8 @@ node scripts/parity.mjs   # the properties that the TypeScript and Python cores 
 node scripts/contract.mjs jest   # the contract suite for one runner (vitest, jest, node-test) or one fixture workspace (jest-30); run pnpm build first
 node scripts/changed-check.mjs   # which test files `vitest run --changed` selects in the example for a prompt, dataset, unit test, service, eval definition, model wiring or label change; run it after you add a test file or an import to the example
 pnpm docs:reports   # write the report blocks of the docs (`trialkit report` on the histories of the examples); run it after pnpm build, and after a history changes
+pnpm docs:comparison   # write the README comparison block and docs/comparison.md from docs/comparison.json; evidence refresh is manual, no network
+pnpm test:comparison   # comparison generator tests (also included in pnpm test)
 ```
 
 Run `pnpm check` before you commit. CI (`.github/workflows/check.yml`) runs the same command on Linux and Windows.
@@ -186,3 +188,4 @@ Update the docs in the same change as the code. `pnpm check:docs` catches a miss
 | The config-from-db example (`examples/config-from-db`)                                                                                   | its `README.md` and the "History and reports" section of `docs/guide.md`, whose report blocks `pnpm docs:reports` writes; after a change to a row of `db.json`, a prompt, a ticket, the scorer, a label or `src/classify.ts`, delete `history/` when the tickets or the check changed, and record twice with `pnpm record` (paid; a person runs it). Then update the numbers in the README and the expected decision in `promote.test.ts`, or `pnpm test` fails |
 | A workflow in `.github/workflows/`                                                                                                       | the layout table of `CONTRIBUTING.md`; root `README.md` and `docs/design.md` where they describe it                                                                                                                                                                                                                                                                                                                                                             |
 | A history that a report shows (`examples/*/history*`), `REPORTS` in `scripts/reports.mjs`, or the Markdown that `trialkit report` writes | Run `pnpm docs:reports` after `pnpm build`. It makes again each block between `<!-- report:start <name> -->` and `<!-- report:end -->` in the docs, and `pnpm check:docs` fails for a block that is out of date. Never edit a block by hand. The site shows the same blocks and adds the HTML report (`site/scripts/report-pages.mjs`).                                                                                                                         |
+| A competitive fact, version, peer range or dependency count                                                                              | Update `docs/comparison.json`: value, source URL, retrieval date, measurement and verified status for each fact. Run `pnpm docs:comparison`. Never edit the README comparison block or `docs/comparison.md` by hand. `pnpm check:docs` checks both; `pnpm test:comparison` checks rewriting, unverified facts and stale output. The site builds the same generated page.                                                                                        |

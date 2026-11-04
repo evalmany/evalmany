@@ -1204,9 +1204,29 @@ def test_ticket(run, ticket):
 - `eval_suite(definition)` is the definition form, for an `EvalDefinition` that a script shares.
 - A Python run writes the same JSON Lines events as a TypeScript run, so `trialkit report` and `trialkit compare` read both, and a history can mix runs from both. It writes them to `eval-results/` unless you give `reporters`. Both languages write a number as JavaScript does, give one dataset one hash, and read a folder of runs in the same files and the same order.
 - `skip` and `xfail` of an `EvalCase` are a reason (a non-empty string) or `None`. A `False` or an empty string raises a `TypeError` when the run starts, so a row of data with `"xfail": false` cannot hide a failure. In pytest, `eval_case(skip=..., xfail=...)` follows the same rule, and a bad value fails the collection of that test. The closest mark wins: a class with its own `describe_eval` beats the one that it inherits, and the closest `eval_case` replaces the ones farther away.
-- Python has no built-in scorers, judges or model adapters yet. Write your scorers as functions with the `@scorer` decorator. The [README of the pytest adapter](../python/pytest/README.md) has the full reference, and every option with its default.
+- Python has deterministic scorers in [`trialkit-scorers`](../python/scorers/README.md), and judges, calibration and an OpenAI-compatible model client in [`trialkit-judge`](../python/judge/README.md). You can also write a scorer with `@scorer`. The [pytest adapter README](../python/pytest/README.md) has the runner options and their defaults.
 - A coroutine task that ignores cancellation gets one loop turn, then core cancels it again and closes it so it cannot keep a Python session open. Do not call a blocking SDK or `time.sleep` directly in an `async def` task. If it returns after `trial_timeout_ms`, Python reports that it blocked the event loop; a call that never returns cannot be interrupted. Use a plain `def` task for an unbounded synchronous call. `asyncio.to_thread` keeps the loop free, but its default-executor work can delay session shutdown.
 - With pytest-xdist, require `--dist loadfile` (`--dist loadscope` for a class eval) so one eval stays in one worker. If default distribution already split an eval, the partial-run rule of `trialkit compare` catches the partial runs.
+
+An offline judge test can use a fake model reply:
+
+```python
+from trialkit.judge import ModelReply, from_function, rubric_judge
+from trialkit.pytest import describe_eval
+
+model = from_function(
+    "fake:judge",
+    lambda request: ModelReply(text='{"reason":"It gives the limit.","pass":true}', model="fake"),
+)
+judge = rubric_judge(model=model, rubric="The answer gives the 30 day refund limit.")
+pytestmark = describe_eval("refund", task=lambda question: "Refunds are available for 30 days.")
+
+
+def test_refund(run, score):
+    score(judge, run("Can I get a refund?"))
+```
+
+This example makes no network call. Check a judge against a real model by hand, and calibrate it against human labels before relying on it.
 
 
 ## Anti-patterns

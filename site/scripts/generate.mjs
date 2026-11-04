@@ -5,6 +5,7 @@
 //
 //   docs/guide.md, docs/design.md  ->  guide/, design/  (one page for each `##` section)
 //   docs/migrating.md              ->  migrating
+//   docs/comparison.md             ->  comparison
 //   CONTRIBUTING.md                ->  contributing
 //   packages/*/README.md           ->  reference/typescript/<name>
 //   python/*/README.md             ->  reference/python/<name>
@@ -47,6 +48,7 @@ const generatedPaths = [
   'examples',
   'migrating.md',
   'contributing.md',
+  'comparison.md',
 ];
 
 /** The table of the `## Packages` section of the README, and the files that its links name. */
@@ -78,6 +80,7 @@ function sourcesOf(root, rank = []) {
     { file: 'docs/guide.md', route: 'guide', split: true, label: 'Overview' },
     { file: 'docs/design.md', route: 'design', split: true, label: 'Overview' },
     { file: 'docs/migrating.md', route: 'migrating', label: 'Migrating' },
+    { file: 'docs/comparison.md', route: 'comparison', label: 'Tool comparison' },
     { file: 'CONTRIBUTING.md', route: 'contributing', label: 'Contributing' },
   ];
   for (const [dir, group, labelled] of [

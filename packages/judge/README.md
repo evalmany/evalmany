@@ -463,6 +463,5 @@ The adapter always sets `allowSystemInMessages: true`. The messages come from yo
 ## Planned
 
 - A template that matches the verdict rules of the `llm-rubric` of promptfoo, when the license terms for a copied prompt are clear.
-- `trialkit-judge` for Python, reading the same templates.
 - The OpenAI Responses API, in `@trialkit/judge/openai`.
 - Support for the next `openai` and `ai` majors, after the tests of this package pass on them.

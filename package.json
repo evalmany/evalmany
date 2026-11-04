@@ -19,6 +19,8 @@
     "parity": "node scripts/parity.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "docs:reports": "node scripts/reports.mjs",
+    "docs:comparison": "node scripts/comparison.mjs",
+    "test:comparison": "node --test scripts/test/comparison.test.mjs",
     "check:changed": "node scripts/changed-check.mjs",
     "site:dev": "pnpm --filter site dev",
     "site:build": "pnpm --filter site build"

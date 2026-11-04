@@ -1,12 +1,12 @@
 # Judge templates
 
-Prompts for model-graded scorers, as data (design section 8). `@trialkit/judge` (TypeScript) and `trialkit-judge` (Python, planned) read the same files, so both give the same prompts, the same prompt hashes and the same verdict rules.
+Prompts for model-graded scorers, as data (design section 8). `@trialkit/judge` (TypeScript) and `trialkit-judge` (Python) use the same files, prompts, hashes and verdict rules.
 
 ## Files
 
 - One file per template version: `<id>.v<version>.json`, for example `rubric.v1.json`.
 - Never change the text of a released version. A changed prompt gives different verdicts, so it needs a new file (`rubric.v2.json`). Keep the old file: runs that used it stay comparable.
-- A new or changed file also needs a new copy in the TypeScript package. Run `pnpm --filter @trialkit/judge generate`. A test fails when the package copy differs from these files.
+- A new or changed file also needs a new copy in both judge packages. Run `pnpm --filter @trialkit/judge generate` for TypeScript and copy the JSON into the Python judge package. Tests compare the package copies with these files.
 
 | Field         | Meaning                                                                                                                 |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- |

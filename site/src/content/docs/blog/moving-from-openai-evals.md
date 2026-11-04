@@ -172,7 +172,7 @@ describeEval(
 
 Then `vitest run` replaces the run, and it writes the run to `eval-results/`. `trialkit report eval-results` replaces the dashboard.
 
-In Python, `describe_eval` from [`pytest-trialkit`](/trialkit/reference/python/pytest/) marks the module, and `@pytest.mark.parametrize` gives the items. An `assert` replaces a `string_check`. Python has no judges yet, so a model grader becomes a scorer of your own (`@scorer`) that calls your model.
+In Python, `describe_eval` from [`pytest-trialkit`](/trialkit/reference/python/pytest/) marks the module, and `@pytest.mark.parametrize` gives the items. An `assert` replaces a `string_check`; `trialkit.judge.rubric_judge` or `classifier_judge` replaces a model grader.
 
 ## What has no equivalent
 

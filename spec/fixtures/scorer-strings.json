@@ -1,0 +1,26 @@
+[
+  {
+    "why": "BOM is ECMAScript whitespace",
+    "output": "\ufeffbilling\ufeff",
+    "expected": "billing",
+    "pass": true
+  },
+  {
+    "why": "NEXT LINE is not ECMAScript whitespace",
+    "output": "\u0085billing\u0085",
+    "expected": "billing",
+    "pass": false
+  },
+  {
+    "why": "file separator is not ECMAScript whitespace",
+    "output": "\u001cbilling\u001c",
+    "expected": "billing",
+    "pass": false
+  },
+  {
+    "why": "Unicode space and line separators are trimmed",
+    "output": "\u2000\u2028billing\u2029\u3000",
+    "expected": "billing",
+    "pass": true
+  }
+]

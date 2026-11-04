@@ -10,7 +10,9 @@ resolution-markers = [
 members = [
     "pytest-trialkit",
     "trialkit-core",
+    "trialkit-judge",
     "trialkit-report-mlflow",
+    "trialkit-scorers",
 ]
 
 [manifest.dependency-groups]
@@ -26,7 +28,9 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff", specifier = ">=0.9" },
     { name = "trialkit-core", editable = "python/core" },
+    { name = "trialkit-judge", editable = "python/judge" },
     { name = "trialkit-report-mlflow", editable = "python/report-mlflow" },
+    { name = "trialkit-scorers", editable = "python/scorers" },
     { name = "uv-build", specifier = ">=0.12,<0.14" },
 ]
 
@@ -569,9 +573,31 @@ version = "0.1.0"
 source = { editable = "python/core" }
 
 [[package]]
+name = "trialkit-judge"
+version = "0.1.0"
+source = { editable = "python/judge" }
+dependencies = [
+    { name = "trialkit-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "trialkit-core", editable = "python/core" }]
+
+[[package]]
 name = "trialkit-report-mlflow"
 version = "0.1.0"
 source = { editable = "python/report-mlflow" }
+dependencies = [
+    { name = "trialkit-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "trialkit-core", editable = "python/core" }]
+
+[[package]]
+name = "trialkit-scorers"
+version = "0.1.0"
+source = { editable = "python/scorers" }
 dependencies = [
     { name = "trialkit-core" },
 ]

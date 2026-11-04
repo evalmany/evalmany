@@ -30,12 +30,14 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
   - `read-runs/`: odd JSON Lines files (a lone `\r`, a byte order mark in the middle of a file, a byte that is not UTF-8, `NaN`, an integer of 4301 digits, lines nested deeper than 500 levels, schema versions in many forms, a second copy of a run, cut lines, attachments that the reader keeps, file names that sort differently as code points and as UTF-16, and more), and `expected.json`, the runs and the problems that `readRuns` and `read_runs` find in each file, the attachments that they keep, and the order of the files. A `.gitattributes` file keeps the bytes of the files. See [The corpus of odd files](#the-corpus-of-odd-files).
   - `read-cases/`: JSON Lines and CSV case files with BOMs, CRLF, quoted newlines, null marks and invalid rows. `expected.json` lists the cases or the first line and reason for each problem. Both case readers and the parity property use this corpus. See [Cases from a file](#cases-from-a-file).
   - `read-folders.json`: folders that `readRuns` and `read_runs` read, and what they find: which files they take (also symlinks to files and to folders), the order of the files, and which of two files that hold one run gives the run. A test makes each folder, so no symlink sits in the repository. See [Folders that a reader reads](#folders-that-a-reader-reads).
+  - `judge-prompts/`: `cases.json` pins rendered rubric and classifier prompts and `promptHash` for versions 1 and 2, including literal placeholder text and a structured expected value that must not be sent by default. `packages/judge/test/prompt-fixtures.test.ts` and `python/judge/tests/test_prompt_fixtures.py` run the same cases.
+  - `scorer-strings.json`: shared `exact(trim=True)` boundaries. Both languages trim ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C.
 - `judge-templates/`: judge prompts as versioned data (design section 8).
   - `README.md`: the contract that every implementation follows: the file format, the placeholders, how to render a prompt, how to read a reply, and what a judge records.
   - `rubric.v1.json`: grades one output against a rubric. The reply is `{ "reason", "pass" }`.
   - `classifier.v1.json`: picks one label from a list. The reply is `{ "reason", "label" }`.
   - `rubric.v2.json`, `classifier.v2.json`: the same prompts as version 1, with a `<context>` part and the placeholder `{{context}}` in `user`. For a judge that needs the sources of a retrieval, for example faithfulness.
-  - The TypeScript package `@trialkit/judge` ships a copy of these files (`src/templates.ts`, made with `pnpm --filter @trialkit/judge generate`), and a test fails when the copy differs. The Python judge package (planned) will read the same files.
+  - The TypeScript package ships a copy as `src/templates.ts` (`pnpm --filter @trialkit/judge generate`); the Python judge wheel ships copies as JSON. Tests compare each copy with these files.
 
 Change a contract here first, then update each implementation in the same commit.
 
