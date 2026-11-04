@@ -27,16 +27,20 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
   - `error-classes.json`: which thrown values end a trial in `error` or `fail`. See [Error classification](#error-classification).
   - `event-values.json`: what a value in an event may be: the value of `ctx.attach` and the `data` of a score, and the error for a value that is not JSON, also when it has two problems. See [Values in events](#values-in-events).
   - `spans/`: `valid.json`, `invalid.json` and `projections.json` pin the span list, validation errors and projections. See [Agent spans](#agent-spans).
+  - `trajectory-policy.json`: forbidden tools, call-count limits, repeated identical calls, and missing evidence for `toolPolicy` / `tool_policy`.
+  - `otel-spans.json`: equivalent SDK span inputs and their normalized core spans for the TypeScript and Python OpenTelemetry importers.
   - `read-runs/`: odd JSON Lines files (a lone `\r`, a byte order mark in the middle of a file, a byte that is not UTF-8, `NaN`, an integer of 4301 digits, lines nested deeper than 500 levels, schema versions in many forms, a second copy of a run, cut lines, attachments that the reader keeps, file names that sort differently as code points and as UTF-16, and more), and `expected.json`, the runs and the problems that `readRuns` and `read_runs` find in each file, the attachments that they keep, and the order of the files. A `.gitattributes` file keeps the bytes of the files. See [The corpus of odd files](#the-corpus-of-odd-files).
   - `read-cases/`: JSON Lines and CSV case files with BOMs, CRLF, quoted newlines, null marks and invalid rows. `expected.json` lists the cases or the first line and reason for each problem. Both case readers and the parity property use this corpus. See [Cases from a file](#cases-from-a-file).
   - `read-folders.json`: folders that `readRuns` and `read_runs` read, and what they find: which files they take (also symlinks to files and to folders), the order of the files, and which of two files that hold one run gives the run. A test makes each folder, so no symlink sits in the repository. See [Folders that a reader reads](#folders-that-a-reader-reads).
   - `judge-prompts/`: `cases.json` pins rendered rubric and classifier prompts and `promptHash` for versions 1 and 2, including literal placeholder text and a structured expected value that must not be sent by default. `packages/judge/test/prompt-fixtures.test.ts` and `python/judge/tests/test_prompt_fixtures.py` run the same cases.
+    `trajectory.json` pins the selected span transcript, rendered trajectory prompt and its hash in both languages.
   - `scorer-strings.json`: shared `exact(trim=True)` boundaries. Both languages trim ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C.
 - `judge-templates/`: judge prompts as versioned data (design section 8).
   - `README.md`: the contract that every implementation follows: the file format, the placeholders, how to render a prompt, how to read a reply, and what a judge records.
   - `rubric.v1.json`: grades one output against a rubric. The reply is `{ "reason", "pass" }`.
   - `classifier.v1.json`: picks one label from a list. The reply is `{ "reason", "label" }`.
   - `rubric.v2.json`, `classifier.v2.json`: the same prompts as version 1, with a `<context>` part and the placeholder `{{context}}` in `user`. For a judge that needs the sources of a retrieval, for example faithfulness.
+  - `trajectory.v1.json`: grades an ordered agent transcript against a rubric, with the same strict verdict reply as `rubric.v1`.
   - The TypeScript package ships a copy as `src/templates.ts` (`pnpm --filter @trialkit/judge generate`); the Python judge wheel ships copies as JSON. Tests compare each copy with these files.
 
 Change a contract here first, then update each implementation in the same commit.
@@ -88,6 +92,25 @@ For `toolCalls` / `tool_calls`, select spans whose `gen_ai.operation.name` is `e
 
 `problem` reports a depth of `501`, the first level beyond the limit, rather than describing the entire deeply nested value. The size row has exactly 1,048,577 bytes after its tags expand. The too-many row has unique ids, so its count is its first problem.
 
+
+### OpenTelemetry imports
+
+`spansOf` in `@trialkit/core/otel` and `spans_of` in `trialkit.core.otel` import finished SDK spans through structural interfaces. They do not register a provider, read tracing globals or require an SDK dependency.
+
+- One collection belongs to one trace. Reject mixed trace ids, duplicate span ids, cycles, invalid contexts and unfinished spans.
+- Emit included parents before children. Among eligible spans, use source start time, then input position. A parent outside the collection is omitted, so a subtree can be imported without an invented parent.
+- Preserve attributes and status. SDK error status maps to `error`; unset and OK map to `ok`. Resources, events and links are not core span fields and are not imported.
+- Decode JSON strings only for `gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`. Keep malformed JSON and all other strings unchanged. TypeScript omits top-level `undefined` attributes; Python converts mappings and tuples to JSON objects and arrays.
+- Without an origin, omit `start` and `end`. With an explicit trial origin (`origin` in epoch milliseconds for TypeScript; `origin_ns` in epoch nanoseconds for Python), convert source times to relative milliseconds. Reject an origin after a span's start; do not clamp or invent timestamps.
+- Pass the complete normalized list through core's span validator. Its count, size, depth and snapshot rules still apply.
+
+### Trajectory scoring
+
+Required calls and their order use the existing `toolCalls` / `tool_calls` scorer. `toolPolicy` / `tool_policy` adds forbidden names, a maximum call count and a ban on repeated identical calls. It requires an active restriction. Repeated calls have the same name and canonical JSON arguments; missing arguments differ from explicit `null`. Failed tool calls still count.
+
+A missing span list is a misuse error, not evidence of zero tool calls. A non-empty list with no tool operations does prove zero recorded calls. A tool operation without a valid name is invalid evidence. The policy returns a binary score; version `1`.
+
+`trajectoryJudge` / `trajectory_judge` sends the ordered span transcript through `trajectory.v1`. It includes span names, ids, parents, status and selected GenAI model/message/tool attributes, not timing or unrelated attributes. It rejects missing spans before a model call. Input and reference defaults, strict reply parsing, error classification and usage attribution match the rubric judge. Order alone does not prove that a model used a tool result.
 
 ## Scenario files
 

@@ -48,4 +48,20 @@ definition = EvalDefinition(
 | `set_match`     | `name="set-match"`, `metric="f1"`, `threshold=1`, `output=None`, `expected` from case             | Compares iterables of strings and finite numbers, except bare strings, bytes and mappings; `metric` is `f1`, `jaccard`, `precision` or `recall`. Two empty sets score 1. Version `1`.                                                  |
 | `edit_distance` | `name="edit-distance"`, `threshold=0.8`, `ignore_case=False`, `output=None`, `expected` from case | Levenshtein similarity over code points. Each string is limited to 10,000 code points. Version `1`.                                                                                                                                    |
 | `tool_calls`    | `name="tool-calls"`, `order="exact"`, `args="equal"`, `output=None`, `expected` from case         | Checks calls `{ "name": ..., "args": ... }`; `order` is `exact`, `in_order` (also `inOrder`) or `any`; `args` is `equal`, `subset` or `ignore`. Uses recorded `ctx.spans` when non-empty, even if no span is a tool call. Version `2`. |
+| `tool_policy`   | `name="tool-policy"`, `forbidden=()`, `max_calls=None`, `allow_repeated=True`                     | Binary restrictions on recorded tool calls only; no output or expected picker. Version `1`.                                                                                                                                            |
 | `schema`        | `schema` required, `name="schema"`, `output=None`                                                 | A mapping with `"~standard": {"validate": callable}`. The callable returns `{"value": ...}` or `{"issues": [{"message": ..., "path": [...]}]}` and may be async. Version `1`.                                                          |
+
+## Recorded tool policy
+
+`tool_policy` enforces limits without duplicating `tool_calls` matching:
+
+```python
+from trialkit.scorers import tool_calls, tool_policy
+
+required = tool_calls(order="in_order", args="ignore", expected=[{"name": "lookup"}])
+limits = tool_policy(forbidden=["delete"], max_calls=3, allow_repeated=False)
+```
+
+- `name` defaults to `"tool-policy"` and must be non-empty. `forbidden` is a list or tuple of non-empty, case-sensitive tool names; default: `()`. `max_calls` is a finite nonnegative integer (an integral float is accepted); `None` means no maximum. `allow_repeated` is a boolean; default: `True`. Set at least one active restriction. Invalid options fail when the scorer is made; forbidden names are snapshotted.
+- A repeated call has the same name and canonical JSON arguments. Object key order does not matter. Missing arguments differ from explicit `None` and `{}`. Named tool spans with error status still count toward every restriction. A violation scores 0 and fails; otherwise the score is 1.
+- The scorer reads `ctx.spans`, never the task output or case expected value. Missing or empty recorded spans, or a tool operation without a non-empty name, end the trial in `error`. Model-only recorded spans contain zero tool calls and can pass. Use `tool_calls` for required tools and exact, in-order or unordered matching.

@@ -7,6 +7,7 @@ import {
   loadTemplate,
   rubricV1,
   rubricV2,
+  trajectoryV1,
 } from '../src/index.js';
 import { renderTemplate } from '../src/template.js';
 import * as shipped from '../src/templates.js';
@@ -77,12 +78,22 @@ describe('the templates in the package', () => {
     }
   });
 
+  it('has trajectory.v1 with a verdict and no separate context', () => {
+    expect([trajectoryV1.id, trajectoryV1.version, trajectoryV1.output]).toEqual([
+      'trajectory',
+      '1',
+      'verdict',
+    ]);
+    expect(trajectoryV1.user).not.toContain('{{context}}');
+  });
+
   it('ask for the reason before the verdict', () => {
     for (const [t, verdict] of [
       [rubricV1, 'pass'],
       [rubricV2, 'pass'],
       [classifierV1, 'label'],
       [classifierV2, 'label'],
+      [trajectoryV1, 'pass'],
     ] as const) {
       const { properties, required } = t.schema;
       expect(keysOf(properties)).toEqual(['reason', verdict]);
@@ -97,7 +108,7 @@ describe('the templates in the package', () => {
     expect(classifierV1.system).toContain('{{rubric}}');
     expect(classifierV1.system).toContain('{{choices}}');
     expect(classifierV2.system).toContain('{{choices}}');
-    for (const t of [rubricV1, rubricV2, classifierV1, classifierV2]) {
+    for (const t of [rubricV1, rubricV2, classifierV1, classifierV2, trajectoryV1]) {
       for (const name of ['input', 'expected', 'output']) {
         expect(t.user).toContain(`{{${name}}}`);
         expect(t.system).not.toContain(`{{${name}}}`);

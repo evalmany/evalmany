@@ -58,18 +58,19 @@ export const triageEval = defineEval({
 
 ## Scorers
 
-| Scorer         | Passes when                                                  | Options and defaults                                              |
-| -------------- | ------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `exact`        | The output deep-equals the expected value                    | `name = 'exact'`, `ignoreCase = false`, `trim = false`            |
-| `includes`     | The output has every expected string (`all`), or one (`any`) | `name = 'includes'`, `mode = 'all'`, `ignoreCase = false`         |
-| `regex`        | The pattern matches the output                               | `name = 'regex'`, `pattern` (required)                            |
-| `numeric`      | `\|output - expected\| <= tolerance`                         | `name = 'numeric'`, `tolerance = 0`, `scale` (partial credit)     |
-| `setMatch`     | The set metric is at least `threshold`                       | `name = 'set-match'`, `metric = 'f1'`, `threshold = 1`            |
-| `toolCalls`    | Every expected tool call matches                             | `name = 'tool-calls'`, `order = 'exact'`, `args = 'equal'`        |
-| `editDistance` | The similarity is at least `threshold`                       | `name = 'edit-distance'`, `threshold = 0.8`, `ignoreCase = false` |
-| `schema`       | A Standard Schema v1 validator finds no issue                | `name = 'schema'`, `schema` (required)                            |
+| Scorer         | Passes when                                                  | Options and defaults                                                               |
+| -------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `exact`        | The output deep-equals the expected value                    | `name = 'exact'`, `ignoreCase = false`, `trim = false`                             |
+| `includes`     | The output has every expected string (`all`), or one (`any`) | `name = 'includes'`, `mode = 'all'`, `ignoreCase = false`                          |
+| `regex`        | The pattern matches the output                               | `name = 'regex'`, `pattern` (required)                                             |
+| `numeric`      | `\|output - expected\| <= tolerance`                         | `name = 'numeric'`, `tolerance = 0`, `scale` (partial credit)                      |
+| `setMatch`     | The set metric is at least `threshold`                       | `name = 'set-match'`, `metric = 'f1'`, `threshold = 1`                             |
+| `toolCalls`    | Every expected tool call matches                             | `name = 'tool-calls'`, `order = 'exact'`, `args = 'equal'`                         |
+| `toolPolicy`   | Recorded tool calls obey every configured restriction        | `name = 'tool-policy'`, `forbidden = []`, `maxCalls` unset, `allowRepeated = true` |
+| `editDistance` | The similarity is at least `threshold`                       | `name = 'edit-distance'`, `threshold = 0.8`, `ignoreCase = false`                  |
+| `schema`       | A Standard Schema v1 validator finds no issue                | `name = 'schema'`, `schema` (required)                                             |
 
-Every scorer takes an `output` picker, and all but `regex` and `schema` take `expected` (see [Pickers](#pickers)). Factories return `version: '1'`, except `toolCalls`, which returns `version: '2'`.
+Every scorer except `toolPolicy` takes an `output` picker. All but `regex`, `schema` and `toolPolicy` take `expected` (see [Pickers](#pickers)). Factories return `version: '1'`, except `toolCalls`, which returns `version: '2'`.
 
 The names of the scorers of one eval must differ, so give a name to a second scorer of the same kind. Each factory checks its options when you call it: a bad threshold, tolerance, mode or pattern throws at once. So does an `expected` value in the options that the scorer cannot use. `exact` is the exception: it checks its JSON values when it scores.
 
@@ -179,6 +180,22 @@ const scorer = toolCalls({
 
 Arguments must be an object of JSON values, as `canonicalJson` in `@trialkit/core/util` reads them. A `Date` counts as its text, and a member that is a function or `undefined` is left out. Text that holds JSON (the `arguments` string of some SDKs) is refused: parse it first. Bad arguments in `expected` end the trial in `error`, as every unusable `expected` does. Bad arguments in the output are a wrong answer: the score fails, with the message as the reason.
 
+### `toolPolicy({ name = 'tool-policy', forbidden = [], maxCalls?, allowRepeated = true })`
+
+Enforces limits on recorded `execute_tool` spans. `ToolPolicyOptions` has these options only; the scorer does not read the task output or an expected value. The score is 1 for a pass and 0 for a violation, with `version: '1'`.
+
+```ts
+import { toolCalls, toolPolicy } from '@trialkit/scorers';
+
+const required = toolCalls({ order: 'inOrder', args: 'ignore', expected: [{ name: 'lookup' }] });
+const limits = toolPolicy({ forbidden: ['delete'], maxCalls: 3, allowRepeated: false });
+```
+
+- `forbidden` is an array of non-empty, case-sensitive tool names. Default: `[]`. `maxCalls` is a finite integer of 0 or more; by default there is no limit. `allowRepeated` is a boolean; default: `true`. A repeat has the same tool name and canonical JSON arguments, including nested object key order. Missing arguments differ from explicit `null` and `{}`. Named error spans still count.
+- Set at least one active restriction: a forbidden name, a maximum, or `allowRepeated: false`. The factory rejects empty names, invalid options and a policy with no restriction. Explicit `undefined` takes the default. It snapshots the forbidden names.
+- Missing or empty recorded spans end the trial in `error`, before a policy verdict. A recorded model-only trajectory has zero tool calls and can pass. An unnamed tool operation is invalid evidence and also ends in `error`. Use `toolCalls` for required names and exact, in-order or unordered matching; a policy adds no second matcher.
+
+
 ### `editDistance({ name = 'edit-distance', threshold = 0.8, ignoreCase?, output?, expected? })`
 
 The value is `1 - levenshtein / longest`, counted in code points. Two empty strings give 1. Passes when the value is at least `threshold`. Strings are not normalized, so precomposed and decomposed forms of a letter differ. `ignoreCase` defaults to `false`.
@@ -211,6 +228,7 @@ A score has a `reason` that shows what the scorer compared. The scorers describe
 A scorer throws for input that it cannot score. Core sorts a throw by one rule (see [Errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors) in the `@trialkit/core` README):
 
 - An unusable `expected` value (missing, `undefined`, or refused by the scorer) is a mistake in the dataset, so the trial ends in `error`.
+- Missing recorded evidence or an unnamed tool operation in `toolPolicy` is misuse, so the trial ends in `error`.
 - An unusable output (the wrong kind, a non-finite number) is a wrong answer. The score does not pass (value 0, the message as the reason), and the trial fails.
 - An error about infrastructure (an HTTP error status, a network failure) ends the trial in `error`.
 

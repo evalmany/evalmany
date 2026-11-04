@@ -3,7 +3,7 @@
 from trialkit.core import Scorer
 
 from ._calibrate import CalibrationError, CalibrationReport, Disagreement, LabeledOutput, calibrate
-from ._judge import classifier_judge, rubric_judge
+from ._judge import classifier_judge, rubric_judge, trajectory_judge
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest, from_function, openai_model
 from ._templates import (
     JudgeTemplate,
@@ -12,6 +12,7 @@ from ._templates import (
     load_template,
     rubric_v1,
     rubric_v2,
+    trajectory_v1,
 )
 
 __all__ = [
@@ -35,4 +36,6 @@ __all__ = [
     "rubric_judge",
     "rubric_v1",
     "rubric_v2",
+    "trajectory_judge",
+    "trajectory_v1",
 ]

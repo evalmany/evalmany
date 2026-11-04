@@ -9,7 +9,8 @@ import {
   type TemplateOutput,
   type TemplateVars,
 } from './template.js';
-import { classifierV1, classifierV2, rubricV1, rubricV2 } from './templates.js';
+import { classifierV1, classifierV2, rubricV1, rubricV2, trajectoryV1 } from './templates.js';
+import { trajectoryText } from './trajectory.js';
 
 /** What the prompt shows when a case has no reference answer. */
 const NO_EXPECTED = '(none)';
@@ -65,6 +66,12 @@ export interface JudgeOptions<I, O, E> {
   temperature?: number;
 }
 
+/** A process judge always grades recorded spans, not an output picker or separate context. */
+export type TrajectoryJudgeOptions<E = unknown> = Pick<
+  JudgeOptions<unknown, unknown, E>,
+  'model' | 'rubric' | 'name' | 'expected' | 'temperature'
+>;
+
 export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
   /** The labels that the judge can pick, each with its score from 0 to 1. */
   choices: Readonly<Record<string, number>>;
@@ -82,7 +89,7 @@ interface Reading {
 
 interface Setup {
   /** The name of the public function, for error messages. */
-  judge: 'rubricJudge' | 'classifierJudge';
+  judge: 'rubricJudge' | 'classifierJudge' | 'trajectoryJudge';
   name: string;
   template: JudgeTemplate;
   /** The placeholder values that are the same for every case. */
@@ -114,6 +121,37 @@ export function rubricJudge<I = unknown, O = unknown, E = unknown>(
       return { value: pass ? 1 : 0, pass, reason };
     },
   });
+}
+
+/** Grades the ordered recorded trajectory with the rubric judge's strict verdict pipeline. */
+export function trajectoryJudge<I = unknown, O = unknown, E = unknown>(
+  options: TrajectoryJudgeOptions<E>,
+): Scorer<I, O, E> {
+  if (options.name !== undefined && (typeof options.name !== 'string' || options.name === '')) {
+    throw new TypeError(
+      `trajectoryJudge: name must be a non-empty string, got ${describeValue(options.name)}`,
+    );
+  }
+  const selected: JudgeOptions<I, string, E> = { model: options.model, rubric: options.rubric };
+  if (options.expected !== undefined) selected.expected = options.expected;
+  if (options.temperature !== undefined) selected.temperature = options.temperature;
+  const judge = judgeScorer(selected, {
+    judge: 'trajectoryJudge',
+    name: options.name ?? 'trajectory',
+    template: templateFor('trajectoryJudge', trajectoryV1, 'verdict'),
+    vars: { rubric: rubricText('trajectoryJudge', options.rubric) },
+    read(reply) {
+      const { reason, pass } = parseVerdict(reply);
+      return { value: pass ? 1 : 0, pass, reason };
+    },
+  });
+  return {
+    name: judge.name,
+    version: judge.version,
+    score(args) {
+      return judge.score({ ...args, output: trajectoryText(judge.name, args.spans) });
+    },
+  };
 }
 
 /**

@@ -1,0 +1,441 @@
+{
+  "originMs": 1700000000000,
+  "originNs": "1700000000000000000",
+  "originAfterStartMs": 1700000000001,
+  "originAfterStartNs": "1700000000001000000",
+  "source": [
+    {
+      "name": "execute_tool lookup_order",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00000000000000a2",
+      "parentSpanId": "00000000000000a1",
+      "startNs": "1700000000002000001",
+      "endNs": "1700000000002000501",
+      "statusCode": 1,
+      "attributes": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "lookup_order",
+        "gen_ai.tool.call.id": "call-1",
+        "gen_ai.tool.call.arguments": "{\"orderId\":\"42\",\"flags\":[true,false]}",
+        "gen_ai.tool.call.result": "{\"status\":\"shipped\"}"
+      }
+    },
+    {
+      "name": "imported subtree",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00000000000000a5",
+      "parentSpanId": "00000000000000ff",
+      "startNs": "1700000000000500000",
+      "endNs": "1700000000000600000",
+      "statusCode": 0,
+      "attributes": {
+        "external": true
+      }
+    },
+    {
+      "name": "chat gpt-5-mini",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00000000000000a1",
+      "startNs": "1700000000003000000",
+      "endNs": "1700000000008000000",
+      "statusCode": 1,
+      "attributes": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "gpt-5-mini",
+        "gen_ai.input.messages": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"Need an order update.\"}]}]",
+        "gen_ai.system_instructions": "NaN",
+        "opaque.json": "{\"must\":\"stay a string\"}",
+        "number": 7
+      }
+    },
+    {
+      "name": "chat response",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00000000000000a3",
+      "parentSpanId": "00000000000000a2",
+      "startNs": "1700000000004000000",
+      "endNs": "1700000000004250000",
+      "statusCode": 1,
+      "attributes": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.output.messages": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"It shipped.\"}]}]"
+      }
+    },
+    {
+      "name": "same-start sibling",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00000000000000a4",
+      "parentSpanId": "00000000000000a1",
+      "startNs": "1700000000004000000",
+      "endNs": "1700000000004500000",
+      "statusCode": 1,
+      "attributes": {
+        "sameStart": true
+      }
+    },
+    {
+      "name": "execute_tool track_shipment",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "spanId": "00000000000000a6",
+      "parentSpanId": "00000000000000a1",
+      "startNs": "1700000000005000001",
+      "endNs": "1700000000006000002",
+      "statusCode": 2,
+      "attributes": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "track_shipment",
+        "gen_ai.tool.call.id": "call-2",
+        "gen_ai.tool.call.arguments": "{\"shipment\":\"ship-7\"}",
+        "gen_ai.tool.definitions": "[{\"name\":\"track_shipment\"}]",
+        "gen_ai.tool.call.result": "Infinity",
+        "lookalike.json": "[\"do not decode\"]"
+      }
+    }
+  ],
+  "expected": {
+    "withoutOrigin": [
+      {
+        "name": "imported subtree",
+        "spanId": "00000000000000a5",
+        "attributes": {
+          "external": true
+        },
+        "status": "ok"
+      },
+      {
+        "name": "chat gpt-5-mini",
+        "spanId": "00000000000000a1",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-5-mini",
+          "gen_ai.input.messages": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "type": "text",
+                  "content": "Need an order update."
+                }
+              ]
+            }
+          ],
+          "gen_ai.system_instructions": "NaN",
+          "opaque.json": "{\"must\":\"stay a string\"}",
+          "number": 7
+        },
+        "status": "ok"
+      },
+      {
+        "name": "execute_tool lookup_order",
+        "spanId": "00000000000000a2",
+        "parentSpanId": "00000000000000a1",
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "lookup_order",
+          "gen_ai.tool.call.id": "call-1",
+          "gen_ai.tool.call.arguments": {
+            "orderId": "42",
+            "flags": [true, false]
+          },
+          "gen_ai.tool.call.result": {
+            "status": "shipped"
+          }
+        },
+        "status": "ok"
+      },
+      {
+        "name": "chat response",
+        "spanId": "00000000000000a3",
+        "parentSpanId": "00000000000000a2",
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.output.messages": [
+            {
+              "role": "assistant",
+              "parts": [
+                {
+                  "type": "text",
+                  "content": "It shipped."
+                }
+              ]
+            }
+          ]
+        },
+        "status": "ok"
+      },
+      {
+        "name": "same-start sibling",
+        "spanId": "00000000000000a4",
+        "parentSpanId": "00000000000000a1",
+        "attributes": {
+          "sameStart": true
+        },
+        "status": "ok"
+      },
+      {
+        "name": "execute_tool track_shipment",
+        "spanId": "00000000000000a6",
+        "parentSpanId": "00000000000000a1",
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "track_shipment",
+          "gen_ai.tool.call.id": "call-2",
+          "gen_ai.tool.call.arguments": {
+            "shipment": "ship-7"
+          },
+          "gen_ai.tool.definitions": [
+            {
+              "name": "track_shipment"
+            }
+          ],
+          "gen_ai.tool.call.result": "Infinity",
+          "lookalike.json": "[\"do not decode\"]"
+        },
+        "status": "error"
+      }
+    ],
+    "withOrigin": [
+      {
+        "name": "imported subtree",
+        "spanId": "00000000000000a5",
+        "start": 0.5,
+        "end": 0.6,
+        "attributes": {
+          "external": true
+        },
+        "status": "ok"
+      },
+      {
+        "name": "chat gpt-5-mini",
+        "spanId": "00000000000000a1",
+        "start": 3,
+        "end": 8,
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.request.model": "gpt-5-mini",
+          "gen_ai.input.messages": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "type": "text",
+                  "content": "Need an order update."
+                }
+              ]
+            }
+          ],
+          "gen_ai.system_instructions": "NaN",
+          "opaque.json": "{\"must\":\"stay a string\"}",
+          "number": 7
+        },
+        "status": "ok"
+      },
+      {
+        "name": "execute_tool lookup_order",
+        "spanId": "00000000000000a2",
+        "parentSpanId": "00000000000000a1",
+        "start": 2.000001,
+        "end": 2.000501,
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "lookup_order",
+          "gen_ai.tool.call.id": "call-1",
+          "gen_ai.tool.call.arguments": {
+            "orderId": "42",
+            "flags": [true, false]
+          },
+          "gen_ai.tool.call.result": {
+            "status": "shipped"
+          }
+        },
+        "status": "ok"
+      },
+      {
+        "name": "chat response",
+        "spanId": "00000000000000a3",
+        "parentSpanId": "00000000000000a2",
+        "start": 4,
+        "end": 4.25,
+        "attributes": {
+          "gen_ai.operation.name": "chat",
+          "gen_ai.output.messages": [
+            {
+              "role": "assistant",
+              "parts": [
+                {
+                  "type": "text",
+                  "content": "It shipped."
+                }
+              ]
+            }
+          ]
+        },
+        "status": "ok"
+      },
+      {
+        "name": "same-start sibling",
+        "spanId": "00000000000000a4",
+        "parentSpanId": "00000000000000a1",
+        "start": 4,
+        "end": 4.5,
+        "attributes": {
+          "sameStart": true
+        },
+        "status": "ok"
+      },
+      {
+        "name": "execute_tool track_shipment",
+        "spanId": "00000000000000a6",
+        "parentSpanId": "00000000000000a1",
+        "start": 5.000001,
+        "end": 6.000002,
+        "attributes": {
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "track_shipment",
+          "gen_ai.tool.call.id": "call-2",
+          "gen_ai.tool.call.arguments": {
+            "shipment": "ship-7"
+          },
+          "gen_ai.tool.definitions": [
+            {
+              "name": "track_shipment"
+            }
+          ],
+          "gen_ai.tool.call.result": "Infinity",
+          "lookalike.json": "[\"do not decode\"]"
+        },
+        "status": "error"
+      }
+    ]
+  },
+  "invalid": [
+    {
+      "title": "unfinished span",
+      "spans": [
+        {
+          "name": "unfinished",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "00000000000000b1",
+          "startNs": "1700000000000000000",
+          "endNs": "1700000000000000001",
+          "ended": false,
+          "statusCode": 1,
+          "attributes": {}
+        }
+      ]
+    },
+    {
+      "title": "invalid span id",
+      "spans": [
+        {
+          "name": "bad id",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "not-a-span-id",
+          "startNs": "1700000000000000000",
+          "endNs": "1700000000000000001",
+          "statusCode": 1,
+          "attributes": {}
+        }
+      ]
+    },
+    {
+      "title": "end before start",
+      "spans": [
+        {
+          "name": "bad time",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "00000000000000b2",
+          "startNs": "1700000000000000002",
+          "endNs": "1700000000000000001",
+          "statusCode": 1,
+          "attributes": {}
+        }
+      ]
+    },
+    {
+      "title": "invalid status",
+      "spans": [
+        {
+          "name": "bad status",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "00000000000000b3",
+          "startNs": "1700000000000000000",
+          "endNs": "1700000000000000001",
+          "statusCode": 9,
+          "attributes": {}
+        }
+      ]
+    },
+    {
+      "title": "multiple traces",
+      "spans": [
+        {
+          "name": "first trace",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "00000000000000b4",
+          "startNs": "1700000000000000000",
+          "endNs": "1700000000000000001",
+          "statusCode": 1,
+          "attributes": {}
+        },
+        {
+          "name": "second trace",
+          "traceId": "70d8a13a4a9e12d6f86e2b2e0e5a2c1d",
+          "spanId": "00000000000000b5",
+          "startNs": "1700000000000000002",
+          "endNs": "1700000000000000003",
+          "statusCode": 1,
+          "attributes": {}
+        }
+      ]
+    },
+    {
+      "title": "duplicate span ids",
+      "spans": [
+        {
+          "name": "first duplicate",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "00000000000000b6",
+          "startNs": "1700000000000000000",
+          "endNs": "1700000000000000001",
+          "statusCode": 1,
+          "attributes": {}
+        },
+        {
+          "name": "second duplicate",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "00000000000000b6",
+          "startNs": "1700000000000000002",
+          "endNs": "1700000000000000003",
+          "statusCode": 1,
+          "attributes": {}
+        }
+      ]
+    },
+    {
+      "title": "parent cycle",
+      "spans": [
+        {
+          "name": "first cycle",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "00000000000000b7",
+          "parentSpanId": "00000000000000b8",
+          "startNs": "1700000000000000000",
+          "endNs": "1700000000000000001",
+          "statusCode": 1,
+          "attributes": {}
+        },
+        {
+          "name": "second cycle",
+          "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "spanId": "00000000000000b8",
+          "parentSpanId": "00000000000000b7",
+          "startNs": "1700000000000000002",
+          "endNs": "1700000000000000003",
+          "statusCode": 1,
+          "attributes": {}
+        }
+      ]
+    }
+  ]
+}

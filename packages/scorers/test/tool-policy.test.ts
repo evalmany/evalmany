@@ -1,0 +1,147 @@
+import { readFileSync } from 'node:fs';
+import { defineEval, runEval, type Span } from '@trialkit/core';
+import { describe, expect, it } from 'vitest';
+import { type ToolPolicyOptions, toolPolicy } from '../src/index.js';
+import { caseOf, ctx } from './helpers.js';
+
+interface PolicyCase {
+  name: string;
+  options: ToolPolicyOptions;
+  spans?: Span[];
+  pass?: boolean;
+  reason?: string;
+  error?: string;
+}
+
+const fixture = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/trajectory-policy.json', import.meta.url), 'utf8'),
+) as {
+  version: string;
+  cases: PolicyCase[];
+  invalidOptions: { options: ToolPolicyOptions; error: string }[];
+};
+
+const modelSpan: Span = {
+  name: 'chat',
+  spanId: 'model',
+  attributes: { 'gen_ai.operation.name': 'chat' },
+  status: 'ok',
+};
+
+function lookup(spanId: string): Span {
+  return {
+    name: 'lookup',
+    spanId,
+    attributes: { 'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'lookup' },
+    status: 'ok',
+  };
+}
+
+describe('toolPolicy shared contract', () => {
+  it.each(fixture.cases)('$name', async (row) => {
+    const scorer = toolPolicy(row.options);
+    expect(scorer.version).toBe(fixture.version);
+    const args = {
+      evalCase: caseOf(),
+      // A task output is not recorded evidence, even when it looks like a tool call.
+      output: [{ name: 'forged', args: {} }],
+      ctx,
+      ...(row.spans !== undefined && { spans: row.spans }),
+    };
+    if (row.error !== undefined) {
+      expect(() => scorer.score(args)).toThrow(row.error);
+    } else {
+      expect(await scorer.score(args)).toEqual({
+        value: Number(row.pass),
+        pass: row.pass,
+        reason: row.reason,
+      });
+    }
+  });
+
+  it.each(fixture.invalidOptions)('rejects $options at construction', ({ options, error }) => {
+    expect(() => toolPolicy(options)).toThrow(error);
+  });
+
+  it.each([NaN, Infinity, -Infinity])('rejects non-finite maxCalls %s', (maxCalls) => {
+    expect(() => toolPolicy({ maxCalls })).toThrow('maxCalls must be a finite integer');
+  });
+
+  it.each([
+    { name: null, maxCalls: 1 },
+    { forbidden: new Array<string>(1) },
+    { maxCalls: 1, allowRepeated: null },
+    { maxCalls: 1, forbidden: null },
+  ])('rejects invalid names or option types $name', (options) => {
+    expect(() => toolPolicy(options as ToolPolicyOptions)).toThrow(TypeError);
+  });
+
+  it('takes defaults for explicit undefined options', async () => {
+    const scorer = toolPolicy({
+      name: undefined,
+      forbidden: undefined,
+      maxCalls: 0,
+      allowRepeated: undefined,
+    });
+    expect(scorer.name).toBe('tool-policy');
+    expect(
+      await scorer.score({ evalCase: caseOf(), output: null, ctx, spans: [modelSpan] }),
+    ).toEqual({
+      value: 1,
+      pass: true,
+      reason: 'allowed 0 tool calls',
+    });
+    expect(toolPolicy({ forbidden: ['delete'], maxCalls: undefined }).version).toBe('1');
+    expect(() => toolPolicy({ maxCalls: undefined, allowRepeated: undefined })).toThrow(
+      'at least one restriction',
+    );
+  });
+
+  it('snapshots the forbidden option', async () => {
+    const forbidden = ['lookup'];
+    const scorer = toolPolicy({ forbidden, name: 'safe-tools' });
+    forbidden.length = 0;
+    expect(scorer.name).toBe('safe-tools');
+    expect(
+      await scorer.score({ evalCase: caseOf(), output: null, ctx, spans: [lookup('tool')] }),
+    ).toMatchObject({ value: 0, pass: false, reason: 'call 1: forbidden tool "lookup"' });
+  });
+
+  it('classifies missing or malformed evidence as error, and policy violations as fail', async () => {
+    const result = await runEval(
+      defineEval({
+        name: 'agent-policy',
+        dataset: {
+          cases: [
+            { id: 'missing', input: { kind: 'missing' }, expected: { reference: 'unused' } },
+            { id: 'empty-tools', input: { kind: 'model' }, expected: { reference: 'unused' } },
+            { id: 'forbidden', input: { kind: 'tool' }, expected: { reference: 'unused' } },
+            { id: 'malformed', input: { kind: 'invalid' }, expected: { reference: 'unused' } },
+          ],
+        },
+        task: (input, trial) => {
+          if (input.kind === 'model') trial.span(modelSpan);
+          if (input.kind === 'tool') trial.span(lookup('tool'));
+          if (input.kind === 'invalid') {
+            trial.span({
+              ...lookup('tool'),
+              attributes: { 'gen_ai.operation.name': 'execute_tool' },
+            });
+          }
+          return 7;
+        },
+        scorers: [toolPolicy({ forbidden: ['lookup'] })],
+      }),
+    );
+    expect(result.cases.map(({ outcome }) => outcome)).toEqual(['error', 'pass', 'fail', 'error']);
+    expect(result.cases[0]?.trials[0]?.scores).toEqual([]);
+    expect(result.cases[3]?.trials[0]?.scores).toEqual([]);
+    expect(result.cases[2]?.trials[0]?.scores[0]).toMatchObject({
+      name: 'tool-policy',
+      version: '1',
+      value: 0,
+      pass: false,
+    });
+    expect(result.summary.ok).toBe(false);
+  });
+});

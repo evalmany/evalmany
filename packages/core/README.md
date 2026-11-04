@@ -223,6 +223,52 @@ The converter records model metadata, token counts, finish reasons, assistant re
 
 A missing step model produces a span named `chat` without model or provider attributes. Results with no matching `toolCallId` are ignored. Missing tool lists are empty; a present list that is not an array is refused. Missing or rejected `steps` raises a misuse `TypeError` that names `steps`.
 
+#### OpenTelemetry import
+
+`spansOf(readableSpans, { origin? })` from `@trialkit/core/otel` converts finished SDK spans that
+your application collected explicitly. It has no OpenTelemetry runtime dependency and never reads a
+global tracer, registers a processor, or installs an automatic hook. Keep this capture local to
+development and CI; production tracing remains in the application's own provider and exporter
+configuration.
+
+```ts
+import type { TrialContext } from '@trialkit/core';
+import { spansOf, type ReadableSpan } from '@trialkit/core/otel';
+
+const ended: ReadableSpan[] = [];
+const testProcessor = {
+  onStart() {},
+  onEnd(span: ReadableSpan) {
+    ended.push(span);
+  },
+  forceFlush() {
+    return Promise.resolve();
+  },
+  shutdown() {
+    return Promise.resolve();
+  },
+};
+
+// Add testProcessor only to the TracerProvider that this test creates; do not register it globally.
+async function recordAppCall(ctx: TrialContext) {
+  const origin = Date.now();
+  await appCall();
+  for (const span of spansOf(ended, { origin })) ctx.span(span);
+}
+```
+
+`origin` is an explicit epoch-millisecond trial origin. With it, imported `start` and `end` are
+trial-relative milliseconds. Call `spansOf(ended)` with no options to omit both fields rather than
+guess them. The importer requires one trace and completed spans, validates ids, times and status,
+and orders collected parents before children. An external parent that was not collected is detached.
+It ignores SDK resources, events and links.
+
+It decodes JSON-encoded strings only for `gen_ai.input.messages`, `gen_ai.output.messages`,
+`gen_ai.system_instructions`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`, and
+`gen_ai.tool.call.result`. Malformed JSON and every other string attribute stay literal. Top-level
+`undefined` attribute values are dropped. Imported messages, tool arguments and results can be
+sensitive, so opt into capture only when you intend to record them.
+
 ### `Scorer<I, O, E>`
 
 - `name: string` and `version: string`: both non-empty. Change `version` when the logic changes, so that old and new scores are not compared. The names of the scorers of one eval must differ, because reports key scores by name and version.

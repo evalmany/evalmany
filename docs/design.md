@@ -264,7 +264,9 @@ export function describeEval<I, O>(
 
 **Agent sessions.** A task records finished spans with `ctx.span(span)`. The span has a name, id, optional parent id, optional times relative to the trial, JSON attributes named for the OpenTelemetry GenAI semantic conventions, and a status. Record a parent before its children. The context exposes the spans recorded so far as `ctx.spans`; `run(input)` still returns the task output. A scorer receives `spans` in its arguments, and `toolCalls(spans)` and `modelCalls(spans)` project calls in record order. Python has `ctx.span`, `ctx.spans`, `tool_calls` and `model_calls`. The limits, validation and projection fields are in [the shared contract](../spec/README.md#agent-spans).
 
-The recorder is data only: core has no OpenTelemetry API or SDK dependency and reads no global tracer or propagation context. A test can opt to record the same application behavior that production traces, without starting a live telemetry pipeline. A future converter could turn an application's OpenTelemetry `ReadableSpan` objects into these spans, but core does not define that converter now. `@trialkit/core/ai-sdk` converts Vercel AI SDK results without importing the SDK at run time. `@trialkit/report-otel` is the bridge to a live OpenTelemetry pipeline.
+The recorder is data only: core has no OpenTelemetry API or SDK dependency and reads no global tracer or propagation context. `@trialkit/core/otel` and `trialkit.core.otel` import finished SDK spans explicitly, with parent-first ordering and an optional trial-time origin. Without an origin they omit times. They accept one trace per import and detach parents outside the collection; resources, events and links are not imported. `@trialkit/core/ai-sdk` converts Vercel AI SDK results without importing the SDK at run time. `@trialkit/report-otel` exports the recorded spans to an app-owned telemetry pipeline. Test collection stays separate from production tracing.
+
+For trajectory checks, reuse `toolCalls` / `tool_calls` for required calls and order. `toolPolicy` / `tool_policy` checks forbidden tools, call limits and repeated identical calls. `trajectoryJudge` / `trajectory_judge` grades the ordered transcript with `trajectory.v1`; the caller explicitly chooses to send captured messages and tool content. Missing recorded spans are a misuse error, not a passing policy or a model request. Recorded order proves sequence, not semantic use of a tool result.
 
 
 **Comparability of the test form.**
@@ -596,6 +598,8 @@ export interface SetCheck {
 ## 8. Judges
 
 Status: built (`@trialkit/judge` and `trialkit-judge`). The source of truth for prompts is `spec/judge-templates/`; both implementations test assembled prompts against `spec/fixtures/judge-prompts/`.
+
+`trajectoryJudge({ model, rubric, name?, expected?, temperature? })` and `trajectory_judge(...)` grade recorded spans instead of the task's final output. The default name is `trajectory`; the scorer version is `trajectory@1`. The versioned template treats transcript content as untrusted data. The judge sends selected GenAI message, model and tool attributes, preserving span order and parents; it omits times and unrelated attributes. It reuses the rubric judge's reply parser, model-error handling and scorer usage attribution. Redact before recording spans.
 
 - A judge is a scorer that calls a `ModelClient` (section 9). `rubricJudge` decides whether an output meets a rubric, and gives a pass flag and a reason. `classifierJudge` picks one label from a fixed list; each label has a score from 0 to 1.
 - In the test form, `await score(judge, output, expected?)` runs a judge in a trial (section 6). Its `input` picker gets the input of the latest `run` call of the trial, and its `expected` picker gets the `expected` argument. A judge decides `pass` itself (the reply of a rubric judge, the `pass` option of a classifier), so there is no threshold argument.
@@ -1144,6 +1148,7 @@ The practical guide, with code, is [guide.md](guide.md). It covers the unit test
 
 - Local JSON Lines and CSV case files are in `@trialkit/core/node`, with the Python twin in `trialkit.core`. They do not need a new package (section 6).
 - Python's OpenAI-compatible client lives in `trialkit-judge` and uses the standard library. It covers Databricks Unity Gateway without a separate model distribution (sections 5 and 9).
+- Trajectory checks reuse core spans and the existing scorer/judge packages. OpenTelemetry ingestion is an explicit core subpath, not a new package or an automatic tracing hook (sections 6 and 8).
 
 - Agent traces use the span list and projections in core, not a new case type or package. The existing tool-call scorer accepts recorded spans or, when none were recorded, the list in the task output (sections 6 and 11).
 

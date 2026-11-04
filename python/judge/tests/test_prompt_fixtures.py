@@ -21,6 +21,7 @@ from trialkit.judge import (
     rubric_judge,
     rubric_v1,
     rubric_v2,
+    trajectory_v1,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -62,6 +63,6 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
 
 
 def test_shipped_templates_equal_spec() -> None:
-    for template in (rubric_v1, rubric_v2, classifier_v1, classifier_v2):
+    for template in (rubric_v1, rubric_v2, classifier_v1, classifier_v2, trajectory_v1):
         path = ROOT / "spec/judge-templates" / f"{template.id}.v{template.version}.json"
         assert asdict(template) == json.loads(path.read_text(encoding="utf-8"))

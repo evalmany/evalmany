@@ -36,6 +36,7 @@ A placeholder is `{{name}}`, with no spaces inside the braces.
 - A non-string value becomes its JSON text.
 - The prompt keeps the case input, the output, the reference answer and the context in tags (`<input>`, `<expected>`, `<output>`, `<context>`), and tells the model to treat them as data. Put the rubric and the labels in `system`: they define the judge, so the prompt hash covers them.
 - A judge that gets a `context` picker from the app uses a template with `{{context}}` (`rubric.v2`, `classifier.v2`). It is an error to give a context to a template without the placeholder, or to use a template with the placeholder and give no context: the text would be lost, or the placeholder would stay empty. A judge without a context uses version 1, so the hash and the verdicts of existing runs do not change.
+- `trajectory.v1` uses `{{output}}` for the ordered, selected span transcript. It grades the agent's recorded process, not just its final answer. The caller opts into sending captured messages and tool content; unrelated attributes and timestamps are omitted. An empty span list is rejected before rendering or calling the model.
 
 ## Request
 

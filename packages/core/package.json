@@ -35,6 +35,9 @@
       ],
       "ai-sdk": [
         "./dist/cjs/ai-sdk.d.ts"
+      ],
+      "otel": [
+        "./dist/cjs/otel.d.ts"
       ]
     }
   },
@@ -87,6 +90,16 @@
       "require": {
         "types": "./dist/cjs/ai-sdk.d.ts",
         "default": "./dist/cjs/ai-sdk.js"
+      }
+    },
+    "./otel": {
+      "import": {
+        "types": "./dist/esm/otel.d.ts",
+        "default": "./dist/esm/otel.js"
+      },
+      "require": {
+        "types": "./dist/cjs/otel.d.ts",
+        "default": "./dist/cjs/otel.js"
       }
     },
     "./package.json": "./package.json"

@@ -1,5 +1,5 @@
-// Loads the built @trialkit/core, @trialkit/core/node, @trialkit/core/util and
-// @trialkit/core/adapter through `import` and through `require`. With each, it runs an eval that
+// Loads the built @trialkit/core, @trialkit/core/node, @trialkit/core/util, @trialkit/core/adapter
+// and @trialkit/core/otel through `import` and through `require`. With each, it runs an eval that
 // writes JSON Lines with jsonlFile and reads the file back with readRuns, calls the util functions,
 // runs the tests and the closing call of a suite from createSuite (the part of a runner adapter
 // that does not depend on the runner), and runs an eval whose task never answers, which
@@ -22,12 +22,14 @@ const loaders = {
     ...(await import('@trialkit/core/node')),
     ...(await import('@trialkit/core/util')),
     ...(await import('@trialkit/core/adapter')),
+    ...(await import('@trialkit/core/otel')),
   }),
   require: () => ({
     ...requireModule('@trialkit/core'),
     ...requireModule('@trialkit/core/node'),
     ...requireModule('@trialkit/core/util'),
     ...requireModule('@trialkit/core/adapter'),
+    ...requireModule('@trialkit/core/otel'),
   }),
 };
 // The runtime-neutral packages besides core that the root package depends on. The others need a
@@ -77,6 +79,7 @@ for (const [how, load] of Object.entries(loaders)) {
   running = `${runtime} ${how}`;
   await writesJsonLines(trialkit, running);
   await usesUtil(trialkit, running);
+  await importsOtel(trialkit, running);
   await runsSuite(trialkit, running);
   await timesOutHungTask(trialkit, running);
   await runsScorersAndJudges(trialkit, packages, running);
@@ -84,7 +87,9 @@ for (const [how, load] of Object.entries(loaders)) {
   await replaysCalls(packages, running);
   await loadsMlflow(packages, running);
   running = undefined;
-  console.log(`✓ ${runtime} ${version}: @trialkit/core, /node, /util and /adapter through ${how}`);
+  console.log(
+    `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter and /otel through ${how}`,
+  );
   console.log(
     `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/openai, replay and report-mlflow through ${how}`,
   );
@@ -170,6 +175,56 @@ async function usesUtil({ canonicalJson, sha256Hex, describeValue, isPlainObject
         `${label}: util gave ${JSON.stringify(actual)}, not ${JSON.stringify(expected)}`,
       );
     }
+  }
+}
+
+/** The OTel subpath converts app-collected, SDK-shaped finished spans without an SDK dependency. */
+function importsOtel({ spansOf }, label) {
+  const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+  const parent = { traceId, spanId: '0000000000000001' };
+  const child = { traceId, spanId: '0000000000000002' };
+  const spans = spansOf(
+    [
+      {
+        name: 'child',
+        spanContext: () => child,
+        parentSpanContext: parent,
+        startTime: [1_700_000_000, 1_000_000],
+        endTime: [1_700_000_000, 2_000_000],
+        status: { code: 2 },
+        attributes: { 'gen_ai.tool.call.arguments': '{"id":"42"}' },
+        ended: true,
+        resource: { attributes: { 'service.name': 'outside-core' } },
+        events: [{ name: 'ignored' }],
+        links: [],
+      },
+      {
+        name: 'parent',
+        spanContext: () => parent,
+        startTime: [1_700_000_000, 0],
+        endTime: [1_700_000_000, 500_000],
+        status: { code: 1 },
+        attributes: {},
+        ended: true,
+        resource: { attributes: { 'service.name': 'outside-core' } },
+        events: [],
+        links: [],
+      },
+    ],
+    { origin: 1_700_000_000_000 },
+  );
+  const [first, second] = spans;
+  if (
+    spans.length !== 2 ||
+    first?.spanId !== parent.spanId ||
+    first.start !== 0 ||
+    second?.parentSpanId !== parent.spanId ||
+    second.start !== 1 ||
+    second.end !== 2 ||
+    second.status !== 'error' ||
+    JSON.stringify(second.attributes['gen_ai.tool.call.arguments']) !== '{"id":"42"}'
+  ) {
+    throw new Error(`${label}: @trialkit/core/otel imported ${JSON.stringify(spans)}`);
   }
 }
 

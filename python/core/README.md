@@ -168,6 +168,61 @@ status is `"error"`, `error: True`. A missing value, or a tool name that is not 
 fields `name` (the span name), `model` (`gen_ai.request.model`, or `None`), `spanId` and `index`.
 Neither projection sorts. Recording a span does not report token usage or change the token budget.
 
+### OpenTelemetry import
+
+`spans_of(readable_spans, origin_ns=...)` from `trialkit.core.otel` converts finished SDK spans that
+your application collected explicitly. It has no OpenTelemetry runtime dependency and never reads a
+global tracer, registers a processor, or installs an automatic hook. Keep this capture local to
+development and CI; production tracing remains in the application's own provider and exporter
+configuration.
+
+```python
+from time import time_ns
+
+from trialkit.core import TrialContext
+from trialkit.core.otel import ReadableSpan, spans_of
+
+
+class TestSpanProcessor:
+    def __init__(self) -> None:
+        self.ended: list[ReadableSpan] = []
+
+    def on_start(self, span: object, parent_context: object | None = None) -> None:
+        pass
+
+    def on_end(self, span: ReadableSpan) -> None:
+        self.ended.append(span)
+
+    def shutdown(self) -> None:
+        pass
+
+    def force_flush(self, timeout_millis: int | None = None) -> bool:
+        return True
+
+
+processor = TestSpanProcessor()
+
+
+# Add processor only to the TracerProvider that this test creates; do not register it globally.
+async def record_app_call(ctx: TrialContext) -> None:
+    origin_ns = time_ns()
+    await app_call()
+    for span in spans_of(processor.ended, origin_ns=origin_ns):
+        ctx.span(span)
+```
+
+`origin_ns` is an explicit epoch-nanosecond trial origin. With it, imported `start` and `end` are
+trial-relative milliseconds. Call `spans_of(processor.ended)` with no `origin_ns` to omit both
+fields rather than guess them. The importer requires one trace and completed spans, validates ids,
+times and status, and orders collected parents before children. An external parent that was not
+collected is detached. It ignores SDK resources, events and links.
+
+It decodes JSON-encoded strings only for `gen_ai.input.messages`, `gen_ai.output.messages`,
+`gen_ai.system_instructions`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`, and
+`gen_ai.tool.call.result`. Malformed JSON and every other string attribute stay literal. Mappings
+become dicts and tuples become lists before core validation. Imported messages, tool arguments and
+results can be sensitive, so opt into capture only when you intend to record them.
+
 ## Running
 
 ```python
@@ -527,12 +582,15 @@ asyncio.run(main())
 
 ## Exports
 
-`trialkit.core` exports these names. Import the helpers of [Utilities](#utilities) from `trialkit.core.util`, and the code of [Runner adapters](#runner-adapters) from `trialkit.core.adapter`.
+`trialkit.core` exports these names. Import the helpers of [Utilities](#utilities) from
+`trialkit.core.util`, the code of [Runner adapters](#runner-adapters) from
+`trialkit.core.adapter`, and OpenTelemetry import helpers from `trialkit.core.otel`.
 
 - Run: `run_eval`, `start_run`, `Run`, `PartialChecks` (`"skip"` or `"fail"`), and `VERSION`, the version of the package: every `RunStarted` event records it in `library.version`.
 - Definitions: `EvalCase`, `Dataset`, `EvalDefinition`, `Task`, `Scorer`, `scorer`, `ScoreValue`, `AtLeast`, `Verdict` (`"all"`, `"majority"` or `AtLeast(n)`), `SetCheck` (the protocol of a set check: a `name` and `evaluate(results)`), `CasePredicate` (a function from a case to any value, which counts as true or false), `TrialContext`, `rate`, `tag` and `dataset_hash`.
 - Results: `RunResult`, `RunSummary`, `CaseResult`, `TrialResult`, `CheckResult`, `Score`, `Attachment`, `TokenUsage`, `ErrorInfo`, and the outcome types `TrialOutcome`, `CaseOutcome` and `CheckOutcome`.
 - Agent spans: `Span`, `SpanAttributes`, `ToolCall`, `ModelCall`, `tool_calls` and `model_calls`.
+  `trialkit.core.otel` exports the structural `ReadableSpan` protocol and `spans_of`.
 
 - Events and reporters: `Event` and the `TypedDict` of each kind (`RunStarted`, `CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`, `CheckCompleted`, `RunCompleted`, with `ScoreEvent` and `ErrorEvent`), `SCHEMA_VERSION`, `Reporter` (the protocol of a reporter: `on_event`, and optionally `close`), `console_reporter` and `jsonl_file`.
 - Reading: `read_runs`, `FileRuns`, `ReadRun`, `ReadProblem` and `ReadEvent`.
@@ -548,6 +606,7 @@ The two languages must give the same results. The files in [`spec/`](https://git
 | `schemas/events.schema.json`                                                                                                                  | Every event of every Python test, with a small validator for the part of JSON Schema that the schema uses (`tests/support.py`).                                                                                               |
 | `fixtures/scenarios/*.json`                                                                                                                   | Scripted runs: outcomes, reasons, counts, set checks, the summary, the dataset hash and the order of the events.                                                                                                              |
 | `fixtures/spans/valid.json`, `invalid.json` and `projections.json`                                                                            | Agent-span validation, limits and projections in both languages (`tests/test_spans.py`).                                                                                                                                      |
+| `fixtures/otel-spans.json`                                                                                                                    | Explicit OpenTelemetry SDK-span import, ordering, timestamps, JSON-encoded GenAI attributes and malformed input in both languages (`tests/test_otel.py`).                                                                     |
 | `fixtures/config-hash.json`, `fixtures/scenarios/config.json` and the `config` groups of `validation.json`                                    | The canonical JSON and the hash of a config, `RunStarted.config` and `configHash` in both forms, and the messages for a wrong config (`tests/test_spec_config.py`, `tests/test_scenarios.py`, `tests/test_spec_fixtures.py`). |
 | `fixtures/python-run.jsonl`                                                                                                                   | A run that `jsonl_file` wrote. The TypeScript tests read it with `readRuns` and a Python test reads it with `read_runs`; a Python test writes it again and compares.                                                          |
 | `fixtures/validation.json`                                                                                                                    | What `start_run`, `create_suite` and `run_eval` refuse and accept, with the kind of the error and its message (`tests/test_spec_fixtures.py`).                                                                                |

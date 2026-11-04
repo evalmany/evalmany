@@ -14,6 +14,8 @@ export {
   classifierJudge,
   type JudgeOptions,
   rubricJudge,
+  type TrajectoryJudgeOptions,
+  trajectoryJudge,
 } from './judge.js';
 export { type JudgeTemplate, loadTemplate, type TemplateOutput } from './template.js';
 export * from './templates.js';

@@ -20,3 +20,4 @@ export {
   type ToolCallsOptions,
   toolCalls,
 } from './tool-calls.js';
+export { type ToolPolicyOptions, toolPolicy } from './tool-policy.js';

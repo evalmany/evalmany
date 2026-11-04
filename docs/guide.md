@@ -331,6 +331,49 @@ import { spansOf } from '@trialkit/core/ai-sdk';
 for (const span of await spansOf(result)) ctx.span(span);
 ```
 
+### Score the session
+
+Use `toolCalls` from `@trialkit/scorers` for required calls and their order. Use `toolPolicy` for forbidden tools, a call limit or repeated identical calls:
+
+```ts
+import { toolCalls, toolPolicy } from '@trialkit/scorers';
+
+const required = toolCalls({
+  expected: [{ name: 'lookup_order' }],
+  order: 'any',
+  args: 'ignore',
+});
+const limits = toolPolicy({
+  forbidden: ['delete_order'],
+  maxCalls: 5,
+  allowRepeated: false,
+});
+```
+
+Give these scorers to an eval, or call `await ctx.score(limits, output)` in a test body. A missing span list is missing evidence, not a passing policy. A recorded model-only session has zero tool calls.
+
+For custom ordering assertions, compare the `index` fields from core's `toolCalls(ctx.spans)` and `modelCalls(ctx.spans)`. These are positions in the same span list. Check that both calls exist before comparing them. Order proves when a recorded call occurred, not whether the model used its result.
+
+For a semantic check, use `trajectoryJudge({ model, rubric })` from `@trialkit/judge`. It grades the recorded model messages and tool calls against the rubric, rather than grading only the final output. Its Python twin is `trajectory_judge`; `tool_policy` and `tool_calls` are in `trialkit.scorers`.
+
+Choosing this judge sends captured messages, tool arguments and results to its model. Redact sensitive content before recording spans. Missing spans stop the judge before any model request. The judge keeps the same strict reply parsing, error classification and usage attribution as `rubricJudge`.
+
+### Import existing OpenTelemetry spans
+
+Use `spansOf` from `@trialkit/core/otel`, or `spans_of` from `trialkit.core.otel`, to import finished SDK spans. Keep collection local to the test or task; pass the collector to the app's tracing provider instead of registering a global provider.
+
+```ts
+import { spansOf } from '@trialkit/core/otel';
+
+// finishedSpans is the app-owned collection for this task, not a process-wide buffer.
+for (const span of spansOf(finishedSpans)) ctx.span(span);
+```
+
+The converter puts included parents before their children and orders other spans by their source start time. It detaches parents outside the collection and rejects mixed traces. It imports attributes and status, not resources, events or links.
+
+Times are omitted by default: a production timestamp is not a time since this trial started. Supply `{ origin }` in epoch milliseconds, or `origin_ns` in Python, only when that origin is this trial's start. The converter adds no OpenTelemetry dependency and starts no tracing pipeline. See the [core reference](../packages/core/README.md#agent-spans).
+
+
 ## Level 3: a black-box eval
 
 A black-box eval calls the product through its public interface, as a user's client does. It needs the address of the product and does not import its code. It measures the whole chain: the interface, the steps behind it and the model.

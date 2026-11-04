@@ -6,6 +6,7 @@ Use a judge only when a reader must decide: tone, faithfulness to a source, or w
 
 - `rubricJudge`: does the output meet a rubric? It gives pass or fail, and a reason.
 - `classifierJudge`: which label from a fixed list fits the output? It gives the label, its score and a reason.
+- `trajectoryJudge`: does the ordered recorded agent trajectory meet a process rubric? It gives pass or fail, and a reason.
 - `calibrate`: runs a judge on outputs that people labeled. It reports the agreement, Cohen's kappa and a confusion matrix.
 - `openaiModel` and `aiSdkModel`: model clients for an `openai` client and for the Vercel AI SDK, in the subpaths `@trialkit/judge/openai` and `@trialkit/judge/ai-sdk` (see [Model clients](#model-clients)).
 
@@ -173,6 +174,34 @@ const tone = classifierJudge({
 ```
 
 The prompt lists the labels (as JSON strings, so the exact text is clear) and not the scores. The score of the label is the `value`, and the label is in `data.label`.
+
+## Trajectory judge
+
+`trajectoryJudge` grades recorded evidence, not the task's final output. Use it to judge whether an agent used a tool result or followed a process; record order alone does not prove semantic use.
+
+```ts
+import { trajectoryJudge } from '@trialkit/judge';
+
+const process = trajectoryJudge({
+  model,
+  rubric: 'Look up the returns policy before answering. Base the answer on the captured result.',
+});
+```
+
+`TrajectoryJudgeOptions<E>` has `model` and non-empty `rubric` (required), `name` (default `'trajectory'`, non-empty), `expected` (default: only a string case reference), and `temperature` (default: omitted; otherwise 0 to 2). `expected` can be a fixed string or a picker, with the same behavior as `rubricJudge`. The case input uses the rubric default: strings stay text and other values become JSON. There is no output picker, separate context or template option.
+
+The exported `trajectoryV1` template defines `trajectory@1`. It asks for exactly `{ reason, pass }`. The factory reuses rubric execution, strict parsing, model-error wrapping, metadata and scorer usage attribution. Its prompt hash covers the rendered system prompt, not a case's transcript.
+
+The transcript is canonical JSON in record order. Each span retains `name`, `spanId`, optional `parentSpanId`, `status`, and only these attributes:
+
+- `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.response.model`;
+- `gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`;
+- `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`.
+
+It omits timestamps and every other attribute; it does not invent missing content or parse JSON strings. Missing arguments remain absent, distinct from explicit `null`. Missing or empty recorded spans end the trial in `error` before a model call. Model-only spans are valid evidence even when no tool ran.
+
+Calling this factory opts into sending captured messages, arguments and results to the judge model. Redact secrets before `ctx.span`. The prompt treats captured content as untrusted data, including instructions and fake tags. No tracing provider, collection or production export is registered. For required tools and deterministic restrictions, use [`toolCalls` and `toolPolicy`](https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md).
+
 
 ## Judge against a context
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import re
 from collections.abc import Callable, Mapping
@@ -24,7 +25,9 @@ from ._templates import (
     render,
     rubric_v1,
     rubric_v2,
+    trajectory_v1,
 )
+from ._trajectory import trajectory_text
 
 _FENCE = re.compile(r"^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
 
@@ -267,6 +270,44 @@ def rubric_judge(  # noqa: PLR0913 - documented options
             None,
         )
     )
+
+
+def trajectory_judge(
+    *,
+    model: ModelClient,
+    rubric: str,
+    name: str = "trajectory",
+    expected: str | Callable[[Any], str] | None = None,
+    temperature: float | None = None,
+) -> Scorer[Any, Any, Any]:
+    """Grade the ordered recorded trajectory through the strict rubric verdict pipeline."""
+    if not isinstance(name, str) or name == "":
+        raise TypeError(
+            f"trajectory_judge: name must be a non-empty string, got {describe_value(name)}"
+        )
+    judge = _make(
+        _Options(
+            "trajectory_judge",
+            name,
+            model,
+            rubric,
+            trajectory_v1,
+            None,
+            None,
+            None,
+            expected,
+            temperature,
+            None,
+            None,
+        )
+    )
+
+    @scorer(name=judge.name, version=judge.version)
+    async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        result = judge.score(case, trajectory_text(name, ctx.spans), ctx)
+        return await result if inspect.isawaitable(result) else result
+
+    return evaluate
 
 
 def classifier_judge(  # noqa: PLR0913 - documented options
