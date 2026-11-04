@@ -185,24 +185,30 @@ function agreementStats(
   pairs: readonly Pair[],
 ): Pick<CalibrationReport, 'n' | 'agreement' | 'kappa' | 'confusion'> {
   const n = pairs.length;
-  const human = pairs.map((pair) => String(pair.human));
-  const judge = pairs.map((pair) => String(pair.judge));
-  const labels = [...new Set([...human, ...judge])].sort();
-  const agreed = human.filter((label, i) => label === judge[i]).length;
+  // One pass: each pair counts in its cell and in the totals of its row and its column.
+  const cells = new Map<string, Map<string, number>>();
+  const humanTotals = new Map<string, number>();
+  const judgeTotals = new Map<string, number>();
+  for (const { human, judge } of pairs) {
+    const row = String(human);
+    const column = String(judge);
+    const rowCells = cells.get(row) ?? new Map<string, number>();
+    rowCells.set(column, (rowCells.get(column) ?? 0) + 1);
+    cells.set(row, rowCells);
+    humanTotals.set(row, (humanTotals.get(row) ?? 0) + 1);
+    judgeTotals.set(column, (judgeTotals.get(column) ?? 0) + 1);
+  }
+  const labels = [...new Set([...humanTotals.keys(), ...judgeTotals.keys()])].sort();
+  const agreed = labels.reduce((total, label) => total + (cells.get(label)?.get(label) ?? 0), 0);
   const byChance = labels.reduce(
-    (total, label) =>
-      total + human.filter((h) => h === label).length * judge.filter((j) => j === label).length,
+    (total, label) => total + (humanTotals.get(label) ?? 0) * (judgeTotals.get(label) ?? 0),
     0,
   );
+  // `Object.fromEntries` makes an own property, so a label such as `__proto__` stays a plain key.
   const confusion = Object.fromEntries(
     labels.map((row) => [
       row,
-      Object.fromEntries(
-        labels.map((column) => [
-          column,
-          human.filter((label, i) => label === row && judge[i] === column).length,
-        ]),
-      ),
+      Object.fromEntries(labels.map((column) => [column, cells.get(row)?.get(column) ?? 0])),
     ]),
   );
   // 0 / 0 is NaN: there are no cases, or human and judge used one label for every case.

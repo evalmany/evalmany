@@ -231,6 +231,8 @@ global tracer, registers a processor, or installs an automatic hook. Keep this c
 development and CI; production tracing remains in the application's own provider and exporter
 configuration.
 
+CI checks imports from real OpenTelemetry JavaScript SDKs 2.0.0 and 2.12.0, including types, timestamps and JSON Lines recording.
+
 ```ts
 import type { TrialContext } from '@trialkit/core';
 import { spansOf, type ReadableSpan } from '@trialkit/core/otel';

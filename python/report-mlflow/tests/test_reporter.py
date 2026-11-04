@@ -385,8 +385,9 @@ class TestTheLabels:
         # The fake refuses a call with more than 100 tags, so this also proves that none went out.
         assert result.reporter_errors == ()
         run = only_run(fake)
-        assert len([key for key in run.tags if key.startswith("trialkit.label.")]) == 120
-        assert run.tags["trialkit.label.l119"] == "v119"
+        assert {
+            key: value for key, value in run.tags.items() if key.startswith("trialkit.label.")
+        } == {f"trialkit.label.{key}": value for key, value in labels.items()}
         assert len(body_of(calls_to(fake, "POST", CREATE)[0])["tags"]) == 100
 
 

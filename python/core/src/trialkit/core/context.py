@@ -44,10 +44,8 @@ class TrialContext:
         "_deadline",
         "_end_callbacks",
         "_ended",
-        "_input_tokens",
         "_lock",
         "_metrics",
-        "_output_tokens",
         "_scorer_usage",
         "_span_bytes",
         "_spans",
@@ -63,8 +61,6 @@ class TrialContext:
         self._trial = trial
         self._attach = attach
         self._attachments: list[Attachment] = []
-        self._input_tokens = 0
-        self._output_tokens = 0
         self._usage = UsageCounter()
         self._task_usage = UsageCounter()
         self._scorer_usage = UsageCounter()
@@ -246,8 +242,6 @@ class TrialContext:
         )
         with self._lock:
             if not self._ended:
-                self._input_tokens += usage.input_tokens
-                self._output_tokens += usage.output_tokens
                 self._usage.add(usage)
                 (self._scorer_usage if _scorer else self._task_usage).add(usage)
 

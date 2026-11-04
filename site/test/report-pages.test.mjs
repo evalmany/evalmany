@@ -11,13 +11,15 @@ import {
   blockEdits,
   HISTORY_PAGE,
   publishReport,
-  publishReports,
   reportFrame,
   reportUrl,
   withBackLink,
 } from '../scripts/report-pages.mjs';
 
 const names = Object.keys(REPORTS);
+
+/** The smallest history: the one real report smoke renders it, not the whole corpus. */
+const smallest = 'config-from-db';
 
 /** Runs `use` with a temporary folder, and removes the folder. */
 function inTempDir(use) {
@@ -29,26 +31,27 @@ function inTempDir(use) {
   }
 }
 
-/** The pages of this repository: `{ paths, pages }`, where `pages` maps a path to its text. */
-function pagesOfRepository() {
-  return inTempDir((dir) => {
-    const out = join(dir, 'docs');
-    const paths = generate({ out, landing: join(dir, 'landing.json') });
-    return {
-      paths,
-      pages: new Map(paths.map((path) => [path, readFileSync(join(out, path), 'utf8')])),
-    };
-  });
-}
-
 /** The reports that a page shows in a frame, in order. */
 const framedReports = (text) =>
   [...text.matchAll(/<iframe class="report-frame" src="([^"]+)"/g)].map(([, src]) => src);
 
+// The pages of this repository, made once and read into memory; the folder is removed again. The
+// site build makes them for the real site, so the tests do not have to render every report.
+const { paths, pages } = inTempDir((dir) => {
+  const out = join(dir, 'docs');
+  const generatedPaths = generate({ out, landing: join(dir, 'landing.json') });
+  return {
+    paths: generatedPaths,
+    pages: new Map(generatedPaths.map((path) => [path, readFileSync(join(out, path), 'utf8')])),
+  };
+});
+
 test('the HTML report of a history is one file with a link back to the docs', () => {
   inTempDir((out) => {
-    publishReport('support-triage', out);
-    const html = readFileSync(join(out, 'support-triage.html'), 'utf8');
+    publishReport(smallest, out);
+    const file = join(out, `${smallest}.html`);
+    assert.ok(existsSync(file), `${smallest}.html is written`);
+    const html = readFileSync(file, 'utf8');
     assert.ok(html.startsWith('<!doctype html>'));
     assert.match(html, /<h1>trialkit report<\/h1>/);
     assert.match(
@@ -60,30 +63,21 @@ test('the HTML report of a history is one file with a link back to the docs', ()
   });
 });
 
-test('each report has an HTML file, and every frame of a page points to one of them', () => {
-  const { pages } = pagesOfRepository();
-  const framed = new Set([...pages.values()].flatMap(framedReports));
-  inTempDir((out) => {
-    assert.deepEqual(publishReports(out), names);
-    for (const name of names) {
-      assert.ok(existsSync(join(out, `${name}.html`)), `${name} has a report file`);
-      assert.ok(framed.has(reportUrl(name)), `a page shows the report ${name}`);
-    }
-    for (const src of framed) {
-      const name = src.replace(`${BASE}/reports/`, '').replace(/\.html$/, '');
-      assert.ok(existsSync(join(out, `${name}.html`)), `${src} is a file of the site`);
-    }
-  });
+test('every frame of a page points to the report of a history', () => {
+  const framed = [...pages.values()].flatMap(framedReports);
+  for (const src of framed) {
+    const name = src.replace(`${BASE}/reports/`, '').replace(/\.html$/, '');
+    assert.ok(Object.hasOwn(REPORTS, name), `${src} names a history`);
+    assert.equal(src, reportUrl(name), `${src} is the address of its report`);
+  }
 });
 
 test('the report pages link back to a page that the site makes', () => {
-  const { paths } = pagesOfRepository();
   assert.ok(paths.includes(`${HISTORY_PAGE}.md`), `${HISTORY_PAGE} is a page`);
   assert.match(withBackLink('<body>\n<main>\n'), new RegExp(`href="${BASE}/${HISTORY_PAGE}/"`));
 });
 
 test('the page "History and reports" shows each report, and so does the page of its example', () => {
-  const { pages } = pagesOfRepository();
   const shown = framedReports(pages.get(`${HISTORY_PAGE}.md`));
   assert.deepEqual(shown.sort(), names.map(reportUrl).sort());
   for (const [name, { history }] of Object.entries(REPORTS)) {

@@ -174,10 +174,13 @@ def _make(options: _Options) -> Scorer[Any, Any, Any]:
             f'but {name} needs "{kind}"'
         )
     version = f"{template.id}@{template.version}"
-    hashes: dict[str, str] = {}
+    # A judge grades many cases with the same system prompt, so one slot is enough.
+    last_system: str | None = None
+    last_hash = ""
 
     @scorer(name=options.name, version=version)
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
+        nonlocal last_system, last_hash
         reference: Any = options.expected
         if callable(reference):
             reference = (
@@ -222,10 +225,10 @@ def _make(options: _Options) -> Scorer[Any, Any, Any]:
         if reply.usage is not None:
             ctx.add_usage(**reply.usage)
         value, passed, reason, label = _read(reply, options.choices, options.pass_label)
-        prompt_hash = hashes.get(system)
-        if prompt_hash is None:
-            prompt_hash = "sha256:" + sha256_hex(system)
-            hashes[system] = prompt_hash
+        if system != last_system:
+            last_hash = "sha256:" + sha256_hex(system)
+            last_system = system
+        prompt_hash = last_hash
         data: dict[str, Any] = {
             "judge": {
                 "model": options.model.id,

@@ -1023,17 +1023,19 @@ class TestSetChecksOverPartOfTheCases:
 
     @asynctest
     async def test_does_not_count_a_case_that_the_dataset_marks_skip(self) -> None:
+        reporter = MemoryReporter()
         suite = create_suite(
             self.checked(
                 EvalCase(id="a", input=RIGHT),
                 EvalCase(id="b", input="skip"),
                 EvalCase(id="c", input=RIGHT, skip="later"),
-            )
+            ),
+            reporters=[reporter],
         )
-
         await execute_all(suite)
 
         assert await suite.close() == [partial_line(1, 2, '"b" (no account)')]
+        assert reporter.events[-1]["summary"]["ok"] is False
 
     @asynctest
     async def test_names_five_cases_and_counts_the_others(self) -> None:
@@ -1078,8 +1080,10 @@ class TestSetChecksOverPartOfTheCases:
     async def test_says_nothing_about_a_case_that_did_not_run_because_the_runner_dropped_it(
         self,
     ) -> None:
+        reporter = MemoryReporter()
         suite = create_suite(
-            self.checked(EvalCase(id="a", input=RIGHT), EvalCase(id="b", input=RIGHT))
+            self.checked(EvalCase(id="a", input=RIGHT), EvalCase(id="b", input=RIGHT)),
+            reporters=[reporter],
         )
 
         # A name filter of the runner: only `a` and the set checks run.
@@ -1089,6 +1093,7 @@ class TestSetChecksOverPartOfTheCases:
         assert report is not None
         assert report.status == "skip"
         assert await suite.close() == []
+        assert reporter.events[-1]["summary"]["ok"] is True
 
     @asynctest
     async def test_says_nothing_when_partial_checks_fail_makes_the_test_of_the_checks_fail(

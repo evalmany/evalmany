@@ -4,6 +4,7 @@ import {
   type CassetteIndex,
   type CassetteRequest,
   indexCassette,
+  nextResponse,
 } from './cassette.js';
 import { headerNames, optionsObject, redactedNames } from './options.js';
 import { isRequest, readRequest } from './request.js';
@@ -59,12 +60,8 @@ export function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof
   return async (input, init) => {
     (init?.signal ?? (isRequest(input) ? input.signal : undefined))?.throwIfAborted();
     const { request, key } = await readRequest(input, init, names, redacted, who);
-    const responses = index.entries.get(key)?.responses ?? [];
-    const count = served.get(key) ?? 0;
-    // With no responses, the remainder is NaN and the lookup gives `undefined`.
-    const response = responses[count % responses.length];
+    const response = nextResponse(index.entries.get(key)?.responses, served, key);
     if (response === undefined) return notRecorded(request, index, names.length > 0, hint);
-    served.set(key, count + 1);
     return responseFrom(response);
   };
 }

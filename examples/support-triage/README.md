@@ -17,7 +17,6 @@ An LLM step from a small invoicing app: it reads a support ticket and returns a 
 | `src/server.ts`                                     | Production code: the HTTP service (`POST /triage`, `GET /health`), built on `triageTicket`                                                                                      | In the app                                                         |                                                        |
 | `src/main.ts`                                       | The service process: `pnpm serve`                                                                                                                                               | In the app                                                         |                                                        |
 | `test/triage.test.ts`                               | Unit tests: the real SDK call against a fake HTTP backend                                                                                                                       | Every change (`pnpm test`)                                         | Nothing                                                |
-| `test/cassette.test.ts`                             | Unit tests: record a fake server, replay it, answer 404 for a request that was not recorded                                                                                     | Every change (`pnpm test`)                                         | Nothing                                                |
 | `test/server.test.ts`                               | Unit tests: the HTTP service: routes, refusals, errors, the request that the model gets, an abort                                                                               | Every change (`pnpm test`)                                         | Nothing                                                |
 | `test/blackbox.test.ts`                             | Unit tests: what the black-box eval records, an error of the service, a setup that fails, the service URL                                                                       | Every change (`pnpm test`)                                         | Nothing                                                |
 | `test/eval.test.ts`                                 | Unit tests: scorers, what the judge sees, labels, `TRIALKIT_CASSETTES`, the label set                                                                                           | Every change (`pnpm test`)                                         | Nothing                                                |
@@ -27,7 +26,6 @@ An LLM step from a small invoicing app: it reads a support ticket and returns a 
 | `evals/triage.blackbox.ts`                          | The black-box eval definition: the dataset, scorers, trial fields and set checks of the component eval; the task calls the service over HTTP                                    | Imported by every runner                                           |                                                        |
 | `evals/tickets.json`                                | The dataset: 16 tickets with the expected category and priority                                                                                                                 | Imported by the eval                                               |                                                        |
 | `evals/setup.ts`                                    | Builds the models and the judge from environment variables, for the Vitest file, the calibration and the scripts                                                                | Imported by every runner                                           |                                                        |
-| `evals/cassette.ts`                                 | `recordingFetch` and `replayFetch`: record and replay HTTP responses. An older copy of what `@trialkit/replay` packages (see [Cassettes](#cassettes))                           | Imported by `evals/setup.ts` and the unit tests                    |                                                        |
 | `evals/cassettes/*.json`                            | The recordings: one file per model under test (with the judge calls that grade it), and `calibration.json`                                                                      | Read by `replay`, written by `record`                              |                                                        |
 | `evals/triage.eval.test.ts`, project `replay`       | The whole eval on the recordings: every model and the judge                                                                                                                     | Every change (`pnpm test`, CI)                                     | Nothing                                                |
 | `evals/triage.eval.test.ts`, project `evals`        | The same eval on real models, one suite per model                                                                                                                               | On demand (`pnpm eval`)                                            | Model calls                                            |
@@ -137,35 +135,11 @@ Both projects load `test/no-network.ts`, which replaces the global `fetch` with 
 
 ### Cassettes
 
-A cassette is a JSON file with the HTTP responses of one real run. `recordingFetch(path)` wraps the real `fetch` and writes the file. `replayFetch(path)` serves it. Both go to the `fetch` option of `modelFromEnv`, so the app's request builder, the real SDK and the parser run in every mode. Only the network is replaced.
+The example uses [`@trialkit/replay`](../../packages/replay/README.md). `evals/setup.ts` gives its wrapper to the SDK's `fetch` option, so the app's request builder and parser run unchanged.
 
-This example keeps its own recorder, `evals/cassette.ts`. [`@trialkit/replay`](../../packages/replay/README.md) is the package form of it, and [`examples/minimal`](../minimal) uses the package. The two cassette formats differ: this one keys a request by the SHA-256 of its body, and the package keys a request by its method, its URL and its body as canonical JSON, and keeps the whole request next to its responses. So a cassette of one recorder does not replay with the other.
-
-```json
-{
-  "sha256:4326d3ea…": {
-    "model": "z-ai/glm-5.3-flash",
-    "lastUserMessage": "I was charged twice for my March invoice, please refund one of the charges.",
-    "responses": [
-      {
-        "id": "gen-1793496729-V5lbzpSyZwrkIjNMszmq",
-        "provider": "InferenceNet",
-        "choices": [
-          { "message": { "content": "{\"category\": \"billing\", \"priority\": 2, …}" } }
-        ],
-        "usage": { "prompt_tokens": 196, "completion_tokens": 649, "cost": 0.000248318 }
-      }
-    ]
-  }
-}
-```
-
-- The key is `sha256:` and the SHA-256 of the request body as canonical JSON (keys sorted, no white space). The cassette gets both from `@trialkit/core/util`: `canonicalJson` and `sha256Hex`. A replay answers only the exact request that was recorded.
-- `responses` holds the response bodies of that request in the order of the calls. A replay serves them in that order, and starts again from the first after the last. A trial that `errorRetries` or the next counted trial runs gets the next response.
-- `model` and `lastUserMessage` are for the reader of the file. A replay does not use them.
-- A request that the cassette does not hold gets HTTP 404. The message names the cassette and says to record again. The error of the SDK has the status 404, and an HTTP error status is infrastructure, so the trial ends in `error`. It never passes by accident.
-- A recording keeps only 2xx JSON responses. Other responses go to the SDK as they are, so its retries work as in a live run. A 2xx response whose body has an `error` field is not kept either: some servers send an error with status 200, and a recorded error would replay for ever. Streams are not recorded.
-- A recording replaces the file. The responses carry the token usage and, from OpenRouter, the `cost` of each call.
+- Each cassette stores requests by method, URL and JSON body, with replies in recording order. Replay cycles after the last reply.
+- An unknown request or missing cassette gets HTTP 404, with the cassette path and the command to record again. Malformed cassettes fail at setup. Replay never calls the network.
+- Record mode starts an empty cassette and saves each successful response. It replaces the file; token usage and cost stay in the replies.
 
 `TRIALKIT_CASSETTES` picks the mode: unset (live), `record` or `replay`. `evals/setup.ts` reads it. The `replay` project sets `replay`, the models and the judge model itself, and it empties `TRIAGE_URL`, so `pnpm test` stays free and the same when your shell has model keys or a service URL. The calls of a model under test and the judge calls that grade it share one cassette per model, `evals/cassettes/<spec>.json`. The component eval and the black-box eval both use it, because the service sends the model the same requests. The calibration has `evals/cassettes/calibration.json`.
 
@@ -193,18 +167,18 @@ The black-box eval replays the cassettes of the component eval, so `pnpm record`
 
 `pnpm check:changed` (`scripts/changed-check.mjs`, the last step of `pnpm check`) asserts the selection. It copies the example into a temporary Git repository and commits it. Then it edits one file at a time and compares `vitest list --changed HEAD` with the files that it expects. It leaves your working tree alone, it calls no model, and it takes a few seconds.
 
-| You change                                     | `vitest run --changed` runs                                                                                                                                                                                                                |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `README.md`                                    | Nothing                                                                                                                                                                                                                                    |
-| `src/triage.ts` (the prompt)                   | Every test file: the unit tests, the component eval, the black-box eval and the calibration                                                                                                                                                |
-| `evals/tickets.json` (the dataset)             | The component eval, the black-box eval, the calibration, `test/eval.test.ts` and `test/blackbox.test.ts`. Not the unit tests of the step, the cassette and the service                                                                     |
-| `evals/triage.eval.ts` (the eval definition)   | The component eval, the black-box eval, the calibration, `test/eval.test.ts` and `test/blackbox.test.ts`. Not the unit tests of the step, the cassette and the service                                                                     |
-| `evals/summary-labels.json` (the judge labels) | The calibration and `test/eval.test.ts`. Not the component eval and the black-box eval                                                                                                                                                     |
-| `src/model.ts` (the model port)                | The component eval, the black-box eval, the calibration, `test/eval.test.ts`, `test/cassette.test.ts` and `test/triage.test.ts`. Not `test/blackbox.test.ts` and `test/server.test.ts`: the service imports only types from the model port |
-| `test/triage.test.ts` (one unit test)          | That file only                                                                                                                                                                                                                             |
-| `src/server.ts` (the service)                  | The black-box eval, `test/blackbox.test.ts` and `test/server.test.ts`. Not the component eval                                                                                                                                              |
-| `evals/cassettes/*.json` (a recording)         | Nothing. A test reads a recording from disk when it runs, and Vitest sees imports only. Run `pnpm test` after `pnpm record`                                                                                                                |
-| `vitest.config.ts`                             | Every test file                                                                                                                                                                                                                            |
+| You change                                     | `vitest run --changed` runs                                                                                                                                                                                       |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `README.md`                                    | Nothing                                                                                                                                                                                                           |
+| `src/triage.ts` (the prompt)                   | Every test file: the unit tests, the component eval, the black-box eval and the calibration                                                                                                                       |
+| `evals/tickets.json` (the dataset)             | The component eval, the black-box eval, the calibration, `test/eval.test.ts` and `test/blackbox.test.ts`. Not the unit tests of the step and the service                                                          |
+| `evals/triage.eval.ts` (the eval definition)   | The component eval, the black-box eval, the calibration, `test/eval.test.ts` and `test/blackbox.test.ts`. Not the unit tests of the step and the service                                                          |
+| `evals/summary-labels.json` (the judge labels) | The calibration and `test/eval.test.ts`. Not the component eval and the black-box eval                                                                                                                            |
+| `src/model.ts` (the model port)                | The component eval, the black-box eval, the calibration, `test/eval.test.ts` and `test/triage.test.ts`. Not `test/blackbox.test.ts` and `test/server.test.ts`: the service imports only types from the model port |
+| `test/triage.test.ts` (one unit test)          | That file only                                                                                                                                                                                                    |
+| `src/server.ts` (the service)                  | The black-box eval, `test/blackbox.test.ts` and `test/server.test.ts`. Not the component eval                                                                                                                     |
+| `evals/cassettes/*.json` (a recording)         | Nothing. A test reads a recording from disk when it runs, and Vitest sees imports only. Run `pnpm test` after `pnpm record`                                                                                       |
+| `vitest.config.ts`                             | Every test file                                                                                                                                                                                                   |
 
 The table covers the projects that `pnpm test` runs (`unit` and `replay`). When you add a test file, or an import that changes which tests reach a file, update the lists in `scripts/changed-check.mjs`.
 

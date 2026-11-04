@@ -9,8 +9,9 @@
 import { fileURLToPath } from 'node:url';
 import type { ModelClient } from '@trialkit/core';
 import { openaiModel } from '@trialkit/judge/openai';
+import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
+import { loadCassette, saveCassette } from '@trialkit/replay/node';
 import { type Fetch, type ModelTarget, modelFromEnv } from '../src/model.ts';
-import { recordingFetch, replayFetch } from './cassette.ts';
 
 /**
  * The judge model. It runs on the same server and with the same key as the app's models, and it
@@ -47,11 +48,39 @@ interface Wiring {
   idPrefix: string;
 }
 
+/** A missing recording stays an offline miss; malformed recordings still fail at setup. */
+function replayCassette(path: string): Cassette {
+  try {
+    return loadCassette(path);
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') {
+      return [];
+    }
+    throw error;
+  }
+}
+
 function wire(cassette: string, env: NodeJS.ProcessEnv): Wiring {
   const mode = cassetteMode(env);
   const path = fileURLToPath(new URL(`./cassettes/${cassette}.json`, import.meta.url));
-  if (mode === 'record') return { env, fetch: recordingFetch(path), idPrefix: '' };
-  if (mode === 'replay') return { env: REPLAY_ENV, fetch: replayFetch(path), idPrefix: 'replay:' };
+  if (mode === 'record') {
+    const recorded: Cassette = [];
+    return {
+      env,
+      fetch: recordingFetch(fetch, recorded, { save: () => saveCassette(path, recorded) }),
+      idPrefix: '',
+    };
+  }
+  if (mode === 'replay') {
+    return {
+      env: REPLAY_ENV,
+      fetch: replayFetch(replayCassette(path), {
+        hint: `${path.replaceAll('\\', '/')}: run \`pnpm record\` to record again (paid).`,
+      }),
+      idPrefix: 'replay:',
+    };
+  }
   return { env, fetch: undefined, idPrefix: '' };
 }
 

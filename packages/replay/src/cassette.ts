@@ -63,6 +63,20 @@ export interface CassetteEntry {
  */
 export type Cassette = CassetteEntry[];
 
+/** Reserves the next reply synchronously; each wrapper owns its counter map. */
+export function nextResponse(
+  responses: CassetteResponse[] | undefined,
+  served: Map<string, number>,
+  key: string,
+): CassetteResponse | undefined {
+  if (responses === undefined) return undefined;
+  const count = served.get(key) ?? 0;
+  const response = responses[count % responses.length];
+  if (response === undefined) return undefined;
+  served.set(key, count + 1);
+  return response;
+}
+
 /** What `recordingFetch` and `replayFetch` keep of a cassette. */
 export interface CassetteIndex {
   /** The entry of each request, by the canonical JSON of the request. */

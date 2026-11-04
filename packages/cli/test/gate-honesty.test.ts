@@ -205,6 +205,20 @@ describe('early-stop trial rate warnings', () => {
     }
   });
 
+  it('ignores incomplete runs and completed runs without counted trials in both reports', async () => {
+    const recorded = await run(
+      await history('warning-without-rate', [passing('a')], 1, { ...fixed, earlyStop: true }),
+    );
+    for (const excluded of [
+      { ...recorded, completed: false },
+      { ...recorded, trialPassRate: null },
+    ]) {
+      for (const format of ['html', 'markdown'] as const) {
+        expect(renderReport(summarizeHistory([excluded]), format)).not.toContain(warning);
+      }
+    }
+  });
+
   it.each([{ ...fixed, trials: 1, earlyStop: true }, fixed])(
     'does not warn for %j',
     async (policy) => {

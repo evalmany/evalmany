@@ -90,6 +90,7 @@ class TestSetChecks:
             "skip",
             "partial: 1 of 2 cases ran",
         )
+        assert skipped.summary.ok is False
         failed = await run_eval(definition, filter=only_a, partial_checks="fail")
         assert (failed.checks[0].outcome, failed.checks[0].reason) == (
             "fail",
@@ -103,7 +104,9 @@ class TestSetChecks:
         )
         run = await start_run(definition)
         await run.run_case(definition.dataset.cases[0])
-        assert (await run.finish()).checks[0].outcome == "skip"
+        result = await run.finish()
+        assert result.checks[0].outcome == "skip"
+        assert result.summary.ok is True
 
     @asynctest
     async def test_ends_in_error_when_a_covered_case_errored_or_no_case_matches(self) -> None:
@@ -147,6 +150,7 @@ class TestSetChecks:
         cases = [replace(c, skip="later") if c.id == "b" else c for c in definition.dataset.cases]
         result = await run_eval(replace(definition, dataset=Dataset(id="x", cases=cases)))
         assert result.checks[0].outcome == "pass"
+        assert result.summary.ok is True
 
     @asynctest
     async def test_a_check_that_covers_only_cases_with_a_skip_mark_is_an_error(self) -> None:

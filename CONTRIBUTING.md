@@ -34,6 +34,10 @@ pnpm test:comparison   # generator tests, also included in pnpm test
 
 Run `pnpm check` before you commit. CI (`.github/workflows/check.yml`) runs the same command on Linux and Windows, at the lowest supported versions (Node.js 22.12, Python 3.11) and at the current ones (Node.js 26, Python 3.15). Every tool in the workflows has an exact version (Node.js, Python, uv, Bun and Deno), so that a release cannot change a run that nobody touched. Dependabot bumps the actions only: change a tool version by hand, and keep the uv version inside the `uv_build` range of each `pyproject.toml` (`scripts/test/ci-pins.test.mjs` checks both). The runner images (`-latest`) still float.
 
+The OTel import tests use real SDK spans: JavaScript 2.0.0 and 2.12.0, and Python 1.45.2, in `pnpm check`. The lowest-runtime CI legs also run `uv run --with opentelemetry-sdk==1.38.0 pytest python/core/tests/test_otel_sdk.py` and `uv run --with opentelemetry-sdk==1.38.0 mypy`. Providers and exporters stay local to each test; no telemetry leaves the process. SDKs are development dependencies only.
+
+The baseline SDK test and typecheck run as separate steps, even after an earlier failure, unless the job is cancelled.
+
 On a pull request, the Linux leg at Node.js 26 also gates the change on the evals of the examples:
 
 1. `pnpm check` has replayed the evals from recorded model replies (it needs no key and calls no model), and `pnpm test` wrote their runs to `examples/*/eval-results`.
@@ -65,7 +69,7 @@ The monorepo uses pnpm workspaces and a uv workspace, with no task orchestrator:
 No test, no script that `pnpm check` runs, and no CI job that runs without a person calls a model or another paid API.
 
 - Library tests use fake tasks, fake reporters and fake model backends. The model adapters run the real `openai` and `ai` SDKs on a fake `fetch` or the SDK's mock models. The MLflow reporters (TypeScript and Python) run against in-memory fakes of the MLflow REST API that refuse what the real server refuses.
-- The examples run their evals on recorded model replies. `examples/minimal` replays `cassette.json`, and `examples/compare-models` replays `cassettes/<set>/`, both with `@trialkit/replay`. `examples/support-triage` replays `evals/cassettes/` with its own `evals/cassette.ts`, also for its black-box eval, which calls the HTTP service of the example in the test process.
+- The examples replay recorded replies with `@trialkit/replay`: `examples/minimal` uses `cassette.json`, `examples/compare-models` uses `cassettes/<set>/`, and `examples/support-triage` uses `evals/cassettes/`. The support-triage black-box eval calls its HTTP service in the test process.
 - Real-model runs happen on demand: `pnpm record` in an example, and `.github/workflows/evals.yml`, which a person starts.
 
 ## Secrets and CI rights

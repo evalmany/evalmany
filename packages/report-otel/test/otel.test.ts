@@ -866,6 +866,35 @@ describe('otelReporter', () => {
     });
   });
 
+  it('preserves nanosecond offsets across a second boundary', async () => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      runStarted('precise', 0, 'qa'),
+      caseStarted('precise', 10, 'c1'),
+      trialStarted('precise', 20, 'c1'),
+      trialCompleted('precise', 1100, {
+        caseId: 'c1',
+        outcome: 'pass',
+        spans: [
+          {
+            name: 'precise tool',
+            spanId: 'tool',
+            start: 979.999999,
+            end: 980.000001,
+            status: 'ok',
+            attributes: {},
+          },
+        ],
+      }),
+      caseCompleted('precise', 1110, 'c1', 'pass'),
+      runCompleted('precise', 1120, true),
+    ]);
+    const span = named(await finished(), 'precise tool');
+    expect(span.startTime).toEqual([T0 / 1000, 999_999_999]);
+    expect(span.endTime).toEqual([T0 / 1000 + 1, 1]);
+    expect(span.duration).toEqual([0, 2]);
+  });
+
   it('attaches a span whose parent id is unknown to the trial span', async () => {
     const { reporter, finished } = setup();
     await emit(reporter, [
@@ -896,25 +925,7 @@ describe('otelReporter', () => {
   });
 
   it('clamps reversed offsets from an old file before calling the tracer', async () => {
-    const ends = new Map<string, number>();
-    const reporter = otelReporter({
-      tracer: {
-        startSpan(name, options) {
-          const start = options?.startTime?.getTime() ?? 0;
-          return {
-            spanContext: () => ({ traceId: '1'.repeat(32), spanId: '1'.repeat(16), traceFlags: 1 }),
-            setAttribute() {},
-            setStatus() {},
-            addEvent() {},
-            end(time) {
-              const end = time?.getTime() ?? start;
-              if (end < start) throw new Error('negative duration');
-              ends.set(name, end);
-            },
-          };
-        },
-      },
-    });
+    const { reporter, finished } = setup();
     await emit(reporter, [
       runStarted('old', 0, 'qa'),
       caseStarted('old', 10, 'c1'),
@@ -927,7 +938,9 @@ describe('otelReporter', () => {
       caseCompleted('old', 50, 'c1', 'pass'),
       runCompleted('old', 60, true),
     ]);
-    expect(ends.get('reversed')).toBe(T0 + 30);
+    const span = named(await finished(), 'reversed');
+    expect(msOf(span.startTime)).toBe(T0 + 30);
+    expect(span.endTime).toEqual(span.startTime);
   });
 
   it('exports recorded spans without genAi mode, without changing runs that have none', async () => {

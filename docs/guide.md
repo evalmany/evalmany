@@ -939,7 +939,7 @@ export function replayingModel() {
 - A replay checks the wiring and the scoring, not the model. A recording is one sample. When a recording fails a case, that is a result: fix the prompt or the dataset, then record again. Do not edit a cassette, and do not mark the case `xfail` to hide it.
 - Judge calls go through the same mechanism. Give the judge the same client, or the same wrapper. Then the calls of a model under test and the judge calls that grade it share one cassette.
 - If you use a framework that makes the HTTP calls for you, record and replay at the same layer: the `fetch` that the SDK client takes. Do not add a test-only code path to the app.
-- [`examples/minimal/openrouter.ts`](../examples/minimal/openrouter.ts) is a complete setup: replay (the default), live calls, and a mode that replays known calls while it records misses. `examples/support-triage` still has an older copy of the recorder (`evals/cassette.ts`). It keys a request by the SHA-256 of its body, so its cassettes do not load in `@trialkit/replay`.
+- [`examples/minimal/openrouter.ts`](../examples/minimal/openrouter.ts) is a complete setup: replay (the default), live calls, and a mode that replays known calls while it records misses. `examples/support-triage` uses the same package for its model and judge calls.
 
 ## History and reports
 

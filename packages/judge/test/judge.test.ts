@@ -510,20 +510,42 @@ describe('option types', () => {
 });
 
 describe('prompt hash', () => {
-  it('is computed once for the same system prompt, however many cases are scored', async () => {
-    const digest = vi.spyOn(crypto.subtle, 'digest');
-    try {
-      const model = fakeModel([verdictText(true), verdictText(false), verdictText(true)]);
-      const judge = rubricJudge({ model, rubric: RUBRIC });
-      const ctx = fakeContext();
-      const hashes: string[] = [];
-      for (const output of ['a', 'b', 'c']) {
-        hashes.push(promptHashOf(await judge.score({ evalCase: refund, output, ctx })));
-      }
-      expect(new Set(hashes).size).toBe(1);
-      expect(digest).toHaveBeenCalledTimes(1);
-    } finally {
-      digest.mockRestore();
+  const sha = (system: string) =>
+    `sha256:${createHash('sha256').update(system, 'utf8').digest('hex')}`;
+
+  it('follows the system prompt of each case, also when the prompt alternates A, B, A', async () => {
+    const model = fakeModel(() => verdictText(true));
+    // A custom template may put a per-case value such as the output in the system text.
+    const template = { ...rubricV1, system: `${rubricV1.system}\nThe output: {{output}}` };
+    const judge = rubricJudge({ model, rubric: RUBRIC, template });
+    const ctx = fakeContext();
+    const hashes: string[] = [];
+    for (const output of ['A', 'B', 'A']) {
+      hashes.push(promptHashOf(await judge.score({ evalCase: refund, output, ctx })));
     }
+    const systems = model.requests.map(
+      (request) => request.messages.find((message) => message.role === 'system')?.content ?? '',
+    );
+    expect(systems[0]).not.toBe(systems[1]);
+    expect(systems[0]).toBe(systems[2]);
+    expect(hashes).toEqual(systems.map(sha));
+  });
+
+  it('gives each call the hash of its own system prompt, also when the calls overlap', async () => {
+    const model = fakeModel(() => verdictText(true));
+    const strict = fakeModel(() => verdictText(true));
+    const judge = rubricJudge({ model, rubric: RUBRIC });
+    const other = rubricJudge({ model: strict, rubric: `${RUBRIC} Be strict.` });
+    const ctx = fakeContext();
+    const scores = await Promise.all([
+      judge.score({ evalCase: refund, output: 'one', ctx }),
+      other.score({ evalCase: refund, output: 'two', ctx }),
+      judge.score({ evalCase: refund, output: 'three', ctx }),
+    ]);
+    expect(scores.map(promptHashOf)).toEqual([
+      sha(model.systemPrompt()),
+      sha(strict.systemPrompt()),
+      sha(model.systemPrompt()),
+    ]);
   });
 });

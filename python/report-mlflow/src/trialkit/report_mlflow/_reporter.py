@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from trialkit.core import CaseResult, Event, Reporter, RunCompleted, RunStarted
 
-from ._api import MlflowApi, Token
+from ._api import MAX_TAGS, MlflowApi, Token
 from ._connection import DEFAULT_REQUEST_TIMEOUT_MS, Connection, check_connection, check_text
 from ._http import Transport
 from ._mapping import (
@@ -27,9 +27,6 @@ from ._mapping import (
     run_params,
     run_tags,
 )
-
-# MLflow takes at most 100 tags when it creates a run. The others go in the first `log-batch`.
-_CREATE_TAGS = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,13 +142,11 @@ class MlflowReporter:
             experiment_id=await self._experiment_id(),
             name=self._settings.run_name or f"{event['evalName']} {event['time']}",
             start_time=millis(event["time"]),
-            tags=tags[:_CREATE_TAGS],
+            tags=tags[:MAX_TAGS],
         )
 
         async def log_params() -> None:
-            await self._api.log_batch(
-                mlflow_run_id, params=run_params(event), tags=tags[_CREATE_TAGS:]
-            )
+            await self._api.log_batch(mlflow_run_id, params=run_params(event), tags=tags[MAX_TAGS:])
 
         await self._guarded(event["runId"], mlflow_run_id, event["time"], log_params)
         library = event["library"]

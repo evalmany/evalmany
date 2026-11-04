@@ -1,13 +1,14 @@
 """Shared usage and cost contract."""
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
-from trialkit.core import EvalCase, ScoreValue, TrialContext, run_eval, scorer
+from trialkit.core import EvalCase, ScoreValue, TokenUsage, TrialContext, run_eval, scorer
 from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
 
 FIXTURE = json.loads(
@@ -73,6 +74,48 @@ async def test_scorer_usage_in_test_form() -> None:
     assert trial["usageBy"] == {"task": FIXTURE["task"], "scorers": FIXTURE["scorers"]}
     assert trial["traceId"] == "scorer-trace"
     assert trial["metrics"] == {"judge_metric": 4}
+
+
+@asynctest
+async def test_concurrent_scorers_keep_task_and_scorer_usage_separate() -> None:
+    barrier = threading.Barrier(2, timeout=5)
+
+    def task(value: str, ctx: TrialContext) -> str:
+        ctx.add_usage(input_tokens=5, cost=0.1)
+        return value
+
+    class Counting:
+        version = "1"
+
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+            barrier.wait()
+            for _ in range(50):
+                ctx.add_usage(input_tokens=1, output_tokens=2)
+            return ScoreValue(1, passed=True)
+
+    reporter = MemoryReporter()
+    result = await run_eval(
+        single_case_eval(task, scorers=[Counting("one"), Counting("two")]),
+        reporters=[reporter],
+    )
+
+    assert result.cases[0].outcome == "pass"
+    assert result.cases[0].trials[0].usage == TokenUsage(105, 200)
+    assert result.summary.usage == TokenUsage(105, 200)
+    assert result.summary.usage_by is not None
+    assert result.summary.usage_by.task == TokenUsage(5, cost=0.1)
+    assert result.summary.usage_by.scorers == TokenUsage(100, 200)
+    for event in reporter.events:
+        if event["type"] in ("TrialCompleted", "RunCompleted"):
+            fields = event if event["type"] == "TrialCompleted" else event["summary"]
+            assert fields["usage"] == {"inputTokens": 105, "outputTokens": 200}
+            assert fields["usageBy"] == {
+                "task": {"inputTokens": 5, "outputTokens": 0, "cost": 0.1},
+                "scorers": {"inputTokens": 100, "outputTokens": 200},
+            }
 
 
 @pytest.mark.parametrize("name", ["cached_input_tokens", "reasoning_tokens", "cost"])

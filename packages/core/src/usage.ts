@@ -52,6 +52,11 @@ export class UsageCounter {
     else this.#total.cost = (this.#total.cost ?? 0) + cost;
   }
 
+  /** Input and output tokens already rounded by each add, without allocating a snapshot. */
+  get totalTokens(): number {
+    return this.#total.inputTokens + this.#total.outputTokens;
+  }
+
   snapshot(): TotalUsage {
     const result = { ...this.#total };
     if (this.#missingCost) delete result.cost;

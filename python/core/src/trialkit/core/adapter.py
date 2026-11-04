@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Generic, Literal, NoReturn, TypeVar
 
+from trialkit.core.checks import skipped_while_running
 from trialkit.core.context import TrialContext
 from trialkit.core.definitions import (
     CasePredicate,
@@ -701,19 +702,16 @@ def _partial_lines(result: RunResult, dataset: Sequence[EvalCase[Any, Any]]) -> 
     the tests, so a set check over part of the cases must not pass. Cases with a `skip` mark never
     count.
     """
-    if not any(check.outcome == "skip" for check in result.checks):
+    partial = skipped_while_running(result.cases, result.checks, dataset)
+    if partial is None:
         return []
-    results = {case.case_id: case for case in result.cases}
-    counted = [results[case.id] for case in dataset if case.skip is None and case.id in results]
-    skipped = [case for case in counted if case.outcome == "skip"]
-    if not skipped:
-        return []
+    skipped, counted = partial
     names = [
         f'"{case.case_id}" ({case.reason})' if case.reason else f'"{case.case_id}"'
         for case in skipped
     ]
     return [
-        f"set checks are partial: {len(skipped)} of {len(counted)} cases skipped while they ran: "
+        f"set checks are partial: {len(skipped)} of {counted} cases skipped while they ran: "
         f"{named_cases(names)}. A set check over part of the cases is not a pass. "
         "Make the cases run, or mark them `skip` in the dataset."
     ]

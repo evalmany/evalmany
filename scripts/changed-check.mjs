@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -42,7 +43,17 @@ const NOT_COPIED = new Set([
   'eval-results',
   'history-sample',
   'trialkit-report.html',
+  // The recordings are the bulk of the example (~900 KB of JSON) and no module imports one, so
+  // `vitest list` never reads them. The change rows below still edit a cassette, so
+  // `createRepository` writes an empty file where the copy skipped one.
+  'evals/cassettes',
 ]);
+
+/** Whether the copy of the example leaves out the path `relativePath` (either separator). */
+const notCopied = (relativePath) => {
+  const path = relativePath.split(sep).join('/');
+  return [...NOT_COPIED].some((name) => path === name || path.startsWith(`${name}/`));
+};
 
 // A test file is `[<project>] <path>`, as `vitest list --filesOnly` shows it. The lists cover the
 // projects that `pnpm test` runs (`unit` and `replay`): see `testProjects`.
@@ -51,7 +62,6 @@ const everything = [
   '[replay] evals/triage.blackbox.test.ts',
   '[replay] evals/triage.eval.test.ts',
   '[unit] test/blackbox.test.ts',
-  '[unit] test/cassette.test.ts',
   '[unit] test/eval.test.ts',
   '[unit] test/server.test.ts',
   '[unit] test/triage.test.ts',
@@ -97,7 +107,6 @@ const changes = [
       '[replay] evals/summary-judge.calibration.test.ts',
       '[replay] evals/triage.blackbox.test.ts',
       '[replay] evals/triage.eval.test.ts',
-      '[unit] test/cassette.test.ts',
       '[unit] test/eval.test.ts',
       '[unit] test/triage.test.ts',
     ],
@@ -187,8 +196,18 @@ function createRepository() {
   cpSync(join(root, 'tsconfig.base.json'), join(repo, 'tsconfig.base.json'));
   cpSync(exampleDir, copy, {
     recursive: true,
-    filter: (source) => !NOT_COPIED.has(relative(exampleDir, source)),
+    filter: (source) => !notCopied(relative(exampleDir, source)),
   });
+  // A change may edit a file the copy left out (a cassette payload). Git sees a change only for a
+  // tracked file, so the copy makes an empty one; `vitest list` reads the module graph, not the
+  // bytes. A path the example does not have is still a mistake: `checkChange` reports it.
+  for (const { file } of changes) {
+    const path = join(copy, file);
+    if (notCopied(file) && existsSync(join(exampleDir, file)) && !existsSync(path)) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, '');
+    }
+  }
   linkDependencies(copy);
 
   git(repo, 'add', '-A');

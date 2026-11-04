@@ -17,18 +17,27 @@ useFixtures('trialkit-cost-', async (made) => {
   dir = made;
 });
 
-async function history(id: string, costs: (number | undefined)[], metric: number): Promise<string> {
+async function history(
+  id: string,
+  costs: (number | undefined)[],
+  metric: number,
+  options: { time?: string; model?: string; evalName?: string; completed?: boolean } = {},
+): Promise<string> {
   const file = join(dir, `${id}.jsonl`);
-  const event = { schemaVersion: 1, runId: id, time: '2026-10-03T10:00:00.000Z' };
+  const event = {
+    schemaVersion: 1,
+    runId: id,
+    time: options.time ?? '2026-10-03T10:00:00.000Z',
+  };
   const events = [
     {
       ...event,
       type: 'RunStarted',
-      evalName: 'usage',
+      evalName: options.evalName ?? 'usage',
       dataset: { id: 'data', hash: `sha256:${'0'.repeat(64)}`, size: costs.length },
       library: { name: '@trialkit/core', version: '1' },
       policy: { trials: 1, verdict: 'all', earlyStop: false, errorRetries: 0 },
-      labels: { model: 'm' },
+      labels: { model: options.model ?? 'm' },
     },
     ...costs.flatMap((cost, index) => {
       const caseId = `c${index}`;
@@ -78,6 +87,7 @@ async function history(id: string, costs: (number | undefined)[], metric: number
       summary: { ok: true, durationMs: 2, cases: { pass: costs.length }, checks: {} },
     },
   ];
+  if (options.completed === false) events.pop();
   await writeFile(file, events.map((value) => JSON.stringify(value)).join('\n'));
   return file;
 }
@@ -172,5 +182,53 @@ describe('usage reports and cost gate', () => {
     );
     expect(output.code).toBe(1);
     expect(output.stderr).toMatch(/cost.*unknown/i);
+  });
+
+  it.each([0, 1])('allows a known head cost equal to the %s limit', async (cost) => {
+    const base = await history(`equal-base-${cost}`, [cost], 1);
+    const head = await history(`equal-head-${cost}`, [cost], 1);
+    const output = await cli('compare', base, head, '--max-cost', String(cost));
+    expect(output.code).toBe(0);
+    expect(output.stderr).toBe('');
+  });
+
+  it('uses the latest completed run by time, then id, regardless of file order', async () => {
+    const latest = await history('sorted-10', [1], 1);
+    const tied = await history('sorted-2', [4], 1);
+    const earlier = await history('sorted-99', [5], 1, {
+      time: '2026-10-02T10:00:00.000Z',
+    });
+    const incomplete = await history('sorted-incomplete', [9], 1, {
+      time: '2026-10-04T10:00:00.000Z',
+      completed: false,
+    });
+    const combined = join(dir, 'unordered-costs.jsonl');
+    const texts = await Promise.all(
+      [latest, tied, earlier, incomplete].map((file) => readFile(file, 'utf8')),
+    );
+    await writeFile(combined, texts.join('\n'));
+    const output = await cli(
+      'compare',
+      join(dir, 'absent-cost-base'),
+      combined,
+      '--allow-missing-base',
+      '--max-cost',
+      '1',
+    );
+    expect(output.code).toBe(0);
+    expect(output.stderr).not.toContain('head cost');
+  });
+
+  it('checks head-only series without confusing equal model names across evals', async () => {
+    const base = await history('shared-base', [0], 1);
+    const head = await history('shared-head', [0], 1);
+    const extra = await history('new-eval-head', [undefined], 1, { evalName: 'new-eval' });
+    const combined = join(dir, 'head-only-cost.jsonl');
+    await writeFile(combined, `${await readFile(head, 'utf8')}\n${await readFile(extra, 'utf8')}`);
+    const output = await cli('compare', base, combined, '--max-cost', '1');
+    expect(output.code).toBe(1);
+    expect(output.stderr).toContain('new-eval');
+    expect(output.stderr).toContain('head cost is unknown (run new-eval-head)');
+    expect(output.stderr).not.toContain('head cost is unknown (run shared-head)');
   });
 });

@@ -37,6 +37,8 @@ Options:
 
 The reporter checks the options when you create it. A `tracer` without `startSpan`, and a `genAi` that is not a boolean, throw a `TypeError`.
 
+Custom tracers implement `OtelTracer`, `OtelSpanOptions` and `OtelSpan`. Start and end times can be `Date` or `[seconds, nanoseconds]`.
+
 ## Spans
 
 | Span name                       | Parent                | Start               | End                   |
@@ -48,6 +50,8 @@ The reporter checks the options when you create it. A `tracer` without `startSpa
 Each run keeps its own spans, keyed by `runId`. Two runs that share the reporter never mix. Finished spans in `TrialCompleted.spans` become children of the trial span. Their recorded parent ids determine their nested OTel parent spans. A parent id that matches no recorded span, which a validated trial cannot produce but an older file might, is attached to the trial span and does not throw. The reporter starts parents first and ends children first.
 
 An offset is relative to `TrialStarted.time`, in milliseconds. A missing `start` uses the trial start. A missing `end` uses the later of the trial completion and the chosen start; missing offsets are not measured durations. Recorded `ok` and `error` become OTel OK and ERROR. Primitive values and arrays of one primitive type stay as OTel attributes; objects, mixed arrays and `null` are JSON text. This export does not require `genAi: true`. Captured messages, tool arguments and results may contain sensitive data.
+
+Fractional offsets retain nanosecond precision. The reporter adds them separately from epoch milliseconds to avoid rounding away small durations.
 
 For an older file with `end < start`, the reporter clamps the end to the chosen start. It does not pass a negative duration to the tracer.
 

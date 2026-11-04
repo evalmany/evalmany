@@ -176,6 +176,8 @@ global tracer, registers a processor, or installs an automatic hook. Keep this c
 development and CI; production tracing remains in the application's own provider and exporter
 configuration.
 
+CI checks imports from real OpenTelemetry Python SDKs 1.38.0 and 1.45.2, including types, timestamps and JSON Lines recording.
+
 ```python
 from time import time_ns
 

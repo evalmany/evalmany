@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -142,3 +144,28 @@ def test_calibration_report() -> None:
     assert report.kappa == 0
     assert report.confusion["false"]["true"] == 1
     assert report.disagreements[0].case_id == "b"
+
+
+def test_prompt_hash_follows_the_system_prompt_of_each_case() -> None:
+    j = api()
+    systems: list[str] = []
+
+    async def reply(request: Any) -> Any:
+        systems.append(request.messages[0].content)
+        return j.ModelReply(text='{"reason":"r","pass":true}', model="fake")
+
+    template = replace(j.rubric_v1, system=j.rubric_v1.system + "\nThe output: {{output}}")
+    judge = j.rubric_judge(
+        model=j.from_function("fake:judge", reply), rubric="Be correct.", template=template
+    )
+    results = [
+        asyncio.run(judge.score(EvalCase("case-1", "q"), output, ctx()))
+        for output in ("A", "B", "A")
+    ]
+    hashes = [result.data["judge"]["promptHash"] for result in results]
+    expected = [
+        "sha256:" + hashlib.sha256(system.encode("utf-8")).hexdigest() for system in systems
+    ]
+    assert systems[0] != systems[1]
+    assert systems[0] == systems[2]
+    assert hashes == expected

@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Generic, Literal
 
-from trialkit.core.checks import evaluate_check
+from trialkit.core.checks import evaluate_check, skipped_while_running
 from trialkit.core.definitions import (
     CasePredicate,
     EvalCase,
@@ -98,8 +98,6 @@ class Run(Generic[InputT, ExpectedT]):
         # ones that ended.
         self._started_ids: set[str] = set()
         self._started = time.perf_counter()
-        self._input_tokens = 0
-        self._output_tokens = 0
         self._usage = UsageCounter()
         self._task_usage = UsageCounter()
         self._scorer_usage = UsageCounter()
@@ -198,7 +196,7 @@ class Run(Generic[InputT, ExpectedT]):
 
     def _budget_reached(self) -> bool:
         budget = self._budget
-        return budget is not None and self._input_tokens + self._output_tokens >= budget
+        return budget is not None and self._usage.input_tokens + self._usage.output_tokens >= budget
 
     def _budget_reason(self) -> str:
         return f"token budget of {self._budget} reached"
@@ -303,9 +301,6 @@ class Run(Generic[InputT, ExpectedT]):
         return not (self._policy.early_stop and decide(state.passes, counted, self._policy))
 
     def _add_usage(self, usage: TokenUsage | None, by: UsageBy | None) -> None:
-        if usage is not None:
-            self._input_tokens += usage.input_tokens
-            self._output_tokens += usage.output_tokens
         self._usage.add(usage)
         self._task_usage.add(usage if by is None else by.task)
         if by is not None and by.scorers is not None:
@@ -359,12 +354,7 @@ class Run(Generic[InputT, ExpectedT]):
             if check.data is not None:
                 completed["data"] = check.data
             self._bus.emit(completed)
-        # A set check skipped, and a case that has no `skip` mark skipped while it ran
-        # (`ctx.skip`, `filter`, the token budget): the checks covered part of the cases.
-        skip_marked = {case.id for case in definition.dataset.cases if case.skip is not None}
-        partial = any(check.outcome == "skip" for check in checks) and any(
-            result.outcome == "skip" and result.case_id not in skip_marked for result in cases
-        )
+        partial = skipped_while_running(cases, checks, definition.dataset.cases) is not None
         summary = self._summarize(cases, checks, partial=partial)
         self._bus.emit({"type": "RunCompleted", "summary": summary_event(summary)})
         reporter_errors = await self._bus.close()

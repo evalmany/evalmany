@@ -132,4 +132,13 @@ describe('TRIALKIT_CASSETTES', () => {
       /404.*openrouter-z-ai-glm-5\.3-flash\.json/s,
     );
   });
+
+  it('returns an offline 404 when the model has no cassette', async () => {
+    const { target: replayed } = evalSetup('openrouter:unrecorded-model', {
+      TRIALKIT_CASSETTES: 'replay',
+    });
+    await expect(triageTicket('a ticket nobody recorded', replayed)).rejects.toThrow(
+      /404.*openrouter-unrecorded-model\.json.*pnpm record/s,
+    );
+  });
 });

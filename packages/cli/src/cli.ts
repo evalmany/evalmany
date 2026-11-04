@@ -7,8 +7,10 @@ import { compareRuns } from './compare.js';
 import { idsText, notComparedText, regressionText, renderComparison } from './compare-render.js';
 import { CONFIG, type ConfigSelector, configPath, fieldMatch, matchesConfig } from './config.js';
 import { evalText, plural } from './format.js';
+import { failsCostLimit } from './gate.js';
 import { readHistory, readTrials } from './history.js';
 import { renderReport } from './report-render.js';
+import { groupSeries } from './series.js';
 import { summarizeHistory } from './summary.js';
 import type {
   CompareOptions,
@@ -19,7 +21,7 @@ import type {
   SummaryOptions,
 } from './types.js';
 import { numberText } from './usage.js';
-import { compareNames } from './util.js';
+import { byStartTime, compareNames, SEPARATOR } from './util.js';
 import { hashValue, showApart } from './value.js';
 import { VERSION } from './version.js';
 
@@ -513,20 +515,28 @@ function reportCostProblems(problems: readonly string[], comparison: Comparison,
 function headCostProblems(runs: readonly HistoryRun[], options: CompareOptions): string[] {
   const limit = options.maxCost;
   if (limit === undefined) return [];
-  const summary = summarizeHistory(runs, { by: options.by ?? ['model'] });
-  return summary.evals.flatMap(({ name, series }) =>
-    series.flatMap(({ key, runs: candidates }) => {
-      const run = candidates.findLast((candidate) => candidate.completed);
-      if (!run) return [`${evalText(name, key)}: head cost is unknown (no completed run)`];
-      if (run.cost == null)
-        return [`${evalText(name, key)}: head cost is unknown (run ${run.runId})`];
-      return run.cost > limit
-        ? [
+  const evals = new Map<string, HistoryRun[]>();
+  for (const run of runs) {
+    const candidates = evals.get(run.evalName);
+    if (candidates) candidates.push(run);
+    else evals.set(run.evalName, [run]);
+  }
+  return [...evals]
+    .sort(([a], [b]) => compareNames(a, b))
+    .flatMap(([name, candidates]) =>
+      groupSeries(candidates, (run) => run, options.by ?? ['model'])
+        .sort((a, b) => compareNames(a.key.join(SEPARATOR), b.key.join(SEPARATOR)))
+        .flatMap(({ key, items }) => {
+          const run = items.sort(byStartTime).findLast((candidate) => candidate.completed);
+          if (!run) return [`${evalText(name, key)}: head cost is unknown (no completed run)`];
+          if (!failsCostLimit(run.cost, limit)) return [];
+          if (run.cost == null)
+            return [`${evalText(name, key)}: head cost is unknown (run ${run.runId})`];
+          return [
             `${evalText(name, key)}: head cost ${numberText(run.cost)} USD exceeds ${numberText(limit)} USD`,
-          ]
-        : [];
-    }),
-  );
+          ];
+        }),
+    );
 }
 
 /** What `compare` reads from the two paths. */

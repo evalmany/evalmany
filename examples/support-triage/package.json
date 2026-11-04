@@ -22,6 +22,7 @@
   "devDependencies": {
     "@trialkit/core": "workspace:*",
     "@trialkit/judge": "workspace:*",
+    "@trialkit/replay": "workspace:*",
     "@trialkit/scorers": "workspace:*",
     "@trialkit/vitest": "workspace:*",
     "@types/node": "^22.19.0",
@@ -34,6 +35,9 @@
       "injected": true
     },
     "@trialkit/judge": {
+      "injected": true
+    },
+    "@trialkit/replay": {
       "injected": true
     },
     "@trialkit/scorers": {

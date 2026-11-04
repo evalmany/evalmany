@@ -271,14 +271,15 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
   checkContextPlaceholder(judge, template, context);
   const reference = referenceFrom(judge, options);
   const templateName = `${template.id}@${template.version}`;
-  // Each rendered system prompt is hashed once, not once per score.
-  const hashes = new Map<string, Promise<string>>();
+  // A judge grades many cases with the same system prompt, so one slot is enough. The slot holds
+  // the promise, so calls that overlap share one digest; a different prompt replaces the slot.
+  let lastSystem: string | undefined;
+  let lastHash: Promise<string> | undefined;
   const hashOf = (system: string): Promise<string> => {
-    let hash = hashes.get(system);
-    if (hash === undefined) {
-      hash = sha256Hex(system).then((hex) => `sha256:${hex}`);
-      hashes.set(system, hash);
-    }
+    if (system === lastSystem && lastHash !== undefined) return lastHash;
+    const hash = sha256Hex(system).then((hex) => `sha256:${hex}`);
+    lastSystem = system;
+    lastHash = hash;
     return hash;
   };
   return {

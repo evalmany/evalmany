@@ -23,12 +23,12 @@ export interface OtelSpan {
   setAttribute(key: string, value: Attribute): void;
   setStatus(status: { code: number; message?: string }): void;
   addEvent(name: string, attributes?: Record<string, Attribute>, time?: Date): void;
-  end(endTime?: Date): void;
+  end(endTime?: Date | [number, number]): void;
 }
 
 /** Options of `tracer.startSpan`. */
 export interface OtelSpanOptions {
-  startTime?: Date;
+  startTime?: Date | [number, number];
   attributes?: Record<string, Attribute>;
 }
 
@@ -299,23 +299,34 @@ function recordSpans(
   const contexts = new Map<string, Context>();
   const started: { span: OtelSpan; end: number }[] = [];
   for (const recorded of spans) {
-    const start = trial.start + (recorded.start ?? 0);
+    const start = recorded.start ?? 0;
     const span = tracer.startSpan(
       recorded.name,
-      { startTime: new Date(start), attributes: recordedAttributes(recorded.attributes) },
+      {
+        startTime: spanTime(trial.start, start),
+        attributes: recordedAttributes(recorded.attributes),
+      },
       (recorded.parentSpanId && contexts.get(recorded.parentSpanId)) ?? trial.ctx,
     );
     span.setStatus({ code: recorded.status === 'ok' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
     contexts.set(recorded.spanId, trace.setSpanContext(trial.ctx, span.spanContext()));
     started.push({
       span,
-      end: Math.max(start, recorded.end == null ? completed : trial.start + recorded.end),
+      end: Math.max(start, recorded.end ?? completed - trial.start),
     });
   }
   for (let index = started.length - 1; index >= 0; index--) {
     const item = started[index];
-    item?.span.end(new Date(item.end));
+    item?.span.end(spanTime(trial.start, item.end));
   }
+}
+
+/** Add offsets before combining with epoch seconds, so nanoseconds survive. */
+function spanTime(origin: number, offset: number): [number, number] {
+  const originSeconds = Math.floor(origin / 1000);
+  const seconds = originSeconds + Math.floor(offset / 1000);
+  const nanos = Math.round((origin - originSeconds * 1000 + (offset % 1000)) * 1e6);
+  return [seconds + Math.floor(nanos / 1e9), nanos % 1e9];
 }
 
 function recordedAttributes(attributes: RecordedSpan['attributes']): Record<string, Attribute> {

@@ -15,6 +15,11 @@ import { compareNames } from './util.js';
 
 const DEFAULT_FLIPS = ['regression'];
 
+/** Unknown cost fails an enabled limit; equality is allowed. */
+export function failsCostLimit(cost: HistoryRun['cost'], limit: number | undefined): boolean {
+  return limit !== undefined && (cost == null || cost > limit);
+}
+
 /**
  * The rule from the options of `compareRuns`, with the defaults filled in. Throws a `RangeError`
  * when `gateFlips` is not `'all'`, `'none'` or a non-empty list of non-empty strings, and a
@@ -136,7 +141,7 @@ export function regressionOf(
   const stoppedEarly = head.stoppedBy !== undefined;
   const partial = partialRun(head);
   const cost =
-    maxCost !== undefined && (head.cost == null || head.cost > maxCost)
+    maxCost !== undefined && failsCostLimit(head.cost, maxCost)
       ? { limit: maxCost, actual: head.cost ?? null }
       : undefined;
   const regressed =

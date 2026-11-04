@@ -7,6 +7,7 @@ import {
   caseFlipKind,
   changeKind,
   endedInError,
+  failsCostLimit,
   partialRun,
   regressionOf,
   removedCases,
@@ -254,10 +255,7 @@ function compareSeries(
     !lost &&
     removed.length === 0 &&
     partialRun(headLatest.run) === undefined &&
-    !(
-      gate.maxCost !== undefined &&
-      (headLatest.run.cost == null || headLatest.run.cost > gate.maxCost)
-    )
+    !failsCostLimit(headLatest.run.cost, gate.maxCost)
   ) {
     const { uncounted, inputChanged, onlyBase, onlyHead } = cases;
     return {

@@ -122,6 +122,46 @@ describe('recordingFetch', () => {
     expect(saves).toBe(1);
   });
 
+  it('reserves auto replies in call order and keeps counters per wrapper', async () => {
+    const cassette = [entryOf('known', { reply: 'first' }, { reply: 'second' })];
+    const real = numberedFetch();
+    const first = recordingFetch(real, cassette, { mode: 'auto' });
+    const second = recordingFetch(real, cassette, { mode: 'auto' });
+    const responses = await Promise.all([
+      ask(first, 'known'),
+      ask(first, 'known'),
+      ask(first, 'known'),
+      ask(second, 'known'),
+    ]);
+    expect(await Promise.all(responses.map((response) => response.json()))).toEqual([
+      { reply: 'first' },
+      { reply: 'second' },
+      { reply: 'first' },
+      { reply: 'first' },
+    ]);
+    expect(real.calls).toEqual([]);
+  });
+
+  it('does not consume an auto reply for an aborted call or a different request', async () => {
+    const real = numberedFetch();
+    const fetch = recordingFetch(
+      real,
+      [entryOf('known', { reply: 'first' }, { reply: 'second' })],
+      { mode: 'auto' },
+    );
+    expect(await (await ask(fetch, 'known')).json()).toEqual({ reply: 'first' });
+    await expect(
+      fetch(CHAT, {
+        method: 'POST',
+        body: JSON.stringify({ question: 'known' }),
+        signal: AbortSignal.abort(new Error('cancelled')),
+      }),
+    ).rejects.toThrow('cancelled');
+    expect(await (await ask(fetch, 'missing')).json()).toEqual({ reply: 1 });
+    expect(await (await ask(fetch, 'known')).json()).toEqual({ reply: 'second' });
+    expect(real.calls.map(({ body }) => JSON.parse(body))).toEqual([{ question: 'missing' }]);
+  });
+
   it('keeps the status of a 2xx response that is not 200', async () => {
     const cassette: Cassette = [];
     await ask(

@@ -512,7 +512,7 @@ class TestTheContextAfterTheEnd:
 
     @staticmethod
     def state(ctx: TrialContext) -> tuple[Any, ...]:
-        return (ctx._input_tokens, ctx._output_tokens, ctx._metrics, ctx._attachments, ctx.trace_id)
+        return (ctx._usage.snapshot(), ctx._metrics, ctx._attachments, ctx.trace_id)
 
     def test_does_nothing_for_a_call_after_the_end_and_does_not_check_its_arguments(self) -> None:
         ctx, sent = self.context()
@@ -526,7 +526,7 @@ class TestTheContextAfterTheEnd:
         ctx.attach(5, 1)  # type: ignore[arg-type]
         ctx.trace_id = 5  # type: ignore[assignment]
 
-        assert (self.state(ctx), sent) == ((0, 0, {}, [], None), [])
+        assert (self.state(ctx), sent) == ((TokenUsage(), {}, [], None), [])
 
     @pytest.mark.parametrize(
         "call",
@@ -546,7 +546,7 @@ class TestTheContextAfterTheEnd:
 
         call(ctx)
 
-        assert (self.state(ctx), sent) == ((0, 0, {}, [], None), [])
+        assert (self.state(ctx), sent) == ((TokenUsage(), {}, [], None), [])
 
     def test_calls_an_end_callback_when_the_trial_ends_and_at_once_when_it_ended_already(
         self,
@@ -572,7 +572,7 @@ class TestTheContextAfterTheEnd:
         with pytest.raises(ValueError, match=r'^metric "m": .* is not a finite number$'):
             ctx.metric("m", value)
 
-        assert self.state(ctx) == (0, 0, {}, [], None)
+        assert self.state(ctx) == (TokenUsage(), {}, [], None)
 
     @pytest.mark.parametrize("counts", [(True, 0), (0, True), ("5", 0), (0, [1]), (-1, 0)])
     def test_refuses_token_counts_that_are_not_numbers_from_zero(
@@ -583,7 +583,7 @@ class TestTheContextAfterTheEnd:
         with pytest.raises(ValueError, match=r"^add_usage: token counts must be finite and >= 0"):
             ctx.add_usage(*counts)
 
-        assert self.state(ctx) == (0, 0, {}, [], None)
+        assert self.state(ctx) == (TokenUsage(), {}, [], None)
 
 
 class EndsWhenLocked:
@@ -1360,6 +1360,56 @@ class TestStartRun:
         assert [c.case_id for c in result.cases] == ["only"]
         assert result.summary.ok is True
         assert result.summary.stopped_by is None
+
+
+class TestBudgetUsage:
+    @pytest.mark.parametrize(
+        ("budget", "expected"),
+        [
+            (3, (("pass", "skip"), TokenUsage(2, 1), "tokenBudget")),
+            (6, (("pass", "pass"), TokenUsage(4, 2), None)),
+        ],
+    )
+    @asynctest
+    async def test_budget_uses_rounded_task_and_scorer_totals(
+        self, budget: int, expected: tuple[tuple[str, str], TokenUsage, str | None]
+    ) -> None:
+        calls: list[str] = []
+
+        async def task(_: str, ctx: TrialContext) -> str:
+            calls.append(ctx.case_id)
+            ctx.add_usage(input_tokens=1.5, cost=0.01)
+            return RIGHT
+
+        class Spending:
+            name = "spending"
+            version = "1"
+
+            def score(self, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+                ctx.add_usage(output_tokens=0.5)
+                return ScoreValue(1, passed=True)
+
+        definition, _ = scripted_eval(
+            {"a": ["pass"], "b": ["pass"]}, task=task, scorers=[Spending()]
+        )
+        reporter = MemoryReporter()
+        result = await run_eval(definition, token_budget=budget, reporters=[reporter])
+        outcomes, usage, stopped_by = expected
+
+        assert [case.outcome for case in result.cases] == list(outcomes)
+        assert calls == ["a", "b"][: usage.output_tokens]
+        assert result.summary.usage == usage
+        assert result.summary.usage_by is not None
+        assert result.summary.usage_by.task == TokenUsage(
+            usage.input_tokens, 0, cost=0.01 * len(calls)
+        )
+        assert result.summary.usage_by.scorers == TokenUsage(0, len(calls))
+        assert result.summary.stopped_by == stopped_by
+        assert result.summary.ok is (stopped_by is None)
+        assert reporter.events[-1]["summary"]["usage"] == {
+            "inputTokens": usage.input_tokens,
+            "outputTokens": usage.output_tokens,
+        }
 
 
 class TestSkipAfterUsage:

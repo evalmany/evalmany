@@ -164,6 +164,52 @@ describe('tokenBudget', () => {
     expect(result.summary.stoppedBy).toBeUndefined();
   });
 
+  it.each([
+    { tokenBudget: 3, outcomes: ['pass', 'skip'], trials: 1, stoppedBy: 'tokenBudget' },
+    { tokenBudget: 6, outcomes: ['pass', 'pass'], trials: 2, stoppedBy: undefined },
+  ])('uses rounded task and scorer tokens at budget $tokenBudget', async (expected) => {
+    const reporter = memoryReporter();
+    let calls = 0;
+    const result = await runEval(
+      definition(
+        (_, ctx) => {
+          calls++;
+          ctx.addUsage({ inputTokens: 1.5, cost: 0.01 });
+          return 'right';
+        },
+        ['a', 'b'],
+        {
+          scorers: [
+            {
+              name: 'spending',
+              version: '1',
+              score: ({ ctx }) => {
+                ctx.addUsage({ outputTokens: 0.5 });
+                return { value: 1, pass: true };
+              },
+            },
+          ],
+        },
+      ),
+      { tokenBudget: expected.tokenBudget, reporters: [reporter] },
+    );
+    expect(calls).toBe(expected.trials);
+    expect(result.cases.map(({ outcome }) => outcome)).toEqual(expected.outcomes);
+    expect(result.summary.usage).toEqual({
+      inputTokens: expected.trials * 2,
+      outputTokens: expected.trials,
+    });
+    expect(result.summary.usageBy).toEqual({
+      task: { inputTokens: expected.trials * 2, outputTokens: 0, cost: expected.trials * 0.01 },
+      scorers: { inputTokens: 0, outputTokens: expected.trials },
+    });
+    expect(result.summary.stoppedBy).toBe(expected.stoppedBy);
+    expect(result.summary.ok).toBe(expected.stoppedBy === undefined);
+    expect(reporter.events.find((event) => event.type === 'RunCompleted')).toMatchObject({
+      summary: { usage: result.summary.usage },
+    });
+  });
+
   it.each([0, 1.5, Number.NaN])('rejects a budget of %s', async (tokenBudget) => {
     await expect(runEval(spending(1), { tokenBudget })).rejects.toThrow('tokenBudget');
   });

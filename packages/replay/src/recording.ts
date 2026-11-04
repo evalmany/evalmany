@@ -5,6 +5,7 @@ import {
   type CassetteRequest,
   type CassetteResponse,
   indexCassette,
+  nextResponse,
 } from './cassette.js';
 import {
   checkFunction,
@@ -102,20 +103,6 @@ export function recordingFetch(
     const response = await fetch(input, init);
     return recordResponse(response, request, key, entries, cassette, save);
   };
-}
-
-/** The next recorded response of one request, if the cassette holds one. */
-function nextResponse(
-  responses: CassetteResponse[] | undefined,
-  served: Map<string, number>,
-  key: string,
-): CassetteResponse | undefined {
-  if (responses === undefined) return undefined;
-  const count = served.get(key) ?? 0;
-  const response = responses[count % responses.length];
-  if (response === undefined) return undefined;
-  served.set(key, count + 1);
-  return response;
 }
 
 /** Adds a response to its entry, and saves the changed cassette. */

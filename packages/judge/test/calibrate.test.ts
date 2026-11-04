@@ -111,6 +111,46 @@ describe('calibrate: statistics', () => {
     ]);
   });
 
+  it('computes a many-label permuted table, and lists the case where the judge threw', async () => {
+    // Five labels, each judged as the next one: every pair disagrees and the matrix is a cycle.
+    const { labeled, judge: fixed } = fromTable([
+      ['A', 'B', 4],
+      ['B', 'C', 4],
+      ['C', 'D', 4],
+      ['D', 'E', 4],
+      ['E', 'A', 4],
+    ]);
+    labeled.push({
+      evalCase: aCase<string, string>('err', 'input err'),
+      output: 'output err',
+      label: 'A',
+    });
+    const judge: Scorer<string, string, string> = {
+      ...fixed,
+      score(args) {
+        if (args.evalCase.id === 'err') {
+          throw Object.assign(new Error('judge down'), { status: 503 });
+        }
+        return fixed.score(args);
+      },
+    };
+    const report = await calibrate(judge, labeled);
+
+    expect(report.n).toBe(20);
+    expect(report.agreement).toBe(0);
+    // Each label holds 4 rows and 4 columns, so chance = 5 x (4 x 4) / 400 = 1 / 5, and
+    // kappa = (0 - 1/5) / (1 - 1/5) = -1/4.
+    expect(report.kappa).toBe(-0.25);
+    expect(report.confusion).toEqual({
+      A: { A: 0, B: 4, C: 0, D: 0, E: 0 },
+      B: { A: 0, B: 0, C: 4, D: 0, E: 0 },
+      C: { A: 0, B: 0, C: 0, D: 4, E: 0 },
+      D: { A: 0, B: 0, C: 0, D: 0, E: 4 },
+      E: { A: 4, B: 0, C: 0, D: 0, E: 0 },
+    });
+    expect(report.errors).toEqual([{ caseId: 'err', message: 'judge down' }]);
+  });
+
   it('is 0 when the judge agrees no more than chance, and negative when it is worse', async () => {
     const none = fromTable([
       [true, true, 1],

@@ -174,13 +174,11 @@ export async function openRun<I, E>(
   // The clock of the start of the run: fake timers that a test installs later replace `performance`.
   const clock = performance;
   const started = clock.now();
-  const usage = { inputTokens: 0, outputTokens: 0 };
   const totalUsage = new UsageCounter();
   const taskUsage = new UsageCounter();
   const scorerUsage = new UsageCounter();
   const budget = options.tokenBudget;
-  const budgetReached = () =>
-    budget !== undefined && usage.inputTokens + usage.outputTokens >= budget;
+  const budgetReached = () => budget !== undefined && totalUsage.totalTokens >= budget;
   const budgetReason = () => `token budget of ${budget} reached`;
   // The first reason that kept a case or a trial from starting. A run that used its budget up
   // exactly, or that was aborted after its last case, is complete: it has no reason.
@@ -402,8 +400,6 @@ export async function openRun<I, E>(
   }
 
   function addUsage(tokens: TokenUsage | undefined, by: TrialResult['usageBy']): void {
-    usage.inputTokens += tokens?.inputTokens ?? 0;
-    usage.outputTokens += tokens?.outputTokens ?? 0;
     totalUsage.add(tokens);
     taskUsage.add(by === undefined ? tokens : by.task);
     if (by?.scorers !== undefined) scorerUsage.add(by.scorers);

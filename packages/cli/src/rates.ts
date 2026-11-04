@@ -1,5 +1,5 @@
 import { passRates, type Rate, wilson } from '@trialkit/core';
-import type { CaseRecord, PassRates, RateEstimate, RunPolicy } from './types.js';
+import type { CaseRecord, HistoryRun, PassRates, RateEstimate, RunPolicy } from './types.js';
 
 /**
  * The case pass rate and the trial pass rate of the cases, as `passRates` of `@trialkit/core`
@@ -32,4 +32,14 @@ export function earlyStopWarning({ earlyStop, trials }: RunPolicy): string | und
   return earlyStop && trials > 1
     ? 'Warning: earlyStop is on with trials > 1; the trial pass rate can be biased. Use earlyStop: false for comparisons.'
     : undefined;
+}
+
+/** Warn once for a series only when a completed run contributes a trial rate. */
+export function seriesEarlyStopWarning(runs: readonly HistoryRun[]): string | undefined {
+  for (const run of runs) {
+    if (!(run.completed && run.trialPassRate)) continue;
+    const warning = earlyStopWarning(run.policy);
+    if (warning) return warning;
+  }
+  return undefined;
 }
