@@ -51,7 +51,7 @@ jobs:
     steps:
       # Every checkout here has `persist-credentials: false`: nothing in this job pushes, and the
       # token must not sit in .git/config while the steps run code of the pull request.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # pnpm first: setup-node caches the store and needs pnpm on PATH for it. The version comes
@@ -108,7 +108,7 @@ jobs:
         # A base that cannot be had or replayed is not the fault of the pull request. The comparison
         # then has no base run (`--allow-missing-base`), and the log of the step says why.
         continue-on-error: true
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
