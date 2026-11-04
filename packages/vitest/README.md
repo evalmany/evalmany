@@ -16,7 +16,7 @@ npm install --save-dev @trialkit/vitest @trialkit/core vitest
 ```
 
 - Peers: `@trialkit/core` and `vitest` (`^4.0.0 || ^5.0.0`). The package has no runtime dependencies, and it is ESM only.
-- Node.js 22.12 or later. Vitest 5 needs the same version and `vite` as a peer. The adapter adds neither: they are part of your runner setup.
+- Node.js 22.23.4 or later. Vitest 5 also needs `vite` as a peer. The adapter adds neither: they are part of your runner setup.
 - TypeScript 5.4 or later, because the types use `NoInfer`. The types resolve under every `moduleResolution`.
 - A TypeScript project without `"type": "module"` imports an ESM-only package with `moduleResolution: bundler`, or with `nodenext` in TypeScript 5.8 or later. With `node16`, TypeScript reports error TS1479: write `import()`, or set `"type": "module"`. Vitest loads test files as ESM, so a test file is not affected at run time.
 

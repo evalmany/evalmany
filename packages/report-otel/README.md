@@ -11,7 +11,7 @@ npm install --save-dev @trialkit/report-otel @trialkit/core @opentelemetry/api
 ```
 
 - `@trialkit/core` and `@opentelemetry/api` are peer dependencies. This package has no runtime dependencies.
-- Node.js 22.12 or later.
+- Node.js 22.23.4 or later.
 - The app must register its own tracer provider, or no spans are exported.
 
 ## API

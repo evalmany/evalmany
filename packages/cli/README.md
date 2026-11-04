@@ -28,7 +28,7 @@ Pre-release: nothing is published yet, so this command works after the first rel
 npm install --save-dev trialkit @trialkit/core
 ```
 
-- Node.js 22.12 or later. ESM only.
+- Node.js 22.23.4 or later. ESM only.
 - The package has no dependencies; `@trialkit/core` is a peer.
 
 `trialkit --version` prints the version of the package and exits with code 0.

@@ -19,7 +19,7 @@ npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
 - `@trialkit/core` is a peer. The package has no dependencies.
-- Node.js 22.12 or later. The code also runs in Bun, Deno and other runtimes that have `crypto.subtle`.
+- Node.js 22.23.4 or later. The code also runs in Bun, Deno and other runtimes that have `crypto.subtle`.
 - TypeScript 5.4 or later, because the types use `NoInfer`.
 - A judge needs a model client: `openaiModel` (for an `openai` client), `aiSdkModel` (for the Vercel AI SDK), or `fromFunction` from `@trialkit/core` for any other client. `openai` and `ai` are optional peers: install the one that you use.
 - The package also exports the type `Scorer` of `@trialkit/core`. With it, `tsc` can write the declaration of a judge that your code exports, also when your code cannot import `@trialkit/core` (error TS2883 or TS2742). That happens with pnpm when `@trialkit/core` is not in your own `package.json`.

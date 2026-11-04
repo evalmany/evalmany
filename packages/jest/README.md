@@ -17,7 +17,7 @@ npm install --save-dev @trialkit/jest @trialkit/core jest
 
 - Peers: `@trialkit/core` and `jest` (`^29.0.0 || ^30.0.0`). The package has no runtime dependencies.
 - It has a CommonJS build, which Jest loads in a CommonJS project, and an ESM build.
-- Node.js 22.12 or later.
+- Node.js 22.23.4 or later.
 - TypeScript 5.4 or later, because the types use `NoInfer`. The types resolve under every `moduleResolution`, `node10` included, which a `ts-jest` project with `module: commonjs` uses.
 - Jest runs TypeScript test files with your transformer (`@swc/jest`, `babel-jest` with a TypeScript preset, or `ts-jest`). The adapter needs no setting for it.
 

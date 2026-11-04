@@ -38,7 +38,7 @@ Both task models think before they answer, and a thinking token is billed as an 
 | `pnpm report`                                                                                                                      | `trialkit report history --by model` writes `trialkit-report.html`. `pnpm report --format markdown` prints a table.                                                             | Nothing                        |
 | `pnpm exec trialkit compare history/compare-classify/z-ai-glm-5.3-flash history/compare-classify/inclusionai-ling-3.0-flash --by=` | `trialkit compare` of the latest run of each model, case by case. `--by=` pairs runs by eval name, so each side needs the runs of one model.                                    | Nothing                        |
 
-In PowerShell, set the variable first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`. The script runs TypeScript directly, so it needs Node.js 22.18 or later. The test needs 22.12 or later.
+In PowerShell, set the variable first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`. The script and test need Node.js 22.23.4 or later.
 
 ```text
 $ pnpm compare

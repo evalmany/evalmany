@@ -13,7 +13,7 @@ npm install --save-dev @trialkit/replay @trialkit/core
 ```
 
 - `@trialkit/core` is a peer. The package has no runtime dependencies. It uses the helpers of `@trialkit/core/util` (`canonicalJson`, `describeValue`, `errorMessage` and `isPlainObject`), so that your app holds one copy of each.
-- Node.js 22.12 or later.
+- Node.js 22.23.4 or later.
 - The root entry is runtime-neutral. It needs only `fetch`, `Request`, `Response`, `Headers`, `URL`, `TextEncoder`, `TextDecoder` and the ES2024 string method `toWellFormed`. The `@trialkit/replay/node` subpath uses the file system to load and save cassette files.
 - No global state. The package never patches `fetch` and never reads the environment: the app chooses when to record and when to replay.
 - ESM and CommonJS builds, each with its own type declarations.

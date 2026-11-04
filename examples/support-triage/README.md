@@ -201,7 +201,7 @@ TRIAGE_URL=http://127.0.0.1:8787 pnpm blackbox          # the black-box eval aga
 TRIAGE_EVAL_MODELS=openrouter:z-ai/glm-5.3-flash pnpm blackbox   # the service in the test process, on a real model
 ```
 
-The scripts and `pnpm serve` run TypeScript directly, so they need Node.js 22.18 or later. Vitest runs the tests on Node.js 22.12 or later. The judge model needs a key too: the default one runs on OpenRouter, so a run with only `OPENAI_API_KEY` needs `TRIAGE_JUDGE_MODEL=openai:<model>`.
+The scripts, service and tests need Node.js 22.23.4 or later. The judge model needs a key too: the default one runs on OpenRouter, so a run with only `OPENAI_API_KEY` needs `TRIAGE_JUDGE_MODEL=openai:<model>`.
 
 | Variable               | Meaning                                                                                                                                                                              |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

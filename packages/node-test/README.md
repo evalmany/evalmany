@@ -17,7 +17,7 @@ npm install --save-dev @trialkit/node-test @trialkit/core
 
 - Peer: `@trialkit/core`. The package has no other peer and no runtime dependencies: `node:test` is part of Node.js.
 - It has an ESM build and a CommonJS build.
-- Node.js 22.12 or later.
+- Node.js 22.23.4 or later.
 - TypeScript 5.4 or later, because the types use `NoInfer`.
 
 ## Example
@@ -49,7 +49,7 @@ Run it with `node --test`. Call `describeEval` at the top level of the test file
 
 - Each run writes `eval-results/classify.<run id>.jsonl` in the working directory, for `trialkit report` and `trialkit compare`.
 - `node:test` has no table form, so `it.for` has the signature of the `test.for` of Vitest: `(row, ctx)`.
-- The example is TypeScript. Node.js strips the types: on by default from Node.js 22.18, and with `--experimental-strip-types` in Node.js 22.12. Each relative import has the `.ts` extension, as type stripping needs. Or compile first.
+- The example is TypeScript. Node.js strips the types by default. Each relative import has the `.ts` extension, as type stripping needs. Or compile first.
 
 ## Options of `describeEval`
 
@@ -159,7 +159,7 @@ For parallel test-form evals, put independent blocks in separate test files with
 - **Test names.** `node --test --test-name-pattern=<case id>` runs one case. The pattern is a regular expression. node:test matches it against the test name, the names of its suites, and the suite name and test name joined with a space (`outcomes flaky`). A pattern that matches the suite name runs the whole eval. A test that the pattern drops is not in the output at all: node:test does not report it as skipped.
 - **Order and repeats.** The suite runs with `concurrency: false`, so the tests run in order, also in a suite that sets `concurrency`. node:test has no retries.
 - **Timeouts.** There is no `node:test` timeout for the tests of an eval. `--test-timeout` sets a timeout for every test and hook that has none. But a case runs up to `trials + errorRetries` trials, and a reporter can upload when it closes. So the adapter sets the timeout of each test and of the closing hook to 2147483647 ms, the longest that `node:test` accepts. Limit each trial with `trialTimeoutMs`: core ends a trial that takes longer, after 120 seconds by default.
-- **The test file timeout.** Node.js 22.12 also applies `--test-timeout` to the whole test file. The adapter cannot change that: with an eval file, set a large value or none.
+- **The test file timeout.** Node.js 22.23.4 also applies `--test-timeout` to the whole test file. The adapter cannot change that: with an eval file, set a large value or none.
 - **Cancel.** `node:test` gives each test an abort signal, `t.signal`, and the adapter passes it to the case. `node:test` aborts it when it cancels the test, for example when the signal of a parent suite aborts. The running trial then ends in `error`, and the `ctx.signal` of the task and of the body aborts, so a model call that got this signal stops. The closing hook still ends the run.
 - **The closing hook.** It is an `after` hook, and when it fails, `node:test` fails the suite. The tests keep their outcomes. The hook fails when:
   - a reporter threw;
@@ -168,7 +168,7 @@ For parallel test-form evals, put independent blocks in separate test files with
   - a set check is partial because a case skipped while it ran (`ctx.skip`, `filter`);
   - `tokenBudget` is set, but no trial reported a token.
 - **Declaration.** `describeEval` calls its callback when you call it, not inside the `describe` of `node:test`. A hook that you declare in the callback applies to the whole test file. Declare hooks outside it.
-- **Random order is not supported.** `node --test --test-randomize` shuffles the tests of a suite (Node.js 22.12 has no such option; newer versions have it). `node:test` has no option to keep the order of one suite. The `set checks` test ends the run, so it must run after the cases. Run eval files without `--test-randomize`.
+- **Random order is not supported.** `node --test --test-randomize` shuffles the tests of a suite (Node.js 22.23.4 has no such option; newer versions have it). `node:test` has no option to keep the order of one suite. The `set checks` test ends the run, so it must run after the cases. Run eval files without `--test-randomize`.
 - **Sharding.** `node --test --test-shard=<index>/<count>` runs a part of the test files. node:test shards by file, so one file with several evals runs in one shard. Together, the shards report what one run reports.
 - **Processes.** `node:test` runs each test file in its own process. The default reporter writes one file for each run, so two processes never share a file. Give a file reporter of your own `{ dir }` for the same reason.
 
@@ -194,7 +194,7 @@ Without a name filter, up to `concurrency` cases run while the runner awaits the
 
 ## Node.js versions
 
-- The contract suite runs the same evals, in both forms, with `node:test` on the Node.js that runs it. CI runs it on Node.js 22.12 and on the current Node.js.
+- The contract suite runs the same evals, in both forms, with `node:test` on the Node.js that runs it. CI runs it on Node.js 22.23.4 and on the current Node.js.
 - It runs all tests, a name pattern for one case, a name pattern for `set checks`, an abort run, a file with `it.only`, and two shards.
 - In the abort run, the task aborts the suite that wraps the eval, and the case must stop with its test. The `ctx.signal` of the task aborts because of the cancel, not because of the trial timeout.
 - [Design section 10](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#10-runner-adapters) describes the contract suite.

@@ -31,7 +31,7 @@ The candidate lowers the effort to save tokens, and it states the rule in fewer 
 | `OPENROUTER_API_KEY=sk-or-... pnpm record` | Record: a live run that replaces `cassette.json` and adds one run of each config to `history/`.                                                                       | About 0.1 cent |
 | `pnpm report`                              | `trialkit report history --by config,configName` writes `trialkit-report.html`. `pnpm report --format markdown` prints a table.                                       | Nothing        |
 
-In PowerShell, set the variable first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`. The script runs TypeScript directly, so it needs Node.js 22.18 or later. The test needs 22.12 or later.
+In PowerShell, set the variable first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`. The script and test need Node.js 22.23.4 or later.
 
 ## The gate on production
 

@@ -20,7 +20,7 @@ Pre-release: nothing is published yet.
 npm install --save-dev @trialkit/core
 ```
 
-- Node.js 22.12 or later. The root entry also runs in Bun and Deno.
+- Node.js 22.23.4 or later. The root entry also runs in Bun and Deno.
 - TypeScript 5.4 or later, because the types use `NoInfer`. The types of the root entry and of each subpath resolve under `moduleResolution` `node10`, `node16`, `nodenext` and `bundler`.
 - `@trialkit/core` is a peer dependency of every other trialkit package.
 
