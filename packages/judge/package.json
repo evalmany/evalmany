@@ -101,7 +101,11 @@
     "@trialkit/core": "workspace:*",
     "ai": "^7.0.159",
     "ai6": "npm:ai@^6.0.320",
+    "ai6-min": "npm:ai@6.0.0",
+    "ai7-min": "npm:ai@7.0.0",
     "openai": "^7.47.0",
-    "openai6": "npm:openai@^6.49.0"
+    "openai6": "npm:openai@^6.49.0",
+    "openai6-min": "npm:openai@6.0.0",
+    "openai7-min": "npm:openai@7.0.0"
   }
 }

@@ -376,12 +376,12 @@ class Run(Generic[InputT, ExpectedT]):
 
         - a case or a set check ended in `fail` or `error`,
         - the run stopped early,
-        - cases ran, and none of them came to a verdict (`pass`, `fail`, `xfail` or `xpass`): every
-          case skipped, so the run checked nothing, or
+        - no case came to a verdict (`pass`, `fail`, `xfail` or `xpass`), even if
+          set checks ran, or
         - `partial` is true: a set check skipped because a case skipped while it ran, so the check
           covered only some of the cases.
 
-        A gate that ran nothing, or only part of its cases, must not pass.
+        An unselected case alone does not stop a run that has a verdict.
         """
         case_counts: dict[CaseOutcome, int] = {
             "pass": 0,
@@ -408,10 +408,7 @@ class Run(Generic[InputT, ExpectedT]):
         return RunSummary(
             cases=case_counts,
             checks=check_counts,
-            ok=failed == 0
-            and self._stopped_by is None
-            and (len(cases) == 0 or verdicts > 0)
-            and not partial,
+            ok=failed == 0 and self._stopped_by is None and verdicts > 0 and not partial,
             duration_ms=(time.perf_counter() - self._started) * 1000,
             usage=self._usage.snapshot(),
             usage_by=UsageBy(

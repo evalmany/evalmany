@@ -12,6 +12,7 @@ const read = (file) => readFileSync(file, 'utf8');
 const loadData = () => JSON.parse(read(dataFile));
 const cell = (value) => String(value).replaceAll('|', '\\|').replaceAll('<', '&lt;');
 const show = (fact) => `${cell(fact.value)}${fact.verified ? '' : ' (unverified)'}`;
+const brief = (fact) => (fact.verified ? cell(fact.short ?? fact.value) : '?');
 const table = (head, rows) =>
   [head, head.map(() => '---'), ...rows].map((row) => `| ${row.join(' | ')} |`).join('\n');
 
@@ -35,19 +36,26 @@ function dates(data, keys) {
 
 /** The compact README table, measurement notes and source links. */
 export function renderComparison(data) {
-  const rows = data.tools.map(({ name, facts }) => [
-    `${cell(name)} ${show(facts.version)}`,
-    `${show(facts.runner)}; ${show(facts.languages)}`,
-    show(facts.repeat),
-    show(facts.outcome),
-    `${show(facts.history)}; hosted: ${show(facts.hosted)}`,
-    `Vitest peer: ${show(facts.vitestPeer)}; direct: ${show(facts.dependencies)}; install: ${show(facts.installPackages)}`,
-  ]);
+  const tools = [
+    ...data.tools.filter(({ name }) => name === 'trialkit'),
+    ...data.tools.filter(({ name }) => name !== 'trialkit'),
+  ];
+  const rows = tools.map(({ name, facts }) => {
+    const row = [
+      cell(name),
+      `${brief(facts.runner)} (${brief(facts.languages)})`,
+      brief(facts.repeat),
+      brief(facts.outcome),
+      `${brief(facts.history)}; ${brief(facts.hosted)}`,
+      `${brief(facts.dependencies)} / ${brief(facts.installPackages)}`,
+    ];
+    return name === 'trialkit' ? row.map((value) => `**${value}**`) : row;
+  });
   const notes = [
     [
       'Tool',
       ['version'],
-      'Version of the named package, not a ranking; unpublished and prerelease versions are labeled.',
+      'Versions and prerelease status are in the full comparison. trialkit is unpublished; Evalite uses the 1.0 beta.',
     ],
     [
       'Runner / languages',
@@ -72,36 +80,36 @@ export function renderComparison(data) {
     [
       'npm footprint',
       ['vitestPeer', 'dependencies', 'installPackages'],
-      'peerDependencies.vitest; dependencies key count; packages added by a dry run in a fresh OS temp directory, with default optional/peer resolution. Python rows are not npm measurements.',
+      'Direct dependencies / installed packages, with default optional and peer resolution in a fresh temporary directory. — means a Python distribution. Exact Vitest peer ranges and commands are in the full comparison.',
     ],
   ];
-  const sources = data.tools.map(({ name, facts }) => {
+  const sources = tools.map(({ name, facts }) => {
     const urls = [...new Set(Object.values(facts).map((fact) => fact.source))];
     return `- **${cell(name)}:** ${urls.map((url, index) => `[source ${index + 1}](${url})`).join(', ')}.`;
   });
   return format(
     [
-      `Snapshot: ${data.snapshot}. [Full facts, dates and measurement commands](docs/comparison.md). Unverified means not established by the checked evidence, not absent.`,
+      `Snapshot: ${data.snapshot}. **?** means unverified, not absent. [Versions, peer ranges and full evidence](docs/comparison.md).`,
       '',
       table(
         [
-          'Tool [1]',
-          'Runner / languages [2]',
-          'Repeats [3]',
-          'Error / fail [4]',
-          'History / hosted [5]',
-          'npm footprint [6]',
+          'Tool',
+          'Runner / language',
+          'Repeats',
+          'Error / fail',
+          'History / service',
+          'npm direct / install',
         ],
         rows,
       ),
       '',
-      ...notes.flatMap(([name, keys, rule], index) => [
-        `**[${index + 1}] ${name}:** ${rule} Retrieved ${dates(data, keys)}.`,
-        '',
-      ]),
       '<details>',
       '<summary>Sources and measurement scope</summary>',
       '',
+      ...notes.flatMap(([name, keys, rule]) => [
+        `**${name}:** ${rule} Retrieved ${dates(data, keys)}.`,
+        '',
+      ]),
       ...data.notes.flatMap((note) => [note, '']),
       ...sources,
       '',
@@ -139,6 +147,8 @@ export function renderComparisonPage(data) {
       '## Updating the evidence',
       '',
       'The generator and `pnpm check:docs` use local JSON only. They do not refresh facts or make network requests. A person must retrieve the package metadata and feature documentation, record each source URL, retrieval date and measurement method, and set `verified` to false for anything not established. Then run `pnpm docs:comparison`.',
+      '',
+      'An optional `short` label keeps a README cell concise; `value` keeps the full claim and its evidence here. The README shows `?` for an unverified fact and puts trialkit first in bold.',
       '',
       'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
       '',

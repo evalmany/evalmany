@@ -40,6 +40,7 @@
         },
         "runner": {
           "value": "Own CLI/config runner",
+          "short": "Own CLI",
           "source": "https://www.promptfoo.dev/docs/usage/command-line/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -54,6 +55,7 @@
         },
         "outcome": {
           "value": "ERROR filtering and --retry-errors, separate from assertion failures",
+          "short": "Separate",
           "source": "https://www.promptfoo.dev/docs/usage/command-line/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -61,6 +63,7 @@
         },
         "history": {
           "value": "Local results, viewer and exports",
+          "short": "Local + viewer",
           "source": "https://www.promptfoo.dev/docs/usage/command-line/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -68,6 +71,7 @@
         },
         "hosted": {
           "value": "No; cloud sharing optional",
+          "short": "Cloud optional",
           "source": "https://www.promptfoo.dev/docs/usage/command-line/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -75,6 +79,7 @@
         },
         "languages": {
           "value": "JavaScript/TypeScript and YAML",
+          "short": "TS/YAML",
           "source": "https://www.promptfoo.dev/docs/usage/command-line/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -116,6 +121,7 @@
         },
         "runner": {
           "value": "Own CLI/UI, built on Vitest",
+          "short": "Vitest-based CLI",
           "source": "https://v1.evalite.dev/guides/configuration",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -123,6 +129,7 @@
         },
         "repeat": {
           "value": "trialCount (1.0 beta)",
+          "short": "trialCount (beta)",
           "source": "https://v1.evalite.dev/guides/configuration",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -151,6 +158,7 @@
         },
         "languages": {
           "value": "TypeScript",
+          "short": "TS",
           "source": "https://v1.evalite.dev/guides/configuration",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -206,6 +214,7 @@
         },
         "runner": {
           "value": "Vitest extension with harness/report CLI",
+          "short": "Vitest + harness",
           "source": "https://github.com/getsentry/vitest-evals",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -227,6 +236,7 @@
         },
         "history": {
           "value": "Local JSON reports and viewer",
+          "short": "JSON + viewer",
           "source": "https://github.com/getsentry/vitest-evals",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -234,6 +244,7 @@
         },
         "hosted": {
           "value": "No; local execution",
+          "short": "No service",
           "source": "https://github.com/getsentry/vitest-evals",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -241,6 +252,7 @@
         },
         "languages": {
           "value": "TypeScript",
+          "short": "TS",
           "source": "https://github.com/getsentry/vitest-evals",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -282,6 +294,7 @@
         },
         "runner": {
           "value": "Own viteval CLI, powered by Vitest",
+          "short": "Vitest-based CLI",
           "source": "https://viteval.dev/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -303,6 +316,7 @@
         },
         "history": {
           "value": "Local datasets/results and dashboard",
+          "short": "Local + dashboard",
           "source": "https://viteval.dev/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -310,6 +324,7 @@
         },
         "hosted": {
           "value": "No; hosted account not required",
+          "short": "No service",
           "source": "https://viteval.dev/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -317,6 +332,7 @@
         },
         "languages": {
           "value": "TypeScript",
+          "short": "TS",
           "source": "https://viteval.dev/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -372,6 +388,7 @@
         },
         "runner": {
           "value": "Eval() SDK and bt eval CLI",
+          "short": "SDK + CLI",
           "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -379,6 +396,7 @@
         },
         "repeat": {
           "value": "trialCount (TS); trial_count (Python)",
+          "short": "trialCount",
           "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -393,6 +411,7 @@
         },
         "history": {
           "value": "Console locally; experiment history on platform",
+          "short": "Platform history",
           "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -400,6 +419,7 @@
         },
         "hosted": {
           "value": "No for no-upload runs; platform for experiment history",
+          "short": "Local runs too",
           "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -407,6 +427,7 @@
         },
         "languages": {
           "value": "TypeScript, Python, Go, Ruby, Java and C#",
+          "short": "TS/Py + more",
           "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -448,6 +469,7 @@
         },
         "runner": {
           "value": "Vitest/Jest and pytest integrations; evaluate() SDK",
+          "short": "Vitest/Jest/pytest",
           "source": "https://docs.langchain.com/langsmith/vitest-jest",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -469,6 +491,7 @@
         },
         "history": {
           "value": "Runner output locally; tracked datasets/experiments on platform",
+          "short": "Platform history",
           "source": "https://docs.langchain.com/langsmith/vitest-jest",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -476,6 +499,7 @@
         },
         "hosted": {
           "value": "No for untracked tests; platform for experiment history",
+          "short": "Untracked runs local",
           "source": "https://docs.langchain.com/langsmith/vitest-jest",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -483,6 +507,7 @@
         },
         "languages": {
           "value": "JavaScript/TypeScript and Python",
+          "short": "TS/Py",
           "source": "https://docs.langchain.com/langsmith/vitest-jest",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -524,6 +549,7 @@
         },
         "runner": {
           "value": "pytest/Vitest; deepeval test run advised",
+          "short": "pytest/Vitest",
           "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -552,6 +578,7 @@
         },
         "hosted": {
           "value": "No; Confident AI upload optional",
+          "short": "Cloud optional",
           "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -559,6 +586,7 @@
         },
         "languages": {
           "value": "TypeScript and Python",
+          "short": "TS/Py",
           "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -585,6 +613,7 @@
         },
         "dependencies": {
           "value": "Not applicable (Python distribution)",
+          "short": "—",
           "source": "https://pypi.org/project/pydantic-evals/",
           "retrieved": "2026-11-03",
           "method": "npm-only measurement; not a Python dependency or install-tree count",
@@ -592,6 +621,7 @@
         },
         "installPackages": {
           "value": "Not applicable (Python distribution)",
+          "short": "—",
           "source": "https://pypi.org/project/pydantic-evals/",
           "retrieved": "2026-11-03",
           "method": "npm-only measurement; not a Python dependency or install-tree count",
@@ -599,6 +629,7 @@
         },
         "runner": {
           "value": "Dataset.evaluate() library/CLI",
+          "short": "Library/CLI",
           "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -613,6 +644,7 @@
         },
         "outcome": {
           "value": "Report failures/exceptions apart from aggregated scores",
+          "short": "Separate",
           "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -634,6 +666,7 @@
         },
         "languages": {
           "value": "Python",
+          "short": "Py",
           "source": "https://pydantic.dev/docs/ai/evals/how-to/multi-run/",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -660,6 +693,7 @@
         },
         "dependencies": {
           "value": "Not applicable (Python distribution)",
+          "short": "—",
           "source": "https://pypi.org/project/inspect-ai/",
           "retrieved": "2026-11-03",
           "method": "npm-only measurement; not a Python dependency or install-tree count",
@@ -667,6 +701,7 @@
         },
         "installPackages": {
           "value": "Not applicable (Python distribution)",
+          "short": "—",
           "source": "https://pypi.org/project/inspect-ai/",
           "retrieved": "2026-11-03",
           "method": "npm-only measurement; not a Python dependency or install-tree count",
@@ -674,6 +709,7 @@
         },
         "runner": {
           "value": "Own inspect eval runner and Inspect View",
+          "short": "Own CLI",
           "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -688,6 +724,7 @@
         },
         "outcome": {
           "value": "Sample errors; fail_on_error, retry_on_error and score_on_error",
+          "short": "Sample errors",
           "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -695,6 +732,7 @@
         },
         "history": {
           "value": "Local eval/JSON logs and Inspect View",
+          "short": "JSON + viewer",
           "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -702,6 +740,7 @@
         },
         "hosted": {
           "value": "No; local logs by default",
+          "short": "No service",
           "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -709,6 +748,7 @@
         },
         "languages": {
           "value": "Python",
+          "short": "Py",
           "source": "https://inspect.aisi.org.uk/reference/inspect_ai.html",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -750,6 +790,7 @@
         },
         "runner": {
           "value": "Mastra framework scorers and Vitest helpers",
+          "short": "Mastra/Vitest",
           "source": "https://mastra.ai/docs/evals/overview",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -771,6 +812,7 @@
         },
         "history": {
           "value": "Scores in configured database; Studio",
+          "short": "Database + Studio",
           "source": "https://mastra.ai/docs/evals/overview",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -778,6 +820,7 @@
         },
         "hosted": {
           "value": "No; configured storage can be local",
+          "short": "Local storage option",
           "source": "https://mastra.ai/docs/evals/overview",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -785,6 +828,7 @@
         },
         "languages": {
           "value": "TypeScript",
+          "short": "TS",
           "source": "https://mastra.ai/docs/evals/overview",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
@@ -825,6 +869,7 @@
         },
         "runner": {
           "value": "Vitest, Jest, node:test and pytest adapters; standalone core",
+          "short": "Vitest/Jest/node:test/pytest",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
           "retrieved": "2026-11-03",
           "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
@@ -832,6 +877,7 @@
         },
         "repeat": {
           "value": "trials + verdict; early stop",
+          "short": "trials + verdict",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
           "retrieved": "2026-11-03",
           "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
@@ -839,6 +885,7 @@
         },
         "outcome": {
           "value": "Typed error apart from fail through trials, cases and sets",
+          "short": "Separate",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
           "retrieved": "2026-11-03",
           "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
@@ -846,6 +893,7 @@
         },
         "history": {
           "value": "Portable TypeScript/Python JSONL; static HTML reports",
+          "short": "JSONL + HTML",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
           "retrieved": "2026-11-03",
           "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
@@ -853,6 +901,7 @@
         },
         "hosted": {
           "value": "No; optional reporters/uploaders",
+          "short": "No service",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
           "retrieved": "2026-11-03",
           "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",
@@ -860,6 +909,7 @@
         },
         "languages": {
           "value": "TypeScript and Python",
+          "short": "TS/Py",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
           "retrieved": "2026-11-03",
           "method": "Read local README and docs/guide.md; contract described by shared spec fixtures",

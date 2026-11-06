@@ -80,9 +80,8 @@ jobs:
           deno-version: "2.9.8"
       - run: pnpm install --frozen-lockfile
       - run: uv sync --locked
-      # Includes `pnpm verify:packages`: it packs every package, installs the tarballs into a scratch
-      # project with npm (no registry needed), and compiles an app against them with TypeScript 5.4
-      # and 7. Both compilers are devDependencies of the root package.
+      # Includes package policy, packed-app typechecks with TypeScript 5.4 and 7, and strict
+      # npm/pnpm runner consumers. SDK tests use local fakes; pnpm peer resolution may use the registry.
       - run: pnpm check
       # The lowest pytest that pytest-trialkit supports (`pytest>=8`). The step above ran the newest
       # one, which uv.lock names.
@@ -105,29 +104,34 @@ jobs:
       - name: Check out the base commit
         id: base
         if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
-        # A base that cannot be had or replayed is not the fault of the pull request. The comparison
-        # then has no base run (`--allow-missing-base`), and the log of the step says why.
-        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
       - name: Replay the evals of the base commit
+        id: base-replay
         if: ${{ !cancelled() && steps.base.outcome == 'success' }}
-        continue-on-error: true
         working-directory: base
         run: |
           pnpm install --frozen-lockfile
           pnpm build
           pnpm --filter "./examples/*" test
 
-      # Fails for a regression (see "The regression rule" in packages/cli/README.md). Without a base
-      # run, it compares nothing and passes, with a notice. The comparison and the report of the runs
-      # go to the job summary.
+      # Baseline preparation must succeed, and baseline runs must exist. New head series without
+      # baselines are reported as notCompared; matched series still gate the pull request.
+      # The comparison and report go to the job summary.
       - name: Compare the evals with those of the base commit
         if: ${{ !cancelled() && env.EVAL_GATE == 'true' }}
+        env:
+          BASE_CHECKOUT: ${{ steps.base.outcome }}
+          BASE_REPLAY: ${{ steps.base-replay.outcome }}
         run: |
+          if [ "$BASE_CHECKOUT" != success ] || [ "$BASE_REPLAY" != success ]; then
+            printf '## trialkit compare\n\nNot compared: baseline preparation failed. See the base checkout and replay steps.\n' > "$RUNNER_TEMP/comparison.md"
+            cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           if [ ! -f packages/cli/dist/esm/bin.js ] || ! ls examples/*/eval-results/*.jsonl >/dev/null 2>&1; then
             printf '## trialkit compare\n\nNot compared: the checks failed before the evals of this pull request ran. See the log of the check step.\n' > "$RUNNER_TEMP/comparison.md"
             cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"
@@ -136,10 +140,10 @@ jobs:
           trialkit() { node packages/cli/dist/esm/bin.js "$@"; }
           runs="$RUNNER_TEMP/runs"
           mkdir -p "$runs/base" "$runs/head"
-          cp base/examples/*/eval-results/*.jsonl "$runs/base/" || true
+          cp base/examples/*/eval-results/*.jsonl "$runs/base/"
           cp examples/*/eval-results/*.jsonl "$runs/head/"
           status=0
-          trialkit compare "$runs/base" "$runs/head" --fail-on-regression --allow-missing-base \
+          trialkit compare "$runs/base" "$runs/head" --fail-on-regression \
             --format markdown --out "$RUNNER_TEMP/comparison.md" || status=$?
           if [ -f "$RUNNER_TEMP/comparison.md" ]; then cat "$RUNNER_TEMP/comparison.md" >> "$GITHUB_STEP_SUMMARY"; fi
           trialkit report "$runs/head" --format markdown >> "$GITHUB_STEP_SUMMARY"

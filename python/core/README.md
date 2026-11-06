@@ -100,7 +100,7 @@ for error in result.reporter_errors:  # a reporter can fail without changing an 
 raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 ```
 
-`run_eval` returns a `RunResult`. `summary.ok` is `False` when a case or a check ended in `fail` or `error`, or when the token budget or a stop from outside stopped the run. It is also `False` when cases ran and none came to a verdict (every case skipped, so the run checked nothing). And it is `False` when a set check skipped because a case without a `skip` mark skipped while it ran (`ctx.skip`, `filter`, the token budget): a run that checked only some of its cases is not `ok`.
+`run_eval` returns a `RunResult`. `summary.ok` is `False` when a case or a check ended in `fail` or `error`, or when the token budget or a stop from outside stopped the run. It is also `False` when no case came to a verdict (`pass`, `fail`, `xfail` or `xpass`), including when `start_run(...).finish()` ran no case or only set checks ran. A selected subset can still be `ok` when a case reached a verdict; unselected cases alone do not stop the run. A set check that skipped because a case without a `skip` mark skipped while it ran (`ctx.skip`, `filter`, the token budget) also makes the run not `ok`.
 
 ## Definitions
 
@@ -258,7 +258,7 @@ Every option may be `None`: that is its default, as `undefined` is in TypeScript
 - `run_case` raises a `RuntimeError` when the run is finished, and when a call for this case id started before, also when that case still runs (`case "<id>" already started in run <id>`).
 - It raises the error of `filter` too. The case then has no event and no result, and the run ends with `stopped_by` set to `"error"`.
 - When the asyncio task that awaits `run_case` is cancelled (Ctrl+C, for example), the running trial is cancelled, and the `CancelledError` goes on. The case has no event and no result, and the run ends with `stopped_by` set to `"signal"`, so a run that lost a case is not `ok`.
-- `finish()` runs the set checks, emits `RunCompleted` and closes the reporters. A second call gives the same result.
+- `finish()` runs the set checks, emits `RunCompleted` and closes the reporters. A second call gives the same result. Without a case verdict, `summary.ok` is `False` even when `stopped_by` is `None`.
 - A case that still runs when `finish()` is called starts no new trial, and its result is not recorded (`run_case` still returns it). When the policy wanted another trial, that result is `error` with the reason `run finished before the verdict`. `; last error: <class>: <message>` follows only when the last trial ended in `error`: an error that a later trial superseded is not in the reason, and a trial that failed adds no `last error`.
 
 `run_eval` always finishes the run. When `filter` raises, the run emits `RunCompleted` (`ok` is `False` and `stopped_by` is `"error"`), closes its reporters, and then `run_eval` raises the error. To stop a run, cancel the asyncio task that awaits `run_eval`: the running trials are cancelled, the run emits `RunCompleted` with `ok` set to `False` and `stopped_by` set to `"signal"`, and the `CancelledError` goes on. The run records nothing for a case that was cancelled.
@@ -526,7 +526,7 @@ A `Suite` has:
   - `set checks are partial: <k> of <n> cases skipped while they ran: "<case id>" (<reason>), ...` when a set check skipped and a case skipped while it ran (`ctx.skip`, `filter`, the token budget). `n` counts the cases that have no `skip` mark and ran, and `k` the ones of them that skipped. The line names five cases and counts the others;
   - `token_budget set but the task reported no usage: call ctx.add_usage` when the run has a `token_budget`, no trial reported a token, and a case ran a trial. The budget counts only the tokens that reach `ctx.add_usage`, so it could stop nothing.
 
-  A case that did not run at all, because the runner dropped its test, does not count. The cases that did not run skipped, and a skipped test does not fail, so these lines are how a run that did not run everything gets noticed. `spec/fixtures/adapter-reports.json` pins the text in both languages. `close()` returns no line when no test ran, when only the `set checks` test ran (no case ran), and when `start_run` raised: the tests reported that error.
+  A case that did not run at all, because the runner dropped its test, does not count. A skipped case test does not fail, so these lines report runs that checked nothing even though case tests ran. `spec/fixtures/adapter-reports.json` pins the text in both languages. `close()` returns no line when no test ran, when only the `set checks` test ran (no case ran), and when `start_run` raised: the tests reported that error. A run with only the `set checks` test has `summary.ok` set to `False` in its record, but the adapter leaves the intentional selection as a skipped test, not a suite failure.
 
 A `SuiteTest` has a `name` (the case id, or `set checks`) and `await run()`. `run` returns a `TestReport`: `status` is `"pass"` or `"skip"`. A `"skip"` has the reason in `message`. A `"pass"` can have a `warning`, a note for the person who reads the result: a case that is marked `xfail` and passed, or set checks of which only some skipped.
 

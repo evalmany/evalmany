@@ -2130,8 +2130,7 @@ describe('robustness', () => {
 });
 
 describe('summary.ok', () => {
-  // `process.exitCode = result.summary.ok ? 0 : 1` is the gate of a script. A run that checked
-  // nothing, or a part of its cases, must not pass it.
+  // A script can gate on `summary.ok`; a run without a verdict must not pass it.
   const all = rate({ name: 'all' }).atLeast(1);
 
   it('is false when every case skipped: marks, a filter that drops every case, ctx.skip', async () => {
@@ -2235,10 +2234,74 @@ describe('summary.ok', () => {
     expect(result.summary.ok).toBe(true);
   });
 
-  it('is true for a run in which no case ran, as when a runner chose only the set checks', async () => {
-    const run = await startRun(scriptedEval({ a: ['pass'] }));
+  it('is false when an incremental run finishes before any case or check ran', async () => {
+    let closed = 0;
+    const reporter = {
+      ...memoryReporter(),
+      close() {
+        closed++;
+      },
+    };
+    const run = await startRun(scriptedEval({ a: ['pass'] }), { reporters: [reporter] });
+    const result = await run.finish();
+
+    expect(result.cases).toEqual([]);
+    expect(result.checks).toEqual([]);
+    expect(result.summary.cases).toEqual({
+      pass: 0,
+      fail: 0,
+      error: 0,
+      skip: 0,
+      xfail: 0,
+      xpass: 0,
+    });
+    expect(result.summary.ok).toBe(false);
+    expect(result.summary.stoppedBy).toBeUndefined();
+    expect(reporter.events.map((event) => event.type)).toEqual(['RunStarted', 'RunCompleted']);
+    expect(reporter.events.at(-1)).toMatchObject({
+      type: 'RunCompleted',
+      summary: { cases: result.summary.cases, ok: false },
+    });
+    expect(await run.finish()).toBe(result);
+    expect(closed).toBe(1);
+  });
+
+  it('is false when only set checks ran, with no case verdict', async () => {
+    const run = await startRun(scriptedEval({ a: ['pass'] }, { checks: [all] }));
     const result = await run.finish();
     expect(result.cases).toEqual([]);
-    expect(result.summary.ok).toBe(true);
+    expect(result.checks).toMatchObject([
+      { name: 'all', outcome: 'skip', reason: 'partial: 0 of 1 cases ran' },
+    ]);
+    expect(result.summary).toMatchObject({ cases: { pass: 0 }, checks: { skip: 1 }, ok: false });
+  });
+
+  it('is true when a selected case passed, even if a set check is partial', async () => {
+    const definition = scriptedEval({ a: ['pass'], b: ['pass'] }, { checks: [all] });
+    const [selected] = definition.dataset.cases;
+    if (!selected) throw new Error('no case');
+    const run = await startRun(definition);
+    expect((await run.runCase(selected)).outcome).toBe('pass');
+    const result = await run.finish();
+    expect(result.cases.map(({ caseId }) => caseId)).toEqual(['a']);
+    expect(result.checks).toMatchObject([{ outcome: 'skip', reason: 'partial: 1 of 2 cases ran' }]);
+    expect(result.summary).toMatchObject({ cases: { pass: 1 }, ok: true });
+    expect(result.summary.stoppedBy).toBeUndefined();
+  });
+
+  it('is false when only a declared skip ran', async () => {
+    const definition = scriptedEval({ a: ['pass'] });
+    const marked = {
+      ...definition,
+      dataset: {
+        id: 'marked',
+        cases: definition.dataset.cases.map((evalCase) => ({ ...evalCase, skip: 'later' })),
+      },
+    };
+    const [markedCase] = marked.dataset.cases;
+    if (!markedCase) throw new Error('no case');
+    const run = await startRun(marked);
+    expect((await run.runCase(markedCase)).outcome).toBe('skip');
+    expect((await run.finish()).summary).toMatchObject({ cases: { skip: 1 }, ok: false });
   });
 });

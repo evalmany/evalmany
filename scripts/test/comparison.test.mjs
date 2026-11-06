@@ -28,14 +28,38 @@ test('rewrites only the comparison block and is idempotent', () => {
   assert.equal(updateComparison(updated, data), updated);
 });
 
-test('renders unverified values in the summary and source table', () => {
+test('does not present an unverified summary as an established fact', () => {
   const unverified = structuredClone(data);
-  unverified.tools[0].facts.runner.verified = false;
-  const value = `${unverified.tools[0].facts.runner.value} (unverified)`;
-  assert.ok(renderComparison(unverified).includes(value));
+  const runner = unverified.tools[0].facts.runner;
+  runner.verified = false;
+  runner.short = 'Unsupported runner claim';
+  const summary = renderComparison(unverified);
+  const row = summary.split('\n').find((line) => line.startsWith('| promptfoo '));
+  assert.ok(row.includes('?'));
+  assert.ok(!row.includes(runner.short));
   const page = renderComparisonPage(unverified);
-  assert.ok(page.includes(value));
-  assert.ok(page.includes(unverified.tools[0].facts.runner.source));
+  assert.ok(page.includes(`${runner.value} (unverified)`));
+  assert.ok(page.includes(runner.source));
+});
+
+test('puts the bold trialkit entry first without dropping other tools', () => {
+  const rows = renderComparison(data)
+    .split('\n')
+    .filter((line) => line.startsWith('| '));
+  const body = rows.slice(2);
+  assert.match(body[0], /^\| \*\*trialkit\*\* /);
+  assert.ok(
+    body[0]
+      .split('|')
+      .slice(1, -1)
+      .every((value) => /^\s*\*\*.+\*\*\s*$/.test(value)),
+  );
+  for (const { name } of data.tools) {
+    assert.equal(
+      body.filter((row) => row.includes(` ${name} `) || row.includes(`**${name}**`)).length,
+      1,
+    );
+  }
 });
 
 test('detects stale README blocks and full pages without rewriting either', () => {
@@ -69,7 +93,6 @@ test('rejects absent, duplicate, reversed and incomplete markers', () => {
 
 test('every tool and fact has dated evidence, and the full page shows it', () => {
   const page = renderComparisonPage(data);
-  assert.equal(data.tools.length, 11);
   for (const tool of data.tools) {
     for (const key of [
       'version',

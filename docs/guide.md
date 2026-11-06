@@ -985,7 +985,7 @@ trialkit compare eval-history eval-results --format markdown --out comparison.md
 - Declare each eval name and label mapping once per test file. The adapters reject two suites with the same name and value-equal labels in one file; they do not keep a process-wide registry.
 - For the first pull request, which has no history, `--allow-missing-base` makes a missing or empty base pass with a notice.
 - [`.github/workflows/evals.yml`](../.github/workflows/evals.yml) keeps the history on an `eval-history` branch, and builds the report from the whole branch. It runs only by hand.
-- This repository gates its own pull requests the same way: [`.github/workflows/check.yml`](../.github/workflows/check.yml) compares the replayed evals of a pull request with those of its base commit, and posts the comparison as one comment that each push updates. The replays use recorded replies, so they call no model.
+- This repository gates its own pull requests with [`.github/workflows/check.yml`](../.github/workflows/check.yml). It requires successful base preparation and replay, then compares matched series and posts one updated comment. An entirely missing baseline or nothing compared fails the gate; unmatched head series do not. It does not use `--allow-missing-base`. Replays call no model.
 - Details of both commands: [`packages/cli/README.md`](../packages/cli/README.md).
 
 ### Gate a config change

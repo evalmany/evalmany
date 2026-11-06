@@ -331,7 +331,7 @@ Starts a run and resolves to a `Run`. It validates the definition and the option
   - It throws when the run is finished (`run <id> is finished; start a new run`), and when a call for this case id started before (`case "<id>" already started in run <id>`), also when that case still runs.
   - It throws the error of `filter` too. The case then has no event and no result, and `finish()` gives `ok: false` and `stoppedBy: 'error'`.
   - `options.signal` aborts this case only: its running trial ends in `error`, and no new trial of the case starts. A case whose signal is aborted before it starts gets the outcome `skip` with the reason `case aborted`. The `signal` of the run applies to the case as well. An adapter passes the signal of its test.
-- `finish(): Promise<RunResult>`: runs the set checks, emits `CheckCompleted` and `RunCompleted`, and closes the reporters. Calling it again returns the same promise. Cases that did not run are missing from `RunResult.cases`. A case that is still running starts no new trial after `finish()`, and its result is not recorded.
+- `finish(): Promise<RunResult>`: runs the set checks, emits `CheckCompleted` and `RunCompleted`, and closes the reporters. Calling it again returns the same promise. Cases that did not run are missing from `RunResult.cases`. A case that is still running starts no new trial after `finish()`, and its result is not recorded. Finishing without a case verdict gives `summary.ok: false`, even if no stop reason was set.
 
 ### `RunResult`
 
@@ -340,7 +340,7 @@ Starts a run and resolves to a `Run`. It validates the definition and the option
 - `checks: CheckResult[]`, in the order of `EvalDefinition.checks`.
 - `summary: RunSummary`:
   - `cases` and `checks`: the count of each outcome.
-  - `ok`: whether a script can trust the run (`process.exitCode = result.summary.ok ? 0 : 1`). It is `false` when a case or a check ended in `fail` or `error`, or when the run stopped early (`stoppedBy`). It is also `false` when cases ran and none ran to a verdict (`pass`, `fail`, `xfail` or `xpass`), for example because every case skipped. And it is `false` when a set check skipped and a case without a skip mark skipped while it ran (`ctx.skip`, `filter`, the budget). So a run that checked nothing, or a part of its cases, does not pass.
+  - `ok`: whether a script can trust the run (`process.exitCode = result.summary.ok ? 0 : 1`). It is `false` when a case or a check ended in `fail` or `error`, or when the run stopped early (`stoppedBy`). It is also `false` when no case ran to a verdict (`pass`, `fail`, `xfail` or `xpass`): this includes `startRun(...).finish()` without `runCase`, as well as a run in which every case skipped. A selected subset can still be `ok` if one of its cases reached a verdict; unselected cases alone do not stop the run. `ok` is also `false` when a set check skipped and a case without a skip mark skipped while it ran (`ctx.skip`, `filter`, the budget).
   - `durationMs`.
   - `usage`: all task and scorer usage, including usage added before `ctx.skip`. `usageBy` is present when a scorer reported usage and separates task from scorer totals. Optional counts and cost are absent when unknown.
   - `stoppedBy?`: why the run stopped early. `'tokenBudget'`: the token budget kept work from starting. `'runTimeout'`: the whole-run deadline stopped work. `'maxErrors'`: the error-trial limit stopped work. `'signal'`: the run signal kept work from starting. `'error'`: `filter` threw. The first cause wins, and the field is set only when the cause changed what ran.
@@ -903,7 +903,7 @@ The adapter sends the events to the reporters of the suite: the `reporters` opti
 - **A set check is partial because cases skipped while they ran.** A set check skipped, and a case without a skip mark has the outcome `skip` (`ctx.skip`, `filter`, the token budget, an aborted test). The message is `set checks are partial: <k> of <n> cases skipped while they ran: "<id>" (<reason>), …. A set check over part of the cases is not a pass. Make the cases run, or mark them `skip` in the dataset.` `n` counts the cases without a skip mark that ran. A case that did not start (a name filter, `it.skip`, `it.only`) does not count: the person who ran the tests chose that.
 - **A token budget that counted nothing.** `tokenBudget` is set, trials ran, and none reported a token: `tokenBudget set but the task reported no usage: call ctx.addUsage`. The budget counts only the tokens that reach `ctx.addUsage`, so it could stop nothing.
 
-When no test ran, or only the `set checks` test ran (a name filter chose it), no case ran, and the hook adds no line about the verdict. The hook does nothing when no test ran, or when `startRun` threw: the tests already reported that error.
+When no test ran, or only the `set checks` test ran (a name filter chose it), no case ran, and the hook adds no line about the verdict. The `set checks` test skips in that selection. The run record still has `summary.ok: false`, so a script that gates on the record does not claim a passing eval. The hook does nothing when no test ran, or when `startRun` threw: the tests already reported that error.
 
 ### `createSuite(definition, options?)`
 

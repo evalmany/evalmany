@@ -10,7 +10,7 @@
 //   packages/*/README.md           ->  reference/typescript/<name>
 //   python/*/README.md             ->  reference/python/<name>
 //   examples/*/README.md           ->  examples/<name>
-//   README.md, `## Packages`       ->  reference (the table of the packages)
+//   README.md, `## Packages`       ->  reference (the grouped package tables)
 //   README.md, its top             ->  the landing page (see `landing.mjs`)
 import {
   existsSync,
@@ -51,28 +51,38 @@ const generatedPaths = [
   'comparison.md',
 ];
 
-/** The table of the `## Packages` section of the README, and the files that its links name. */
-function packagesTable(readme) {
+/** The grouped tables of `## Packages`, and the files that their links name. */
+function packagesSection(readme) {
   const nodes = parse(readme).children;
   const at = nodes.findIndex(
     (node) => node.type === 'heading' && node.depth === 2 && toText(node) === 'Packages',
   );
-  const table = nodes
-    .slice(at + 1)
-    .find((node) => node.type === 'table' || node.type === 'heading');
-  if (at === -1 || table?.type !== 'table') {
-    throw new Error('README.md: the reference page needs a table in a "## Packages" section');
+  const following = nodes.slice(at + 1);
+  const end = following.findIndex((node) => node.type === 'heading' && node.depth <= 2);
+  const content = (end === -1 ? following : following.slice(0, end)).filter(
+    (node) => node.type === 'heading' || node.type === 'table',
+  );
+  const tables = content.filter((node) => node.type === 'table');
+  if (at === -1 || tables.length === 0) {
+    throw new Error(
+      'README.md: the reference page needs package tables in a "## Packages" section',
+    );
   }
-  const files = table.children
-    .slice(1)
+  const files = tables
+    .flatMap((table) => table.children.slice(1))
     .map((row) => row.children[0].children.find((node) => node.type === 'link')?.url)
     .filter(Boolean)
     .map((url) => posix.normalize(url));
-  return { node: table, files };
+  const section = {
+    type: 'root',
+    children: content,
+    position: { start: content[0].position.start, end: content.at(-1).position.end },
+  };
+  return { node: section, files };
 }
 
 /**
- * The sources that become pages. `rank` orders the packages, as the README table does; the examples
+ * The sources that become pages. `rank` follows the README package tables; the examples
  * come in the order of their names.
  */
 function sourcesOf(root, rank = []) {
@@ -111,7 +121,7 @@ export function sourceFiles(root = repoRoot) {
 function planSite(root) {
   const read = (file) => readFileSync(join(root, file), 'utf8');
   const readme = read('README.md');
-  const table = packagesTable(readme);
+  const table = packagesSection(readme);
   const plans = sourcesOf(root, table.files).map((source) => planSource(source, read(source.file)));
   // The README is the home page. Its sections are not pages, so a link to one goes to GitHub.
   const pages = new Map([['README.md', { file: 'README.md', route: '', anchors: null }]]);
@@ -126,7 +136,7 @@ function planSite(root) {
   return { plans, resolve, readme, table };
 }
 
-/** The page that lists the packages: the table of the README, with its links on the site. */
+/** The grouped package tables of the README, with links to pages of the site. */
 function packagesPage({ readme, table, resolve, problems }) {
   const { start, end } = span(table.node);
   const edits = linkEdits({

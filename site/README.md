@@ -21,17 +21,17 @@ The build fails for a link to a page or a heading that does not exist (`starligh
 
 The pages of the docs are not written in `site/`. `scripts/` makes them from the Markdown of the repository each time `astro dev` or `astro build` starts, and `astro dev` makes them again when you save a source. The copies are in `src/content/docs/` and `src/generated/`, and git ignores them: change the source, never the copy.
 
-| Source                               | Page                                               |
-| ------------------------------------ | -------------------------------------------------- |
-| `docs/guide.md`                      | `/guide/`, and one page for each `##` section      |
-| `docs/design.md`                     | `/design/`, and one page for each `##` section     |
-| `docs/migrating.md`                  | `/migrating/`                                      |
-| `CONTRIBUTING.md`                    | `/contributing/`                                   |
-| `packages/*/README.md`               | `/reference/typescript/<name>/`                    |
-| `python/*/README.md`                 | `/reference/python/<name>/`                        |
-| `examples/*/README.md`               | `/examples/<name>/`                                |
-| `README.md`, the `## Packages` table | `/reference/`, in the order of the table           |
-| `README.md`, its top                 | the home page (`src/pages/index.astro`), see below |
+| Source                                | Page                                               |
+| ------------------------------------- | -------------------------------------------------- |
+| `docs/guide.md`                       | `/guide/`, and one page for each `##` section      |
+| `docs/design.md`                      | `/design/`, and one page for each `##` section     |
+| `docs/migrating.md`                   | `/migrating/`                                      |
+| `CONTRIBUTING.md`                     | `/contributing/`                                   |
+| `packages/*/README.md`                | `/reference/typescript/<name>/`                    |
+| `python/*/README.md`                  | `/reference/python/<name>/`                        |
+| `examples/*/README.md`                | `/examples/<name>/`                                |
+| `README.md`, the `## Packages` tables | `/reference/`, grouped by language in README order |
+| `README.md`, its top                  | the home page (`src/pages/index.astro`), see below |
 
 A page is its source, except that the `# Title` heading becomes the page title, the headings of a page that comes from a `##` section rise one level, each link gets the address that it needs on the site, and a report block gets a box and a frame (see [The reports](#the-reports)).
 

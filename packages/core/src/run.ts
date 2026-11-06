@@ -567,8 +567,8 @@ function caseVerdict(
 
 /**
  * The counts of the outcomes, and whether the run is `ok`: no case and no check ended in `fail` or
- * `error`, the run did not stop early, some case ran to a verdict when cases ran, and no set check
- * is partial because a case skipped while it ran (`skippedWhileRunning`).
+ * `error`, the run did not stop early, some case ran to a verdict, and no set check is partial
+ * because a case skipped while it ran (`skippedWhileRunning`).
  */
 function summarize(
   cases: CaseResult[],
@@ -593,7 +593,7 @@ function summarize(
   const ok =
     failed === 0 &&
     extra.stoppedBy === undefined &&
-    (cases.length === 0 || verdicts > 0) &&
+    verdicts > 0 &&
     skippedWhileRunning(cases, checks, dataset) === undefined;
   return { cases: caseCounts, checks: checkCounts, ok, durationMs, ...extra };
 }

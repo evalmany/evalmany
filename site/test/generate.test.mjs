@@ -16,7 +16,7 @@ const REPO = fileURLToPath(new URL('../../', import.meta.url));
 
 import { test } from 'node:test';
 import { generate } from '../scripts/generate.mjs';
-import { parse, walk } from '../scripts/markdown.mjs';
+import { parse, toText, walk } from '../scripts/markdown.mjs';
 import { BASE } from '../scripts/repo.mjs';
 
 /** Makes the pages of this repository in a temporary folder, and returns what it made. */
@@ -63,6 +63,33 @@ test('the Markdown of this repository makes the pages of the site', () => {
     paths.filter((path) => path.startsWith('examples/')).length,
     readmes('examples').length,
   );
+  const index = parse(pages.get('reference/index.md'));
+  const groups = index.children
+    .filter((node) => node.type === 'heading' && ['TypeScript', 'Python'].includes(toText(node)))
+    .map((heading) => {
+      const table = index.children
+        .slice(index.children.indexOf(heading) + 1)
+        .find((node) => node.type === 'table');
+      return {
+        language: toText(heading),
+        links: [...walk(table)].filter((node) => node.type === 'link').map((node) => node.url),
+      };
+    });
+  assert.deepEqual(
+    groups.map(({ language }) => language),
+    ['TypeScript', 'Python'],
+  );
+  for (const [language, root] of [
+    ['typescript', 'packages'],
+    ['python', 'python'],
+  ]) {
+    const group = groups.find(({ language: name }) => name.toLowerCase() === language);
+    assert.ok(group.links.every((url) => url.startsWith(`${BASE}/reference/${language}/`)));
+    assert.deepEqual(
+      group.links.map((url) => url.split('/').filter(Boolean).at(-1)).sort(),
+      readmes(root).sort(),
+    );
+  }
 });
 
 test('no link of a page points into the repository: each is a link of the site or an address', () => {

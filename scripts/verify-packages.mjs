@@ -6,7 +6,15 @@
 // all the tarballs into scratch projects, and compiles and loads an app against them
 // (scripts/install-test.mjs). Run after `pnpm build`.
 import { execFileSync, execSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
@@ -138,7 +146,7 @@ const pythonRules = [
 ];
 
 let failed = false;
-const scratch = mkdtempSync(join(tmpdir(), 'trialkit-verify-'));
+const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-verify-')));
 try {
   await verify(scratch);
 } finally {
@@ -185,7 +193,7 @@ async function verify(scratchDir) {
       ? installTest(scratchDir, tarballs, needsPeer)
       : { problems: ['not every package packed, so nothing was installed'], report: [] };
   report(
-    'install test (npm install of the tarballs, then an app)',
+    'install test (packed app types and strict npm/pnpm runner consumers)',
     'tarballs install and work',
     installed.problems,
     installed.report,

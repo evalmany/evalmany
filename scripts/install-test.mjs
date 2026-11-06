@@ -1,28 +1,34 @@
 // Installs the tarballs that `pnpm pack` makes into scratch projects, as an app would, and checks
 // that an app can use them. scripts/verify-packages.mjs runs it.
 //
-// The packages have no dependencies and their declarations import no peer, so the install needs no
-// registry: `npm install --offline --legacy-peer-deps` of the tarballs gives the layout that npm
-// makes, with every package at the top of node_modules. A second project links all packages except
+// The flat npm install deliberately skips peer resolution: it is a layout for the declaration
+// matrix, not a consumer compatibility check. The packages have no dependencies and their
+// declarations import no peer, so it needs no registry. A second project links all packages except
 // @trialkit/core, as pnpm does: core is a peer, so the app cannot import it, and TypeScript has to
 // name each type that a package returns through that package (TS2883 and TS2742 when it cannot).
 //
-// In the first project, `tsc` checks an app that imports every entry and uses the types of
-// `describeEval`, with each TypeScript version and each `moduleResolution` setting below. Every
-// check also emits the declarations of a file that exports what scorers and judges return. Then
-// Node.js loads every entry through `import` and `require`, and starts the installed CLI.
+// In the flat project, `tsc` checks every entry and the types of `describeEval` with each TypeScript
+// version and module resolution below. Node.js loads the entries and starts the CLI. Separate npm
+// and pnpm consumer projects then install packed adapters with strict peer resolution and run real
+// node:test, Vitest and Jest evals. `pnpm deploy` supplies external runners' locked dependencies
+// offline, in scratch node_modules that do not link back into the workspace.
+// Packed-peer resolution may use the registry; each pnpm consumer starts with an empty metadata cache.
 import { execFileSync, execSync } from 'node:child_process';
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
+  rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const requireHere = createRequire(import.meta.url);
 
@@ -144,9 +150,9 @@ export const classifier = classifierJudge({
 `;
 
 /**
- * Installs the tarballs into scratch projects under `root`, and checks an app against them with
- * each compiler and setting. `needsPeer` is the set of entry specifiers (`@trialkit/judge/ai-sdk`)
- * whose code imports a peer that the scratch project does not have: Node.js cannot load them.
+ * Installs the tarballs into scratch projects under `root`. The flat layout checks declarations
+ * with each compiler and setting; isolated npm and pnpm consumers check strict peer resolution and
+ * runner behavior. `needsPeer` names entries whose code imports an absent optional peer.
  * Returns the problems, and the lines of a table for the report.
  */
 export function installTest(root, tarballs, needsPeer) {
@@ -182,7 +188,11 @@ export function installTest(root, tarballs, needsPeer) {
       name: STRICT.name,
       cells: compilers.map((compiler) => cell(compiler, STRICT, strict, [], problems)),
     });
-    const lines = [loadLine(flat, entries, problems), cliLine(flat, manifests, problems)];
+    const lines = [
+      loadLine(flat, entries, problems),
+      cliLine(flat, manifests, problems),
+      ...installConsumers(root, tarballs, manifests, problems),
+    ];
     return { problems, report: [...table(rows, compilers), ...lines] };
   } finally {
     for (const link of links) unlinkSync(link);
@@ -201,6 +211,249 @@ function findCompilers() {
     const { version } = JSON.parse(readFileSync(manifest, 'utf8'));
     return { name, label: `TypeScript ${version}`, bin: join(dirname(manifest), 'bin', 'tsc') };
   });
+}
+
+/** Scratch consumers use a native runner or a real, locked fixture peer. */
+const CONSUMERS = [
+  { manager: 'npm', runner: 'node-test', adapter: '@trialkit/node-test' },
+  { manager: 'pnpm', fixture: 'vitest-5', runner: 'vitest', adapter: '@trialkit/vitest' },
+  { manager: 'pnpm', fixture: 'jest-30', runner: 'jest', adapter: '@trialkit/jest' },
+];
+
+function installConsumers(root, tarballs, manifests, problems) {
+  const packed = new Map(
+    manifests.map(({ name, version }) => [
+      name,
+      tarballs.find(
+        (file) => basename(file) === `${name.replace('@', '').replace('/', '-')}-${version}.tgz`,
+      ),
+    ]),
+  );
+  return CONSUMERS.map(({ manager, fixture, runner, adapter }) => {
+    const label = `${manager} ${runner} packed consumer`;
+    const dir = join(root, 'consumer', `${manager}-${runner}`);
+    try {
+      prepareConsumer(dir, { manager, fixture, runner, adapter }, packed);
+      noModelSdks(dir);
+      for (const verdict of ['pass', 'fail']) runConsumer(dir, runner, verdict);
+      return `${label}: strict peers ✓, pass ✓, quality failure ✓, no model SDKs ✓`;
+    } catch (error) {
+      problems.push(`${label} failed:\n${output(error)}`);
+      return `${label}: ✗`;
+    }
+  });
+}
+
+/** Refuse any deployed link into the workspace before a package manager can change its target. */
+function assertSelfContained(dir) {
+  const base = realpathSync(dir);
+  const modules = join(dir, 'node_modules');
+  const paths = [modules];
+  for (const entry of readdirSync(modules, { recursive: true, withFileTypes: true })) {
+    if (entry.isSymbolicLink()) paths.push(join(entry.parentPath, entry.name));
+  }
+  for (const path of paths) {
+    const fromConsumer = relative(base, realpathSync(path));
+    if (fromConsumer === '..' || fromConsumer.startsWith(`..${sep}`) || isAbsolute(fromConsumer)) {
+      throw new Error(`${path} in the deployed project links outside its scratch directory`);
+    }
+  }
+}
+
+/** A runner-only consumer must not acquire the judge's optional model SDK peers. */
+function noModelSdks(dir) {
+  for (const name of ['ai', 'openai']) {
+    if (existsSync(join(dir, 'node_modules', name))) {
+      throw new Error(`${name} was installed in a runner-only consumer`);
+    }
+  }
+  const store = join(dir, 'node_modules', '.pnpm');
+  if (existsSync(store)) {
+    const sdk = readdirSync(store).find((name) => /^(ai|openai)@/.test(name));
+    if (sdk) throw new Error(`${sdk} was pulled into a runner-only consumer`);
+  }
+}
+
+/** Run a real test through the installed runner and check both its verdict and the JSONL outcome. */
+function runConsumer(dir, runner, verdict) {
+  const vitest = runner === 'vitest';
+  const native = runner === 'node-test';
+  const jest = runner === 'jest';
+  let imports = "const { describeEval } = require('@trialkit/jest');";
+  if (vitest) {
+    imports = "import { describeEval } from '@trialkit/vitest';\nimport { expect } from 'vitest';";
+  }
+  if (native) {
+    imports =
+      "import { describeEval } from '@trialkit/node-test';\nimport assert from 'node:assert/strict';";
+  }
+  const expected = verdict === 'pass' ? 'right' : 'wrong';
+  const assertion = native
+    ? `assert.equal(await run('right'), '${expected}');`
+    : `expect(await run('right')).toBe('${expected}');`;
+  const suite = `packed ${verdict}`;
+  const source = [
+    imports,
+    `describeEval('${suite}', { task: async (value) => value }, (it) => {`,
+    "  it('case', async ({ run }) => {",
+    `    ${assertion}`,
+    '  });',
+    '});',
+  ].join('\n');
+  const file = join(dir, `${verdict}.eval.test.${jest ? 'cjs' : 'mjs'}`);
+  const reporter = join(
+    import.meta.dirname,
+    '..',
+    'fixtures',
+    'contract',
+    runner,
+    jest ? 'reporter.cjs' : 'reporter.mjs',
+  );
+  const report = join(dir, 'runner-report.json');
+  const results = join(dir, 'eval-results');
+  rmSync(report, { force: true });
+  rmSync(results, { recursive: true, force: true });
+  writeFiles(dir, { [basename(file)]: source });
+  if (vitest) {
+    writeFiles(dir, {
+      'vitest.config.mjs':
+        "export default { test: { include: ['*.eval.test.mjs'], pool: 'forks' } };\n",
+    });
+  } else if (jest) {
+    writeFiles(dir, {
+      'jest.config.cjs': `module.exports = { rootDir: __dirname, testMatch: ['<rootDir>/*.eval.test.cjs'], watchman: false, verbose: false, reporters: [${JSON.stringify(reporter)}] };\n`,
+    });
+  }
+  const args = consumerCommand(dir, runner, file, reporter);
+  let exit = 0;
+  let printed = '';
+  try {
+    printed = execFileSync(process.execPath, args, {
+      cwd: dir,
+      stdio: 'pipe',
+      encoding: 'utf8',
+      env: { ...process.env, TRIALKIT_CONTRACT_REPORT: report },
+    });
+  } catch (error) {
+    exit = error.status;
+    printed = output(error);
+  }
+  const wantExit = verdict === 'pass' ? 0 : 1;
+  if (exit !== wantExit) {
+    throw new Error(`${runner} ${verdict} eval exited ${exit}, expected ${wantExit}:\n${printed}`);
+  }
+  checkConsumerReport(report, runner, verdict, suite, printed);
+  checkConsumerEvents(results, runner, verdict);
+}
+
+function consumerCommand(dir, runner, file, reporter) {
+  if (runner === 'node-test') {
+    return ['--test', `--test-reporter=${pathToFileURL(reporter).href}`, file];
+  }
+  if (runner === 'vitest') {
+    return [join(dir, 'node_modules/vitest/vitest.mjs'), 'run', file, `--reporter=${reporter}`];
+  }
+  return [
+    join(dir, 'node_modules/jest/bin/jest.js'),
+    '--runInBand',
+    '--config',
+    join(dir, 'jest.config.cjs'),
+    '--runTestsByPath',
+    file,
+  ];
+}
+
+function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
+  const coreTarball = packed.get('@trialkit/core');
+  const adapterTarball = packed.get(adapter);
+  if (!(coreTarball && adapterTarball)) throw new Error('a packed adapter or core is missing');
+  // Resolve packed peers with an empty metadata cache, as on a clean CI machine.
+  const cache = join(dir, '..', `${runner}-metadata`);
+  if (fixture) {
+    deployConsumer(dir, fixture, adapter, runner, cache);
+  } else {
+    writeFiles(dir, { 'package.json': { private: true, type: 'module', devDependencies: {} } });
+  }
+  // Remove the deployed workspace copies so only a successful tarball install can run the evals.
+  for (const name of ['@trialkit/core', adapter]) {
+    rmSync(join(dir, 'node_modules', name), { recursive: true, force: true });
+  }
+  const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  manifest.name = `consumer-${manager}-${runner}`;
+  manifest.devDependencies['@trialkit/core'] =
+    `file:${relative(dir, coreTarball).replaceAll('\\', '/')}`;
+  manifest.devDependencies[adapter] = `file:${relative(dir, adapterTarball).replaceAll('\\', '/')}`;
+  delete manifest.dependenciesMeta;
+  writeFiles(dir, { 'package.json': manifest });
+  const install =
+    manager === 'npm'
+      ? `npm install --prefix "${dir}" --offline --no-audit --no-fund --ignore-scripts --strict-peer-deps --package-lock=false`
+      : `pnpm install --prefer-offline --trust-lockfile --ignore-scripts --no-frozen-lockfile --config.strict-peer-dependencies=true --config.cache-dir="${cache}"`;
+  execSync(install, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+  for (const name of ['@trialkit/core', adapter]) {
+    if (!existsSync(join(dir, 'node_modules', name, 'package.json'))) {
+      throw new Error(`the packed ${name} was not installed`);
+    }
+  }
+}
+
+function deployConsumer(dir, fixture, adapter, runner, cache) {
+  // The workspace install already checked this locked dependency closure's supply-chain policies.
+  // Trust that lock here to avoid registry metadata requests; strict peer checks remain enabled.
+  execSync(
+    `pnpm --filter fixture-${fixture} --offline --trust-lockfile --ignore-scripts --config.package-import-method=copy --config.strict-peer-dependencies=true --config.cache-dir="${cache}" deploy "${dir}"`,
+    { cwd: join(import.meta.dirname, '..'), stdio: 'pipe', encoding: 'utf8' },
+  );
+  for (const name of ['@trialkit/core', adapter, runner]) {
+    if (!existsSync(join(dir, 'node_modules', name, 'package.json'))) {
+      throw new Error(`the deployed project has no ${name}`);
+    }
+  }
+  assertSelfContained(dir);
+}
+
+function checkConsumerReport(report, runner, verdict, suite, printed) {
+  if (!existsSync(report)) {
+    throw new Error(`${runner} ${verdict} eval wrote no runner report:\n${printed}`);
+  }
+  const runnerReport = JSON.parse(readFileSync(report, 'utf8'));
+  const test = runnerReport.tests?.[0];
+  if (
+    runnerReport.tests?.length !== 1 ||
+    Object.keys(runnerReport.errors ?? {}).length !== 0 ||
+    test.name !== `${suite} > case` ||
+    test.state !== (verdict === 'pass' ? 'passed' : 'failed') ||
+    test.errors.length !== (verdict === 'pass' ? 0 : 1)
+  ) {
+    throw new Error(`${runner} ${verdict} eval reported ${JSON.stringify(runnerReport)}`);
+  }
+}
+
+function checkConsumerEvents(results, runner, verdict) {
+  const files = existsSync(results) ? readdirSync(results) : [];
+  if (files.length !== 1 || !files[0].endsWith('.jsonl')) {
+    throw new Error(`${runner} ${verdict} eval wrote ${JSON.stringify(files)}, expected one run`);
+  }
+  const events = readFileSync(join(results, files[0]), 'utf8')
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line));
+  const cases = events.filter((event) => event.type === 'CaseCompleted');
+  const completed = events.filter((event) => event.type === 'RunCompleted');
+  if (
+    events[0]?.type !== 'RunStarted' ||
+    cases.length !== 1 ||
+    cases[0].caseId !== 'case' ||
+    cases[0].outcome !== verdict ||
+    cases[0].passes !== (verdict === 'pass' ? 1 : 0) ||
+    cases[0].failures !== (verdict === 'pass' ? 0 : 1) ||
+    cases[0].errors !== 0 ||
+    completed.length !== 1 ||
+    events.at(-1) !== completed[0] ||
+    completed[0].summary.ok !== (verdict === 'pass')
+  ) {
+    throw new Error(`${runner} ${verdict} eval emitted ${JSON.stringify(events)}`);
+  }
 }
 
 /** `npm install` of the tarballs, then the types of Node.js that every app has. */

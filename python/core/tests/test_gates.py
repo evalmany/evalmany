@@ -21,6 +21,7 @@ from trialkit.core import (
     rate,
     run_eval,
     scorer,
+    start_run,
 )
 
 
@@ -100,6 +101,76 @@ class TestOk:
         result = await run_eval(define(case("a", xfail="bug 7"), case("b", "skip")))
 
         assert result.summary.ok is True
+
+    @asynctest
+    async def test_an_empty_incremental_finish_is_not_ok_and_closes_reporters(self) -> None:
+        class ClosingReporter(MemoryReporter):
+            def __init__(self) -> None:
+                super().__init__()
+                self.closed = 0
+
+            def close(self) -> None:
+                self.closed += 1
+
+        reporter = ClosingReporter()
+        run = await start_run(define(case("a")), reporters=[reporter])
+        result = await run.finish()
+
+        assert result.cases == ()
+        assert result.checks == ()
+        assert result.summary.cases == {
+            "pass": 0,
+            "fail": 0,
+            "error": 0,
+            "skip": 0,
+            "xfail": 0,
+            "xpass": 0,
+        }
+        assert result.summary.ok is False
+        assert result.summary.stopped_by is None
+        assert reporter.types() == ["RunStarted", "RunCompleted"]
+        assert reporter.events[-1]["summary"]["ok"] is False
+        assert reporter.events[-1]["summary"]["cases"] == result.summary.cases
+        assert await run.finish() is result
+        assert reporter.closed == 1
+
+    @asynctest
+    async def test_only_set_checks_with_no_case_verdict_is_not_ok(self) -> None:
+        run = await start_run(define(case("a"), checks=[rate("all").at_least(1)]))
+        result = await run.finish()
+
+        assert result.cases == ()
+        assert [(check.name, check.outcome, check.reason) for check in result.checks] == [
+            ("all", "skip", "partial: 0 of 1 cases ran")
+        ]
+        assert result.summary.cases["pass"] == 0
+        assert result.summary.checks["skip"] == 1
+        assert result.summary.ok is False
+
+    @asynctest
+    async def test_a_selected_passing_case_is_ok_even_with_a_partial_check(self) -> None:
+        definition = define(case("a"), case("b"), checks=[rate("all").at_least(1)])
+        run = await start_run(definition)
+        assert (await run.run_case(definition.dataset.cases[0])).outcome == "pass"
+        result = await run.finish()
+
+        assert [case.case_id for case in result.cases] == ["a"]
+        assert [(check.outcome, check.reason) for check in result.checks] == [
+            ("skip", "partial: 1 of 2 cases ran")
+        ]
+        assert result.summary.cases["pass"] == 1
+        assert result.summary.ok is True
+        assert result.summary.stopped_by is None
+
+    @asynctest
+    async def test_only_a_declared_skip_is_not_ok(self) -> None:
+        definition = define(case("a", skip="later"))
+        run = await start_run(definition)
+        assert (await run.run_case(definition.dataset.cases[0])).outcome == "skip"
+        result = await run.finish()
+
+        assert result.summary.cases["skip"] == 1
+        assert result.summary.ok is False
 
 
 class TestAReporterThatFailed:

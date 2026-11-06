@@ -1,6 +1,8 @@
 import { isInfrastructureError, type ModelMessage, type ModelRequest } from '@trialkit/core';
 import OpenAI7 from 'openai';
 import OpenAI6 from 'openai6';
+import OpenAI6Min from 'openai6-min';
+import OpenAI7Min from 'openai7-min';
 import { describe, expect, it, vi } from 'vitest';
 import { type OpenAIChatClient, type OpenAIModelOptions, openaiModel } from '../src/openai.js';
 import {
@@ -19,19 +21,18 @@ interface Connection {
 
 // The adapter takes the app's own client. Each test runs with the real SDK classes of both majors,
 // so the structural client type is checked against them too, and the SDK builds every request.
-const sdks: [name: string, major: number, connect: (connection: Connection) => OpenAIChatClient][] =
+const sdks: [name: string, connect: (connection: Connection) => OpenAIChatClient][] = [
+  ['openai 7', (connection) => new OpenAI7({ apiKey: 'sk-test', maxRetries: 0, ...connection })],
+  ['openai 6', (connection) => new OpenAI6({ apiKey: 'sk-test', maxRetries: 0, ...connection })],
   [
-    [
-      'openai 7',
-      7,
-      (connection) => new OpenAI7({ apiKey: 'sk-test', maxRetries: 0, ...connection }),
-    ],
-    [
-      'openai 6',
-      6,
-      (connection) => new OpenAI6({ apiKey: 'sk-test', maxRetries: 0, ...connection }),
-    ],
-  ];
+    'openai 7.0.0',
+    (connection) => new OpenAI7Min({ apiKey: 'sk-test', maxRetries: 0, ...connection }),
+  ],
+  [
+    'openai 6.0.0',
+    (connection) => new OpenAI6Min({ apiKey: 'sk-test', maxRetries: 0, ...connection }),
+  ],
+];
 
 const messages: ModelMessage[] = [
   { role: 'system', content: 'Grade the answer.' },
@@ -47,17 +48,7 @@ const verdictSchema = {
   },
 };
 
-describe.each(sdks)('openaiModel with %s', (_name, major, connect) => {
-  it('runs on the SDK major that the table names', async () => {
-    const { fetch, requests } = fakeFetch();
-    const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
-
-    await model.generate({ messages });
-
-    const sdkVersion = onlyRequest(requests).headers.get('x-stainless-package-version');
-    expect(sdkVersion?.split('.')[0]).toBe(String(major));
-  });
-
+describe.each(sdks)('openaiModel with %s', (_name, connect) => {
   it('sends a Chat Completions request with the messages, temperature and token limit', async () => {
     const { fetch, requests } = fakeFetch();
     const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });

@@ -338,6 +338,8 @@ Both clients work the same way:
 
 `openaiModel` turns the `openai` client that your app already uses into a `ModelClient`. A judge then calls the same kind of server as your app: OpenAI, Databricks Unity Gateway, OpenRouter, vLLM, or any other server that implements the Chat Completions API. `openai` (`^6.0.0 || ^7.0.0`) is an optional peer, so your own copy of the SDK makes the requests. The types of the subpath do not import `openai`: a small local interface, `OpenAIChatClient`, describes the client.
 
+Compatibility tests use the real SDK clients at 6.0.0 and 7.0.0 and the current installed release of each major, with fake HTTP replies.
+
 ```sh
 npm install --save-dev @trialkit/judge @trialkit/core openai
 ```
@@ -487,7 +489,7 @@ One adapter covers `ai` 6 and `ai` 7 with the same `generateText` options. They 
 | `allowSystemInMessages` not set                    | logs a warning (from 6.0.170; before, none) | throws `InvalidPromptError` |
 | `allowSystemInMessages: true`                      | works                                       | works                       |
 
-The adapter always sets `allowSystemInMessages: true`. The messages come from your judge template, not from an end user, so the system message is trusted input. Nothing in the adapter depends on the version string of `ai`. The tests run the adapter on `ai` 6 and `ai` 7 with the mock models of `ai/test`, and call no model.
+The adapter always sets `allowSystemInMessages: true`. The messages come from your judge template, not from an end user, so the system message is trusted input. Nothing in the adapter depends on the version string of `ai`. Tests run at 6.0.0 and 7.0.0 and the current installed release of each major, with the mock models of `ai/test`. They call no model API.
 
 ## Planned
 
