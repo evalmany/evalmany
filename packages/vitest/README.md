@@ -121,6 +121,50 @@ The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach
   - Await it. `expect(run(x)).toBeTruthy()` and a bare `run(x)` check nothing. So a `run` call that the body did not await, or that has not settled when the body returns, ends the trial in `error` (`run() was not awaited`). This also holds when the body then failed an assertion.
 - `score(scorer, output, expected?)` runs a scorer or a judge in this trial and records its score. When the score does not pass, `score` throws `<scorer name>: <reason>`, and the trial fails, as with a failed `expect`. Await it: a score that the body did not await, or that has not settled when the body returns, ends the trial in `error`.
 
+### Optional `toPass` matcher
+
+`score` is the primary form. To use `toPass`, register it once in your Vitest setup file:
+
+```ts
+import { evalMatchers } from '@trialkit/vitest';
+import { expect } from 'vitest';
+
+expect.extend(evalMatchers);
+```
+
+The adapter does not augment Vitest types. Add this consumer-owned declaration file, and include it
+in `tsconfig.json`. Use the declaration for your Vitest major:
+
+```ts
+// Vitest 4: trialkit-matchers.d.ts
+import type { Scorer } from '@trialkit/core';
+import 'vitest';
+
+declare module 'vitest' {
+  interface Matchers<T = any> {
+    toPass<I, E>(scorer: Scorer<I, T, E>, expected?: E): Promise<void>;
+  }
+}
+```
+
+```ts
+// Vitest 5: trialkit-matchers.d.ts
+import type { Scorer } from '@trialkit/core';
+import 'vitest';
+
+declare module 'vitest' {
+  interface Matchers<R extends void | Promise<void>, T = unknown> {
+    toPass<I, E>(scorer: Scorer<I, T, E>, expected?: E): Promise<void>;
+  }
+}
+```
+
+`await expect(output).toPass(scorer, expected?)` records the same score as `await
+score(scorer, output, expected?)`. The expected type infers from the scorer. Call it only in a
+`describeEval` body. You MUST await it. Runner matcher APIs consume a discarded matcher's promise,
+so trialkit cannot detect that mistake; use `score` when you need an unawaited-call error. `.not`,
+a call outside a running trial, or a call after the trial ends is an error.
+
 ### How a trial ends
 
 - A body that returns passes.

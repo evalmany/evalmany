@@ -427,6 +427,70 @@ const refusals = {
 const FAKE_TIMERS =
   'fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
 
+/** Opt-in scoring matchers exist in Vitest and Jest, not node:test. */
+export const matcherTables = {
+  tests: {
+    // An ordinary test exercises refusal outside a trial; the adapter does not set its options.
+    'matcher outside trial': { state: 'passed', runnerOptions: false },
+    'matcher timeout isolation > late continuation': {
+      state: 'passed',
+      annotations: counts('1/1 trials passed, 1 error'),
+    },
+    'form matchers > negated score': {
+      state: 'failed',
+      annotations: counts('0/0 trials passed, 1 error'),
+      errors: [
+        {
+          name: 'TypeError',
+          message:
+            '0/0 trials passed, 1 error, needs 1; TypeError: expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
+          at: 'definitions.ts',
+        },
+      ],
+    },
+    'form matchers > passing score': { state: 'passed', annotations: counts('1/1 trials passed') },
+    'form matchers > expected value': { state: 'passed', annotations: counts('1/1 trials passed') },
+    'form matchers > failing score': {
+      state: 'failed',
+      annotations: counts('0/1 trials passed'),
+      errors: [
+        {
+          name: 'Error',
+          message: '0/1 trials passed, needs 1; exact: expected right, got wrong',
+          at: 'definitions.ts',
+        },
+      ],
+    },
+    'form matchers > infrastructure': {
+      state: 'failed',
+      annotations: counts('0/0 trials passed, 1 error'),
+      errors: [
+        {
+          name: 'InfrastructureError',
+          message: /^0\/0 trials passed, 1 error, needs 1; .*model unavailable/,
+          at: 'definitions.ts',
+        },
+      ],
+    },
+  },
+  events: {
+    'form matchers': {
+      cases: {
+        'passing score': 'pass 1/1',
+        'failing score': 'fail 0/1',
+        'expected value': 'pass 1/1',
+        infrastructure: 'error 0/1',
+        'negated score': 'error 0/1',
+      },
+      checks: {},
+    },
+    'matcher timeout isolation': {
+      cases: { 'late continuation': 'pass 1/2' },
+      checks: {},
+    },
+  },
+};
+
 /** The tests and the events of `form refusals` and `form fake timers`, for the runner's features. */
 export function refusalTables(features) {
   const chosen = features.flatMap((feature) => refusals[feature] ?? []);
@@ -852,6 +916,7 @@ export const capabilities = {
     testOptions: true,
     abort: true,
     only: true,
+    matchers: true,
     refusals: ['expect.soft', 'expect.assertions', 'snapshot', 'fake timers'],
   },
   'node-test': {
@@ -861,6 +926,7 @@ export const capabilities = {
     testOptions: false,
     abort: true,
     only: true,
+    matchers: false,
     refusals: [],
   },
   jest: {
@@ -870,6 +936,7 @@ export const capabilities = {
     testOptions: false,
     abort: false,
     only: true,
+    matchers: true,
     refusals: ['expect.assertions', 'snapshot', 'fake timers'],
   },
 };

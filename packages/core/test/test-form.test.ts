@@ -1,7 +1,14 @@
 import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as adapter from '../src/adapter.js';
-import type { EvalOptions, EvalTestBody, Suite, TestReport, TrialHooks } from '../src/adapter.js';
+import type {
+  EvalOptions,
+  EvalTestBody,
+  MatcherContext,
+  Suite,
+  TestReport,
+  TrialHooks,
+} from '../src/adapter.js';
 import {
   type Dataset,
   infrastructureError,
@@ -476,9 +483,84 @@ describe('createTestSuite: the run', () => {
     }
   });
 
+  it('routes matcher scores through each trial and rejects a matcher after its trial ends', async () => {
+    const reporter = memoryReporter();
+    const matchers: MatcherContext[] = [];
+    const expectedValues: (string | undefined)[] = [];
+    let entered = 0;
+    const asyncExact: Scorer<string, string, string> = {
+      name: 'async exact',
+      version: '2',
+      async score({ output, evalCase }) {
+        await Promise.resolve();
+        expectedValues.push(evalCase.expected);
+        const pass = output === evalCase.expected;
+        return {
+          value: Number(pass),
+          pass,
+          reason: `expected ${evalCase.expected}, got ${output}`,
+        };
+      },
+    };
+    const suite = suiteOf(
+      (evalIt) => {
+        evalIt('scored', async ({ run }) => {
+          const matcher = matchers.at(-1);
+          if (matcher === undefined) throw new Error('the matcher did not start');
+          await matcher.score(asyncExact, await run('I was charged twice.'), 'billing');
+        });
+      },
+      { trials: 2, earlyStop: false, reporters: [reporter] },
+    );
+
+    const report = await execute(suite, 'scored', {
+      withinTrial(matcher, body) {
+        entered += 1;
+        matchers.push(matcher);
+        return body();
+      },
+    });
+
+    expect(report).toMatchObject({ status: 'pass', case: { trials: '2/2 trials passed' } });
+    expect(expectedValues).toEqual(['billing', 'billing']);
+    expect(entered).toBe(2);
+    expect(eventsOf(reporter.events, 'TrialCompleted')).toMatchObject([
+      {
+        scores: [
+          {
+            name: 'async exact',
+            version: '2',
+            value: 1,
+            pass: true,
+            reason: 'expected billing, got billing',
+          },
+          { name: 'assert', version: '1', value: 1, pass: true },
+        ],
+      },
+      {
+        scores: [
+          {
+            name: 'async exact',
+            version: '2',
+            value: 1,
+            pass: true,
+            reason: 'expected billing, got billing',
+          },
+          { name: 'assert', version: '1', value: 1, pass: true },
+        ],
+      },
+    ]);
+    const ended = matchers.at(-1);
+    if (ended === undefined) throw new Error('the matcher did not start');
+    await expect(ended.score(asyncExact, 'billing', 'billing')).rejects.toThrow(
+      'score: the trial has ended',
+    );
+  });
+
   it('bounds each trial with trialTimeoutMs, aborts ctx.signal, and lets no late run or score call anything', async () => {
     let signal: AbortSignal | undefined;
     let taskCalls = 0;
+    let entered = 0;
     const late = Promise.withResolvers<unknown>();
     const suite = createTestSuite(
       'timeouts',
@@ -503,7 +585,12 @@ describe('createTestSuite: the run', () => {
         });
       },
     );
-    const report = await execute(suite, 'hangs');
+    const report = await execute(suite, 'hangs', {
+      withinTrial(_matcher, body) {
+        entered += 1;
+        return body();
+      },
+    });
     expect(errorOf(report).message).toBe(
       '0/0 trials passed, 1 error, needs 1; TimeoutError: trial timed out after 20 ms',
     );
@@ -512,6 +599,7 @@ describe('createTestSuite: the run', () => {
       { status: 'rejected', reason: { message: 'run: the trial has ended' } },
       { status: 'rejected', reason: { message: 'score: the trial has ended' } },
     ]);
+    expect(entered).toBe(1);
     expect(taskCalls).toBe(0);
   });
 
@@ -967,11 +1055,14 @@ describe('createTestSuite: runner features that do not combine with trials', () 
 describe('createTestSuite: a run or score call that the body did not await', () => {
   let bodyVariant = 0;
   /** The test error of the one test of a suite with this body. */
-  async function errorOfBody(body: EvalTestBody<string, string>): Promise<Error> {
+  async function errorOfBody(
+    body: EvalTestBody<string, string>,
+    hooks?: TrialHooks,
+  ): Promise<Error> {
     const suite = suiteOf((evalIt) => evalIt('case', body), {
       labels: { body: String(++bodyVariant) },
     });
-    return errorOf(await execute(suite, 'case'));
+    return errorOf(await execute(suite, 'case', hooks));
   }
 
   it.each<[string, EvalTestBody<string, string>]>([
@@ -1066,10 +1157,13 @@ describe('createTestSuite: a run or score call that the body did not await', () 
     );
   });
 
-  it('ends the trial in error for a call whose then the body used without waiting for it', async () => {
+  it.each<[string, TrialHooks | undefined]>([
+    ['directly', undefined],
+    ['inside an adapter context', { withinTrial: (_matcher, work) => work() }],
+  ])('rejects an unawaited then call %s', async (_label, hooks) => {
     const error = await errorOfBody(({ run }) => {
       void run('I was charged twice.').then(() => undefined);
-    });
+    }, hooks);
     expect(error.message).toBe(
       '0/0 trials passed, 1 error, needs 1; TypeError: run() was not awaited',
     );

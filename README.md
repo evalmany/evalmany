@@ -110,9 +110,9 @@ Evalite features and install counts use the 1.0 beta, while npm latest remains 0
 
 ## Start here
 
-- [Minimal example](examples/minimal): assertions and an LLM judge, replayed offline.
+- First eval: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest), without an API key.
 - [Guide](docs/guide.md): setup, scoring, trial policies and CI. [Python setup](python/pytest/README.md) uses the same approach with pytest.
-- [Examples](examples): [compare models](examples/compare-models), [gate database configs](examples/config-from-db), or [test an HTTP service](examples/support-triage).
+- Examples: [replay](examples/replay), [PR gates](examples/history), [HTTP services](examples/blackbox), [model comparisons](examples/compare-models), and [database configs](examples/config-from-db).
 
 ## Reports and CI
 

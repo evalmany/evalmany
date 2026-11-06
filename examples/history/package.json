@@ -1,0 +1,32 @@
+{
+  "name": "example-history",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example: generate baseline and pull-request histories with @trialkit/core, build a trend report with trialkit report, and gate a pull request with trialkit compare --fail-on-regression.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "history": "node scripts/history.ts",
+    "history:pass": "node scripts/history.ts --pass",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "@trialkit/scorers": "workspace:*",
+    "@types/node": "^22.19.0",
+    "trialkit": "workspace:*",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.5"
+  },
+  "dependenciesMeta": {
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/scorers": {
+      "injected": true
+    },
+    "trialkit": {
+      "injected": true
+    }
+  }
+}

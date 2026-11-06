@@ -1,0 +1,123 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readRuns } from '@trialkit/core/node';
+import { describe, expect, it } from 'vitest';
+import { classify } from './src/classify.ts';
+import { generateHistories, invokeCli, withIsolatedDir } from './src/history.ts';
+import { tickets } from './src/tickets.ts';
+import { EVAL_NAME, MODEL_LABEL } from './src/triage.eval.ts';
+
+describe('classify', () => {
+  it('agrees on single-problem tickets and defaults unknown text to other', () => {
+    const plain = tickets.filter(({ tags }) => tags?.includes('plain'));
+    for (const ticket of plain) {
+      expect(classify(ticket.input, 'priority')).toBe(ticket.expected);
+      expect(classify(ticket.input, 'first-match')).toBe(ticket.expected);
+    }
+    expect(classify('Hello team, quick question.', 'priority')).toBe('other');
+    expect(classify('Hello team, quick question.', 'first-match')).toBe('other');
+  });
+
+  it('routes multi-problem tickets by priority in baseline and by first mention in candidate', () => {
+    const regression = tickets.filter(({ tags }) => tags?.includes('regression'));
+    expect(regression.map(({ id, input }) => [id, classify(input, 'priority')])).toEqual([
+      ['crash-and-charge', 'billing'],
+      ['feature-and-login', 'account'],
+    ]);
+    expect(regression.map(({ id, input }) => [id, classify(input, 'first-match')])).toEqual([
+      ['crash-and-charge', 'bug'],
+      ['feature-and-login', 'other'],
+    ]);
+  });
+});
+
+describe('history and CLI gate', () => {
+  it('writes valid JSON Lines histories in isolated directories and cleans up afterward', async () => {
+    let usedDir = '';
+    await withIsolatedDir(async (rootDir) => {
+      usedDir = rootDir;
+      const { baseDir, headDir, baseRuns, headRun } = await generateHistories(
+        rootDir,
+        'first-match',
+      );
+
+      expect(baseRuns[0].summary.ok).toBe(true);
+      expect(baseRuns[1].summary.ok).toBe(true);
+      expect(headRun.summary.ok).toBe(false);
+
+      const baseRead = [];
+      for await (const { file, runs, problems } of readRuns([baseDir])) {
+        expect(problems, file).toEqual([]);
+        baseRead.push(...runs);
+      }
+      const headRead = [];
+      for await (const { file, runs, problems } of readRuns([headDir])) {
+        expect(problems, file).toEqual([]);
+        headRead.push(...runs);
+      }
+
+      expect(baseRead).toHaveLength(2);
+      expect(headRead).toHaveLength(1);
+      for (const run of [...baseRead, ...headRead]) {
+        expect(run.complete).toBe(true);
+        const [started] = run.events;
+        expect(started.evalName).toBe(EVAL_NAME);
+        expect(started.dataset.size).toBe(tickets.length);
+        expect(started.labels['model']).toBe(MODEL_LABEL);
+      }
+      const htmlPath = join(rootDir, 'report.html');
+      const htmlReport = invokeCli([
+        'report',
+        baseDir,
+        headDir,
+        '--by',
+        'model',
+        '--out',
+        htmlPath,
+      ]);
+      expect(htmlReport.status).toBe(0);
+      expect(readFileSync(htmlPath, 'utf8')).toContain(headRun.runId);
+    });
+
+    expect(existsSync(usedDir)).toBe(false);
+  });
+
+  it.each([
+    ['first-match', 1, true],
+    ['priority', 0, false],
+  ] as const)(
+    'gates the %s candidate by its recorded quality',
+    async (revision, status, regressed) => {
+      await withIsolatedDir(async (rootDir) => {
+        const { baseDir, headDir, baseRuns, headRun } = await generateHistories(rootDir, revision);
+        const compared = invokeCli([
+          'compare',
+          baseDir,
+          headDir,
+          '--fail-on-regression',
+          '--format',
+          'json',
+        ]);
+        expect(compared.status).toBe(status);
+        const result = JSON.parse(compared.stdout);
+        expect(result.regressed).toBe(regressed);
+        expect(result.notCompared).toEqual([]);
+        expect(result.evals).toHaveLength(1);
+        expect(result.evals[0]).toMatchObject({
+          name: EVAL_NAME,
+          head: { runId: headRun.runId },
+        });
+        expect(baseRuns.map((run) => run.runId)).toContain(result.evals[0].base.runId);
+        if (regressed) {
+          expect(result.evals[0].regression.cases).toEqual([
+            'crash-and-charge',
+            'feature-and-login',
+          ]);
+          expect(result.evals[0].regression.checks).toEqual(['regression-cases']);
+        } else {
+          expect(result.evals[0].regression).toBeNull();
+        }
+      });
+    },
+  );
+});

@@ -2,6 +2,8 @@
 
 Test an LLM feature with a unit test, a component eval and a black-box eval. The guide follows one example app, [`examples/support-triage`](../examples/support-triage). The smallest eval is [`examples/minimal`](../examples/minimal): one model call, exact checks and a rubric judge, replayed from a recording. Imports end in `.ts` because the examples run TypeScript directly in Node.js; use your project's style.
 
+Focused examples cover [pytest](../examples/quickstart-pytest), [HTTP recording and replay](../examples/replay), [history and PR gates](../examples/history), and [black-box HTTP evals](../examples/blackbox).
+
 An eval has a test form and a definition form, and both write the same record. In the test form, `describeEval`, each case is a test whose body runs as the trials of the case. The definition form, `defineEval` with `evalSuite`, is data that a script can also run. `examples/support-triage` uses the definition form, because its scripts and its calibration share the definition.
 
 For the reasons behind the design, see [design.md](design.md). For migration from another tool, see [migrating.md](migrating.md).
@@ -560,6 +562,10 @@ export function maxWords(limit: number): Scorer<string, Triage> {
 - Give `numeric` a `scale` for partial credit. One step off then passes with a lower value, and the score histogram of `trialkit report` shows it.
 - A scorer that cannot score its input throws. Its score then does not pass, and its reason is the message of the error: the trial fails, and the other scorers still run. A missing `expected` is different: it is a mistake in the dataset. The trial ends in `error` with `category: case double-charge has no expected value`. Fix the dataset. A scorer that throws a value about infrastructure (a model call of your own scorer that got an HTTP 503) ends the trial in `error`.
 - In the test form, `await score(scorer, output, expected?)` runs a scorer in a trial. For a check that one test alone needs, an `expect` in the body is enough.
+
+Vitest and Jest also support `await expect(output).toPass(scorer, expected?)` after explicit `expect.extend(evalMatchers)` registration. It records the same score as `score`; `.not` and calls outside a running eval trial are refused. Setup and type declarations: [Vitest](../packages/vitest/README.md#optional-topass-matcher) and [Jest](../packages/jest/README.md#optional-topass-matcher).
+
+Always await the matcher: discarded matcher promises cannot be detected. Use `score` for strict await enforcement.
 
 ## Judges for free text, with a calibration
 

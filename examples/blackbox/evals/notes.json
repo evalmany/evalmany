@@ -1,0 +1,52 @@
+{
+  "id": "note-router-v1",
+  "cases": [
+    {
+      "id": "double-charge",
+      "input": "I was charged twice for my March invoice.",
+      "expected": {
+        "queue": "billing",
+        "urgency": 2,
+        "title": "I was charged twice for my March invoice."
+      },
+      "tags": ["regression"]
+    },
+    {
+      "id": "upload-down",
+      "input": "The upload service is down and I can't send a PDF today.",
+      "expected": {
+        "queue": "bug",
+        "urgency": 1,
+        "title": "The upload service is down and I can't send a PDF today."
+      },
+      "tags": ["regression"]
+    },
+    {
+      "id": "locked-out",
+      "input": "I lost my phone and can't log in.",
+      "expected": {
+        "queue": "account",
+        "urgency": 1,
+        "title": "I lost my phone and can't log in."
+      }
+    },
+    {
+      "id": "thanks",
+      "input": "Thanks, the export works.",
+      "expected": {
+        "queue": "other",
+        "urgency": 3,
+        "title": "Thanks, the export works."
+      }
+    },
+    {
+      "id": "long-export",
+      "input": "The monthly export of invoices for the Berlin office failed again this morning and accounting is waiting.",
+      "expected": {
+        "queue": "billing",
+        "urgency": 2,
+        "title": "The monthly export of invoices for the Berlin office failed again this"
+      }
+    }
+  ]
+}

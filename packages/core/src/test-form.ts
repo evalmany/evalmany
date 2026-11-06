@@ -11,6 +11,7 @@ import { openRun } from './run.js';
 import {
   buildSuite,
   CHECKS_TEST,
+  type MatcherContext,
   type RefusedFeature,
   type Suite,
   type SuiteOptions,
@@ -520,9 +521,24 @@ async function runBody<I, O>(
     },
   });
 
+  const rejectMatcher = (message: string): never => {
+    throw misuse(
+      new TypeError(message),
+      callerFrames(rejectMatcher as (...args: never[]) => unknown),
+    );
+  };
+  const matcher: MatcherContext = {
+    score: (scorer, output, expected) =>
+      score(scorer as Scorer<I, O, unknown>, output as O, expected),
+    reject: rejectMatcher,
+  };
+  const bodyWork = (): Promise<unknown> => Promise.resolve(body(testCtx));
+
   let thrown: { error: unknown } | undefined;
   try {
-    await body(testCtx);
+    const withinTrial = hooks?.withinTrial;
+    if (withinTrial === undefined) await bodyWork();
+    else await withinTrial(matcher, bodyWork);
   } catch (error) {
     thrown = { error };
   }

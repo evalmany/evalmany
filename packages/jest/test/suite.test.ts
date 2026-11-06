@@ -10,9 +10,10 @@ import {
   rate,
   type Scorer,
   type TrialContext,
+  type TrialkitEvent,
 } from '@trialkit/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { describeEval, evalSuite } from '../src/index.js';
+import { describeEval, evalMatchers, evalSuite } from '../src/index.js';
 
 // A fake @jest/globals. It records what the adapter declares, and the tests below run the
 // callbacks. What the tests report is in the core tests (packages/core/test/adapter.test.ts), and
@@ -22,9 +23,11 @@ interface Declared {
   tests: { name: string; fn: () => Promise<void>; timeout: number | undefined; mode?: string }[];
   hooks: { fn: () => Promise<void>; timeout: number | undefined }[];
   state: {
+    currentTestName?: string;
     expectedAssertionsNumber: number | null;
     isExpectingAssertions: boolean;
     snapshotState?: { added: number; matched: number; unmatched: number; updated: number };
+    testPath?: string;
   };
 }
 const declared = vi.hoisted<Declared>(() => ({
@@ -83,14 +86,40 @@ afterEach(async () => {
   await rm(workDir, { recursive: true, force: true });
 });
 
+interface MatcherIdentity {
+  currentTestName: string;
+  testPath: string;
+}
+
 /** Runs the test: what it threw. The test is run as often as the caller wants, as Jest retries. */
 async function execute(name: string): Promise<unknown> {
   const test = declared.tests.find((candidate) => candidate.name === name);
   if (test === undefined) throw new Error(`no test "${name}"`);
+  return executeDeclared(test, { currentTestName: name, testPath: '/suite.test.ts' });
+}
+
+async function executeAt(index: number, identity: MatcherIdentity): Promise<unknown> {
+  const test = declared.tests[index];
+  if (test === undefined) throw new Error(`no declared test at index ${index}`);
+  return executeDeclared(test, identity);
+}
+
+async function executeDeclared(
+  test: Declared['tests'][number],
+  identity: MatcherIdentity,
+): Promise<unknown> {
+  Object.assign(declared.state, identity);
   return test.fn().then(
     () => undefined,
     (thrown: unknown) => thrown,
   );
+}
+
+/** Resolves when the trial timer aborts the signal. */
+function aborted(signal: AbortSignal): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  signal.addEventListener('abort', () => resolve(), { once: true });
+  return promise;
 }
 
 type Step = 'right' | 'wrong' | 'throw' | 'skip';
@@ -268,6 +297,254 @@ describe('closing hook', () => {
   });
 });
 
+describe('evalMatchers', () => {
+  const upper = async (text: string) => text.toUpperCase();
+  const matcher = (
+    received: unknown,
+    scorer: unknown,
+    expected?: unknown,
+    isNot = false,
+  ): Promise<unknown> => evalMatchers.toPass.call({ isNot }, received, scorer, expected);
+
+  it('records each awaited async score in repeated trials, including the explicit expected value', async () => {
+    const expectedValues: (string | undefined)[] = [];
+    const events: TrialkitEvent[] = [];
+    const asyncExact: Scorer<string, string, string> = {
+      name: 'async exact',
+      version: '2',
+      async score({ output, evalCase }) {
+        await Promise.resolve();
+        expectedValues.push(evalCase.expected);
+        const pass = output === evalCase.expected;
+        return {
+          value: Number(pass),
+          pass,
+          reason: `expected ${evalCase.expected}, got ${output}`,
+        };
+      },
+    };
+    const reporter: Reporter = { onEvent: (event) => void events.push(event) };
+
+    describeEval(
+      'matcher records',
+      { task: upper, trials: 2, earlyStop: false, reporters: [reporter] },
+      (evalIt) => {
+        evalIt('case', async ({ run }) => {
+          await matcher(await run('a'), asyncExact, 'A');
+        });
+      },
+    );
+
+    expect(await execute('case')).toBeUndefined();
+    expect(expectedValues).toEqual(['A', 'A']);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'TrialCompleted',
+          trial: 1,
+          outcome: 'pass',
+          scores: [
+            {
+              name: 'async exact',
+              version: '2',
+              value: 1,
+              pass: true,
+              reason: 'expected A, got A',
+            },
+            { name: 'assert', version: '1', value: 1, pass: true },
+          ],
+        }),
+        expect.objectContaining({
+          type: 'TrialCompleted',
+          trial: 2,
+          outcome: 'pass',
+          scores: [
+            {
+              name: 'async exact',
+              version: '2',
+              value: 1,
+              pass: true,
+              reason: 'expected A, got A',
+            },
+            { name: 'assert', version: '1', value: 1, pass: true },
+          ],
+        }),
+      ]),
+    );
+  });
+
+  it('turns .not into an error trial without recording a score', async () => {
+    const events: TrialkitEvent[] = [];
+    const scorer: Scorer<string, string> = {
+      name: 'exact',
+      version: '1',
+      score: () => ({ value: 1, pass: true }),
+    };
+    const reporter: Reporter = { onEvent: (event) => void events.push(event) };
+
+    describeEval('matcher not', { task: upper, reporters: [reporter] }, (evalIt) => {
+      evalIt('case', async ({ run }) => {
+        await matcher(await run('a'), scorer, undefined, true);
+      });
+    });
+
+    const error = await execute('case');
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toContain('expect(...).not.toPass() does not work');
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'TrialCompleted',
+        outcome: 'error',
+        scores: [],
+        error: expect.objectContaining({
+          name: 'TypeError',
+          message:
+            'expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
+        }),
+      }),
+    );
+  });
+
+  it('rejects calls outside a running trial and after a trial ended', async () => {
+    const scorer: Scorer<string, string> = {
+      name: 'exact',
+      version: '1',
+      score: () => ({ value: 1, pass: true }),
+    };
+    await expect(matcher('A', scorer)).rejects.toThrow(
+      'toPass: call it inside a running trial of describeEval',
+    );
+
+    let late: (() => Promise<unknown>) | undefined;
+    describeEval('matcher ended', { task: upper, reporters: [] }, (evalIt) => {
+      evalIt('case', async ({ run }) => {
+        const output = await run('a');
+        late = () => matcher(output, scorer);
+        await late();
+      });
+    });
+
+    expect(await execute('case')).toBeUndefined();
+    if (late === undefined) throw new Error('the matcher call was not captured');
+    await expect(late()).rejects.toThrow('toPass: call it inside a running trial of describeEval');
+  });
+
+  it('keeps a timed-out continuation from scoring the next trial of the same case', async () => {
+    const secondStarted = Promise.withResolvers<void>();
+    const lateScore = Promise.withResolvers<PromiseSettledResult<unknown>>();
+    const scored: string[] = [];
+    const events: TrialkitEvent[] = [];
+    let calls = 0;
+    const scorer: Scorer<string, string> = {
+      name: 'exact',
+      version: '1',
+      score: ({ output }) => {
+        scored.push(output);
+        return { value: 1, pass: true };
+      },
+    };
+    const reporter: Reporter = { onEvent: (event) => void events.push(event) };
+
+    describeEval(
+      'matcher timeout overlap',
+      {
+        task: async (text: string) => text,
+        trials: 1,
+        errorRetries: 1,
+        trialTimeoutMs: 20,
+        reporters: [reporter],
+      },
+      (evalIt) => {
+        evalIt('case', async ({ signal, run }) => {
+          calls += 1;
+          if (calls === 1) {
+            await aborted(signal);
+            await secondStarted.promise;
+            lateScore.resolve((await Promise.allSettled([matcher('old', scorer)]))[0]);
+            return;
+          }
+          secondStarted.resolve();
+          await expect(lateScore.promise).resolves.toMatchObject({
+            status: 'rejected',
+            reason: { message: 'score: the trial has ended' },
+          });
+          await matcher(await run('new'), scorer);
+        });
+      },
+    );
+
+    expect(await execute('case')).toBeUndefined();
+    expect(scored).toEqual(['new']);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'TrialCompleted', trial: 1, outcome: 'error', scores: [] }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'TrialCompleted',
+        trial: 2,
+        outcome: 'pass',
+        scores: [
+          { name: 'exact', version: '1', value: 1, pass: true },
+          { name: 'assert', version: '1', value: 1, pass: true },
+        ],
+      }),
+    );
+  });
+
+  it('keeps concurrent same-titled tests in separate files on their own trials', async () => {
+    const firstReady = Promise.withResolvers<void>();
+    const secondReady = Promise.withResolvers<void>();
+    const releaseFirst = Promise.withResolvers<void>();
+    const releaseSecond = Promise.withResolvers<void>();
+    const scored: string[] = [];
+    const scorer: Scorer<string, string> = {
+      name: 'exact',
+      version: '1',
+      score: ({ output }) => {
+        scored.push(output);
+        return { value: 1, pass: true };
+      },
+    };
+
+    describeEval(
+      'matcher first',
+      { task: async (text: string) => text, reporters: [] },
+      (evalIt) => {
+        evalIt('same', async ({ run }) => {
+          firstReady.resolve();
+          await releaseFirst.promise;
+          await matcher(await run('first'), scorer);
+        });
+      },
+    );
+    describeEval(
+      'matcher second',
+      { task: async (text: string) => text, reporters: [] },
+      (evalIt) => {
+        evalIt('same', async ({ run }) => {
+          secondReady.resolve();
+          await releaseSecond.promise;
+          await matcher(await run('second'), scorer);
+        });
+      },
+    );
+
+    const first = executeAt(0, { currentTestName: 'shared > same', testPath: '/first.test.ts' });
+    await firstReady.promise;
+    const second = executeAt(1, { currentTestName: 'shared > same', testPath: '/second.test.ts' });
+    await secondReady.promise;
+    Object.assign(declared.state, { currentTestName: 'shared > same', testPath: '/first.test.ts' });
+    releaseFirst.resolve();
+    expect(await first).toBeUndefined();
+    Object.assign(declared.state, {
+      currentTestName: 'shared > same',
+      testPath: '/second.test.ts',
+    });
+    releaseSecond.resolve();
+    expect(await second).toBeUndefined();
+    expect(scored).toEqual(['first', 'second']);
+  });
+});
 describe('describeEval', () => {
   const upper = async (text: string) => text.toUpperCase();
 

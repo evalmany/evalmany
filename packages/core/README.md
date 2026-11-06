@@ -919,6 +919,7 @@ A `SuiteTest` has a `name` (the case id, or `set checks`) and `run(signal?, hook
 - `run` returns a `TestReport`: `{ status: 'pass'; warning?: string }`, `{ status: 'skip'; message: string }` or `{ status: 'fail'; error: Error }`. For a case, it also has `case: { outcome, trials }`, which the runner shows (`trials` is the text of the trial counts). For `fail`, throw `report.error`, so that the runner fails the test.
 - `run` rejects only when the test cannot run: the run did not start, or a case ran after `set checks`.
 - `signal` is the abort signal of the runner's test. With definition-form look-ahead it aborts all in-flight cases; without look-ahead it stops that case only.
+- `hooks.withinTrial(matcher, body)` runs a test-form body in an adapter-owned async context. `MatcherContext.score(scorer, output, expected?)` uses the trial's score pipeline; `reject(message)` throws a misuse error. The adapter must invoke `body` and return its promise. Default: core invokes the body directly. Core rejects score calls after the trial ends.
 - `hooks.afterTrial` lets the adapter refuse a runner feature that does not combine with trials. It returns `'expect.soft'` or `'expect.assertions'` after a trial that used it, and the case ends in `error`.
 - A test runs once: a second call, for example the retry of the runner, gets the first result.
 

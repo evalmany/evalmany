@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterAll, describe, expect, test } from '@jest/globals';
 import type { EvalDefinition } from '@trialkit/core';
 import {
@@ -5,6 +6,7 @@ import {
   createTestSuite,
   type EvalIt,
   type EvalOptions,
+  type MatcherContext,
   type RefusedFeature,
   type Suite,
   type SuiteOptions,
@@ -20,6 +22,47 @@ import { withDefaultReporters } from '@trialkit/core/node';
  * `trialTimeoutMs`.
  */
 const NO_TIMEOUT = 2 ** 31 - 1;
+
+interface MatcherThis {
+  isNot?: boolean;
+}
+
+interface MatcherResult {
+  pass: boolean;
+  message(): string;
+}
+
+const activeMatcher = new AsyncLocalStorage<MatcherContext>();
+
+/**
+ * An opt-in async matcher that records a scorer in the running trial. Register it with
+ * `expect.extend(evalMatchers)` in the app's test setup, then await `expect(output).toPass(...)`.
+ */
+export const evalMatchers = {
+  async toPass(
+    this: MatcherThis,
+    received: unknown,
+    scorer: unknown,
+    expected?: unknown,
+  ): Promise<MatcherResult> {
+    const matcher = matcherForTrial();
+    if (this.isNot) {
+      return matcher.reject(
+        'expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
+      );
+    }
+    await matcher.score(scorer, received, expected);
+    return { pass: true, message: () => 'the scorer passed' };
+  },
+};
+
+function matcherForTrial(): MatcherContext {
+  const matcher = activeMatcher.getStore();
+  if (matcher === undefined) {
+    throw new TypeError('toPass: call it inside a running trial of describeEval');
+  }
+  return matcher;
+}
 
 /**
  * Declares a Jest suite for an eval in the test form: each test that `it` declares is one case,
@@ -120,6 +163,9 @@ function settle(report: TestReport, testName: string): void {
 function trialHooks(): TrialHooks {
   let snapshots = snapshotCount();
   return {
+    withinTrial(matcher, body) {
+      return activeMatcher.run(matcher, body);
+    },
     afterTrial(): RefusedFeature | undefined {
       const { expectedAssertionsNumber, isExpectingAssertions } = expect.getState();
       if (expectedAssertionsNumber != null || isExpectingAssertions) {

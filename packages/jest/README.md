@@ -117,6 +117,37 @@ The body gets the trial context (`caseId`, `trial`, `signal`, `traceId`, `attach
 - `score(scorer, output, expected?)` runs a scorer or a judge in this trial and records its score. When the score does not pass, `score` throws `<scorer name>: <reason>`, and the trial fails.
 - Await both. A `run` or `score` call that the body did not await, or that has not settled when the body returns, ends the trial in `error` (`run() was not awaited`). Its test error is a `TypeError`, not an `InfrastructureError`, as for every mistake in the use of trialkit.
 
+### Optional `toPass` matcher
+
+`score` is the primary form. To use `toPass`, register it once in your Jest setup file:
+
+```ts
+import { expect } from '@jest/globals';
+import { evalMatchers } from '@trialkit/jest';
+
+expect.extend(evalMatchers);
+```
+
+The adapter does not augment Jest types. Add this consumer-owned declaration file, and include it
+in `tsconfig.json`:
+
+```ts
+// trialkit-matchers.d.ts
+import type { Scorer } from '@trialkit/core';
+
+declare module 'expect' {
+  interface Matchers<R extends void | Promise<void>, T = unknown> {
+    toPass<I, O, E>(scorer: Scorer<I, O, E>, expected?: E): Promise<void>;
+  }
+}
+```
+
+`await expect(output).toPass(scorer, expected?)` records the same score as `await
+score(scorer, output, expected?)`. The expected type infers from the scorer. Call it only in a
+`describeEval` body. You MUST await it. Runner matcher APIs consume a discarded matcher's promise,
+so trialkit cannot detect that mistake; use `score` when you need an unawaited-call error. `.not`,
+a call outside a running trial, or a call after the trial ends is an error.
+
 ### How a trial ends
 
 - A body that returns passes.

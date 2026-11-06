@@ -3,7 +3,7 @@
 import { misuse } from './marks.js';
 import { checksReport, problems, type TestReport } from './report.js';
 import type { Run, StartRunOptions } from './run.js';
-import type { EvalCase } from './types.js';
+import type { EvalCase, Score } from './types.js';
 import { describeValue } from './util.js';
 
 // Each test file owns its declarations until all its suites close. No process-wide registry.
@@ -65,10 +65,25 @@ export const CHECKS_TEST = 'set checks';
 export type RefusedFeature = 'expect.soft' | 'expect.assertions' | 'snapshot';
 
 /**
+ * The part of a running trial that an opt-in runner matcher uses. It routes a matcher through
+ * `score`, so it records and ends the trial exactly as a direct score call does.
+ */
+export interface MatcherContext {
+  score(scorer: unknown, output: unknown, expected?: unknown): Promise<Score>;
+  /** Throws a marked misuse error that ends the trial in `error`. */
+  reject(message: string): never;
+}
+
+/**
  * What the runner's test gives to the trials of a test-form case. The adapter knows its runner, so
  * it can tell when a trial used a runner feature that does not combine with trials.
  */
 export interface TrialHooks {
+  /**
+   * Runs the body while this trial's matcher is current. The runner adapter uses an async context,
+   * so a continuation of an ended trial cannot score a later trial with the same test name.
+   */
+  withinTrial?(matcher: MatcherContext, body: () => Promise<unknown>): Promise<unknown>;
   /**
    * Called after each trial of a test-form case, when the body ended. Returns the feature that the
    * trial used, or `undefined`. The case then ends in `error`, with a message that says why.

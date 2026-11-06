@@ -427,6 +427,13 @@ interface RightMatcher {
   toBeRight(): void;
 }
 
+interface PassMatcher {
+  readonly not: PassMatcher;
+  toPass<E>(scorer: Scorer<Script, string, E>, expected?: E): Promise<void>;
+}
+
+type OrdinaryTest = (name: string, body: () => Promise<void>) => unknown;
+
 /** The custom matcher `toBeRight`, for `expect.extend` in Vitest and Jest. */
 export const matchers = {
   toBeRight(received: unknown) {
@@ -482,6 +489,133 @@ function formOutcomes(describeEval: DescribeEval, expect: Expect): void {
       it.skip('not started', rightAnswer(expect, ['right']));
       it('custom matcher', async ({ run }) => {
         (expect(await run(['wrong'])) as unknown as RightMatcher).toBeRight();
+      });
+    },
+  );
+}
+
+function formMatchers(describeEval: DescribeEval, expect: Expect, test: OrdinaryTest): void {
+  const expected: Scorer<Script, string, string> = {
+    name: 'expected',
+    version: '1',
+    score: ({ output, evalCase }) => {
+      const pass = output === evalCase.expected;
+      return { value: Number(pass), pass };
+    },
+  };
+  const unavailable: Scorer<Script, string> = {
+    name: 'unavailable',
+    version: '1',
+    score: () => {
+      throw Object.assign(new Error('model unavailable'), { status: 503 });
+    },
+  };
+  describeEval('form matchers', { task, reporters }, (it) => {
+    it('passing score', async ({ run }) => {
+      await (expect(await run(['right'])) as Matchers & PassMatcher).toPass(exact);
+    });
+    it('failing score', async ({ run }) => {
+      await (expect(await run(['wrong'])) as Matchers & PassMatcher).toPass(exact);
+    });
+    it('expected value', async ({ run }) => {
+      await (expect(await run(['right'])) as Matchers & PassMatcher).toPass(expected, 'right');
+    });
+    it('infrastructure', async ({ run }) => {
+      await (expect(await run(['right'])) as Matchers & PassMatcher).toPass(unavailable);
+    });
+    it('negated score', async ({ run }) => {
+      await (expect(await run(['right'])) as Matchers & PassMatcher).not.toPass(exact);
+    });
+  });
+  test('matcher outside trial', async () => {
+    let calls = 0;
+    const outside: Scorer<Script, string> = {
+      name: 'outside',
+      version: '1',
+      score: () => {
+        calls += 1;
+        return { value: 1, pass: true };
+      },
+    };
+    const [result] = await Promise.allSettled([
+      (expect('right') as Matchers & PassMatcher).toPass(outside),
+    ]);
+    expect(result?.status).toBe('rejected');
+    if (result?.status === 'rejected') {
+      expect(errorMessage(result.reason)).toBe(
+        'toPass: call it inside a running trial of describeEval',
+      );
+    }
+    expect(calls).toBe(0);
+  });
+  matcherTimeoutIsolation(describeEval, expect);
+}
+
+function matcherTimeoutIsolation(describeEval: DescribeEval, expect: Expect): void {
+  const secondStarted = Promise.withResolvers<void>();
+  const lateScore = Promise.withResolvers<PromiseSettledResult<void>>();
+  const outputs: string[] = [];
+  const recorded: { trial: number; outcome: string; scores: unknown }[] = [];
+  const isolated: Scorer<Script, string> = {
+    name: 'isolated',
+    version: '1',
+    score: ({ output }) => {
+      outputs.push(output);
+      return { value: 1, pass: true };
+    },
+  };
+  const verify: Reporter = {
+    onEvent(event) {
+      if (event.type === 'TrialCompleted') {
+        recorded.push({ trial: event.trial, outcome: event.outcome, scores: event.scores });
+      }
+      if (event.type === 'RunCompleted') {
+        strictEqual(
+          canonicalJson(recorded),
+          canonicalJson([
+            { trial: 1, outcome: 'error', scores: [] },
+            {
+              trial: 2,
+              outcome: 'pass',
+              scores: [
+                { name: 'isolated', version: '1', value: 1, pass: true },
+                { name: 'assert', version: '1', value: 1, pass: true },
+              ],
+            },
+          ]),
+        );
+      }
+    },
+  };
+  describeEval(
+    'matcher timeout isolation',
+    {
+      task,
+      reporters: [...reporters, verify],
+      trials: 1,
+      errorRetries: 1,
+      // This tests a real timeout: trial 1 cannot finish until trial 2 starts.
+      trialTimeoutMs: 1000,
+    },
+    (it) => {
+      it('late continuation', async ({ run, trial }) => {
+        const output = await run(['right']);
+        if (trial === 1) {
+          await secondStarted.promise;
+          const [result] = await Promise.allSettled([
+            (expect('stale') as Matchers & PassMatcher).toPass(isolated),
+          ]);
+          if (result !== undefined) lateScore.resolve(result);
+          return;
+        }
+        secondStarted.resolve();
+        const result = await lateScore.promise;
+        expect(result.status).toBe('rejected');
+        if (result.status === 'rejected') {
+          expect(errorMessage(result.reason)).toBe('score: the trial has ended');
+        }
+        await (expect(output) as Matchers & PassMatcher).toPass(isolated);
+        expect(canonicalJson(outputs)).toBe(canonicalJson(['right']));
       });
     },
   );
@@ -786,6 +920,10 @@ export const suites = {
     describeEval('form default reporter', { task }, (it) => {
       it('first', rightAnswer(expect, ['right']));
     });
+  },
+
+  matchers(describeEval: DescribeEval, expect: Expect, test: OrdinaryTest): void {
+    formMatchers(describeEval, expect, test);
   },
 
   /**

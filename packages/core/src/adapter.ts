@@ -10,7 +10,14 @@ import { buildSuite, CHECKS_TEST, type Suite, type SuiteOptions } from './suite.
 import type { EvalDefinition } from './types.js';
 import { rejectUnknownOptions, requireText, validate } from './validate.js';
 
-export type { RefusedFeature, Suite, SuiteOptions, SuiteTest, TrialHooks } from './suite.js';
+export type {
+  MatcherContext,
+  RefusedFeature,
+  Suite,
+  SuiteOptions,
+  SuiteTest,
+  TrialHooks,
+} from './suite.js';
 export {
   type CaseMarks,
   createTestSuite,

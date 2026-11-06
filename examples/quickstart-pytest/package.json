@@ -1,0 +1,10 @@
+{
+  "name": "example-quickstart-pytest",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A pytest eval of a support router with hand-written fake model replies.",
+  "scripts": {
+    "test": "uv run --project ../.. pytest -c pyproject.toml",
+    "typecheck": "uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases app.py fake_model.py"
+  }
+}

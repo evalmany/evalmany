@@ -1,9 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EvalDefinition } from '@trialkit/core';
 import {
   createSuite,
   createTestSuite,
   type EvalIt,
   type EvalOptions,
+  type MatcherContext,
   type RefusedFeature,
   type Suite,
   type SuiteOptions,
@@ -36,6 +38,47 @@ interface TestContext {
  * Bound each trial with `trialTimeoutMs` instead.
  */
 const NO_TIMEOUT = 0;
+
+interface MatcherThis {
+  isNot?: boolean;
+}
+
+interface MatcherResult {
+  pass: boolean;
+  message(): string;
+}
+
+const activeMatcher = new AsyncLocalStorage<MatcherContext>();
+
+/**
+ * An opt-in async matcher that records a scorer in the running trial. Register it with
+ * `expect.extend(evalMatchers)` in the app's test setup, then await `expect(output).toPass(...)`.
+ */
+export const evalMatchers = {
+  async toPass(
+    this: MatcherThis,
+    received: unknown,
+    scorer: unknown,
+    expected?: unknown,
+  ): Promise<MatcherResult> {
+    const matcher = matcherForTrial();
+    if (this.isNot) {
+      return matcher.reject(
+        'expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
+      );
+    }
+    await matcher.score(scorer, received, expected);
+    return { pass: true, message: () => 'the scorer passed' };
+  },
+};
+
+function matcherForTrial(): MatcherContext {
+  const matcher = activeMatcher.getStore();
+  if (matcher === undefined) {
+    throw new TypeError('toPass: call it inside a running trial of describeEval');
+  }
+  return matcher;
+}
 
 /**
  * Options that Vitest 4 and 5 both accept. The trial policy owns repeats, so the runner does not
@@ -131,6 +174,9 @@ async function settle(report: TestReport, ctx: TestContext): Promise<void> {
 function trialHooks(ctx: TestContext): TrialHooks {
   let snapshots = snapshotCount();
   return {
+    withinTrial(matcher, body) {
+      return activeMatcher.run(matcher, body);
+    },
     afterTrial(): RefusedFeature | undefined {
       const { result } = ctx.task;
       if (result?.errors?.length) {

@@ -58,6 +58,7 @@ import {
   capabilities,
   events,
   focused,
+  matcherTables,
   nameFilters,
   recordedByDefault,
   refusalTables,
@@ -136,7 +137,11 @@ function runsOf(harness) {
   const all = {
     tests: expectedTests(can),
     suiteErrors,
-    events: { ...events, ...refusalTables(can.refusals).events },
+    events: {
+      ...events,
+      ...refusalTables(can.refusals).events,
+      ...(can.matchers && matcherTables.events),
+    },
   };
   return [
     { name: 'all', invocations: [[]], ...all },
@@ -159,7 +164,11 @@ function runsOf(harness) {
  * adjusted for a runner that lacks a capability.
  */
 function expectedTests(can) {
-  const own = { ...tests, ...refusalTables(can.refusals).tests };
+  const own = {
+    ...tests,
+    ...refusalTables(can.refusals).tests,
+    ...(can.matchers && matcherTables.tests),
+  };
   return Object.fromEntries(
     Object.entries(own).map(([name, test]) => [name, forRunner(can, test)]),
   );
@@ -207,9 +216,9 @@ function nameFilterRun(harness, can, filter) {
       can.filteredTests === 'omitted'
         ? listed
         : Object.fromEntries(
-            Object.keys(expectedTests(can)).map((name) => [
+            Object.entries(expectedTests(can)).map(([name, test]) => [
               name,
-              listed[name] ?? { state: 'skipped' },
+              listed[name] ?? { state: 'skipped', runnerOptions: test.runnerOptions ?? true },
             ]),
           ),
     suiteErrors: filter.suiteErrors,
@@ -335,14 +344,15 @@ function compareTests(records, expected, testOptions) {
   const problems = [];
   const seen = new Set();
   for (const { name, options, errors, ...record } of records) {
+    const { runnerOptions = true, ...expectedRecord } = expected[name] ?? {};
     const actual = withoutEmptyKeys({ ...record, errors: errors.map(errorRecord) });
     if (seen.has(name)) problems.push(`test "${name}" ran more than once`);
     seen.add(name);
     if (!(name in expected)) problems.push(`unexpected test "${name}"`);
-    else if (!matches(actual, expected[name])) {
-      problems.push(`"${name}": expected ${json(expected[name])}, got ${json(actual)}`);
+    else if (!matches(actual, expectedRecord)) {
+      problems.push(`"${name}": expected ${json(expectedRecord)}, got ${json(actual)}`);
     }
-    if (testOptions && !isDeepStrictEqual(options, testOptions)) {
+    if (runnerOptions && testOptions && !isDeepStrictEqual(options, testOptions)) {
       problems.push(`"${name}": runner options ${json(options)}, expected ${json(testOptions)}`);
     }
   }

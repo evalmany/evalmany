@@ -1,6 +1,8 @@
 # Example: support-ticket triage
 
 > New to trialkit? Start with [`examples/minimal`](../minimal): one model call and one eval file in the test form, with exact checks, a judge, and a recording that [`@trialkit/replay`](../../packages/replay/README.md) replays. This example adds every level.
+>
+> Focused examples: [pytest](../quickstart-pytest), [replay](../replay), [history and PR gates](../history), and [black-box HTTP evals](../blackbox).
 
 An LLM step from a small invoicing app: it reads a support ticket and returns a category, a priority and a summary. A small HTTP service serves the step. The example shows the levels of the design guide, each wired to real models: unit tests, a component eval of the step, and a black-box eval of the service. Deterministic scorers check the category and the priority. A judge (a second model) checks the summary. CI replays recorded HTTP responses, so it makes no model call and no call outside this machine.
 

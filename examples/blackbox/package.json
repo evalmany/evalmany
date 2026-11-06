@@ -1,0 +1,37 @@
+{
+  "name": "example-blackbox",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example app: a black-box eval of a small HTTP service. A deterministic fake model routes a support note. The eval calls the service over HTTP. A failed setup skips the cases and fails the run.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --project local",
+    "blackbox": "vitest run --project remote",
+    "serve": "node src/main.ts",
+    "report": "trialkit report eval-results",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "@trialkit/scorers": "workspace:*",
+    "@trialkit/vitest": "workspace:*",
+    "@types/node": "^22.19.0",
+    "trialkit": "workspace:*",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.5"
+  },
+  "dependenciesMeta": {
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/scorers": {
+      "injected": true
+    },
+    "@trialkit/vitest": {
+      "injected": true
+    },
+    "trialkit": {
+      "injected": true
+    }
+  }
+}

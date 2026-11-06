@@ -50,4 +50,4 @@ A recording is one sample of the models. When a case fails in a recording, that 
 
 The recording in this repository made 14 model calls (10 for the task, 4 for the judge). They used 3,827 input tokens and 2,615 output tokens, and OpenRouter billed $0.0013 (the `usage.cost` of each reply in `cassette.json`). A failing trial adds calls, because a case runs at most three trials.
 
-Next: [`examples/compare-models`](../compare-models) runs one eval on two similarly priced models, and its report and `trialkit compare` show how they differ. [`examples/support-triage`](../support-triage) combines unit tests, a component eval, a black-box eval of an HTTP service, a calibrated judge, recorded replies for CI, and a history of runs.
+Next: [pytest](../quickstart-pytest), [record and replay](../replay), [history and PR gates](../history), or [black-box HTTP evals](../blackbox). [Compare models](../compare-models) shows model differences; [support triage](../support-triage) combines the workflows.

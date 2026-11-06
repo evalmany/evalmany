@@ -1,0 +1,15 @@
+# Run with the repository's Python environment; this example is not a distribution.
+[project]
+name = "example-quickstart-pytest"
+version = "0.0.0"
+description = "A pytest eval of a support router with hand-written fake model replies."
+requires-python = ">=3.11"
+
+[tool.uv]
+# An example, not a distribution: nothing is built from this folder.
+package = false
+
+[tool.pytest.ini_options]
+# Match the repository's import mode. This synchronous example does not use pytest-asyncio.
+testpaths = ["."]
+addopts = ["--import-mode=importlib", "-p", "no:asyncio"]

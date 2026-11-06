@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "@trialkit/core": ["../../packages/core/src/index.ts"],
+      "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
+      "@trialkit/core/util": ["../../packages/core/src/util.ts"],
+      "@trialkit/core/adapter": ["../../packages/core/src/adapter.ts"],
+      "@trialkit/scorers": ["../../packages/scorers/src/index.ts"],
+      "@trialkit/vitest": ["../../packages/vitest/src/index.ts"]
+    }
+  },
+  "include": ["src", "evals", "test", "vitest.config.ts"]
+}
