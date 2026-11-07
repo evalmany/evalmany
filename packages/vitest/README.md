@@ -8,7 +8,7 @@ Run trialkit evals as Vitest tests: each case is one test, repeated by its trial
 npm install --save-dev @trialkit/vitest @trialkit/core vitest
 ```
 
-Peers: `@trialkit/core`, Vitest `^4.0.0 || ^5.0.0`; Vitest 5 also needs `vite`. No runtime dependencies. ESM only; Node.js 22.23.4+ and TypeScript 5.4+. In a CommonJS project use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic import with `node16`.
+Peers: `@trialkit/core`, Vitest `^4.0.0 || ^5.0.0`; Vitest 5 also needs `vite`. No other dependencies: your installed Vitest is used. ESM only; Node.js 22.23.4+ and TypeScript 5.4+. In a CommonJS project use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic import with `node16`.
 
 ## Example
 

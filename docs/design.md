@@ -361,144 +361,192 @@ Core converts streams into tasks and keeps cross-package helpers in one runtime-
 
 ## 7. Trials, outcomes and statistics
 
-**Outcomes**
+Each case runs up to `trials` counted trials, and a verdict rule turns their passes and fails into one case outcome.
+For fields and usage, see the [core reference](../packages/core/README.md#trialpolicy), the [Python reference](../python/core/README.md#definitions) and the [guide](guide.md#trial-policies).
 
-- `pass` and `fail`: the scorers decided (definition form), or the body did (test form: it returned, or it threw). A thrown value is a `fail` unless it is about infrastructure (section 6). So a parser that refuses the reply of the model, a `TypeError` in the app and a failed assertion lower the pass rate.
-- `error`: the task, a scorer, the test body or a judge threw a value about infrastructure (the signals, including SDK timeouts and exhausted retries, are in section 6). A mistake in the use of trialkit is an `error` too. This is not a quality result. A case also ends in `error` when its counted trials did not decide the verdict and no more trial starts. The causes, each with its own reason:
-  - The errors used up `errorRetries`. The reason is the error of the last trial, `<name>: <message>`. An abort that ended the last retry shows as `AbortError: ...`.
-  - The policy wanted another trial, and an abort or `finish()` kept it from starting. The reason names the cause: `run aborted before the verdict` (the run signal; `stoppedBy` is `'signal'`), `case aborted before the verdict` (the signal of `runCase`; no `stoppedBy`) or `run finished before the verdict` (`finish()` ended the run while the case ran; nobody records that result). `; last error: <name>: <message>` follows only when the last recorded trial ended in `error`. An earlier error that a later trial superseded is not in the reason: an `error` trial, then a `pass` trial, then an abort gives the cause alone. A trial that failed adds no `last error`.
-- `skip`: the case did not run to a verdict: a `skip` mark, `filter`, an aborted run or case, the token budget, a run guard, or `ctx.skip(reason)` stopped it. Unstarted guard cases use `run timed out after <n> ms` or `error limit of <n> reached`; an open verdict can add `before the verdict` (below).
-- `xfail` and `xpass`: the case is marked as known-failing. It failed as expected, or it now passes. An `xpass` tells you to remove the mark.
+- [Outcomes](#outcomes): what counts in a pass rate.
+- [Trial policy](#trial-policy): how counted trials become a verdict.
+- [When a case stops](#when-a-case-stops): what each cause of a stop does.
+- [Statistics](#statistics): intervals and the counts that reports share.
+- [Set checks](#set-checks): rate checks that never pass or fail over a subset.
 
-**Trial fields (`TrialPolicy`)**
+### Outcomes
 
-```ts
-export type Verdict = 'all' | 'majority' | { atLeast: number };
+Only `pass` and `fail` count in pass rates; an `error` says nothing about quality.
 
-export interface TrialPolicy {
-  trials?: number; // default 1: most trials per case that count toward the verdict
-  verdict?: Verdict; // default 'all'
-  earlyStop?: boolean; // default true: stop when the remaining trials cannot change the verdict
-  errorRetries?: number; // default 0: extra trials for `error`; they do not count toward trials
-}
-```
+- **`pass`, `fail`:** the scorers decided (definition form), or the body did (test form: it returned, or it threw). A thrown value is a `fail` unless it is about infrastructure (section 6). So a parser error on the reply of the model, an app `TypeError` and a failed assertion lower the pass rate.
+- **`error`:** not a quality result. The task, a scorer, the test body or a judge threw an infrastructure value (section 6), or trialkit was misused. A case also ends in `error` when its counted trials did not decide the verdict and no more trial starts ([When a case stops](#when-a-case-stops)).
+- **`skip`:** the case did not run to a verdict. A `skip` mark, `filter`, an aborted run or case, the token budget, a run guard or `ctx.skip(reason)` caused it.
+- **`xfail`, `xpass`:** a known-failure mark turns a decided `fail` into `xfail` (it failed as expected) and a decided `pass` into `xpass` (remove the mark).
 
-`EvalDefinition` and the options of `describeEval` extend `TrialPolicy`, so the fields are written at their top level (`{ name, dataset, task, scorers, trials: 3, verdict: 'majority' }`). There is no `policy` key: it throws. The `RunStarted` event keeps the resolved fields under its `policy` key.
+### Trial policy
 
-- Transport retries (429, 5xx, a reset connection) belong in the model client or the task. The trial does not record them (not built); they are not trials.
-- An `error` trial never counts as a pass or a fail. The case ends in `error` when its `error` trials stop it (more than `errorRetries` of them, or an aborted run) before the counted trials decide the verdict. If they already decided it, the verdict stands: with `verdict: 'all'`, `trials: 3` and `earlyStop: false`, a `fail` followed by an `error` is a `fail`.
-- `errorRetries` retries only `error` trials, which are infrastructure problems (an outage, a rate limit, a judge reply that does not read). A value that the task or a scorer throws and that is not about infrastructure is a `fail`: it counts toward `trials`, so it is never retried. Another trial is what `trials` is for.
-- Run guards do not change a decided verdict. When a guard prevents a wanted trial while the verdict is open, the case skips with `<cause> before the verdict`, unless errors already exhausted `errorRetries`, in which case it remains an error. Set checks over missing or skipped cases follow `partialChecks`, default `skip`. `run-timeout.json` and `max-errors.json` pin both languages.
-- `earlyStop: false` gives a fixed number of trials per case, unless errors end the case first (with the default `errorRetries: 0`, one `error` trial ends it). Use it to measure pass rates and to compare two versions, with `errorRetries` set for flaky infrastructure.
-- `{ atLeast: n }` needs `n` passes. `n` is an integer from 1 to `trials`; section 6 lists the errors.
-- `ctx.skip(reason)` (`pytest.skip(reason)` in pytest) ends the case, and the counted trials decide what it ends in. While they have not decided the verdict, the case ends in `skip` with the reason of the call, and it keeps the counts of the trials that ran (`passes`, `failures` and `errors` can be more than 0). Once they have decided it, with early stop or without, the case keeps its verdict: a decided failure does not become a skip, and a case that early stop would have ended in `fail` ends in `fail` with `earlyStop: false` too. A case that the token budget stopped before its verdict also ends in `skip`, with the counts of its trials.
-- The trial that called `ctx.skip` is not counted, has no `TrialCompleted` event, and starts no later trial. Its tokens count toward `summary.usage` and `tokenBudget`. It never sets `stoppedBy`, and it is never an `error` trial. `spec/fixtures/scenarios/skip-after-verdict.json` pins the rule in both languages.
+Four fields set how many trials count and how they decide a case. They sit at the top level of a definition and of the options of `describeEval`, with no `policy` key (section 6).
 
-**What a majority verdict tells you**
+| Field          | Default | Meaning                                                                                                                                                                                       |
+| -------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trials`       | `1`     | Most trials per case that count toward the verdict. A `pass` or a `fail` counts; an `error` trial never does.                                                                                 |
+| `verdict`      | `'all'` | Passes a case needs. `'all'`: `trials`. `'majority'`: more than half of `trials`, `floor(trials / 2) + 1`. `{ atLeast: n }`: `n`, an integer from 1 to `trials` (section 6 lists the errors). |
+| `earlyStop`    | `true`  | Stop when the remaining trials cannot change the verdict.                                                                                                                                     |
+| `errorRetries` | `0`     | Extra trials for `error` trials. They do not count toward `trials`.                                                                                                                           |
 
-A majority verdict per case is a smoke signal, not a measurement: a case with a true pass rate of 70% passes a majority of 3 in 78% of the runs, and a majority of 5 in 84% (the [guide](guide.md#what-a-majority-verdict-tells-you) has the table). To compare two versions, run a fixed number of trials and compare the rates with intervals.
+- `earlyStop: false` gives a fixed number of trials per case, unless errors end the case first (with `errorRetries: 0`, one `error` trial does). Use it to measure pass rates and to compare two versions with intervals; set `errorRetries` for flaky infrastructure.
+- `errorRetries` retries only `error` trials (an outage, a rate limit, a judge reply that does not read), and the case stops when they outnumber it. A `fail` counts toward `trials`, so it is never retried. Another trial is what `trials` is for.
+- Transport retries (429, 5xx, a reset connection) belong in the model client or the task. They are not trials, and core does not record them (not built).
+- A majority verdict per case is a smoke signal, not a measurement: at a true pass rate of 70%, a majority of 3 passes in 78% of runs (the [guide](guide.md#what-a-majority-verdict-tells-you) has the table).
 
-**Stats in core**
+### When a case stops
 
-- `wilson(passes, n)`: the 95% interval of a pass rate, as `{ low, high }`. Example: 19 of 20 gives 76% to 99%. With `n = 0` it is `[0, 1]`.
-- `rateDifference(a, b)`: the difference of two rates `{ passes, n }`, as `{ difference, low, high }`, with an interval (Newcombe). It takes `sqrt(x*x + y*y)` where the method has a root of two squares, not `Math.hypot`, which rounds differently from `math.hypot` of Python in the last bit. So Python's `rate_difference` gives the same bits (`spec/fixtures/rate-difference.json`, the block `exact`).
-- Both throw a `RangeError` for counts that are not valid; `rateDifference` also throws for a rate with `n = 0`.
-- `passRates(results)`: the pass counts of the cases that ran to a verdict, as `{ cases, trials }`, each a `{ passes, n }` rate. `cases` counts the `pass` cases out of the `pass` and `fail` cases. `trials` counts the passing trials out of the counted trials (pass and fail) of those cases. A case that ended in `error`, `skip`, `xfail` or `xpass` is in neither count, and neither are its trials. `rate()`, `trialkit report`, `trialkit compare` and the MLflow reporter all count this way, so a set check and a report give the same numbers.
+A decided verdict stands, whatever ends the case later (error trials, a guard, an abort, `finish()` or `ctx.skip`). With `verdict: 'all'`, `trials: 3` and `earlyStop: false`, a `fail` followed by an `error` is a `fail`. One exception: a runner feature that core refuses ends the case in `error` after a decided verdict too (section 10).
+
+An open verdict (the counted trials have not decided it) takes its outcome from the cause:
+
+| Cause                                                                                           | Outcome | Reason                                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The `error` trials outnumber `errorRetries`, even when a guard also fired                       | `error` | The error of the last trial, `<name>: <message>`. An abort that ended the last retry shows as `AbortError: ...`.                                                                       |
+| A run guard (`runTimeoutMs`, `maxErrors`) or the token budget keeps another trial from starting | `skip`  | `<cause> before the verdict`: the cause is `run timed out after <n> ms`, `error limit of <n> reached` or `token budget of <n> reached`. A case that did not start has the cause alone. |
+| The run signal aborts                                                                           | `error` | `run aborted before the verdict` (`stoppedBy` is `'signal'`).                                                                                                                          |
+| The signal of `runCase` aborts                                                                  | `error` | `case aborted before the verdict` (no `stoppedBy`).                                                                                                                                    |
+| `finish()` ends the run while the case runs                                                     | `error` | `run finished before the verdict`. Nobody records that result.                                                                                                                         |
+| A trial calls `ctx.skip(reason)` (`pytest.skip(reason)` in pytest)                              | `skip`  | The reason of the call.                                                                                                                                                                |
+
+- `; last error: <name>: <message>` follows an abort or `finish()` reason only when the last recorded trial ended in `error`. A trial that failed adds none. An error that a later trial superseded is not in the reason: an `error` trial, a `pass` trial, then an abort gives the cause alone.
+- A `skip` after some trials keeps their counts (`passes`, `failures` and `errors` can be more than 0). The trial that called `ctx.skip` is not counted, has no `TrialCompleted` event and starts no later trial. Its tokens count toward `summary.usage` and `tokenBudget`. It never sets `stoppedBy` and is never an `error` trial.
+- The scenario fixtures `run-timeout.json`, `max-errors.json` and `skip-after-verdict.json` pin these rules in both languages (section 13).
+
+### Statistics
+
+Core computes 95% intervals and pass counts with three functions (Python: `wilson`, `rate_difference`, `pass_rates`). `wilson` and `rateDifference` throw a `RangeError` (Python: `ValueError`) for counts that are not whole numbers with `0 <= passes <= n`, and `rateDifference` also throws for a rate with `n = 0`.
+
+- `wilson(passes, n)` returns `{ low, high }`, the 95% Wilson interval of a pass rate. 19 of 20 gives 76% to 99%. With `n = 0` it is `[0, 1]`.
+- `rateDifference(a, b)` returns `{ difference, low, high }`: `a - b` for two rates `{ passes, n }`, with a 95% Newcombe interval.
+- `rateDifference` takes `sqrt(x*x + y*y)` where the method has a root of two squares, not `Math.hypot`. **Why:** `Math.hypot` and `math.hypot` of Python round differently in the last bit. Basic operations give Python's `rate_difference` the same bits (`spec/fixtures/rate-difference.json`, block `exact`).
+- `passRates(results)` returns `{ cases, trials }`, each a `{ passes, n }` rate. `cases` is the `pass` cases out of the `pass` and `fail` cases. `trials` is the passing trials out of the counted trials of those cases. A case that ended in `error`, `skip`, `xfail` or `xpass` is in neither count, and neither are its trials. `rate()`, `trialkit report`, `trialkit compare` and the MLflow reporter count this way, so a set check and a report give the same numbers.
+
+### Set checks
+
+A set check turns the cases of a slice, or of the whole eval, into one outcome, and it never passes or fails over a subset.
+
+- `rate({ name, where?, over? }).atLeast(threshold)` builds a `SetCheck`, for example `rate({ name: 'no false blocks', where: tag('regression') }).atLeast(1)`. The threshold is from 0 to 1; the [core reference](../packages/core/README.md#set-checks) lists the options.
+- A custom `SetCheck` has a `name`, an optional `where` (default: all cases) and `evaluate(results)`, which returns `{ value, pass, reason?, data? }`.
+- `over: 'cases'` (default) rates passing cases. `over: 'trials'` rates all counted trials: use it with a fixed number of trials per case (`earlyStop: false`).
 - Set a threshold from the low bound of a baseline, not from the rate of one run.
 
-**Set checks**
+A check runs after all cases of its eval. Core decides these outcomes before it calls `evaluate`, and the first row that applies wins:
 
-```ts
-checks: [
-  rate({ name: 'no false blocks', where: tag('regression') }).atLeast(1),
-  rate({ name: 'blocks general tasks', where: tag('general-task') }).atLeast(0.95),
-];
-```
+| Situation                                                                                                                                                                                                                | Outcome and reason                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| No case is covered: none matches `where`, or every match has a `skip` mark (left out by design)                                                                                                                          | `error`, `no cases match`: a misconfigured check, not a quality result                                                             |
+| A covered case has no result or ended in `skip` (a name filter such as `-t <case id>`, a shard, a runner skip, `filter`, `ctx.skip`, the token budget or, in Jest and node:test, random order that runs the check first) | `skip` by default, or `fail` with `partialChecks: 'fail'`, for a CI job that requires every check; `partial: <k> of <n> cases ran` |
+| A covered case ended in `error`                                                                                                                                                                                          | `error`: its quality is unknown                                                                                                    |
+| Every covered case ended in `xfail` or `xpass`                                                                                                                                                                           | `skip`                                                                                                                             |
 
-`rate({ name, where?, over? }).atLeast(threshold)` builds a `SetCheck`. The threshold is from 0 to 1. You can write your own check:
-
-```ts
-export interface SetCheck {
-  name: string;
-  where?: CasePredicate; // default: all cases; cases with a `skip` mark are never covered
-  evaluate(results: readonly CaseResult[]): ScoreValue; // { value, pass, reason?, data? }
-}
-```
-
-`evaluate` gets the covered cases that ended in `pass` or `fail`, after core applied the rules below.
-
-- A set check runs after all cases of its eval. By default it works over the case outcomes (`over: 'cases'`: the rate of passing cases). With `over: 'trials'` it works over all counted trials; use it with a fixed number of trials per case (`earlyStop: false`). Core decides these outcomes before the check computes a rate:
-  - A covered case did not run in this process (missing, filtered out, or `ctx.skip`): `skip`, with the reason `partial: <k> of <n> cases ran` (see below). Cases with `skip` in the dataset are never covered: they are left out by design.
-  - A covered case ended in `error`: the check ends in `error`. Its quality is unknown.
-  - No case matches `where`, or every matching case has a `skip` mark in the dataset: `error` (`no cases match`; a misconfigured check, not a quality result).
-  - `xfail` and `xpass` cases do not count in the rate: their status is known and reported per case. When every covered case ended `xfail` or `xpass`, the check is `skip`.
-  - A `where` or `evaluate` that throws ends the check in `error` (`the check threw: <message>`).
-- In a runner adapter, each eval's set checks are one test, declared after the case tests. They are never a hook: some reporters copy hook output to every test of the file.
-- The adapter makes the eval's tests run in sequence, and Vitest also turns off shuffling for them. A check does not rely on that order for its verdict: it uses the case results that the adapter recorded in the same process, so a check that runs too early is `skip` (partial), never a pass or a fail over a subset. Jest and node:test cannot keep one suite in order under random order. There, a case that runs after `set checks` fails with a message that says so (section 10).
-- When some cases of the eval did not run in the process (a name filter such as `-t <case id>`, a shard, a skip by the runner, or, in Jest and node:test, random order that put the check first), the check's outcome is `skip` with the reason `partial: <k> of <n> cases ran`. A check never passes or fails over a subset. The option `partialChecks: 'fail'` makes a partial check fail instead, for a CI job that requires every check.
+- Otherwise `evaluate` gets the covered `pass` and `fail` cases (`xfail` and `xpass` do not count in a rate: their status is known and reported per case).
+- A `where` that throws, or an `evaluate` that throws an infrastructure value, ends the check in `error` (`the check threw: <message>`). Any other value that `evaluate` throws is a `fail`, with its message as the reason.
+- In a runner adapter, an eval's set checks are one test, `set checks`, declared after the case tests (section 10). It is never a hook. **Why:** some reporters copy hook output to every test of the file.
+- A check does not depend on test order. It reads the case results that the adapter recorded in the same process, so a check that runs too early is `skip` (partial).
 
 ## 8. Judges
 
-Status: built (`@trialkit/judge` and `trialkit-judge`). The source of truth for prompts is `spec/judge-templates/`; both implementations test assembled prompts against `spec/fixtures/judge-prompts/`.
+A judge is a scorer that asks a `ModelClient` (section 9) to grade an output. An unreadable reply or a failed model call ends the trial in `error`, never in a verdict.
+Built in `@trialkit/judge` and `trialkit-judge`. For options and examples, see the [TypeScript](../packages/judge/README.md) and [Python](../python/judge/README.md) references and the [guide](guide.md#judges-for-free-text-with-a-calibration).
 
-`trajectoryJudge({ model, rubric, name?, expected?, temperature? })` and `trajectory_judge(...)` grade recorded spans instead of the task's final output. The default name is `trajectory`; the scorer version is `trajectory@1`. The versioned template treats transcript content as untrusted data. The judge sends selected GenAI message, model and tool attributes, preserving span order and parents; it omits times and unrelated attributes. It reuses the rubric judge's reply parser, model-error handling and scorer usage attribution. Redact before recording spans.
+- [Judge scorers](#judge-scorers): the three judges.
+- [Prompt templates](#prompt-templates): prompts as data.
+- [What a judge sends](#what-a-judge-sends): pickers, context and temperature.
+- [Model calls and replies](#model-calls-and-replies): strict replies and errors.
+- [Scores and comparability](#scores-and-comparability): what a score records.
+- [Trajectory judge](#trajectory-judge): grading recorded spans.
+- [Calibration](#calibration): agreement with human labels.
 
-- A judge is a scorer that calls a `ModelClient` (section 9). `rubricJudge` decides whether an output meets a rubric, and gives a pass flag and a reason. `classifierJudge` picks one label from a fixed list; each label has a score from 0 to 1.
-- In the test form, `await score(judge, output, expected?)` runs a judge in a trial (section 6). Its `input` picker gets the input of the latest `run` call of the trial, and its `expected` picker gets the `expected` argument. A judge decides `pass` itself (the reply of a rubric judge, the `pass` option of a classifier), so there is no threshold argument.
-- The prompt is versioned data, not code. A template is a JSON file in `spec/judge-templates/`, named `<id>.v<version>.json` (`rubric.v1.json`, `rubric.v2.json`, `classifier.v1.json`, `classifier.v2.json`). `@trialkit/judge` ships a copy as code (`rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`), because an installed package cannot read `spec/`; a test fails when the copy differs from the files. A released version never changes: a new text is a new version. `loadTemplate(data)` checks a template of your own (a parsed JSON file) and returns it.
+### Judge scorers
 
-```ts
-export interface JudgeTemplate {
-  readonly id: string; // 'rubric'
-  readonly version: string; // '1'
-  readonly description: string;
-  readonly system: string; // holds the rubric and the labels, so the prompt hash covers them
-  readonly user: string; // holds the case input, the output and the reference answer
-  readonly output: 'verdict' | 'choice'; // the reply is { reason, pass } or { reason, label }
-  readonly schema: Readonly<Record<string, unknown>>; // the JSON Schema of the reply
-}
-export function loadTemplate(data: unknown): JudgeTemplate; // a TypeError for a bad field or an unknown placeholder
-```
+Each judge is a core `Scorer`, and `reason` always comes from the reply.
 
-- `system` and `user` have the placeholders `{{input}}`, `{{output}}`, `{{expected}}`, `{{rubric}}` and `{{context}}`, and in a `choice` template `{{choices}}`. Rendering is one pass of text replacement, with no logic. `spec/judge-templates/README.md` is the contract that every implementation follows.
+| Judge                                  | Decides                                    | Score                                                                                                       |
+| -------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `rubricJudge` / `rubric_judge`         | Whether the output meets the rubric        | `value` is 1 for a pass, 0 for a fail; `pass` is the `pass` of the reply                                    |
+| `classifierJudge` / `classifier_judge` | Which label of `choices` fits the output   | `value` is the score of the label, from 0 to 1; `pass` is `pass(label)`, by default a score of at least 0.5 |
+| `trajectoryJudge` / `trajectory_judge` | Whether the recorded spans meet the rubric | As the rubric judge                                                                                         |
 
-```ts
-export interface JudgeOptions<I, O, E> {
-  name?: string; // default 'rubric' or 'classifier'
-  model: ModelClient;
-  rubric: string; // the criteria; it goes into the system prompt
-  template?: JudgeTemplate; // default rubricV1 or classifierV1; with `context`, rubricV2 or classifierV2
-  input?: (input: I) => string; // picks the input that the judge sees; default: the case input; a non-string becomes JSON
-  output?: (output: O) => string; // default: the output; a non-string becomes JSON
-  context?: (evalCase: EvalCase<I, E>, output: O) => string | undefined; // background that the output is checked against, for example retrieved sources; default: none
-  expected?: (expected: E) => string | undefined; // picks the reference answer; not called for a case without `expected`; default: the expected value when it is a string, else none
-  temperature?: number; // from 0 to 2; default: none, so the request has no `temperature` and the model uses its own
-}
-export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
-  choices: Readonly<Record<string, number>>; // label -> score from 0 to 1
-  pass?: (label: string) => boolean; // default: the score of the label is at least 0.5
-}
-export function rubricJudge<I = unknown, O = unknown, E = unknown>(
-  options: JudgeOptions<I, O, E>,
-): Scorer<I, O, E>;
-export function classifierJudge<I = unknown, O = unknown, E = unknown>(
-  options: ClassifierJudgeOptions<I, O, E>,
-): Scorer<I, O, E>;
-```
-
-- **Pickers.** A picker takes a value, not the case: `input` gets the case input, `expected` gets the expected value of the case, and `output` gets the output. `@trialkit/scorers` uses the same words: its `output` picks a field of the output, and its `expected` is a value, or a function of the expected value of the case. The `expected` picker is not called for a case that has no `expected`. The type parameters of the factories default to `unknown`, and `defineEval` does not infer from them (section 6), so you write no generic arguments.
-- **Context.** A judge that grades faithfulness needs the sources that the answer should rest on. The `context` picker takes the case and the output of the task, and its text goes into a `<context>` tag of the user prompt, apart from the output, so the judge does not grade it. With `context`, the default template is version 2 (`rubric.v2`, `classifier.v2`: version 1 plus the `<context>` tag and `{{context}}`). Without it, the judge uses version 1, and nothing changes in its prompt or hash. The score records `rubric@2`, and the prompt hash covers the system prompt that describes the context. An option and a template that do not fit (`context` with a template that has no `{{context}}`, or a template with `{{context}}` and no `context`) throw when you create the judge.
-- **What the judge sends.** The judge sends only what you name, because it calls a paid model. The default `expected` sends the expected value of the case when it is a string. A value that is not a string (a number, an object, a list) is not sent: the prompt shows `(none)`. To send one, give an `expected` picker that returns text.
-- **Temperature.** A number from 0 to 2. The default is none: the request has no `temperature` field, so the model runs at its own temperature. Anything else (`null`, `NaN`, `Infinity`, a number out of range) throws a `RangeError` when you create the judge. A fixed temperature lowers the variance of the verdicts, but some models reject one: the OpenAI gpt-5 models answer `temperature: 0` with HTTP 400. Set it only for a model that accepts it. Calibrate and compare with the same setting.
-- **Strict reply.** The judge reads `reply.json` when it is an object. Otherwise it parses `reply.text` as JSON, after it removes one surrounding ` ```json ` fence. The object must have exactly the fields of the template, with the right types: `reason` (a string) and `pass` (a boolean), or `reason` and `label` (one of the `choices`, with the same case). Nothing else is accepted: no prose around the JSON, no other fence, no extra field, no string `"true"`. Anything else throws `infrastructureError('judge reply unreadable: …')`, so the trial ends in `error`, never in `pass` or `fail`; `errorRetries` retries it. Lenient parsing must not turn an unreadable reply into a pass.
-- **A failed model call is an `error`.** The judge wraps every rejection of its own model call (an HTTP error, an abort, a plain `Error` from a custom `ModelClient`) as `infrastructureError('judge model call failed: <message>', { cause })`, so the trial ends in `error`, whatever shape the error of the client has, and `errorRetries` retries it. A picker or a `pass` callback that throws is the user's code in a scorer, not a model call: it gives a score that does not pass (section 6).
-- **The score.** `name` is the `name` option. `version` is `<template id>@<template version>`, for example `rubric@1`. `value` is 1 for a pass and 0 for a fail (a classifier: the score of the label). `pass` and `reason` come from the reply. `data` is `{ judge: { model, replyModel, template, promptHash }, label? }`: `model` is the `id` of the `ModelClient`, `replyModel` is the model that answered, `template` is `<id>@<version>`, and `promptHash` is `sha256:` plus the SHA-256 of the rendered system prompt. When one of them changes, verdicts do not compare, and `trialkit compare` warns about it (section 11).
-- Each call adds the token usage of the reply to the trial (`ctx.addUsage`), also when the reply is unreadable, so `usage` and `tokenBudget` count it.
-- There is no response cache: each trial calls the model again, so repeated trials also measure the variance of the judge. A cache hides variance. One for scorer development would have to be an explicit option; none exists.
-- `calibrate(judge, labeled, { concurrency?, signal?, trialTimeoutMs? })` runs the judge on outputs that people labeled. Each item is `{ evalCase, output, label }`. The `label` is the human decision: a boolean for a rubric judge (does the output pass?) or a string for a classifier. (`expected` is the reference value of a case; the human decision has its own word.) `calibrate` runs on `runEval`, so the cases must be JSON values with unique ids, there must be at least one, and each judge call has a trial timeout (default 120 s). `concurrency` is the number of judge calls at the same time (default 4). The report has `n` (the cases that were scored), `agreement`, Cohen's `kappa`, `confusion[human][judge]`, `disagreements`, `errors` and `usage`. A case where the judge threw, timed out or called `ctx.skip` is in `errors`, with its `caseId` and a message, and not in `n`. Kappa is `NaN` when judge and human used one label for every case. When `signal` aborts, `calibrate` rejects with the reason of the signal, because a report over the cases that the abort cut short would mislead. Treat a judge with no calibration result as advisory.
-- Not built: a template that matches promptfoo's llm-rubric prompt and verdict rules, so that a team that leaves promptfoo keeps comparable verdicts. It waits for the license question (section 14). A template that copies another tool's prompt keeps the source's license notice.
 - Use a judge for free text only. For a class, extracted fields or numbers, use deterministic scorers.
-- Python exports `rubric_judge`, `classifier_judge`, `load_template`, the four built-in templates and `calibrate`. It uses `pass_label` for the classifier callback and cancels the calling asyncio task instead of passing an `AbortSignal`. It ships copies of the template JSON files in its wheel and checks them against `spec/`.
+- In the test form (section 6), `await score(judge, output, expected?)` runs a judge. Its pickers see the latest `run` input and the `expected` argument. A judge decides `pass` itself, so there is no threshold argument.
+- Python: `pass_label` is the classifier callback. `calibrate` takes `trial_timeout_ms` and has no `signal`: cancel the awaiting asyncio task.
+
+### Prompt templates
+
+A prompt is versioned data that both languages load. The [template contract](../spec/judge-templates/README.md) defines every field and rule.
+
+- **Files.** `spec/judge-templates/<id>.v<version>.json`: `rubric.v1.json`, `rubric.v2.json`, `classifier.v1.json`, `classifier.v2.json`, `trajectory.v1.json`.
+- **Versions.** A released version never changes; new text is a new version. **Why:** a changed prompt changes verdicts, so runs that used the old text must stay comparable.
+- **Copies.** `@trialkit/judge` ships the files as code, because an installed package cannot read `spec/`; `trialkit-judge` ships the JSON in its wheel. In each language, a test fails when a copy differs from `spec/`, and another checks the assembled prompts against `spec/fixtures/judge-prompts/`.
+- **Fields.** `output` is `verdict` (a pass or fail reply) or `choice` (a label reply), and `schema` is the JSON Schema of the reply. `system` holds the rubric and the labels, so the prompt hash covers them; `user` holds the case input, the output and the reference answer.
+- **Placeholders.** `{{input}}`, `{{output}}`, `{{expected}}`, `{{rubric}}`, `{{context}}` and, in a `choice` template, `{{choices}}`. Rendering is one pass of text replacement, with no logic.
+- **Your own template.** `loadTemplate(data)` (`load_template`) checks parsed JSON and returns the template. It throws a `TypeError` for a bad field or an unknown placeholder, and a judge throws for a template whose `output` kind does not fit it.
+- Not built: a template that matches promptfoo's llm-rubric prompt and verdict rules, for teams that leave promptfoo. It waits for the license question (section 14): a template that copies another tool's prompt keeps the source's license notice.
+
+### What a judge sends
+
+A judge sends only what you name, because it calls a paid model.
+
+- **Pickers.** The `input`, `output` and `expected` pickers each take one value, not the case; the `context` picker takes the case and the output. A picker returns text; without one, a non-string `input` or `output` becomes JSON. `@trialkit/scorers` uses the same picker words.
+- **Reference answer.** `expected` is a fixed string for every case, or a picker that is not called for a case without `expected`. By default the judge sends the case's expected value only when it is a string. Any other value (a number, an object, a list) shows as `(none)`. To send one, give a picker that returns text.
+- **Context.** The `context` picker puts text, such as retrieved sources, in a `<context>` tag of the user prompt, apart from the output, so the judge does not grade it. It selects version 2 of the default template (`rubric.v2`, `classifier.v2`: version 1 plus `<context>` and `{{context}}`); without it, the judge uses version 1, with the same prompt and hash as before. The score records `rubric@2`, and the version 2 system prompt names the context, so its hash differs. `context` and a template with `{{context}}` must go together, or creating the judge throws a `TypeError`.
+- **Temperature.** The default is none: the request has no `temperature` field, and the model uses its own. A number from 0 to 2 sets one; any other value, `null` included, throws a `RangeError` when you create the judge. **Why:** a fixed temperature lowers the variance of verdicts, but some models reject one (the OpenAI gpt-5 models answer `temperature: 0` with HTTP 400). Set it only for a model that accepts it, and calibrate and compare with the same setting.
+
+### Model calls and replies
+
+A judge accepts only a reply that matches the template exactly, and it never turns a failure into a verdict.
+
+- **Strict reply.** The judge reads `reply.json` when it is an object. Otherwise it parses `reply.text` as JSON, after it removes one surrounding ` ```json ` fence. The object must have exactly the fields of the template's `output` kind: `reason` (a string) and `pass` (a boolean) for `verdict`, or `reason` and `label` (one of the `choices`, with the same case) for `choice`.
+
+| Failure                                                                                                                               | Outcome                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prose around the JSON, another fence, a missing or extra field, `"true"` for `pass`, an unlisted label, or JSON that is not an object | `infrastructureError('judge reply unreadable: ...')`: the trial ends in `error`, never in `pass` or `fail`. `errorRetries` retries it.       |
+| A rejected model call: an HTTP error, an abort, or a plain `Error` from a custom `ModelClient`                                        | `infrastructureError('judge model call failed: <message>', { cause })`: `error`, whatever the shape of the error. `errorRetries` retries it. |
+| A picker or a `pass` callback that throws                                                                                             | A failed score (section 6): it is the user's code, not a model call.                                                                         |
+| A picker that returns `undefined`                                                                                                     | Misuse: the trial ends in `error`.                                                                                                           |
+
+- **Why:** a lenient parser can turn an unreadable reply into a pass, and a model that is down must never lower a pass rate (core would count a plain `Error` as a `fail`).
+- **Usage.** Each call adds the token usage of the reply to the trial (`ctx.addUsage`), also when the reply is unreadable, so `usage` and `tokenBudget` count it.
+- **No cache.** Each trial calls the model again, so repeated trials also measure the variance of the judge; a cache would hide it. A cache for scorer development would need an explicit option; none exists.
+
+### Scores and comparability
+
+A score records which judge made it, so a changed judge cannot pass as the same measurement.
+
+| Field                            | Meaning                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------- |
+| `version`, `data.judge.template` | `<template id>@<template version>`, for example `rubric@1`.               |
+| `data.judge.model`               | The `id` of the `ModelClient`.                                            |
+| `data.judge.replyModel`          | The model that answered.                                                  |
+| `data.judge.promptHash`          | `sha256:` plus the lowercase hex SHA-256 of the rendered `system` prompt. |
+| `data.label`                     | The label that a classifier chose.                                        |
+
+A change of `template`, `model` or `promptHash` makes verdicts not comparable, and `trialkit compare` warns about it (section 11).
+
+### Trajectory judge
+
+The trajectory judge grades the spans that a trial recorded, not the task's output.
+
+- `trajectoryJudge({ model, rubric, name?, expected?, temperature? })` and `trajectory_judge(...)` take only these options. The default name is `trajectory`, and the scorer version is `trajectory@1`. It reuses the rubric judge's reply parser, model-call errors and usage attribution.
+- The judge sends canonical JSON in record order: each span's name, ids and status, and selected GenAI operation, model, message and tool-call attributes ([the list](../python/judge/README.md#trajectory-judge)). It omits times and other attributes. The template treats the transcript as untrusted data.
+- Missing or empty spans are misuse: the trial ends in `error` before any model call.
+- **Privacy:** captured messages, tool arguments and tool results go to the judge model. Redact before recording spans.
+
+### Calibration
+
+Calibration measures how well a judge agrees with people. Treat a judge with no calibration result as advisory. The [reference](../packages/judge/README.md#calibrate) lists the options; the [guide](guide.md#calibrate-before-you-trust-a-judge) shows the practice.
+
+- `calibrate(judge, labeled, { concurrency?, signal?, trialTimeoutMs? })` runs the judge on items `{ evalCase, output, label }`. The `label` is the human decision: a boolean for a rubric judge (does the output pass?) or a string for a classifier. (`expected` is the reference value of a case; the human decision has its own word.)
+- It runs on `runEval`, so the cases must be JSON values with unique ids, and there must be at least one. Each judge call has a trial timeout (`trialTimeoutMs`, default 120 s), and `concurrency` defaults to 4.
+- The report has `n` (the cases that were scored), `agreement`, Cohen's `kappa`, `confusion[human][judge]`, `disagreements` (scored cases with different labels), `errors` and `usage`.
+
+| Case                                                                                     | Result                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The judge threw, timed out, called `ctx.skip`, or set no `data.label` for a string label | It is in `errors` with its `caseId` and a message, and not in `n`. This includes a throw that is not about infrastructure: a judge that threw gave no verdict. |
+| Judge and human used one label for every case                                            | `kappa` is `NaN`.                                                                                                                                              |
+| `signal` aborts                                                                          | `calibrate` rejects with the reason of the signal, because a report over the cases that the abort cut short would mislead.                                     |
 
 ## 9. Model port
 
@@ -773,33 +821,52 @@ The practical guide, with code, is [guide.md](guide.md). It covers the unit test
 
 ## 13. Testing the library
 
-- Core: unit tests with fake tasks and fake model clients.
-- Types: core, scorers and judge have a test (`test/infer.test.ts`) that uses the API inside `defineEval` without generic arguments. `tsc` checks the tests, so a change that breaks inference fails the build. The test of core also declares an eval with `createTestSuite`, the function behind each `describeEval`: `task` decides the types of `run` and `score`, with no generic arguments. `@trialkit/replay` has a type test too: the functions that it returns fit the `fetch` option of an SDK client.
-- Exhaustive tests, which enumerate every case instead of drawing random inputs:
-  - With early stop, the verdict is always the same as with all trials (every pass and fail sequence up to 5 trials, for each verdict rule).
-  - The Wilson interval always contains the observed rate, and it narrows as n grows (every n up to 200).
-  - An `error` trial never turns into a `fail`: removing the `error` steps from a script changes the case outcome only to or from `error`.
-- Judges: tests use fake model clients, and they include unreadable replies. A test fails when the templates in `@trialkit/judge` differ from the files in `spec/judge-templates/`.
-- Model adapters: tests run the real SDK, and they never use the network. `@trialkit/judge/openai` runs the real `openai` 6 and 7 clients on a fake `fetch`. `@trialkit/judge/ai-sdk` runs `ai` 6 and 7 with the AI SDK's mock language models.
-- Runner adapters: the contract suite (section 10). Each adapter also has unit tests against a fake runner, for what the contract cannot drive. The contract fails if a set check passes or fails over a subset of cases, if an adapter leaves a runner timeout on, if an eval with no case does not throw when its suite is declared, if a run that the token budget stopped does not fail its suite, and if an object of another realm does not count as plain JSON. For the test form, it checks the trial counts, the location of a `fail` and the text of an `error` in each runner.
-- Shared code: `@trialkit/core/adapter` has unit tests of its own (`createSuite`: the validation, the one run of each test, the guard against random order, and the failure of `close()` for a reporter error and for `stoppedBy`). The tests of `readRuns` write files with `jsonlFile` and damage them (a cut-off last line, a byte order mark, Windows line ends, a run in two files, an unknown schema version, an unreadable file, an event without a required field), and check each problem. A test compares the table of required fields with the event schema. Tests of core and the CLI run values of another realm (`vm.runInNewContext`) through `isPlainObject`, `errorMessage`, the run labels and the error path of the CLI.
-- Properties: `packages/core/test/properties.test.ts` (fast-check) and `python/core/tests/test_properties.py` (hypothesis) generate trial policies (up to 8 trials and 3 error retries) and scripts of every kind of step, and run them through `runEval` and `run_eval`. Early stop never changes the outcome of a case, and it ends a case at the trial that decides it. An error trial never changes the passes, the failures or the outcome while the retries last, and it never becomes a pass or a fail. The verdict depends on the number of passes, and more passes never lose a pass. `packages/cli/test/properties.test.ts` writes generated histories and compares each with itself, with `compareRuns` and with `trialkit compare`: no flip, no difference, no regression, except for a run that stopped early. Each file has a fixed seed and a fixed number of runs, so a failure is the same on every machine, and each property fails under a change that breaks it.
-- Python parity: the contract is in `spec/`, and the tests of both languages read it.
-  - `spec/fixtures/scenarios/` has the scripted runs, one file each. A case in a scenario carries a `script`, one step for each trial (`pass`, `fail`, `error`, `throw` or `skip`, with optional token usage). `error` raises an error about infrastructure, and `throw` raises one that is not, so the trial fails. A file also has a trial policy, options, set checks and the expected result: the outcome, reason and counts of each case, the result of each check, the summary (with `stoppedBy` and `usage`), the dataset hash and the order of the events. `config.json` also expects `RunStarted.config` and `configHash`, and `at-least-16-of-20.json` and `at-least-16-of-20-all-trials.json` pin a verdict of 16 passes in 20 trials, with and without early stop. `skip-after-verdict.json` pins a `ctx.skip` after the counted trials decided the verdict, and `null-marks.json` a case whose marks are `null`. `spec/fixtures/config-hash.json` pins the canonical JSON and the hash of a config.
-  - `packages/core/test/scenarios.test.ts` and `python/core/tests/test_scenarios.py` run every file, so a behavior that one core has and the other lacks fails a test. The expected values came from the TypeScript runner, once, and were checked by hand. A behavior that the harness cannot script, such as a throwing `filter`, has a test in each language.
-  - The dataset hash, canonical JSON, the numbers, the Wilson interval and the rate difference have their own fixtures. `dataset-hash.json` has a dataset with its canonical JSON and hash (some cases are there for the rules that leave out an absent field), and three blocks: `nullFields` (a case whose optional fields are all `null`, which hashes as the case that has none), `invalid` (datasets that cannot be hashed, with the error of each) and `testForm` (cases that have an id and marks but no input). `rate-difference.json` has an `exact` block of intervals that have the same bits in both languages, so a `Math.hypot` in one of them fails it.
-  - `spec/fixtures/event-values.json` pins what `ctx.attach` and the `data` of a score accept and the error for a value that is not JSON, and `canonical-json.json` pins the reason of each value that canonical JSON refuses, also which of two problems comes first and the integers that are not doubles. `describe-value.json` pins the text of `describeValue`, with the strings and keys that look like its marks and the order of the keys. The limit of 500 levels has its own rows in `validation.json`, in the corpus of odd files (`read-runs/nested-at-limit.jsonl` and `nested-too-deep.jsonl`), and in a test of each language that writes the deepest value of each place and reads the line back. The corpus also has `huge-integer.jsonl` (an integer literal that no double holds), the two files `unicode-order-…jsonl` (names that sort differently by code point and by UTF-16 code unit) and the block `order` of `expected.json`; `read-folders.json` holds the folders with links, the order of the files and a run that two files hold.
-  - Every event of every Python test is validated against `spec/schemas/events.schema.json`, with a small validator for the part of JSON Schema that the schema uses; the validator raises on a keyword that it does not know. `spec/fixtures/python-run.jsonl` is a run that `jsonl_file` wrote. The TypeScript test reads it with `readRuns` and checks each line against the schema, and a Python test reads it with `read_runs`, writes it again and compares, apart from the run id, the times, the durations and the stack traces.
-  - `python/core/tests/test_adapter.py` mirrors the tests of `createSuite`, and `test_read.py` mirrors those of `readRuns` (plus cases made from real runs).
-  - `pytest-trialkit` has pytester tests (section 10), for both forms (`test_form.py` covers the test form). `trialkit-report-mlflow` has the request fixtures (section 11), tests ported from the TypeScript ones, and tests of its default transport against an HTTP server in the same process.
-  - The test form has shared files too, so both cores agree: `input-hash.json` (the input hash of a case), `run-attachment.json` (the `run` attachment), `trial-outcomes.json` (the outcome of a trial from what its body did: it returned, it threw an assertion error, the task threw, it threw something else, it threw an infrastructure error, a `run` that nobody awaited) and `trial-counts.json` (the text of the trial counts). `python/core/tests/test_spec_test_form.py` runs them in Python. `error-classes.json` pins the classification rule of section 6: the shape of a thrown value, and whether it is an `error` or a `fail`; each language builds its own value from the shape.
-  - `pnpm parity` (section 5) asks both cores the same question for generated input, so a difference that no fixture lists fails the check. Its first run found null marks, integers beyond a double, links in a folder and the order of file names. Each difference became a row in a shared fixture, so the property is not the only guard.
-  - A behavior that only one language's core has is a bug of the other: a pitfall in `AGENTS.md` records it. Pin the behavior in a scenario, or in a test in both languages.
-- Packaging: the root entry of core and its `/node`, `/util` and `/adapter` subpaths, and the other runtime-neutral packages that the root package depends on (`scorers`, `judge` with its `/openai` subpath, `replay` and `report-mlflow`), load and pass a smoke test through `import` and through `require`, and in Node.js, Bun and Deno. The packed tarballs of all packages install into a scratch project, and an app compiles against them under each TypeScript version and `moduleResolution` setting that they support (the install test, section 5).
-- Reporters: tests run a scripted eval into the reporter and check what it writes: the JSON Lines file, the JUnit XML, and the OpenTelemetry spans (through an in-memory exporter). Every JSON Lines line is validated against the event schema. The MLflow reporter and uploader run against an in-memory fake of the MLflow REST API. The fake refuses what the real server refuses (the limits of `log-batch`, the characters and the length of a key, a param that changes, a param key twice in one batch, a trace that does not exist), so a request that the real server would refuse fails in a test. A person checks a real server by hand before a release.
-- Dogfood: `examples/minimal` runs the test form, with exact checks and a rubric judge, on a recording that `@trialkit/replay` replays. `examples/support-triage` has unit tests, a component eval with deterministic scorers and a rubric judge, a calibration of that judge against human labels, and a black-box eval that calls the example's HTTP service. CI runs all of them with a fake backend and recorded replies: the service runs in the test process, and its model calls replay the recordings of the component eval. `scripts/changed-check.mjs` asserts which test files `vitest run --changed` selects there (section 5). `docs/guide.md` shows each level with code that type-checks against the example.
-- No library or CI test calls a model or another paid API.
-- Before a release, a person runs the checks that need credentials or paid calls: the rubric judge through OpenAI and through Databricks Unity Gateway (through OpenRouter it agreed on 13 of 14 labels, kappa 0.857, and CI replays that recording); the TypeScript and Python MLflow reporters and uploaders against open-source MLflow and Databricks (an open-source MLflow 3.17.2 server took the TypeScript reporter's runs once during development); the Python judge and model client against a real model; and `examples/support-triage` on real models and a real environment.
+Tests cover core logic, integrations, shared language contracts, package consumers and example apps.
+No library or CI test calls a model or another paid API; live checks are a release task.
+The [check table](../CONTRIBUTING.md#checks) lists the gate and its commands.
+
+- [Test layers](#test-layers): what each layer exercises and where.
+- [Exhaustive and generated tests](#exhaustive-and-generated-tests): verdict and comparison properties.
+- [Shared language contracts](#shared-language-contracts): fixtures, event validation and parity.
+- [Release checks](#release-checks): checks that need a person and live services.
+
+### Test layers
+
+Each layer checks a different boundary, from inferred types to an app using the published packages.
+
+| Layer                       | What it checks                                                                                                                                                                                                                                                                                                                                                                                                                       | Where                                                                                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core and types              | Core uses fake tasks and model clients. Type tests use `defineEval` without generics for core, scorers and judge; core also checks that `createTestSuite` infers `run` and `score` from `task`. Replay's returned functions fit an SDK client's `fetch` option. `tsc` checks these tests.                                                                                                                                            | [Core](../packages/core/test/infer.test.ts), [scorers](../packages/scorers/test/infer.test.ts), [judge](../packages/judge/test/infer.test.ts), [replay](../packages/replay/test/infer.test.ts)                  |
+| Judges and models           | Fake models include unreadable replies, and judge templates must match `spec/judge-templates/`. The model adapters run real `openai` 6 and 7 clients on a fake `fetch`, and `ai` 6 and 7 with mock language models, without network calls.                                                                                                                                                                                           | [Template tests](../packages/judge/test/templates.test.ts), [OpenAI tests](../packages/judge/test/openai.test.ts), [AI SDK suite](../packages/judge/test/ai-sdk-suite.ts)                                       |
+| Runner adapters             | The contract fails if a set check passes or fails over a subset, runner timeouts remain on, an empty suite is not rejected at declaration, a budget-stopped run does not fail its suite, or cross-realm JSON is refused as non-plain. The test form also checks trial counts, fail locations and error text. Fake-runner unit tests cover what the contract cannot drive; pytester covers both Python forms.                         | [Contract definitions](../fixtures/contract/definitions.ts), [expected results](../fixtures/contract/expected.mjs), [pytest test form](../python/pytest/tests/test_form.py); section 10                         |
+| Shared adapters and readers | `createSuite` tests validation, one execution per test, the random-order guard and `close()` failures for reporter errors and `stoppedBy`. `readRuns` tests damaged `jsonlFile` output and checks required fields against the schema. Core and CLI tests also pass cross-realm values through plain-object and error handling, labels and the CLI error path. Python mirrors the adapter and reader tests, including real-run cases. | [Adapter](../packages/core/test/adapter.test.ts), [reader](../packages/core/test/node-read.test.ts), [Python adapter](../python/core/tests/test_adapter.py), [Python reader](../python/core/tests/test_read.py) |
+| Reporters                   | Scripted evals check JSON Lines, JUnit XML and OpenTelemetry spans via an in-memory exporter; every JSON Lines event is checked against the schema. The MLflow reporter and uploader use a fake that enforces batch limits, key rules, duplicate or changed params and missing traces. Python also uses shared request fixtures, tests ported from TypeScript and an in-process HTTP server for its default transport.               | [MLflow fake](../packages/report-mlflow/test/fake-mlflow.ts), [Python request fixtures](../python/report-mlflow/tests/test_fixtures.py); section 11                                                             |
+| Packaging                   | Smoke tests load core and its `/node`, `/util` and `/adapter` entries, scorers, judge and `/openai`, replay and MLflow through `import` and `require` in Node.js, Bun and Deno. Packed tarballs install in scratch projects and compile against supported TypeScript versions and module resolutions.                                                                                                                                | [Smoke](../scripts/smoke.mjs), [packed consumers](../scripts/install-test.mjs); section 5                                                                                                                       |
+| Examples                    | Minimal replays a test-form eval with exact checks and a rubric judge. Support-triage tests units, a component eval with deterministic scorers and a rubric judge, judge calibration against human labels and a black-box HTTP eval. CI uses a fake backend and replays the component recordings for the in-process service. The guide's examples type-check, and the changed-test check asserts Vitest's selection.                 | [Minimal](../examples/minimal/README.md), [support-triage](../examples/support-triage/README.md), [guide](guide.md), [changed-test check](../scripts/changed-check.mjs)                                         |
+
+### Exhaustive and generated tests
+
+These tests pin properties of trial verdicts and comparisons, not just selected examples.
+
+- **Exhaustive:** for each verdict rule and every pass/fail sequence up to five trials, early stop gives the full-run verdict. Wilson intervals contain the observed rate and narrow as the sample grows, for every sample size up to 200. Removing error steps changes a case outcome only to or from `error`; an error trial never becomes a fail.
+- **Generated core runs:** [fast-check](../packages/core/test/properties.test.ts) and [Hypothesis](../python/core/tests/test_properties.py) run policies of up to eight trials and three error retries with every kind of scripted step. Early stop preserves the outcome and stops at the deciding trial; errors within the retry limit do not change pass or failure counts or the outcome, and never become passes or failures. Verdicts depend on pass count, and more passes never lose a pass.
+- **Generated histories:** [CLI properties](../packages/cli/test/properties.test.ts) compare each history with itself through `compareRuns` and `trialkit compare`: no flips or differences, and no regression unless a run stopped early. Property tests use fixed seeds and run counts for reproducible failures; each has been checked against a change that breaks its rule.
+
+### Shared language contracts
+
+The two cores implement the same contracts; a behavior found in one core but not the other is a bug.
+
+- Both cores run every [scenario](../spec/README.md#scenario-files). Scripts distinguish infrastructure `error` from a quality `throw`, and pin policy, options, case outcomes, reasons and counts, check results, summary, dataset hash and event order. They also cover config hashes, 16-of-20 verdicts with and without early stop, skip after verdict and null marks. Expected values came from TypeScript and were checked by hand. Pin behavior in a scenario, or in a test in each language when the harness cannot script it, such as a throwing filter.
+- The [fixture index](../spec/README.md) specifies dataset and config hashes, canonical JSON and numbers, Wilson and bit-identical rate-difference intervals, event values and errors, value descriptions, validation and error classification. Test-form fixtures also pin input hashes, `run` attachments, trial outcomes and count text. Dataset fixtures include absent and null fields, invalid datasets and test-form datasets.
+- The shared [odd-file corpus](../spec/README.md#the-corpus-of-odd-files) and [folder fixtures](../spec/README.md#folders-that-a-reader-reads) cover cut lines, BOMs, Windows line endings, duplicate runs, unknown versions, unreadable files, missing fields, oversized integers, UTF-16 filename order and links. Both languages also write and read the deepest permitted value; fixtures pin the 500-level limit and error precedence.
+- Every event in Python tests is checked against the event schema by a validator that rejects unknown schema keywords. TypeScript reads and schema-checks the Python-written `python-run.jsonl`; Python reads and rewrites it, comparing apart from run id, times, durations and stack traces.
+- [Generated parity](../scripts/parity.mjs) asks both cores the same questions, including cases not listed in fixtures. Its first run found null marks, oversized integers, folder links and filename order differences; each became a shared fixture.
+
+### Release checks
+
+Live checks cover integrations that fakes and recordings cannot prove.
+
+- Before a release, a person checks the rubric judge through OpenAI and Databricks Unity Gateway; both TypeScript and Python MLflow reporters and uploaders against open-source MLflow and Databricks; the Python judge and model client against a real model; and support-triage on real models and a real environment. The [OpenRouter recording](../examples/support-triage/README.md#output) agrees with 13 of 14 human labels (kappa 0.857) and is replayed in CI.
 
 ## 14. Open questions
 

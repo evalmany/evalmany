@@ -8,7 +8,7 @@ Write one JUnit XML file per eval run so CI can display evals as test results. T
 npm install @trialkit/report-junit @trialkit/core
 ```
 
-Peer: `@trialkit/core`; no runtime dependencies.
+Peer: `@trialkit/core`; no other dependencies.
 
 ## Example
 

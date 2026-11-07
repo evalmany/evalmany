@@ -1,6 +1,6 @@
 # trialkit
 
-**Primitives for testing LLM code. Zero dependencies. No platform.**
+**Primitives for testing LLM code. No extra dependencies. No platform.**
 
 trialkit adds what a test runner lacks for code that answers differently on each run: repeated trials with a pass rule, an `error` outcome for outages, scorers and LLM judges, and results as JSON Lines files. Use it in Vitest, Jest, `node:test` or pytest, with your own model client.
 
@@ -45,7 +45,7 @@ Two passes decide the majority, so the case stops early. The run is saved to `ev
 
 ## Why trialkit
 
-- **Zero dependencies.** The npm packages have no runtime dependencies; the Python packages use only the standard library (and pytest, for the pytest plugin). Your runner, model SDK and OpenTelemetry API stay your own peers.
+- **No extra dependencies.** Each package needs only trialkit core and the tool it integrates, at the version you already use: your test runner, your model client, the OpenTelemetry API or a YAML/TOML parser. npm packages declare these as peers and Python packages as version ranges, so nothing else is installed.
 - **No platform.** No account, hosted service or telemetry. Results are files in your repository; reporters for MLflow, OpenTelemetry and JUnit are optional packages.
 - **Primitives, not a framework.** Trials and verdicts, `error` apart from `fail`, scorers, judges, HTTP replay and a pull-request gate that ignores random flips. Use one without the others; core also runs without a test runner.
 

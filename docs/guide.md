@@ -1,6 +1,6 @@
 # Guide: unit tests, component evals and black-box evals
 
-trialkit adds the primitives that a test runner lacks for LLM code: repeated trials with a verdict rule, an `error` outcome for outages, scorers, judges and JSON Lines results. It runs in Vitest, Jest, `node:test` or pytest, with your own model client, no runtime dependencies and no platform.
+trialkit adds the primitives that a test runner lacks for LLM code: repeated trials with a verdict rule, an `error` outcome for outages, scorers, judges and JSON Lines results. It runs in Vitest, Jest, `node:test` or pytest, with your own model client and no platform. Each package needs only core and the tool it integrates, at the version you already use.
 
 Install the adapter for your runner and core:
 

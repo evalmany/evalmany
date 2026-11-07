@@ -8,6 +8,8 @@ Write LLM evals as ordinary pytest tests. Each case runs repeated trials and pas
 pip install pytest-trialkit
 ```
 
+Depends on `trialkit-core` and `pytest>=8,<10`, nothing else: your installed pytest 8 or 9 is used. Python 3.11 or later.
+
 ## Example
 
 ```python

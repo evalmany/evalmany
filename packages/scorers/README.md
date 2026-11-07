@@ -8,7 +8,7 @@ Deterministic scorers for values, strings, sets, tool calls, and schemas. They m
 npm install --save-dev @trialkit/scorers @trialkit/core
 ```
 
-Peer: `@trialkit/core`; no runtime dependencies. TypeScript 5.4+. Install your own Standard Schema v1 validator for `schema`.
+Peer: `@trialkit/core`; no other dependencies. TypeScript 5.4+. Install your own Standard Schema v1 validator for `schema`.
 
 ## Example
 

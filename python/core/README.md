@@ -63,7 +63,7 @@ raise SystemExit(0 if result.summary.ok and not result.reporter_errors else 1)
 
 - For ordinary pytest tests, use [`pytest-trialkit`](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md) instead of building a definition.
 - Infrastructure problems and trialkit misuse are `error`, never quality failures. Other task, scorer and test-body exceptions are `fail`; see [the error classification spec](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#error-classification).
-- Requires Python 3.11 or later; import `trialkit.core`. The package has no runtime dependencies and is not yet published.
+- Requires Python 3.11 or later; import `trialkit.core`. The package has no dependencies and is not yet published.
 
 ## Definitions
 

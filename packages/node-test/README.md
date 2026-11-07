@@ -8,7 +8,7 @@ Run trialkit evals as `node:test` tests. The [shared test form](https://github.c
 npm install --save-dev @trialkit/node-test @trialkit/core
 ```
 
-Peer: `@trialkit/core`; no runtime dependencies. Node.js 22.23.4+, TypeScript 5.4+; ESM and CommonJS builds.
+Peer: `@trialkit/core`; no other dependencies (`node:test` is part of Node.js). Node.js 22.23.4+, TypeScript 5.4+; ESM and CommonJS builds.
 
 ## Example
 

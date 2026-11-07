@@ -8,7 +8,7 @@ Export run, case, trial, and recorded agent spans through an OpenTelemetry trace
 npm install --save-dev @trialkit/report-otel @trialkit/core @opentelemetry/api
 ```
 
-Peers: `@trialkit/core`, `@opentelemetry/api`; no runtime dependencies. Node.js 22.23.4+. Register a tracer provider or no spans are exported.
+Peers: `@trialkit/core`, `@opentelemetry/api`; no other dependencies. Node.js 22.23.4+. Register a tracer provider or no spans are exported.
 
 ## Example
 

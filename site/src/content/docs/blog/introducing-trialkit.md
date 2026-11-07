@@ -1,10 +1,10 @@
 ---
 
 title: Introducing trialkit
-description: Primitives for testing LLM code in Vitest, Jest, node:test or pytest, with zero dependencies and no platform.
+description: Primitives for testing LLM code in Vitest, Jest, node:test or pytest, with no extra dependencies and no platform.
 date: 2026-11-01T12:00:00Z
 draft: true
-excerpt: Primitives for testing LLM code. Zero dependencies. No platform.
+excerpt: Primitives for testing LLM code. No extra dependencies. No platform.
 ---
 
 trialkit adds what a test runner lacks for code that answers differently on each run: repeated trials with a pass rule, an `error` outcome for outages, scorers and LLM judges, and results as JSON Lines files. Use it in Vitest, Jest, `node:test` or pytest, with your own model client.
