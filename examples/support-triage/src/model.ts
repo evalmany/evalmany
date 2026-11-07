@@ -1,9 +1,7 @@
 import OpenAI from 'openai';
 
-/** The `fetch` that a client uses to send requests. */
 export type Fetch = typeof fetch;
 
-/** A model the app can call: an OpenAI-compatible client and the model name to send. */
 export interface ModelTarget {
   /** `<provider>:<model>`, for example `openrouter:deepseek/deepseek-v4.1-flash`. Recorded as the `model` label. */
   id: string;

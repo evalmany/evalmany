@@ -1,16 +1,4 @@
-// Runs the eval of a set on each of its models and prints what each model did. A comparison is a
-// measurement, not a gate: a case that one model fails is a result. The exit code is 1 only when a
-// run did not finish.
-//
-//   node scripts/compare.ts            replay: the cassettes answer. No network, no key, no fee.
-//   node scripts/compare.ts --live     live: real calls. Needs OPENROUTER_API_KEY. Costs money.
-//   node scripts/compare.ts --record   live, and each reply goes into `cassettes/<set>/`. The record
-//                                      of each run goes into `history/<set>/<model>/`, without the
-//                                      stacks of errors. Costs money.
-//
-// Each command takes `--set <name>`: `compare-classify` (the default) or `routing`.
-//
-// Needs Node.js 22.18 or later: it runs TypeScript directly.
+// A case that one model fails is a result. Exit code 1 only when a run did not finish.
 import { parseArgs } from 'node:util';
 import { consoleReporter } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';

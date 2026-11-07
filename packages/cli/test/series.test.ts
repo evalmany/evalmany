@@ -550,8 +550,9 @@ describe('trialkit report and compare: every format shows the names that tell se
       const series: { name: string }[] = JSON.parse(stdout).evals[0].series;
       return series.map(({ name }) => name).sort();
     }
-    // The first two rows of the table are its header and its alignment.
-    const rows = stdout.split('\n').filter((line) => line.startsWith('| '));
+    // The first table is the per-series report table; later tables can repeat the names.
+    const table = stdout.match(/^\| Series \|.*(?:\n\|.*)*$/m)?.[0] ?? '';
+    const rows = table.split('\n');
     return rows
       .slice(2)
       .map((row) => row.slice(2).split(' | ')[0] ?? '')

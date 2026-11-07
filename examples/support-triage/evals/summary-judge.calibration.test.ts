@@ -1,9 +1,4 @@
-// Calibration of the summary judge: it must agree with the human labels in `summary-labels.json`.
-//
-//   pnpm test      # the `replay` project: the recorded judge replies, no network, no fees
-//   pnpm record    # the same test with real judge calls; it records them again
-//
-// `scripts/calibrate.ts` runs the same check and prints agreement, kappa and the confusion matrix.
+// The judge must agree with the human labels in `summary-labels.json`.
 import { calibrate } from '@trialkit/judge';
 import { expect, test } from 'vitest';
 import { describeDisagreements, labeledSummaries, MIN_AGREEMENT } from './calibration.ts';

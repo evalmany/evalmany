@@ -1,9 +1,3 @@
-// The service process. Node.js 22.23.4 or later runs TypeScript directly:
-//
-//   node src/main.ts
-//
-// PORT is the port on 127.0.0.1 (default 8787). Stop the service with Ctrl+C. Point the black-box
-// eval at it with BLACKBOX_URL=http://127.0.0.1:8787 pnpm blackbox.
 import { startRouter } from './server.ts';
 
 const { PORT } = process.env;

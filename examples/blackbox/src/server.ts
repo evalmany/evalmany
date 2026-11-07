@@ -1,10 +1,4 @@
-// The note router as an HTTP service: the interface a black-box eval calls.
-//
-//   GET  /health   200 {"status":"ok"}
-//   POST /route    {"note":"<text>"}  ->  200 {"queue","urgency","title"}
-//
-// Every response carries `x-request-id`. The service has no route and no response field that exists
-// only for a test: the eval reads this JSON, and the scorers judge the values.
+// The eval scores the JSON a client already receives.
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { fakeModel, type NoteModel, readModelRoute } from './model.ts';
@@ -12,7 +6,6 @@ import { fakeModel, type NoteModel, readModelRoute } from './model.ts';
 /** A note is a few paragraphs. A larger body is a mistake, and the router does not need it. */
 const MAX_BODY_BYTES = 64 * 1024;
 
-/** The answer to a request that cannot succeed. */
 class HttpError extends Error {
   status: number;
   headers: Record<string, string>;

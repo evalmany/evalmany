@@ -1,10 +1,4 @@
-// The product: route a support note to a queue. Deterministic, so a black-box eval can run it
-// offline. The eval does not import this file. It calls the HTTP service and scores the JSON.
-//
-// The first matching queue wins, in the order billing, bug, account; otherwise `other`. A match is
-// a case-insensitive substring, not a whole word. Urgency is 1 when the note says the work is
-// blocked (`today`, `down`, `can't`, `cannot`), 2 for billing and bug, and 3 otherwise. The title
-// is the first 12 words.
+// Deterministic, so the black-box eval can run offline. The eval does not import this file.
 
 const QUEUES = [
   { queue: 'billing', words: ['charg', 'refund', 'invoice', 'payment'] },
@@ -24,7 +18,6 @@ export interface Route {
   title: string;
 }
 
-/** The queue, the urgency and the title for one note. The fake model returns this as JSON. */
 export function routeNote(note: string): Route {
   const text = note.toLowerCase();
   const queue = queueOf(text);

@@ -36,10 +36,6 @@ async function recordRun(dir: string, revision: Revision): Promise<RunResult> {
   });
 }
 
-/**
- * Generates two completed baseline runs in `<rootDir>/base` and one pull-request run in
- * `<rootDir>/head` using `@trialkit/core` and `jsonlFile`.
- */
 export async function generateHistories(
   rootDir: string,
   headRevision: Revision = 'first-match',
@@ -52,7 +48,6 @@ export async function generateHistories(
   return { baseDir, headDir, baseRuns: [firstBase, secondBase], headRun };
 }
 
-/** Runs the `trialkit` CLI in a child process and returns its exit code, stdout, and stderr. */
 export function invokeCli(args: readonly string[]): CliOutput {
   const { status, stdout, stderr } = spawnSync(process.execPath, [trialkitBin(), ...args], {
     encoding: 'utf8',
@@ -60,8 +55,8 @@ export function invokeCli(args: readonly string[]): CliOutput {
   return { status: status ?? 1, stdout, stderr };
 }
 
-/** Runs `fn` with an isolated temporary directory that is always removed afterward. */
 export async function withIsolatedDir<T>(fn: (rootDir: string) => Promise<T>): Promise<T> {
+  // `realpathSync.native` expands 8.3 short names. The JavaScript `realpathSync` leaves them.
   const rootDir = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-history-')));
   try {
     return await fn(rootDir);
@@ -70,10 +65,6 @@ export async function withIsolatedDir<T>(fn: (rootDir: string) => Promise<T>): P
   }
 }
 
-/**
- * Generates baseline and head histories in an isolated temporary directory, runs `trialkit report`
- * and `trialkit compare --fail-on-regression`, and removes the temporary directory.
- */
 export async function runHistoryWorkflow(
   headRevision: Revision = 'first-match',
 ): Promise<WorkflowResult> {
@@ -100,7 +91,7 @@ export async function runHistoryWorkflow(
   });
 }
 
-/** The `trialkit` command binary for Node.js to execute. */
+/** Node runs the file named by `bin`. */
 export function trialkitBin(): string {
   const manifest = createRequire(import.meta.url).resolve('trialkit/package.json');
   const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { trialkit: string } };

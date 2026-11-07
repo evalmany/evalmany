@@ -395,6 +395,87 @@ describe('renderReport as Markdown', () => {
     expect(text).toContain(`run \`${ids.b3}\``);
     expect(text).toContain('fixed scale from ▁ 0% to █ 100%');
   });
+
+  it('omits unknown usage and metric means', () => {
+    const text = renderReport(
+      summarizeHistory(
+        history.runs.map(({ metrics: _metrics, ...record }) => ({
+          ...record,
+          tokens: null,
+          cost: null,
+          scorerTokens: null,
+          scorerCost: null,
+        })),
+        { by: ['model'] },
+      ),
+      'markdown',
+    );
+    expect(text).not.toContain('| Series | Tokens in');
+    expect(text).not.toContain('Metric means');
+  });
+
+  it('shows only known usage columns and keeps missing values unknown', () => {
+    const source = run(ids.a1);
+    const text = renderReport(
+      summarizeHistory(
+        [
+          {
+            ...source,
+            runId: 'known-usage',
+            labels: { model: 'known' },
+            tokens: { input: 10, output: 5 },
+            cost: null,
+            scorerTokens: null,
+            scorerCost: null,
+          },
+          {
+            ...source,
+            runId: 'unknown-usage',
+            labels: { model: 'missing' },
+            tokens: null,
+            cost: null,
+            scorerTokens: null,
+            scorerCost: null,
+          },
+        ],
+        { by: ['model'] },
+      ),
+      'markdown',
+    );
+    expect(text).toContain('| Series | Tokens in | Tokens out |');
+    expect(text).not.toContain('Cached');
+    expect(text).not.toContain('Reasoning');
+    expect(text).not.toContain('Cost (USD)');
+    expect(text).not.toContain('Judge share');
+    expect(text).toContain('| missing | unknown | unknown |');
+  });
+
+  it('lists metric means only for series that recorded metrics', () => {
+    const source = run(ids.a1);
+    const { metrics: _metrics, ...withoutMetrics } = source;
+    const text = renderReport(
+      summarizeHistory(
+        [
+          {
+            ...source,
+            runId: 'recorded-metric',
+            labels: { model: 'recorded' },
+            metrics: { quality: [0.5, 1] },
+          },
+          {
+            ...withoutMetrics,
+            runId: 'missing-metric',
+            labels: { model: 'missing' },
+          },
+        ],
+        { by: ['model'] },
+      ),
+      'markdown',
+    );
+    expect(text).toContain('| Series | Metric means |');
+    expect(text).toContain('| recorded | quality: 0.75 |');
+    expect(text).not.toContain('| missing | none |');
+  });
 });
 
 describe('renderReport', () => {

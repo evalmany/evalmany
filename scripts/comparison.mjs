@@ -34,7 +34,7 @@ function dates(data, keys) {
   return values.length === 1 ? values[0] : `${values[0]} to ${values.at(-1)}`;
 }
 
-/** The compact README table, measurement notes and source links. */
+/** The compact README table and its source links. The full page keeps versions and measurement notes. */
 export function renderComparison(data) {
   const tools = [
     ...data.tools.filter(({ name }) => name === 'trialkit'),
@@ -51,66 +51,23 @@ export function renderComparison(data) {
     ];
     return name === 'trialkit' ? row.map((value) => `**${value}**`) : row;
   });
-  const notes = [
-    [
-      'Tool',
-      ['version'],
-      'Versions and prerelease status are in the full comparison. trialkit is unpublished; Evalite uses the 1.0 beta.',
-    ],
-    [
-      'Runner / languages',
-      ['runner', 'languages'],
-      'Execution model and languages from the cited documentation, not a compatibility test.',
-    ],
-    [
-      'Repeats',
-      ['repeat'],
-      'Exact documented repeat option; repeats alone do not imply a verdict policy.',
-    ],
-    [
-      'Error / fail',
-      ['outcome'],
-      'Documented execution-error versus quality-failure behavior; contracts differ.',
-    ],
-    [
-      'History / hosted',
-      ['history', 'hosted'],
-      'Documented local storage and when a service is needed; provider API costs are separate.',
-    ],
-    [
-      'npm footprint',
-      ['vitestPeer', 'dependencies', 'installPackages'],
-      'Direct dependencies / installed packages, with default optional and peer resolution in a fresh temporary directory. — means a Python distribution. Exact Vitest peer ranges and commands are in the full comparison.',
-    ],
-  ];
   const sources = tools.map(({ name, facts }) => {
     const urls = [...new Set(Object.values(facts).map((fact) => fact.source))];
     return `- **${cell(name)}:** ${urls.map((url, index) => `[source ${index + 1}](${url})`).join(', ')}.`;
   });
+  const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted', 'installPackages'];
   return format(
     [
-      `Snapshot: ${data.snapshot}. **?** means unverified, not absent. [Versions, peer ranges and full evidence](docs/comparison.md).`,
+      `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](docs/comparison.md).`,
       '',
       table(
-        [
-          'Tool',
-          'Runner / language',
-          'Repeats',
-          'Error / fail',
-          'History / service',
-          'npm direct / install',
-        ],
+        ['Tool', 'Runs in', 'Repeats', 'Error / fail', 'Results / service', 'npm deps / installed'],
         rows,
       ),
       '',
       '<details>',
-      '<summary>Sources and measurement scope</summary>',
+      '<summary>Sources</summary>',
       '',
-      ...notes.flatMap(([name, keys, rule]) => [
-        `**${name}:** ${rule} Retrieved ${dates(data, keys)}.`,
-        '',
-      ]),
-      ...data.notes.flatMap((note) => [note, '']),
       ...sources,
       '',
       '</details>',

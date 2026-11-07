@@ -1,16 +1,5 @@
-// The black-box eval of the triage service. It has the dataset, the scorers, the trial policy and the
-// set checks of the component eval. The task differs: it calls the service over HTTP
-// (`POST /triage`), as the client of a user does, so it needs only the URL of the service and does
-// not import it. Importing this file runs nothing.
-//
-// What the design guide asks of a black-box eval:
-//   - The environment is configuration: `connect(url)`, and the Vitest file reads `TRIAGE_URL`.
-//   - A setup step that fails skips every case with the reason, and the run fails. The task calls
-//     `ctx.skip`, and the suite sets `partialChecks: 'fail'`, so a set check that covers skipped
-//     cases fails. Without that, a service that is down would show as a page of skipped tests.
-//   - Each trial records the request, the response and the request id as its trace link.
-//
-// The service reports no token usage, so a trial counts the tokens of the judge only.
+// Same dataset and checks as the component eval. The task is `POST /triage` and does not import the service.
+// Importing this file runs nothing. The service reports no task tokens, so a trial counts the judge only.
 import {
   defineEval,
   infrastructureError,
@@ -24,7 +13,6 @@ import { checks, tickets, triageScorers, trialPolicy } from './triage.eval.ts';
 /** A service that is up answers its health check in milliseconds. */
 const SETUP_TIMEOUT_MS = 10_000;
 
-/** The service under test. */
 export interface Service {
   /** The base URL, for example `http://127.0.0.1:8787` or `https://triage.example.com/api`. */
   url: string;
@@ -35,7 +23,6 @@ export interface Service {
   ready(): Promise<string | undefined>;
 }
 
-/** Throws a `TypeError` when `url` is not an absolute `http` or `https` URL. */
 export function connect(url: string): Service {
   if (!(URL.canParse(url) && /^https?:$/.test(new URL(url).protocol))) {
     throw new TypeError(

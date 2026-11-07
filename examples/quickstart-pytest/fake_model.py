@@ -1,4 +1,4 @@
-"""Hand-written model replies, not recordings. Calls stay offline."""
+"""Hand-written replies. Calls stay offline."""
 
 from __future__ import annotations
 
@@ -48,11 +48,9 @@ SAMPLES: Mapping[str, Sequence[str]] = {
 
 
 class FakeModel(Model):
-    """Replays the replies of a message, one for each call, in order; the list then repeats.
+    """Each message keeps its own call count, and the list then repeats.
 
-    Each case of the eval has its own message, so its trials read its own samples. A message that
-    this fake does not know raises a `LookupError`, so a case with no samples fails instead of
-    passing on nothing.
+    A message with no samples raises `LookupError`, so that case fails on an empty list.
     """
 
     def __init__(self, samples: Mapping[str, Sequence[str]] | None = None) -> None:

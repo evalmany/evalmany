@@ -1,12 +1,5 @@
-// The triage step as an HTTP service: the interface that a black-box eval calls.
-//
-//   GET  /health   200 {"status":"ok"}
-//   POST /triage   {"ticket":"<text>"}  ->  200 {"category":…,"priority":…,"summary":…}
-//
-// The service gives the ticket to `triageTicket` exactly as it got it. So the model receives the
-// same request from the service as from the component eval, and one recording replays for both.
-// Every response has an `x-request-id` header. The service logs a failed request with that id, so a
-// person can find the cause of a 502 that an eval recorded.
+// The ticket reaches `triageTicket` unchanged, so one cassette replays for this service and the component eval.
+// A failed request is logged with the `x-request-id` of the response.
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { ModelTarget } from './model.ts';
@@ -15,7 +8,6 @@ import { triageTicket } from './triage.ts';
 /** A ticket is a few paragraphs. A larger body is a mistake, and the model would bill for it. */
 const MAX_BODY_BYTES = 64 * 1024;
 
-/** What a request needs from the model target: the client and the model name. */
 export type ServiceTarget = Pick<ModelTarget, 'client' | 'model'>;
 
 type ErrorHandler = (requestId: string, error: unknown) => void;
@@ -28,7 +20,6 @@ export interface ServerOptions {
   onError?: ErrorHandler;
 }
 
-/** The answer to a request that cannot succeed. */
 class HttpError extends Error {
   status: number;
   headers: Record<string, string>;
@@ -58,13 +49,11 @@ function createTriageServer(
 }
 
 export interface RunningServer {
-  /** The base URL, `http://127.0.0.1:<port>`. */
   url: string;
-  /** Stops listening and closes the open connections. */
   close(): Promise<void>;
 }
 
-/** Starts the service on the loopback interface. Port 0, the default, takes a free port. */
+/** Port 0 takes a free port. */
 export async function startTriageServer(
   target: ServiceTarget,
   { port = 0, ...options }: ServerOptions & { port?: number } = {},

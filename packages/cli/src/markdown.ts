@@ -11,7 +11,7 @@ import {
 import { seriesEarlyStopWarning } from './rates.js';
 import { valueText } from './run-cases.js';
 import type { EvalSummary, HistorySummary, SeriesRun, SeriesSummary, Trials } from './types.js';
-import { metricText, seriesUsageText, usageText } from './usage.js';
+import { judgeShareText, metricMeans, numberText, seriesUsage } from './usage.js';
 import { label } from './util.js';
 
 const BLOCKS = '▁▂▃▄▅▆▇█';
@@ -96,19 +96,74 @@ function evalLines({ name, series }: EvalSummary, mark: readonly string[]): stri
       const warning = seriesEarlyStopWarning(runs);
       return warning ? [`${escapeMarkdown(seriesName)}: ${warning}`, ''] : [];
     }),
-    ...series.flatMap(({ name: seriesName, runs }) => [
-      `**${escapeMarkdown(seriesName)} usage** (series total of completed runs): ${escapeMarkdown(seriesUsageText(runs))}.`,
-      '',
-      `**${escapeMarkdown(seriesName)} metric means**: ${escapeMarkdown(metricText(runs.filter((run) => run.completed)))}.`,
-      '',
-      ...runs.map(
-        (run) => `- Run \`${escapeMarkdown(run.runId)}\`: ${escapeMarkdown(usageText(run))}.`,
-      ),
-      '',
-    ]),
+    ...usageLines(series),
+    ...metricLines(series),
     ...flipLines(series),
     ...incompleteLines(series),
   ];
+}
+
+function usageLines(series: readonly SeriesSummary[]): string[] {
+  const usages = series.map(({ name, runs }) => ({ name, usage: seriesUsage(runs) }));
+  const columns = [
+    {
+      heading: 'Tokens in',
+      value: (entry: (typeof usages)[number]) => entry.usage.tokens?.input ?? null,
+    },
+    {
+      heading: 'Tokens out',
+      value: (entry: (typeof usages)[number]) => entry.usage.tokens?.output ?? null,
+    },
+    {
+      heading: 'Cached',
+      value: (entry: (typeof usages)[number]) => entry.usage.tokens?.cached ?? null,
+    },
+    {
+      heading: 'Reasoning',
+      value: (entry: (typeof usages)[number]) => entry.usage.tokens?.reasoning ?? null,
+    },
+    {
+      heading: 'Cost (USD)',
+      value: (entry: (typeof usages)[number]) => entry.usage.cost ?? null,
+    },
+    {
+      heading: 'Judge share',
+      value: (entry: (typeof usages)[number]) => judgeShareText(entry.usage),
+    },
+  ].filter((column) => usages.some((entry) => column.value(entry) !== null));
+  if (columns.length === 0) return [];
+  return [
+    row(['Series', ...columns.map(({ heading }) => heading)]),
+    row([':--', ...columns.map(() => '--:')]),
+    ...usages.map((entry) =>
+      row([
+        escapeMarkdown(entry.name),
+        ...columns.map((column) => {
+          const value = column.value(entry);
+          if (value === null) return 'unknown';
+          return typeof value === 'number' ? numberText(value) : value;
+        }),
+      ]),
+    ),
+    '',
+  ];
+}
+
+function metricLines(series: readonly SeriesSummary[]): string[] {
+  const rows = series.flatMap(({ name, runs }) => {
+    const metrics = metricMeans(runs.filter((run) => run.completed));
+    const values = Object.entries(metrics);
+    if (values.length === 0) return [];
+    return [
+      row([
+        escapeMarkdown(name),
+        escapeMarkdown(
+          values.map(([metric, value]) => `${metric}: ${numberText(value)}`).join('; '),
+        ),
+      ]),
+    ];
+  });
+  return rows.length ? [row(['Series', 'Metric means']), row([':--', ':--']), ...rows, ''] : [];
 }
 
 function seriesRow(series: SeriesSummary, mark: readonly string[], changes: string[]): string {

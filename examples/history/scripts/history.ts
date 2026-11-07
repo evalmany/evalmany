@@ -1,6 +1,4 @@
-// Generates baseline and pull-request histories in an isolated temporary directory, prints the
-// Markdown trend report (`trialkit report`) and the pull-request gate (`trialkit compare
-// --fail-on-regression`), and exits with the gate's exit code (1 on regression, 0 with --pass).
+// `--pass` keeps the priority rule. The process exits with the compare status.
 import { parseArgs } from 'node:util';
 import type { Revision } from '../src/classify.ts';
 import { runHistoryWorkflow } from '../src/history.ts';

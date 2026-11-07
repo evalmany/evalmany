@@ -15,7 +15,6 @@ import { routingEval } from './routing.eval.ts';
 interface ModelSet {
   /** The models under test. Their prices are in the README. */
   models: string[];
-  /** Runs the eval for one model. */
   run(client: OpenAI, model: string, options: RunOptions): Promise<RunResult>;
 }
 

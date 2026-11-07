@@ -1,15 +1,10 @@
 import type OpenAI from 'openai';
 import type { Config } from './db.ts';
 
-/** The reply of the model: a JSON object in the shape of the response schema of the config. */
 export type Reply = Record<string, unknown>;
 
-/**
- * Asks the model about a support ticket. The config decides the whole request (the model, the
- * effort, both prompts and the response schema); the ticket only fills `{{ticket}}` in the first
- * prompt. The app calls it with `readConfig(PRODUCTION)`. A reply that is not a JSON object throws,
- * because the app must not guess. In an eval, the trial then ends in `fail`, not in `error`: the
- * reply is what the eval measures. A server error ends it in `error`.
+/** The config builds the request. The ticket replaces `{{ticket}}` in the first prompt.
+ * A reply that is not a JSON object ends the trial in `fail`. A server error ends it in `error`.
  */
 export async function classify(
   client: OpenAI,

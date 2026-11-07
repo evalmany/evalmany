@@ -1,10 +1,4 @@
-// The same eval without a test framework, with cases in parallel: a quick model comparison.
-//
-//   node scripts/run-evals.ts openrouter:z-ai/glm-5.3-flash openrouter:anthropic/claude-haiku-5.5
-//
-// The summary judge is `TRIAGE_JUDGE_MODEL` (default: openrouter:anthropic/claude-haiku-5.5).
-// `TRIALKIT_CASSETTES=record|replay` works as in the Vitest file (see evals/setup.ts).
-// Needs Node.js >= 22.18 (it runs TypeScript directly). Exit code 1 when a model fails a case or check.
+// The same eval as the Vitest file, cases in parallel. Exit code 1 when a model fails a case or a check.
 import { consoleReporter, runEval } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { evalSetup } from '../evals/setup.ts';

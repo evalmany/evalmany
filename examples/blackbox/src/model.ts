@@ -8,7 +8,6 @@ export interface NoteModel {
   complete(note: string, signal: AbortSignal): Promise<string>;
 }
 
-/** A stand-in for a model. The reply is `JSON.stringify` of {@link routeNote}. */
 export function fakeModel(): NoteModel {
   return {
     async complete(note, signal) {
@@ -18,7 +17,6 @@ export function fakeModel(): NoteModel {
   };
 }
 
-/** The route in a model reply. Throws when the text is not a route. */
 export function readModelRoute(text: string): Route {
   let value: unknown;
   try {

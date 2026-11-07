@@ -1,14 +1,5 @@
-// The black-box eval of the note router. Importing this file runs nothing. The task calls the
-// service over HTTP (`POST /route`), as the client of a user does, so it needs only the URL. It does
-// not import the service.
-//
-//   - The environment is configuration: `connect(url)`. The Vitest file reads `BLACKBOX_URL`.
-//   - A setup step that fails skips every case with the reason, and the run fails. The task calls
-//     `ctx.skip`. The suite sets `partialChecks: 'fail'` (`runOptions`), so a set check that covers
-//     skipped cases fails. Without that, a service that is down shows as a page of skipped tests.
-//   - A status other than 2xx, a body that is not JSON, and a body that is not a route are errors of
-//     the service (`infrastructureError`). A wrong queue, urgency or title fails a scorer.
-//   - Each trial records the request and the response, and the request id as its trace link.
+// Importing this file runs nothing. The task calls `POST /route` and does not import the service.
+// A bad HTTP response is an `infrastructureError`. A wrong queue, urgency, or title fails a scorer.
 import {
   type Dataset,
   defineEval,
@@ -45,7 +36,6 @@ export type Expected = Route;
 
 export const notes = dataset as Dataset<string, Expected>;
 
-/** The service under test. */
 export interface Service {
   /** The base URL, for example `http://127.0.0.1:8787` or `https://router.example.com/api`. */
   url: string;
@@ -56,7 +46,6 @@ export interface Service {
   ready(): Promise<string | undefined>;
 }
 
-/** Throws a `TypeError` when `url` is not an absolute `http` or `https` URL. */
 export function connect(url: string): Service {
   if (!(URL.canParse(url) && /^https?:$/.test(new URL(url).protocol))) {
     throw new TypeError(

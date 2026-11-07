@@ -1,16 +1,5 @@
-// Black-box eval of the triage service: each ticket goes through the HTTP interface, as the client
-// of a user sends it. The dataset and the scorers are those of the component eval.
-//
-//   pnpm test                                    # the `replay` project: the service runs in this
-//                                                # process, on recorded model replies. No fees.
-//   TRIAGE_URL=https://triage.example.com pnpm blackbox
-//                                                # a real environment. The judge runs here and costs money.
-//   TRIAGE_EVAL_MODELS=openrouter:z-ai/glm-5.3-flash pnpm blackbox
-//                                                # the service in this process, on a real model (paid)
-//
-// `TRIAGE_URL` picks the environment. Without it, this file starts the service in this process on a
-// free port, once for each model in `TRIAGE_EVAL_MODELS`. Without both, the file skips.
-// `evals/setup.ts` explains `TRIALKIT_CASSETTES`.
+// `TRIAGE_URL` selects a running service. Without it, this file starts the service on a free port
+// for each model in `TRIAGE_EVAL_MODELS`. Without both, the file skips.
 import { jsonlFile } from '@trialkit/core/node';
 import { evalSuite } from '@trialkit/vitest';
 import { afterAll, test } from 'vitest';

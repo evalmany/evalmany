@@ -1,9 +1,10 @@
 {
-  "snapshot": "2026-11-03",
+  "snapshot": "2026-11-07",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
-    "Evalite features and install counts use the 1.0 beta, while npm latest remains 0.19.0. Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability."
+    "Evalite features and install counts use the 1.0 beta, while npm latest remains 0.19.0. Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.",
+    "promptfoo is part of OpenAI since March 2026 and stays MIT-licensed (https://www.promptfoo.dev/blog/promptfoo-joining-openai). OpenAI shuts down its hosted Evals platform on 2026-11-30 and points to promptfoo (https://developers.openai.com/api/docs/deprecations)."
   ],
   "tools": [
     {
@@ -136,25 +137,27 @@
           "verified": true
         },
         "outcome": {
-          "value": "Separate infrastructure outcome not established",
-          "source": "https://v1.evalite.dev/guides/configuration",
-          "retrieved": "2026-11-03",
+          "value": "How a throwing task is recorded is not stated",
+          "source": "https://v1.evalite.dev/api/evalite",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
           "verified": false
         },
         "history": {
-          "value": "Local UI and HTML export",
-          "source": "https://v1.evalite.dev/guides/configuration",
-          "retrieved": "2026-11-03",
+          "value": "SQLite in node_modules/.evalite by default",
+          "short": "Local SQLite",
+          "source": "https://v1.evalite.dev/guides/quickstart/",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "hosted": {
-          "value": "No; local execution",
-          "source": "https://v1.evalite.dev/guides/configuration",
-          "retrieved": "2026-11-03",
+          "value": "No; a local dev server",
+          "short": "No service",
+          "source": "https://v1.evalite.dev/",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "languages": {
           "value": "TypeScript",
@@ -221,18 +224,19 @@
           "verified": true
         },
         "repeat": {
-          "value": "Suite repeat option not established",
-          "source": "https://github.com/getsentry/vitest-evals",
-          "retrieved": "2026-11-03",
+          "value": "No repeat option documented; the harness runs once per eval test",
+          "source": "https://github.com/getsentry/vitest-evals/blob/main/docs/architecture.md",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
           "verified": false
         },
         "outcome": {
-          "value": "Separate infrastructure outcome not established",
-          "source": "https://github.com/getsentry/vitest-evals",
-          "retrieved": "2026-11-03",
+          "value": "Errors that the harness throws are kept as errors, with partial run data",
+          "short": "Errors kept",
+          "source": "https://github.com/getsentry/vitest-evals/blob/main/docs/architecture.md",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "history": {
           "value": "Local JSON reports and viewer",
@@ -301,18 +305,20 @@
           "verified": true
         },
         "repeat": {
-          "value": "Repeat option not established",
-          "source": "https://viteval.dev/",
-          "retrieved": "2026-11-03",
+          "value": "retries: more attempts after a failed case",
+          "short": "retries on fail",
+          "source": "https://viteval.dev/api/evaluate",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "outcome": {
-          "value": "Separate infrastructure outcome not established",
-          "source": "https://viteval.dev/",
-          "retrieved": "2026-11-03",
+          "value": "Task or scorer exceptions and timeouts fail the case",
+          "short": "Errors fail",
+          "source": "https://viteval.dev/api/evaluate",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "history": {
           "value": "Local datasets/results and dashboard",
@@ -403,11 +409,12 @@
           "verified": true
         },
         "outcome": {
-          "value": "Execution errors; exact quality/error policy not rechecked",
-          "source": "https://docs.braintrust.dev/evaluate/advanced-evaluations",
-          "retrieved": "2026-11-03",
+          "value": "Task and scorer errors are recorded as errors; the default handler logs score 0 for scorers that did not run",
+          "short": "Errors + score 0",
+          "source": "https://docs.braintrust.dev/sdks/typescript/versions/3.43.0",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "history": {
           "value": "Console locally; experiment history on platform",
@@ -476,9 +483,9 @@
           "verified": true
         },
         "repeat": {
-          "value": "Repeat option in test integrations not established",
+          "value": "No repeat option in the test integrations; the docs show ls.test.each and pytest parametrize",
           "source": "https://docs.langchain.com/langsmith/vitest-jest",
-          "retrieved": "2026-11-03",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
           "verified": false
         },
@@ -510,6 +517,87 @@
           "short": "TS/Py",
           "source": "https://docs.langchain.com/langsmith/vitest-jest",
           "retrieved": "2026-11-03",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        }
+      }
+    },
+    {
+      "name": "Arize Phoenix",
+      "package": "@arizeai/phoenix-client",
+      "facts": {
+        "version": {
+          "value": "7.18.2",
+          "source": "https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2",
+          "retrieved": "2026-11-07",
+          "method": "version from npm latest, then pinned to this release URL",
+          "verified": true
+        },
+        "vitestPeer": {
+          "value": ">=1 (optional)",
+          "source": "https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2",
+          "retrieved": "2026-11-07",
+          "method": "Read peerDependencies.vitest and peerDependenciesMeta; absence does not mean runner compatibility",
+          "verified": true
+        },
+        "dependencies": {
+          "value": 7,
+          "source": "https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2",
+          "retrieved": "2026-11-07",
+          "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
+          "verified": true
+        },
+        "installPackages": {
+          "value": 57,
+          "source": "https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2",
+          "retrieved": "2026-11-07",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> @arizeai/phoenix-client@7.18.2; added count; Windows x64, Node 22.23.4, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "verified": true
+        },
+        "runner": {
+          "value": "pytest plugin; Vitest and Jest integrations (TypeScript beta)",
+          "short": "Vitest/Jest/pytest",
+          "source": "https://arize.com/docs/phoenix/release-notes/06-2026/06-26-2026-eval-ci-pytest-vitest-jest",
+          "retrieved": "2026-11-07",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "repeat": {
+          "value": "repetitions per test or suite; PHOENIX_TEST_REPETITIONS",
+          "short": "repetitions",
+          "source": "https://arize.com/docs/phoenix/evaluation/integrations/vitest-jest",
+          "retrieved": "2026-11-07",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "outcome": {
+          "value": "Failed assertions and acceptance criteria fail the test; upload problems only warn; a separate task-error outcome is not stated",
+          "source": "https://arize.com/docs/phoenix/evaluation/integrations/pytest",
+          "retrieved": "2026-11-07",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": false
+        },
+        "history": {
+          "value": "Each suite run becomes a Phoenix experiment",
+          "short": "Platform history",
+          "source": "https://arize.com/docs/phoenix/evaluation/integrations/vitest-jest",
+          "retrieved": "2026-11-07",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "hosted": {
+          "value": "Phoenix endpoint for tracked runs; PHOENIX_TEST_TRACKING=false runs untracked",
+          "short": "Untracked runs local",
+          "source": "https://arize.com/docs/phoenix/evaluation/integrations/vitest-jest",
+          "retrieved": "2026-11-07",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "languages": {
+          "value": "Python and TypeScript",
+          "short": "TS/Py",
+          "source": "https://arize.com/docs/phoenix/release-notes/06-2026/06-26-2026-eval-ci-pytest-vitest-jest",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
           "verified": true
         }
@@ -556,25 +644,28 @@
           "verified": true
         },
         "repeat": {
-          "value": "CLI repeats; exact flag not rechecked",
-          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
-          "retrieved": "2026-11-03",
+          "value": "deepeval test run --repeat (-r)",
+          "short": "--repeat",
+          "source": "https://deepeval.com/docs/command-line-interface",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "outcome": {
-          "value": "Metric failures and execution errors; exact policy not rechecked",
-          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
-          "retrieved": "2026-11-03",
+          "value": "A metric fails below its threshold; evaluation errors are separate (--ignore-errors)",
+          "short": "Separate",
+          "source": "https://deepeval.com/docs/command-line-interface",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "history": {
-          "value": "Local runs; durable history format not rechecked",
-          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
-          "retrieved": "2026-11-03",
+          "value": "JSON files under .deepeval/ by default, or SQLite",
+          "short": "Local JSON/SQLite",
+          "source": "https://deepeval.com/docs/evaluation-local-backend-storage",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "hosted": {
           "value": "No; Confident AI upload optional",
@@ -797,18 +888,19 @@
           "verified": true
         },
         "repeat": {
-          "value": "Repeat option not established",
-          "source": "https://mastra.ai/docs/evals/overview",
-          "retrieved": "2026-11-03",
+          "value": "No repeat option stated for runEvals",
+          "source": "https://mastra.ai/reference/evals/run-evals",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
           "verified": false
         },
         "outcome": {
-          "value": "Separate infrastructure outcome not established",
-          "source": "https://mastra.ai/docs/evals/overview",
-          "retrieved": "2026-11-03",
+          "value": "Execution errors count apart from low scores (failedCount)",
+          "short": "Separate",
+          "source": "https://mastra.ai/docs/evals/experiments",
+          "retrieved": "2026-11-07",
           "method": "Read the cited documentation; feature description, not a live integration test",
-          "verified": false
+          "verified": true
         },
         "history": {
           "value": "Scores in configured database; Studio",
@@ -861,11 +953,12 @@
           "verified": true
         },
         "installPackages": {
-          "value": "Not measured (unpublished)",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/README.md",
-          "retrieved": "2026-11-03",
-          "method": "No registry install available; do not compare a workspace or tarball install to registry dry runs",
-          "verified": false
+          "value": "2 (@trialkit/core and one runner adapter; the runner is a peer you already have)",
+          "short": "2",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json",
+          "retrieved": "2026-11-07",
+          "method": "Counted from the manifests, not a registry dry run (unpublished): core and each adapter declare no dependencies; the adapter peers on @trialkit/core and its runner",
+          "verified": true
         },
         "runner": {
           "value": "Vitest, Jest, node:test and pytest adapters; standalone core",

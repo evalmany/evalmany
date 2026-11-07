@@ -88,7 +88,6 @@ export const trialPolicy: TrialPolicy = {
   errorRetries: 1,
 };
 
-/** Every case that is tagged `regression` must pass, and at least 75% of all trials must pass. */
 export const checks: readonly SetCheck[] = [
   rate({ name: 'no regressions', where: tag('regression') }).atLeast(1),
   rate({ name: 'overall', over: 'trials' }).atLeast(0.75),
@@ -99,7 +98,6 @@ export function triageEval(target: ModelTarget, judge?: ModelClient) {
   return defineEval({
     name: 'support-triage',
     dataset: tickets,
-    // The production function, with the eval's signal and usage tracking.
     task: async (ticket, ctx) => {
       const { triage, usage } = await triageTicket(ticket, { ...target, signal: ctx.signal });
       ctx.addUsage(usage);
@@ -112,7 +110,7 @@ export function triageEval(target: ModelTarget, judge?: ModelClient) {
   });
 }
 
-/** Labels that the history report groups by (model, prompt, judge) and links back to code (commit). */
+/** The report groups by these labels. `commit` is the code that ran. */
 export function runLabels(
   target: ModelTarget,
   judge?: ModelClient,
@@ -126,7 +124,6 @@ export function runLabels(
   };
 }
 
-/** The commit and the branch of the code that ran, and whether CI ran it. */
 export function ciLabels(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const { GITHUB_SHA, GITHUB_REF_NAME, CI } = env;
   return {

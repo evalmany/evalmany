@@ -1,8 +1,6 @@
 # @trialkit/report-junit
 
-A trialkit reporter that writes JUnit XML, one file per run, so that a CI system shows eval results as test results. It runs in Node.js only, because it writes files.
-
-Pre-release: nothing is published yet.
+Write one JUnit XML file per eval run so CI can display evals as test results. This file reporter runs in Node.js.
 
 ## Install
 
@@ -10,7 +8,7 @@ Pre-release: nothing is published yet.
 npm install @trialkit/report-junit @trialkit/core
 ```
 
-`@trialkit/core` is a peer dependency. This package has no runtime dependencies.
+Peer: `@trialkit/core`; no runtime dependencies.
 
 ## Example
 
@@ -21,74 +19,30 @@ import { junitFile } from '@trialkit/report-junit';
 await runEval(definition, { reporters: [junitFile({ dir: 'reports' })] });
 ```
 
-The `reporters` option of `describeEval` and `evalSuite` takes it too. There, the option replaces the default file, so also keep `jsonlFile({ dir: 'eval-results' })` from `@trialkit/core/node` in the list.
+- In a runner suite, `reporters` replaces the default file; add `jsonlFile({ dir: 'eval-results' })` if needed.
+- Reporter errors appear in `RunResult.reporterErrors` and do not change outcomes.
+- Publish the XML with a CI test-report action; on GitHub Actions use `if: always()` to publish after a failure.
 
-## `junitFile(options)`
+## Reference
 
-Returns a `Reporter`. It writes the file when the run completes. It keeps its state per run, so one reporter can serve several runs at the same time.
+`junitFile(options)` returns a `Reporter` and writes at run completion. It keeps state per run and can serve concurrent runs. Exactly one non-empty option is required; both, neither, or an empty value throws `TypeError`.
 
-`options` takes exactly one of these:
-
-| Option         | Meaning                                                                                                                                                                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dir: string`  | Writes `<dir>/<eval name>.<run id>.xml`. The directory is created. The eval name keeps letters and digits of any script; other characters become `-`. Two runs never share a file. |
-| `path: string` | Writes exactly this file. The directory is created. The file must not exist: an existing file is a reporter error, and the file is not changed. Use this for one run per file.     |
-
-Both, neither, or an empty string throws a `TypeError` when you call `junitFile`.
-
-An error that the reporter throws, for example for an existing `path`, is in `RunResult.reporterErrors`. It never changes an outcome.
+| Option | Default | Meaning                                                                                                            |
+| ------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `dir`  | None    | Create the directory and write `<eval name>.<run id>.xml`; non-letter/digit characters in the name become `-`.     |
+| `path` | None    | Create parent directories and write exactly this path; an existing file is a reporter error and remains unchanged. |
 
 ## Output
 
-One `<testsuite>` per run, named after the eval. Its `tests`, `failures`, `errors`, `skipped` and `time` attributes come from the run summary. `timestamp` is the start time of the run.
+A `<testsuite>` is named for the eval, has summary counts and start `timestamp`, and contains properties for `dataset.hash` and run labels. Each case is a `<testcase>` with eval `classname` and case-id `name`; checks use `set checks > <check name>`.
 
-`<properties>` holds `dataset.hash` and each run label.
+| Outcome                         | Element                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `pass`                          | None.                                                                                |
+| `fail` / `error`                | `<failure>` / `<error>` with reason and non-passing trial, score, and error details. |
+| `skip`                          | `<skipped>` with reason.                                                             |
+| `xfail`                         | `<skipped>` with `known failure: <reason>`.                                          |
+| `xpass`                         | Pass with the reason in `<system-out>`.                                              |
+| Check `fail` / `error` / `skip` | Same elements, with the check value in the text.                                     |
 
-One `<testcase>` per case, with `classname` set to the eval name and `name` set to the case id. Each set check is one `<testcase>` named `set checks > <check name>`.
-
-| Outcome                           | JUnit element                                                                                                                          |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `pass`                            | none                                                                                                                                   |
-| `fail` (case)                     | `<failure message="<reason>">`: the trials that did not pass, with each failing score and its reason, and the error when there is one. |
-| `error` (case)                    | `<error message="<reason>">`: the same details.                                                                                        |
-| `skip`                            | `<skipped message="<reason>"/>`                                                                                                        |
-| `xfail`                           | `<skipped message="known failure: <reason>"/>`                                                                                         |
-| `xpass`                           | passes, with `<system-out>` that repeats the reason, so the mark can be removed.                                                       |
-| set check `fail`, `error`, `skip` | the same as the case outcomes, with the value in the element text.                                                                     |
-
-`time` is in seconds with three decimals. It is the sum of the trial durations of a case. Set checks have no time.
-
-Text and attribute values are escaped. Characters that XML 1.0 forbids (most control characters, lone surrogates, U+FFFE and U+FFFF) are removed.
-
-## GitHub Actions
-
-Run the eval and publish the XML with a test-report action. This example uses `dorny/test-reporter`, a third-party action that you choose and pin. This package does not depend on it.
-
-```yaml
-name: evals
-on: [pull_request]
-permissions:
-  contents: read
-  checks: write
-jobs:
-  evals:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: 22
-      - run: npm ci
-      - run: npx tsx evals/run.ts # calls runEval({ reporters: [junitFile({ dir: 'reports' })] })
-      - uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0
-        if: always()
-        with:
-          name: evals
-          path: reports/*.xml
-          reporter: java-junit
-          fail-on-error: true
-```
-
-`if: always()` publishes the report also when the eval fails. Set `fail-on-error` to match your policy. Each action is pinned to a full commit SHA, because a tag such as `@v3` can move to other code.
+Case time is the sum of trial durations, in seconds to three decimals; checks have no time. XML text and attributes are escaped, and XML 1.0-forbidden characters are removed.

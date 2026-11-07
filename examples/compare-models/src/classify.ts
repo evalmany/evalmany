@@ -30,11 +30,7 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-/**
- * Asks the model for the category of a support ticket and a one-sentence summary of it. A reply that
- * is not a classification throws, because the app must not guess. In an eval, the trial then ends in
- * `fail`, not in `error`: the reply is what the eval measures. A server error ends it in `error`.
- */
+/** A reply that is not a classification ends the trial in `fail`. A server error ends it in `error`. */
 export async function classify(
   client: OpenAI,
   model: string,

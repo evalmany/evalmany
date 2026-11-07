@@ -1,16 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-// unit:     the code around the model call, with a fake HTTP response. Every change.
-// replay:   the evals end to end (every model, the judge, the calibration), with recorded HTTP
-//           responses from evals/cassettes. The black-box eval runs the service in the test process.
-//           Every change; no network but the loopback interface, no model calls, no fees.
-// evals:    the component eval against real models (TRIAGE_EVAL_MODELS). On demand; it costs money.
-// blackbox: the black-box eval against a real service (TRIAGE_URL), or against the service in the
-//           test process on real models (TRIAGE_EVAL_MODELS). On demand; it costs money.
-// record:   the same models, judge and calibration as `replay`, against the real servers. It writes
-//           evals/cassettes. A person runs it (`pnpm record`) after a prompt, model or rubric change;
-//           it costs money. The black-box eval needs no recording of its own: it replays the
-//           requests that the component eval records.
+// `unit` and `replay` run on every change and call no model. `evals`, `blackbox`, and `record` do.
+// `record` writes `evals/cassettes/`. The black-box eval replays those cassettes.
 const evalFiles = ['evals/**/*.eval.test.ts'];
 const blackboxFiles = ['evals/**/*.blackbox.test.ts'];
 const calibrationFiles = ['evals/**/*.calibration.test.ts'];

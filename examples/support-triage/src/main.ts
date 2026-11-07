@@ -1,10 +1,3 @@
-// The service process. Node.js 22.18 or later runs TypeScript directly:
-//
-//   TRIAGE_MODEL=openrouter:z-ai/glm-5.3-flash OPENROUTER_API_KEY=... node src/main.ts
-//
-// TRIAGE_MODEL is `<provider>:<model>`; `src/model.ts` lists the variables that each provider needs.
-// PORT is the port on 127.0.0.1 (default 8787). Stop the service with Ctrl+C. Point a black-box eval
-// at it with `TRIAGE_URL=http://127.0.0.1:8787 pnpm blackbox`.
 import { modelFromEnv } from './model.ts';
 import { startTriageServer } from './server.ts';
 

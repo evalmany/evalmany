@@ -1,13 +1,13 @@
 ---
 
 title: Introducing trialkit
-description: Repeat LLM tests in Vitest, Jest, node:test or pytest, with results for reports and CI.
+description: Primitives for testing LLM code in Vitest, Jest, node:test or pytest, with zero dependencies and no platform.
 date: 2026-11-01T12:00:00Z
 draft: true
-excerpt: LLM evals in your test runner.
+excerpt: Primitives for testing LLM code. Zero dependencies. No platform.
 ---
 
-Use Vitest, Jest, `node:test` or pytest to test LLM features. Repeat each test, set a pass rule, and save results for reports and CI. No hosted service required.
+trialkit adds what a test runner lacks for code that answers differently on each run: repeated trials with a pass rule, an `error` outcome for outages, scorers and LLM judges, and results as JSON Lines files. Use it in Vitest, Jest, `node:test` or pytest, with your own model client.
 
 > Pre-release: nothing is on npm or PyPI yet. The install commands work after the first release.
 

@@ -43,7 +43,7 @@ const TRIAGE_SCHEMA = {
   },
 } as const;
 
-/** The exact request that production sends. */
+/** Cassette matching uses this body. */
 export function triageRequest(ticket: string, model: string) {
   return {
     model,
@@ -89,7 +89,7 @@ export interface TriageOptions {
   signal?: AbortSignal;
 }
 
-/** Triages one ticket. Production code and the eval call this same function. */
+/** Production and the eval call this function. */
 export async function triageTicket(
   ticket: string,
   { client, model, signal }: TriageOptions,

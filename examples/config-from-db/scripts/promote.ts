@@ -1,14 +1,4 @@
-// Asks whether a candidate config may replace the production config. It runs the eval on both,
-// records both runs with their config, and lets `trialkit compare --fail-on-regression` decide.
-// The exit code is the decision: 0 promotes, anything else does not. The script never writes to the
-// database: it prints the update that it would make.
-//
-//   node scripts/promote.ts candidate           replay: the cassette answers. No network, no key, no fee.
-//   node scripts/promote.ts candidate --live    live: real calls. Needs OPENROUTER_API_KEY. Costs money.
-//   node scripts/promote.ts candidate --record  live, and each reply goes into `cassette.json`. The
-//                                               record of each run goes into `history/`. Costs money.
-//
-// Needs Node.js 22.18 or later: it runs TypeScript directly.
+// Exit code 0 promotes. Any other code does not. The script prints the update and does not write the database.
 import { consoleReporter } from '@trialkit/core';
 import type { Mode } from '../openrouter.ts';
 import { checkPromotion, describeDecision, type Promotion } from '../promote.ts';

@@ -1,11 +1,4 @@
-// Component eval of the triage step: one Vitest suite per model.
-//
-//   pnpm test                       # includes the `replay` project: recorded replies, no network, no fees
-//   pnpm record                     # real models and judge; writes evals/cassettes (paid; a person runs it)
-//   TRIAGE_EVAL_MODELS=openrouter:z-ai/glm-5.3-flash,openrouter:anthropic/claude-haiku-5.5 pnpm eval   # real, paid
-//   pnpm eval -t outage             # one case, on every model
-//
-// Without TRIAGE_EVAL_MODELS the file skips. `evals/setup.ts` explains TRIALKIT_CASSETTES.
+// One component-eval suite per model. Without `TRIAGE_EVAL_MODELS` the file skips.
 import { jsonlFile } from '@trialkit/core/node';
 import { evalSuite } from '@trialkit/vitest';
 import { test } from 'vitest';

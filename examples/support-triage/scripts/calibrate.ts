@@ -1,11 +1,4 @@
-// Checks the summary judge against the human labels in evals/summary-labels.json: agreement, kappa,
-// the confusion matrix and every disagreement. A judge with no calibration result is advisory.
-//
-//   node scripts/calibrate.ts                              # real calls: one per labeled summary
-//   TRIALKIT_CASSETTES=replay node scripts/calibrate.ts    # the recorded replies, no network
-//
-// The judge is `TRIAGE_JUDGE_MODEL` (default: openrouter:anthropic/claude-haiku-5.5). Needs Node.js >= 22.18
-// (it runs TypeScript directly). Exit code 1 when the agreement is below 0.9 or a judge call failed.
+// Prints agreement, kappa, and each disagreement. Exit code 1 when agreement is below 0.9 or a judge call failed.
 import { calibrate } from '@trialkit/judge';
 import { describeDisagreements, labeledSummaries, MIN_AGREEMENT } from '../evals/calibration.ts';
 import { calibrationJudge } from '../evals/setup.ts';

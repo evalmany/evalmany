@@ -23,8 +23,6 @@ SYSTEM = (
 
 
 class Model(Protocol):
-    """The one call that the app makes: a system prompt and the message, and the reply text."""
-
     def complete(self, system: str, user: str) -> str: ...
 
 

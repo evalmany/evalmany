@@ -1,83 +1,64 @@
 # Contributing to trialkit
 
-This page is for people who change trialkit itself. To use trialkit, start with the [README](README.md).
-
-- [AGENTS.md](AGENTS.md) has the rules for code and docs, the quality bar for an API, the known pitfalls, and the table of docs to update for each kind of change. Reviewers check every change against it.
-- [docs/design.md](docs/design.md) has the design and the plan.
+For changes to trialkit itself. Read [AGENTS.md](AGENTS.md) for repository rules, API quality, recurring pitfalls and required documentation changes. Read [docs/design.md](docs/design.md) for the design and plan.
 
 ## Layout
 
-| Path        | Contents                                                                                                                                                                                                                                                                                                          |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/` | TypeScript packages, published as `@trialkit/*` and `trialkit` (pnpm workspace)                                                                                                                                                                                                                                   |
-| `python/`   | Python distributions, including `python/scorers/` and `python/judge/`, imported as `trialkit.*` (uv workspace)                                                                                                                                                                                                    |
-| `spec/`     | Language-neutral contracts: the event JSON Schema, judge templates and fixtures that both implementations test against                                                                                                                                                                                            |
-| `fixtures/` | Private workspaces that run the runner-adapter contract suite against each supported runner version                                                                                                                                                                                                               |
-| `examples/` | Focused workflows: `minimal`, `quickstart-pytest`, `replay`, `history` and `blackbox`; `support-triage` combines them. `compare-models` compares models, and `config-from-db` gates external configs.                                                                                                             |
-| `scripts/`  | Build, package verification, smoke, contract, docs and changed-test scripts                                                                                                                                                                                                                                       |
-| `docs/`     | Design, plan, the guide and the migration notes                                                                                                                                                                                                                                                                   |
-| `site/`     | The documentation site (Astro and Starlight), made from `docs/` and the READMEs, with the HTML reports that `trialkit report` makes from the histories of the examples; `site.yml` builds and deploys it                                                                                                          |
-| `.github/`  | CI: `check.yml` (`pnpm check` on Linux and Windows, the eval gate on a pull request, and the `comment` job that posts its comparison), `secrets.yml` (gitleaks over the whole history), `site.yml` (the site) and `evals.yml` (real models; a person starts it); `dependabot.yml` bumps the pinned actions weekly |
+| Path        | Contents                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `packages/` | TypeScript packages, published as `@trialkit/*` and `trialkit` (pnpm workspace)                                |
+| `python/`   | Python distributions, including `python/scorers/` and `python/judge/`, imported as `trialkit.*` (uv workspace) |
+| `spec/`     | Language-neutral event schema, judge templates and shared fixtures                                             |
+| `fixtures/` | Private workspaces for the runner-adapter contract suite                                                       |
+| `examples/` | Focused workflows and `support-triage`, which combines them; model and config comparison examples              |
+| `scripts/`  | Build, package verification, smoke, contract, docs and changed-test scripts                                    |
+| `docs/`     | Design, guide and migration notes                                                                              |
+| `site/`     | Astro/Starlight docs site, generated from docs and READMEs, with example HTML reports                          |
+| `.github/`  | CI, secret scan, site, paid-eval and Dependabot workflows                                                      |
 
 ## Development
 
-Prerequisites: Node.js 22.23.4 or later with Corepack (`corepack enable pnpm`), and [uv](https://docs.astral.sh/uv/). Bun and Deno are optional on your machine: `pnpm smoke` uses them when they are installed, and skips them when they are not. In CI (the variable `CI` is set) a missing Bun or Deno fails the smoke step.
+Need Node.js 22.23.4 or later with Corepack (`corepack enable pnpm`) and [uv](https://docs.astral.sh/uv/). Bun and Deno are optional locally; CI requires them.
 
 ```sh
 pnpm install && uv sync
-pnpm check     # everything CI runs; the table below lists the steps
-pnpm format    # Biome and ruff fixes and formatting; run it after you edit a doc
-pnpm docs:reports   # write the report blocks of the docs from the histories of the examples (after pnpm build)
-pnpm docs:comparison   # write README and docs/comparison.md from the dated facts in docs/comparison.json; no network
-pnpm test:comparison   # generator tests, also included in pnpm test
+pnpm check     # CI gate
+pnpm format    # after doc edits
+pnpm docs:reports     # after build and history changes
+pnpm docs:comparison  # after comparison facts change
 ```
 
-Run `pnpm check` before you commit. CI (`.github/workflows/check.yml`) runs the same command on Linux and Windows, at the lowest supported versions (Node.js 22.23.4, Python 3.11) and at the current ones (Node.js 26, Python 3.15). Every tool in the workflows has an exact version (Node.js, Python, uv, Bun and Deno), so that a release cannot change a run that nobody touched. Dependabot bumps the actions only: change a tool version by hand, and keep the uv version inside the `uv_build` range of each `pyproject.toml` (`scripts/test/ci-pins.test.mjs` checks both). The runner images (`-latest`) still float.
+Run `pnpm check` before a commit. CI uses the same gate on Linux and Windows, at supported floors and current runtimes. Tool versions are pinned; change them deliberately and keep uv within each `uv_build` range.
 
-The OTel import tests use real SDK spans: JavaScript 2.0.0 and 2.12.0, and Python 1.45.2, in `pnpm check`. The lowest-runtime CI legs also run `uv run --with opentelemetry-sdk==1.38.0 pytest python/core/tests/test_otel_sdk.py` and `uv run --with opentelemetry-sdk==1.38.0 mypy`. Providers and exporters stay local to each test; no telemetry leaves the process. SDKs are development dependencies only.
+## Pull-request eval gate
 
-The baseline SDK test and typecheck run as separate steps, even after an earlier failure, unless the job is cancelled.
+The Linux Node.js 26 job replays the example evals for the head and base commits, then runs `trialkit compare --fail-on-regression`. Preparation failures, no base run, no comparison, a regression, or a case that loses its verdict to `error` fail the gate. New head series are `notCompared`; at least one series must compare. The `comment` job publishes one updated PR comment.
 
-On a pull request, the Linux leg at Node.js 26 also gates the change on the evals of the examples:
+## Checks
 
-1. `pnpm check` has replayed the evals from recorded model replies (it needs no key and calls no model), and `pnpm test` wrote their runs to `examples/*/eval-results`.
-2. The leg replays the same evals on the base commit in a second checkout.
-3. It runs `trialkit compare --fail-on-regression` on the two sets of runs.
-4. It writes the comparison to the job summary and keeps it as an artifact. The `comment` job runs after every leg, has no checkout, and posts it as one pull request comment that each push updates.
+| Step            | Command                | What it checks                                                                                                                                |
+| --------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| lint            | `pnpm lint`            | Biome for TypeScript, JSON, Markdown and YAML; ruff for Python; includes formatting                                                           |
+| typecheck       | `pnpm typecheck`       | Workspace mappings, TypeScript packages/examples, and strict mypy for Python packages and pytest quickstart                                   |
+| build           | `pnpm build`           | ESM output for each package and CommonJS where a `tsconfig.cjs.json` exists                                                                   |
+| test            | `pnpm test`            | Package tests, scripts, every example, pytest, shared spec scenarios and MLflow fixtures; examples use recordings, fakes or local services    |
+| verify:packages | `pnpm verify:packages` | Package policy, metadata, exports, README links, shared version, publint, attw, Python requirements, declarations and strict packed consumers |
+| smoke           | `pnpm smoke`           | Built runtime-neutral entries in Node, Bun and Deno; JSON Lines readback, suite, scorers, judges, replay and reporters                        |
+| parity          | `pnpm parity`          | Fixed-seed TypeScript/Python parity for values, events, errors, datasets, readers and scripted runs                                           |
+| test:contract   | `pnpm test:contract`   | Adapter contract suite on Vitest 4/5, Jest 29/30 and `node:test`, across filters, shards and forms                                            |
+| check:docs      | `pnpm check:docs`      | Documentation names, generated report and comparison blocks, local paths in JSON data and required documentation updates                      |
+| check:changed   | `pnpm check:changed`   | Expected `vitest run --changed` selection for support-triage changes                                                                          |
 
-The gate fails if base checkout, installation, build or replay fails, or if no baseline runs exist. It also fails for a regression: read [the regression rule](packages/cli/README.md#the-regression-rule). The CLI's explicit `--allow-missing-base` option remains available for bootstrapping another project's history; this repository does not use it.
-
-Unmatched head series are reported as `notCompared` and do not fail the gate. This permits new evals and models. At least one series must compare.
-
-`pnpm check` runs, in order:
-
-| Step            | Command                | What it checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| --------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| lint            | `pnpm lint`            | Biome (TypeScript, JSON, Markdown, YAML) and ruff (Python), formatting included                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| typecheck       | `pnpm typecheck`       | `scripts/typecheck-paths.mjs` checks workspace import mappings. `tsc` checks TypeScript packages and examples; `mypy --strict` checks Python packages and the pytest quickstart's app and fake.                                                                                                                                                                                                                                                                                                                                                                                                   |
-| build           | `pnpm build`           | ESM output per package (`dist/esm`), plus CommonJS (`dist/cjs`) for each package that has a `tsconfig.cjs.json` (`scripts/build-package.mjs`)                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| test            | `pnpm test`            | Vitest for `packages/*/test` and `scripts/test`; every example workspace's `test` script, including the pytest quickstart, HTTP replay, history gate and black-box service; pytest for the Python packages. Shared `spec/` scenarios and MLflow request fixtures run in both languages. Examples use recorded replies, fake model functions or local HTTP services, never paid calls. The history and config-promotion checks invoke the built CLI, so `pnpm build` comes first.                                                                                                                  |
-| verify:packages | `pnpm verify:packages` | Package policy, metadata, exports, README links, shared version, publint, attw and Python requirements. TypeScript 5.4/7 check declarations under `node10`, `node16`, `nodenext`, `bundler` and pnpm layouts; Node.js loads entries and starts the CLI (`scripts/install-test.mjs`). Strict npm/`node:test` and pnpm/Vitest/Jest consumers check pass/fail reports, JSONL verdicts and absence of model SDKs. Runner deployment stays offline; peer resolution uses fresh metadata caches and may use the registry. Canonical scratch paths prevent Windows path-alias mismatches.                |
-| smoke           | `pnpm smoke`           | Loads the built `@trialkit/core`, `@trialkit/core/node`, `@trialkit/core/util` and `@trialkit/core/adapter` through `import` and `require` in Node.js, Bun and Deno, reads a JSON Lines file back with `readRuns`, and runs the tests of a `createSuite` suite. It also runs the scorers and judges, `openaiModel` of `@trialkit/judge/openai` on a fake client, the record and replay of a call, and loads the MLflow reporter, from the other runtime-neutral packages                                                                                                                          |
-| parity          | `pnpm parity`          | Both cores answer alike for generated input. Properties with fixed seeds (fast-check) ask the built `@trialkit/core` and a Python process (`scripts/parity/oracle.py`) about canonical JSON, the text of a value, the check of a value in an event, the text of a number, Wilson intervals and the difference of two rates, the class of a thrown value, the dataset hash, the readers of files and folders, and scripted runs. A difference fails the step and prints the seed and the smallest case (`node scripts/parity.mjs <part of a name>` runs some; it needs `pnpm build` and `uv sync`) |
-| test:contract   | `pnpm test:contract`   | The runner contract suite on Vitest 4.0, 5.0 and the latest 5, Jest 29 and 30, and `node:test`, in both forms of an eval: all tests, name filters, shards and the extra runs of each runner (`node scripts/contract.mjs jest` runs one runner)                                                                                                                                                                                                                                                                                                                                                    |
-| check:docs      | `pnpm check:docs`      | The docs name every package, spec file, event, directory and check step. Report blocks match the current `trialkit report` output (`pnpm docs:reports`; build first). The README comparison block and `docs/comparison.md` match `docs/comparison.json` (`pnpm docs:comparison`; no network). No JSON/JSON Lines data in `examples/` or `spec/` contains a local machine path. `AGENTS.md` lists the prose to update.                                                                                                                                                                             |
-| check:changed   | `pnpm check:changed`   | `vitest run --changed` selects the expected test files in `examples/support-triage` when the prompt, the dataset, the eval definition, the judge labels, the model code, a unit test or the service changes (`scripts/changed-check.mjs`; it works in a temporary Git repository, so your working tree stays as it is)                                                                                                                                                                                                                                                                            |
-
-The monorepo uses pnpm workspaces and a uv workspace, with no task orchestrator: the root scripts run each step across all packages.
+The root scripts run pnpm and uv workspaces directly; there is no task orchestrator. `pnpm parity` needs a build and `uv sync`. `node scripts/contract.mjs jest` runs one contract target.
 
 ## No paid calls in tests or CI
 
-No test, no script that `pnpm check` runs, and no CI job that runs without a person calls a model or another paid API.
-
-- Library tests use fake tasks, fake reporters and fake model backends. The model adapters run the real `openai` and `ai` SDKs on a fake `fetch` or the SDK's mock models. The MLflow reporters (TypeScript and Python) run against in-memory fakes of the MLflow REST API that refuse what the real server refuses.
-- The examples replay recorded replies with `@trialkit/replay`: `examples/minimal` uses `cassette.json`, `examples/compare-models` uses `cassettes/<set>/`, and `examples/support-triage` uses `evals/cassettes/`. The support-triage black-box eval calls its HTTP service in the test process.
-- Real-model runs happen on demand: `pnpm record` in an example, and `.github/workflows/evals.yml`, which a person starts.
+No test, `pnpm check` script, or unattended CI job calls a paid API. Use a fake at the HTTP boundary or replay a recorded response with `@trialkit/replay`. Real-model work is an on-demand `pnpm record` command or a manually started `evals.yml` workflow.
 
 ## Secrets and CI rights
 
-- Each workflow starts with `permissions: contents: read`. A job that needs more asks for it alone: `comment` in `check.yml` (`pull-requests: write`, no checkout), `publish` in `evals.yml` (`contents: write`, no key, no code of the repository), `deploy` in `site.yml` (`pages: write`, `id-token: write`). In `evals.yml`, `eval` has the key and cannot push, and `report` has neither.
-- Every `uses:` is a full commit SHA with the version in a comment, and `.github/dependabot.yml` opens a weekly pull request for each new release. A checkout that does not push has `persist-credentials: false`. A `run:` script never contains `${{ inputs.* }}` or `${{ github.event.* }}`: pass the value in `env:`.
-- `secrets.yml` runs gitleaks (rules in `.gitleaks.toml`, which adds OpenRouter keys) over the whole history of each pull request and each push to `main`. It hides what it finds. Revoke a key that reached Git: deleting the commit is not enough. `.env` and `.env.*` are git-ignored, `.env.example` is not.
-- The key for the paid evals is the secret `OPENROUTER_API_KEY` of the GitHub environment `evals` (deployment branch `main`, a credit limit on the key itself; see "The evals environment" in [`examples/support-triage/README.md`](examples/support-triage/README.md)). Only the `eval` job of `evals.yml` reads it.
-- Settings that no file can hold, for the owner: turn on Secret scanning and Push protection (Settings, Code security). Turn on "Require actions to be pinned to a full-length commit SHA" (Settings, Actions, General). Require approval of fork workflows for all outside collaborators. Add a ruleset on `main` that requires a pull request. Create the `evals` environment.
+- Start each workflow with `permissions: contents: read`; give extra rights only to the job that needs them. Keep `persist-credentials: false` on non-pushing checkouts.
+- Pin every `uses:` to a full commit SHA. Pass workflow inputs through `env:`, never directly into `run:`.
+- `secrets.yml` scans all PR and `main` history with gitleaks. Revoke a committed key; removing the commit is not enough. `.env` and `.env.*` are ignored; `.env.example` is not.
+- Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY` from the `evals` environment. `comment` can write PRs; `publish` can write contents; `deploy` can write Pages and use OIDC.
+- Repository owners enable secret scanning, push protection, full-SHA Actions, approval for fork workflows, a PR rule on `main`, and the `evals` environment.

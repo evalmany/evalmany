@@ -1,8 +1,8 @@
 # trialkit
 
-**LLM evals in your test runner.**
+**Primitives for testing LLM code. Zero dependencies. No platform.**
 
-Use Vitest, Jest, `node:test` or pytest to test LLM features. Repeat each test, set a pass rule, and save results for reports and CI. No hosted service required.
+trialkit adds what a test runner lacks for code that answers differently on each run: repeated trials with a pass rule, an `error` outcome for outages, scorers and LLM judges, and results as JSON Lines files. Use it in Vitest, Jest, `node:test` or pytest, with your own model client.
 
 > Pre-release: not published to npm or PyPI yet.
 
@@ -32,7 +32,7 @@ describeEval(
 );
 ```
 
-Run with `vitest run`. This excerpt uses the app and replay client from [`examples/minimal`](examples/minimal), so it needs no API key. Output excerpt:
+Run with `vitest run`. The excerpt uses the replay client of [`examples/minimal`](examples/minimal), so it needs no API key:
 
 ```text
  ✓ classify.eval.test.ts > classify > double-charge
@@ -41,93 +41,83 @@ Run with `vitest run`. This excerpt uses the app and replay client from [`exampl
      ↳ 2/2 trials passed
 ```
 
-Two passes decide the majority, so the test stops early. Each run saves to `eval-results/`.
+Two passes decide the majority, so the case stops early. The run is saved to `eval-results/`.
 
 ## Why trialkit
 
-- **Check consistency.** Decide a case from repeated trials, not a single answer.
-- **Keep failures clear.** Wrong answers fail; SDK timeouts, network and judge errors stay separate. See [Errors and failures](docs/guide.md#errors-and-failures).
-- **Use results in CI.** Compare runs and block regressions without failing on every random case flip.
+- **Zero dependencies.** The npm packages have no runtime dependencies; the Python packages use only the standard library (and pytest, for the pytest plugin). Your runner, model SDK and OpenTelemetry API stay your own peers.
+- **No platform.** No account, hosted service or telemetry. Results are files in your repository; reporters for MLflow, OpenTelemetry and JUnit are optional packages.
+- **Primitives, not a framework.** Trials and verdicts, `error` apart from `fail`, scorers, judges, HTTP replay and a pull-request gate that ignores random flips. Use one without the others; core also runs without a test runner.
 
-## Compare with other tools
+## Start here
 
-trialkit adds an explicit verdict policy, partial-run-safe set checks, and a portable cross-language JSON Lines record. Other tools also support repeats, local execution or test-runner integrations; the dated comparison below records their documented scope.
+- First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest).
+- [Guide](docs/guide.md): scoring, judges, trial policies, replay and CI.
+- Examples: [replay](examples/replay), [PR gate](examples/history), [HTTP service](examples/blackbox), [model comparison](examples/compare-models), [configs from a database](examples/config-from-db), [all levels together](examples/support-triage).
+- Leaving OpenAI Evals (it shuts down on 2026-11-30), promptfoo or vitest-evals: [migration notes](docs/migrating.md).
+
+## Use something else when
+
+- You want hosted traces, dashboards and team review: LangSmith, Arize Phoenix or Braintrust. LangSmith and Phoenix also run evals in pytest, Vitest and Jest, and record them to their platforms.
+- You want prompt × model matrices from config files, or red teaming: promptfoo (now part of OpenAI).
+- You want a large library of built-in RAG and agent metrics in pytest: DeepEval.
+- You benchmark models, not features of your app: Inspect AI.
+
+trialkit can also send results to MLflow, Databricks and OpenTelemetry backends.
 
 <!-- comparison:start -->
 
-Snapshot: 2026-11-03. **?** means unverified, not absent. [Versions, peer ranges and full evidence](docs/comparison.md).
+Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-07. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](docs/comparison.md).
 
-| Tool           | Runner / language                        | Repeats              | Error / fail  | History / service                       | npm direct / install |
-| -------------- | ---------------------------------------- | -------------------- | ------------- | --------------------------------------- | -------------------- |
-| **trialkit**   | **Vitest/Jest/node:test/pytest (TS/Py)** | **trials + verdict** | **Separate**  | **JSONL + HTML; No service**            | **0 / ?**            |
-| promptfoo      | Own CLI (TS/YAML)                        | --repeat             | Separate      | Local + viewer; Cloud optional          | 76 / 613             |
-| evalite        | Vitest-based CLI (TS)                    | trialCount (beta)    | ?             | ?; ?                                    | 14 / 129             |
-| vitest-evals   | Vitest + harness (TS)                    | ?                    | ?             | JSON + viewer; No service               | 2 / 48               |
-| viteval        | Vitest-based CLI (TS)                    | ?                    | ?             | Local + dashboard; No service           | 5 / 451              |
-| Braintrust     | SDK + CLI (TS/Py + more)                 | trialCount           | ?             | Platform history; Local runs too        | 28 / 116             |
-| LangSmith      | Vitest/Jest/pytest (TS/Py)               | ?                    | ?             | Platform history; Untracked runs local  | 1 / 5                |
-| DeepEval       | pytest/Vitest (TS/Py)                    | ?                    | ?             | ?; Cloud optional                       | 20 / 212             |
-| pydantic-evals | Library/CLI (Py)                         | repeat               | Separate      | ?; ?                                    | — / —                |
-| Inspect AI     | Own CLI (Py)                             | epochs               | Sample errors | JSON + viewer; No service               | — / —                |
-| Mastra evals   | Mastra/Vitest (TS)                       | ?                    | ?             | Database + Studio; Local storage option | 4 / 153              |
+| Tool           | Runs in                                  | Repeats              | Error / fail     | Results / service                       | npm deps / installed |
+| -------------- | ---------------------------------------- | -------------------- | ---------------- | --------------------------------------- | -------------------- |
+| **trialkit**   | **Vitest/Jest/node:test/pytest (TS/Py)** | **trials + verdict** | **Separate**     | **JSONL + HTML; No service**            | **0 / 2**            |
+| promptfoo      | Own CLI (TS/YAML)                        | --repeat             | Separate         | Local + viewer; Cloud optional          | 76 / 613             |
+| evalite        | Vitest-based CLI (TS)                    | trialCount (beta)    | ?                | Local SQLite; No service                | 14 / 129             |
+| vitest-evals   | Vitest + harness (TS)                    | ?                    | Errors kept      | JSON + viewer; No service               | 2 / 48               |
+| viteval        | Vitest-based CLI (TS)                    | retries on fail      | Errors fail      | Local + dashboard; No service           | 5 / 451              |
+| Braintrust     | SDK + CLI (TS/Py + more)                 | trialCount           | Errors + score 0 | Platform history; Local runs too        | 28 / 116             |
+| LangSmith      | Vitest/Jest/pytest (TS/Py)               | ?                    | ?                | Platform history; Untracked runs local  | 1 / 5                |
+| Arize Phoenix  | Vitest/Jest/pytest (TS/Py)               | repetitions          | ?                | Platform history; Untracked runs local  | 7 / 57               |
+| DeepEval       | pytest/Vitest (TS/Py)                    | --repeat             | Separate         | Local JSON/SQLite; Cloud optional       | 20 / 212             |
+| pydantic-evals | Library/CLI (Py)                         | repeat               | Separate         | ?; ?                                    | — / —                |
+| Inspect AI     | Own CLI (Py)                             | epochs               | Sample errors    | JSON + viewer; No service               | — / —                |
+| Mastra evals   | Mastra/Vitest (TS)                       | ?                    | Separate         | Database + Studio; Local storage option | 4 / 153              |
 
 <details>
-<summary>Sources and measurement scope</summary>
+<summary>Sources</summary>
 
-**Tool:** Versions and prerelease status are in the full comparison. trialkit is unpublished; Evalite uses the 1.0 beta. Retrieved 2026-11-02 to 2026-11-03.
-
-**Runner / languages:** Execution model and languages from the cited documentation, not a compatibility test. Retrieved 2026-11-03.
-
-**Repeats:** Exact documented repeat option; repeats alone do not imply a verdict policy. Retrieved 2026-11-03.
-
-**Error / fail:** Documented execution-error versus quality-failure behavior; contracts differ. Retrieved 2026-11-03.
-
-**History / hosted:** Documented local storage and when a service is needed; provider API costs are separate. Retrieved 2026-11-03.
-
-**npm footprint:** Direct dependencies / installed packages, with default optional and peer resolution in a fresh temporary directory. — means a Python distribution. Exact Vitest peer ranges and commands are in the full comparison. Retrieved 2026-11-03.
-
-A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.
-
-npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.
-
-Evalite features and install counts use the 1.0 beta, while npm latest remains 0.19.0. Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.
-
-- **trialkit:** [source 1](https://github.com/lzehrung/trialkit/blob/main/packages/core/package.json), [source 2](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json), [source 3](https://github.com/lzehrung/trialkit/blob/main/README.md), [source 4](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md).
+- **trialkit:** [source 1](https://github.com/lzehrung/trialkit/blob/main/packages/core/package.json), [source 2](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json), [source 3](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md).
 - **promptfoo:** [source 1](https://registry.npmjs.org/promptfoo/0.125.1), [source 2](https://www.promptfoo.dev/docs/usage/command-line/).
-- **evalite:** [source 1](https://registry.npmjs.org/evalite/1.0.0-beta.16), [source 2](https://v1.evalite.dev/guides/configuration), [source 3](https://registry.npmjs.org/evalite/latest).
-- **vitest-evals:** [source 1](https://registry.npmjs.org/vitest-evals/0.17.0), [source 2](https://github.com/getsentry/vitest-evals).
-- **viteval:** [source 1](https://registry.npmjs.org/viteval/0.5.9), [source 2](https://viteval.dev/).
-- **Braintrust:** [source 1](https://registry.npmjs.org/braintrust/3.42.0), [source 2](https://docs.braintrust.dev/evaluate/advanced-evaluations).
+- **evalite:** [source 1](https://registry.npmjs.org/evalite/1.0.0-beta.16), [source 2](https://v1.evalite.dev/guides/configuration), [source 3](https://v1.evalite.dev/api/evalite), [source 4](https://v1.evalite.dev/guides/quickstart/), [source 5](https://v1.evalite.dev/), [source 6](https://registry.npmjs.org/evalite/latest).
+- **vitest-evals:** [source 1](https://registry.npmjs.org/vitest-evals/0.17.0), [source 2](https://github.com/getsentry/vitest-evals), [source 3](https://github.com/getsentry/vitest-evals/blob/main/docs/architecture.md).
+- **viteval:** [source 1](https://registry.npmjs.org/viteval/0.5.9), [source 2](https://viteval.dev/), [source 3](https://viteval.dev/api/evaluate).
+- **Braintrust:** [source 1](https://registry.npmjs.org/braintrust/3.42.0), [source 2](https://docs.braintrust.dev/evaluate/advanced-evaluations), [source 3](https://docs.braintrust.dev/sdks/typescript/versions/3.43.0).
 - **LangSmith:** [source 1](https://registry.npmjs.org/langsmith/0.11.8), [source 2](https://docs.langchain.com/langsmith/vitest-jest).
-- **DeepEval:** [source 1](https://registry.npmjs.org/deepeval/0.9.24), [source 2](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd).
+- **Arize Phoenix:** [source 1](https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2), [source 2](https://arize.com/docs/phoenix/release-notes/06-2026/06-26-2026-eval-ci-pytest-vitest-jest), [source 3](https://arize.com/docs/phoenix/evaluation/integrations/vitest-jest), [source 4](https://arize.com/docs/phoenix/evaluation/integrations/pytest).
+- **DeepEval:** [source 1](https://registry.npmjs.org/deepeval/0.9.24), [source 2](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd), [source 3](https://deepeval.com/docs/command-line-interface), [source 4](https://deepeval.com/docs/evaluation-local-backend-storage).
 - **pydantic-evals:** [source 1](https://pypi.org/project/pydantic-evals/), [source 2](https://pydantic.dev/docs/ai/evals/how-to/multi-run/).
 - **Inspect AI:** [source 1](https://pypi.org/project/inspect-ai/), [source 2](https://inspect.aisi.org.uk/reference/inspect_ai.html).
-- **Mastra evals:** [source 1](https://registry.npmjs.org/@mastra%2fevals/1.10.11), [source 2](https://mastra.ai/docs/evals/overview).
+- **Mastra evals:** [source 1](https://registry.npmjs.org/@mastra%2fevals/1.10.11), [source 2](https://mastra.ai/docs/evals/overview), [source 3](https://mastra.ai/reference/evals/run-evals), [source 4](https://mastra.ai/docs/evals/experiments).
 
 </details>
 
 <!-- comparison:end -->
 
-## Start here
-
-- First eval: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest), without an API key.
-- [Guide](docs/guide.md): setup, scoring, trial policies and CI. [Python setup](python/pytest/README.md) uses the same approach with pytest.
-- Examples: [replay](examples/replay), [PR gates](examples/history), [HTTP services](examples/blackbox), [model comparisons](examples/compare-models), and [database configs](examples/config-from-db).
-
 ## Reports and CI
 
-Results are JSON Lines files. Keep past runs in `eval-history/`, then use the CLI:
+Keep past runs in a folder, then:
 
 ```sh
 pnpm exec trialkit report eval-history --by model
 pnpm exec trialkit compare eval-history eval-results --fail-on-regression
 ```
 
-Reports show pass rates, scores and individual trials. The comparison command exits nonzero for regressions. See [example reports](docs/guide.md#history-and-reports) and [gate rules](packages/cli/README.md#the-regression-rule).
+`report` shows pass rates, scores and trials as Markdown or HTML. `compare` exits 1 when the head run regressed against the base run ([the rule](packages/cli/README.md#the-regression-rule), [example reports](docs/guide.md#history-and-reports)).
 
 ## Packages
 
-Install only what you use. Each package README has setup and API details.
+Most projects need a runner adapter with `@trialkit/core`, then `trialkit` for reports and the gate. Each package README has its API.
 
 ### TypeScript
 
