@@ -29,7 +29,9 @@ const description = landing.intro
   frontmatter={{
     title: landing.tagline,
     description,
-    template: 'splash',
+    // `doc` keeps the sidebar, so the home page has the same navigation as every other page.
+    template: 'doc',
+    tableOfContents: false,
     pagefind: false,
     head: [
       { tag: 'title', content: title },
