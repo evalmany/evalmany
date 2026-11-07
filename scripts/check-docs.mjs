@@ -59,7 +59,7 @@ for (const [, type] of events.matchAll(/type: '(\w+)';/g)) {
     `spec/schemas/events.schema.json: no ${type} event`,
   );
   expect(
-    new RegExp(`\\|\\s*${type}\\s*\\|`).test(design),
+    new RegExp(`\\|\\s*\`?${type}\`?\\s*\\|`).test(design),
     `docs/design.md §11: event table has no ${type}`,
   );
 }

@@ -1,6 +1,6 @@
 # Contributing to trialkit
 
-For changes to trialkit itself. Read [AGENTS.md](AGENTS.md) for repository rules, API quality, recurring pitfalls and required documentation changes. Read [docs/design.md](docs/design.md) for the design and plan.
+For changes to trialkit itself. Read [AGENTS.md](AGENTS.md) for repository rules, API quality, recurring pitfalls and required documentation changes. Read [docs/design.md](docs/design.md) for the design.
 
 ## Layout
 

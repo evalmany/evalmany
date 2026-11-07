@@ -476,6 +476,8 @@ const replay = replayFetch(cassette, { hint: 'Record this request again.' });
 
 Use the same wrapper for task and judge calls. The [replay reference](../packages/replay/README.md) covers cassette matching, redaction, streams and files.
 
+Python has no replay package: record the HTTP replies with VCR.py and pytest-recording. See [Record and replay](../python/pytest/README.md#record-and-replay) for the recipe that makes a missing recording a trial `error`.
+
 ## History and reports
 
 Use JSON Lines history when you need trends, a pull-request gate or a comparison between runs.
