@@ -4,7 +4,7 @@
 /** One request that reached the fake `fetch`. */
 export interface RecordedRequest {
   url: string;
-  method: string | undefined;
+  method: string;
   headers: Headers;
   /** The JSON body, parsed. */
   body: unknown;
@@ -59,7 +59,8 @@ export function fakeFetch(respond: Respond = () => jsonResponse(chatCompletion()
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const recorded: RecordedRequest = {
       url: input instanceof Request ? input.url : String(input),
-      method: init?.method,
+      // Fetch normalizes standard methods, including the lowercase "post" used by OpenAI 4.
+      method: new Request(input, init).method,
       headers: new Headers(init?.headers),
       body: JSON.parse(String(init?.body)),
       signal: init?.signal,

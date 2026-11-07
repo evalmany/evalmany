@@ -17,7 +17,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-yaml = ["ruamel.yaml>=0.18,<0.20"]
+yaml = ["ruamel.yaml>=0.17.11,<0.20"]
 
 [project.urls]
 Homepage = "https://github.com/lzehrung/trialkit"

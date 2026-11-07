@@ -87,7 +87,7 @@
   "peerDependencies": {
     "@trialkit/core": "workspace:^",
     "ai": "^6.0.0 || ^7.0.0",
-    "openai": "^6.0.0 || ^7.0.0"
+    "openai": "^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
     "ai": {
@@ -106,6 +106,8 @@
     "openai": "^7.47.0",
     "openai6": "npm:openai@^6.49.0",
     "openai6-min": "npm:openai@6.0.0",
-    "openai7-min": "npm:openai@7.0.0"
+    "openai7-min": "npm:openai@7.0.0",
+    "openai4-min": "npm:openai@4.55.0",
+    "openai5-min": "npm:openai@5.0.0"
   }
 }

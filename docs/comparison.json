@@ -939,9 +939,9 @@
           "verified": true
         },
         "vitestPeer": {
-          "value": "^4.0.0 || ^5.0.0",
+          "value": "^3.2.0 || ^4.0.0 || ^5.0.0",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json",
-          "retrieved": "2026-11-03",
+          "retrieved": "2026-11-07",
           "method": "Read peerDependencies.vitest in local Vitest adapter",
           "verified": true
         },

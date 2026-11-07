@@ -87,6 +87,9 @@ jobs:
       # one, which uv.lock names.
       - if: matrix.runtime.lowest
         run: uv run --with 'pytest==8.0.0' pytest python/pytest
+      # The lowest ruamel.yaml that trialkit-cases supports; the gate used the locked version.
+      - if: matrix.runtime.lowest
+        run: uv run --with 'ruamel.yaml==0.17.11' pytest python/cases
       # The main gate tests both pinned JavaScript SDKs and the current Python SDK.
       # Repeat Python runtime and type checks with the baseline SDK on both OSes.
       - name: Test baseline OpenTelemetry SDK

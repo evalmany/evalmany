@@ -117,13 +117,13 @@ pnpm exec trialkit compare eval-history eval-results --fail-on-regression
 
 ## Packages
 
-Most projects need a runner adapter with `@trialkit/core`, then `trialkit` for reports and the gate. Each package README has its API.
+Most projects need a runner adapter with `@trialkit/core`, then `trialkit` for reports and the gate. Each package README has its API. CI tests the supported Vitest version floors.
 
 ### TypeScript
 
 | Package                                                       | Purpose                                                 |
 | ------------------------------------------------------------- | ------------------------------------------------------- |
-| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest 4 and 5                                          |
+| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest 3.2, 4 and 5                                     |
 | [`@trialkit/jest`](packages/jest/README.md)                   | Jest 29 and 30                                          |
 | [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test`                                             |
 | [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                         |

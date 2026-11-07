@@ -41,15 +41,17 @@ The Linux Node.js 26 job replays the example evals for the head and base commits
 | lint            | `pnpm lint`            | Biome for TypeScript, JSON, Markdown and YAML; ruff for Python; includes formatting                                                           |
 | typecheck       | `pnpm typecheck`       | Workspace mappings, TypeScript packages/examples, and strict mypy for Python packages and pytest quickstart                                   |
 | build           | `pnpm build`           | ESM output for each package and CommonJS where a `tsconfig.cjs.json` exists                                                                   |
-| test            | `pnpm test`            | Package tests, scripts, every example, pytest, shared spec scenarios and MLflow fixtures; examples use recordings, fakes or local services    |
+| test            | `pnpm test`            | Package tests, including SDK and case parser floors; scripts, examples, pytest, shared spec scenarios and MLflow fixtures                     |
 | verify:packages | `pnpm verify:packages` | Package policy, metadata, exports, README links, shared version, publint, attw, Python requirements, declarations and strict packed consumers |
 | smoke           | `pnpm smoke`           | Built runtime-neutral entries in Node, Bun and Deno; JSON Lines readback, suite, scorers, judges, replay and reporters                        |
 | parity          | `pnpm parity`          | Fixed-seed TypeScript/Python parity for values, events, errors, datasets, readers and scripted runs                                           |
-| test:contract   | `pnpm test:contract`   | Adapter contract suite on Vitest 4/5, Jest 29/30 and `node:test`, across filters, shards and forms                                            |
+| test:contract   | `pnpm test:contract`   | Adapter contracts on Vitest 3.2/4.0/5.0/current 5.x, Jest 29/30 and `node:test`, across filters, shards and forms                             |
 | check:docs      | `pnpm check:docs`      | Documentation names, generated report and comparison blocks, local paths in JSON data and required documentation updates                      |
 | check:changed   | `pnpm check:changed`   | Expected `vitest run --changed` selection for support-triage changes                                                                          |
 
 The root scripts run pnpm and uv workspaces directly; there is no task orchestrator. `pnpm parity` needs a build and `uv sync`. `node scripts/contract.mjs jest` runs one contract target.
+
+CI also runs `pytest python/cases` with ruamel.yaml 0.17.11 and `pytest python/pytest` with pytest 8.0.0 on the lowest-runtime jobs.
 
 ## No paid calls in tests or CI
 

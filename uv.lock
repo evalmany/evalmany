@@ -28,7 +28,7 @@ dev = [
     { name = "pytest-timeout", specifier = ">=2.3" },
     { name = "pytest-trialkit", editable = "python/pytest" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
-    { name = "ruamel-yaml", specifier = ">=0.18,<0.20" },
+    { name = "ruamel-yaml", specifier = ">=0.17.11,<0.20" },
     { name = "ruff", specifier = ">=0.9" },
     { name = "trialkit-cases", editable = "python/cases" },
     { name = "trialkit-core", editable = "python/core" },
@@ -634,7 +634,7 @@ yaml = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ruamel-yaml", marker = "extra == 'yaml'", specifier = ">=0.18,<0.20" },
+    { name = "ruamel-yaml", marker = "extra == 'yaml'", specifier = ">=0.17.11,<0.20" },
     { name = "trialkit-core", editable = "python/core" },
 ]
 provides-extras = ["yaml"]

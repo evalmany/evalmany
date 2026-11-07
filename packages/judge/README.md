@@ -8,7 +8,7 @@ Model-graded scorers for rubrics, fixed labels, and recorded agent trajectories.
 npm install --save-dev @trialkit/judge @trialkit/core
 ```
 
-`@trialkit/core` is a peer. Use `openai` or `ai` only with the matching adapter. The package runs where `crypto.subtle` is available; the adapters support `openai` and `ai` majors 6 and 7.
+`@trialkit/core` is a peer. The matching adapter uses optional peers `openai` `^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0` or `ai` `^6.0.0 || ^7.0.0`. No other dependencies: your installed SDK is used. Tests cover the floor of each supported major. The package runs where `crypto.subtle` is available.
 
 ## Example
 

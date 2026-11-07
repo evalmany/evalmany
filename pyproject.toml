@@ -18,7 +18,7 @@ dev = [
   "trialkit-scorers",
   "trialkit-judge",
   "trialkit-cases",
-  "ruamel.yaml>=0.18,<0.20",
+  "ruamel.yaml>=0.17.11,<0.20",
   "pytest>=8",
   "ruff>=0.9",
   "mypy>=2.4",

@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { EvalCase } from '@trialkit/core';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTomlCases } from '../src/toml.js';
 import { readYamlCases } from '../src/yaml.js';
 
@@ -10,6 +11,7 @@ import { readYamlCases } from '../src/yaml.js';
 vi.mock('@trialkit/core/node', () => import('../../core/src/node/index.js'));
 const folder = fileURLToPath(new URL('../../../spec/fixtures/read-case-files/', import.meta.url));
 const packageFolder = fileURLToPath(new URL('../', import.meta.url));
+const requireFromTest = createRequire(import.meta.url);
 
 interface Fixture {
   cases?: EvalCase<unknown, unknown>[];
@@ -39,6 +41,24 @@ function errorFrom(action: () => unknown): unknown {
   throw new Error('expected the reader to throw');
 }
 
+function checkFixture(
+  name: string,
+  fixture: Fixture,
+  reader: (path: string) => EvalCase<unknown, unknown>[],
+): void {
+  const file = join(folder, name);
+  if (fixture.error !== undefined) {
+    const error = errorFrom(() => inDirectory(packageFolder, () => reader(file)));
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe(
+      `${file}:${fixture.error.line}: ${fixture.error.reason.replaceAll('{file}', file)}`,
+    );
+  } else {
+    const cases = inDirectory(packageFolder, () => reader(file));
+    expect(JSON.parse(JSON.stringify(cases))).toEqual(fixture.cases);
+  }
+}
+
 describe('YAML and TOML case-file corpus', () => {
   it('covers every case file in the corpus', () => {
     const names = readdirSync(folder).filter((name) => /\.(yaml|toml)$/.test(name));
@@ -47,18 +67,8 @@ describe('YAML and TOML case-file corpus', () => {
 
   for (const [name, fixture] of Object.entries(fixtures.files)) {
     it(name, () => {
-      const file = join(folder, name);
       const reader = name.endsWith('.yaml') ? readYamlCases : readTomlCases;
-      if (fixture.error !== undefined) {
-        const error = errorFrom(() => inDirectory(packageFolder, () => reader(file)));
-        expect(error).toBeInstanceOf(TypeError);
-        expect((error as Error).message).toBe(
-          `${file}:${fixture.error?.line}: ${fixture.error?.reason.replaceAll('{file}', file)}`,
-        );
-      } else {
-        const cases = inDirectory(packageFolder, () => reader(file));
-        expect(JSON.parse(JSON.stringify(cases))).toEqual(fixture.cases);
-      }
+      checkFixture(name, fixture, reader);
     });
   }
 
@@ -92,4 +102,53 @@ describe('YAML and TOML case-file corpus', () => {
       vi.resetModules();
     }
   });
+});
+
+describe('YAML and TOML case-file corpus with minimum parsers', () => {
+  let readMinimumYaml: typeof readYamlCases;
+  let readMinimumToml: typeof readTomlCases;
+  const loaded: string[] = [];
+
+  beforeAll(async () => {
+    // Redirect only the peer lookup. The readers still load and use the real parser modules.
+    const aliases: Record<string, string> = { yaml: 'yaml-min', 'smol-toml': 'smol-toml-min' };
+    vi.resetModules();
+    vi.doMock('node:module', () => ({
+      createRequire: () => (name: string) => {
+        const parser = aliases[name] ?? name;
+        loaded.push(parser);
+        return requireFromTest(parser);
+      },
+    }));
+    try {
+      // A fresh import captures the mocked peer resolver, unlike the static imports above.
+      ({ readYamlCases: readMinimumYaml } = await import('../src/yaml.js'));
+      ({ readTomlCases: readMinimumToml } = await import('../src/toml.js'));
+    } finally {
+      vi.doUnmock('node:module');
+      vi.resetModules();
+    }
+  });
+
+  it('uses the supported floor of each parser', () => {
+    for (const [name, version] of [
+      ['yaml-min', '2.8.3'],
+      ['smol-toml-min', '1.4.0'],
+    ] as const) {
+      const manifest = JSON.parse(
+        readFileSync(join(packageFolder, 'node_modules', name, 'package.json'), 'utf8'),
+      ) as { version: string };
+      expect(manifest.version).toBe(version);
+    }
+  });
+
+  for (const [name, fixture] of Object.entries(fixtures.files)) {
+    it(name, () => {
+      const yaml = name.endsWith('.yaml');
+      const reader = yaml ? readMinimumYaml : readMinimumToml;
+      loaded.length = 0;
+      checkFixture(name, fixture, reader);
+      expect(loaded).toEqual([yaml ? 'yaml-min' : 'smol-toml-min']);
+    });
+  }
 });

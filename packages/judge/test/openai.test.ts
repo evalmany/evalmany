@@ -1,5 +1,7 @@
 import { isInfrastructureError, type ModelMessage, type ModelRequest } from '@trialkit/core';
 import OpenAI7 from 'openai';
+import OpenAI4Min, { type ClientOptions as OpenAI4Options } from 'openai4-min';
+import OpenAI5Min from 'openai5-min';
 import OpenAI6 from 'openai6';
 import OpenAI6Min from 'openai6-min';
 import OpenAI7Min from 'openai7-min';
@@ -19,8 +21,8 @@ interface Connection {
   fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
 
-// The adapter takes the app's own client. Each test runs with the real SDK classes of both majors,
-// so the structural client type is checked against them too, and the SDK builds every request.
+// The adapter takes the app's own client. The real SDK classes build every request; the return type
+// also checks each installed major and floor against the structural client type.
 const sdks: [name: string, connect: (connection: Connection) => OpenAIChatClient][] = [
   ['openai 7', (connection) => new OpenAI7({ apiKey: 'sk-test', maxRetries: 0, ...connection })],
   ['openai 6', (connection) => new OpenAI6({ apiKey: 'sk-test', maxRetries: 0, ...connection })],
@@ -31,6 +33,21 @@ const sdks: [name: string, connect: (connection: Connection) => OpenAIChatClient
   [
     'openai 6.0.0',
     (connection) => new OpenAI6Min({ apiKey: 'sk-test', maxRetries: 0, ...connection }),
+  ],
+  [
+    'openai 5.0.0',
+    (connection) => new OpenAI5Min({ apiKey: 'sk-test', maxRetries: 0, ...connection }),
+  ],
+  [
+    'openai 4.55.0',
+    (connection) =>
+      new OpenAI4Min({
+        apiKey: 'sk-test',
+        maxRetries: 0,
+        ...connection,
+        // OpenAI 4 types its injected fetch as node-fetch; the fake uses web Fetch objects.
+        fetch: connection.fetch as unknown as OpenAI4Options['fetch'],
+      }),
   ],
 ];
 

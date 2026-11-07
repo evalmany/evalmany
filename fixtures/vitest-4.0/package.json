@@ -2,7 +2,7 @@
   "name": "fixture-vitest-4.0",
   "version": "0.0.0",
   "private": true,
-  "description": "Runs the contract suite (fixtures/contract) on the lowest supported Vitest.",
+  "description": "Runs the contract suite (fixtures/contract) on the lowest Vitest 4.",
   "type": "module",
   "devDependencies": {
     "@trialkit/core": "workspace:*",

@@ -9,6 +9,8 @@ pip install trialkit-cases
 pip install 'trialkit-cases[yaml]'  # also install the YAML parser
 ```
 
+The `yaml` extra accepts `ruamel.yaml>=0.17.11,<0.20`. No other dependencies: your installed parser is used. CI runs the case-file tests with ruamel.yaml 0.17.11 and the locked version.
+
 ## Read cases
 
 ```python
