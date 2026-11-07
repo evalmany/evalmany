@@ -20,12 +20,17 @@ const specReadme = read('spec/README.md');
 const agents = read('AGENTS.md');
 const designPackages = design.slice(
   design.indexOf('## 5. Architecture'),
-  design.indexOf('**Package format'),
+  design.indexOf('## 6. Core API'),
 );
 
-// A line of the design's package list starts with the name of the package. (A search of the whole
+// A row of a package table in design §5 starts with the name of the package. (A search of the whole
 // section would find `trialkit`, the name of the CLI, in any line.)
-const listed = (name) => designPackages.split(/\r?\n/).some((line) => line.startsWith(`${name} `));
+const listed = (name) =>
+  designPackages
+    .split(/\r?\n/)
+    .some((line) =>
+      new RegExp(`^\\|\\s*\`?${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\`?\\s*\\|`).test(line),
+    );
 
 // Each TypeScript package: its own README, and a line in the design's package list.
 for (const dir of list('packages')) {
