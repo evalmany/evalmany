@@ -395,6 +395,20 @@ Use majority for a smoke signal, not as a rate measurement.
 
 At a true 70% pass rate, majority-of-three passes 78% of runs. Compare fixed trial pass rates with intervals; one trial is not a gate for a nondeterministic task.
 
+## Time limits
+
+Use these options when a model call is slow or can hang. You do not need to change the runner's config.
+
+```ts
+describeEval('triage', { task, trials: 5, trialTimeoutMs: 30_000, runTimeoutMs: 600_000 }, (it) => {
+  // ...
+});
+```
+
+- The adapter turns off the runner's own timeout for the eval's tests and closing hook only: Vitest `timeout: 0`, the longest timer of Jest and node:test, and `timeout(0)` for pytest-timeout. Other tests keep `testTimeout`, `hookTimeout` and their marks. A `timeout` mark that you put on a pytest eval stays in force.
+- `trialTimeoutMs` (default 120 s) limits each trial; a trial that runs over ends in `error`, not `fail`. `runTimeoutMs` (default off) limits the whole eval. `errorRetries` and `maxErrors` limit retries and outage loops. Python uses `trial_timeout_ms` and `run_timeout_ms`.
+- node:test 22.23.4 also applies `--test-timeout` to each whole file, and the adapter cannot change that. Leave the flag out, or run eval files in their own command.
+
 ## Set checks and thresholds
 
 Use a set check when a requirement applies to a slice or to the whole eval.
