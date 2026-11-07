@@ -1,0 +1,6 @@
+cases:
+  - id: crlf
+    input: |
+      first line
+      second line
+    expected: "normalized"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO
@@ -48,6 +48,33 @@ def read_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
         last = _read_csv_cases(file, cases, ids)
     if not cases:
         raise _problem(file, last or 1, "the file has no cases")
+    return cases
+
+
+def cases_from_rows(
+    rows: object, *, path: str | os.PathLike[str], lines: Sequence[int] | None = None
+) -> list[EvalCase[Any, Any]]:
+    """Validate parsed case rows, using `path` and optional source lines in errors."""
+    file = os.fspath(path)
+    if not isinstance(file, str) or file == "":
+        raise TypeError(
+            f"cases_from_rows: path must be a non-empty string, got {describe_value(file)}"
+        )
+    if not isinstance(rows, list):
+        raise _problem(file, 1, "cases must be an array")
+    if not rows:
+        raise _problem(file, 1, "the file has no cases")
+    if lines is not None and (
+        not isinstance(lines, Sequence)
+        or isinstance(lines, str | bytes | bytearray)
+        or len(lines) != len(rows)
+        or any(isinstance(line, bool) or not isinstance(line, int) or line < 1 for line in lines)
+    ):
+        raise TypeError("cases_from_rows: lines must have one positive integer per row")
+    cases: list[EvalCase[Any, Any]] = []
+    ids: set[str] = set()
+    for index, row in enumerate(rows):
+        _add_case(file, lines[index] if lines is not None else 1, row, cases, ids)
     return cases
 
 

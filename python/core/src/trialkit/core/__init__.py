@@ -1,4 +1,4 @@
-from trialkit.core.cases import read_cases
+from trialkit.core.cases import cases_from_rows, read_cases
 from trialkit.core.checks import rate, tag
 from trialkit.core.context import TrialContext
 from trialkit.core.definitions import (
@@ -117,6 +117,7 @@ __all__ = [
     "TrialStarted",
     "UsageBy",
     "Verdict",
+    "cases_from_rows",
     "console_reporter",
     "dataset_hash",
     "is_infrastructure_error",

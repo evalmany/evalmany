@@ -1,0 +1,7 @@
+[[cases]]
+id = "same"
+input = "first"
+
+[[cases]]
+id = "same"
+input = "second"

@@ -30,7 +30,7 @@ const FORBIDDEN_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 // What a Python distribution may require besides the trialkit distributions: the technology that
 // it integrates. The TypeScript packages list the same as peers.
-const PYTHON_INTEGRATIONS = { 'pytest-trialkit': ['pytest'] };
+const PYTHON_INTEGRATIONS = { 'pytest-trialkit': ['pytest'], 'trialkit-cases': ['ruamel.yaml'] };
 // A peer can supply modules under other package names: Jest provides `@jest/globals` to the test
 // files, and to the packages that they import.
 const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
@@ -91,8 +91,10 @@ const pythonRules = [
   (project, names) =>
     requirementsOf(project).flatMap((text) => {
       const { name, clauses } = parseRequirement(text);
-      const allowed = [...names, ...(PYTHON_INTEGRATIONS[project.name] ?? [])];
-      const problems = allowed.includes(name)
+      // PEP 503: `ruamel.yaml` and `ruamel-yaml` name one distribution.
+      const normal = (value) => value.toLowerCase().replace(/[-_.]+/g, '-');
+      const allowed = [...names, ...(PYTHON_INTEGRATIONS[project.name] ?? [])].map(normal);
+      const problems = allowed.includes(normal(name))
         ? []
         : [`requirement ${text}: not a trialkit distribution or an integration of ${project.name}`];
       const exact = clauses.some(

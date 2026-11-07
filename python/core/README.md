@@ -189,6 +189,8 @@ Events are dicts with the camelCase fields of the [event schema](https://github.
 
 `read_cases(path)` reads UTF-8 `.jsonl` or `.csv` into ordered `EvalCase` values. JSON Lines requires `id` and `input` and accepts `expected`, `tags`, `metadata`, `skip` and `xfail`. CSV requires `id,input`; optional `expected` and `tags` are strings, tags use `;`, and other columns become string metadata. Empty expected cells are absent. Invalid or empty files and duplicate or empty ids raise `TypeError` with the path and physical line. See the [case file contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#cases-from-a-file).
 
+`cases_from_rows(rows, *, path, lines=None)` validates parsed case rows with the same rules and returns `EvalCase` values. It uses `path` in errors; the path need not name an existing file. `lines`, when given, has one positive physical line number per row.
+
 ## Reading JSON Lines files
 
 `read_runs(paths, *, attachments=None)` returns an iterator of `FileRuns(file, runs, problems)`. Paths are a list or tuple of files or directories; directories are searched recursively for `.jsonl`. Files sort by UTF-16 path order and real paths are read once. An explicitly named missing path raises `FileNotFoundError`. Directory symlinks found during traversal are not followed.

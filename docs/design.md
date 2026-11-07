@@ -134,6 +134,7 @@ TypeScript (packages/); every package except core has @trialkit/core as a peer, 
 @trialkit/jest             (built)                  peer jest ^29.0.0 || ^30.0.0: `describeEval` (the test form) and `evalSuite`
 @trialkit/node-test        (built)                  no other peer (node:test is part of Node.js): `describeEval` (the test form) and `evalSuite`
 @trialkit/replay           (built)                  no other peer: `recordingFetch` and `replayFetch`, record and replay of HTTP calls, including JSON bodies and text response streams, in a JSON cassette; subpath /node (loadCassette, saveCassette)
+@trialkit/cases            (built)                  case files in YAML and TOML (`{ cases: [...] }`, the fields of a JSON Lines row): subpaths /yaml (`readYamlCases`; optional peer yaml ^2.8.0, YAML 1.2 core schema) and /toml (`readTomlCases`; optional peer smol-toml ^1.4.0)
 @trialkit/report-junit     (built)                  no other peer (JUnit XML, one file per run)
 @trialkit/report-allure    (later)                  peer allure-js-commons
 @trialkit/report-otel      (built)                  peer @opentelemetry/api ^1.0.0 (spans through the app's tracer provider)
@@ -144,6 +145,7 @@ trialkit                   (built)                  the CLI, an unscoped package
 Python (python/, a uv workspace; PEP 420 namespace `trialkit`)
 trialkit-core              (built)                  no dependencies: the types, `run_eval` and `start_run`, policies, outcomes, stats, set checks, events, the console and JSON Lines reporters, canonical JSON, the dataset hash and `read_runs`; `trialkit.core.util` (shared helpers) and `trialkit.core.adapter` (`create_suite`, and `eval_settings` and `create_eval_suite` for the test form: the shared code of runner adapters)
 trialkit-scorers           (built)                  dependency trialkit-core only: deterministic scorers
+trialkit-cases             (built)                  dependency trialkit-core; `read_yaml_cases` (extra `yaml`: ruamel.yaml, YAML 1.2) and `read_toml_cases` (standard library `tomllib`)
 trialkit-judge             (built)                  dependency trialkit-core only: judges, calibration and an OpenAI-compatible client over urllib
 pytest-trialkit            (built)                  dependencies trialkit-core and pytest>=8,<10: the adapter `trialkit.pytest` (`describe_eval` and `eval_case`, the test form, with the fixtures `run` and `score`; `eval_suite`) and its plugin, the top-level package `pytest_trialkit` (entry point of the group `pytest11`)
 trialkit-model-*           (not built)              one per other provider SDK
@@ -940,7 +942,7 @@ The practical guide, with code, is [guide.md](guide.md). It covers the unit test
 
 **Decided** (each decision is recorded where it applies)
 
-- Local JSON Lines and CSV case files are in `@trialkit/core/node`, with the Python twin in `trialkit.core`. They do not need a new package (section 6).
+- JSON Lines and CSV case files are in `@trialkit/core/node`, with the Python twin in `trialkit.core`. YAML and TOML case files are in `@trialkit/cases` and `trialkit-cases`, with the parsers as optional peers or extras, so core keeps no dependencies. They refuse documents deeper than 64 levels, because the Python parsers recurse (section 5).
 - Python's OpenAI-compatible client lives in `trialkit-judge` and uses the standard library. It covers Databricks Unity Gateway without a separate model distribution (sections 5 and 9).
 - Trajectory checks reuse core spans and the existing scorer/judge packages. OpenTelemetry ingestion is an explicit core subpath, not a new package or an automatic tracing hook (sections 6 and 8).
 

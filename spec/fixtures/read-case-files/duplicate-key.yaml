@@ -1,0 +1,4 @@
+cases:
+  - id: duplicate-key
+    input: first
+    input: second

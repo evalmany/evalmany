@@ -278,6 +278,8 @@ The `@trialkit/core/node` subpath uses file APIs and works in Node.js, Bun, and 
 
 `readCases(path)` reads one UTF-8 `.jsonl` or `.csv` file into ordered `EvalCase<unknown, unknown>[]`; it has no options. JSON Lines accepts `id`, `input`, `expected`, `tags`, `metadata`, `skip`, and `xfail`. CSV requires `id` and `input`; `expected` and semicolon-separated `tags` are optional, and other columns become string metadata. Invalid, empty, or duplicate rows throw a `TypeError` with path, physical line, and reason.
 
+`casesFromRows(rows, path, lines?)` validates parsed rows for another file reader with the same case, id, metadata, and JSON rules as `readCases`. `lines` optionally gives the one-based source line of each row.
+
 #### Reading JSON Lines files
 
 `readRuns(paths, options?)` returns an `AsyncIterable<FileRuns>`. It accepts non-empty file paths and recursively scans `.jsonl` files below named directories, reads each physical file once, and reports bad lines rather than stopping the history scan.

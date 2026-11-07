@@ -130,6 +130,7 @@ Most projects need a runner adapter with `@trialkit/core`, then `trialkit` for r
 | [`@trialkit/scorers`](packages/scorers/README.md)             | Exact match, regex, schema validation and other scorers |
 | [`@trialkit/judge`](packages/judge/README.md)                 | LLM judges and calibration; OpenAI and AI SDK clients   |
 | [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                  |
+| [`@trialkit/cases`](packages/cases/README.md)                 | Cases from YAML and TOML files                          |
 | [`trialkit`](packages/cli/README.md)                          | Reports and regression gates                            |
 | [`@trialkit/report-junit`](packages/report-junit/README.md)   | JUnit XML                                               |
 | [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                           |
@@ -142,6 +143,7 @@ Most projects need a runner adapter with `@trialkit/core`, then `trialkit` for r
 | [`pytest-trialkit`](python/pytest/README.md)               | pytest 8 and 9                                          |
 | [`trialkit-core`](python/core/README.md)                   | Python core                                             |
 | [`trialkit-scorers`](python/scorers/README.md)             | Python deterministic scorers                            |
+| [`trialkit-cases`](python/cases/README.md)                 | Python cases from YAML and TOML files                   |
 | [`trialkit-judge`](python/judge/README.md)                 | Python judges, calibration and OpenAI-compatible client |
 | [`trialkit-report-mlflow`](python/report-mlflow/README.md) | Python MLflow reporter                                  |
 

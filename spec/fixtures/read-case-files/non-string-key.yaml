@@ -1,0 +1,4 @@
+cases:
+  - id: non-string-key
+    input:
+      1: one

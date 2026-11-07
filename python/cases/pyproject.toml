@@ -1,0 +1,32 @@
+[project]
+name = "trialkit-cases"
+version = "0.1.0"
+description = "Read trialkit eval cases from YAML and TOML files."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["trialkit-core>=0.1.0,<0.2"]
+keywords = ["eval", "evals", "llm", "testing", "trialkit"]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Testing",
+  "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+yaml = ["ruamel.yaml>=0.18,<0.20"]
+
+[project.urls]
+Homepage = "https://github.com/lzehrung/trialkit"
+Repository = "https://github.com/lzehrung/trialkit"
+Issues = "https://github.com/lzehrung/trialkit/issues"
+
+[build-system]
+requires = ["uv_build>=0.12,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "trialkit.cases"

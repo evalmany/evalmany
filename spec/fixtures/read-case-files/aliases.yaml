@@ -1,0 +1,6 @@
+cases:
+  - id: original
+    input: &shared
+      message: copied
+  - id: alias
+    input: *shared

@@ -1,0 +1,454 @@
+{
+  "description": "Each YAML or TOML file yields these cases or throws a TypeError at this line with this reason. {file} stands for its path. YAML uses 1.2 core scalars, rejects aliases, and accepts only JSON values.",
+  "files": {
+    "aliases.yaml": {
+      "error": { "line": 6, "reason": "YAML aliases are not supported" }
+    },
+    "binary.yaml": {
+      "error": { "line": 3, "reason": "YAML binary values are not supported" }
+    },
+    "cases-not-array.yaml": {
+      "error": { "line": 1, "reason": "cases must be an array" }
+    },
+    "crlf.yaml": {
+      "cases": [
+        {
+          "id": "crlf",
+          "input": "first line\nsecond line\n",
+          "expected": "normalized"
+        }
+      ]
+    },
+    "duplicate-id.yaml": {
+      "error": {
+        "line": 4,
+        "reason": "dataset \"{file}\" has two cases with id \"same\""
+      }
+    },
+    "duplicate-key.yaml": {
+      "error": { "line": 4, "reason": "YAML mapping keys must be unique" }
+    },
+    "empty.yaml": {
+      "error": { "line": 1, "reason": "the file has no cases" }
+    },
+    "inexact-integer.yaml": {
+      "error": { "line": 3, "reason": "integer is not exactly a double" }
+    },
+    "invalid-syntax.yaml": {
+      "error": { "line": 3, "reason": "invalid YAML document" }
+    },
+    "missing-input.yaml": {
+      "error": { "line": 2, "reason": "dataset.cases[0].input is required" }
+    },
+    "missing-cases.yaml": {
+      "error": {
+        "line": 1,
+        "reason": "the document must be a mapping with a cases array"
+      }
+    },
+    "multi-document.yaml": {
+      "error": { "line": 5, "reason": "YAML file must contain one document" }
+    },
+    "nan.yaml": {
+      "error": { "line": 3, "reason": "YAML non-finite numbers are not supported" }
+    },
+    "negative-infinity.yaml": {
+      "error": { "line": 3, "reason": "YAML non-finite numbers are not supported" }
+    },
+    "non-string-key.yaml": {
+      "error": { "line": 4, "reason": "YAML mapping keys must be strings" }
+    },
+    "not-a-mapping.yaml": {
+      "error": {
+        "line": 1,
+        "reason": "the document must be a mapping with a cases array"
+      }
+    },
+    "positive-infinity.yaml": {
+      "error": { "line": 3, "reason": "YAML non-finite numbers are not supported" }
+    },
+    "set.yaml": {
+      "error": { "line": 3, "reason": "YAML sets are not supported" }
+    },
+    "tag.yaml": {
+      "error": { "line": 3, "reason": "YAML tags are not supported" }
+    },
+    "timestamp-tag.yaml": {
+      "error": { "line": 3, "reason": "YAML timestamps are not supported" }
+    },
+    "timestamp.yaml": {
+      "error": { "line": 3, "reason": "YAML timestamps are not supported" }
+    },
+    "toml-cases-not-array.toml": {
+      "error": { "line": 1, "reason": "cases must be an array" }
+    },
+    "toml-date.toml": {
+      "error": { "line": 1, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-datetime.toml": {
+      "error": { "line": 1, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-duplicate-id.toml": {
+      "error": {
+        "line": 1,
+        "reason": "dataset \"{file}\" has two cases with id \"same\""
+      }
+    },
+    "toml-empty.toml": {
+      "error": { "line": 1, "reason": "the file has no cases" }
+    },
+    "toml-inexact-integer.toml": {
+      "error": { "line": 1, "reason": "integer is not exactly a double" }
+    },
+    "toml-invalid-syntax.toml": {
+      "error": { "line": 3, "reason": "invalid TOML document" }
+    },
+    "toml-missing-input.toml": {
+      "error": { "line": 1, "reason": "dataset.cases[0].input is required" }
+    },
+    "toml-missing-cases.toml": {
+      "error": {
+        "line": 1,
+        "reason": "the document must be a mapping with a cases array"
+      }
+    },
+    "toml-nan.toml": {
+      "error": { "line": 1, "reason": "TOML non-finite numbers are not supported" }
+    },
+    "toml-negative-infinity.toml": {
+      "error": { "line": 1, "reason": "TOML non-finite numbers are not supported" }
+    },
+    "toml-positive-infinity.toml": {
+      "error": { "line": 1, "reason": "TOML non-finite numbers are not supported" }
+    },
+    "toml-time.toml": {
+      "error": { "line": 1, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-unknown-top-level.toml": {
+      "error": { "line": 1, "reason": "the document has unknown key \"title\"" }
+    },
+    "unknown-top-level.yaml": {
+      "error": { "line": 1, "reason": "the document has unknown key \"title\"" }
+    },
+    "valid.toml": {
+      "cases": [
+        {
+          "id": "toml-multiline",
+          "input": "This is a long input string.\nIt keeps line breaks, emoji 😀, and non-ASCII text.\nA user can keep several paragraphs here without JSON escapes.\n\nThe final paragraph stays part of the value.\n",
+          "expected": { "category": "billing", "confidence": 1 },
+          "tags": ["toml", "unicode"],
+          "metadata": { "source": "corpus", "reviewed": true, "priority": 2 }
+        },
+        {
+          "id": "toml-structured",
+          "input": {
+            "message": "こんにちは",
+            "values": [true, false, "null"],
+            "exact_large_integer": 9007199254740994
+          },
+          "xfail": "known issue"
+        }
+      ]
+    },
+    "valid.yaml": {
+      "cases": [
+        {
+          "id": "yaml-core",
+          "input": {
+            "no": "no",
+            "on": "on",
+            "decimal": 10,
+            "exact_large_integer": 9007199254740994,
+            "binary_looking": "0b10",
+            "separators": "1_000",
+            "equals": "=",
+            "merge": "<<",
+            "exponent": 10,
+            "unicode": "café 😀",
+            "quoted_date": "2026-11-07"
+          },
+          "expected": "This is a long expected answer.\nIt keeps line breaks, emoji 😀, and non-ASCII text.\nA user can keep several paragraphs here without JSON escapes.\n\nThe final paragraph stays part of the value.",
+          "tags": ["yaml", "unicode"],
+          "metadata": { "source": "corpus", "reviewed": true, "priority": 2 }
+        },
+        {
+          "id": "null-marks",
+          "input": null,
+          "expected": false
+        }
+      ]
+    },
+    "depth-2000.yaml": {
+      "error": { "line": 3, "reason": "nested deeper than 64 levels" }
+    },
+    "depth-64.yaml": {
+      "cases": [
+        {
+          "id": "depth-64",
+          "input": [
+            [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          [
+                            [
+                              [
+                                [
+                                  [
+                                    [
+                                      [
+                                        [
+                                          [
+                                            [
+                                              [
+                                                [
+                                                  [
+                                                    [
+                                                      [
+                                                        [
+                                                          [
+                                                            [
+                                                              [
+                                                                [
+                                                                  [
+                                                                    [
+                                                                      [
+                                                                        [
+                                                                          [
+                                                                            [
+                                                                              [
+                                                                                [
+                                                                                  [
+                                                                                    [
+                                                                                      [
+                                                                                        [
+                                                                                          [
+                                                                                            [
+                                                                                              [
+                                                                                                [
+                                                                                                  [
+                                                                                                    [
+                                                                                                      [
+                                                                                                        [
+                                                                                                          [
+                                                                                                            [
+                                                                                                              [
+                                                                                                                [
+                                                                                                                  [
+                                                                                                                    [
+                                                                                                                      [
+                                                                                                                        [
+                                                                                                                          [
+                                                                                                                            [
+                                                                                                                              [
+                                                                                                                                [
+                                                                                                                                  [
+                                                                                                                                    0
+                                                                                                                                  ]
+                                                                                                                                ]
+                                                                                                                              ]
+                                                                                                                            ]
+                                                                                                                          ]
+                                                                                                                        ]
+                                                                                                                      ]
+                                                                                                                    ]
+                                                                                                                  ]
+                                                                                                                ]
+                                                                                                              ]
+                                                                                                            ]
+                                                                                                          ]
+                                                                                                        ]
+                                                                                                      ]
+                                                                                                    ]
+                                                                                                  ]
+                                                                                                ]
+                                                                                              ]
+                                                                                            ]
+                                                                                          ]
+                                                                                        ]
+                                                                                      ]
+                                                                                    ]
+                                                                                  ]
+                                                                                ]
+                                                                              ]
+                                                                            ]
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    "depth-65.yaml": {
+      "error": { "line": 65, "reason": "nested deeper than 64 levels" }
+    },
+    "toml-depth-2000.toml": {
+      "error": { "line": 1, "reason": "nested deeper than 64 levels" }
+    },
+    "toml-depth-64.toml": {
+      "cases": [
+        {
+          "id": "toml-depth-64",
+          "input": [
+            [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          [
+                            [
+                              [
+                                [
+                                  [
+                                    [
+                                      [
+                                        [
+                                          [
+                                            [
+                                              [
+                                                [
+                                                  [
+                                                    [
+                                                      [
+                                                        [
+                                                          [
+                                                            [
+                                                              [
+                                                                [
+                                                                  [
+                                                                    [
+                                                                      [
+                                                                        [
+                                                                          [
+                                                                            [
+                                                                              [
+                                                                                [
+                                                                                  [
+                                                                                    [
+                                                                                      [
+                                                                                        [
+                                                                                          [
+                                                                                            [
+                                                                                              [
+                                                                                                [
+                                                                                                  [
+                                                                                                    [
+                                                                                                      [
+                                                                                                        [
+                                                                                                          [
+                                                                                                            [
+                                                                                                              [
+                                                                                                                [
+                                                                                                                  [
+                                                                                                                    [
+                                                                                                                      [
+                                                                                                                        [
+                                                                                                                          [
+                                                                                                                            [
+                                                                                                                              [
+                                                                                                                                [
+                                                                                                                                  [
+                                                                                                                                    0
+                                                                                                                                  ]
+                                                                                                                                ]
+                                                                                                                              ]
+                                                                                                                            ]
+                                                                                                                          ]
+                                                                                                                        ]
+                                                                                                                      ]
+                                                                                                                    ]
+                                                                                                                  ]
+                                                                                                                ]
+                                                                                                              ]
+                                                                                                            ]
+                                                                                                          ]
+                                                                                                        ]
+                                                                                                      ]
+                                                                                                    ]
+                                                                                                  ]
+                                                                                                ]
+                                                                                              ]
+                                                                                            ]
+                                                                                          ]
+                                                                                        ]
+                                                                                      ]
+                                                                                    ]
+                                                                                  ]
+                                                                                ]
+                                                                              ]
+                                                                            ]
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    "toml-depth-65.toml": {
+      "error": { "line": 1, "reason": "nested deeper than 64 levels" }
+    }
+  }
+}

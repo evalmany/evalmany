@@ -1,0 +1,18 @@
+#:schema ../../schemas/cases.schema.json
+[[cases]]
+id = "toml-multiline"
+input = """
+This is a long input string.
+It keeps line breaks, emoji 😀, and non-ASCII text.
+A user can keep several paragraphs here without JSON escapes.
+
+The final paragraph stays part of the value.
+"""
+expected = { category = "billing", confidence = 1 }
+tags = ["toml", "unicode"]
+metadata = { source = "corpus", reviewed = true, priority = 2 }
+
+[[cases]]
+id = "toml-structured"
+input = { message = "こんにちは", values = [true, false, "null"], exact_large_integer = 9007199254740994 }
+xfail = "known issue"

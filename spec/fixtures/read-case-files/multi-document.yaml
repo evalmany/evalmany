@@ -1,0 +1,8 @@
+---
+cases:
+  - id: first
+    input: one
+---
+cases:
+  - id: second
+    input: two

@@ -168,6 +168,29 @@ const dataset = { id: 'support-tickets-v1', cases: await readCases('tickets.json
 
 JSON Lines rows have `id` and `input`, with optional `expected`, `tags`, `xfail` and `metadata`; values can be objects. CSV uses `id,input,expected,tags`, with `;`-separated tags and other columns as string metadata. The reader returns unknown values, identifies a bad row by path and physical line, and gives file and code datasets the same hash. See the [core reader](../packages/core/README.md#cases-from-a-file).
 
+For long or multi-line inputs, keep cases in YAML or TOML with [`@trialkit/cases`](../packages/cases/README.md) (Python: [`trialkit-cases`](../python/cases/README.md)). The file has one `cases` list with the same fields. The readers are synchronous, so a test file can declare cases without top-level `await`, and the parser is an optional peer, so core stays dependency-free:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/lzehrung/trialkit/main/spec/schemas/cases.schema.json
+cases:
+  - id: double-charge
+    tags: [regression]
+    input: |
+      Hi, I was charged twice for my March invoice.
+      The second charge appeared on the 14th.
+    expected: billing
+```
+
+```ts
+import { readYamlCases } from '@trialkit/cases/yaml';
+
+describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
+  it.for(readYamlCases('evals/tickets.yaml'))('$id', async ({ input, expected }, { run }) => {
+    expect((await run(input)).category).toBe(expected);
+  });
+});
+```
+
 ## Agent sessions
 
 Use spans when an agent's calls, tools or intermediate messages are part of the behavior to assess.

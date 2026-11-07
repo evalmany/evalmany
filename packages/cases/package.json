@@ -1,0 +1,88 @@
+{
+  "name": "@trialkit/cases",
+  "version": "0.1.0",
+  "description": "Read trialkit eval cases from YAML and TOML files.",
+  "keywords": [
+    "trialkit",
+    "eval",
+    "llm",
+    "dataset",
+    "yaml",
+    "toml"
+  ],
+  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/cases#readme",
+  "bugs": {
+    "url": "https://github.com/lzehrung/trialkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "directory": "packages/cases"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "typesVersions": {
+    "*": {
+      "yaml": [
+        "./dist/cjs/yaml.d.ts"
+      ],
+      "toml": [
+        "./dist/cjs/toml.d.ts"
+      ]
+    }
+  },
+  "exports": {
+    "./yaml": {
+      "import": {
+        "types": "./dist/esm/yaml.d.ts",
+        "default": "./dist/esm/yaml.js"
+      },
+      "require": {
+        "types": "./dist/cjs/yaml.d.ts",
+        "default": "./dist/cjs/yaml.js"
+      }
+    },
+    "./toml": {
+      "import": {
+        "types": "./dist/esm/toml.d.ts",
+        "default": "./dist/esm/toml.js"
+      },
+      "require": {
+        "types": "./dist/cjs/toml.d.ts",
+        "default": "./dist/cjs/toml.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@trialkit/core": "workspace:^",
+    "smol-toml": "^1.4.0",
+    "yaml": "^2.8.0"
+  },
+  "peerDependenciesMeta": {
+    "smol-toml": {
+      "optional": true
+    },
+    "yaml": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "smol-toml": "^1.9.1",
+    "yaml": "^2.9.1"
+  }
+}

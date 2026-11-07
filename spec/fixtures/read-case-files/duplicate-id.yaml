@@ -1,0 +1,5 @@
+cases:
+  - id: same
+    input: first
+  - id: same
+    input: second

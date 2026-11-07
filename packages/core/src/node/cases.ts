@@ -36,6 +36,42 @@ export async function readCases(path: string): Promise<EvalCase<unknown, unknown
   return cases;
 }
 
+/**
+ * Validates parsed case rows with the same rules as `readCases`. `lines`, when supplied, gives the
+ * one-based source line of each row; otherwise validation problems name line 1.
+ */
+export function casesFromRows(
+  rows: unknown,
+  path: string,
+  lines?: readonly number[],
+): EvalCase<unknown, unknown>[] {
+  if (typeof path !== 'string' || path === '') {
+    throw new TypeError(
+      `casesFromRows: path must be a non-empty string, got ${describeValue(path)}`,
+    );
+  }
+  if (!Array.isArray(rows)) throw problem(path, 1, 'cases must be an array');
+  if (
+    lines !== undefined &&
+    !(
+      Array.isArray(lines) &&
+      lines.length === rows.length &&
+      lines.every((line) => Number.isSafeInteger(line) && line > 0)
+    )
+  ) {
+    throw new TypeError(
+      `casesFromRows: lines must be one positive integer per row, got ${describeValue(lines)}`,
+    );
+  }
+  const cases: EvalCase<unknown, unknown>[] = [];
+  const ids = new Set<string>();
+  for (const [index, value] of rows.entries()) {
+    addCase(path, lines?.[index] ?? 1, value, cases, ids);
+  }
+  if (cases.length === 0) throw problem(path, 1, 'the file has no cases');
+  return cases;
+}
+
 async function readJsonCases(
   path: string,
   cases: EvalCase<unknown, unknown>[],

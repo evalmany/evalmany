@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schemas/cases.schema.json
+cases:
+  - id: yaml-core
+    input:
+      no: no
+      on: on
+      decimal: 010
+      exact_large_integer: 9007199254740994
+      binary_looking: 0b10
+      separators: 1_000
+      equals: =
+      merge: <<
+      exponent: .1e2
+      unicode: café 😀
+      quoted_date: "2026-11-07"
+    expected: |-
+      This is a long expected answer.
+      It keeps line breaks, emoji 😀, and non-ASCII text.
+      A user can keep several paragraphs here without JSON escapes.
+
+      The final paragraph stays part of the value.
+    tags: [yaml, unicode]
+    metadata: { source: corpus, reviewed: true, priority: 2 }
+  - id: null-marks
+    input: null
+    expected: false
+    skip: null
+    xfail: null

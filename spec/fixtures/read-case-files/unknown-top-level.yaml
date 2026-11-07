@@ -1,0 +1,4 @@
+title: not-a-case-file
+cases:
+  - id: present
+    input: value

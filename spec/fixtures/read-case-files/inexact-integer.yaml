@@ -1,0 +1,3 @@
+cases:
+  - id: inexact-integer
+    input: 9007199254740993
