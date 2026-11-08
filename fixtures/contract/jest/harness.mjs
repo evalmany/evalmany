@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const command = (dir, args) => [join(dir, 'node_modules/jest/bin/jest.js'), '--runInBand', ...args];
 export default {
   name: 'jest',
-  workspaces: ['jest-29', 'jest-30'],
+  workspaces: ['jest-29.0.0', 'jest-29', 'jest-30.0.0', 'jest-30'],
   packages: ['core', 'jest'],
   version: (dir) =>
     JSON.parse(readFileSync(join(dir, 'node_modules/jest/package.json'), 'utf8')).version,

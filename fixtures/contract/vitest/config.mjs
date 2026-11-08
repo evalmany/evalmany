@@ -20,10 +20,8 @@ export function contractConfig(configUrl) {
       // closes the reporters, so both pass (`suites.timeouts`). The timers run in real time.
       testTimeout: 100,
       hookTimeout: 100,
-      // One test file at a time. Vitest 4.0.0 (forks pool) rewrites the temp file of a shared
-      // module (definitions.ts) for each worker that imports it. On Windows the atomic rename fails
-      // while another worker reads the file, and the fallback write can give that worker an empty
-      // module. The adapter does not depend on file parallelism.
+      // One test file at a time avoids concurrent rewrites of shared module temp files on Windows.
+      // The adapter does not depend on file parallelism.
       fileParallelism: false,
       // The default pool of Vitest, set here so that a new default does not change how the
       // suite runs.

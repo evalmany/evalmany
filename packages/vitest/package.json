@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/vitest",
   "version": "0.1.0",
-  "description": "Run trialkit LLM evals as Vitest 3.2, 4, and 5 tests: one test per case, a verdict from repeated trials.",
+  "description": "Run trialkit LLM evals as Vitest 4 and 5 tests: one test per case, a verdict from repeated trials.",
   "keywords": [
     "trialkit",
     "eval",
@@ -44,7 +44,7 @@
   },
   "peerDependencies": {
     "@trialkit/core": "workspace:^",
-    "vitest": "^3.2.0 || ^4.0.0 || ^5.0.0"
+    "vitest": "^4.1.12 || ^5.0.3"
   },
   "devDependencies": {
     "@trialkit/core": "workspace:*",

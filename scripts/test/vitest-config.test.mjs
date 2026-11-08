@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +13,10 @@ function configFiles() {
     ['ls-files', '--cached', '--others', '--exclude-standard', '--', '*vitest.config.*'],
     { cwd: root, encoding: 'utf8' },
   );
-  return listed.split('\n').filter(Boolean).sort();
+  return listed
+    .split('\n')
+    .filter((file) => file && existsSync(join(root, file)))
+    .sort();
 }
 
 /** The `test` options of a config file. A config can be a function of the mode (the minimal example). */

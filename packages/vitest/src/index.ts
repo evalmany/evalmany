@@ -15,7 +15,7 @@ import {
 import { withDefaultReporters } from '@trialkit/core/node';
 import { afterAll, describe, expect, test } from 'vitest';
 
-/** The parts of the Vitest test context that the adapter uses. Vitest 3.2, 4 and 5 have all of them. */
+/** The parts of the Vitest test context that the adapter uses. Vitest 4 and 5 have all of them. */
 interface TestContext {
   /** Aborts when the test times out, or when Vitest cancels the run. */
   signal: AbortSignal;
@@ -32,7 +32,7 @@ interface TestContext {
 }
 
 /**
- * A timeout of 0 turns off the Vitest timeout, for a test and for a hook, in Vitest 3.2, 4 and 5. A case
+ * A timeout of 0 turns off the Vitest timeout, for a test and for a hook, in Vitest 4 and 5. A case
  * runs up to `trials + errorRetries` trials, and a reporter may upload when it closes, so the
  * default `testTimeout` (5 s) and `hookTimeout` (10 s) would stop a model call or a slow reporter.
  * Bound each trial with `trialTimeoutMs` instead.
@@ -81,7 +81,7 @@ function matcherForTrial(): MatcherContext {
 }
 
 /**
- * Options that Vitest 3.2, 4 and 5 accept. The trial policy owns repeats, so the runner does not
+ * Options that Vitest 4 and 5 accept. The trial policy owns repeats, so the runner does not
  * retry or repeat. The tests run in order, also with `--sequence.concurrent` or
  * `--sequence.shuffle`: Vitest 5 has no `sequential` option, but `concurrent: false` works in all.
  */

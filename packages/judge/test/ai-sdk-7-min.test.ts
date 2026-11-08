@@ -21,5 +21,5 @@ const specV3: MockFactory = (generate) => {
   return { model, calls: model.doGenerateCalls };
 };
 
-describeAiSdkModel('aiSdkModel with ai 7.0.0 and language model v4', specV4);
-describeAiSdkModel('aiSdkModel with ai 7.0.0 and language model v3', specV3);
+describeAiSdkModel('aiSdkModel with ai 7.0.4 and language model v4', specV4);
+describeAiSdkModel('aiSdkModel with ai 7.0.4 and language model v3', specV3);

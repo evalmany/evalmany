@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Run trialkit LLM evals as pytest tests: one test per case, a verdict from repeated trials."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["trialkit-core>=0.1.0,<0.2", "pytest>=8,<10"]
+dependencies = ["trialkit-core>=0.1.0,<0.2", "pytest>=9.0.3,<10"]
 keywords = ["eval", "evals", "llm", "pytest", "testing", "trialkit"]
 classifiers = [
   "Framework :: Pytest",

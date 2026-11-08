@@ -83,10 +83,10 @@ jobs:
       # Includes package policy, packed-app typechecks with TypeScript 5.4 and 7, and strict
       # npm/pnpm runner consumers. SDK tests use local fakes; pnpm peer resolution may use the registry.
       - run: pnpm check
-      # The lowest pytest that pytest-trialkit supports (`pytest>=8`). The step above ran the newest
+      # The lowest pytest that pytest-trialkit supports (`pytest>=9.0.3`). The step above ran the newest
       # one, which uv.lock names.
       - if: matrix.runtime.lowest
-        run: uv run --with 'pytest==8.0.0' pytest python/pytest
+        run: uv run --with 'pytest==9.0.3' pytest python/pytest
       # The lowest ruamel.yaml that trialkit-cases supports; the gate used the locked version.
       - if: matrix.runtime.lowest
         run: uv run --with 'ruamel.yaml==0.17.11' pytest python/cases
@@ -94,10 +94,10 @@ jobs:
       # Repeat Python runtime and type checks with the baseline SDK on both OSes.
       - name: Test baseline OpenTelemetry SDK
         if: ${{ !cancelled() && matrix.runtime.lowest }}
-        run: uv run --with 'opentelemetry-sdk==1.38.0' pytest python/core/tests/test_otel_sdk.py
+        run: uv run --with 'opentelemetry-sdk==1.45.1' pytest python/core/tests/test_otel_sdk.py
       - name: Typecheck baseline OpenTelemetry SDK
         if: ${{ !cancelled() && matrix.runtime.lowest }}
-        run: uv run --with 'opentelemetry-sdk==1.38.0' mypy
+        run: uv run --with 'opentelemetry-sdk==1.45.1' mypy
 
       # The gate on our own evals. `pnpm check` replayed the evals of the examples (`pnpm test`) and
       # left their runs in examples/*/eval-results. These steps replay the same evals on the base

@@ -133,7 +133,7 @@ describe('YAML and TOML case-file corpus with minimum parsers', () => {
   it('uses the supported floor of each parser', () => {
     for (const [name, version] of [
       ['yaml-min', '2.8.3'],
-      ['smol-toml-min', '1.4.0'],
+      ['smol-toml-min', '1.9.0'],
     ] as const) {
       const manifest = JSON.parse(
         readFileSync(join(packageFolder, 'node_modules', name, 'package.json'), 'utf8'),

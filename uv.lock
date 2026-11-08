@@ -21,7 +21,7 @@ dev = [
     { name = "hypothesis", specifier = ">=6.170.14" },
     { name = "mypy", specifier = ">=2.4" },
     { name = "opentelemetry-sdk", specifier = "==1.45.2" },
-    { name = "pytest", specifier = ">=8" },
+    { name = "pytest", specifier = ">=9.0.3,<10" },
     { name = "pytest-asyncio", specifier = ">=1.4" },
     { name = "pytest-random-order", specifier = ">=1.2.0" },
     { name = "pytest-rerunfailures", specifier = ">=16.7" },
@@ -559,7 +559,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest", specifier = ">=9.0.3,<10" },
     { name = "trialkit-core", editable = "python/core" },
 ]
 

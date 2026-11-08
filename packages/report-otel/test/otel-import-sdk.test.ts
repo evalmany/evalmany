@@ -16,11 +16,11 @@ import {
 import { jsonl, runEval, type Span } from '@trialkit/core';
 import { spansOf } from '@trialkit/core/otel';
 import {
-  BasicTracerProvider as BasicTracerProvider20,
-  InMemorySpanExporter as InMemorySpanExporter20,
-  type ReadableSpan as ReadableSpan20,
-  SimpleSpanProcessor as SimpleSpanProcessor20,
-} from 'otel-sdk-2.0';
+  BasicTracerProvider as BasicTracerProvider28,
+  InMemorySpanExporter as InMemorySpanExporter28,
+  type ReadableSpan as ReadableSpan28,
+  SimpleSpanProcessor as SimpleSpanProcessor28,
+} from 'otel-sdk-2.8';
 import { describe, expect, it } from 'vitest';
 
 interface FixtureSpan {
@@ -152,11 +152,11 @@ async function capture212(): Promise<ReadableSpan212[]> {
   }
 }
 
-async function capture20(): Promise<ReadableSpan20[]> {
-  const exporter = new InMemorySpanExporter20();
-  const provider = new BasicTracerProvider20({
+async function capture28(): Promise<ReadableSpan28[]> {
+  const exporter = new InMemorySpanExporter28();
+  const provider = new BasicTracerProvider28({
     idGenerator: fixtureIds(),
-    spanProcessors: [new SimpleSpanProcessor20(exporter)],
+    spanProcessors: [new SimpleSpanProcessor28(exporter)],
   });
   try {
     record(provider.getTracer('trialkit-otel-import'));
@@ -178,9 +178,9 @@ describe('real OpenTelemetry SDK 2.12.0', () => {
   });
 });
 
-describe('real OpenTelemetry SDK 2.0.0', () => {
+describe('real OpenTelemetry SDK 2.8.0', () => {
   it('imports the shared fixture and persists it to JSONL', async () => {
-    const spans = await capture20();
+    const spans = await capture28();
     expect(spans.map((span) => span.name)).toEqual(fixture.source.map((span) => span.name));
     const imported = spansOf(spans, { origin: fixture.originMs });
     expect(spansOf(spans)).toEqual(fixture.expected.withoutOrigin);

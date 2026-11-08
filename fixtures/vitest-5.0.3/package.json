@@ -1,5 +1,5 @@
 {
-  "name": "fixture-vitest-5.0",
+  "name": "fixture-vitest-5.0.3",
   "version": "0.0.0",
   "private": true,
   "description": "Runs the contract suite (fixtures/contract) on the lowest Vitest 5.",
@@ -8,7 +8,7 @@
     "@trialkit/core": "workspace:*",
     "@trialkit/vitest": "workspace:*",
     "vite": "^8.0.0",
-    "vitest": "5.0.0"
+    "vitest": "5.0.3"
   },
   "dependenciesMeta": {
     "@trialkit/core": {

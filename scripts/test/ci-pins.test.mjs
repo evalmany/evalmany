@@ -54,7 +54,17 @@ describe('the tools of CI', () => {
 
   it('run the tests of the plugin on the oldest pytest in exactly one leg of the matrix', () => {
     expect(check.match(/\blowest: true\b/g)).toHaveLength(1);
-    expect(check).toMatch(/- if: matrix\.runtime\.lowest\n\s+run: uv run --with 'pytest==8\.0\.0'/);
+    expect(check).toMatch(/- if: matrix\.runtime\.lowest\n\s+run: uv run --with 'pytest==9\.0\.3'/);
+  });
+
+  it('tests the Python parser and OpenTelemetry SDK floors', () => {
+    expect(check).toMatch(
+      /- if: matrix\.runtime\.lowest\n\s+run: uv run --with 'ruamel\.yaml==0\.17\.11'/,
+    );
+    expect(check).toContain(
+      "uv run --with 'opentelemetry-sdk==1.45.1' pytest python/core/tests/test_otel_sdk.py",
+    );
+    expect(check).toContain("uv run --with 'opentelemetry-sdk==1.45.1' mypy");
   });
 });
 

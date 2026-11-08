@@ -8,7 +8,7 @@ Run trialkit evals as Vitest tests: each case is one test, repeated by its trial
 npm install --save-dev @trialkit/vitest @trialkit/core vitest
 ```
 
-Peers: `@trialkit/core`, Vitest `^3.2.0 || ^4.0.0 || ^5.0.0`; Vitest 5 also needs `vite`. No other dependencies: your installed Vitest is used. CI runs the adapter contract on the floor of each supported major. ESM only; Node.js 22.23.4+ and TypeScript 5.4+. In a CommonJS project use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic import with `node16`.
+Peers: `@trialkit/core`, Vitest `^4.1.12 || ^5.0.3`; Vitest 5 also needs `vite`. No other dependencies: your installed Vitest is used. CI runs the adapter contract on the floor of each supported major. ESM only; Node.js 22.23.4+ and TypeScript 5.4+. In a CommonJS project use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic import with `node16`.
 
 ## Example
 
@@ -91,7 +91,7 @@ The adapter does not augment types. Include a consumer declaration in `tsconfig.
 import type { Scorer } from '@trialkit/core';
 import 'vitest';
 declare module 'vitest' {
-  // Vitest 3.2 and 4:
+  // Vitest 4:
   interface Matchers<T = any> {
     toPass<I, E>(scorer: Scorer<I, T, E>, expected?: E): Promise<void>;
   }
@@ -130,7 +130,7 @@ The `afterAll` hook fails the suite for reporter errors, early stop, no verdict 
 
 ## In Vitest
 
-- Tests are ordered with `concurrent: false`, `shuffle: false`, `retry: 0`, `repeats: 0`, even under sequence flags. Vitest 3 and 4 join suite and case names with a space for `-t`; Vitest 5 uses `>`. Match the case id alone.
+- Tests are ordered with `concurrent: false`, `shuffle: false`, `retry: 0`, `repeats: 0`, even under sequence flags. Vitest 4 joins suite and case names with a space for `-t`; Vitest 5 uses `>`. Match the case id alone.
 - Each test and the closing hook have Vitest timeout `0`; `trialTimeoutMs` defaults to 120 seconds. Vitest's test signal reaches the case and aborts the trial on cancellation; the closing hook still finishes the run.
 - `describeEval` calls `declare` immediately, outside `describe`; hooks declared there apply to the whole file. Workers run files separately; use `{ dir }` for custom file reporters.
 

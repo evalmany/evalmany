@@ -3,8 +3,8 @@
 `pytest_plugins = ["pytester"]` works only in the top-level conftest of a run, and that is another
 file when someone runs `pytest` for the whole repository. Importing the plugin here works in both.
 
-The tests import their helpers as `python.pytest.tests.support`. In `importlib` mode, pytest 8.0
-makes `python`, `python.pytest` and `python.pytest.tests` empty modules unless Python can import
+The tests import their helpers as `python.pytest.tests.support`. In `importlib` mode, pytest can
+make `python`, `python.pytest` and `python.pytest.tests` empty modules unless Python can import
 them, and then that import fails. The root of the repository on `sys.path` lets Python import them.
 The CI job for the oldest supported pytest runs these tests.
 

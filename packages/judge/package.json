@@ -86,7 +86,7 @@
   },
   "peerDependencies": {
     "@trialkit/core": "workspace:^",
-    "ai": "^6.0.0 || ^7.0.0",
+    "ai": "^6.0.214 || ^7.0.4",
     "openai": "^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
@@ -101,8 +101,8 @@
     "@trialkit/core": "workspace:*",
     "ai": "^7.0.159",
     "ai6": "npm:ai@^6.0.320",
-    "ai6-min": "npm:ai@6.0.0",
-    "ai7-min": "npm:ai@7.0.0",
+    "ai6-min": "npm:ai@6.0.214",
+    "ai7-min": "npm:ai@7.0.4",
     "openai": "^7.47.0",
     "openai6": "npm:openai@^6.49.0",
     "openai6-min": "npm:openai@6.0.0",

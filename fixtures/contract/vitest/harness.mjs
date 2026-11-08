@@ -20,7 +20,7 @@ const command = (dir, args) => [
 
 export default {
   name: 'vitest',
-  workspaces: ['vitest-3.2', 'vitest-4.0', 'vitest-5.0', 'vitest-5'],
+  workspaces: ['vitest-4.1.12', 'vitest-5.0.3', 'vitest-5'],
   packages: ['core', 'vitest'],
   version: (dir) =>
     JSON.parse(readFileSync(join(dir, 'node_modules/vitest/package.json'), 'utf8')).version,

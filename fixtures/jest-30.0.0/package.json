@@ -1,19 +1,20 @@
 {
-  "name": "fixture-vitest-4.0",
+  "name": "fixture-jest-30.0.0",
   "version": "0.0.0",
   "private": true,
-  "description": "Runs the contract suite (fixtures/contract) on the lowest Vitest 4.",
+  "description": "Runs the contract suite (fixtures/contract) on the lowest Jest 30.",
   "type": "module",
   "devDependencies": {
     "@trialkit/core": "workspace:*",
-    "@trialkit/vitest": "workspace:*",
-    "vitest": "4.0.0"
+    "@trialkit/jest": "workspace:*",
+    "esbuild": "^0.28.2",
+    "jest": "30.0.0"
   },
   "dependenciesMeta": {
     "@trialkit/core": {
       "injected": true
     },
-    "@trialkit/vitest": {
+    "@trialkit/jest": {
       "injected": true
     }
   }

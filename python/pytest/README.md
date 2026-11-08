@@ -8,7 +8,7 @@ Write LLM evals as ordinary pytest tests. Each case runs repeated trials and pas
 pip install pytest-trialkit
 ```
 
-Depends on `trialkit-core` and `pytest>=8,<10`, nothing else: your installed pytest 8 or 9 is used. Python 3.11 or later.
+Depends on `trialkit-core` and `pytest>=9.0.3,<10`, nothing else: your installed pytest 9 is used. Python 3.11 or later.
 
 ## Example
 
@@ -51,7 +51,7 @@ test_capital_cities.py::set checks PASSED
 
 - `run` and `score` are fixtures. A `def` test calls them normally; an `async def` test awaits them. No asyncio plugin is required.
 - Without `reporters`, each run writes a JSON Lines file to `eval-results/`. Use `reporters=[]` to record nothing.
-- Requires Python 3.11 or later and pytest 8 or 9. The package is not yet published. pytest loads its `pytest_trialkit` plugin automatically; if `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, use `-p pytest_trialkit`.
+- Requires Python 3.11 or later and pytest 9.0.3 or later in the 9.x series. The package is not yet published. pytest loads its `pytest_trialkit` plugin automatically; if `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, use `-p pytest_trialkit`.
 
 ## The test form: `describe_eval`
 

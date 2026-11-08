@@ -18,10 +18,6 @@ from python.pytest.tests.support import read_run, verbose
 
 pytest.importorskip("pytest_asyncio")
 
-# pytest-asyncio 1.x needs pytest 8.4 or later. The CI job for the oldest pytest runs these tests.
-pytestmark = pytest.mark.skipif(
-    pytest.version_tuple < (8, 4), reason="pytest-asyncio 1.x needs pytest 8.4 or later"
-)
 
 # The start of each test module of this file.
 HEADER = """
