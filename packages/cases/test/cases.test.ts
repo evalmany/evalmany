@@ -7,15 +7,13 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTomlCases } from '../src/toml.js';
 import { readYamlCases } from '../src/yaml.js';
 
-// The public helper is source-only until the workspace package build runs.
-vi.mock('@trialkit/core/node', () => import('../../core/src/node/index.js'));
 const folder = fileURLToPath(new URL('../../../spec/fixtures/read-case-files/', import.meta.url));
 const packageFolder = fileURLToPath(new URL('../', import.meta.url));
 const requireFromTest = createRequire(import.meta.url);
 
 interface Fixture {
   cases?: EvalCase<unknown, unknown>[];
-  error?: { line: number; reason: string };
+  error?: { line?: number; row?: number; reason: string };
 }
 
 const fixtures = JSON.parse(readFileSync(join(folder, 'expected.json'), 'utf8')) as {
@@ -41,6 +39,12 @@ function errorFrom(action: () => unknown): unknown {
   throw new Error('expected the reader to throw');
 }
 
+/** Where the message starts: a line, a row of a source without lines, or the file alone. */
+function place(file: string, { line, row }: { line?: number; row?: number }): string {
+  if (line !== undefined) return `${file}:${line}`;
+  return row === undefined ? file : `${file}: row ${row}`;
+}
+
 function checkFixture(
   name: string,
   fixture: Fixture,
@@ -51,7 +55,7 @@ function checkFixture(
     const error = errorFrom(() => inDirectory(packageFolder, () => reader(file)));
     expect(error).toBeInstanceOf(TypeError);
     expect((error as Error).message).toBe(
-      `${file}:${fixture.error.line}: ${fixture.error.reason.replaceAll('{file}', file)}`,
+      `${place(file, fixture.error)}: ${fixture.error.reason.replaceAll('{file}', file)}`,
     );
   } else {
     const cases = inDirectory(packageFolder, () => reader(file));

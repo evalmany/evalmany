@@ -1,3 +1,4 @@
+export { casesFromRows } from './cases.js';
 export { type RateOptions, rate, tag } from './checks.js';
 export { infrastructureError, isInfrastructureError } from './errors.js';
 export {

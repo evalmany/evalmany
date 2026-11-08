@@ -1,59 +1,77 @@
-"""Parsed case rows use the same validation as the file readers."""
+"""`cases_from_rows` runs `spec/fixtures/case-rows.json`, which the TypeScript tests run as well."""
 
+from __future__ import annotations
+
+import copy
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from python.core.tests.support import read_spec, revive
 from trialkit.core import EvalCase, cases_from_rows
 
-
-def test_cases_from_rows_validates_and_converts() -> None:
-    rows = [
-        {"id": "one", "input": {"text": "hello"}, "tags": ["test"], "metadata": {"n": 2}},
-        {"id": "two", "input": None, "expected": False, "xfail": "known"},
-    ]
-    assert cases_from_rows(rows, path=Path("cases.yaml")) == [
-        EvalCase(id="one", input={"text": "hello"}, tags=["test"], metadata={"n": 2}),
-        EvalCase(id="two", input=None, expected=False, xfail="known"),
-    ]
+CALLS: list[dict[str, Any]] = read_spec("fixtures/case-rows.json")["calls"]
 
 
-@pytest.mark.parametrize(
-    ("rows", "reason"),
-    [
-        ({}, "cases must be an array"),
-        ([], "the file has no cases"),
-        ([{"id": "a"}], "dataset.cases[0].input is required"),
-        ([{"id": "a", "input": 1, "extra": 2}], 'dataset.cases[0] has unknown field "extra"'),
-        (
-            [{"id": "a", "input": 1}, {"id": "a", "input": 2}],
-            'dataset "cases.yaml" has two cases with id "a"',
-        ),
-        ([{"id": "a", "input": {"value": float("inf")}}], "Infinity is not valid JSON"),
-    ],
-)
-def test_cases_from_rows_rejects_invalid_rows(rows: object, reason: str) -> None:
-    with pytest.raises(TypeError) as caught:
-        cases_from_rows(rows, path="cases.yaml")
-    assert str(caught.value).startswith("cases.yaml:1: ")
-    assert reason in str(caught.value)
+def test_the_fixture_has_calls_that_return_cases_and_calls_that_raise() -> None:
+    # A fixture that lost its calls must not pass.
+    assert len([call for call in CALLS if "cases" in call]) >= 2
+    assert len([call for call in CALLS if "error" in call]) >= 25
 
 
-def test_cases_from_rows_uses_supplied_row_lines() -> None:
+@pytest.mark.parametrize("call", CALLS, ids=lambda call: call["why"])
+def test_cases_from_rows_gives_the_result_of_the_fixture(call: dict[str, Any]) -> None:
+    rows = revive(call["rows"])
+    options = revive(call["options"])
+    if "error" in call:
+        with pytest.raises(TypeError) as caught:
+            cases_from_rows(rows, **options)
+        assert str(caught.value) == call["error"].replace("{fn}", "cases_from_rows")
+    else:
+        assert cases_from_rows(rows, **options) == [EvalCase(**case) for case in call["cases"]]
+
+
+def test_lines_can_be_any_sequence_of_integers() -> None:
     rows = [{"id": "a", "input": 1}, {"id": "a", "input": 2}]
     with pytest.raises(TypeError) as caught:
-        cases_from_rows(rows, path="cases.yaml", lines=[3, 8])
-    assert str(caught.value) == 'cases.yaml:8: dataset "cases.yaml" has two cases with id "a"'
-    with pytest.raises(TypeError) as caught:
-        cases_from_rows(rows, path="cases.yaml", lines=range(3, 5))
+        cases_from_rows(rows, source="cases.yaml", lines=range(3, 5))
     assert str(caught.value) == 'cases.yaml:4: dataset "cases.yaml" has two cases with id "a"'
 
 
-@pytest.mark.parametrize("lines", [[], [1, 2], [0], [-1], [True], ["1"], "1"])
-def test_cases_from_rows_rejects_invalid_line_lists(lines: object) -> None:
-    with pytest.raises(TypeError, match="lines must have one positive integer per row"):
-        cases_from_rows(
-            [{"id": "a", "input": 1}],
-            path="cases.yaml",
-            lines=lines,  # type: ignore[arg-type]
-        )
+def test_source_must_be_a_string_not_a_path() -> None:
+    source: Any = Path("cases.yaml")
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows([{"id": "a", "input": 1}], source=source)
+    assert str(caught.value).startswith("cases_from_rows: source must be a non-empty string, got ")
+
+
+def test_cases_from_rows_does_not_change_the_rows_that_it_is_given() -> None:
+    rows: list[dict[str, Any]] = [
+        {
+            "id": "a",
+            "input": {"n": 1},
+            "expected": None,
+            "tags": None,
+            "metadata": None,
+            "skip": None,
+            "xfail": None,
+        },
+        {"id": "b", "input": None, "expected": False, "tags": ["x"], "metadata": {"k": "v"}},
+    ]
+    before = copy.deepcopy(rows)
+    cases = cases_from_rows(rows, source="tickets table")
+    assert rows == before
+    assert cases == [
+        EvalCase(id="a", input={"n": 1}),
+        EvalCase(id="b", input=None, expected=False, tags=["x"], metadata={"k": "v"}),
+    ]
+
+
+def test_cases_from_rows_does_not_change_an_earlier_row_when_a_later_row_is_refused() -> None:
+    rows: list[dict[str, Any]] = [{"id": "a", "input": 1, "expected": None}, {"id": "b"}]
+    before = copy.deepcopy(rows)
+    with pytest.raises(TypeError) as caught:
+        cases_from_rows(rows, source="tickets table")
+    assert str(caught.value) == "tickets table: row 2: dataset.cases[1].input is required"
+    assert rows == before

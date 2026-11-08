@@ -191,6 +191,31 @@ describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
 });
 ```
 
+### Cases from a database or API
+
+Use `casesFromRows` when the cases are in a database or behind an API. It checks each row with the rules of the file readers and returns cases. It reads no file.
+
+```ts
+import { casesFromRows } from '@trialkit/core';
+
+const cases = casesFromRows(await db.query('select id, input, expected from eval_cases'), {
+  source: 'tickets table',
+});
+
+describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
+  it.for(cases)('$id', async ({ input, expected }, { run }) => {
+    expect((await run(input)).category).toBe(expected);
+  });
+});
+```
+
+- `source` names the origin in messages: a table, `tickets-api` or a file path. A bad row gives `tickets table: row 3: <reason>`. If the origin has line numbers, pass `lines` (one for each row) to get `source:line` instead.
+- Query before `describeEval`: Vitest, `node:test` and Jest in ESM mode (`node --experimental-vm-modules`) accept top-level `await`.
+- Jest in CommonJS mode has no top-level `await`, and pytest builds its test list before any fixture runs. For these two, snapshot the rows to a file in a step before the tests start (a Jest `globalSetup` module, or a script that runs before pytest). Then read that file with a synchronous reader: `readYamlCases` or `readTomlCases` in TypeScript, `read_cases` in Python.
+- Select the case fields in the query. A column that is not a case field is an error.
+
+See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows).
+
 ## Agent sessions
 
 Use spans when an agent's calls, tools or intermediate messages are part of the behavior to assess.

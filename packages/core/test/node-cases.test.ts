@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { datasetHash, hashedCases } from '../src/hash.js';
-import { casesFromRows, readCases } from '../src/node/index.js';
+import { readCases } from '../src/node/index.js';
 import type { EvalCase } from '../src/types.js';
 import { readSpec } from './helpers.js';
 
@@ -105,20 +105,5 @@ describe('readCases shared file corpus', () => {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
-  });
-});
-
-describe('casesFromRows', () => {
-  it('uses the existing row validation at supplied source lines', () => {
-    expect(casesFromRows([{ id: 'kept', input: null, skip: null }], 'cases.yaml', [4])).toEqual([
-      { id: 'kept', input: null },
-    ]);
-    expect(() => casesFromRows([{ id: 'missing-input' }], 'cases.yaml', [8])).toThrow(
-      'cases.yaml:8: dataset.cases[0].input is required',
-    );
-    expect(() => casesFromRows([], 'cases.yaml')).toThrow('cases.yaml:1: the file has no cases');
-    expect(() => casesFromRows([{ id: 'kept', input: null }], 'cases.yaml', [0])).toThrow(
-      'casesFromRows: lines must be one positive integer per row, got [0]',
-    );
   });
 });

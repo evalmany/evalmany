@@ -1,0 +1,233 @@
+{
+  "description": "Calls of casesFromRows in @trialkit/core and cases_from_rows in trialkit.core. Each call has why, rows, options (source, and lines when the call gives them) and either cases, the EvalCase values that the call returns, or error, the whole message of the TypeError that it throws. {fn} in an error stands for the name of the function: casesFromRows or cases_from_rows. A value is JSON, with the tags of spec/README.md (Values in fixtures). The checks run in this order: source, rows is a list, rows is not empty, lines, then each row in order. The first problem wins. A call has one problem, except a call that pins this order. A field with the value null is not given, so cases has no such field. N in row N is the place of the row in rows, from 1.",
+  "calls": [
+    {
+      "why": "valid rows from a database: null columns are not given, and an input of null is a value",
+      "rows": [
+        {
+          "id": "billing",
+          "input": "I was charged twice.",
+          "expected": "billing",
+          "tags": ["regression"],
+          "metadata": { "priority": 2, "vip": true, "plan": "pro" },
+          "xfail": "known issue"
+        },
+        {
+          "id": "empty-columns",
+          "input": "hello",
+          "expected": null,
+          "tags": null,
+          "metadata": null,
+          "skip": null,
+          "xfail": null
+        },
+        { "id": "null-input", "input": null, "expected": false }
+      ],
+      "options": { "source": "tickets table" },
+      "cases": [
+        {
+          "id": "billing",
+          "input": "I was charged twice.",
+          "expected": "billing",
+          "tags": ["regression"],
+          "metadata": { "priority": 2, "vip": true, "plan": "pro" },
+          "xfail": "known issue"
+        },
+        { "id": "empty-columns", "input": "hello" },
+        { "id": "null-input", "input": null, "expected": false }
+      ]
+    },
+    {
+      "why": "lines do not change the cases",
+      "rows": [{ "id": "a", "input": 1, "expected": null }],
+      "options": { "source": "cases.yaml", "lines": [4] },
+      "cases": [{ "id": "a", "input": 1 }]
+    },
+    {
+      "why": "a problem in a row names the row when there are no lines",
+      "rows": [{ "id": "a", "input": 1 }, { "id": "b" }],
+      "options": { "source": "tickets table" },
+      "error": "tickets table: row 2: dataset.cases[1].input is required"
+    },
+    {
+      "why": "a problem in a row names its line when there are lines",
+      "rows": [{ "id": "a", "input": 1 }, { "id": "b" }],
+      "options": { "source": "cases.yaml", "lines": [3, 8] },
+      "error": "cases.yaml:8: dataset.cases[1].input is required"
+    },
+    {
+      "why": "a row that is not an object",
+      "rows": [1],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0] must be an EvalCase, got 1"
+    },
+    {
+      "why": "a row without an id",
+      "rows": [{ "input": 1 }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0].id must be a non-empty string, got undefined"
+    },
+    {
+      "why": "a field that a case does not have",
+      "rows": [{ "id": "a", "input": 1, "extra": 2 }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0] has unknown field \"extra\""
+    },
+    {
+      "why": "metadata that holds a list",
+      "rows": [{ "id": "a", "input": 1, "metadata": { "k": [1] } }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0].metadata must be an object of strings, numbers or booleans, got {\"k\":[1]}"
+    },
+    {
+      "why": "an input that is not JSON",
+      "rows": [{ "id": "a", "input": { "$number": "Infinity" } }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 1: dataset.cases[0].input must be a JSON value: Infinity is not valid JSON"
+    },
+    {
+      "why": "two rows with one id, without lines",
+      "rows": [{ "id": "a", "input": 1 }, { "id": "a", "input": 2 }],
+      "options": { "source": "tickets table" },
+      "error": "tickets table: row 2: dataset \"tickets table\" has two cases with id \"a\""
+    },
+    {
+      "why": "two rows with one id, with lines",
+      "rows": [{ "id": "a", "input": 1 }, { "id": "a", "input": 2 }],
+      "options": { "source": "cases.yaml", "lines": [3, 8] },
+      "error": "cases.yaml:8: dataset \"cases.yaml\" has two cases with id \"a\""
+    },
+    {
+      "why": "the first row with a problem wins",
+      "rows": [{ "id": "a", "input": 1 }, { "id": "b" }, { "id": "c", "input": 3, "extra": true }],
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: row 2: dataset.cases[1].input is required"
+    },
+    {
+      "why": "no rows",
+      "rows": [],
+      "options": { "source": "tickets table" },
+      "error": "tickets table: no cases"
+    },
+    {
+      "why": "no rows is found before the lines are checked",
+      "rows": [],
+      "options": { "source": "tickets table", "lines": [7] },
+      "error": "tickets table: no cases"
+    },
+    {
+      "why": "rows that are an object",
+      "rows": { "cases": [] },
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: cases must be an array"
+    },
+    {
+      "why": "rows that are a string",
+      "rows": "id,input",
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: cases must be an array"
+    },
+    {
+      "why": "rows that are null",
+      "rows": null,
+      "options": { "source": "tickets-api" },
+      "error": "tickets-api: cases must be an array"
+    },
+    {
+      "why": "rows that are not a list are found before the lines are checked",
+      "rows": {},
+      "options": { "source": "tickets-api", "lines": [0] },
+      "error": "tickets-api: cases must be an array"
+    },
+    {
+      "why": "a source that is an empty string",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "" },
+      "error": "{fn}: source must be a non-empty string, got \"\""
+    },
+    {
+      "why": "a source that is a number",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": 5 },
+      "error": "{fn}: source must be a non-empty string, got 5"
+    },
+    {
+      "why": "a source that is null",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": null },
+      "error": "{fn}: source must be a non-empty string, got null"
+    },
+    {
+      "why": "a source that is an object, as an old caller gave a path",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": { "path": "cases.yaml" } },
+      "error": "{fn}: source must be a non-empty string, got {\"path\":\"cases.yaml\"}"
+    },
+    {
+      "why": "the source is checked before the rows",
+      "rows": {},
+      "options": { "source": "" },
+      "error": "{fn}: source must be a non-empty string, got \"\""
+    },
+    {
+      "why": "too few lines",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": [] },
+      "error": "{fn}: lines must be one positive integer per row, got []"
+    },
+    {
+      "why": "too many lines",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": [1, 2] },
+      "error": "{fn}: lines must be one positive integer per row, got [1,2]"
+    },
+    {
+      "why": "a line of zero",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": [0] },
+      "error": "{fn}: lines must be one positive integer per row, got [0]"
+    },
+    {
+      "why": "a negative line",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": [-1] },
+      "error": "{fn}: lines must be one positive integer per row, got [-1]"
+    },
+    {
+      "why": "a line with a fraction",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": [1.5] },
+      "error": "{fn}: lines must be one positive integer per row, got [1.5]"
+    },
+    {
+      "why": "a line that is a string",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": ["1"] },
+      "error": "{fn}: lines must be one positive integer per row, got [\"1\"]"
+    },
+    {
+      "why": "a line that is a boolean",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": [true] },
+      "error": "{fn}: lines must be one positive integer per row, got [true]"
+    },
+    {
+      "why": "lines that are a string",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": "1" },
+      "error": "{fn}: lines must be one positive integer per row, got \"1\""
+    },
+    {
+      "why": "lines that are an object",
+      "rows": [{ "id": "a", "input": 1 }],
+      "options": { "source": "cases.yaml", "lines": { "0": 1 } },
+      "error": "{fn}: lines must be one positive integer per row, got {\"0\":1}"
+    },
+    {
+      "why": "the lines are checked before the rows",
+      "rows": [{ "id": "a" }],
+      "options": { "source": "cases.yaml", "lines": [0] },
+      "error": "{fn}: lines must be one positive integer per row, got [0]"
+    }
+  ]
+}

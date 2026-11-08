@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import type { EvalCase } from '@trialkit/core';
-import { casesFromRows } from '@trialkit/core/node';
+import { casesFromRows, type EvalCase } from '@trialkit/core';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 
 export const MAX_CASE_FILE_DEPTH = 64;
@@ -35,7 +34,7 @@ export function casesFromDocument(
       throw problem(path, 1, `the document has unknown key ${JSON.stringify(key)}`);
   }
   const { cases } = value;
-  return casesFromRows(cases, path, lines);
+  return casesFromRows(cases, { source: path, ...(lines !== undefined && { lines }) });
 }
 
 export function optionalParser<T>(reader: string, name: string, install: string): T {

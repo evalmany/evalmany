@@ -22,6 +22,15 @@ def test_corpus_lists_every_file() -> None:
     assert set(FILES) == names
 
 
+def _place(file: Path, error: dict[str, Any]) -> str:
+    """Where the message starts: a line, a row of a source without lines, or the file alone."""
+    if "line" in error:
+        return f"{file}:{error['line']}"
+    if "row" in error:
+        return f"{file}: row {error['row']}"
+    return str(file)
+
+
 @pytest.mark.parametrize("name", list(FILES))
 def test_shared_corpus(name: str) -> None:
     fixture = FILES[name]
@@ -32,6 +41,6 @@ def test_shared_corpus(name: str) -> None:
         reason = expected["reason"].replace("{file}", str(file))
         with pytest.raises(TypeError) as caught:
             reader(file)
-        assert str(caught.value) == f"{file}:{expected['line']}: {reason}"
+        assert str(caught.value) == f"{_place(file, expected)}: {reason}"
     else:
         assert reader(file) == [EvalCase(**row) for row in fixture["cases"]]

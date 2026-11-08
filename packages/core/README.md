@@ -263,6 +263,25 @@ Every `TrialkitEvent` has `schemaVersion`, `runId`, and ISO-8601 `time`. Events 
 
 Dataset fields, config, attachments, and score/check data must be JSON. Plain objects, arrays, strings, finite numbers, booleans, `null`, and `toJSON` values such as `Date` work. Classes, `Map`, `bigint`, non-finite numbers, cycles, and values over 500 levels do not. Dataset and config hashes also reject lone surrogates; attachments and score data serialize them. `canonicalJson` describes the shared canonical form.
 
+### Cases from rows
+
+`casesFromRows(rows, options)` validates case rows that your app already has, for example from a database or an API, and returns `EvalCase<unknown, unknown>[]` in row order. It reads no file and does not change `rows`: a case is a new object, and the values inside it are shared with its row. It applies the case, id, metadata, and JSON rules of [`readCases`](#cases-from-a-file); an optional field that is `null` counts as not given.
+
+| `options` field | Default  | Meaning                                                                                                  |
+| --------------- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `source`        | Required | Non-empty string that says where the rows came from: a file path, `tickets-api`, or a table name.        |
+| `lines`         | None     | One positive integer per row: the line of the row in the source. Without it, messages give a row number. |
+
+```ts
+import { casesFromRows } from '@trialkit/core';
+
+const cases = casesFromRows(await db.query('select * from eval_cases'), {
+  source: 'eval_cases table',
+});
+```
+
+A problem throws a `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<source>: row <n>: <reason>` without them (`n` counts from 1). `rows` that is not an array throws `<source>: cases must be an array`, and an empty array throws `<source>: no cases`. See the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#cases-from-rows).
+
 ### Node files
 
 The `@trialkit/core/node` subpath uses file APIs and works in Node.js, Bun, and Deno.
@@ -277,8 +296,6 @@ The `@trialkit/core/node` subpath uses file APIs and works in Node.js, Bun, and 
 #### Cases from a file
 
 `readCases(path)` reads one UTF-8 `.jsonl` or `.csv` file into ordered `EvalCase<unknown, unknown>[]`; it has no options. JSON Lines accepts `id`, `input`, `expected`, `tags`, `metadata`, `skip`, and `xfail`. CSV requires `id` and `input`; `expected` and semicolon-separated `tags` are optional, and other columns become string metadata. Invalid, empty, or duplicate rows throw a `TypeError` with path, physical line, and reason.
-
-`casesFromRows(rows, path, lines?)` validates parsed rows for another file reader with the same case, id, metadata, and JSON rules as `readCases`. `lines` optionally gives the one-based source line of each row.
 
 #### Reading JSON Lines files
 

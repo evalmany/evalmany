@@ -1,4 +1,4 @@
-"""Read one file of cases, with the JSON Lines rules shared with the run reader."""
+"""Read one file of cases, or validate rows from any source, with the same case rules."""
 
 from __future__ import annotations
 
@@ -52,29 +52,36 @@ def read_cases(path: str | os.PathLike[str]) -> list[EvalCase[Any, Any]]:
 
 
 def cases_from_rows(
-    rows: object, *, path: str | os.PathLike[str], lines: Sequence[int] | None = None
+    rows: object, *, source: str, lines: Sequence[int] | None = None
 ) -> list[EvalCase[Any, Any]]:
-    """Validate parsed case rows, using `path` and optional source lines in errors."""
-    file = os.fspath(path)
-    if not isinstance(file, str) or file == "":
+    """Validate case rows from any source (a database, an API, a parser) like `read_cases`.
+
+    `source` names where the rows came from: a file path, `tickets-api`, a table name. `lines`,
+    when given, has the positive line of each row in that source. A problem raises `TypeError` as
+    `<source>:<line>: <reason>` with `lines`, and `<source>: row <n>: <reason>` without them.
+    """
+    if not isinstance(source, str) or source == "":
         raise TypeError(
-            f"cases_from_rows: path must be a non-empty string, got {describe_value(file)}"
+            f"cases_from_rows: source must be a non-empty string, got {describe_value(source)}"
         )
     if not isinstance(rows, list):
-        raise _problem(file, 1, "cases must be an array")
+        raise TypeError(f"{source}: cases must be an array")
     if not rows:
-        raise _problem(file, 1, "the file has no cases")
+        raise TypeError(f"{source}: no cases")
     if lines is not None and (
         not isinstance(lines, Sequence)
         or isinstance(lines, str | bytes | bytearray)
         or len(lines) != len(rows)
         or any(isinstance(line, bool) or not isinstance(line, int) or line < 1 for line in lines)
     ):
-        raise TypeError("cases_from_rows: lines must have one positive integer per row")
+        raise TypeError(
+            "cases_from_rows: lines must be one positive integer per row, "
+            f"got {describe_value(lines)}"
+        )
     cases: list[EvalCase[Any, Any]] = []
     ids: set[str] = set()
     for index, row in enumerate(rows):
-        _add_case(file, lines[index] if lines is not None else 1, row, cases, ids)
+        _add_case(source, lines[index] if lines is not None else None, row, cases, ids)
     return cases
 
 
@@ -199,7 +206,7 @@ def _append_csv_char(state: _CsvState, char: str, file: str) -> None:
 
 def _add_case(
     file: str,
-    line: int,
+    line: int | None,
     value: object,
     cases: list[EvalCase[Any, Any]],
     ids: set[str],
@@ -247,4 +254,6 @@ def _add_case(
         ids.add(case.id)
         cases.append(case)
     except TypeError as error:
+        if line is None:
+            raise TypeError(f"{file}: row {index + 1}: {error}") from error
         raise _problem(file, line, str(error)) from error

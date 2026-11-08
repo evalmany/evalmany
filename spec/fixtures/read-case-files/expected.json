@@ -1,5 +1,5 @@
 {
-  "description": "Each YAML or TOML file yields these cases or throws a TypeError at this line with this reason. {file} stands for its path. YAML uses 1.2 core scalars, rejects aliases, and accepts only JSON values.",
+  "description": "Each YAML or TOML file yields these cases or throws a TypeError with this reason. The message is the path, then `:<line>` for an error with a line, `: row <row>` for an error with a row (a TOML parser gives no line for a case), or nothing for an error with neither, then `: ` and the reason. {file} stands for the path of the file. YAML uses 1.2 core scalars, rejects aliases, and accepts only JSON values.",
   "files": {
     "aliases.yaml": {
       "error": { "line": 6, "reason": "YAML aliases are not supported" }
@@ -8,7 +8,7 @@
       "error": { "line": 3, "reason": "YAML binary values are not supported" }
     },
     "cases-not-array.yaml": {
-      "error": { "line": 1, "reason": "cases must be an array" }
+      "error": { "reason": "cases must be an array" }
     },
     "crlf.yaml": {
       "cases": [
@@ -29,7 +29,7 @@
       "error": { "line": 4, "reason": "YAML mapping keys must be unique" }
     },
     "empty.yaml": {
-      "error": { "line": 1, "reason": "the file has no cases" }
+      "error": { "reason": "no cases" }
     },
     "inexact-integer.yaml": {
       "error": { "line": 3, "reason": "integer is not exactly a double" }
@@ -80,7 +80,7 @@
       "error": { "line": 3, "reason": "YAML timestamps are not supported" }
     },
     "toml-cases-not-array.toml": {
-      "error": { "line": 1, "reason": "cases must be an array" }
+      "error": { "reason": "cases must be an array" }
     },
     "toml-date.toml": {
       "error": { "line": 1, "reason": "TOML date and time values are not supported" }
@@ -90,12 +90,12 @@
     },
     "toml-duplicate-id.toml": {
       "error": {
-        "line": 1,
+        "row": 2,
         "reason": "dataset \"{file}\" has two cases with id \"same\""
       }
     },
     "toml-empty.toml": {
-      "error": { "line": 1, "reason": "the file has no cases" }
+      "error": { "reason": "no cases" }
     },
     "toml-inexact-integer.toml": {
       "error": { "line": 1, "reason": "integer is not exactly a double" }
@@ -104,7 +104,7 @@
       "error": { "line": 3, "reason": "invalid TOML document" }
     },
     "toml-missing-input.toml": {
-      "error": { "line": 1, "reason": "dataset.cases[0].input is required" }
+      "error": { "row": 1, "reason": "dataset.cases[0].input is required" }
     },
     "toml-missing-cases.toml": {
       "error": {

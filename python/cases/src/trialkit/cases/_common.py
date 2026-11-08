@@ -40,7 +40,7 @@ def document_cases(
     unknown = next((key for key in document if key != "cases"), None)
     if unknown is not None:
         raise TypeError(f"{file}:1: the document has unknown key {describe_value(unknown)}")
-    return cases_from_rows(document["cases"], path=file, lines=lines)
+    return cases_from_rows(document["cases"], source=file, lines=lines)
 
 
 def exact_integer(value: int) -> bool:

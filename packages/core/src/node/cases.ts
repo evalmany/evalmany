@@ -1,21 +1,9 @@
 import { createReadStream } from 'node:fs';
 import { extname } from 'node:path';
-import { canonicalCases } from '../hash.js';
+import { addCase, problem } from '../cases.js';
 import type { EvalCase, Metadata } from '../types.js';
-import { describeValue, errorMessage, isPlainObject } from '../util.js';
-import { validateCase } from '../validate.js';
+import { describeValue, errorMessage } from '../util.js';
 import { contentLines, isSystemError, parseJsonLine } from './read.js';
-
-const CASE_FIELDS: Record<string, true> = {
-  id: true,
-  input: true,
-  expected: true,
-  tags: true,
-  metadata: true,
-  skip: true,
-  xfail: true,
-};
-const OPTIONAL_CASE_FIELDS = ['expected', 'tags', 'metadata', 'skip', 'xfail'] as const;
 
 /** Reads one JSON Lines or CSV file into cases, in file order. The extension chooses the format. */
 export async function readCases(path: string): Promise<EvalCase<unknown, unknown>[]> {
@@ -33,42 +21,6 @@ export async function readCases(path: string): Promise<EvalCase<unknown, unknown
       ? await readJsonCases(path, cases, ids)
       : await readCsvCases(path, cases, ids);
   if (cases.length === 0) throw problem(path, last || 1, 'the file has no cases');
-  return cases;
-}
-
-/**
- * Validates parsed case rows with the same rules as `readCases`. `lines`, when supplied, gives the
- * one-based source line of each row; otherwise validation problems name line 1.
- */
-export function casesFromRows(
-  rows: unknown,
-  path: string,
-  lines?: readonly number[],
-): EvalCase<unknown, unknown>[] {
-  if (typeof path !== 'string' || path === '') {
-    throw new TypeError(
-      `casesFromRows: path must be a non-empty string, got ${describeValue(path)}`,
-    );
-  }
-  if (!Array.isArray(rows)) throw problem(path, 1, 'cases must be an array');
-  if (
-    lines !== undefined &&
-    !(
-      Array.isArray(lines) &&
-      lines.length === rows.length &&
-      lines.every((line) => Number.isSafeInteger(line) && line > 0)
-    )
-  ) {
-    throw new TypeError(
-      `casesFromRows: lines must be one positive integer per row, got ${describeValue(lines)}`,
-    );
-  }
-  const cases: EvalCase<unknown, unknown>[] = [];
-  const ids = new Set<string>();
-  for (const [index, value] of rows.entries()) {
-    addCase(path, lines?.[index] ?? 1, value, cases, ids);
-  }
-  if (cases.length === 0) throw problem(path, 1, 'the file has no cases');
   return cases;
 }
 
@@ -140,73 +92,6 @@ function csvCase(path: string, number: number, header: string[], fields: string[
   }
   if (metadata !== undefined) result.metadata = metadata;
   return result;
-}
-
-function problem(path: string, line: number, reason: string): TypeError {
-  return new TypeError(`${path}:${line}: ${reason}`);
-}
-
-function addCase(
-  path: string,
-  line: number,
-  value: unknown,
-  cases: EvalCase<unknown, unknown>[],
-  ids: Set<string>,
-): void {
-  const index = cases.length;
-  try {
-    validateCase(index, value);
-    const record = value as Record<string, unknown>;
-    for (const key in record) {
-      if (Object.hasOwn(record, key) && !Object.hasOwn(CASE_FIELDS, key)) {
-        throw new TypeError(`dataset.cases[${index}] has unknown field "${key}"`);
-      }
-    }
-    if (!Object.hasOwn(record, 'input')) {
-      throw new TypeError(`dataset.cases[${index}].input is required`);
-    }
-    const { metadata } = record;
-    if (metadata != null && !validMetadata(metadata)) {
-      throw new TypeError(
-        `dataset.cases[${index}].metadata must be an object of strings, numbers or booleans, got ${describeValue(metadata)}`,
-      );
-    }
-    const { id } = record as { id: string };
-    if (ids.has(id)) {
-      throw new TypeError(`dataset "${path}" has two cases with id "${id}"`);
-    }
-    // The dataset hash checks the same value and nesting limits, including non-finite doubles.
-    try {
-      canonicalCases({ cases: [record as unknown as EvalCase<unknown, unknown>] });
-    } catch (error) {
-      throw new TypeError(
-        errorMessage(error).replace('dataset.cases[0]', `dataset.cases[${index}]`),
-      );
-    }
-    for (const key of OPTIONAL_CASE_FIELDS) {
-      if (record[key] === null) delete record[key];
-    }
-    ids.add(id);
-    cases.push(record as unknown as EvalCase<unknown, unknown>);
-  } catch (error) {
-    throw problem(path, line, errorMessage(error));
-  }
-}
-
-function validMetadata(value: unknown): value is Metadata {
-  if (!isPlainObject(value)) return false;
-  for (const name in value) {
-    if (!Object.hasOwn(value, name)) continue;
-    const item = value[name];
-    if (
-      typeof item !== 'string' &&
-      typeof item !== 'boolean' &&
-      !(typeof item === 'number' && Number.isFinite(item))
-    ) {
-      return false;
-    }
-  }
-  return true;
 }
 
 interface CsvState {

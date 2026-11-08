@@ -189,7 +189,24 @@ Events are dicts with the camelCase fields of the [event schema](https://github.
 
 `read_cases(path)` reads UTF-8 `.jsonl` or `.csv` into ordered `EvalCase` values. JSON Lines requires `id` and `input` and accepts `expected`, `tags`, `metadata`, `skip` and `xfail`. CSV requires `id,input`; optional `expected` and `tags` are strings, tags use `;`, and other columns become string metadata. Empty expected cells are absent. Invalid or empty files and duplicate or empty ids raise `TypeError` with the path and physical line. See the [case file contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#cases-from-a-file).
 
-`cases_from_rows(rows, *, path, lines=None)` validates parsed case rows with the same rules and returns `EvalCase` values. It uses `path` in errors; the path need not name an existing file. `lines`, when given, has one positive physical line number per row.
+## Cases from rows
+
+`cases_from_rows(rows, *, source, lines=None)` validates case rows that your app already has, for example from a database or an API, and returns `EvalCase` values in row order. It reads no file and does not change `rows`: a case is a new `EvalCase`, and the values inside it are shared with its row. It applies the case, id, metadata and JSON rules of [`read_cases`](#cases-from-a-file); an optional field that is `None` counts as not given.
+
+| Argument | Default  | Meaning                                                                                                                |
+| -------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `rows`   | Required | A `list` of dicts with string keys.                                                                                    |
+| `source` | Required | Non-empty `str` that says where the rows came from: a file path, `tickets-api` or a table name.                        |
+| `lines`  | `None`   | A sequence with one positive `int` per row: the line of the row in the source. Without it, messages give a row number. |
+
+```python
+from trialkit.core import Dataset, cases_from_rows
+
+rows = [{"id": "refund", "input": "Refund my order.", "expected": "billing", "tags": None}]
+dataset = Dataset(id="tickets", cases=cases_from_rows(rows, source="tickets table"))
+```
+
+A problem raises `TypeError`: `<source>:<line>: <reason>` with `lines`, or `<source>: row <n>: <reason>` without them (`n` counts from 1). `rows` that is not a list raises `<source>: cases must be an array`, and an empty list raises `<source>: no cases`. See the [shared contract](https://github.com/lzehrung/trialkit/blob/main/spec/README.md#cases-from-rows).
 
 ## Reading JSON Lines files
 

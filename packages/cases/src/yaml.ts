@@ -26,9 +26,11 @@ export function readYamlCases(path: string): EvalCase<unknown, unknown>[] {
 
   // Check parsed nodes before YAML's recursive `toJS` reaches an over-deep document.
   validateYamlNode(root, yaml, lineCounter, path);
-  const casesPair = yamlCasesPair(root, yaml, lineCounter, path);
-  const rows = yamlCaseRows(casesPair.value, casesPair.key, yaml, lineCounter, path);
-  const lines = rows.items.map((row) => nodeLine(row as YAML.Node, lineCounter));
+  const { value } = yamlCasesPair(root, yaml, lineCounter, path);
+  // A `cases` value that is not a sequence has no row lines: `casesFromRows` refuses it.
+  const lines = yaml.isSeq(value)
+    ? value.items.map((row) => nodeLine(row as YAML.Node, lineCounter))
+    : undefined;
   return casesFromDocument(document.toJS(), path, lines);
 }
 
@@ -144,19 +146,6 @@ function yamlMappingKey(
     throw problem(path, nodeLine(key, lineCounter), 'YAML mapping keys must be strings');
   }
   return key.value;
-}
-
-function yamlCaseRows(
-  value: unknown,
-  key: unknown,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
-): YAML.YAMLSeq {
-  if (!yaml.isSeq(value)) {
-    throw problem(path, nodeLine(key, lineCounter), 'cases must be an array');
-  }
-  return value;
 }
 
 interface PendingYamlNode {
