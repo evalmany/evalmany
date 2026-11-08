@@ -45,7 +45,7 @@ Two passes decide the majority, so the case stops early. The run is saved to `ev
 
 ## Why trialkit
 
-- **No extra dependencies.** Each package needs only trialkit core and the tool it integrates, at the version you already use: your test runner, your model client, the OpenTelemetry API or a YAML/TOML parser. npm packages declare these as peers and Python packages as version ranges, so nothing else is installed.
+- **No extra dependencies.** A trialkit package depends only on trialkit and, for an integration, the tool it plugs into: your test runner, model client, OpenTelemetry API or YAML/TOML parser. That tool is a peer (npm) or a wide version range (Python), so your installed version is used, never a second copy. See [Packages](#packages).
 - **No platform.** No account, hosted service or telemetry. Results are files in your repository; reporters for MLflow, OpenTelemetry and JUnit are optional packages.
 - **Primitives, not a framework.** Trials and verdicts, `error` apart from `fail`, scorers, judges, HTTP replay and a pull-request gate that ignores random flips. Use one without the others; core also runs without a test runner.
 
@@ -117,34 +117,34 @@ pnpm exec trialkit compare eval-history eval-results --fail-on-regression
 
 ## Packages
 
-Most projects need a runner adapter with `@trialkit/core`, then `trialkit` for reports and the gate. Each package README has its API. CI tests the supported runner version floors.
+Each package depends only on trialkit and the tool in its last column, which your project already has; nothing else is installed. Most projects need a runner adapter with `@trialkit/core`, then `trialkit` for reports and the gate. Each range starts at the oldest release with the APIs we use and no known security advisory, and CI tests that release.
 
 ### TypeScript
 
-| Package                                                       | Purpose                                                 |
-| ------------------------------------------------------------- | ------------------------------------------------------- |
-| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest 4 and 5                                          |
-| [`@trialkit/jest`](packages/jest/README.md)                   | Jest 29 and 30                                          |
-| [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test`                                             |
-| [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                         |
-| [`@trialkit/scorers`](packages/scorers/README.md)             | Exact match, regex, schema validation and other scorers |
-| [`@trialkit/judge`](packages/judge/README.md)                 | LLM judges and calibration; OpenAI and AI SDK clients   |
-| [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                  |
-| [`@trialkit/cases`](packages/cases/README.md)                 | Cases from YAML and TOML files                          |
-| [`trialkit`](packages/cli/README.md)                          | Reports and regression gates                            |
-| [`@trialkit/report-junit`](packages/report-junit/README.md)   | JUnit XML                                               |
-| [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                           |
-| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                   |
+| Package                                                       | Purpose                                                 | Uses from your project                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest adapter                                          | `vitest` ^4.1.12 \|\| ^5.0.3                                 |
+| [`@trialkit/jest`](packages/jest/README.md)                   | Jest adapter                                            | `jest` ^29 \|\| ^30                                          |
+| [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test` adapter                                     | None (Node.js built-in)                                      |
+| [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                         | None                                                         |
+| [`@trialkit/scorers`](packages/scorers/README.md)             | Exact match, regex, schema validation and other scorers | None; `schema` takes your Standard Schema validator          |
+| [`@trialkit/judge`](packages/judge/README.md)                 | LLM judges and calibration                              | Optional: `openai` ^4.55 to ^7, or `ai` ^6.0.214 \|\| ^7.0.4 |
+| [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                  | None                                                         |
+| [`@trialkit/cases`](packages/cases/README.md)                 | Cases from YAML and TOML files                          | Optional: `yaml` ^2.8.3 or `smol-toml` ^1.9                  |
+| [`trialkit`](packages/cli/README.md)                          | Reports and regression gates                            | None                                                         |
+| [`@trialkit/report-junit`](packages/report-junit/README.md)   | JUnit XML                                               | None                                                         |
+| [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                           | `@opentelemetry/api` ^1                                      |
+| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                   | None                                                         |
 
 ### Python
 
-| Package                                                    | Purpose                                                 |
-| ---------------------------------------------------------- | ------------------------------------------------------- |
-| [`pytest-trialkit`](python/pytest/README.md)               | pytest 9                                                |
-| [`trialkit-core`](python/core/README.md)                   | Python core                                             |
-| [`trialkit-scorers`](python/scorers/README.md)             | Python deterministic scorers                            |
-| [`trialkit-cases`](python/cases/README.md)                 | Python cases from YAML and TOML files                   |
-| [`trialkit-judge`](python/judge/README.md)                 | Python judges, calibration and OpenAI-compatible client |
-| [`trialkit-report-mlflow`](python/report-mlflow/README.md) | Python MLflow reporter                                  |
+| Package                                                    | Purpose                                             | Uses from your project                            |
+| ---------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------- |
+| [`pytest-trialkit`](python/pytest/README.md)               | pytest plugin                                       | `pytest` >=9.0.3,<10                              |
+| [`trialkit-core`](python/core/README.md)                   | Python core                                         | None                                              |
+| [`trialkit-scorers`](python/scorers/README.md)             | Deterministic scorers                               | None                                              |
+| [`trialkit-cases`](python/cases/README.md)                 | Cases from YAML and TOML files                      | TOML: standard library; YAML: extra `ruamel.yaml` |
+| [`trialkit-judge`](python/judge/README.md)                 | Judges, calibration and an OpenAI-compatible client | None (standard library HTTP)                      |
+| [`trialkit-report-mlflow`](python/report-mlflow/README.md) | MLflow reporter                                     | None (standard library HTTP)                      |
 
 [Migrating](docs/migrating.md) · [Design](docs/design.md) · [Contributing](CONTRIBUTING.md)
