@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
 import { spawnAction } from '../src/spawn.js';
@@ -26,6 +27,23 @@ afterEach(async () => {
     folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })),
   );
 });
+
+/**
+ * Waits until a process no longer exists. A killed process stays visible to `kill(pid, 0)` until
+ * its parent reaps it, and an orphan waits for init, so the check polls. Real time is required: the
+ * OS reaps the process, and a process that was never killed keeps running past the 5 s limit.
+ */
+async function exited(pid: number): Promise<boolean> {
+  for (let waited = 0; waited < 5000; waited += 50) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    await sleep(50);
+  }
+  return false;
+}
 
 it('reports a crash and caps stderr', async () => {
   const childPath = await script(
@@ -164,7 +182,7 @@ it('aborts a hanging process tree after the grace period', async () => {
   child.abort();
   const result = await child.done;
   expect(result.code).not.toBe(0);
-  expect(() => process.kill(pid, 0)).toThrow();
+  expect(await exited(pid)).toBe(true);
 });
 
 it('accepts a trial with a 1 MiB span list and its protocol envelope', async () => {
