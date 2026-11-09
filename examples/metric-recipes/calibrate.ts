@@ -1,0 +1,333 @@
+// A person runs this file with an explicitly supplied model module. No CI entry calls main.
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync } from 'node:fs';
+import { open, readdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { ModelClient, Scorer, Span } from '@trialkit/core';
+import {
+  canonicalJson,
+  describeValue,
+  errorMessage,
+  isPlainObject,
+  sha256Hex,
+} from '@trialkit/core/util';
+import {
+  agentTaskCompletionV1,
+  agentToolAppropriatenessV1,
+  type CalibrationReport,
+  calibrate,
+  classifierJudge,
+  conversationConsistencyV1,
+  conversationRoleAdherenceV1,
+  type JudgeTemplate,
+  type LabeledOutput,
+  ragAnswerRelevanceV1,
+  ragContextSufficiencyV1,
+  ragFaithfulnessV1,
+  rubricJudge,
+  trajectoryJudge,
+} from '@trialkit/judge';
+
+interface Turn {
+  role: string;
+  content: string;
+}
+
+interface RecipeInput {
+  question?: string;
+  history?: Turn[];
+}
+
+interface RecipeOutput {
+  answer: string;
+  sources?: string;
+}
+
+export interface RecipeFixture {
+  id: string;
+  version: string;
+  fixtureRevision: string;
+  provenance: { author: string; source: string; license: string; labeling: string };
+  rubric: string;
+  choices?: Record<string, number>;
+  cases: (LabeledOutput<RecipeInput, RecipeOutput> & {
+    split: 'development' | 'holdout';
+    rationale: string;
+    spans?: Span[];
+  })[];
+}
+
+type Settings = Record<string, unknown> & { temperature?: number };
+const fixtureDirectory = new URL('../../spec/fixtures/metric-recipes/', import.meta.url);
+
+function settingsFrom(value: unknown): Settings {
+  if (!isPlainObject(value)) {
+    throw new TypeError(`settings must be a JSON object, got ${describeValue(value)}`);
+  }
+  const entries: [string, unknown][] = [];
+  for (const key of Reflect.ownKeys(value)) {
+    if (!(typeof key === 'string' && key.isWellFormed())) {
+      throw new TypeError(`settings keys must be well-formed strings, got ${describeValue(key)}`);
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor?.enumerable) {
+      throw new TypeError(`settings.${key} must be enumerable, got ${describeValue(descriptor)}`);
+    }
+    const setting = value[key];
+    const valid =
+      setting === null ||
+      (typeof setting === 'string' && setting.isWellFormed()) ||
+      typeof setting === 'boolean' ||
+      (typeof setting === 'number' && Number.isFinite(setting));
+    if (!valid) {
+      throw new TypeError(
+        `settings.${key} must be a well-formed string, finite number, boolean or null, got ${describeValue(setting)}`,
+      );
+    }
+    entries.push([key, setting]);
+  }
+  return Object.fromEntries(entries) as Settings;
+}
+
+function historyText(input: RecipeInput): string {
+  return (input.history ?? [])
+    .map((turn, index) => `T${index + 1} (${turn.role}): ${turn.content}`)
+    .join('\n');
+}
+export interface LoadedRecipe {
+  fixture: RecipeFixture;
+  fixtureHash: string;
+}
+
+/** This example's field selection is explicit; no recipe sends a case reference. */
+export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings: Settings = {}) {
+  const common = {
+    model,
+    name: fixture.id,
+    rubric: fixture.rubric,
+    ...(settings.temperature !== undefined && { temperature: settings.temperature }),
+  };
+  const answer = {
+    ...common,
+    input: (input: RecipeInput) => input.question,
+    output: (output: RecipeOutput) => output.answer,
+  };
+  switch (fixture.id) {
+    case 'rag-faithfulness':
+      return rubricJudge({
+        ...answer,
+        template: ragFaithfulnessV1,
+        context: (_case, output) => output.sources,
+      });
+    case 'rag-answer-relevance':
+      return rubricJudge({ ...answer, template: ragAnswerRelevanceV1 });
+    case 'rag-context-sufficiency':
+      return classifierJudge({
+        ...common,
+        template: ragContextSufficiencyV1,
+        input: (input: RecipeInput) => input.question,
+        output: (output: RecipeOutput) => output.sources,
+        choices: { sufficient: 1, insufficient: 0, conflicting: 0 },
+      });
+    case 'agent-task-completion':
+      return trajectoryJudge<RecipeInput, RecipeOutput>({
+        ...common,
+        template: agentTaskCompletionV1,
+      });
+    case 'agent-tool-appropriateness':
+      return trajectoryJudge<RecipeInput, RecipeOutput>({
+        ...common,
+        template: agentToolAppropriatenessV1,
+      });
+    case 'conversation-consistency':
+      return rubricJudge({
+        ...answer,
+        template: conversationConsistencyV1,
+        context: (evalCase) => historyText(evalCase.input),
+      });
+    case 'conversation-role-adherence':
+      return rubricJudge({
+        ...answer,
+        template: conversationRoleAdherenceV1,
+        context: (evalCase) => historyText(evalCase.input),
+      });
+    default:
+      throw new TypeError(`Unknown recipe id: ${describeValue(fixture.id)}`);
+  }
+}
+
+export async function readFixtures() {
+  const files = (await readdir(fixtureDirectory)).filter((file) => file.endsWith('.json')).sort();
+  if (files.length !== 7) throw new Error('Expected all seven metric recipe fixtures');
+  return Promise.all(
+    files.map(async (file) => {
+      const bytes = await readFile(new URL(file, fixtureDirectory));
+      return {
+        fixture: JSON.parse(bytes.toString('utf8')) as RecipeFixture,
+        fixtureHash: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+      };
+    }),
+  );
+}
+
+function templateOf(id: string): JudgeTemplate {
+  const templates = [
+    ragFaithfulnessV1,
+    ragAnswerRelevanceV1,
+    ragContextSufficiencyV1,
+    agentTaskCompletionV1,
+    agentToolAppropriatenessV1,
+    conversationConsistencyV1,
+    conversationRoleAdherenceV1,
+  ];
+  const found = templates.find((template) => template.id === id);
+  if (found === undefined) throw new TypeError(`Unknown recipe id: ${describeValue(id)}`);
+  return found;
+}
+
+export async function snapshotOf(
+  fixtures: readonly LoadedRecipe[],
+  model: ModelClient,
+  settings: Settings,
+) {
+  canonicalJson(settings); // Programmatic callers also pass JSON settings.
+  const recipes = await Promise.all(
+    fixtures.map(async ({ fixture, fixtureHash }) => {
+      const template = templateOf(fixture.id);
+      const choices = Object.keys(fixture.choices ?? {})
+        .map((label) => `- ${JSON.stringify(label)}`)
+        .join('\n');
+      const system = template.system.replace(/\{\{(rubric|choices)\}\}/g, (_match, key: string) =>
+        key === 'rubric' ? fixture.rubric : choices,
+      );
+      return {
+        id: fixture.id,
+        template: `${template.id}@${template.version}`,
+        templateHash: `sha256:${await sha256Hex(canonicalJson(template))}`,
+        promptHash: `sha256:${await sha256Hex(system)}`,
+        fixtureRevision: fixture.fixtureRevision,
+        fixtureHash,
+      };
+    }),
+  );
+  return { model: model.id, settings, recipes };
+}
+
+interface RecipeCalibration extends CalibrationReport {
+  id: string;
+  replyModels: string[];
+  complete: boolean;
+}
+
+/** Errors remain excluded from agreement. A complete report requires every selected case. */
+export async function calibrateRecipes(
+  fixtures: readonly LoadedRecipe[],
+  model: ModelClient,
+  settings: Settings,
+  split: 'development' | 'holdout',
+  reports: RecipeCalibration[] = [],
+) {
+  if (fixtures.length !== 7) throw new Error('Expected all seven metric recipe fixtures');
+  const snapshot = await snapshotOf(fixtures, model, settings);
+  for (const { fixture } of fixtures) {
+    const labeled = fixture.cases.filter((item) => item.split === split);
+    if (labeled.length !== 6) throw new Error(`${fixture.id}: expected six ${split} cases`);
+    const replyModels = new Set<string>();
+    const observed: ModelClient = {
+      id: model.id,
+      async generate(request, signal) {
+        const reply = await model.generate(request, signal);
+        replyModels.add(reply.model);
+        return reply;
+      },
+    };
+    const judge: Scorer<RecipeInput, RecipeOutput> = recipeJudge(fixture, observed, settings);
+    const report = await calibrate(judge, labeled, { concurrency: 1 });
+    reports.push({
+      id: fixture.id,
+      replyModels: [...replyModels].sort(),
+      complete: report.n === labeled.length && report.errors.length === 0,
+      ...report,
+    });
+  }
+  return { ...snapshot, split, complete: reports.every((report) => report.complete), reports };
+}
+
+/** Freeze before holdout, including fixture bytes and the full template, not only its id. */
+export async function freezeSnapshot(
+  snapshot: unknown,
+  split: 'development' | 'holdout',
+  freezePath: string,
+) {
+  if (split === 'development' && !existsSync(freezePath)) {
+    await writeFile(freezePath, `${JSON.stringify(snapshot, null, 2)}\n`, { flag: 'wx' });
+  }
+  const frozen: unknown = JSON.parse(await readFile(freezePath, 'utf8'));
+  if (canonicalJson(frozen) !== canonicalJson(snapshot)) {
+    throw new Error(
+      'Frozen model, settings, templates, prompts or fixtures changed; do not tune on holdout',
+    );
+  }
+}
+
+async function main() {
+  const [modulePath, split, freezePath, reportPath, ...extra] = process.argv.slice(2);
+  if (
+    !(modulePath && (split === 'development' || split === 'holdout') && freezePath && reportPath) ||
+    extra.length > 0
+  ) {
+    throw new Error(
+      'Usage: node examples/metric-recipes/calibrate.ts MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON',
+    );
+  }
+  // A person selects this module at run time; a static import cannot name their client.
+  const supplied = (await import(pathToFileURL(resolve(modulePath)).href)) as {
+    model: ModelClient;
+    settings: unknown;
+  };
+  const settings = settingsFrom(supplied.settings);
+  if (!supplied.model) {
+    throw new TypeError('The supplied module must export model');
+  }
+  // Windows exclusive create can follow a dangling symlink; refuse that entry first.
+  if (lstatSync(reportPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error(`reportPath must not already exist, got ${describeValue(reportPath)}`);
+  }
+  const stream = await open(reportPath, 'wx');
+  const completed: RecipeCalibration[] = [];
+  try {
+    let text: string;
+    let failure: Error | undefined;
+    let snapshot: Record<string, unknown> | undefined;
+    try {
+      const fixtures = await readFixtures();
+      snapshot = await snapshotOf(fixtures, supplied.model, settings);
+      await freezeSnapshot(snapshot, split, freezePath);
+      const report = await calibrateRecipes(fixtures, supplied.model, settings, split, completed);
+      if (!report.complete)
+        throw new Error(
+          'Calibration is incomplete: require full n and zero errors; inspect the saved report',
+        );
+      text = JSON.stringify(report, null, 2);
+    } catch (error) {
+      text = JSON.stringify(
+        { ...snapshot, split, error: `Error: ${errorMessage(error)}`, completed },
+        null,
+        2,
+      );
+      failure = new Error('Calibration failed; inspect the saved failure record', { cause: error });
+    }
+    await stream.writeFile(`${text}\n`);
+    if (failure) throw failure;
+    process.stdout.write(
+      `Saved ${reportPath}. Inspect every disagreement. This is smoke calibration, not accuracy validation.\n`,
+    );
+  } finally {
+    await stream.close();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await main();
+}

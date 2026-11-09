@@ -14,6 +14,7 @@ from trialkit.core import (
     EvalDefinition,
     Scorer,
     ScoreValue,
+    Span,
     TokenUsage,
     TrialContext,
     run_eval,
@@ -30,6 +31,7 @@ class LabeledOutput:
     eval_case: EvalCase[Any, Any]
     output: Any
     label: Label
+    spans: Sequence[Span] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +70,7 @@ async def calibrate(
     concurrency: int | float = 4,
     trial_timeout_ms: int = 120_000,
 ) -> CalibrationReport:
-    outputs = {item.eval_case.id: item.output for item in labeled}
+    outputs = {item.eval_case.id: item for item in labeled}
     threw: set[str] = set()
 
     @scorer(name=judge.name, version=judge.version)
@@ -85,7 +87,11 @@ async def calibrate(
             raise
 
     async def task(_input: Any, ctx: TrialContext) -> Any:
-        return outputs[ctx.case_id]
+        item = outputs[ctx.case_id]
+        if item.spans is not None:
+            for span in item.spans:
+                ctx.span(span)
+        return item.output
 
     definition = EvalDefinition(
         name="calibration",

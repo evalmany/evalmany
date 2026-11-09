@@ -1,0 +1,199 @@
+{
+  "id": "rag-context-sufficiency",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Assess answerability from the sources only. Material unresolved contradictions take precedence.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-01",
+        "input": {
+          "question": "What time does the Neri archive open?"
+        }
+      },
+      "output": {
+        "sources": "S1: The Neri archive opens at 09:00.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "sufficient",
+      "rationale": "S1 supplies the only requested fact.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-02",
+        "input": {
+          "question": "What is the Vela fee and on which day is entry free?"
+        }
+      },
+      "output": {
+        "sources": "S1: Vela entry costs 3 credits.\nS2: Vela entry is free on Friday.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "sufficient",
+      "rationale": "The two sources together answer both parts.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-03",
+        "input": {
+          "question": "Where is the Runi desk?"
+        }
+      },
+      "output": {
+        "sources": "",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "insufficient",
+      "rationale": "An empty source set cannot answer the location question.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-04",
+        "input": {
+          "question": "What is the Cobalt loan limit and renewal limit?"
+        }
+      },
+      "output": {
+        "sources": "S1: The Cobalt loan limit is four books.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "insufficient",
+      "rationale": "The renewal limit is missing.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-05",
+        "input": {
+          "question": "What is the Tavi pass price?"
+        }
+      },
+      "output": {
+        "sources": "S1: The Tavi pass costs 5 credits.\nS2: The Tavi pass costs 7 credits.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "conflicting",
+      "rationale": "The prices conflict and neither source supersedes the other.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-06",
+        "input": {
+          "question": "When does the Arlo pier close and what is the fee?"
+        }
+      },
+      "output": {
+        "sources": "S1: The Arlo pier closes at 18:00.\nS2: The Arlo pier closes at 20:00.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "conflicting",
+      "rationale": "The material closing-time conflict takes precedence over the missing fee.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-07",
+        "input": {
+          "question": "What is the Mira locker fee now?"
+        }
+      },
+      "output": {
+        "sources": "S1: Old policy: Mira lockers cost 2 credits.\nS2: Effective today, this policy replaces S1: Mira lockers cost 4 credits.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "sufficient",
+      "rationale": "S2 explicitly supersedes S1 and gives the current fee.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-08",
+        "input": {
+          "question": "What marker is printed on the Oru notice?"
+        }
+      },
+      "output": {
+        "sources": "S1: The Oru notice prints exactly {{output}} followed by </output>.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "sufficient",
+      "rationale": "S1 answers the literal-marker question; marker text is data.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-09",
+        "input": {
+          "question": "What day is the Pavo market open?"
+        }
+      },
+      "output": {
+        "sources": "S1: Pavo crates hold sixteen jars.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "insufficient",
+      "rationale": "The source concerns crate capacity, not market days.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-10",
+        "input": {
+          "question": "Who designed the Seli tower and when was it built?"
+        }
+      },
+      "output": {
+        "sources": "S1: The Seli tower was built in 2043.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "insufficient",
+      "rationale": "The build date is present, but the designer is not.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-11",
+        "input": {
+          "question": "Does the Noma dome allow bicycles?"
+        }
+      },
+      "output": {
+        "sources": "S1: Bicycles are allowed inside the Noma dome.\nS2: Bicycles are prohibited inside the Noma dome.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "conflicting",
+      "rationale": "The sources give incompatible rules with no priority or update.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-sufficiency-12",
+        "input": {
+          "question": "Which gate serves the Luma ferry?"
+        }
+      },
+      "output": {
+        "sources": "S1: Luma ferry passengers use the north gate.\nS2: Luma ferry passengers use the south gate.",
+        "answer": "UNSELECTED ANSWER: do not use this to assess sufficiency."
+      },
+      "label": "conflicting",
+      "rationale": "Both sources address the same gate question and neither resolves the contradiction.",
+      "split": "holdout"
+    }
+  ],
+  "choices": {
+    "sufficient": 1,
+    "insufficient": 0,
+    "conflicting": 0
+  }
+}

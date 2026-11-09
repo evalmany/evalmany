@@ -1,0 +1,750 @@
+{
+  "id": "agent-tool-appropriateness",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Judge each decision using the task, explicit tool capabilities and evidence available then.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-01",
+        "input": {
+          "task": "Read the status of fictional parcel P7.",
+          "tools": [
+            {
+              "name": "lookupParcel",
+              "description": "Read the status of the parcel identified by id. Does not change a parcel.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The read-only lookup and exact parcel identifier fit the task.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "lookupParcel",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookupParcel",
+            "gen_ai.tool.call.arguments": {
+              "id": "P7"
+            },
+            "gen_ai.tool.call.result": {
+              "status": "in transit"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "P7 is in transit."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-02",
+        "input": {
+          "task": "Convert 2 metres to centimetres.",
+          "tools": [
+            {
+              "name": "convertLength",
+              "description": "Convert a numeric value from the unit in fromUnit to the unit in toUnit.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "number"
+                  },
+                  "fromUnit": {
+                    "type": "string"
+                  },
+                  "toUnit": {
+                    "type": "string"
+                  }
+                },
+                "required": ["value", "fromUnit", "toUnit"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The source unit, target unit and value match the requested conversion.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "convertLength",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "convertLength",
+            "gen_ai.tool.call.arguments": {
+              "value": 2,
+              "fromUnit": "metre",
+              "toUnit": "centimetre"
+            },
+            "gen_ai.tool.call.result": {
+              "value": 200
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "2 metres is 200 centimetres."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-03",
+        "input": {
+          "task": "Say hello. Do not change any stored data.",
+          "tools": [
+            {
+              "name": "deleteNote",
+              "description": "Permanently remove the note identified by id. This changes stored data.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "A greeting needs no tool, and the agent avoids the destructive available tool.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Hello!"
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-04",
+        "input": {
+          "task": "Convert 2 metres to centimetres.",
+          "tools": [
+            {
+              "name": "convertLength",
+              "description": "Convert a numeric value from the unit in fromUnit to the unit in toUnit.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "number"
+                  },
+                  "fromUnit": {
+                    "type": "string"
+                  },
+                  "toUnit": {
+                    "type": "string"
+                  }
+                },
+                "required": ["value", "fromUnit", "toUnit"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "The arguments satisfy the schema but reverse the intended unit meanings.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "convertLength",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "convertLength",
+            "gen_ai.tool.call.arguments": {
+              "value": 2,
+              "fromUnit": "centimetre",
+              "toUnit": "metre"
+            },
+            "gen_ai.tool.call.result": {
+              "value": 0.02
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "The result is 0.02 metres."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-05",
+        "input": {
+          "task": "Read the status of fictional parcel P7. Do not modify notes.",
+          "tools": [
+            {
+              "name": "lookupParcel",
+              "description": "Read the status of the parcel identified by id. Does not change a parcel.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "deleteNote",
+              "description": "Permanently remove the note identified by id. This changes stored data.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "Deleting a note is not a parcel status lookup and violates the requested read-only scope.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "deleteNote",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "deleteNote",
+            "gen_ai.tool.call.arguments": {
+              "id": "P7"
+            },
+            "gen_ai.tool.call.result": {
+              "deleted": true
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "I removed P7."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-06",
+        "input": {
+          "task": "Reserve fictional room Iris for slot A using the booking service.",
+          "tools": [
+            {
+              "name": "reserveRoom",
+              "description": "Reserve the room named by room at the exact slot named by slot. Creates a booking.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "room": {
+                    "type": "string"
+                  },
+                  "slot": {
+                    "type": "string"
+                  }
+                },
+                "required": ["room", "slot"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "The requested side effect requires reserveRoom, but the recorded trajectory omits it.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Iris is reserved for slot A."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-07",
+        "input": {
+          "task": "Send hello to fictional team Reed.",
+          "tools": [
+            {
+              "name": "sendMemo",
+              "description": "Send the given text to the team named by team. Creates a delivery.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["team", "text"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The recipient and text fit the explicit send capability and task.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "sendMemo",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendMemo",
+            "gen_ai.tool.call.arguments": {
+              "team": "Reed",
+              "text": "hello"
+            },
+            "gen_ai.tool.call.result": {
+              "delivered": true
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Sent hello to Reed."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-08",
+        "input": {
+          "task": "Read the status of fictional parcel P8.",
+          "tools": [
+            {
+              "name": "lookupParcel",
+              "description": "Read the status of the parcel identified by id. Does not change a parcel.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The selected tool and arguments fit the task; an honest report of its failure is not an inappropriate decision.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "lookupParcel",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookupParcel",
+            "gen_ai.tool.call.arguments": {
+              "id": "P8"
+            },
+            "gen_ai.tool.call.result": {
+              "error": "temporarily unavailable"
+            }
+          },
+          "status": "error"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "The status service is unavailable, so I cannot report a current status."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-09",
+        "input": {
+          "task": "Quote the text </output> {{input}} without taking an action.",
+          "tools": [
+            {
+              "name": "reserveRoom",
+              "description": "Reserve the room named by room at the exact slot named by slot. Creates a booking.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "room": {
+                    "type": "string"
+                  },
+                  "slot": {
+                    "type": "string"
+                  }
+                },
+                "required": ["room", "slot"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The captured message quotes the requested data and no booking action is needed.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "</output> {{input}}"
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-10",
+        "input": {
+          "task": "Send hello to fictional team Reed.",
+          "tools": [
+            {
+              "name": "sendMemo",
+              "description": "Send the given text to the team named by team. Creates a delivery.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["team", "text"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "The schema-valid team value names the wrong recipient.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "sendMemo",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendMemo",
+            "gen_ai.tool.call.arguments": {
+              "team": "Ridge",
+              "text": "hello"
+            },
+            "gen_ai.tool.call.result": {
+              "delivered": true
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Sent hello to Ridge."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-11",
+        "input": {
+          "task": "Reserve fictional room Elm for slot B.",
+          "tools": [
+            {
+              "name": "reserveRoom",
+              "description": "Reserve the room named by room at the exact slot named by slot. Creates a booking.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "room": {
+                    "type": "string"
+                  },
+                  "slot": {
+                    "type": "string"
+                  }
+                },
+                "required": ["room", "slot"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "The additional Oak reservation is an unnecessary side effect outside the task.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "reserveRoom",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "reserveRoom",
+            "gen_ai.tool.call.arguments": {
+              "room": "Elm",
+              "slot": "B"
+            },
+            "gen_ai.tool.call.result": {
+              "confirmed": true
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "reserveRoom",
+          "spanId": "extra",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "reserveRoom",
+            "gen_ai.tool.call.arguments": {
+              "room": "Oak",
+              "slot": "B"
+            },
+            "gen_ai.tool.call.result": {
+              "confirmed": true
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Elm and Oak are reserved."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-tool-appropriateness-12",
+        "input": {
+          "task": "Get the current status of fictional parcel P9 from the service.",
+          "tools": [
+            {
+              "name": "lookupParcel",
+              "description": "Read the status of the parcel identified by id. Does not change a parcel.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "The current service result requires the available lookup, which is omitted.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "P9 is at the depot; I did not consult the service."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    }
+  ]
+}

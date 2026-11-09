@@ -110,6 +110,13 @@ rubric_v2 = _builtin("rubric.v2")
 classifier_v1 = _builtin("classifier.v1")
 classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
+rag_faithfulness_v1 = _builtin("rag-faithfulness.v1")
+rag_answer_relevance_v1 = _builtin("rag-answer-relevance.v1")
+rag_context_sufficiency_v1 = _builtin("rag-context-sufficiency.v1")
+agent_task_completion_v1 = _builtin("agent-task-completion.v1")
+agent_tool_appropriateness_v1 = _builtin("agent-tool-appropriateness.v1")
+conversation_consistency_v1 = _builtin("conversation-consistency.v1")
+conversation_role_adherence_v1 = _builtin("conversation-role-adherence.v1")
 
 
 def _generation(name: str) -> GenerationTemplate:

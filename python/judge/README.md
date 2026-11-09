@@ -32,22 +32,57 @@ All factory options are keyword-only. `input` and `output` default to the case i
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `rubric_judge`     | `model`, `rubric` required; `name="rubric"`, `template=None`, `input=None`, `output=None`, `context=None`, `expected=None`, `temperature=None`                                   | Binary scorer. Uses `rubric_v1`, or `rubric_v2` with context.                                                                                                |
 | `classifier_judge` | `model`, `rubric`, `choices` required; `name="classifier"`, `template=None`, `input=None`, `output=None`, `context=None`, `expected=None`, `temperature=None`, `pass_label=None` | `choices` maps labels to scores 0–1. Passes at score ≥ 0.5, or when `pass_label(label)` returns true. Uses `classifier_v1`, or `classifier_v2` with context. |
-| `trajectory_judge` | `model`, `rubric` required; `name="trajectory"`, `expected=None`, `temperature=None`                                                                                             | Grades recorded spans with `trajectory_v1`, not the final output.                                                                                            |
+| `trajectory_judge` | `model`, `rubric` required; `name="trajectory"`, `template=None`, `expected=None`, `temperature=None`                                                                            | Grades recorded spans, not the final output. `template=None` selects `trajectory_v1`; explicit templates need verdict output and no context placeholder.     |
 | `Scorer`           | Re-export from `trialkit.core`                                                                                                                                                   | Protocol of each returned scorer.                                                                                                                            |
 
 Rubric and trajectory replies must contain exactly `reason` and boolean `pass`; classifier replies must contain exactly `reason` and a known `label`. One surrounding `json` fence is accepted. A structured `ModelReply.json` dict takes precedence over text. Scores record the client id, reply model, template version and hash of the rendered system prompt. Usage is added through `ctx.add_usage` before parsing.
 
 ## Templates and calibration
 
-| Export                                                                                   | Options and defaults           | Meaning                                                                            |
-| ---------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
-| `JudgeTemplate(id, version, description, system, user, output, schema)`                  | All required                   | A versioned template; `output` is `"verdict"` or `"choice"`.                       |
-| `load_template(data)`                                                                    | Required                       | Validate a template mapping or `JudgeTemplate`.                                    |
-| `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`              | Built-in templates             | Shared specification versions.                                                     |
-| `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)`                  | `judge` and `labeled` required | Async calibration against human labels; cancel the awaiting task to stop it.       |
-| `LabeledOutput(eval_case, output, label)`                                                | All required                   | A labeled case and output.                                                         |
-| `CalibrationReport`                                                                      | Returned by `calibrate`        | Has `n`, `agreement`, `kappa`, `confusion`, `disagreements`, `errors` and `usage`. |
-| `Disagreement(case_id, human, judge, reason=None)`, `CalibrationError(case_id, message)` | As shown                       | Calibration discrepancies and errors.                                              |
+| Export                                                                                                                                                                                                       | Options and defaults           | Meaning                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `JudgeTemplate(id, version, description, system, user, output, schema)`                                                                                                                                      | All required                   | A versioned template; `output` is `"verdict"` or `"choice"`.                                                                          |
+| `load_template(data)`                                                                                                                                                                                        | Required                       | Validate a template mapping or `JudgeTemplate`.                                                                                       |
+| `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`                                                                                                                                  | Built-in templates             | Shared specification versions.                                                                                                        |
+| `rag_faithfulness_v1`, `rag_answer_relevance_v1`, `rag_context_sufficiency_v1`, `agent_task_completion_v1`, `agent_tool_appropriateness_v1`, `conversation_consistency_v1`, `conversation_role_adherence_v1` | Opt-in templates, no default   | Independent [metric recipes](#optional-metric-recipes).                                                                               |
+| `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)`                                                                                                                                      | `judge` and `labeled` required | Async calibration against human labels; cancel the awaiting task to stop it.                                                          |
+| `LabeledOutput(eval_case, output, label, spans=None)`                                                                                                                                                        | First three required           | Optional `Sequence[Span]` evidence is replayed through `ctx.span` in record order before scoring, with core validation and snapshots. |
+| `CalibrationReport`                                                                                                                                                                                          | Returned by `calibrate`        | Has `n`, `agreement`, `kappa`, `confusion`, `disagreements`, `errors` and `usage`.                                                    |
+| `Disagreement(case_id, human, judge, reason=None)`, `CalibrationError(case_id, message)`                                                                                                                     | As shown                       | Calibration discrepancies and errors.                                                                                                 |
+
+## Optional metric recipes
+
+Set `template` to a versioned constant and use a separate scorer name. The required `rubric` adds application constraints; fixed metric definitions stay in the template.
+
+```python
+from trialkit.judge import rag_faithfulness_v1, rubric_judge
+
+faithfulness = rubric_judge(
+    model=model,
+    name="faithfulness",
+    template=rag_faithfulness_v1,
+    rubric="Assess all answer claims.",
+    input=lambda value: value["question"],
+    output=lambda value: value["answer"],
+    context=lambda case, output: output["sources"],
+)
+```
+
+| Constant                         | Judge and selected evidence                                                                                                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rag_faithfulness_v1`            | Rubric: question, answer and source-ID-labelled context. Every factual claim must follow from sources; explicit abstention can pass.                                                                   |
+| `rag_answer_relevance_v1`        | Rubric: question and answer only. Address material subquestions; do not assess truth.                                                                                                                  |
+| `rag_context_sufficiency_v1`     | Classifier: question and sources as output, never the answer; no context. Use ordered `choices={"sufficient": 1, "insufficient": 0, "conflicting": 0}`. Material unresolved conflicts take precedence. |
+| `agent_task_completion_v1`       | Trajectory: input `{"task": ..., "successCriteria": ...}`; every criterion needs observed evidence, not a success claim.                                                                               |
+| `agent_tool_appropriateness_v1`  | Trajectory: input `{"task": ..., "tools": [{"name": ..., "description": ..., "inputSchema": ...}]}`. Calls and arguments must fit the task and capabilities. Justified no-tool execution can pass.     |
+| `conversation_consistency_v1`    | Rubric: current question, answer and ordered prior role/content turns in context with `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                       |
+| `conversation_role_adherence_v1` | Rubric: current question, answer and labelled history. State trusted role obligations in `rubric`, not in the conversation.                                                                            |
+
+Empty answers fail rubric recipes. Empty sources are valid insufficient evidence. Missing proof in a recorded trajectory fails; missing spans are misuse errors. These templates omit `expected`. Select only the stated fields, not an application object. Redact sources, history and spans before a model call.
+
+These are trialkit definitions, not DeepEval-compatible numbers. The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) gives opt-in paid commands in both languages. Freeze before holdout, require full `n` and zero errors, and inspect every disagreement. The fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating.
+
+`calibrate` excludes errors from `n`, agreement, kappa and confusion; it does not count them as negative labels. Save model/settings, template and prompt hash with a report. Missing spans remain valid for judges that do not grade trajectories.
 
 ## Model clients
 

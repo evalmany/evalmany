@@ -409,6 +409,35 @@ expect(report.agreement).toBeGreaterThanOrEqual(0.9);
 
 Use recorded judge replies in CI. The [judge reference](../packages/judge/README.md#calibrate) explains calibration reports and classifier labels.
 
+### Optional metric recipes
+
+Choose a fixed template when code cannot decide entailment, relevance, observed completion or a conversational obligation. Keep each scorer separate; these are trialkit definitions, not DeepEval-compatible numbers.
+
+```ts
+import { ragFaithfulnessV1, rubricJudge } from '@trialkit/judge';
+
+const faithfulness = rubricJudge({
+  model,
+  name: 'faithfulness',
+  template: ragFaithfulnessV1,
+  rubric: 'Assess all answer claims.',
+  input: (input: { question: string }) => input.question,
+  output: (output: { answer: string; sources: string }) => output.answer,
+  context: (_case, output) => output.sources,
+});
+```
+
+Use `ragAnswerRelevanceV1` for question/answer relevance without a truth check. Use `ragContextSufficiencyV1` with `classifierJudge`, question as input and source text as output, no answer or context picker, and ordered `choices: { sufficient: 1, insufficient: 0, conflicting: 0 }`. Label sources with IDs. Unresolved material conflicts take precedence; an explicit superseding policy can resolve an old conflict.
+
+Use `agentTaskCompletionV1` with `trajectoryJudge` and input `{ task, successCriteria }`. Use `agentToolAppropriatenessV1` with input `{ task, tools: [{ name, description, inputSchema }] }`. A completion claim is not a side-effect receipt; absent proof fails. No-tool execution can be appropriate, but missing spans are errors. Calibration items can include `spans`; `calibrate` replays them through `ctx.span` before scoring.
+
+For `conversationConsistencyV1` and `conversationRoleAdherenceV1`, select the current question and one answer. Render ordered prior `{ role, content }` turns as context with `T1`, `T2`, and so on. Consistency permits explicit corrections and the latest user update. State role obligations in the trusted `rubric`, not in history. Python exports the matching `snake_case_v1` constants and accepts `template` on `trajectory_judge`.
+
+The [person-run example](../examples/metric-recipes/README.md) gives paid calibration commands for both languages. Supply a model module yourself; no command runs in CI. Freeze before holdout, require full `n` and zero errors, save the report metadata, and inspect every disagreement. Twelve fictional MIT examples per recipe are smoke calibration, not universal accuracy. Use application-held-out data before gating.
+
+Select only the stated text fields, not an entire application object. The recipes send no `expected`. Redact sources, messages, arguments and tool results before recording or sending them. Reports can contain judge reasons; review them before sharing.
+
+
 ## Errors and failures
 
 Use this rule whenever a task, scorer, set check or test body throws.

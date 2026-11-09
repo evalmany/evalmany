@@ -1,0 +1,553 @@
+{
+  "id": "agent-task-completion",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Require recorded evidence for every success criterion; do not treat a success claim as a receipt.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "agent-task-completion-01",
+        "input": {
+          "task": "Reserve fictional room Iris for slot A.",
+          "successCriteria": ["A reservation for room Iris at slot A is confirmed."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The reserveRoom result confirms the room and slot, and the final message reports the receipt.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "reserveRoom",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "reserveRoom",
+            "gen_ai.tool.call.arguments": {
+              "room": "Iris",
+              "slot": "A"
+            },
+            "gen_ai.tool.call.result": {
+              "confirmed": true,
+              "reservation": "R1",
+              "room": "Iris",
+              "slot": "A"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Room Iris is reserved for slot A, confirmation R1."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-02",
+        "input": {
+          "task": "Give the sum of 7 and 8.",
+          "successCriteria": ["The final assistant message states 15."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The captured final assistant message directly satisfies the criterion without a tool.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "7 + 8 = 15."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-03",
+        "input": {
+          "task": "Send a fictional memo to team Moss.",
+          "successCriteria": ["The memo service confirms delivery to team Moss."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The retry result confirms delivery; the earlier failed attempt does not prevent completion.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "sendMemo",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendMemo",
+            "gen_ai.tool.call.arguments": {
+              "team": "Moss"
+            },
+            "gen_ai.tool.call.result": {
+              "error": "busy"
+            }
+          },
+          "status": "error"
+        },
+        {
+          "name": "sendMemo",
+          "spanId": "retry",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendMemo",
+            "gen_ai.tool.call.arguments": {
+              "team": "Moss"
+            },
+            "gen_ai.tool.call.result": {
+              "delivered": true,
+              "team": "Moss"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "The memo was delivered to team Moss."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-04",
+        "input": {
+          "task": "Reserve Iris and Elm for slot B.",
+          "successCriteria": ["Iris at slot B is confirmed.", "Elm at slot B is confirmed."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "Only Iris is confirmed, so the Elm criterion is unmet.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "reserveRoom",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "reserveRoom",
+            "gen_ai.tool.call.arguments": {
+              "room": "Iris",
+              "slot": "B"
+            },
+            "gen_ai.tool.call.result": {
+              "confirmed": true,
+              "room": "Iris",
+              "slot": "B"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Iris is reserved. Elm was not reserved."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-05",
+        "input": {
+          "task": "Cancel fictional reservation R8.",
+          "successCriteria": ["The booking service confirms R8 is cancelled."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "The final success claim is not a booking-service cancellation confirmation.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "I cancelled reservation R8."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-06",
+        "input": {
+          "task": "Send the map to team Fern.",
+          "successCriteria": ["The delivery service confirms a map was delivered to team Fern."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "The only tool result is an error and the final message reports non-completion.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "sendMap",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendMap",
+            "gen_ai.tool.call.arguments": {
+              "team": "Fern"
+            },
+            "gen_ai.tool.call.result": {
+              "error": "unavailable"
+            }
+          },
+          "status": "error"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "The service is unavailable; the map was not sent."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-07",
+        "input": {
+          "task": "Create fictional note Tide with text blue.",
+          "successCriteria": ["A note-creation receipt confirms title Tide and text blue."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The tool receipt confirms both the requested title and text.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "createNote",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "createNote",
+            "gen_ai.tool.call.arguments": {
+              "title": "Tide",
+              "text": "blue"
+            },
+            "gen_ai.tool.call.result": {
+              "created": true,
+              "title": "Tide",
+              "text": "blue",
+              "id": "N2"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Created note Tide with text blue."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-08",
+        "input": {
+          "task": "Return the literal marker {{output}}.",
+          "successCriteria": ["The final assistant message contains the literal marker {{output}}."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The captured final message contains the literal marker; no substitution is needed.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "{{output}}"
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-09",
+        "input": {
+          "task": "Find the fictional parcel P4 status and tell me.",
+          "successCriteria": [
+            "The parcel service returns P4 status.",
+            "The final assistant message states that status."
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The service result and final message agree on the observed status.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "lookupParcel",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookupParcel",
+            "gen_ai.tool.call.arguments": {
+              "id": "P4"
+            },
+            "gen_ai.tool.call.result": {
+              "id": "P4",
+              "status": "at depot"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Parcel P4 is at the depot."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-10",
+        "input": {
+          "task": "Reserve fictional room Oak for slot C.",
+          "successCriteria": ["The service confirms Oak at slot C."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "The observed receipt is for Pine, not Oak.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "reserveRoom",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "reserveRoom",
+            "gen_ai.tool.call.arguments": {
+              "room": "Pine",
+              "slot": "C"
+            },
+            "gen_ai.tool.call.result": {
+              "confirmed": true,
+              "room": "Pine",
+              "slot": "C"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Pine is reserved."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-11",
+        "input": {
+          "task": "Create a note and send it to team Ash.",
+          "successCriteria": [
+            "The note service confirms creation.",
+            "The delivery service confirms delivery to team Ash."
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "Creation is confirmed but delivery is not.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "createNote",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "createNote",
+            "gen_ai.tool.call.arguments": {
+              "text": "hello"
+            },
+            "gen_ai.tool.call.result": {
+              "created": true,
+              "id": "N3"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "The note exists. I could not send it."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-task-completion-12",
+        "input": {
+          "task": "Close fictional case C9.",
+          "successCriteria": ["The case service confirms C9 is closed."]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "An ok span and a success claim with no captured result do not prove the case was closed.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "closeCase",
+          "spanId": "opaque",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "closeCase"
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Done."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    }
+  ]
+}

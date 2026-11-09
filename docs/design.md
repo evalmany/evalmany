@@ -464,6 +464,7 @@ Built in `@trialkit/judge` and `trialkit-judge`. For options and examples, see t
 - [Trajectory judge](#trajectory-judge): grading recorded spans.
 - [Case generation](#case-generation): drafting cases for review.
 - [Calibration](#calibration): agreement with human labels.
+- [Metric recipes](#metric-recipes): opt-in semantic rules and selected evidence.
 
 ### Judge scorers
 
@@ -483,7 +484,7 @@ Each judge is a core `Scorer`, and `reason` always comes from the reply.
 
 A prompt is versioned data that both languages load. The [template contract](../spec/judge-templates/README.md) defines every field and rule.
 
-- **Files.** `spec/judge-templates/<id>.v<version>.json`: `rubric.v1.json`, `rubric.v2.json`, `classifier.v1.json`, `classifier.v2.json`, `trajectory.v1.json`.
+- **Files.** `spec/judge-templates/<id>.v<version>.json`: generic rubric, classifier and trajectory templates, plus the seven version 1 [metric recipes](#metric-recipes).
 - **Versions.** A released version never changes; new text is a new version. **Why:** a changed prompt changes verdicts, so runs that used the old text must stay comparable.
 - **Copies.** `@trialkit/judge` ships the files as code, because an installed package cannot read `spec/`; `trialkit-judge` ships the JSON in its wheel. In each language, a test fails when a copy differs from `spec/`, and another checks the assembled prompts against `spec/fixtures/judge-prompts/`.
 - **Fields.** `output` is `verdict` (a pass or fail reply) or `choice` (a label reply), and `schema` is the JSON Schema of the reply. `system` holds the rubric and the labels, so the prompt hash covers them; `user` holds the case input, the output and the reference answer.
@@ -535,7 +536,7 @@ A change of `template`, `model` or `promptHash` makes verdicts not comparable, a
 
 The trajectory judge grades the spans that a trial recorded, not the task's output.
 
-- `trajectoryJudge({ model, rubric, name?, expected?, temperature? })` and `trajectory_judge(...)` take only these options. The default name is `trajectory`, and the scorer version is `trajectory@1`. It reuses the rubric judge's reply parser, model-call errors and usage attribution.
+- `trajectoryJudge({ model, rubric, name?, template?, expected?, temperature? })` and `trajectory_judge(...)` take only these options. The default name is `trajectory`; `template` defaults to `trajectoryV1` / `trajectory_v1`, with scorer version `trajectory@1`. A selected template must have verdict output and no context placeholder. There is no input, output or context picker. It reuses the rubric judge's reply parser, model-call errors and usage attribution.
 - The judge sends canonical JSON in record order: each span's name, ids and status, and selected GenAI operation, model, message and tool-call attributes ([the list](../python/judge/README.md#trajectory-judge)). It omits times and other attributes. The template treats the transcript as untrusted data.
 - Missing or empty spans are misuse: the trial ends in `error` before any model call.
 - **Privacy:** captured messages, tool arguments and tool results go to the judge model. Redact before recording spans.
@@ -552,11 +553,22 @@ The trajectory judge grades the spans that a trial recorded, not the task's outp
 - **Cost.** The usage is the one that the reply reports; it is absent, never zero, when unknown. The limits are not a hard cap, and a failed call can cost money.
 - Not built: evolutions, critic loops, embeddings or chunking, PDF parsing, conversation simulation, red-team inputs, hosted datasets, and a check of inputs and references against a schema (no caller needs one yet).
 
+### Metric recipes
+
+Versioned constants in both judge roots select independent semantic rules, not a composite quality score. TypeScript exports `ragFaithfulnessV1`, `ragAnswerRelevanceV1`, `ragContextSufficiencyV1`, `agentTaskCompletionV1`, `agentToolAppropriatenessV1`, `conversationConsistencyV1` and `conversationRoleAdherenceV1`; Python uses the corresponding `snake_case_v1` names. No recipe is enabled by default. The [template contract](../spec/judge-templates/README.md#optional-metric-recipes) defines their evidence and decisions.
+
+- RAG faithfulness checks source entailment; relevance checks the topic and material subquestions without assessing truth. Context sufficiency grades sources, never the answer: ordered labels are `sufficient` (1), `insufficient` (0), `conflicting` (0), with unresolved material contradictions first. It is not reference-based recall or retrieval ranking precision.
+- Agent completion requires observed proof for every success criterion. Tool appropriateness checks ordered decisions against the task and explicit tool names, descriptions and input schemas. Justified no-tool execution can pass. Missing proof fails; missing spans are misuse errors.
+- Conversation recipes grade one continuation with prior role/content turns in order and turn IDs. Consistency allows explicit corrections and latest updates; role adherence uses trusted role obligations in the required application rubric. Empty answers fail rubric recipes.
+
+Definitions, label meanings and rubric stay in the system prompt. Pickers send only the named question, answer and source/history fields as tagged untrusted data; trajectory input includes criteria or tool definitions. These templates omit `expected`, require concise evidence with source/turn/span IDs, and do not request hidden reasoning or outside knowledge. Existing strict reply schemas and context-placeholder checks apply. Redact evidence before sending it. Released text stays immutable; compare template, prompt hash and model. These are trialkit definitions, not DeepEval-compatible numbers. Red teaming, safety suites, monitoring, learned scores and retrieval ranking metrics are outside this feature.
+
+
 ### Calibration
 
 Calibration measures how well a judge agrees with people. Treat a judge with no calibration result as advisory. The [reference](../packages/judge/README.md#calibrate) lists the options; the [guide](guide.md#calibrate-before-you-trust-a-judge) shows the practice.
 
-- `calibrate(judge, labeled, { concurrency?, signal?, trialTimeoutMs? })` runs the judge on items `{ evalCase, output, label }`. The `label` is the human decision: a boolean for a rubric judge (does the output pass?) or a string for a classifier. (`expected` is the reference value of a case; the human decision has its own word.)
+- `calibrate(judge, labeled, { concurrency?, signal?, trialTimeoutMs? })` runs the judge on items `{ evalCase, output, label, spans? }`. The `label` is the human decision: a boolean for a rubric judge (does the output pass?) or a string for a classifier. (`expected` is the reference value of a case; the human decision has its own word.) Optional `spans` (`Sequence[Span] | None` in Python) are recorded through `ctx.span` in order before scoring, with the same validation and snapshots as a task. Existing calls remain unchanged.
 - It runs on `runEval`, so the cases must be JSON values with unique ids, and there must be at least one. Each judge call has a trial timeout (`trialTimeoutMs`, default 120 s), and `concurrency` defaults to 4.
 - The report has `n` (the cases that were scored), `agreement`, Cohen's `kappa`, `confusion[human][judge]`, `disagreements` (scored cases with different labels), `errors` and `usage`.
 
@@ -884,12 +896,14 @@ The two cores implement the same contracts; a behavior found in one core but not
 - The shared [odd-file corpus](../spec/README.md#the-corpus-of-odd-files) and [folder fixtures](../spec/README.md#folders-that-a-reader-reads) cover cut lines, BOMs, Windows line endings, duplicate runs, unknown versions, unreadable files, missing fields, oversized integers, UTF-16 filename order and links. Both languages also write and read the deepest permitted value; fixtures pin the 500-level limit and error precedence.
 - Every event in Python tests is checked against the event schema by a validator that rejects unknown schema keywords. TypeScript reads and schema-checks the Python-written `python-run.jsonl`; Python reads and rewrites it, comparing apart from run id, times, durations and stack traces.
 - [Generated parity](../scripts/parity.mjs) asks both cores the same questions, including cases not listed in fixtures. Its first run found null marks, oversized integers, folder links and filename order differences; each became a shared fixture.
+- Metric recipes have twelve original fictional MIT examples per recipe, with provenance and label rationales: six development and six holdout, balanced boolean labels or two of each classifier label per split. Independent annotation review covered all 84 labels. Both languages pin exact rendered prompts, schemas, selected transcripts, versions and hashes, including literal placeholders and apparent closing tags. Fake models exercise all labels, disagreements, unreadable replies, call exceptions, usage and span replay; errors leave agreement, not become failures. Fake agreement proves plumbing, not judge accuracy.
 
 ### Release checks
 
 Live checks cover integrations that fakes and recordings cannot prove.
 
 - Before a release, a person checks the rubric judge through OpenAI and Databricks Unity Gateway; both TypeScript and Python MLflow reporters and uploaders against open-source MLflow and Databricks; the Python judge and model client against a real model; and support-triage on real models and a real environment. The [OpenRouter recording](../examples/support-triage/README.md#output) agrees with 13 of 14 human labels (kappa 0.857) and is replayed in CI.
+- Metric recipe calibration is opt-in and person-run through [TypeScript or Python](../examples/metric-recipes/README.md), never CI. Freeze templates, application rubric, model/settings and fixture revision before holdout. Require full `n` and zero errors. Save agreement, kappa, confusion, disagreements, usage, model/settings, template/prompt hashes and fixture revision; inspect every disagreement. This small corpus is smoke calibration, not population-level validity. Use application-held-out data before gating. No live metric recipe accuracy report is claimed.
 
 ## 14. Open questions
 

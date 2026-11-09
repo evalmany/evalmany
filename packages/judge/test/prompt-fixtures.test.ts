@@ -1,48 +1,76 @@
 import { readFileSync } from 'node:fs';
+import type { Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { classifierJudge, rubricJudge } from '../src/index.js';
+import { classifierJudge, rubricJudge, trajectoryJudge } from '../src/index.js';
+import * as shipped from '../src/templates.js';
 import { aCase, fakeContext, fakeModel, promptHashOf } from './helpers.js';
 
 interface PromptCase {
-  kind: 'rubric' | 'classifier';
+  id?: string;
+  kind: 'rubric' | 'classifier' | 'trajectory';
   version: string;
   rubric: string;
-  input: { question: string };
+  input: unknown;
   output: string;
-  expected: { secret: string };
+  expected: unknown;
   context: string | null;
   choices: Record<string, number> | null;
   system: string;
   user: string;
   promptHash: string;
+  spans?: Span[] | null;
+  transcript?: string | null;
+  schema?: Record<string, unknown>;
 }
 
-const cases = JSON.parse(
-  readFileSync(new URL('../../../spec/fixtures/judge-prompts/cases.json', import.meta.url), 'utf8'),
-) as PromptCase[];
+const cases = ['cases.json', 'metric-recipes.json'].flatMap(
+  (file) =>
+    JSON.parse(
+      readFileSync(
+        new URL(`../../../spec/fixtures/judge-prompts/${file}`, import.meta.url),
+        'utf8',
+      ),
+    ) as PromptCase[],
+);
 
 describe('shared assembled prompts', () => {
-  it.each(cases)('$kind version $version', async (row) => {
+  it.each(cases)('$id $kind version $version', async (row) => {
     const reply =
-      row.kind === 'rubric' ? '{"reason":"r","pass":true}' : '{"reason":"r","label":"good"}';
+      row.kind === 'classifier'
+        ? JSON.stringify({ reason: 'r', label: Object.keys(row.choices ?? {})[0] })
+        : '{"reason":"r","pass":true}';
     const model = fakeModel([reply]);
+    const template = Object.values(shipped).find((item) => item.id === row.id);
     const common = {
       model,
       rubric: row.rubric,
       ...(row.context !== null && { context: () => row.context as string }),
+      ...(template && { template }),
     };
-    const judge =
-      row.kind === 'rubric'
-        ? rubricJudge(common)
-        : classifierJudge({ ...common, choices: row.choices ?? {} });
+    const makeJudge = () => {
+      if (row.kind === 'trajectory') return trajectoryJudge(common);
+      if (row.kind === 'classifier')
+        return classifierJudge({ ...common, choices: row.choices ?? {} });
+      return rubricJudge(common);
+    };
+    const judge = makeJudge();
     const score = await judge.score({
       evalCase: aCase('case', row.input, row.expected),
       output: row.output,
       ctx: fakeContext(),
+      ...(row.spans && { spans: row.spans }),
     });
-    expect(judge.version).toBe(`${row.kind}@${row.version}`);
+    expect(judge.version).toBe(`${row.id ?? row.kind}@${row.version}`);
     expect(model.systemPrompt()).toBe(row.system);
     expect(model.userPrompt()).toBe(row.user);
     expect(promptHashOf(score)).toBe(row.promptHash);
+    if (row.schema) {
+      expect(model.requests[0]?.jsonSchema).toEqual({ name: row.id, schema: row.schema });
+      expect(model.requests[0]).not.toHaveProperty('temperature');
+      expect(model.userPrompt()).not.toContain('PRIVATE REFERENCE MUST NOT BE SENT');
+      expect(model.userPrompt()).not.toContain('PRIVATE ATTRIBUTE MUST NOT BE SENT');
+      expect(model.userPrompt().includes('<context>')).toBe(row.context !== null);
+    }
+    if (row.transcript) expect(model.userPrompt()).toContain(row.transcript);
   });
 });

@@ -245,11 +245,12 @@ def rubric_judge(  # noqa: PLR0913 - documented options
     )
 
 
-def trajectory_judge(
+def trajectory_judge(  # noqa: PLR0913 - documented options
     *,
     model: ModelClient,
     rubric: str,
     name: str = "trajectory",
+    template: JudgeTemplate | None = None,
     expected: str | Callable[[Any], str] | None = None,
     temperature: float | None = None,
 ) -> Scorer[Any, Any, Any]:
@@ -264,7 +265,7 @@ def trajectory_judge(
             name,
             model,
             rubric,
-            trajectory_v1,
+            trajectory_v1 if template is None else template,
             None,
             None,
             None,

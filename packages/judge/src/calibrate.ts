@@ -4,6 +4,7 @@ import {
   runEval,
   type Score,
   type Scorer,
+  type Span,
   type TokenUsage,
 } from '@trialkit/core';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
@@ -14,6 +15,8 @@ const DEFAULT_CONCURRENCY = 4;
 export interface LabeledOutput<I = unknown, O = unknown, E = unknown> {
   evalCase: EvalCase<I, E>;
   output: O;
+  /** Recorded evidence, replayed through `ctx.span` before the judge scores. Default: none. */
+  spans?: readonly Span[];
   /**
    * The human label. A boolean says whether the output passes (compared with `pass` of the
    * score). A string is a class label (compared with `data.label`, which a classifier sets).
@@ -91,7 +94,7 @@ export async function calibrate<I, O, E>(
   labeled: readonly LabeledOutput<I, O, E>[],
   { concurrency = DEFAULT_CONCURRENCY, ...options }: CalibrateOptions = {},
 ): Promise<CalibrationReport> {
-  const outputs = new Map(labeled.map(({ evalCase, output }) => [evalCase.id, output] as const));
+  const outputs = new Map(labeled.map((item) => [item.evalCase.id, item] as const));
   // The cases where the judge threw. Core ends the trial in `fail` unless the error is about
   // infrastructure or a misuse, with a failing score that is not the verdict of the judge.
   const threw = new Set<string>();
@@ -112,7 +115,13 @@ export async function calibrate<I, O, E>(
       name: 'calibration',
       dataset: { id: 'calibration', cases: labeled.map(({ evalCase }) => evalCase) },
       // The ids are unique (`runEval` checks), so each case finds its own output.
-      task: (_input, { caseId }) => outputs.get(caseId) as O,
+      task: (_input, ctx) => {
+        const item = outputs.get(ctx.caseId) as LabeledOutput<I, O, E>;
+        if (item.spans) {
+          for (const span of item.spans) ctx.span(span);
+        }
+        return item.output;
+      },
       scorers: [watched],
     },
     { concurrency, ...options },

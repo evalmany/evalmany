@@ -1,7 +1,7 @@
 // Writes src/templates.ts from the shared judge templates in spec/judge-templates, and
 // src/generation-templates.ts from the shared generation templates in spec/generation-templates.
 // The package cannot read the spec directory when an app installs it, so it ships a copy as code.
-// Run it after you change a template: pnpm --filter @trialkit/judge generate
+// The Python wheel ships the same JSON files. Run: pnpm --filter @trialkit/judge generate
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const KINDS = [
@@ -12,6 +12,7 @@ const KINDS = [
     type: 'GenerationTemplate',
   },
 ];
+const pythonDir = new URL('../../../python/judge/src/trialkit/judge/', import.meta.url);
 
 for (const { directory, target, type } of KINDS) {
   const specDir = new URL(`../../../spec/${directory}/`, import.meta.url);
@@ -24,9 +25,11 @@ import type { ${type} } from './template.js';
     .filter((file) => file.endsWith('.json'))
     .sort();
   const declarations = files.map((file) => {
-    const template = JSON.parse(readFileSync(new URL(file, specDir), 'utf8'));
+    const text = readFileSync(new URL(file, specDir), 'utf8');
+    const template = JSON.parse(text);
     const expected = `${template.id}.v${template.version}.json`;
     if (file !== expected) throw new Error(`${file} must be named ${expected}`);
+    writeFileSync(new URL(file, pythonDir), text);
     return `export const ${exportName(template)}: ${type} = ${JSON.stringify(template, null, 2)};\n`;
   });
   writeFileSync(new URL(`../src/${target}`, import.meta.url), [header, ...declarations].join('\n'));

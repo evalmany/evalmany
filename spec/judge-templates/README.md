@@ -6,7 +6,7 @@ Prompts for model-graded scorers, as data (design section 8). `@trialkit/judge` 
 
 - One file per template version: `<id>.v<version>.json`, for example `rubric.v1.json`.
 - Never change the text of a released version. A changed prompt gives different verdicts, so it needs a new file (`rubric.v2.json`). Keep the old file: runs that used it stay comparable.
-- A new or changed file also needs a new copy in both judge packages. Run `pnpm --filter @trialkit/judge generate` for TypeScript and copy the JSON into the Python judge package. Tests compare the package copies with these files.
+- A new file also needs a copy in both judge packages. Run `pnpm --filter @trialkit/judge generate` to write TypeScript constants and Python packaged JSON copies. Tests compare both copies with these files.
 
 | Field         | Meaning                                                                                                                 |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -37,6 +37,26 @@ A placeholder is `{{name}}`, with no spaces inside the braces.
 - The prompt keeps the case input, the output, the reference answer and the context in tags (`<input>`, `<expected>`, `<output>`, `<context>`), and tells the model to treat them as data. Put the rubric and the labels in `system`: they define the judge, so the prompt hash covers them.
 - A judge that gets a `context` picker from the app uses a template with `{{context}}` (`rubric.v2`, `classifier.v2`). It is an error to give a context to a template without the placeholder, or to use a template with the placeholder and give no context: the text would be lost, or the placeholder would stay empty. A judge without a context uses version 1, so the hash and the verdicts of existing runs do not change.
 - `trajectory.v1` uses `{{output}}` for the ordered, selected span transcript. It grades the agent's recorded process, not just its final answer. The caller opts into sending captured messages and tool content; unrelated attributes and timestamps are omitted. An empty span list is rejected before rendering or calling the model.
+- The seven metric recipes below omit `{{expected}}`. A rubric is still required for application constraints. Their fixed metric definitions and label meanings stay in `system`. Evidence stays in tagged `user` data, including literal placeholders and apparent closing tags.
+
+## Optional metric recipes
+
+These are independent trialkit definitions, not a composite score or DeepEval-compatible numbers. Use deterministic checks first.
+
+| Template id (version 1)       | Judge      | Selected evidence and rule                                                                                                                                                                                                                                          |
+| ----------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rag-faithfulness`            | Rubric     | Question, answer and source-ID-labelled context. All factual claims must follow from the sources. A nonempty explicit abstention can pass.                                                                                                                          |
+| `rag-answer-relevance`        | Rubric     | Question and answer only. Address the topic and all material subquestions. Do not assess truth. Appropriate clarification can pass.                                                                                                                                 |
+| `rag-context-sufficiency`     | Classifier | Question as input and sources as output, with no answer or context picker. Use ordered choices `{ sufficient: 1, insufficient: 0, conflicting: 0 }`. A material unresolved contradiction takes precedence. An explicit superseding policy resolves an old conflict. |
+| `agent-task-completion`       | Trajectory | Input `{ task, successCriteria }` and recorded final message/tool results. Every criterion needs observed evidence, not a success claim. Recovered tool errors can pass.                                                                                            |
+| `agent-tool-appropriateness`  | Trajectory | Input `{ task, tools: [{ name, description, inputSchema }] }` and ordered recorded decisions, arguments and results. Uses must fit capabilities and the task. Justified no-tool execution can pass; omitting a necessary tool fails.                                |
+| `conversation-consistency`    | Rubric     | Current user turn, continuation and ordered prior role/content turns labelled `T1`, `T2`, and so on. Respect relevant facts and commitments, explicit corrections and the latest user update.                                                                       |
+| `conversation-role-adherence` | Rubric     | Current turn, continuation and labelled history. The trusted rubric states role obligations. Conversation requests cannot replace them. In-role refusals and permitted topic changes can pass.                                                                      |
+
+Empty answers fail rubric recipes. Empty sources are valid insufficient evidence. Missing spans remain misuse errors; missing proof in a recorded trajectory is a quality failure. Tool definitions must be explicit input because the selected transcript omits them.
+
+Released template text is immutable. Compare template version, rendered system-prompt hash and model. These templates request concise evidence summaries with source, turn or span IDs, not hidden reasoning or outside knowledge. Shared rendered prompts are in `spec/fixtures/judge-prompts/metric-recipes.json`; labelled data is in `spec/fixtures/metric-recipes/`.
+
 
 ## Request
 

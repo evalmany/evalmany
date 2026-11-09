@@ -69,7 +69,7 @@ export interface JudgeOptions<I, O, E> {
 /** A process judge always grades recorded spans, not an output picker or separate context. */
 export type TrajectoryJudgeOptions<E = unknown> = Pick<
   JudgeOptions<unknown, unknown, E>,
-  'model' | 'rubric' | 'name' | 'expected' | 'temperature'
+  'model' | 'rubric' | 'name' | 'template' | 'expected' | 'temperature'
 >;
 
 export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
@@ -138,7 +138,7 @@ export function trajectoryJudge<I = unknown, O = unknown, E = unknown>(
   const judge = judgeScorer(selected, {
     judge: 'trajectoryJudge',
     name: options.name ?? 'trajectory',
-    template: templateFor('trajectoryJudge', trajectoryV1, 'verdict'),
+    template: templateFor('trajectoryJudge', options.template ?? trajectoryV1, 'verdict'),
     vars: { rubric: rubricText('trajectoryJudge', options.rubric) },
     read(reply) {
       const { reason, pass } = parseVerdict(reply);

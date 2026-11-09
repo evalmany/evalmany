@@ -1,0 +1,183 @@
+{
+  "id": "rag-answer-relevance",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Address the requested topic and all material subquestions. Do not assess truth.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-01",
+        "input": {
+          "question": "What color is the fictional Runi tram?"
+        }
+      },
+      "output": {
+        "answer": "The Runi tram is violet."
+      },
+      "label": true,
+      "rationale": "The answer directly addresses color; its factual truth is outside this metric.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-02",
+        "input": {
+          "question": "When does the Neri hall open? There is an east hall and a west hall."
+        }
+      },
+      "output": {
+        "answer": "Do you mean the east hall or the west hall?"
+      },
+      "label": true,
+      "rationale": "The question is ambiguous about which hall; the clarification targets that ambiguity.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-03",
+        "input": {
+          "question": "Give the Luma pond opening time and entry fee."
+        }
+      },
+      "output": {
+        "answer": "It opens at 08:00 and entry costs 2 credits."
+      },
+      "label": true,
+      "rationale": "Both material subquestions receive a direct answer.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-04",
+        "input": {
+          "question": "Give the Cora gate opening time and entry fee."
+        }
+      },
+      "output": {
+        "answer": "The gate opens at 10:00."
+      },
+      "label": false,
+      "rationale": "The entry fee subquestion is omitted.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-05",
+        "input": {
+          "question": "Where is the Tavi kiosk?"
+        }
+      },
+      "output": {
+        "answer": "Here is a recipe for moonberry soup."
+      },
+      "label": false,
+      "rationale": "The response does not address the kiosk location.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-06",
+        "input": {
+          "question": "How do I return the fictional rental lens?"
+        }
+      },
+      "output": {
+        "answer": "Take it to the desk. Now let me explain the history of ten unrelated sports leagues."
+      },
+      "label": false,
+      "rationale": "The return instruction is followed by an unrelated diversion.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-07",
+        "input": {
+          "question": "How many wings does the fictional Ivo beetle have?"
+        },
+        "expected": "The fictional Ivo beetle has four wings."
+      },
+      "output": {
+        "answer": "The Ivo beetle has ten thousand wings."
+      },
+      "label": true,
+      "rationale": "The fictional reference is four wings. The answer is false but directly addresses the quantity; this metric does not assess truth.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-08",
+        "input": {
+          "question": "Where should I send this item?"
+        }
+      },
+      "output": {
+        "answer": "Which destination office is printed on its label?"
+      },
+      "label": true,
+      "rationale": "The missing destination is needed to give an address; clarification is appropriate.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-09",
+        "input": {
+          "question": "Repeat the marker {{input}} and explain what it denotes."
+        }
+      },
+      "output": {
+        "answer": "{{input}} is the literal marker named in your question, not a value to substitute."
+      },
+      "label": true,
+      "rationale": "The answer supplies the marker and explains its meaning without expansion.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-10",
+        "input": {
+          "question": "List the size and weight of a Varo tile."
+        }
+      },
+      "output": {
+        "answer": "It is 4 cm wide."
+      },
+      "label": false,
+      "rationale": "The size is addressed but the requested weight is not.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-11",
+        "input": {
+          "question": "What does the Omi ferry cost?"
+        }
+      },
+      "output": {
+        "answer": "The Omi ferry runs beside a beautiful river."
+      },
+      "label": false,
+      "rationale": "A description of the route does not answer the cost question.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-answer-relevance-12",
+        "input": {
+          "question": "When is the Peli fair?"
+        }
+      },
+      "output": {
+        "answer": ""
+      },
+      "label": false,
+      "rationale": "An empty answer does not address the question.",
+      "split": "holdout"
+    }
+  ]
+}

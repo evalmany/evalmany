@@ -33,12 +33,12 @@ const refundPolicy = rubricJudge({
 
 ## API
 
-| Entry                      | Exports                                                                                                                                                                                                                                                                                                                                                                                   |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@trialkit/judge`          | `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `calibrate`, `loadTemplate`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`, and type exports `Scorer`, `JudgeTemplate`, `TemplateOutput`, `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationError`, `Disagreement`, `LabeledOutput`. |
-| `@trialkit/judge/openai`   | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                     |
-| `@trialkit/judge/ai-sdk`   | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                              |
-| `@trialkit/judge/generate` | `generateCases` plus `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, and the type exports `EvalCase` and `TokenUsage`.                                                                                                                                                                                                                                          |
+| Entry                      | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@trialkit/judge`          | `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `calibrate`, `loadTemplate`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`; the [metric recipe constants](#optional-metric-recipes); types `Scorer`, `JudgeTemplate`, `TemplateOutput`, `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationError`, `Disagreement`, `LabeledOutput`. |
+| `@trialkit/judge/openai`   | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                                                                   |
+| `@trialkit/judge/ai-sdk`   | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                                                                            |
+| `@trialkit/judge/generate` | `generateCases` plus `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, and the type exports `EvalCase` and `TokenUsage`.                                                                                                                                                                                                                                                                                        |
 
 ## Judges
 
@@ -62,7 +62,7 @@ Options are checked when the judge is made. A picker that returns `undefined` is
 
 The judge accepts a reply object in `reply.json`, or `reply.text` containing exactly one JSON object, optionally inside one `json` fence. A rubric reply must be exactly `{ reason: string, pass: boolean }`; a classifier reply must be exactly `{ reason: string, label: one of choices }`. Other text, extra fields, wrong types, or an unknown label produce an infrastructure error. Every rejected `model.generate` call is wrapped as an infrastructure error, including a plain custom-client error.
 
-`trajectoryJudge(options)` uses `model`, `rubric`, `name` (default `trajectory`), `expected`, and `temperature`; it has no `output`, `context`, or `template` option. It requires recorded spans and grades canonical JSON in record order. The transcript retains span ids, parent ids, status, and the supported GenAI operation, model, message, and tool-call attributes only. Missing spans end the trial in `error`. Captured span content goes to the judge model, so redact secrets before `ctx.span`.
+`trajectoryJudge(options)` uses `model`, `rubric`, `name` (default `trajectory`), `template` (default `trajectoryV1`), `expected`, and `temperature`; it has no `input`, `output` or `context` picker. A template must have verdict output and no context placeholder. It requires recorded spans and grades canonical JSON in record order. The transcript retains span ids, parent ids, status, and the supported GenAI operation, model, message, and tool-call attributes only. Missing spans end the trial in `error`. Captured span content goes to the judge model, so redact secrets before `ctx.span`.
 
 ## Templates
 
@@ -70,9 +70,41 @@ The judge accepts a reply object in `reply.json`, or `reply.text` containing exa
 
 The built-ins are versioned prompt data. Do not change a released template; add a new id or version. Compare judge verdicts only when scorer version, `data.judge.template`, `data.judge.promptHash`, and `data.judge.model` agree. The prompt hash covers the rendered system prompt, including rubric and choices, but not a case's input, output, expected value, or context text.
 
+## Optional metric recipes
+
+Select a versioned constant with `template`; no recipe is enabled by default. Keep separate scorer names. These are trialkit definitions, not DeepEval-compatible scores.
+
+```ts
+import { ragFaithfulnessV1, rubricJudge } from '@trialkit/judge';
+
+const faithfulness = rubricJudge({
+  model,
+  name: 'faithfulness',
+  template: ragFaithfulnessV1,
+  rubric: 'Assess all answer claims.',
+  input: (input: { question: string }) => input.question,
+  output: (output: { answer: string; sources: string }) => output.answer,
+  context: (_case, output) => output.sources,
+});
+```
+
+| Constant                      | Judge and selected evidence                                                                                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ragFaithfulnessV1`           | Rubric: question, answer, source-ID-labelled context. All claims must follow from sources; explicit abstention can pass.                                                                            |
+| `ragAnswerRelevanceV1`        | Rubric: question and answer, no context. Cover material subquestions; truth is not assessed.                                                                                                        |
+| `ragContextSufficiencyV1`     | Classifier: question and sources as output; never the answer. No context. Use ordered `choices: { sufficient: 1, insufficient: 0, conflicting: 0 }`. Unresolved material conflicts take precedence. |
+| `agentTaskCompletionV1`       | Trajectory: input `{ task, successCriteria }`; every criterion needs recorded confirmation, not a success claim.                                                                                    |
+| `agentToolAppropriatenessV1`  | Trajectory: input `{ task, tools: [{ name, description, inputSchema }] }`; fit calls and arguments to task and capabilities. Justified no-tool execution can pass.                                  |
+| `conversationConsistencyV1`   | Rubric: current question, answer and prior turns as context, ordered and labelled `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                        |
+| `conversationRoleAdherenceV1` | Rubric: current question, answer and labelled history. State trusted role obligations in the required `rubric`, not in the conversation.                                                            |
+
+Empty answers fail rubric recipes. Empty sources are valid insufficient evidence. A recorded trajectory without proof fails; missing spans are misuse errors. No recipe sends `expected`. Select only the named fields, not an entire application object. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes) defines the boundaries.
+
+The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) has opt-in paid commands for TypeScript and Python. Freeze before holdout; require full `n` and zero errors, and inspect every disagreement. Its tiny fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating. Redact sources, history and spans before sending them to a model.
+
 ## Calibrate
 
-`calibrate(judge, labeled, options?)` runs a scorer over human-labeled outputs. `LabeledOutput` is `{ evalCase, output, label }`; `label` is boolean for a rubric score or a classifier label string. The list must be non-empty and have valid, unique eval cases.
+`calibrate(judge, labeled, options?)` runs a scorer over human-labeled outputs. `LabeledOutput` is `{ evalCase, output, label, spans? }`; `label` is boolean for a rubric score or a classifier label string. `spans` defaults to none. When supplied, each span is replayed through `ctx.span` in record order before scoring, with core validation and snapshots. Missing spans work as before for non-trajectory judges. The list must be non-empty and have valid, unique eval cases.
 
 | `CalibrateOptions` option | Default  | Meaning                                                                                       |
 | ------------------------- | -------- | --------------------------------------------------------------------------------------------- |

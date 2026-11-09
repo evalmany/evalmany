@@ -14,18 +14,46 @@ from trialkit.core import EvalCase, TrialContext
 from trialkit.judge import (
     ModelReply,
     ModelRequest,
+    agent_task_completion_v1,
+    agent_tool_appropriateness_v1,
     classifier_judge,
     classifier_v1,
     classifier_v2,
+    conversation_consistency_v1,
+    conversation_role_adherence_v1,
     from_function,
+    rag_answer_relevance_v1,
+    rag_context_sufficiency_v1,
+    rag_faithfulness_v1,
     rubric_judge,
     rubric_v1,
     rubric_v2,
+    trajectory_judge,
     trajectory_v1,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-ROWS = json.loads((ROOT / "spec/fixtures/judge-prompts/cases.json").read_text(encoding="utf-8"))
+ROWS = [
+    row
+    for filename in ("cases.json", "metric-recipes.json")
+    for row in json.loads(
+        (ROOT / "spec/fixtures/judge-prompts" / filename).read_text(encoding="utf-8")
+    )
+]
+TEMPLATES = (
+    rubric_v1,
+    rubric_v2,
+    classifier_v1,
+    classifier_v2,
+    trajectory_v1,
+    rag_faithfulness_v1,
+    rag_answer_relevance_v1,
+    rag_context_sufficiency_v1,
+    agent_task_completion_v1,
+    agent_tool_appropriateness_v1,
+    conversation_consistency_v1,
+    conversation_role_adherence_v1,
+)
 
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda row: f"{row['kind']}@{row['version']}")
@@ -35,34 +63,49 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
     def reply(request: ModelRequest) -> ModelReply:
         requests.append(request)
         text = (
-            '{"reason":"r","pass":true}'
-            if row["kind"] == "rubric"
-            else '{"reason":"r","label":"good"}'
+            json.dumps({"reason": "r", "label": next(iter(row["choices"]))})
+            if row["kind"] == "classifier"
+            else '{"reason":"r","pass":true}'
         )
         return ModelReply(text=text, model="fake")
 
     options: dict[str, Any] = {"model": from_function("fake:judge", reply), "rubric": row["rubric"]}
+    if "id" in row:
+        options["template"] = next(template for template in TEMPLATES if template.id == row["id"])
     if row["context"] is not None:
         options["context"] = lambda _case, _output: row["context"]
-    judge: Any = (
-        rubric_judge(**options)
-        if row["kind"] == "rubric"
-        else classifier_judge(**options, choices=row["choices"])
-    )
+    judge: Any
+    if row["kind"] == "trajectory":
+        judge = trajectory_judge(**options)
+    elif row["kind"] == "classifier":
+        judge = classifier_judge(**options, choices=row["choices"])
+    else:
+        judge = rubric_judge(**options)
+    ctx = TrialContext("case", 1, lambda *_: None)
+    for span in row.get("spans") or []:
+        ctx.span(span)
     result = asyncio.run(
         judge.score(
             EvalCase("case", row["input"], row["expected"]),
             row["output"],
-            TrialContext("case", 1, lambda *_: None),
+            ctx,
         )
     )
-    assert judge.version == f"{row['kind']}@{row['version']}"
+    assert judge.version == f"{row.get('id', row['kind'])}@{row['version']}"
     assert requests[0].messages[0].content == row["system"]
     assert requests[0].messages[1].content == row["user"]
     assert result.data["judge"]["promptHash"] == row["promptHash"]
+    if "schema" in row:
+        assert requests[0].json_schema == {"name": row["id"], "schema": row["schema"]}
+        assert requests[0].temperature is None
+        assert "PRIVATE REFERENCE MUST NOT BE SENT" not in row["user"]
+        assert "PRIVATE ATTRIBUTE MUST NOT BE SENT" not in row["user"]
+        assert ("<context>" in row["user"]) == (row["context"] is not None)
+    if row.get("transcript"):
+        assert row["transcript"] in requests[0].messages[1].content
 
 
 def test_shipped_templates_equal_spec() -> None:
-    for template in (rubric_v1, rubric_v2, classifier_v1, classifier_v2, trajectory_v1):
+    for template in TEMPLATES:
         path = ROOT / "spec/judge-templates" / f"{template.id}.v{template.version}.json"
         assert asdict(template) == json.loads(path.read_text(encoding="utf-8"))

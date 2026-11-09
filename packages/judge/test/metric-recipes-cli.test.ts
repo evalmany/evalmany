@@ -1,0 +1,419 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describeValue } from '@trialkit/core/util';
+import { describe, expect, it } from 'vitest';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const script = fileURLToPath(
+  new URL('../../../examples/metric-recipes/calibrate.ts', import.meta.url),
+);
+
+async function writeFakeModel(
+  directory: string,
+  mode: 'normal' | 'reserved' | 'unreadable' | 'later-error' = 'normal',
+) {
+  const modulePath = join(directory, 'model.mjs');
+  const reservation =
+    mode === 'reserved'
+      ? `
+const reportPath = new URL('./report.json', import.meta.url);
+if (!existsSync(reportPath) || readFileSync(reportPath, 'utf8') !== '') {
+  throw new Error('Report must be reserved before model calls.');
+}
+try {
+  writeFileSync(reportPath, 'unexpected write', { flag: 'wx' });
+  throw new Error('Report reservation must be exclusive.');
+} catch (error) {
+  if (error.code !== 'EEXIST') throw error;
+}
+`
+      : '';
+  await writeFile(
+    modulePath,
+    `
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+const calls = new URL('./calls.txt', import.meta.url);
+let callsCount = 0;
+if (${mode === 'reserved'} && existsSync(new URL('./report.json', import.meta.url)))
+  throw new Error('Report must not exist while loading settings.');
+export const settings = ${JSON.stringify(mode === 'unreadable' ? { temperature: 0.2, providerSetting: 'fictional' } : {})};
+export const model = {
+  get id() {
+    if (${mode === 'later-error'} && callsCount >= 6)
+      throw new Error('fake model later failure');
+    return 'fake:cli';
+  },
+  async generate(request) {
+${reservation}
+    callsCount += 1;
+    writeFileSync(calls, 'call\\n', { flag: 'a' });
+    // Mutating the module's object must not change the validated metadata.
+    if (${mode === 'unreadable'}) settings.providerSetting = new Set([1]);
+    let json = { reason: 'Fake CLI evidence.', pass: true };
+    if (request.jsonSchema.name === 'rag-context-sufficiency')
+      json = { reason: 'Fake CLI evidence.', label: 'sufficient' };
+    if (${mode === 'unreadable'}) json = { reason: 'Unreadable fake reply.', pass: 'yes' };
+    return { text: '', model: 'fake-reply', json };
+  },
+};
+`,
+  );
+  return modulePath;
+}
+
+function runCalibration(directory: string, modulePath: string) {
+  return spawnSync(
+    process.execPath,
+    [
+      script,
+      modulePath,
+      'development',
+      join(directory, 'freeze.json'),
+      join(directory, 'report.json'),
+    ],
+    { cwd: root, encoding: 'utf8' },
+  );
+}
+
+describe('person-run metric CLI with a local fake model only', () => {
+  it.each(['file', 'directory'])(
+    'refuses an existing report %s before model calls',
+    async (kind) => {
+      const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+      try {
+        const modulePath = await writeFakeModel(directory);
+        const reportPath = join(directory, 'report.json');
+        if (kind === 'file') await writeFile(reportPath, 'keep existing report');
+        else await mkdir(reportPath);
+        const result = runCalibration(directory, modulePath);
+        expect(result.error).toBeUndefined();
+        expect(result.status).not.toBe(0);
+        expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+        if (kind === 'file')
+          expect(await readFile(reportPath, 'utf8')).toBe('keep existing report');
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('creates a complete report at a fresh path', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      const source = await readFile(modulePath, 'utf8');
+      await writeFile(
+        modulePath,
+        `${source}\nObject.assign(settings, { text: 'fictional \\u{1d11e}', count: 2, flag: false, bad: null, '\\u{1d11e}': 'named' });\n`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.complete).toBe(true);
+      expect(report.settings).toEqual({
+        text: 'fictional \u{1d11e}',
+        count: 2,
+        flag: false,
+        bad: null,
+        '\u{1d11e}': 'named',
+      });
+      expect(report.reports).toHaveLength(7);
+      expect(
+        (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
+      ).toHaveLength(42);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('loads settings before reservation and reserves before model calls', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory, 'reserved');
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.complete).toBe(true);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps a saved incomplete report when the fake model gives unreadable replies', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory, 'unreadable');
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.error).toContain('Calibration is incomplete');
+      expect(report.completed).toHaveLength(7);
+      const frozen = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
+      expect(report).toMatchObject({ ...frozen, split: 'development' });
+      expect(report.model).toBe('fake:cli');
+      expect(report.settings).toEqual({ temperature: 0.2, providerSetting: 'fictional' });
+      expect(report.recipes).toHaveLength(7);
+      for (const recipe of report.recipes) {
+        expect(recipe).toMatchObject({
+          template: `${recipe.id}@1`,
+          templateHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+          promptHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+          fixtureRevision: '1',
+          fixtureHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+        });
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['module', 'freeze'])('handles a %s error without model calls', async (stage) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      if (stage === 'module') await writeFile(modulePath, 'throw new Error("fake module failed");');
+      else await writeFile(join(directory, 'freeze.json'), '{}');
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      if (stage === 'module') {
+        expect(result.stderr).toContain('fake module failed');
+        expect(existsSync(join(directory, 'report.json'))).toBe(false);
+      } else {
+        const record = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+        expect(record.error).toContain('Error: Frozen model');
+        expect(record.completed).toEqual([]);
+      }
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { name: 'bigint', expression: '1n', value: 1n },
+    { name: 'set', expression: 'new Set([1])', value: new Set([1]) },
+    { name: 'bytes', expression: 'new Uint8Array([1, 2])', value: new Uint8Array([1, 2]) },
+    { name: 'nested bigint', expression: '({ nested: 1n })', value: { nested: 1n } },
+    { name: 'undefined', expression: 'undefined', value: undefined },
+    { name: 'function', expression: '() => 1', value: () => 1 },
+    { name: 'symbol', expression: 'Symbol("setting")', value: Symbol('setting') },
+    {
+      name: 'toJSON value',
+      expression: '({ toJSON() { return []; } })',
+      value: {
+        toJSON() {
+          return [];
+        },
+      },
+    },
+    { name: 'nested object', expression: '({ enabled: true })', value: { enabled: true } },
+    { name: 'NaN', expression: 'NaN', value: Number.NaN },
+    { name: 'lone high surrogate', expression: "'\\ud800'", value: '\ud800' },
+    { name: 'lone low surrogate', expression: "'\\udfff'", value: '\udfff' },
+  ])('refuses invalid flat settings before reservation or calls: $name', async (row) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      const source = await readFile(modulePath, 'utf8');
+      await writeFile(modulePath, `${source}\nsettings.providerSetting = ${row.expression};\n`);
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(existsSync(join(directory, 'report.json'))).toBe(false);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+      expect(result.stderr).toContain(
+        'settings.providerSetting must be a well-formed string, finite number, boolean or null',
+      );
+      if (typeof row.value === 'function') expect(result.stderr).toContain('got () =>');
+      else expect(result.stderr).toContain(`got ${describeValue(row.value)}`);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a settings toJSON hook instead of converting the top object to an array', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      const source = await readFile(modulePath, 'utf8');
+      await writeFile(modulePath, `${source}\nsettings.toJSON = () => [];\n`);
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('settings');
+      expect(existsSync(join(directory, 'report.json'))).toBe(false);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    {
+      name: 'symbol key',
+      statement: "settings[Symbol('hidden')] = 'hidden';",
+      message: 'settings keys must be well-formed strings, got Symbol(hidden)',
+    },
+    {
+      name: 'lone high surrogate key',
+      statement: "settings['\\ud800'] = 'hidden';",
+      message: 'settings keys must be well-formed strings, got "\\ud800"',
+    },
+    {
+      name: 'lone low surrogate key',
+      statement: "settings['\\udfff'] = 'hidden';",
+      message: 'settings keys must be well-formed strings, got "\\udfff"',
+    },
+    {
+      name: 'non-enumerable scalar',
+      statement: "Object.defineProperty(settings, 'hidden', { value: 1 });",
+      message: 'settings.hidden must be enumerable',
+    },
+    {
+      name: 'non-enumerable toJSON',
+      statement: "Object.defineProperty(settings, 'toJSON', { value: () => [] });",
+      message: 'settings.toJSON must be enumerable',
+    },
+  ])('refuses a $name before reservation or calls', async (row) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      const source = await readFile(modulePath, 'utf8');
+      await writeFile(modulePath, `${source}\n${row.statement}\n`);
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(existsSync(join(directory, 'report.json'))).toBe(false);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+      expect(result.stderr).toContain(row.message);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('saves finished recipe reports when the fake model fails before a later recipe', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory, 'later-error');
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      const record = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(record.error).toBe('Error: fake model later failure');
+      expect(record.completed).toHaveLength(1);
+      expect(record.completed[0].n).toBe(6);
+      expect(
+        (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
+      ).toHaveLength(6);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('writes a failure record without reading a throwing error name getter', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await writeFile(
+        modulePath,
+        `
+const failure = {
+  message: 'original failure',
+  get name() { throw new Error('error name must not be read'); },
+};
+export const settings = {};
+export const model = {
+  get id() { throw failure; },
+  async generate() { throw new Error('model must not be called'); },
+};
+`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      const record = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(record).toEqual({
+        split: 'development',
+        error: 'Error: original failure',
+        completed: [],
+      });
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves a replacement report when the fake model replaces the reservation and fails', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await writeFile(
+        modulePath,
+        `
+import { renameSync, writeFileSync } from 'node:fs';
+const report = new URL('./report.json', import.meta.url);
+export const settings = {};
+export const model = {
+  get id() {
+    renameSync(report, new URL('./reserved-report.json', import.meta.url));
+    writeFileSync(report, 'replacement report', { flag: 'wx' });
+    throw new Error('fake model replacement failure');
+  },
+  async generate() { throw new Error('model must not be called'); },
+};
+`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('fake model replacement failure');
+      expect(await readFile(join(directory, 'report.json'), 'utf8')).toBe('replacement report');
+      const failure = JSON.parse(await readFile(join(directory, 'reserved-report.json'), 'utf8'));
+      expect(failure).toEqual({
+        split: 'development',
+        error: 'Error: fake model replacement failure',
+        completed: [],
+      });
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a dangling report symlink before model calls', async ({ skip }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      const reportPath = join(directory, 'report.json');
+      const targetPath = join(directory, 'missing-target.json');
+      try {
+        await symlink(targetPath, reportPath, 'file');
+      } catch (error) {
+        const { code } = error as NodeJS.ErrnoException;
+        // Only OS permission or unsupported-filesystem errors can skip this regression.
+        if (code && ['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP'].includes(code))
+          skip(`The OS refuses to create file symlinks: ${code}`);
+        throw error;
+      }
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+      expect((await lstat(reportPath)).isSymbolicLink()).toBe(true);
+      expect(existsSync(targetPath)).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
