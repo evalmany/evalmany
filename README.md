@@ -68,7 +68,7 @@ trialkit can also send results to MLflow, Databricks and OpenTelemetry backends.
 
 <!-- comparison:start -->
 
-Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-07. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](docs/comparison.md).
+Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-09. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](docs/comparison.md).
 
 | Tool           | Runs in                                  | Repeats              | Error / fail     | Results / service                       | npm deps / installed |
 | -------------- | ---------------------------------------- | -------------------- | ---------------- | --------------------------------------- | -------------------- |
@@ -80,10 +80,12 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-07. **?**
 | Braintrust     | SDK + CLI (TS/Py + more)                 | trialCount           | Errors + score 0 | Platform history; Local runs too        | 28 / 116             |
 | LangSmith      | Vitest/Jest/pytest (TS/Py)               | ?                    | ?                | Platform history; Untracked runs local  | 1 / 5                |
 | Arize Phoenix  | Vitest/Jest/pytest (TS/Py)               | repetitions          | ?                | Platform history; Untracked runs local  | 7 / 57               |
-| DeepEval       | pytest/Vitest (TS/Py)                    | --repeat             | Separate         | Local JSON/SQLite; Cloud optional       | 20 / 212             |
+| DeepEval       | pytest/Vitest (TS/Py)                    | --repeat (Py)        | Separate         | Local JSON/SQLite; Cloud optional       | 20 / 212             |
 | pydantic-evals | Library/CLI (Py)                         | repeat               | Separate         | ?; ?                                    | — / —                |
 | Inspect AI     | Own CLI (Py)                             | epochs               | Sample errors    | JSON + viewer; No service               | — / —                |
 | Mastra evals   | Mastra/Vitest (TS)                       | ?                    | Separate         | Database + Studio; Local storage option | 4 / 153              |
+
+Feature matrix against DeepEval, 22 features with sources. trialkit is ahead on 9 and at parity on 5. It is behind on 3, each with a plan: Ready-made metrics for RAG, agents and conversations; Case generation; Local trace and log view. It leaves 5 out of scope. [Rows, sources and plans](docs/comparison.md#feature-matrix-against-deepeval).
 
 <details>
 <summary>Sources</summary>
@@ -96,7 +98,7 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-07. **?**
 - **Braintrust:** [source 1](https://registry.npmjs.org/braintrust/3.42.0), [source 2](https://docs.braintrust.dev/evaluate/advanced-evaluations), [source 3](https://docs.braintrust.dev/sdks/typescript/versions/3.43.0).
 - **LangSmith:** [source 1](https://registry.npmjs.org/langsmith/0.11.8), [source 2](https://docs.langchain.com/langsmith/vitest-jest).
 - **Arize Phoenix:** [source 1](https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2), [source 2](https://arize.com/docs/phoenix/release-notes/06-2026/06-26-2026-eval-ci-pytest-vitest-jest), [source 3](https://arize.com/docs/phoenix/evaluation/integrations/vitest-jest), [source 4](https://arize.com/docs/phoenix/evaluation/integrations/pytest).
-- **DeepEval:** [source 1](https://registry.npmjs.org/deepeval/0.9.24), [source 2](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd), [source 3](https://deepeval.com/docs/command-line-interface), [source 4](https://deepeval.com/docs/evaluation-local-backend-storage).
+- **DeepEval:** [source 1](https://registry.npmjs.org/deepeval/0.9.25), [source 2](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd), [source 3](https://deepeval.com/docs/command-line-interface), [source 4](https://deepeval.com/docs/evaluation-local-backend-storage), [source 5](https://pypi.org/pypi/deepeval/4.3.3/json).
 - **pydantic-evals:** [source 1](https://pypi.org/project/pydantic-evals/), [source 2](https://pydantic.dev/docs/ai/evals/how-to/multi-run/).
 - **Inspect AI:** [source 1](https://pypi.org/project/inspect-ai/), [source 2](https://inspect.aisi.org.uk/reference/inspect_ai.html).
 - **Mastra evals:** [source 1](https://registry.npmjs.org/@mastra%2fevals/1.10.11), [source 2](https://mastra.ai/docs/evals/overview), [source 3](https://mastra.ai/reference/evals/run-evals), [source 4](https://mastra.ai/docs/evals/experiments).

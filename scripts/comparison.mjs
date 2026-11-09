@@ -34,6 +34,90 @@ function dates(data, keys) {
   return values.length === 1 ? values[0] : `${values[0]} to ${values.at(-1)}`;
 }
 
+/** How a feature row compares trialkit with another tool. */
+export const featureStatuses = ['ahead', 'parity', 'gap', 'out of scope'];
+
+// The anchor that GitHub and the site give to a heading.
+const anchor = (heading) =>
+  heading
+    .toLowerCase()
+    .replace(/[^a-z0-9 _-]/g, '')
+    .replaceAll(' ', '-');
+const matrixTitle = (name) => `Feature matrix against ${name}`;
+// A feature fact cites one source. `also` adds more sources for the same claim.
+const sourceLinks = (fact) =>
+  [fact.source, ...(fact.also ?? [])]
+    .map((url, index) => `[${index === 0 ? 'source' : index + 1}](${url})`)
+    .join(' ');
+const factCell = (fact) => `${show(fact)} ${sourceLinks(fact)}`;
+const planLink = (plan) => (plan.startsWith('https://') ? `[planned](${plan})` : plan);
+const statusCell = ({ status, plan }) =>
+  plan === undefined ? status : `${status} (${planLink(plan)})`;
+const evidenceRow = (feature, side, fact) => [
+  cell(feature),
+  cell(side),
+  sourceLinks(fact),
+  fact.retrieved,
+  cell(fact.method),
+];
+
+/** One README line for a matrix: the count of each status, the gaps and the link to its section. */
+function matrixLine(name, rows) {
+  const count = (wanted) => rows.filter(({ status }) => status === wanted).length;
+  const gaps = rows.filter(({ status }) => status === 'gap').map(({ feature }) => feature);
+  const behind =
+    gaps.length === 0
+      ? []
+      : [`It is behind on ${gaps.length}, each with a plan: ${gaps.join('; ')}.`];
+  return [
+    `${matrixTitle(name)}, ${rows.length} features with sources.`,
+    `trialkit is ahead on ${count('ahead')} and at parity on ${count('parity')}.`,
+    ...behind,
+    `It leaves ${count('out of scope')} out of scope.`,
+    `[Rows, sources and plans](docs/comparison.md#${anchor(matrixTitle(name))}).`,
+  ].join(' ');
+}
+
+/** The matrix of each tool in `features`, then the evidence of each row. */
+function featureSections(features) {
+  return Object.entries(features).flatMap(([name, entries]) => {
+    const rows = Object.values(entries);
+    return [
+      `## ${matrixTitle(name)}`,
+      '',
+      `Status shows how trialkit compares with ${name}:`,
+      '',
+      `- **ahead**: trialkit does it in its open-source packages. The cited ${name} sources show nothing equal, or show it only with an account.`,
+      '- **parity**: both do it at a similar level.',
+      `- **gap**: ${name} does it and trialkit does not yet. The status links the plan, or says planned.`,
+      `- **out of scope**: ${name} does it. trialkit leaves it to other tools by design ([non-goals](design.md#3-goals-and-non-goals)).`,
+      '',
+      '(unverified) marks a claim that the cited source did not establish, such as a feature that was not found. It does not prove that the feature is absent.',
+      '',
+      table(
+        ['Feature', cell(name), 'trialkit', 'Status'],
+        rows.map((row) => [
+          cell(row.feature),
+          factCell(row.tool),
+          factCell(row.trialkit),
+          statusCell(row),
+        ]),
+      ),
+      '',
+      `### Evidence for the matrix against ${name}`,
+      '',
+      table(
+        ['Feature', 'Side', 'Source', 'Retrieved', 'Measurement'],
+        rows.flatMap((row) => [
+          evidenceRow(row.feature, name, row.tool),
+          evidenceRow(row.feature, 'trialkit', row.trialkit),
+        ]),
+      ),
+      '',
+    ];
+  });
+}
+
 /** The compact README table and its source links. The full page keeps versions and measurement notes. */
 export function renderComparison(data) {
   const tools = [
@@ -65,6 +149,10 @@ export function renderComparison(data) {
         rows,
       ),
       '',
+      ...Object.entries(data.features).flatMap(([name, entries]) => [
+        matrixLine(name, Object.values(entries)),
+        '',
+      ]),
       '<details>',
       '<summary>Sources</summary>',
       '',
@@ -101,6 +189,7 @@ export function renderComparisonPage(data) {
       `Snapshot: ${data.snapshot}. Generated from [comparison.json](comparison.json) by \`pnpm docs:comparison\`. Do not edit this page or the README comparison block by hand.`,
       '',
       ...data.notes.flatMap((note) => [note, '']),
+      ...featureSections(data.features),
       '## Updating the evidence',
       '',
       'The generator and `pnpm check:docs` use local JSON only. They do not refresh facts or make network requests. A person must retrieve the package metadata and feature documentation, record each source URL, retrieval date and measurement method, and set `verified` to false for anything not established. Then run `pnpm docs:comparison`.',
@@ -109,9 +198,11 @@ export function renderComparisonPage(data) {
       '',
       'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
       '',
-      'For install counts, create a new directory under the OS temporary directory and run `npm install --dry-run --ignore-scripts --json --prefix <temp-dir> <package>@<version>`. Record the added count, npm/Node versions, platform and flags in the fact. Do not run the measurement in this repository. Remove the temporary directory afterwards. This is a snapshot, not a lockfile or a claim about the smallest possible install.',
+      'For install counts, create a new directory under the OS temporary directory and run `npm install --dry-run --ignore-scripts --json --prefix <temp-dir> <package>@<version>`. npm prints one `add` line for each package before the JSON object; read `added` from the object. Record the added count, npm/Node versions, platform and flags in the fact. Do not run the measurement in this repository. Remove the temporary directory afterwards. This is a snapshot, not a lockfile or a claim about the smallest possible install.',
       '',
       'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
+      '',
+      'Each section of `features` compares trialkit with one tool from `tools`. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. To compare another tool, add a section with its name.',
       '',
       ...sections,
     ].join('\n'),

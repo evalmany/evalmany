@@ -1,9 +1,10 @@
 {
-  "snapshot": "2026-11-07",
+  "snapshot": "2026-11-09",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
     "Evalite features and install counts use the 1.0 beta, while npm latest remains 0.19.0. Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.",
+    "DeepEval ships a Python package (PyPI 4.3.3) and a TypeScript package (npm 0.9.25) whose documented features differ, so a fact or feature row names the package it describes. Confident AI is DeepEval's optional hosted platform, and DeepTeam is a separate red-teaming package.",
     "promptfoo is part of OpenAI since March 2026 and stays MIT-licensed (https://www.promptfoo.dev/blog/promptfoo-joining-openai). OpenAI shuts down its hosted Evals platform on 2026-11-30 and points to promptfoo (https://developers.openai.com/api/docs/deprecations)."
   ],
   "tools": [
@@ -608,31 +609,31 @@
       "package": "deepeval",
       "facts": {
         "version": {
-          "value": "0.9.24",
-          "source": "https://registry.npmjs.org/deepeval/0.9.24",
-          "retrieved": "2026-11-03",
+          "value": "0.9.25",
+          "source": "https://registry.npmjs.org/deepeval/0.9.25",
+          "retrieved": "2026-11-09",
           "method": "version from npm latest, then pinned to this release URL",
           "verified": true
         },
         "vitestPeer": {
-          "value": ">=1.0.0",
-          "source": "https://registry.npmjs.org/deepeval/0.9.24",
-          "retrieved": "2026-11-03",
-          "method": "Read peerDependencies.vitest only; absence does not mean runner compatibility",
+          "value": ">=1.0.0 (optional)",
+          "source": "https://registry.npmjs.org/deepeval/0.9.25",
+          "retrieved": "2026-11-09",
+          "method": "Read peerDependencies.vitest and peerDependenciesMeta; absence does not mean runner compatibility",
           "verified": true
         },
         "dependencies": {
           "value": 20,
-          "source": "https://registry.npmjs.org/deepeval/0.9.24",
-          "retrieved": "2026-11-03",
+          "source": "https://registry.npmjs.org/deepeval/0.9.25",
+          "retrieved": "2026-11-09",
           "method": "Count Object.keys(dependencies ?? {}); excludes optionalDependencies and peers",
           "verified": true
         },
         "installPackages": {
           "value": 212,
-          "source": "https://registry.npmjs.org/deepeval/0.9.24",
-          "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> deepeval@0.9.24; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
+          "source": "https://registry.npmjs.org/deepeval/0.9.25",
+          "retrieved": "2026-11-09",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> deepeval@0.9.25; added count; Windows x64, Node 24.22.1, npm 11.19.1 (npm 10.9.9 on Node 22.23.4 also added 212); default optional and peer resolution; no existing manifest or lockfile",
           "verified": true
         },
         "runner": {
@@ -644,11 +645,11 @@
           "verified": true
         },
         "repeat": {
-          "value": "deepeval test run --repeat (-r)",
-          "short": "--repeat",
+          "value": "Python: deepeval test run --repeat (-r); the TypeScript option table lists no --repeat",
+          "short": "--repeat (Py)",
           "source": "https://deepeval.com/docs/command-line-interface",
-          "retrieved": "2026-11-07",
-          "method": "Read the cited documentation; feature description, not a live integration test",
+          "retrieved": "2026-11-09",
+          "method": "Read the Python and TypeScript option tables of the cited documentation; feature description, not a live integration test",
           "verified": true
         },
         "outcome": {
@@ -681,6 +682,20 @@
           "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
           "retrieved": "2026-11-03",
           "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "pypiVersion": {
+          "value": "4.3.3",
+          "source": "https://pypi.org/pypi/deepeval/4.3.3/json",
+          "retrieved": "2026-11-09",
+          "method": "version from PyPI latest (info.version of https://pypi.org/pypi/deepeval/json), then pinned to this release URL",
+          "verified": true
+        },
+        "pypiRequirements": {
+          "value": "31 requirement entries: 27 unconditional, 2 posthog entries that exclude each other by Python version, and 2 in the optional inspect extra",
+          "source": "https://pypi.org/pypi/deepeval/4.3.3/json",
+          "retrieved": "2026-11-09",
+          "method": "Count info.requires_dist in the version's PyPI JSON, split by environment marker and extra; entries are requirement lines, not installed packages; no install measured",
           "verified": true
         }
       }
@@ -1010,5 +1025,443 @@
         }
       }
     }
-  ]
+  ],
+  "features": {
+    "DeepEval": {
+      "metrics": {
+        "feature": "Ready-made metrics for RAG, agents and conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/41",
+        "tool": {
+          "value": "50+ ready-to-use metrics, most of them LLM-as-a-judge: RAG, agent trajectory and tool use, multi-turn, safety, image and voice, plus G-Eval and DAG custom metrics",
+          "source": "https://deepeval.com/docs/metrics-introduction",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; the count is the page's own claim and was not recounted",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "9 deterministic scorers (exact, includes, regex, numeric, set match, edit distance, tool calls, tool policy, schema) and 3 judges (rubric, classifier, trajectory), in TypeScript and Python. No ready-made RAG or conversation metrics",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md"],
+          "retrieved": "2026-11-09",
+          "method": "Counted the exports listed in packages/scorers/README.md and packages/judge/README.md; documented API, not a live run",
+          "verified": true
+        }
+      },
+      "judgeConfig": {
+        "feature": "Judge configuration",
+        "status": "parity",
+        "tool": {
+          "value": "A G-Eval metric takes criteria or evaluation steps (not both), a model (an OpenAI model or any custom model class), a rubric of score bands, a threshold (default 0.5), strict mode and an evaluation template that replaces the default prompts. The same page recommends a DAG metric for rule-based scoring",
+          "source": "https://deepeval.com/docs/metrics-llm-evals",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`rubricJudge` and `classifierJudge` take a model client, a rubric (a classifier also takes labeled choices with scores), optional pickers for the input, output, context and expected value, a versioned template, and a temperature that is sent only when set. A reply that does not match the template ends the trial in `error`. `trajectoryJudge` grades recorded spans",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "retrieved": "2026-11-09",
+          "method": "Read the Judges and Templates sections of packages/judge/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "calibration": {
+        "feature": "Judge calibration against human labels",
+        "status": "ahead",
+        "tool": {
+          "value": "No library-level calibration report found. The FAQ lists these remedies for noisy judge scores: verbose mode, strict mode, DAG metrics, a custom evaluation template and a stronger judge model. The hosted Confident AI platform has an alignment page (see the hosted annotation row)",
+          "source": "https://deepeval.com/docs/faq#my-metric-scores-seem-random-or-flaky-what-should-i-do",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited FAQ entry and searched deepeval.com/docs for calibration, agreement and human labels; found no library report. Absence is not proof",
+          "verified": false
+        },
+        "trialkit": {
+          "value": "`calibrate(judge, labeled)` runs a judge over human-labeled outputs and reports agreement, Cohen's kappa, a confusion matrix, each disagreement and each error. The labels are your own data, and recorded judge replies work in CI",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#calibrate",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#calibrate-before-you-trust-a-judge"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the Calibrate section of packages/judge/README.md and the calibration section of docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "repeats": {
+        "feature": "Repeated trials of a case",
+        "status": "parity",
+        "tool": {
+          "value": "Python: deepeval test run --repeat n (-r) reruns each test case n times; the TypeScript option table lists no --repeat. Confident AI (hosted) can call your endpoint several times per golden (multi-generation)",
+          "source": "https://deepeval.com/docs/command-line-interface#test",
+          "also": [
+            "https://www.confident-ai.com/docs/llm-evaluation/ai-connections/multi-generation"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the Python and TypeScript option tables of the cited documentation and the multi-generation page; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`trials` sets how many counted trials each case runs (default 1), and `errorRetries` adds trials after infrastructure errors only. Trials of one case run in order; cases can run concurrently",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#trial-policies",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#running-and-options"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the Trial policies section of docs/guide.md and the run options of packages/core/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "verdict": {
+        "feature": "Verdict rule, intervals and early stop",
+        "status": "ahead",
+        "tool": {
+          "value": "No per-case verdict rule (all, majority, at least n), interval or early stop found. A test case marked `flaky` prints a warning instead of failing the test, and a metric marked `flaky` never fails its test case. Hosted multi-generation runs show per-case pass consistency, mean scores and their spread",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd#handling-flaky-test-cases",
+          "also": [
+            "https://www.confident-ai.com/docs/llm-evaluation/ai-connections/multi-generation"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited section, the CLI and configuration pages and the multi-generation page, and searched deepeval.com/docs for verdict, majority and interval; found none. Absence is not proof",
+          "verified": false
+        },
+        "trialkit": {
+          "value": "`verdict` is `all`, `majority` or `{ atLeast: n }` over up to `trials` counted trials, and `earlyStop` (default on) ends a case when the remaining trials cannot change the verdict. Core computes 95% Wilson intervals for pass rates and Newcombe intervals for rate changes; `trialkit report` and `trialkit compare` show them",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#trial-policies",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#statistics"],
+          "retrieved": "2026-11-09",
+          "method": "Read the Trial policies section of docs/guide.md and the Statistics section of docs/design.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "errors": {
+        "feature": "Errors apart from failures",
+        "status": "ahead",
+        "tool": {
+          "value": "`ignore_errors` (default false) ignores exceptions raised while metrics run, and `skip_on_missing_params` (default false) skips test cases that lack metric inputs. No rule that tells infrastructure errors from wrong answers was found",
+          "source": "https://deepeval.com/docs/evaluation-flags-and-configs#error-configs",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited section, the FAQ and the local-storage page; found no rule that tells infrastructure errors from wrong answers. Absence is not proof",
+          "verified": false
+        },
+        "trialkit": {
+          "value": "A trial ends in `error` for infrastructure (SDK HTTP error, timeout, network failure, unreadable judge reply); any other throw is a `fail` with its message. `error` stays out of pass rates, `errorRetries` can retry it, and `trialkit compare` treats a verdict that turns into `error` as a regression",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#errors-and-failures",
+          "retrieved": "2026-11-09",
+          "method": "Read the Errors and failures section of docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "cache": {
+        "feature": "Result caching",
+        "status": "parity",
+        "tool": {
+          "value": "`use_cache` (default false) reuses cached results that are keyed by test case content and metric configuration. `write_cache` (default true) writes results to disk",
+          "source": "https://deepeval.com/docs/evaluation-flags-and-configs#cache-configs",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No task or judge response cache. `@trialkit/replay` records and replays HTTP replies only when you give its wrapper to the client's `fetch`",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#judges-for-free-text-with-a-calibration",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the judges and replay sections of docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "runners": {
+        "feature": "Test runners",
+        "status": "ahead",
+        "tool": {
+          "value": "pytest through `deepeval test run` and `assert_test()`; Vitest through `npx deepeval test run`, which adds the `toPass()` matcher. The page advises against the plain `pytest` and `vitest` commands",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "Adapters for Vitest, Jest, `node:test` and pytest run under each runner's own command. Core also runs without a runner",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/README.md#why-trialkit"],
+          "retrieved": "2026-11-09",
+          "method": "Read docs/guide.md and README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "ciGate": {
+        "feature": "CI gate",
+        "status": "ahead",
+        "tool": {
+          "value": "`deepeval test run` fails the build when a metric is below its threshold. `deepeval gate` exits non-zero when the project fails its Confident AI governance policy",
+          "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd",
+          "also": ["https://deepeval.com/docs/command-line-interface#gate"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "Set checks fail a run on a rate threshold. `trialkit compare --fail-on-regression` gates a head run against a base run: flips of tagged cases, set-check flips, a verdict that turns into `error`, a fall of the trial pass rate whose 95% interval is wholly below zero, an incomplete head run, and an optional cost limit. Other flips are listed, not gated",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule",
+          "retrieved": "2026-11-09",
+          "method": "Read the regression rule in packages/cli/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "datasets": {
+        "feature": "Datasets in files",
+        "status": "parity",
+        "tool": {
+          "value": "Goldens and test cases load from and save to JSON, JSONL and CSV files (Python also loads Hugging Face datasets). Datasets can also sync with Confident AI",
+          "source": "https://deepeval.com/docs/evaluation-datasets",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`readCases` reads JSON Lines and CSV files, `@trialkit/cases` reads YAML and TOML, and `casesFromRows` checks rows from a database or an API. A case has `id`, `input`, `expected`, `tags`, `metadata`, `skip` and `xfail`. trialkit stores no datasets",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#cases-from-a-file",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md"],
+          "retrieved": "2026-11-09",
+          "method": "Read the case readers in packages/core/README.md and packages/cases/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "caseGeneration": {
+        "feature": "Case generation",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/42",
+        "tool": {
+          "value": "Python: `Synthesizer` and `deepeval generate` create single-turn and multi-turn goldens from documents, contexts, scratch or existing goldens, and write JSON, CSV or JSONL files. The datasets page marks the TypeScript Synthesizer as not yet implemented",
+          "source": "https://deepeval.com/docs/golden-synthesizer",
+          "also": ["https://deepeval.com/docs/evaluation-datasets"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation and the generate section of the CLI page; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No generator. Cases come from files, a database or an API",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#cases-from-a-file",
+          "retrieved": "2026-11-09",
+          "method": "Read the case sections of docs/guide.md and searched the repository documentation for generation; found none",
+          "verified": true
+        }
+      },
+      "conversationSimulation": {
+        "feature": "Conversation simulation",
+        "status": "out of scope",
+        "tool": {
+          "value": "Python: `ConversationSimulator` plays a fake user against your chatbot callback until `max_user_simulations` or a stopping controller ends the conversation, and returns conversational test cases. Confident AI adds hosted chat simulations from its Starter plan",
+          "source": "https://deepeval.com/docs/conversation-simulator",
+          "also": ["https://www.confident-ai.com/pricing"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation and the pricing page; the simulator page shows Python code only; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No user simulator. The task under test is a plain async function that gets the input of a case",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#3-goals-and-non-goals",
+          "retrieved": "2026-11-09",
+          "method": "Read the goals and non-goals of docs/design.md and searched the repository documentation for simulation; found none",
+          "verified": true
+        }
+      },
+      "redTeaming": {
+        "feature": "Red teaming",
+        "status": "out of scope",
+        "tool": {
+          "value": "A separate framework, DeepTeam (`deepteam`), runs 40+ vulnerabilities and adversarial attacks such as prompt injection and jailbreaking against your app and scores the replies with red-team metrics. It is powered by DeepEval",
+          "source": "https://deepeval.com/docs/red-teaming-introduction",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No red-team generator. Red-team input generators are a non-goal for core, and a plugin is possible later",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#3-goals-and-non-goals",
+          "retrieved": "2026-11-09",
+          "method": "Read the non-goals of docs/design.md",
+          "verified": true
+        }
+      },
+      "localResults": {
+        "feature": "Local results",
+        "status": "parity",
+        "tool": {
+          "value": "Results print in the terminal with metric scores and reasons. A run can save as a JSON file in a results folder you set, or in a local SQLite file. Python exports an HTML or Markdown report and TypeScript exports Markdown or MDX. `deepeval view` opens the run in Confident AI, not in a local page",
+          "source": "https://deepeval.com/docs/evaluation-flags-and-configs#display-configs",
+          "also": [
+            "https://deepeval.com/docs/evaluation-local-backend-storage",
+            "https://deepeval.com/docs/command-line-interface#view"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "Each run is a JSON Lines file. `trialkit report` writes HTML (default), Markdown or JSON: pass-rate trends with 95% intervals, case consistency, score histograms, flips, usage and cost, and each run's cases and trials with scores, errors, task output and tool calls. Nothing is uploaded",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#report",
+          "retrieved": "2026-11-09",
+          "method": "Read the Report section of packages/cli/README.md and the report code in packages/cli/src; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "localTrace": {
+        "feature": "Local trace and log view",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/40",
+        "tool": {
+          "value": "`deepeval inspect` opens a saved run in a terminal UI: a span tree with inputs and outputs, tool calls, retriever context, metric scores and reasons. It needs a run that captured a trace from an instrumented app; Python needs the `inspect` extra",
+          "source": "https://deepeval.com/docs/command-line-interface#inspect",
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`ctx.span` records spans for each trial. The CLI report lists each trial's scores, error, task output and tool calls, but shows no span tree, model calls or logs. The alpha studio shows each trial's trajectory and is parked",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#report",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/studio/README.md"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited READMEs and the report code in packages/cli/src, which renders tool calls as the only spans; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "runComparison": {
+        "feature": "Run comparison",
+        "status": "ahead",
+        "tool": {
+          "value": "Confident AI's Regressions view compares two test runs side by side, matches cases by input or name, and lists regressions and improvements. The CLI page lists no local compare command",
+          "source": "https://www.confident-ai.com/docs/llm-evaluation/no-code-evals/single-turn-evals#regression-testing",
+          "also": ["https://deepeval.com/docs/command-line-interface"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation and the command list of the CLI page; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`trialkit compare base head` pairs the latest completed runs by eval and labels, compares the cases that both runs have, lists flips, and shows 95% Newcombe intervals for rate changes. It reads local JSON Lines files",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#compare",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#comparing-runs"],
+          "retrieved": "2026-11-09",
+          "method": "Read the Compare section of packages/cli/README.md and the Comparing runs section of docs/design.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "productionTracing": {
+        "feature": "Production tracing",
+        "status": "out of scope",
+        "tool": {
+          "value": "Confident AI traces instrumented apps (a span decorator, framework integrations or OpenTelemetry), runs online evals on live traffic, and adds drift monitors and alerts. The free plan includes 1 GB-month of spans and drops the rest",
+          "source": "https://www.confident-ai.com/docs/llm-tracing/introduction",
+          "also": ["https://www.confident-ai.com/pricing"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation and the pricing page; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "Core records finished spans for each trial and does not join production tracing. `@trialkit/report-otel` sends eval spans through your tracer provider",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#spans-and-trajectories",
+          "retrieved": "2026-11-09",
+          "method": "Read the Spans and trajectories section of docs/design.md; documented design, not a live run",
+          "verified": true
+        }
+      },
+      "hostedDashboards": {
+        "feature": "Hosted dashboards",
+        "status": "out of scope",
+        "tool": {
+          "value": "Confident AI shows score distributions, pass/fail results, an AI-generated summary and a drill-down to single test cases for each test run. The free plan allows 5 test runs per week. The Starter plan ($200 a month) adds no-code evaluation workflows, online evals and alerts",
+          "source": "https://www.confident-ai.com/docs/llm-evaluation/no-code-evals/single-turn-evals",
+          "also": ["https://www.confident-ai.com/pricing"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation and the pricing page; prices and limits can change; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No hosted service or account: a non-goal. Reports are local files. The MLflow and OpenTelemetry reporters send results to a backend that you choose",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#3-goals-and-non-goals",
+          "retrieved": "2026-11-09",
+          "method": "Read the goals and non-goals of docs/design.md; documented design, not a live run",
+          "verified": true
+        }
+      },
+      "annotation": {
+        "feature": "Human annotation and judge alignment (hosted)",
+        "status": "out of scope",
+        "tool": {
+          "value": "Confident AI collects human annotations and validations of metric results. Its Eval Alignment page shows agreement for each metric, a confusion matrix (too strict, too lenient) and the rank correlation of scores with human ratings. Annotation queues are on the Starter plan",
+          "source": "https://www.confident-ai.com/docs/human-in-the-loop/eval-alignment",
+          "also": ["https://www.confident-ai.com/pricing"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation and the pricing page; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No annotation tool: a non-goal. Calibration reads labels from your own data",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#3-goals-and-non-goals",
+          "retrieved": "2026-11-09",
+          "method": "Read the goals and non-goals of docs/design.md; documented design, not a live run",
+          "verified": true
+        }
+      },
+      "npmFootprint": {
+        "feature": "npm footprint",
+        "status": "ahead",
+        "tool": {
+          "value": "deepeval 0.9.25 lists 20 dependencies, 2 optional dependencies (ink, react) and 11 optional peers (including vitest). A dry-run install adds 212 packages",
+          "source": "https://registry.npmjs.org/deepeval/0.9.25",
+          "retrieved": "2026-11-09",
+          "method": "Read dependencies, optionalDependencies, peerDependencies and peerDependenciesMeta of the version; install count with npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> deepeval@0.9.25 (Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile)",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "@trialkit/core has no dependencies. An adapter peers on core and your runner, so 2 packages install (0.1.0, unpublished)",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/package.json",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json"],
+          "retrieved": "2026-11-09",
+          "method": "Counted from the manifests, not a registry dry run (unpublished): core and each adapter declare no dependencies; the adapter peers on @trialkit/core and its runner",
+          "verified": true
+        }
+      },
+      "pypiFootprint": {
+        "feature": "PyPI footprint",
+        "status": "ahead",
+        "tool": {
+          "value": "deepeval 4.3.3 lists 31 requirement entries: 27 unconditional (including pytest and four pytest plugins), 2 posthog entries that exclude each other by Python version, and 2 in the optional inspect extra. An entry is a requirement line, not an installed package",
+          "source": "https://pypi.org/pypi/deepeval/4.3.3/json",
+          "retrieved": "2026-11-09",
+          "method": "Count info.requires_dist in the version's PyPI JSON, split by environment marker and extra; no install measured",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "trialkit-core has no dependencies. pytest-trialkit requires trialkit-core and pytest (0.1.0, unpublished)",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/python/core/pyproject.toml",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/python/pytest/pyproject.toml"],
+          "retrieved": "2026-11-09",
+          "method": "Read dependencies in the local pyproject.toml files; no registry release",
+          "verified": true
+        }
+      },
+      "telemetry": {
+        "feature": "Telemetry",
+        "status": "ahead",
+        "tool": {
+          "value": "Telemetry through PostHog is on by default: event names, metric names, an anonymous id and the public IP address. `DEEPEVAL_TELEMETRY_OPT_OUT=1` turns it off. A `CONFIDENT_API_KEY` also uploads test results and traces to Confident AI",
+          "source": "https://deepeval.com/docs/data-privacy",
+          "also": ["https://deepeval.com/docs/environment-variables"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No telemetry, account or hosted service",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/README.md#why-trialkit",
+          "retrieved": "2026-11-09",
+          "method": "Read the Why trialkit section of README.md; documented design, not an audit of network calls",
+          "verified": true
+        }
+      }
+    }
+  }
 }
