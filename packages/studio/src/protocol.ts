@@ -20,10 +20,14 @@ export type StudioRequest =
       config: JsonObject;
       /** The selected case rows, as shown on the page (edited or not). */
       cases: JsonObject[];
+      /** All draft rows, so a test file can declare unselected cases and checks. */
+      allCases?: JsonObject[];
       /** Replaces the definition's `trials`. */
       trials: number;
       /** The folder for the run's JSON Lines file, for example `eval-studio`. */
       dir: string;
+      /** Discover or select cases declared by a test file with no case source. */
+      casesFromRun?: true;
     }
   | { protocol: 1; action: 'save'; target: 'config'; next: JsonObject; loaded: JsonObject }
   | { protocol: 1; action: 'save'; target: 'cases'; next: JsonObject[]; loaded: JsonObject[] };
@@ -36,7 +40,10 @@ export interface LoadValue {
   cases: JsonObject[];
   /** True when the studio file has `cases.save`. */
   casesEditable: boolean;
-  policy: { trials: number; verdict: unknown; earlyStop: boolean; errorRetries: number };
+  /** Null until the first run of a test file. */
+  policy: { trials: number; verdict: unknown; earlyStop: boolean; errorRetries: number } | null;
+  /** Cases come from the last test run rather than a case source. */
+  casesFromRun?: boolean;
   /** Scorer names, for the most-calls estimate. */
   scorers: string[];
 }
@@ -46,6 +53,8 @@ export interface RunValue {
   runId: string;
   /** The JSON Lines file of the run. */
   file: string;
+  /** Read-only cases discovered in a test file without a case source. */
+  cases?: JsonObject[];
 }
 
 export type ResultValue = LoadValue | RunValue | { saved: true };
@@ -83,17 +92,39 @@ export function parseRequest(line: string): StudioRequest {
 }
 
 function parseRun(value: JsonObject): Extract<StudioRequest, { action: 'run' }> {
-  rejectFields(value, ['protocol', 'action', 'config', 'cases', 'trials', 'dir']);
+  rejectFields(value, [
+    'protocol',
+    'action',
+    'config',
+    'cases',
+    'allCases',
+    'trials',
+    'dir',
+    'casesFromRun',
+  ]);
   const config = objectField(value, 'config');
   const cases = rowsField(value, 'cases');
-  const { trials, dir } = value;
+  const allCases = value['allCases'] === undefined ? undefined : rowsField(value, 'allCases');
+  const { trials, dir, casesFromRun } = value;
   if (typeof trials !== 'number' || !Number.isInteger(trials) || trials < 1) {
     throw new TypeError(`request.trials must be an integer >= 1, got ${describeValue(trials)}`);
   }
   if (typeof dir !== 'string' || dir === '') {
     throw new TypeError(`request.dir must be a non-empty string, got ${describeValue(dir)}`);
   }
-  return { protocol: PROTOCOL_VERSION, action: 'run', config, cases, trials, dir };
+  if (casesFromRun !== undefined && casesFromRun !== true) {
+    throw new TypeError(`request.casesFromRun must be true, got ${describeValue(casesFromRun)}`);
+  }
+  return {
+    protocol: PROTOCOL_VERSION,
+    action: 'run',
+    config,
+    cases,
+    ...(allCases !== undefined && { allCases }),
+    trials,
+    dir,
+    ...(casesFromRun === true && { casesFromRun: true }),
+  };
 }
 
 function parseSave(value: JsonObject): Extract<StudioRequest, { action: 'save' }> {

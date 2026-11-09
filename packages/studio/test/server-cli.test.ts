@@ -67,7 +67,7 @@ it('starts on an ephemeral loopback port and prints a token-bearing address', as
         headers: { 'X-Studio-Token': url.searchParams.get('token') ?? '' },
       });
       const body = await response.text();
-      if (body.includes('role="alert"')) throw new Error(body);
+      if (body.includes('class="error"')) throw new Error(body);
       if (body.includes('name="config.0"')) break;
     }
   } finally {

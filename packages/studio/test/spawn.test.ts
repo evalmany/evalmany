@@ -167,9 +167,56 @@ it('aborts a hanging process tree after the grace period', async () => {
   expect(() => process.kill(pid, 0)).toThrow();
 });
 
+it('accepts a trial with a 1 MiB span list and its protocol envelope', async () => {
+  const childPath = await script(`
+    process.stdin.once('data', () => {
+      const spans = [{ name: 'tool', spanId: 'one', status: 'ok', attributes: { value: '' } }];
+      spans[0].attributes.value = 'x'.repeat(1024 * 1024 - Buffer.byteLength(JSON.stringify(spans)));
+      const event = { type: 'event', event: {
+        type: 'TrialCompleted', schemaVersion: 1, runId: 'run', time: '2026-01-01T00:00:00.000Z',
+        caseId: 'a', trial: 1, outcome: 'pass', scores: [], durationMs: 0, spans,
+      } };
+      const result = { type: 'result', ok: true, value: { runId: 'run', file: 'run.jsonl' } };
+      process.stdout.write(JSON.stringify(event) + '\\n' + JSON.stringify(result) + '\\n',
+        () => process.exit(0));
+    });
+  `);
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const lines = [];
+  for await (const line of child.lines) lines.push(line);
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatchObject({ type: 'event', event: { type: 'TrialCompleted' } });
+  const line = lines[0];
+  if (line?.type !== 'event' || line.event.type !== 'TrialCompleted') {
+    throw new Error('Missing trial event');
+  }
+  expect(Buffer.byteLength(JSON.stringify(line.event.spans))).toBe(1024 * 1024);
+  expect((await child.done).code).toBe(0);
+});
+
+it('accepts a line exactly at the 2 MiB cap', async () => {
+  const childPath = await script(`
+    process.stdin.once('data', () => {
+      const result = JSON.stringify({ type: 'result', ok: true, value: { saved: true } });
+      process.stdout.write('x'.repeat(2 * 1024 * 1024) + '\\n' + result + '\\n',
+        () => process.exit(0));
+    });
+  `);
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const lines = [];
+  for await (const line of child.lines) lines.push(line);
+  expect(lines).toEqual([{ type: 'result', ok: true, value: { saved: true } }]);
+  const done = await child.done;
+  expect(done.code).toBe(0);
+  expect(Buffer.byteLength(done.stderr)).toBe(64 * 1024);
+});
+
 it.each([
-  ['protocol', `JSON.stringify({type:'event',event:{type:'ready',value:'x'.repeat(1024 * 1024)}})`],
-  ['program output', `'x'.repeat(1024 * 1024 + 1)`],
+  [
+    'protocol',
+    `JSON.stringify({type:'event',event:{type:'ready',value:'x'.repeat(2 * 1024 * 1024)}})`,
+  ],
+  ['program output', `'x'.repeat(2 * 1024 * 1024 + 1)`],
 ])('reports an overlong %s line', async (_kind, expression) => {
   const childPath = await script(
     `process.stdin.once('data', () => { const line = ${expression} + '\\n'; process.stdout.write(line, () => process.exit(0)); });`,
@@ -180,7 +227,7 @@ it.each([
       /* drain */
     }
   };
-  await expect(read()).rejects.toThrow('line exceeds 1 MiB');
+  await expect(read()).rejects.toThrow('line exceeds 2 MiB');
   await child.done;
 });
 
@@ -194,7 +241,7 @@ it('reports too many events', async () => {
       /* drain */
     }
   };
-  await expect(read()).rejects.toThrow('event limit exceeded');
+  await expect(read()).rejects.toThrow('event limit exceeded (10,000 events)');
   await child.done;
 });
 
@@ -208,7 +255,7 @@ it('reports events whose total retained size exceeds 16 MiB', async () => {
       /* drain */
     }
   };
-  await expect(read()).rejects.toThrow('event limit exceeded');
+  await expect(read()).rejects.toThrow('event limit exceeded (16 MiB)');
   await child.done;
 });
 

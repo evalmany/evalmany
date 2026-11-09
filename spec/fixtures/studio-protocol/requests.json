@@ -10,6 +10,14 @@
       "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"history\"}"
     },
     {
+      "why": "discover test-file cases",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"history\",\"casesFromRun\":true}"
+    },
+    {
+      "why": "run with the complete draft dataset",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[{\"id\":\"a\",\"input\":1}],\"allCases\":[{\"id\":\"a\",\"input\":1},{\"id\":\"b\",\"input\":2}],\"trials\":1,\"dir\":\"history\"}"
+    },
+    {
       "why": "save config",
       "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"config\",\"next\":{\"prompt\":\"new\"},\"loaded\":{\"prompt\":\"old\"}}"
     },
@@ -65,6 +73,11 @@
       "why": "empty dir",
       "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"\"}",
       "message": "request.dir must be a non-empty string, got \"\""
+    },
+    {
+      "why": "invalid test-file discovery",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"out\",\"casesFromRun\":false}",
+      "message": "request.casesFromRun must be true, got false"
     },
     {
       "why": "unknown save target",

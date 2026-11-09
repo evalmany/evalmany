@@ -111,6 +111,14 @@ describeEval('typed', { task: (country: string) => country.length }, (it) => {
 const STUDIO_SOURCE = `
 import { defineEval } from '@trialkit/core';
 import { studio } from '@trialkit/studio';
+import { studioDraft } from '@trialkit/studio/draft';
+
+const draft = studioDraft<{ prompt: string }, string>(undefined);
+if (draft) {
+  const prompt: string = draft.config.prompt;
+  const input: string | undefined = draft.cases?.[0]?.input;
+  void [prompt, input, draft.options.reporters];
+}
 
 studio({
   eval: (config: { prompt: string }) => defineEval({
@@ -126,6 +134,14 @@ studio({
       const saved: string = loaded.prompt;
       void [prompt, saved];
     },
+  },
+});
+
+studio({
+  test: { runner: 'node-test', file: './eval.test.mjs' },
+  config: {
+    load: () => ({ prompt: 'saved' }),
+    save: (next) => { const prompt: string = next.prompt; void prompt; },
   },
 });
 `;

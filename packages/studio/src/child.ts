@@ -5,7 +5,7 @@ import { casesFromRows, type EvalCase, runEval } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { isStudio } from './brand.js';
-import type { StudioDefinition } from './index.js';
+import type { StudioDefinition, StudioTestDefinition } from './index.js';
 import { resolveRunOptions } from './options.js';
 import {
   type ChildLine,
@@ -16,6 +16,7 @@ import {
   type RunValue,
   type StudioRequest,
 } from './protocol.js';
+import { runTestFile } from './runner.js';
 
 // Keep the protocol's own writer before redirecting app output, including import-time output.
 const protocolWrite = process.stdout.write.bind(process.stdout);
@@ -71,7 +72,9 @@ function readRequest(signal: AbortController): Promise<string> {
   return promise;
 }
 
-type Definition = StudioDefinition<JsonObject, unknown, unknown, unknown>;
+type Definition =
+  | StudioDefinition<JsonObject, unknown, unknown, unknown>
+  | StudioTestDefinition<JsonObject>;
 
 function configObject(value: unknown, name: string): JsonObject {
   if (!isPlainObject(value)) {
@@ -89,6 +92,24 @@ function configObject(value: unknown, name: string): JsonObject {
 
 async function load(definition: Definition): Promise<LoadValue> {
   const config = configObject(await definition.config.load(), 'config.load result');
+  if (definition.test !== undefined) {
+    const cases = definition.cases
+      ? (casesFromRows(await definition.cases.load(), { source: 'cases.load' }) as (EvalCase<
+          unknown,
+          unknown
+        > &
+          JsonObject)[])
+      : [];
+    return {
+      evalName: '',
+      config,
+      cases,
+      casesEditable: definition.cases?.save !== undefined,
+      casesFromRun: definition.cases === undefined,
+      policy: null,
+      scorers: [],
+    };
+  }
   const evaluation = definition.eval(config);
   const rows = definition.cases ? await definition.cases.load() : evaluation.dataset.cases;
   // The core validator returns new JSON-compatible objects, not the original rows.
@@ -113,10 +134,18 @@ async function run(
   definition: Definition,
   request: Extract<StudioRequest, { action: 'run' }>,
   signal: AbortSignal,
+  studioFile: string,
 ): Promise<RunValue> {
   const config = configObject(request.config, 'request.config');
+  const cases =
+    request.casesFromRun && request.cases.length === 0
+      ? []
+      : casesFromRows(request.cases, { source: 'request.cases' });
+  if (definition.test !== undefined) {
+    return runTest(definition, request, signal, studioFile, config, cases);
+  }
+  if (request.casesFromRun) throw new TypeError('request.casesFromRun needs a test file');
   const evaluation = definition.eval(config);
-  const cases = casesFromRows(request.cases, { source: 'request.cases' });
   const options = resolveRunOptions(
     definition.runOptions === undefined ? {} : definition.runOptions(config),
   );
@@ -141,6 +170,47 @@ async function run(
   return { runId: result.runId, file: join(request.dir, file) };
 }
 
+function runTest(
+  definition: StudioTestDefinition<JsonObject>,
+  request: Extract<StudioRequest, { action: 'run' }>,
+  signal: AbortSignal,
+  studioFile: string,
+  config: JsonObject,
+  cases: EvalCase<unknown, unknown>[],
+): Promise<RunValue> {
+  if (Boolean(request.casesFromRun) !== (definition.cases === undefined)) {
+    throw new TypeError('request.casesFromRun must match the test case source');
+  }
+  if (!request.casesFromRun && request.allCases === undefined) {
+    throw new TypeError('request.allCases is required for a test file with a case source');
+  }
+  const allCases = request.casesFromRun
+    ? []
+    : casesFromRows(request.allCases, { source: 'request.allCases' });
+  if (!request.casesFromRun) {
+    const rows = new Map(allCases.map((row) => [row.id, canonicalJson(row)]));
+    for (const row of cases) {
+      if (rows.get(row.id) !== canonicalJson(row)) {
+        throw new TypeError(`request.allCases must contain selected case ${describeValue(row.id)}`);
+      }
+    }
+  }
+  const options = resolveRunOptions(
+    definition.runOptions === undefined ? {} : definition.runOptions(config),
+    true,
+  );
+  return runTestFile(
+    definition.test,
+    studioFile,
+    { ...request, config },
+    cases,
+    allCases,
+    options,
+    signal,
+    (event) => writeLine({ type: 'event', event }),
+  );
+}
+
 async function save(
   definition: Definition,
   request: Extract<StudioRequest, { action: 'save' }>,
@@ -162,12 +232,13 @@ async function execute(
   definition: Definition,
   request: StudioRequest,
   signal: AbortSignal,
+  studioFile: string,
 ): Promise<ResultValue> {
   switch (request.action) {
     case 'load':
       return load(definition);
     case 'run':
-      return run(definition, request, signal);
+      return run(definition, request, signal, studioFile);
     case 'save':
       return save(definition, request);
   }
@@ -202,7 +273,7 @@ async function main(): Promise<void> {
     if (!isStudio(value)) {
       throw new TypeError('studio file must default-export a value returned by studio()');
     }
-    const result = await execute(value as Definition, request, abort.signal);
+    const result = await execute(value as Definition, request, abort.signal, resolve(studioFile));
     await writeLine({ type: 'result', ok: true, value: result });
     process.exit(0);
   } catch (error) {

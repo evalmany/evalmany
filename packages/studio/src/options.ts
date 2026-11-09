@@ -2,7 +2,7 @@ import { describeValue, isPlainObject } from '@trialkit/core/util';
 import type { StudioRunOptions } from './index.js';
 
 /** Validates the app's options and adds Studio's finite defaults and label. */
-export function resolveRunOptions(value: unknown): StudioRunOptions {
+export function resolveRunOptions(value: unknown, test = false): StudioRunOptions {
   if (!isPlainObject(value)) {
     throw new TypeError(`runOptions result must be an object, got ${describeValue(value)}`);
   }
@@ -12,6 +12,9 @@ export function resolveRunOptions(value: unknown): StudioRunOptions {
   );
   if (unknown !== undefined) {
     throw new TypeError(`runOptions: unknown field ${describeValue(unknown)}`);
+  }
+  if (test && Object.hasOwn(value, 'concurrency')) {
+    throw new TypeError('runOptions.concurrency is not available with test');
   }
   const { labels } = value;
   if (labels !== undefined) {

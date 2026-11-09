@@ -29,7 +29,24 @@
       "types": "./dist/esm/index.d.ts",
       "default": "./dist/esm/index.js"
     },
+    "./draft": {
+      "import": {
+        "types": "./dist/esm/draft.d.ts",
+        "default": "./dist/esm/draft.js"
+      },
+      "require": {
+        "types": "./dist/cjs/draft.d.ts",
+        "default": "./dist/cjs/draft.js"
+      }
+    },
     "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "draft": [
+        "./dist/cjs/draft.d.ts"
+      ]
+    }
   },
   "files": [
     "dist",

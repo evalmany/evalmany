@@ -34,8 +34,10 @@
         "action": { "const": "run" },
         "config": { "$ref": "#/$defs/object" },
         "cases": { "$ref": "#/$defs/rows" },
+        "allCases": { "$ref": "#/$defs/rows" },
         "trials": { "type": "integer", "minimum": 1 },
-        "dir": { "type": "string", "minLength": 1 }
+        "dir": { "type": "string", "minLength": 1 },
+        "casesFromRun": { "const": true }
       },
       "additionalProperties": false
     },
@@ -86,26 +88,32 @@
         "config": { "$ref": "#/$defs/object" },
         "cases": { "$ref": "#/$defs/rows" },
         "casesEditable": { "type": "boolean" },
+        "casesFromRun": { "type": "boolean" },
         "policy": {
-          "type": "object",
-          "required": ["trials", "verdict", "earlyStop", "errorRetries"],
-          "properties": {
-            "trials": { "type": "integer", "minimum": 1 },
-            "verdict": {
-              "oneOf": [
-                { "enum": ["all", "majority"] },
-                {
-                  "type": "object",
-                  "required": ["atLeast"],
-                  "properties": { "atLeast": { "type": "integer", "minimum": 1 } },
-                  "additionalProperties": false
-                }
-              ]
-            },
-            "earlyStop": { "type": "boolean" },
-            "errorRetries": { "type": "integer", "minimum": 0 }
-          },
-          "additionalProperties": false
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["trials", "verdict", "earlyStop", "errorRetries"],
+              "properties": {
+                "trials": { "type": "integer", "minimum": 1 },
+                "verdict": {
+                  "oneOf": [
+                    { "enum": ["all", "majority"] },
+                    {
+                      "type": "object",
+                      "required": ["atLeast"],
+                      "properties": { "atLeast": { "type": "integer", "minimum": 1 } },
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "earlyStop": { "type": "boolean" },
+                "errorRetries": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          ]
         },
         "scorers": { "type": "array", "items": { "type": "string" } }
       },
@@ -114,7 +122,11 @@
     "runValue": {
       "type": "object",
       "required": ["runId", "file"],
-      "properties": { "runId": { "type": "string" }, "file": { "type": "string" } },
+      "properties": {
+        "runId": { "type": "string" },
+        "file": { "type": "string" },
+        "cases": { "$ref": "#/$defs/rows" }
+      },
       "additionalProperties": false
     },
     "savedValue": {

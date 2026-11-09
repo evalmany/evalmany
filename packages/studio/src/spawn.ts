@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { ChildLine, StudioRequest } from './protocol.js';
 
-const MAX_LINE_BYTES = 1024 * 1024;
+const MAX_LINE_BYTES = 2 * 1024 * 1024;
 const MAX_EVENTS = 10_000;
 const MAX_EVENT_BYTES = 16 * 1024 * 1024;
 const MAX_STDERR_BYTES = 64 * 1024;
@@ -77,8 +77,12 @@ export function spawnAction(
     if (type === 'event') {
       eventCount++;
       eventBytes += size;
-      if (eventCount > MAX_EVENTS || eventBytes > MAX_EVENT_BYTES) {
-        fail('Child event limit exceeded');
+      if (eventCount > MAX_EVENTS) {
+        fail('Child event limit exceeded (10,000 events)');
+        return;
+      }
+      if (eventBytes > MAX_EVENT_BYTES) {
+        fail('Child event limit exceeded (16 MiB)');
         return;
       }
     } else if (type === 'result') {
@@ -112,7 +116,7 @@ export function spawnAction(
   function collect(part: Buffer, complete: boolean): Buffer | undefined {
     const size = pendingBytes + part.length;
     if (size > MAX_LINE_BYTES) {
-      fail('Child stdout line exceeds 1 MiB');
+      fail('Child stdout line exceeds 2 MiB');
       return undefined;
     }
     let line = part;

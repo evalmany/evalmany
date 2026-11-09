@@ -1,82 +1,60 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { html } from '../src/html.js';
-import { gridUpdates, type PageState, page } from '../src/page.js';
+import { clip, excerpt, flag, html, oob, splitMessage } from '../src/html.js';
+import {
+  draftUpdates,
+  gridUpdates,
+  type PageState,
+  page,
+  trajectoryPanel,
+  workspaceUpdates,
+} from '../src/page.js';
+import {
+  finished,
+  hostile,
+  hostileComparison,
+  modelSpan,
+  pageState,
+  present,
+  row,
+  span,
+  toolSpan,
+  view,
+} from './page-fixtures.js';
 
-const hostile = '<script>alert(1)</script>" hx-get="/steal" </textarea>';
-
-function state(): PageState {
-  const row = { id: hostile, input: hostile, expected: hostile, tags: [hostile] };
-  const config = { prompt: hostile, nested: { value: hostile } };
-  return {
-    loaded: {
-      evalName: hostile,
-      config: { prompt: 'saved', nested: {} },
-      cases: [{ id: hostile, input: 'saved' }],
-      casesEditable: true,
-      policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 1 },
-      scorers: [],
-    },
-    config,
-    cases: [row],
-    selected: [0],
-    trials: 1,
-    runCases: [row],
-    busy: undefined,
-    error: hostile,
-    form: undefined,
-    headId: 'head',
-    needsBase: false,
-    baselineCalls: 0,
-    policyCurrent: true,
-    canSave: true,
-    events: [
-      {
-        type: 'Attachment',
-        schemaVersion: 1,
-        runId: 'head',
-        time: '',
-        caseId: hostile,
-        trial: 1,
-        name: 'run',
-        value: { input: 'in', output: hostile },
-      },
-      {
-        type: 'TrialCompleted',
-        schemaVersion: 1,
-        runId: 'head',
-        time: '',
-        caseId: hostile,
-        trial: 1,
-        outcome: 'fail',
-        durationMs: 1,
-        error: { name: hostile, message: hostile },
-        scores: [{ name: hostile, version: '1', pass: false, value: 0, reason: hostile }],
-      },
+function hostileState(overrides: Partial<PageState> = {}): PageState {
+  const rows = [row(hostile, hostile, { expected: hostile, tags: [hostile] })];
+  const events = finished('run-1', hostile, 1, 'fail', {
+    output: hostile,
+    error: { name: hostile, message: hostile },
+    scores: [{ name: hostile, version: '1', value: 0, pass: false, reason: hostile }],
+    spans: [
+      modelSpan(hostile),
+      toolSpan(hostile, { [hostile]: hostile }, hostile),
+      span(hostile, { 'error.type': hostile }, { status: 'error' }),
     ],
-    comparison: {
-      compared: 1,
-      total: 1,
-      verdict: false,
-      notComparable: [hostile],
-      comparison: {
-        by: [],
-        gate: { flips: 'none', rate: false },
-        regressed: false,
-        notCompared: [],
-        evals: [
-          {
-            flips: [{ caseId: hostile, base: { outcome: 'pass' }, head: { outcome: 'fail' } }],
-            rates: {
-              cases: { base: null, head: null, change: null },
-              trials: { base: null, head: null, change: null },
-            },
-          },
-        ],
-      } as unknown as NonNullable<PageState['comparison']>['comparison'],
+  });
+  const loaded = present(pageState().loaded, 'loaded');
+  return pageState({
+    loaded: {
+      ...loaded,
+      evalName: hostile,
+      config: { prompt: hostile, nested: { value: 'saved' } },
+      cases: rows,
     },
-  };
+    config: { prompt: 'changed', nested: { value: hostile } },
+    cases: rows,
+    selected: [0],
+    runCases: rows,
+    events,
+    headId: 'run-1',
+    error: hostile,
+    notice: hostile,
+    canSave: true,
+    runStale: true,
+    ...overrides,
+  });
 }
 
 describe('HTML', () => {
@@ -88,47 +66,87 @@ describe('HTML', () => {
     expect(text).toContain('&lt;/textarea&gt;');
   });
 
-  it('keeps hostile config, cases, errors, outputs, scores, diffs and comparisons inert in the page and polling fragments', () => {
-    for (const text of [page('token', state()), gridUpdates(state())]) {
+  it('writes a boolean attribute and an out-of-band attribute only when asked', () => {
+    expect(
+      html`<b${flag('disabled', true)}${flag('checked', false)}${oob(true)}${oob(false)}>`.text,
+    ).toBe('<b disabled hx-swap-oob="outerHTML">');
+    expect(oob(true, 'innerHTML')?.text).toBe(' hx-swap-oob="innerHTML"');
+  });
+
+  it('keeps hostile config, cases, errors, outputs, scores, spans, diffs and comparisons inert in the page and in every fragment', () => {
+    const state = hostileState();
+    const trial = new URLSearchParams({
+      side: 'single',
+      run: 'run-1',
+      case: '0',
+      trial: '1',
+      from: '0',
+    });
+    const fragments = [
+      page('token', state),
+      page('token', hostileState({ error: undefined })),
+      workspaceUpdates(state),
+      draftUpdates(state, false),
+      draftUpdates(hostileState({ error: undefined }), true),
+      gridUpdates(state),
+      gridUpdates(hostileState({ busy: 'run' }), 'run'),
+      trajectoryPanel(state, trial),
+    ];
+    for (const text of fragments) {
+      expect(text).toBeDefined();
       expect(text).not.toContain('<script>alert(1)</script>');
       expect(text).not.toContain('" hx-get="/steal"');
       expect(text).not.toContain('</textarea><script>');
       expect(text).toContain('&lt;script&gt;');
-      expect(text).toContain('&lt;/textarea&gt;');
     }
-    const text = page('token', state());
+    expect(page('token', state)).toContain('&lt;/textarea&gt;');
+    const text = page('token', state);
     expect(text).toContain('"allowEval":false');
     expect(text).toContain('"allowScriptTags":false');
-    expect(text).not.toContain('No regression.</p>');
-    expect(text).toContain('Most model calls: 2');
+  });
+
+  it('keeps a hostile pair inert', () => {
+    const rows = [row(hostile, hostile)];
+    const saved = view(
+      'saved-run',
+      rows,
+      finished('saved-run', hostile, 1, 'pass', { output: hostile }),
+    );
+    const draft = view(
+      'draft-run',
+      rows,
+      finished('draft-run', hostile, 1, 'fail', { output: hostile }),
+    );
+    const savedSide = { runId: 'saved-run', time: hostile, reused: true };
+    const state = hostileState({
+      pair: { saved, draft, comparison: hostileComparison(), savedSide },
+    });
+    const running = hostileState({ busy: 'pair-draft', pair: { saved, draft, savedSide } });
+    for (const text of [
+      page('token', state),
+      gridUpdates(state),
+      workspaceUpdates(state),
+      gridUpdates(running, 'pair-saved'),
+    ]) {
+      expect(text).not.toContain('<script>alert(1)</script>');
+      expect(text).not.toContain('" hx-get="/steal"');
+      expect(text).toContain('&lt;script&gt;');
+    }
+    expect(page('token', state)).toContain('Saved config: reused the run from');
+    const refused = hostileState({ pair: { saved, draft, comparison: { refused: hostile } } });
+    expect(page('token', refused)).not.toContain('<script>alert(1)</script>');
+    expect(page('token', refused)).toContain('&lt;script&gt;');
   });
 
   it.each(['\nfirst\nsecond', 'first\r\nsecond'])(
     'renders a multiline config string in an escaped textarea: %j',
     (prompt) => {
-      const current = state();
-      current.config = { prompt: `${prompt}</textarea>` };
+      const current = pageState({ config: { prompt: `${prompt}</textarea>` } });
       const text = page('token', current);
       // The browser discards the first newline after the opening tag.
       expect(text).toContain(
-        `<textarea name="config.0" rows="4">\n${prompt}&lt;/textarea&gt;</textarea>`,
+        `<textarea name="config.0" rows="4" aria-describedby="config-note-0">\n${prompt}&lt;/textarea&gt;</textarea>`,
       );
-    },
-  );
-
-  it.each(['load', 'run', 'baseline', 'save'] as const)(
-    'keeps Stop mounted while polling a %s action',
-    (busy) => {
-      const current = state();
-      current.busy = busy;
-      expect(page('token', current)).toMatch(
-        /<button(?=[^>]*hx-post="\/stop")(?![^>]*disabled)[^>]*>Stop<\/button>/,
-      );
-      const updates = gridUpdates(current);
-      expect(updates).toContain('hx-trigger="every 1s"');
-      expect(updates).not.toContain('id="controls"');
-      current.busy = undefined;
-      expect(gridUpdates(current)).toContain('id="controls" hx-swap-oob="outerHTML"');
     },
   );
 
@@ -138,5 +156,66 @@ describe('HTML', () => {
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
       'd6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717',
     );
+  });
+});
+
+describe('clip', () => {
+  it('returns a text that fits, whatever its characters', () => {
+    expect(clip('', 10)).toBe('');
+    expect(clip('abcdefghij', 10)).toBe('abcdefghij');
+    expect(clip('€€€', 9)).toBe('€€€');
+  });
+
+  it('cuts a longer text so that it and the mark fit in the limit of UTF-8 bytes', () => {
+    expect(clip('abcdefghijk', 10)).toBe('abcdefg…');
+    expect(Buffer.byteLength(clip('abcdefghijk', 10))).toBe(10);
+    expect(clip('x'.repeat(5000), 1024)).toBe(`${'x'.repeat(1021)}…`);
+  });
+
+  it('never cuts inside a character, and counts bytes, not characters', () => {
+    // `€` is 3 bytes. Limit 10: the mark takes 3, so 2 characters fit in the 7 bytes that remain.
+    expect(clip('€€€€€', 10)).toBe('€€…');
+    // `😀` is a surrogate pair and 4 bytes: one fits in 7 bytes, and never half of one.
+    expect(clip('😀😀😀😀', 10)).toBe('😀…');
+    for (const limit of [4, 5, 6, 7, 8, 9]) {
+      const clipped = clip('a😀b€c'.repeat(10), limit);
+      expect(Buffer.byteLength(clipped)).toBeLessThanOrEqual(limit);
+      expect(clipped).not.toContain('\uFFFD');
+      expect(clipped).toBe(Buffer.from(clipped).toString());
+    }
+  });
+
+  it('reads no more of a huge text than the limit', () => {
+    const huge = 'x'.repeat(50_000_000);
+    expect(clip(huge, 100)).toBe(`${'x'.repeat(97)}…`);
+  });
+});
+
+describe('excerpt', () => {
+  it('shows a string as it is and any other value as JSON, on one line', () => {
+    expect(excerpt('Hello,\n  I was\tcharged')).toBe('Hello, I was charged');
+    expect(excerpt({ a: [1, 2] })).toBe('{"a":[1,2]}');
+    expect(excerpt(null)).toBe('null');
+    expect(excerpt(undefined)).toBe('');
+  });
+
+  it('clips to the limit', () => {
+    expect(Buffer.byteLength(excerpt('word '.repeat(100)))).toBeLessThanOrEqual(80);
+    expect(excerpt('word '.repeat(100)).endsWith('…')).toBe(true);
+  });
+});
+
+describe('splitMessage', () => {
+  it('puts the first line apart and the other lines behind a disclosure', () => {
+    const { first, rest } = splitMessage('Run failed\nChild exit code: 1\nTypeError: <x>');
+    expect(first).toBe('Run failed');
+    expect(rest?.text).toBe(
+      '<details><summary>Details</summary><pre>Child exit code: 1\nTypeError: &lt;x&gt;</pre></details>',
+    );
+  });
+
+  it('has no disclosure for one line, and keeps an empty message', () => {
+    expect(splitMessage('Only this')).toEqual({ first: 'Only this', rest: undefined });
+    expect(splitMessage('')).toEqual({ first: '', rest: undefined });
   });
 });

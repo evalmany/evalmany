@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import type { EvalCase, EvalDefinition, RunOptions } from '@trialkit/core';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
 import { markStudio } from './brand.js';
@@ -8,9 +9,8 @@ export type StudioRunOptions = Pick<
   'labels' | 'tokenBudget' | 'maxErrors' | 'runTimeoutMs' | 'concurrency'
 >;
 
-/** Connects an eval to the app's config and optional case store. */
-export interface StudioDefinition<C, I, O, E = unknown> {
-  eval(config: C): EvalDefinition<I, O, E>;
+/** The app's config and optional case store. */
+interface StudioStores<C> {
   runOptions?(config: NoInfer<C>): StudioRunOptions;
   config: {
     load(): NoInfer<C> | Promise<NoInfer<C>>;
@@ -25,14 +25,40 @@ export interface StudioDefinition<C, I, O, E = unknown> {
   };
 }
 
+/** Connects an eval definition to the app's stores. */
+export interface StudioDefinition<C, I, O, E = unknown> extends StudioStores<C> {
+  eval(config: C): EvalDefinition<I, O, E>;
+  test?: never;
+}
+
+/** Runs one test file in the app's own test runner. */
+export interface StudioTestDefinition<C> extends Omit<StudioStores<C>, 'config'> {
+  config: {
+    load(): C | Promise<C>;
+    save(next: NoInfer<C>, context: { loaded: NoInfer<C> }): void | Promise<void>;
+  };
+  eval?: never;
+  test: {
+    runner: 'vitest' | 'jest' | 'node-test';
+    file: string;
+    args?: readonly string[];
+  };
+}
+
 /** Validates a studio definition and returns the same object. */
+export function studio<C>(definition: StudioTestDefinition<C>): StudioTestDefinition<C>;
 export function studio<C, I, O, E = unknown>(
   definition: StudioDefinition<C, I, O, E>,
-): StudioDefinition<C, I, O, E> {
+): StudioDefinition<C, I, O, E>;
+export function studio(definition: unknown): unknown {
   const value: unknown = definition;
-  requireObject('studio definition', value, ['eval', 'runOptions', 'config', 'cases']);
-  const { eval: evaluation, runOptions, config, cases } = value;
-  requireFunction('eval', evaluation);
+  requireObject('studio definition', value, ['eval', 'test', 'runOptions', 'config', 'cases']);
+  const { eval: evaluation, test, runOptions, config, cases } = value;
+  if ((evaluation === undefined) === (test === undefined)) {
+    throw new TypeError('studio needs exactly one of eval or test');
+  }
+  if (test === undefined) requireFunction('eval', evaluation);
+  else validateTest(test);
   if (runOptions !== undefined) requireFunction('runOptions', runOptions);
   requireObject('config', config, ['load', 'save']);
   const { load: loadConfig, save: saveConfig } = config;
@@ -46,6 +72,28 @@ export function studio<C, I, O, E = unknown>(
   }
   markStudio(value);
   return definition;
+}
+
+function validateTest(value: unknown): void {
+  requireObject('test', value, ['runner', 'file', 'args']);
+  const { runner, file, args } = value;
+  if (runner !== 'vitest' && runner !== 'jest' && runner !== 'node-test') {
+    throw new TypeError(
+      `test.runner must be "vitest", "jest" or "node-test", got ${describeValue(runner)}`,
+    );
+  }
+  if (typeof file !== 'string' || file.trim() === '') {
+    throw new TypeError(`test.file must be a non-empty string, got ${describeValue(file)}`);
+  }
+  if (isAbsolute(file)) {
+    throw new TypeError(`test.file must be relative, got ${describeValue(file)}`);
+  }
+  if (
+    args !== undefined &&
+    !(Array.isArray(args) && args.every((arg) => typeof arg === 'string'))
+  ) {
+    throw new TypeError(`test.args must be an array of strings, got ${describeValue(args)}`);
+  }
 }
 
 function requireObject(

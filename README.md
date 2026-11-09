@@ -54,7 +54,7 @@ Two passes decide the majority, so the case stops early. The run is saved to `ev
 - First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest).
 - [Guide](docs/guide.md): scoring, judges, trial policies, replay and CI.
 - Examples: [replay](examples/replay), [PR gate](examples/history), [HTTP service](examples/blackbox), [model comparison](examples/compare-models), [configs from a database](examples/config-from-db), [all levels together](examples/support-triage).
-- Try a prompt or config change before you save it: the [studio](packages/studio/README.md) is a local page that runs the eval on your draft ([example](examples/config-from-db)).
+- Try a prompt or config change before you save it: the [studio](packages/studio/README.md) is a local page that runs the eval on your changes and compares them with the saved config ([example](examples/config-from-db)).
 - Leaving OpenAI Evals (it shuts down on 2026-11-30), promptfoo or vitest-evals: [migration notes](docs/migrating.md).
 
 ## Use something else when

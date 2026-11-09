@@ -3,12 +3,21 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { clearTimeout, setTimeout } from 'node:timers';
+import { readRuns } from '@trialkit/core/node';
 import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
-import { readHistory, readTrials, renderReport, summarizeHistory } from 'trialkit';
-import { compareWithSaved, editedCaseIds, findBase } from './compare.js';
+import { type HistoryRun, readHistory, readTrials, renderReport, summarizeHistory } from 'trialkit';
+import { comparePair, findReusableSavedRun, type StudioComparison } from './compare.js';
 import { normalizeCases } from './diff.js';
 import { html } from './html.js';
-import { draftUpdates, gridUpdates, type PageState, page, workspace } from './page.js';
+import {
+  canRun,
+  draftUpdates,
+  gridUpdates,
+  type PageState,
+  page,
+  trajectoryPanel,
+  workspaceUpdates,
+} from './page.js';
 import type {
   ChildLine,
   JsonObject,
@@ -36,19 +45,7 @@ const STATIC_FILES = new Map([
   ],
 ]);
 
-interface Head {
-  runId: string;
-  key: string;
-  cases: JsonObject[];
-  loadedCases: JsonObject[];
-  selection: JsonObject[];
-  trials: number;
-  events: PageState['events'];
-}
-
 interface RunDraft {
-  saved: boolean;
-  previous: Head | undefined;
   loaded: LoadValue;
   config: JsonObject;
   loadedCases: JsonObject[];
@@ -80,17 +77,20 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     trials: 1,
     events: [],
     runCases: [],
+    singleRunRequested: false,
     busy: undefined,
     error: undefined,
     form: undefined,
-    comparison: undefined,
     headId: undefined,
-    needsBase: false,
-    baselineCalls: 0,
+    reusableSavedRun: false,
     policyCurrent: true,
+    policyFromRun: false,
+    notice: undefined,
+    runStale: false,
     canSave: false,
   };
-  let head: Head | undefined;
+  let headKey: string | undefined;
+  let shownKey: string | undefined;
   let currentChild: ActionChild | undefined;
   let stopped = false;
   let expired = false;
@@ -152,20 +152,24 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     stopped = false;
     expired = false;
     state.error = undefined;
+    state.notice = undefined;
     try {
       if (state.loaded) {
         await reloadSavedPolicy();
-        await refreshComparison();
         updateCanSave();
       } else {
         const loaded = (await action({ protocol: 1, action: 'load' })) as LoadValue;
+        state.policyFromRun = loaded.policy === null;
         state.loaded = structuredClone(loaded);
         state.config = structuredClone(loaded.config);
-        state.cases = normalizeCases(loaded.cases);
+        state.cases =
+          loaded.casesFromRun && loaded.cases.length === 0 ? [] : normalizeCases(loaded.cases);
         state.selected = state.cases.map((_, index) => index);
-        state.trials = loaded.policy.trials;
+        state.trials = loaded.policy?.trials ?? 1;
         state.form = undefined;
       }
+      await refreshReuse();
+      state.notice = 'Loaded.';
     } catch (error) {
       state.error = errorMessage(error);
     } finally {
@@ -176,18 +180,16 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   function draftKey(): string {
     return canonicalJson({
       config: state.config,
-      cases: normalizeCases(state.cases),
+      cases: state.cases.length === 0 ? [] : normalizeCases(state.cases),
       selected: state.selected,
       trials: state.trials,
     });
   }
 
   function updateCanSave(): void {
-    state.canSave =
-      state.policyCurrent &&
-      head !== undefined &&
-      state.form === undefined &&
-      head.key === draftKey();
+    const key = state.form === undefined ? draftKey() : undefined;
+    state.canSave = state.policyCurrent && headKey !== undefined && headKey === key;
+    state.runStale = shownKey !== undefined && shownKey !== key;
   }
 
   function applyForm(form: URLSearchParams): boolean {
@@ -204,146 +206,395 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       state.trials = trials;
       state.form = undefined;
       state.error = undefined;
+      state.notice = undefined;
       updateCanSave();
       return true;
     } catch (error) {
       state.form = form;
       state.error = errorMessage(error);
       state.canSave = false;
+      state.runStale = shownKey !== undefined;
       return false;
     }
   }
 
-  async function refreshComparison(): Promise<void> {
-    if (!(state.loaded && head)) return;
-    const history = await readHistory([historyPath]);
-    const headRun = history.runs.find((item) => item.runId === head?.runId);
-    if (!headRun) throw new Error('Completed run was not found in history');
-    const base = findBase(history.runs, {
-      evalName: state.loaded.evalName,
-      savedConfig: state.loaded.config,
-      headRunId: head.runId,
-    });
-    state.needsBase = base === undefined;
-    state.comparison = base
-      ? compareWithSaved(base, headRun, {
-          total: head.cases.length,
-          edited: editedCaseIds(head.loadedCases, head.cases),
-        })
-      : undefined;
+  async function savedRuns(): Promise<HistoryRun[]> {
+    try {
+      return (await readHistory([historyPath])).runs;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    }
   }
 
-  function makeRunDraft(saved: boolean, loaded: LoadValue, previous: Head | undefined): RunDraft {
-    const baseline = saved ? previous : undefined;
-    const config = structuredClone(saved ? loaded.config : state.config);
-    const cases = structuredClone(baseline ? baseline.cases : state.cases);
+  function reusableRun(
+    runs: readonly HistoryRun[],
+    draft: Pick<RunDraft, 'loaded' | 'loadedCases' | 'selection' | 'trials'>,
+  ): HistoryRun | undefined {
+    return findReusableSavedRun(runs, {
+      evalName: draft.loaded.evalName,
+      savedConfig: draft.loaded.config,
+      loadedCases: draft.loadedCases,
+      selection: draft.selection,
+      trials: draft.trials,
+    });
+  }
+
+  async function refreshReuse(): Promise<void> {
+    if (!state.loaded || state.form || !state.policyCurrent) {
+      state.reusableSavedRun = false;
+      return;
+    }
+    let runs: HistoryRun[];
+    try {
+      runs = await savedRuns();
+    } catch (error) {
+      state.reusableSavedRun = false;
+      throw error;
+    }
+    const loaded = state.loaded;
+    if (!loaded || state.form || !state.policyCurrent) {
+      state.reusableSavedRun = false;
+      return;
+    }
+    const selection = state.selected
+      .map((index) => state.cases[index])
+      .filter((row): row is JsonObject => row !== undefined);
+    state.reusableSavedRun =
+      reusableRun(runs, { loaded, loadedCases: loaded.cases, selection, trials: state.trials }) !==
+      undefined;
+  }
+
+  function makeRunDraft(loaded: LoadValue): RunDraft {
+    const config = structuredClone(state.config);
+    const cases = structuredClone(state.cases);
     const selection = structuredClone(
-      baseline
-        ? baseline.selection
-        : state.selected
-            .map((index) => cases[index])
-            .filter((row): row is JsonObject => row !== undefined),
+      state.selected
+        .map((index) => cases[index])
+        .filter((row): row is JsonObject => row !== undefined),
     );
-    const trials = baseline ? baseline.trials : state.trials;
     return {
-      saved,
-      previous,
       loaded,
       config,
       cases,
-      loadedCases: baseline?.loadedCases ?? structuredClone(loaded.cases),
+      loadedCases: structuredClone(loaded.cases),
       selection,
-      trials,
+      trials: state.trials,
       key: draftKey(),
     };
   }
 
-  function run(saved: boolean): void {
+  function discoveringRun(draft: RunDraft): boolean {
+    return draft.loaded.casesFromRun === true && draft.cases.length === 0;
+  }
+
+  function run(): void {
     if (!state.loaded || state.busy) return;
-    const draft = makeRunDraft(saved, state.loaded, head);
-    if (draft.selection.length === 0) {
+    const draft = makeRunDraft(state.loaded);
+    if (draft.selection.length === 0 && !discoveringRun(draft)) {
       state.error = 'Select at least one case.';
       return;
     }
-    state.busy = saved ? 'baseline' : 'run';
+    state.busy = 'run';
     stopped = false;
     expired = false;
     state.error = undefined;
+    state.notice = undefined;
+    shownKey = draft.key;
+    state.runStale = false;
     state.events = [];
-    state.runCases = draft.selection;
-    if (!saved) {
-      state.canSave = false;
-      state.comparison = undefined;
-      state.needsBase = false;
-      state.headId = undefined;
-      head = undefined;
-    }
+    state.runCases = discoveringRun(draft) ? [] : draft.selection;
+    state.singleRunRequested = true;
+    delete state.pair;
+    state.canSave = false;
+    state.headId = undefined;
+    headKey = undefined;
     void executeRun(draft);
   }
 
-  function restorePrevious(previous: Head | undefined): void {
-    if (!previous) return;
-    state.events = previous.events;
-    state.runCases = previous.selection;
-  }
-
   function recordHead(draft: RunDraft, runId: string): void {
-    if (draft.saved) {
-      restorePrevious(draft.previous);
-      return;
-    }
-    const { key, cases, loadedCases, selection, trials, loaded } = draft;
-    head = { runId, key, cases, loadedCases, selection, trials, events: state.events };
-    state.baselineCalls = selection.length * trials * (1 + loaded.policy.errorRetries);
+    headKey = draft.key;
     state.headId = runId;
   }
 
-  function runError(draft: RunDraft, error: unknown): void {
+  function runError(error: unknown): void {
     state.error = stopped ? 'Run stopped.' : errorMessage(error);
-    if (draft.saved) {
-      restorePrevious(draft.previous);
-      return;
-    }
-    head = undefined;
+    headKey = undefined;
     state.headId = undefined;
-    state.comparison = undefined;
-    state.needsBase = false;
     state.canSave = false;
   }
 
-  async function requireCompleted(runId: string): Promise<void> {
+  async function historyRun(runId: string): Promise<HistoryRun> {
     const history = await readHistory([historyPath]);
-    const completed = history.runs.find((item) => item.runId === runId);
-    if (!completed?.completed || completed.stoppedBy !== undefined) {
+    const found = history.runs.find((item) => item.runId === runId);
+    if (!found) throw new Error('Run was not found in history');
+    return found;
+  }
+
+  async function requireCompleted(runId: string): Promise<HistoryRun> {
+    const completed = await historyRun(runId);
+    if (!completed.completed || completed.stoppedBy !== undefined) {
       throw new Error('Run did not complete without stopping early');
+    }
+    return completed;
+  }
+
+  async function runSide(
+    draft: RunDraft,
+    config: JsonObject,
+    events: PageState['events'],
+  ): Promise<RunValue> {
+    const discovered = discoveringRun(draft) ? new Set<string>() : undefined;
+    return (await action(
+      {
+        protocol: 1,
+        action: 'run',
+        config,
+        cases: draft.selection,
+        allCases: draft.cases,
+        trials: draft.trials,
+        dir: 'eval-studio',
+        ...(draft.loaded.casesFromRun && { casesFromRun: true }),
+      },
+      (line) => {
+        if (line.type !== 'event') return;
+        events.push(line.event);
+        const event = line.event;
+        if (
+          discovered &&
+          (event.type === 'CaseStarted' || event.type === 'CaseCompleted') &&
+          !discovered.has(event.caseId)
+        ) {
+          discovered.add(event.caseId);
+          state.runCases.push({ id: event.caseId });
+        }
+      },
+    )) as RunValue;
+  }
+
+  function learnRun(draft: RunDraft, result: RunValue, events: PageState['events']): void {
+    const started = events.find((event) => event.type === 'RunStarted');
+    if (started && (!draft.loaded.policy || state.policyFromRun)) {
+      draft.loaded.policy = started.policy;
+      draft.loaded.evalName = started.evalName;
+    }
+    if (!(draft.loaded.casesFromRun && result.cases)) return;
+    const discovery = draft.cases.length === 0;
+    const previous = new Map(state.cases.map((row) => [row['id'], row]));
+    const order = new Map(state.cases.map((row, index) => [row['id'], index]));
+    const ran = new Set<string>();
+    for (const event of events) {
+      if (event.type === 'Attachment' && event.name === 'run') ran.add(event.caseId);
+    }
+    const selected = new Set(state.selected.map((index) => state.cases[index]?.['id']));
+    const cases = normalizeCases(result.cases).map((row) => {
+      const id = row['id'];
+      const old = previous.get(id);
+      return old && typeof id === 'string' && !ran.has(id)
+        ? { ...old, ...row, input: old['input'] }
+        : row;
+    });
+    cases.sort((a, b) => (order.get(a['id']) ?? order.size) - (order.get(b['id']) ?? order.size));
+    draft.loaded.cases = structuredClone(cases);
+    if (discovery) {
+      draft.cases = cases;
+      draft.selection = structuredClone(cases);
+      draft.loadedCases = structuredClone(cases);
+      draft.key = canonicalJson({
+        config: draft.config,
+        cases,
+        selected: cases.map((_, index) => index),
+        trials: draft.trials,
+      });
+      shownKey = draft.key;
+      state.runCases = draft.selection;
+    }
+    state.cases = structuredClone(cases);
+    state.selected = cases.flatMap((row, index) =>
+      discovery || selected.has(row['id']) ? [index] : [],
+    );
+  }
+
+  function appendError(error: unknown): void {
+    const message = errorMessage(error);
+    state.error = state.error === undefined ? message : `${state.error}\n${message}`;
+  }
+
+  async function finishRun(reuseChecked: boolean): Promise<void> {
+    try {
+      if (!(reuseChecked || closing)) await refreshReuse();
+    } catch (error) {
+      appendError(error);
+    } finally {
+      state.busy = undefined;
     }
   }
 
   async function executeRun(draft: RunDraft): Promise<void> {
+    let reuseChecked = false;
     try {
-      const result = (await action(
-        {
-          protocol: 1,
-          action: 'run',
-          config: draft.config,
-          cases: draft.selection,
-          trials: draft.trials,
-          dir: 'eval-studio',
-        },
-        (line) => {
-          if (line.type === 'event') state.events.push(line.event);
-        },
-      )) as RunValue;
+      const result = await runSide(draft, draft.config, state.events);
       if (stopped) throw new Error('Run stopped.');
       await requireCompleted(result.runId);
+      learnRun(draft, result, state.events);
       recordHead(draft, result.runId);
-      await refreshComparison();
+      reuseChecked = true;
+      await refreshReuse();
       if (stopped) throw new Error('Run stopped.');
+      state.notice = 'Run completed.';
       updateCanSave();
     } catch (error) {
-      runError(draft, error);
+      runError(error);
     } finally {
-      state.busy = undefined;
+      await finishRun(reuseChecked);
+    }
+  }
+
+  async function runPair(): Promise<void> {
+    if (!state.loaded || state.busy) return;
+    const draft = makeRunDraft(state.loaded);
+    if (draft.selection.length === 0) {
+      state.error = 'Select at least one case before comparing.';
+      return;
+    }
+    const savedConfig = structuredClone(state.loaded.config);
+    const pair: NonNullable<PageState['pair']> = {
+      saved: { events: [], cases: draft.selection },
+      draft: { events: [], cases: draft.selection },
+    };
+    state.busy = 'pair-saved';
+    stopped = false;
+    expired = false;
+    state.error = undefined;
+    state.notice = undefined;
+    shownKey = draft.key;
+    state.runStale = false;
+    state.events = pair.draft.events;
+    state.runCases = draft.selection;
+    state.pair = pair;
+    state.singleRunRequested = false;
+    state.headId = undefined;
+    state.canSave = false;
+    headKey = undefined;
+    const { promise: decided, resolve: decisionMade } = Promise.withResolvers<void>();
+    void executePair(draft, savedConfig, pair, decisionMade);
+    await decided;
+  }
+
+  async function savedEvents(
+    saved: HistoryRun,
+    selection: readonly JsonObject[],
+  ): Promise<PageState['events'] | undefined> {
+    const ids = new Set(selection.map((row) => row['id']));
+    try {
+      for await (const recorded of readRuns([saved.file], { attachments: ['run'] })) {
+        const found = recorded.runs.find((item) => item.runId === saved.runId && item.complete);
+        if (found) {
+          return [
+            ...found.events.filter((event) => !('caseId' in event) || ids.has(event.caseId)),
+            ...found.attachments.filter((event) => ids.has(event.caseId)),
+          ];
+        }
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    return undefined;
+  }
+
+  async function runSavedSide(
+    draft: RunDraft,
+    savedConfig: JsonObject,
+    pair: NonNullable<PageState['pair']>,
+    decisionMade: () => void,
+  ): Promise<HistoryRun | { refused: string }> {
+    try {
+      const reusable = reusableRun(await savedRuns(), draft);
+      if (stopped) throw new Error('Run stopped.');
+      if (reusable) {
+        const events = await savedEvents(reusable, draft.selection);
+        if (stopped) throw new Error('Run stopped.');
+        if (events) {
+          pair.saved.events = events;
+          pair.saved.runId = reusable.runId;
+          pair.savedSide = { runId: reusable.runId, time: reusable.time, reused: true };
+          state.busy = 'pair-draft';
+          decisionMade();
+          return reusable;
+        }
+      }
+      decisionMade();
+      const result = await runSide(draft, savedConfig, pair.saved.events);
+      pair.saved.runId = result.runId;
+      const saved = await historyRun(result.runId);
+      pair.savedSide = { runId: saved.runId, time: saved.time, reused: false };
+      return saved;
+    } catch (error) {
+      decisionMade();
+      return { refused: `Saved run failed: ${errorMessage(error)}` };
+    }
+  }
+
+  function pairComparison(
+    saved: HistoryRun | { refused: string },
+    draftRun: HistoryRun,
+    draft: RunDraft,
+  ): StudioComparison | { refused: string } {
+    if ('refused' in saved) return saved;
+    const ids = new Set(draft.selection.map((row) => row['id']));
+    const sameCaseSet =
+      saved.cases.length === ids.size && saved.cases.every(({ caseId }) => ids.has(caseId));
+    const selectionEdited =
+      !sameCaseSet ||
+      draft.selection.length !== draft.cases.length ||
+      canonicalJson(draft.cases) !== canonicalJson(normalizeCases(draft.loadedCases));
+    const cases = saved.cases.filter(({ caseId }) => ids.has(caseId));
+    const selectedSaved = {
+      ...saved,
+      cases,
+      checks: sameCaseSet ? saved.checks : [],
+      dataset: { ...saved.dataset, size: saved.dataset.size - (saved.cases.length - cases.length) },
+    };
+    return comparePair(selectedSaved, sameCaseSet ? draftRun : { ...draftRun, checks: [] }, {
+      total: draft.cases.length,
+      selectionEdited,
+    });
+  }
+
+  async function executePair(
+    draft: RunDraft,
+    savedConfig: JsonObject,
+    pair: NonNullable<PageState['pair']>,
+    decisionMade: () => void,
+  ): Promise<void> {
+    let reuseChecked = false;
+    try {
+      const saved = await runSavedSide(draft, savedConfig, pair, decisionMade);
+      if (stopped) throw new Error('Run stopped.');
+      state.busy = 'pair-draft';
+      const result = await runSide(draft, draft.config, pair.draft.events);
+      pair.draft.runId = result.runId;
+      const draftRun = await historyRun(result.runId);
+      if (stopped) throw new Error('Run stopped.');
+      if (draftRun.completed && draftRun.stoppedBy === undefined) {
+        learnRun(draft, result, pair.draft.events);
+        recordHead(draft, result.runId);
+        updateCanSave();
+      }
+      pair.comparison = pairComparison(saved, draftRun, draft);
+      reuseChecked = true;
+      await refreshReuse();
+      state.notice =
+        'refused' in pair.comparison ? 'Comparison unavailable.' : 'Comparison completed.';
+    } catch (error) {
+      const reason = stopped
+        ? 'Run stopped.'
+        : `Run of your changes failed: ${errorMessage(error)}`;
+      state.error = reason;
+      pair.comparison = { refused: reason };
+    } finally {
+      decisionMade();
+      await finishRun(reuseChecked);
     }
   }
 
@@ -362,9 +613,10 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   }
 
   async function saveCases(loaded: LoadValue): Promise<boolean> {
+    if (!loaded.casesEditable) return false;
     const nextCases = normalizeCases(state.cases);
     const loadedCases = normalizeCases(loaded.cases);
-    if (!loaded.casesEditable || canonicalJson(nextCases) === canonicalJson(loadedCases)) {
+    if (canonicalJson(nextCases) === canonicalJson(loadedCases)) {
       return false;
     }
     await action({
@@ -381,12 +633,18 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   async function reloadSavedPolicy(): Promise<void> {
     state.policyCurrent = false;
     const loaded = (await action({ protocol: 1, action: 'load' })) as LoadValue;
-    loaded.cases = normalizeCases(loaded.cases);
+    state.policyFromRun = loaded.policy === null;
+    loaded.cases =
+      loaded.casesFromRun && loaded.cases.length === 0 ? [] : normalizeCases(loaded.cases);
+    if (loaded.casesFromRun && state.loaded?.casesFromRun) {
+      loaded.cases = state.loaded.cases;
+    }
+    if (!loaded.policy && state.loaded?.policy) {
+      loaded.policy = state.loaded.policy;
+      loaded.evalName = state.loaded.evalName;
+    }
     state.loaded = loaded;
     state.policyCurrent = true;
-    if (head) {
-      state.baselineCalls = head.selection.length * head.trials * (1 + loaded.policy.errorRetries);
-    }
   }
 
   async function writeDraft(
@@ -424,7 +682,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   async function refreshAfterSave(problem: string | undefined): Promise<string | undefined> {
     if (closing) return problem;
     try {
-      await refreshComparison();
+      await refreshReuse();
       updateCanSave();
     } catch (error) {
       return `${problem ? `${problem}\n` : ''}${errorMessage(error)}`;
@@ -439,11 +697,13 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     stopped = false;
     expired = false;
     state.error = undefined;
+    state.notice = undefined;
     let problem: string | undefined;
     try {
       const result = await writeDraft(loaded);
       problem = await reloadAfterSave(result.wrote, result.problem);
       problem = await refreshAfterSave(problem);
+      if (result.wrote && problem === undefined) state.notice = 'Saved.';
     } finally {
       state.error = problem;
       state.busy = undefined;
@@ -465,12 +725,12 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       return true;
     }
     const history = await readHistory([historyPath]);
-    const historyRun = history.runs.find((item) => item.runId === runId);
-    if (!historyRun) {
+    const found = history.runs.find((item) => item.runId === runId);
+    if (!found) {
       reply(response, 400, 'text/plain; charset=utf-8', 'Run not found');
       return true;
     }
-    const summary = summarizeHistory([historyRun], { by: [] });
+    const summary = summarizeHistory([found], { by: [] });
     reply(
       response,
       200,
@@ -495,44 +755,74 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
   }
 
   function sendWorkspace(response: ServerResponse): void {
-    reply(response, 200, 'text/html; charset=utf-8', workspace(state).text);
+    reply(response, 200, 'text/html; charset=utf-8', workspaceUpdates(state));
   }
 
-  function handleGet(request: IncomingMessage, path: string, response: ServerResponse): void {
-    if (path === '/') {
-      reply(response, 200, 'text/html; charset=utf-8', page(token, state));
+  function sendWorkspaceGet(request: IncomingMessage, response: ServerResponse): void {
+    // Keep the loading Stop button mounted until the child finishes.
+    if (!state.loaded && state.busy === 'load' && request.headers['hx-request'] === 'true') {
+      reply(response, 204, 'text/html; charset=utf-8', '');
       return;
     }
-    if (path === '/workspace') {
-      // Keep the loading Stop button mounted until the child finishes.
-      if (!state.loaded && state.busy === 'load' && request.headers['hx-request'] === 'true') {
-        reply(response, 204, 'text/html; charset=utf-8', '');
+    sendWorkspace(response);
+  }
+
+  function sendTrajectory(url: URL, response: ServerResponse): void {
+    const fragment = trajectoryPanel(state, url.searchParams);
+    if (fragment === undefined) {
+      reply(response, 400, 'text/plain; charset=utf-8', 'Unknown trial');
+      return;
+    }
+    if (Buffer.byteLength(fragment) > 64 * 1024) {
+      reply(response, 400, 'text/plain; charset=utf-8', 'Trajectory panel exceeds 64 KiB');
+      return;
+    }
+    reply(response, 200, 'text/html; charset=utf-8', fragment);
+  }
+
+  function sendReportLink(url: URL, response: ServerResponse): void {
+    const side = url.searchParams.get('side');
+    const runId = side === 'saved' || side === 'draft' ? state.pair?.[side].runId : state.headId;
+    if (!runId || (side !== null && side !== 'saved' && side !== 'draft')) {
+      reply(response, 400, 'text/plain; charset=utf-8', 'No completed run');
+      return;
+    }
+    const id = randomBytes(32).toString('hex');
+    reports.set(id, runId);
+    reply(
+      response,
+      200,
+      'text/html; charset=utf-8',
+      html`<a href="/report/${id}" target="_blank" rel="noopener noreferrer">Open trial detail</a>`
+        .text,
+    );
+  }
+
+  function handleGet(request: IncomingMessage, url: URL, response: ServerResponse): void {
+    switch (url.pathname) {
+      case '/':
+        reply(response, 200, 'text/html; charset=utf-8', page(token, state));
         return;
-      }
-      sendWorkspace(response);
-      return;
-    }
-    if (path === '/grid') {
-      reply(response, 200, 'text/html; charset=utf-8', gridUpdates(state));
-      return;
-    }
-    if (path === '/report-link') {
-      if (!state.headId) {
-        reply(response, 400, 'text/plain; charset=utf-8', 'No completed run');
+      case '/workspace':
+        sendWorkspaceGet(request, response);
         return;
-      }
-      const id = randomBytes(32).toString('hex');
-      reports.set(id, state.headId);
-      reply(
-        response,
-        200,
-        'text/html; charset=utf-8',
-        html`<a href="/report/${id}" target="_blank" rel="noopener noreferrer">Open trial detail</a>`
-          .text,
-      );
-      return;
+      case '/grid':
+        reply(
+          response,
+          200,
+          'text/html; charset=utf-8',
+          gridUpdates(state, url.searchParams.get('busy')),
+        );
+        return;
+      case '/trajectory':
+        sendTrajectory(url, response);
+        return;
+      case '/report-link':
+        sendReportLink(url, response);
+        return;
+      default:
+        reply(response, 400, 'text/plain; charset=utf-8', 'Unknown route');
     }
-    reply(response, 400, 'text/plain; charset=utf-8', 'Unknown route');
   }
 
   function addCase(): void {
@@ -575,9 +865,10 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     sendWorkspace(response);
   }
 
-  function applyDraftAction(path: string, form: URLSearchParams): void {
+  async function applyDraftAction(path: string, form: URLSearchParams): Promise<void> {
     if (!applyForm(form)) return;
-    if (path === '/run') run(false);
+    if (path === '/run') run();
+    if (path === '/run-pair') await runPair();
     if (path === '/case/add') addCase();
     if (path === '/case/remove') removeCase(form);
   }
@@ -588,7 +879,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
     response: ServerResponse,
   ): Promise<void> {
     const form = await readForm(request);
-    if (state.busy === 'save' || (path === '/run' && state.busy)) {
+    if (state.busy === 'save' || ((path === '/run' || path === '/run-pair') && state.busy)) {
       reply(response, 400, 'text/plain; charset=utf-8', 'An action is already running');
       return;
     }
@@ -596,11 +887,41 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       reply(response, 400, 'text/plain; charset=utf-8', 'Cases are read-only');
       return;
     }
-    applyDraftAction(path, form);
+    const wasRunnable = canRun(state);
+    await applyDraftAction(path, form);
+    try {
+      await refreshReuse();
+    } catch (error) {
+      appendError(error);
+    }
     if (path === '/draft') {
-      reply(response, 200, 'text/html; charset=utf-8', draftUpdates(state));
+      reply(response, 200, 'text/html; charset=utf-8', draftUpdates(state, wasRunnable));
       return;
     }
+    sendWorkspace(response);
+  }
+
+  async function resetRoute(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const form = await readForm(request);
+    if (state.busy || !state.loaded) {
+      reply(response, 400, 'text/plain; charset=utf-8', 'An action is already running');
+      return;
+    }
+    const selected = new Set(
+      formSelection(form, state.cases.length).map((index) =>
+        state.loaded?.casesEditable
+          ? (form.get(`case.${index}.id`) ?? state.cases[index]?.['id'])
+          : state.cases[index]?.['id'],
+      ),
+    );
+    state.config = structuredClone(state.loaded.config);
+    state.cases = state.loaded.cases.length === 0 ? [] : normalizeCases(state.loaded.cases);
+    state.selected = state.cases.flatMap((row, index) => (selected.has(row['id']) ? [index] : []));
+    state.form = undefined;
+    state.error = undefined;
+    state.notice = 'Reset to saved.';
+    updateCanSave();
+    await refreshReuse();
     sendWorkspace(response);
   }
 
@@ -624,16 +945,12 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       case '/save':
         await saveRoute(request, response);
         return;
-      case '/run-saved':
-        if (!(head && state.needsBase) || state.busy) {
-          reply(response, 400, 'text/plain; charset=utf-8', 'Cannot run saved config');
-          return;
-        }
-        run(true);
-        sendWorkspace(response);
+      case '/reset':
+        await resetRoute(request, response);
         return;
       case '/draft':
       case '/run':
+      case '/run-pair':
       case '/case/add':
       case '/case/remove':
         await draftRoute(request, path, response);
@@ -657,7 +974,7 @@ export async function startStudio(file: string, port = 0): Promise<StudioServer>
       return;
     }
     if (method === 'GET') {
-      handleGet(request, url.pathname, response);
+      handleGet(request, url, response);
       return;
     }
     if (method === 'POST') {
@@ -730,7 +1047,7 @@ function formCases(
   if (editable) {
     for (const [index, row] of cases.entries()) updateCase(row, index, form);
   }
-  return normalizeCases(cases);
+  return cases.length === 0 && !editable ? [] : normalizeCases(cases);
 }
 
 function updateCase(row: JsonObject, index: number, form: URLSearchParams): void {
@@ -740,7 +1057,11 @@ function updateCase(row: JsonObject, index: number, form: URLSearchParams): void
   for (const part of ['input', 'expected', 'tags']) {
     const text = form.get(`case.${index}.${part}`);
     if (text === null) throw new Error(`Case ${id}: ${part} is missing`);
-    if (text.trim() === '' && part !== 'input') delete row[part];
+    const previous = row[part];
+    if (typeof previous === 'string' && part !== 'tags') {
+      row[part] =
+        text.replace(/\r\n?/g, '\n') === previous.replace(/\r\n?/g, '\n') ? previous : text;
+    } else if (text.trim() === '' && part !== 'input') delete row[part];
     else row[part] = JSON.parse(text) as unknown;
   }
 }

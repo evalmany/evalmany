@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineEval, type EvalDefinition } from '@trialkit/core';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -72,6 +73,42 @@ describe('studio', () => {
         save: () => {},
       },
     });
+  });
+
+  it('infers the config of a test-file studio from its loader', () => {
+    const value = studio({
+      test: { runner: 'vitest', file: './eval.test.ts', args: ['--project', 'evals'] },
+      config: {
+        load: () => ({ prompt: 'saved' }),
+        save: (next, { loaded }) => {
+          expectTypeOf(next.prompt).toEqualTypeOf<string>();
+          expectTypeOf(loaded.prompt).toEqualTypeOf<string>();
+        },
+      },
+      runOptions: (config) => ({ labels: { prompt: config.prompt } }),
+    });
+    expect(value.test.runner).toBe('vitest');
+  });
+
+  it.each([
+    [{ config: definition().config }, 'exactly one of eval or test'],
+    [{ ...definition(), test: { runner: 'jest', file: 'x' } }, 'exactly one of eval or test'],
+    [{ config: definition().config, test: null }, 'test must be an object'],
+    [{ config: definition().config, test: { runner: 'mocha', file: 'x' } }, 'test.runner'],
+    [{ config: definition().config, test: { runner: 'jest', file: '' } }, 'test.file'],
+    [
+      { config: definition().config, test: { runner: 'jest', file: resolve('x') } },
+      'test.file must be relative',
+    ],
+    [{ config: definition().config, test: { runner: 'jest', file: 'x', args: [1] } }, 'test.args'],
+    [
+      { config: definition().config, test: { runner: 'jest', file: 'x', typo: true } },
+      'unknown field',
+    ],
+  ])('validates the exclusive test form at creation', (input, message) => {
+    expect(() => studio(input as unknown as StudioDefinition<Config, string, string>)).toThrow(
+      message,
+    );
   });
 
   it('returns the same frozen definition without adding a property', () => {
@@ -175,5 +212,27 @@ describe('protocol request fixtures', () => {
       true,
     );
     expect(validLine({ type: 'event', event: { type: 'RunStarted' } })).toBe(false);
+    expect(
+      validLine({
+        type: 'result',
+        ok: true,
+        value: {
+          evalName: '',
+          config: {},
+          cases: [],
+          casesEditable: false,
+          casesFromRun: true,
+          policy: null,
+          scorers: [],
+        },
+      }),
+    ).toBe(true);
+    expect(
+      validLine({
+        type: 'result',
+        ok: true,
+        value: { runId: 'id', file: 'run.jsonl', cases: [{ id: 'a', input: 1 }] },
+      }),
+    ).toBe(true);
   });
 });

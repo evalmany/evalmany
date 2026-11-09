@@ -71,7 +71,7 @@ trialkit compare history history --by config --base-config sha256:e45aace9b6d9 -
 
 ## The studio
 
-`pnpm studio` serves a page that edits the row `candidate` and the table `tickets`, runs the eval on the draft, and compares it with the saved row. [`triage.studio.ts`](triage.studio.ts) connects the page to `src/db.ts`:
+`pnpm studio` serves a page that edits the row `candidate` and the table `tickets`, runs the eval on your changes, and compares them with the saved row. [`triage.studio.ts`](triage.studio.ts) connects the page to `src/db.ts`:
 
 ```ts
 export default studio({

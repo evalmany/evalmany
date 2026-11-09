@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareWithSaved, editedCaseIds, findBase } from '../src/compare.js';
+import { comparePair, findBase, findReusableSavedRun } from '../src/compare.js';
 import { withRecorder } from './compare-history.js';
 
 const SAVED = { model: 'small', temperature: 0, nested: { a: 1, b: 2 } };
@@ -89,15 +89,6 @@ describe('findBase', () => {
     });
   });
 
-  it('never returns the head run', async () => {
-    await withRecorder(async (record) => {
-      const old = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
-      const head = await record({ time: '2026-11-02T10:00:00Z', script: ALL_PASS, config: SAVED });
-      expect(findBase([old, head], { ...options, headRunId: head.runId })?.runId).toBe(old.runId);
-      expect(findBase([head], { ...options, headRunId: head.runId })).toBeUndefined();
-    });
-  });
-
   it('orders runs that started at the same time by run id', async () => {
     await withRecorder(async (record) => {
       const first = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
@@ -113,168 +104,206 @@ describe('findBase', () => {
   });
 });
 
-describe('compareWithSaved', () => {
-  it('shows a flip and a regression of a gated case, and gives a verdict for a full run', async () => {
+describe('findReusableSavedRun', () => {
+  const loadedCases = [
+    { id: 'a', input: 'a', expected: 'right' },
+    { id: 'b', input: 'b', expected: 'right' },
+    { id: 'c', input: 'c', expected: 'right' },
+  ];
+  const selection = loadedCases.slice(0, 2);
+  const reusable = { ...options, loadedCases, selection, trials: 1 };
+
+  it('reuses the latest clean run that covers the selection, even if it ran extra cases', async () => {
     await withRecorder(async (record) => {
-      const tags = { a: ['regression'] };
-      const base = await record({
+      const old = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
+      const latest = await record({
+        time: '2026-11-02T10:00:00Z',
+        script: ALL_PASS,
+        config: { nested: { b: 2, a: 1 }, temperature: 0, model: 'small' },
+      });
+      expect(findReusableSavedRun([latest, old], reusable)?.runId).toBe(latest.runId);
+      expect(findReusableSavedRun([old], reusable)?.runId).toBe(old.runId);
+    });
+  });
+
+  it('rejects each kind of unclean run and a different or missing saved config or eval', async () => {
+    await withRecorder(async (record) => {
+      const recordings = [
+        { incomplete: true },
+        { stopEarly: true },
+        { script: { a: 'pass', b: 'pass', c: 'error' } as const },
+        { config: DRAFT },
+        { evalName: 'other' },
+      ];
+      for (const change of recordings) {
+        const run = await record({
+          time: '2026-11-01T10:00:00Z',
+          script: ALL_PASS,
+          config: SAVED,
+          ...change,
+        });
+        expect(findReusableSavedRun([run], reusable), JSON.stringify(change)).toBeUndefined();
+      }
+      const noConfig = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS });
+      expect(findReusableSavedRun([noConfig], reusable)).toBeUndefined();
+    });
+  });
+
+  it('rejects the wrong trial count, a missing selected case, and changed or missing input hashes', async () => {
+    await withRecorder(async (record) => {
+      const wrongTrials = await record({
         time: '2026-11-01T10:00:00Z',
         script: ALL_PASS,
         config: SAVED,
-        tags,
+        trials: 2,
       });
-      const head = await record({
-        time: '2026-11-02T10:00:00Z',
-        script: { a: 'fail', b: 'pass', c: 'pass' },
-        config: DRAFT,
-        tags,
+      const missingCase = await record({
+        time: '2026-11-01T10:00:00Z',
+        script: { a: 'pass', c: 'pass' },
+        config: SAVED,
       });
-      const result = compareWithSaved(base, head, { total: 3, edited: [] });
-      expect(result.comparison.evals[0]?.flips.map(({ caseId, kind }) => [caseId, kind])).toEqual([
-        ['a', 'regression'],
-      ]);
-      expect(result.comparison.regressed).toBe(true);
-      expect(result).toMatchObject({ compared: 3, total: 3, verdict: true, notComparable: [] });
-    });
-  });
-
-  it('gives no verdict when the head ran only some of the cases', async () => {
-    await withRecorder(async (record) => {
-      const base = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
-      const head = await record({
-        time: '2026-11-02T10:00:00Z',
-        script: { a: 'pass', b: 'fail' },
-        config: DRAFT,
-      });
-      const result = compareWithSaved(base, head, { total: 3, edited: [] });
-      expect(result).toMatchObject({ compared: 2, total: 3, verdict: false });
-      // The flip and the rates still show.
-      expect(result.comparison.evals[0]?.flips.map(({ caseId }) => caseId)).toEqual(['b']);
-      expect(result.comparison.evals[0]?.cases.onlyBase).toEqual(['c']);
-      // The dataset hash differs because the head ran fewer cases: the comparison names it.
-      expect(result.comparison.evals[0]?.differences.map(({ kind }) => kind)).toContain('dataset');
-    });
-  });
-
-  it('lists an edited case as not comparable and leaves it out of the comparison', async () => {
-    await withRecorder(async (record) => {
-      const tags = { b: ['regression'] };
-      const base = await record({
+      const changedInput = await record({
         time: '2026-11-01T10:00:00Z',
         script: ALL_PASS,
         config: SAVED,
-        tags,
+        inputs: { a: 'another input' },
       });
-      const head = await record({
-        time: '2026-11-02T10:00:00Z',
-        script: { a: 'pass', b: 'fail', c: 'pass' },
-        config: DRAFT,
-        tags,
-      });
-      const result = compareWithSaved(base, head, { total: 3, edited: ['b'] });
-      expect(result).toMatchObject({ compared: 2, verdict: false, notComparable: ['b'] });
-      // The edited case has no flip, no tag rate and no regression.
-      expect(result.comparison.evals[0]?.flips).toEqual([]);
-      expect(result.comparison.evals[0]?.tags).toEqual([]);
-      expect(result.comparison.regressed).toBe(false);
-    });
-  });
-
-  it('gives no verdict while a case is edited, also when every case was compared', async () => {
-    await withRecorder(async (record) => {
-      const base = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
-      const head = await record({ time: '2026-11-02T10:00:00Z', script: ALL_PASS, config: DRAFT });
-      // A caller that lists an edited id that the runs do not have (a case that the page added and did not run).
-      expect(compareWithSaved(base, head, { total: 3, edited: [] }).verdict).toBe(true);
-      expect(compareWithSaved(base, head, { total: 3, edited: ['new'] }).verdict).toBe(false);
-    });
-  });
-
-  it('leaves a case with another input out of the count', async () => {
-    await withRecorder(async (record) => {
-      const base = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
-      const head = await record({
-        time: '2026-11-02T10:00:00Z',
-        script: ALL_PASS,
-        config: DRAFT,
-        inputs: { b: 'a new input' },
-      });
-      const result = compareWithSaved(base, head, { total: 3, edited: [] });
-      expect(result.comparison.evals[0]?.cases.inputChanged).toEqual(['b']);
-      expect(result).toMatchObject({ compared: 2, verdict: false });
-    });
-  });
-
-  it('does not count a case that errored in the head run', async () => {
-    await withRecorder(async (record) => {
-      const base = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
-      const head = await record({
-        time: '2026-11-02T10:00:00Z',
-        script: { a: 'pass', b: 'error', c: 'pass' },
-        config: DRAFT,
-      });
-      const result = compareWithSaved(base, head, { total: 3, edited: [] });
-      expect(result).toMatchObject({ compared: 2, verdict: false });
-      expect(result.comparison.regressed).toBe(true);
-    });
-  });
-
-  it('reports no compared case when the runs share none', async () => {
-    await withRecorder(async (record) => {
-      const base = await record({
+      const clean = await record({
         time: '2026-11-01T10:00:00Z',
-        script: { a: 'pass' },
+        script: ALL_PASS,
         config: SAVED,
       });
-      const head = await record({
-        time: '2026-11-02T10:00:00Z',
-        script: { x: 'pass' },
-        config: DRAFT,
+      const missingHash = await record({
+        time: '2026-11-01T10:00:00Z',
+        script: ALL_PASS,
+        config: SAVED,
+        omitInputHash: true,
       });
-      const result = compareWithSaved(base, head, { total: 1, edited: [] });
-      expect(result).toMatchObject({ compared: 0, verdict: false });
-      expect(result.comparison.evals).toEqual([]);
-      expect(result.comparison.notCompared[0]?.cases?.onlyBase).toEqual(['a']);
+      for (const run of [wrongTrials, missingCase, changedInput, missingHash]) {
+        expect(findReusableSavedRun([run], reusable)).toBeUndefined();
+      }
+      expect(findReusableSavedRun([clean], { ...reusable, trials: 2 })).toBeUndefined();
+      expect(findReusableSavedRun([wrongTrials], { ...reusable, trials: 2 })?.runId).toBe(
+        wrongTrials.runId,
+      );
     });
   });
 
-  it('refuses to compare a run with itself', async () => {
+  it('rejects any selected edit or new row, but ignores changes outside the selection', async () => {
     await withRecorder(async (record) => {
       const run = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
-      expect(() => compareWithSaved(run, run, { total: 3, edited: [] })).toThrow(
-        /base and head chose the same run id/,
+      for (const changed of [
+        { id: 'a', input: 'new', expected: 'right' },
+        { id: 'a', input: 'a', expected: 'changed' },
+        { id: 'a', input: 'a', expected: 'right', tags: ['changed'] },
+        { id: 'a', input: 'a', expected: 'right', metadata: { changed: true } },
+        { id: 'a', input: 'a', expected: 'right', skip: 'changed' },
+        { id: 'a', input: 'a', expected: 'right', xfail: 'changed' },
+        { id: 'new', input: 'a', expected: 'right' },
+      ]) {
+        expect(findReusableSavedRun([run], { ...reusable, selection: [changed] })).toBeUndefined();
+      }
+      expect(findReusableSavedRun([run], { ...reusable, selection: [] })).toBeUndefined();
+      expect(findReusableSavedRun([run], { ...reusable, loadedCases: [] })).toBeUndefined();
+      const first = loadedCases[0];
+      if (!first) throw new Error('Missing selected fixture');
+      expect(findReusableSavedRun([run], { ...reusable, selection: [first] })?.runId).toBe(
+        run.runId,
       );
     });
   });
 });
 
-describe('editedCaseIds', () => {
-  const loaded = [
-    { id: 'a', input: 'one', expected: 'x', tags: ['t'] },
-    { id: 'b', input: { text: 'two', n: 2 } },
-    { id: 'c', input: 'three', metadata: { owner: 'me' } },
-  ];
-
-  it('lists an edit of input, expected or tags, and a new case, in draft order', () => {
-    const draft = [
-      { id: 'new', input: 'fresh' },
-      { id: 'a', input: 'one changed', expected: 'x', tags: ['t'] },
-      { id: 'b', input: { text: 'two', n: 2 }, expected: 'y' },
-      { id: 'c', input: 'three', tags: ['t'] },
-    ];
-    expect(editedCaseIds(loaded, draft)).toEqual(['new', 'a', 'b', 'c']);
+describe('comparePair', () => {
+  it('compares the exact two runs with different configs and retains edited case flips', async () => {
+    await withRecorder(async (record) => {
+      const inputs = { a: 'edited input' };
+      const saved = await record({
+        time: '2026-11-01T10:00:00Z',
+        script: ALL_PASS,
+        config: SAVED,
+        inputs,
+      });
+      const draft = await record({
+        time: '2026-11-02T10:00:00Z',
+        script: { a: 'fail', b: 'pass', c: 'pass' },
+        config: DRAFT,
+        inputs,
+      });
+      const result = comparePair(saved, draft, { total: 3, selectionEdited: true });
+      expect(result).not.toHaveProperty('refused');
+      if ('refused' in result) throw new Error(result.refused);
+      expect(result).toMatchObject({ compared: 3, total: 3, verdict: false });
+      expect(result.comparison.evals[0]?.flips.map(({ caseId }) => caseId)).toEqual(['a']);
+      expect(result.comparison.evals[0]?.cases.inputChanged).toEqual([]);
+      expect(result.comparison.evals[0]?.rates.cases.base?.rate).toBe(1);
+      expect(result.comparison.evals[0]?.rates.cases.head?.rate).toBeCloseTo(2 / 3);
+      expect(comparePair(saved, draft, { total: 3, selectionEdited: false })).toMatchObject({
+        compared: 3,
+        verdict: true,
+      });
+    });
   });
 
-  it('lists nothing for the same values with keys in another order, a null for an absent field and an empty list for absent tags', () => {
-    const draft = [
-      { tags: ['t'], expected: 'x', input: 'one', id: 'a' },
-      { id: 'b', input: { n: 2, text: 'two' }, expected: null, tags: [] },
-      { id: 'c', input: 'three', metadata: { owner: 'someone else' } },
-    ];
-    expect(editedCaseIds(loaded, draft)).toEqual([]);
+  it('shows partial selection flips without a verdict', async () => {
+    await withRecorder(async (record) => {
+      const saved = await record({
+        time: '2026-11-01T10:00:00Z',
+        script: { a: 'pass', b: 'pass' },
+        config: SAVED,
+      });
+      const draft = await record({
+        time: '2026-11-02T10:00:00Z',
+        script: { a: 'fail', b: 'pass' },
+        config: DRAFT,
+      });
+      const result = comparePair(saved, draft, { total: 3, selectionEdited: true });
+      if ('refused' in result) throw new Error(result.refused);
+      expect(result).toMatchObject({ compared: 2, total: 3, verdict: false });
+      expect(result.comparison.evals[0]?.flips.map(({ caseId }) => caseId)).toEqual(['a']);
+      expect(result.comparison.evals[0]?.rates.cases.base?.rate).toBe(1);
+      expect(result.comparison.evals[0]?.rates.cases.head?.rate).toBe(0.5);
+    });
   });
 
-  it('does not list a case that the draft removed', () => {
-    expect(editedCaseIds(loaded, [loaded[0] ?? {}])).toEqual([]);
+  it('refuses incomplete, stopped, errored and differently named runs on either side', async () => {
+    await withRecorder(async (record) => {
+      const good = await record({ time: '2026-11-01T10:00:00Z', script: ALL_PASS, config: SAVED });
+      const incomplete = await record({
+        time: '2026-11-02T10:00:00Z',
+        script: ALL_PASS,
+        incomplete: true,
+      });
+      const stopped = await record({
+        time: '2026-11-03T10:00:00Z',
+        script: ALL_PASS,
+        stopEarly: true,
+      });
+      const errored = await record({
+        time: '2026-11-04T10:00:00Z',
+        script: { a: 'error', b: 'pass', c: 'pass' },
+      });
+      const other = await record({
+        time: '2026-11-05T10:00:00Z',
+        script: ALL_PASS,
+        evalName: 'other',
+      });
+      const pairOptions = { total: 3, selectionEdited: false };
+      for (const [run, reason] of [
+        [incomplete, 'did not complete'],
+        [stopped, 'stopped early'],
+        [errored, 'error case'],
+      ] as const) {
+        expect(comparePair(run, good, pairOptions)).toEqual({
+          refused: expect.stringContaining(reason),
+        });
+        expect(comparePair(good, run, pairOptions)).toEqual({
+          refused: expect.stringContaining(reason),
+        });
+      }
+      expect(comparePair(good, other, pairOptions)).toEqual({
+        refused: expect.stringContaining('different eval names'),
+      });
+    });
   });
 });

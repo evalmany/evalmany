@@ -1,0 +1,652 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type * as Trialkit from 'trialkit';
+import { readHistory } from 'trialkit';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { type StudioServer, startStudio } from '../src/server.js';
+
+const historyFailure = vi.hoisted(() => ({
+  remaining: 0,
+  comparedChecks: undefined as number[] | undefined,
+}));
+vi.mock('trialkit', async (importOriginal) => {
+  const actual = await importOriginal<typeof Trialkit>();
+  return {
+    ...actual,
+    compareRuns: (...args: Parameters<typeof actual.compareRuns>) => {
+      historyFailure.comparedChecks = [
+        args[0][0]?.checks.length ?? 0,
+        args[1][0]?.checks.length ?? 0,
+      ];
+      return actual.compareRuns(...args);
+    },
+    readHistory: async (...args: Parameters<typeof actual.readHistory>) => {
+      if (historyFailure.remaining > 0 && --historyFailure.remaining === 0) {
+        throw new Error('history read failed');
+      }
+      return actual.readHistory(...args);
+    },
+  };
+});
+
+const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
+const fixture = fileURLToPath(new URL('./fixtures/pair.studio.ts', import.meta.url));
+const STORE_ENV = 'TRIALKIT_STUDIO_TEST_STORE';
+interface Store {
+  config: { prompt: string; mode: string };
+  cases: { id: string; input: string; tags?: string[] }[];
+  calls?: { prompt: string; input: unknown }[];
+}
+let folder: string;
+let originalCwd: string;
+let originalStore: string | undefined;
+let studio: StudioServer;
+
+beforeEach(async () => {
+  originalCwd = process.cwd();
+  originalStore = process.env[STORE_ENV];
+  folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-pair-'));
+  await writeStore({
+    config: { prompt: 'saved', mode: 'normal' },
+    cases: [
+      { id: 'a', input: 'one', tags: ['regression'] },
+      { id: 'b', input: 'two' },
+    ],
+  });
+  process.env[STORE_ENV] = join(folder, 'store.json');
+  process.execArgv.push('--import', loader);
+  process.chdir(folder);
+  studio = await startStudio(fixture);
+  await until('/workspace', 'name="config.1"');
+});
+
+afterEach(async () => {
+  historyFailure.remaining = 0;
+  historyFailure.comparedChecks = undefined;
+  await studio.close();
+  process.chdir(originalCwd);
+  process.execArgv.splice(-2);
+  if (originalStore === undefined) delete process.env[STORE_ENV];
+  else process.env[STORE_ENV] = originalStore;
+  await rm(folder, { recursive: true, force: true });
+});
+
+async function writeStore(store: Store): Promise<void> {
+  await writeFile(join(folder, 'store.json'), JSON.stringify(store));
+}
+async function readStore(): Promise<Store> {
+  while (true) {
+    try {
+      return JSON.parse(await readFile(join(folder, 'store.json'), 'utf8')) as Store;
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
+}
+async function get(path: string): Promise<string> {
+  const response = await fetch(`${studio.address}${path}`, {
+    headers: { 'X-Studio-Token': studio.token },
+  });
+  expect(response.status).toBe(200);
+  return response.text();
+}
+async function post(path: string, body?: URLSearchParams): Promise<Response> {
+  return fetch(`${studio.address}${path}`, {
+    method: 'POST',
+    headers: {
+      'X-Studio-Token': studio.token,
+      Origin: studio.address,
+      'Sec-Fetch-Site': 'same-origin',
+    },
+    ...(body ? { body } : {}),
+  });
+}
+async function until(path: string, text: string): Promise<string> {
+  while (true) {
+    const result = await get(path);
+    if (result.includes(text) && !result.includes('hx-trigger="every 1s"')) return result;
+  }
+}
+async function finish(): Promise<string> {
+  while (true) {
+    const result = await get('/grid');
+    if (!result.includes('hx-trigger="every 1s"')) return result;
+  }
+}
+function form(mode = 'normal', input = 'one'): URLSearchParams {
+  const result = new URLSearchParams({
+    'config.0': 'candidate',
+    'config.1': mode,
+    'case.0.id': 'a',
+    'case.0.input': input,
+    'case.0.expected': '',
+    'case.0.tags': '["regression"]',
+    'case.1.id': 'b',
+    'case.1.input': 'two',
+    'case.1.expected': '',
+    'case.1.tags': '',
+    trials: '1',
+  });
+  result.append('selected', '0');
+  result.append('selected', '1');
+  return result;
+}
+async function pair(body: URLSearchParams): Promise<string> {
+  expect((await post('/run-pair', body)).status).toBe(200);
+  return finish();
+}
+
+function trajectoryLink(grid: string, side: 'saved' | 'draft'): string {
+  const escaped = new RegExp(`hx-get="(\\/trajectory\\?side=${side}[^"]+)"`).exec(grid)?.[1];
+  if (!escaped) throw new Error('Missing trajectory link');
+  return escaped.replaceAll('&amp;', '&');
+}
+
+it('runs the same edited rows on saved then draft, compares those runs and saves the draft', async () => {
+  expect(await get('/workspace')).toContain('About 2 calls (4 with the saved config)');
+  const body = form('normal', 'edited');
+  const result = await pair(body);
+  expect(result).toContain('Compared 2 of 2 cases');
+  expect(result).toContain('No regression verdict');
+  expect(result).toContain('saved:edited');
+  expect(result).toContain('candidate:edited');
+  expect(result).toContain('a: pass');
+  const store = await readStore();
+  expect(store.calls).toEqual([
+    { prompt: 'saved', input: 'edited' },
+    { prompt: 'saved', input: 'two' },
+    { prompt: 'candidate', input: 'edited' },
+    { prompt: 'candidate', input: 'two' },
+  ]);
+  const history = await readHistory([join(folder, 'eval-studio')]);
+  expect(history.runs).toHaveLength(2);
+  const saved = history.runs.find((run) => run.config?.['prompt'] === 'saved');
+  const draft = history.runs.find((run) => run.config?.['prompt'] === 'candidate');
+  expect(saved?.runId).not.toBe(draft?.runId);
+  expect(saved?.dataset.hash).toBe(draft?.dataset.hash);
+  expect((await post('/save', body)).status).toBe(200);
+  while (true) {
+    const after = await readStore();
+    if (after.config.prompt === 'candidate' && after.cases[0]?.input === 'edited') break;
+  }
+  const afterSave = await finish();
+  expect(afterSave).toContain('No regression verdict');
+  expect(afterSave).toContain('a: pass → fail');
+});
+
+it('keeps Stop and polling available when the reuse estimate fails after the pair starts', async () => {
+  const store = await readStore();
+  await studio.close();
+  store.config.mode = 'hang-saved';
+  await writeStore(store);
+  studio = await startStudio(fixture);
+  await until('/workspace', 'value="hang-saved"');
+  historyFailure.remaining = 2;
+  const response = await post('/run-pair', form('hang-saved'));
+  expect(response.status).toBe(200);
+  const initial = await response.text();
+  expect(initial).toContain('history read failed');
+  expect(initial).toContain('hx-trigger="every 1s"');
+  expect(initial).toContain('hx-post="/stop" hx-swap="none" hx-sync="this:drop">Stop');
+  expect((await post('/stop')).status).toBe(200);
+  expect(await finish()).toContain('Run stopped.');
+});
+
+it('withholds verdict and set checks when a reused run includes removed cases', async () => {
+  const store = await readStore();
+  await studio.close();
+  store.config.mode = 'checks';
+  await writeStore(store);
+  studio = await startStudio(fixture);
+  await until('/workspace', 'value="checks"');
+  const full = await pair(form('checks'));
+  expect(full).toContain('set checks changed to fail or error: all');
+  expect(historyFailure.comparedChecks).toEqual([1, 1]);
+  await studio.close();
+  const reduced = await readStore();
+  reduced.cases = reduced.cases.slice(0, 1);
+  await writeStore(reduced);
+  studio = await startStudio(fixture);
+  await until('/workspace', 'value="checks"');
+  const body = form('checks');
+  body.delete('selected');
+  body.append('selected', '0');
+  const result = await pair(body);
+  expect(result).toContain('Saved config: reused the run from');
+  expect(result).toContain('Compared 1 of 1 cases');
+  expect(result).toContain('No regression verdict');
+  expect(historyFailure.comparedChecks).toEqual([0, 0]);
+  expect(result).toContain('Case pass rate:');
+  expect(result).toContain('a: pass → fail');
+  expect(result).not.toContain('set checks changed');
+});
+
+it('reuses a clean saved run, including its trials and report, for a later matching selection', async () => {
+  const first = await pair(form());
+  expect(first).toContain('Saved config: ran now');
+  expect((await readStore()).calls).toHaveLength(4);
+  await studio.close();
+  studio = await startStudio(fixture);
+  const loaded = await until('/workspace', 'name="config.1"');
+  expect(loaded).toContain('About 2 calls');
+  expect(loaded).not.toContain('4 with the saved config');
+
+  const reused = await pair(form());
+  expect(reused).toContain('Saved config: reused the run from');
+  expect(reused).toContain('Compared 2 of 2 cases');
+  expect(reused).toContain('saved:one');
+  expect(reused).toContain('candidate:one');
+  expect((await readStore()).calls).toEqual([
+    { prompt: 'saved', input: 'one' },
+    { prompt: 'saved', input: 'two' },
+    { prompt: 'candidate', input: 'one' },
+    { prompt: 'candidate', input: 'two' },
+    { prompt: 'candidate', input: 'one' },
+    { prompt: 'candidate', input: 'two' },
+  ]);
+  expect((await readHistory([join(folder, 'eval-studio')])).runs).toHaveLength(3);
+  expect(await get(trajectoryLink(reused, 'saved'))).toContain('step 0');
+  const link = await get('/report-link?side=saved');
+  const report = /href="(\/report\/[a-f0-9]{64})"/.exec(link)?.[1];
+  if (!report) throw new Error('Missing saved report link');
+  expect(await (await fetch(`${studio.address}${report}`)).text()).toContain('saved:one');
+
+  const subset = form();
+  subset.delete('selected');
+  subset.append('selected', '1');
+  subset.set('trials', '2');
+  expect(await (await post('/draft', subset)).text()).toContain(
+    'About 2 calls (4 with the saved config)',
+  );
+  subset.set('trials', '1');
+  const estimate = await (await post('/draft', subset)).text();
+  expect(estimate).toContain('About 1 call');
+  expect(estimate).not.toContain('2 with the saved config');
+  const partial = await pair(subset);
+  expect(partial).toContain('Saved config: reused the run from');
+  expect(partial).toContain('Compared 1 of 2 cases');
+  expect(partial).toContain('saved:two');
+  expect(partial).not.toContain('saved:one');
+  expect(partial).not.toContain('candidate:one');
+  expect((await readStore()).calls?.at(-1)).toEqual({ prompt: 'candidate', input: 'two' });
+  expect((await readStore()).calls).toHaveLength(7);
+});
+
+it('runs a fresh saved side for an edited selected case, and reuses for an unselected edit', async () => {
+  await pair(form());
+  const editUnselected = form('normal', 'changed');
+  editUnselected.delete('selected');
+  editUnselected.append('selected', '1');
+  const reused = await pair(editUnselected);
+  expect(reused).toContain('Saved config: reused the run from');
+  expect((await readStore()).calls).toHaveLength(5);
+
+  const editSelected = form('normal', 'changed');
+  const update = await post('/draft', editSelected);
+  expect(await update.text()).toContain('About 2 calls (4 with the saved config)');
+  const fresh = await pair(editSelected);
+  expect(fresh).toContain('Saved config: ran now');
+  expect(fresh).toContain('Compared 2 of 2 cases');
+  expect(fresh).toContain('No regression verdict');
+  expect((await readStore()).calls?.slice(-4)).toEqual([
+    { prompt: 'saved', input: 'changed' },
+    { prompt: 'saved', input: 'two' },
+    { prompt: 'candidate', input: 'changed' },
+    { prompt: 'candidate', input: 'two' },
+  ]);
+});
+
+it('runs the saved config on a new selected case even when a saved run exists', async () => {
+  await pair(form());
+  expect((await post('/case/add', form())).status).toBe(200);
+  const added = form();
+  added.set('case.2.id', 'case-3');
+  added.set('case.2.input', 'null');
+  added.set('case.2.expected', '');
+  added.set('case.2.tags', '');
+  added.delete('selected');
+  added.append('selected', '2');
+  const result = await pair(added);
+  expect(result).toContain('Saved config: ran now');
+  expect(result).toContain('Compared 1 of 3 cases');
+  expect((await readStore()).calls?.slice(-2)).toEqual([
+    { prompt: 'saved', input: null },
+    { prompt: 'candidate', input: null },
+  ]);
+});
+
+it('runs only your changes when no comparison is requested, even with a reusable saved run', async () => {
+  await pair(form());
+  expect((await post('/run', form())).status).toBe(200);
+  const result = await finish();
+  expect(result).toContain('candidate:one');
+  expect(result).toContain('No comparison was asked for.');
+  expect(result).not.toContain('Compared 2 of 2 cases');
+  expect(result).not.toContain('Saved config: reused');
+  expect((await readStore()).calls?.slice(-2)).toEqual([
+    { prompt: 'candidate', input: 'one' },
+    { prompt: 'candidate', input: 'two' },
+  ]);
+  expect((await readStore()).calls).toHaveLength(6);
+});
+
+it('resets edits sent directly by the reset click before a form update', async () => {
+  const unsent = form('normal', 'unsent edit');
+  unsent.delete('selected');
+  unsent.append('selected', '1');
+  const reset = await (await post('/reset', unsent)).text();
+  expect(reset).toContain('Same as saved');
+  expect(reset).toContain('name="config.0" value="saved"');
+  expect(reset).not.toContain('unsent edit');
+  expect(reset).not.toMatch(/name="selected" value="0"[^>]*\bchecked\b/);
+  expect(reset).toMatch(/name="selected" value="1"[^>]*\bchecked\b/);
+});
+
+it('resets invalid edits and removed or added rows, preserving selected ids that still exist', async () => {
+  const remove = form();
+  remove.delete('selected');
+  remove.append('selected', '1');
+  remove.set('remove', '0');
+  expect((await post('/case/remove', remove)).status).toBe(200);
+  const remaining = new URLSearchParams({
+    'config.0': 'changed',
+    'config.1': 'normal',
+    'case.0.id': 'b',
+    'case.0.input': 'edited',
+    'case.0.expected': '',
+    'case.0.tags': '',
+    selected: '0',
+    trials: '2',
+  });
+  expect((await post('/case/add', remaining)).status).toBe(200);
+  remaining.set('case.1.id', 'case-2');
+  remaining.set('case.1.input', 'null');
+  remaining.set('case.1.expected', '');
+  remaining.set('case.1.tags', '');
+  remaining.set('case.0.tags', '[');
+  remaining.append('selected', '1');
+  expect(await (await post('/draft', remaining)).text()).toContain('class="error"');
+
+  const reset = await (await post('/reset', remaining)).text();
+  expect(reset).toContain('Reset to saved.');
+  expect(reset).toContain('Same as saved');
+  expect(reset).toContain('name="config.0" value="saved"');
+  expect(reset).not.toContain('case-2');
+  expect(reset).not.toContain('class="error"');
+  expect(reset).toMatch(/name="selected" value="0"[^>]*>/);
+  expect(reset).not.toMatch(/name="selected" value="0"[^>]*\bchecked\b/);
+  expect(reset).toMatch(/name="selected" value="1"[^>]*\bchecked\b/);
+  expect(reset).toContain('name="trials" min="1" step="1" value="2"');
+  expect(reset).toContain('name="case.0.id" value="a"');
+  expect(reset).toContain('name="case.1.id" value="b"');
+  expect(reset).toContain('two');
+});
+
+it('stops a reused comparison during your changes without starting another saved child', async () => {
+  const store = await readStore();
+  await studio.close();
+  store.config.mode = 'hang-candidate';
+  await writeStore(store);
+  studio = await startStudio(fixture);
+  await until('/workspace', 'value="hang-candidate"');
+  const saved = form('hang-candidate');
+  saved.set('config.0', 'saved');
+  expect((await post('/run', saved)).status).toBe(200);
+  await finish();
+  expect((await readStore()).calls).toEqual([
+    { prompt: 'saved', input: 'one' },
+    { prompt: 'saved', input: 'two' },
+  ]);
+
+  const response = await post('/run-pair', form('hang-candidate'));
+  expect(response.status).toBe(200);
+  const initial = await response.text();
+  expect(initial).toContain('Running your changes…');
+  expect(initial).toContain('Saved config: reused the run from');
+  expect(initial).not.toContain('Running the saved config (1 of 2)…');
+  while (((await readStore()).calls?.length ?? 0) < 3) {
+    /* wait for the hanging task */
+  }
+  const phase = await get('/grid?busy=pair-saved');
+  expect(phase).toContain('id="status" hx-swap-oob="innerHTML"');
+  expect(phase).toContain('Running your changes…');
+  expect(phase).toContain('Saved config: reused the run from');
+  expect(await get('/grid?busy=pair-draft')).not.toContain('id="status"');
+  expect((await post('/reset', form('hang-candidate'))).status).toBe(400);
+  expect((await post('/stop')).status).toBe(200);
+  const stopped = await finish();
+  expect(stopped).toContain('Run stopped.');
+  expect(stopped).not.toContain('Compared 2 of 2 cases');
+  expect((await readStore()).calls).toEqual([
+    { prompt: 'saved', input: 'one' },
+    { prompt: 'saved', input: 'two' },
+    { prompt: 'candidate', input: 'one' },
+  ]);
+});
+
+it('keeps flips and rates but no verdict for a partial selection', async () => {
+  const body = form();
+  body.delete('selected');
+  body.append('selected', '0');
+  const result = await pair(body);
+  expect(result).toContain('Compared 1 of 2 cases');
+  expect(result).toContain('No regression verdict');
+  expect(result).toContain('a: pass');
+  expect((await readStore()).calls).toEqual([
+    { prompt: 'saved', input: 'one' },
+    { prompt: 'candidate', input: 'one' },
+  ]);
+});
+
+it('withholds the verdict when a loaded case was removed, even if all remaining rows ran', async () => {
+  const remove = form();
+  remove.set('remove', '1');
+  expect((await post('/case/remove', remove)).status).toBe(200);
+  const remaining = form();
+  remaining.delete('selected');
+  remaining.append('selected', '0');
+  const result = await pair(remaining);
+  expect(result).toContain('Compared 1 of 1 cases');
+  expect(result).toContain('No regression verdict');
+  expect(result).toContain('a: pass → fail');
+});
+
+it('freezes both sides while the page changes and refuses to save the newer draft', async () => {
+  const store = await readStore();
+  await studio.close();
+  store.config.mode = 'gate-saved';
+  await writeStore(store);
+  studio = await startStudio(fixture);
+  await until('/workspace', 'value="gate-saved"');
+  const original = form('gate-saved');
+  expect((await post('/run-pair', original)).status).toBe(200);
+  while (((await readStore()).calls?.length ?? 0) < 1) {
+    /* watcher is ready */
+  }
+  const newer = form('gate-saved', 'edited while running');
+  newer.set('config.0', 'newer draft');
+  newer.set('trials', '2');
+  newer.delete('selected');
+  newer.append('selected', '1');
+  expect((await post('/draft', newer)).status).toBe(200);
+  await writeFile(join(folder, 'release'), 'release');
+  const result = await finish();
+  expect(result).toContain('candidate:one');
+  expect(result).toContain('Compared 2 of 2 cases');
+  expect((await readStore()).calls).toEqual([
+    { prompt: 'saved', input: 'one' },
+    { prompt: 'saved', input: 'two' },
+    { prompt: 'candidate', input: 'one' },
+    { prompt: 'candidate', input: 'two' },
+  ]);
+  const save = await post('/save', newer);
+  expect(await save.text()).toContain('Complete a run of your current changes before saving');
+  expect((await readStore()).config.prompt).toBe('saved');
+});
+
+it('serves authenticated trajectory pages and separate one-use reports for both sides', async () => {
+  const result = await pair(form());
+  expect(result).toContain('Regression.');
+  expect(result).toContain('a: pass → fail');
+  expect(result).not.toContain('No regression verdict');
+  const savedLink = new URL(trajectoryLink(result, 'saved'), studio.address);
+  savedLink.searchParams.set('from', '16');
+  const path = `${savedLink.pathname}${savedLink.search}`;
+  expect((await fetch(`${studio.address}${path}&token=${studio.token}`)).status).toBe(403);
+  const panel = await get(path);
+  expect(panel).toContain('step 16');
+  expect(panel).toContain('&lt;script&gt;');
+  expect(panel).not.toContain('<script>');
+  expect(panel).not.toContain('step 0');
+  expect(Buffer.byteLength(panel)).toBeLessThanOrEqual(64 * 1024);
+  const first = await get(trajectoryLink(result, 'draft'));
+  expect(first).toContain('step 0');
+  expect(first).not.toContain('step 16');
+  const invalid = await fetch(
+    `${studio.address}/trajectory?side=draft&run=r&case=0&trial=-1&from=0`,
+    {
+      headers: { 'X-Studio-Token': studio.token },
+    },
+  );
+  expect(invalid.status).toBe(400);
+  for (const [side, output] of [
+    ['saved', 'saved:one'],
+    ['draft', 'candidate:one'],
+  ]) {
+    const link = await get(`/report-link?side=${side}`);
+    const report = /href="(\/report\/[a-f0-9]{64})"/.exec(link)?.[1];
+    if (!report) throw new Error('Missing report link');
+    const response = await fetch(`${studio.address}${report}`);
+    expect(await response.text()).toContain(output);
+    expect((await fetch(`${studio.address}${report}`)).status).toBe(403);
+  }
+});
+
+it('refuses a trajectory link after a different run replaces the displayed case', async () => {
+  const grid = await pair(form());
+  const link = trajectoryLink(grid, 'draft');
+  expect(await get(link)).toContain('step 0');
+
+  const next = form();
+  next.delete('selected');
+  next.append('selected', '1');
+  await pair(next);
+  const stale = await get(link);
+  expect(stale).toContain('This run is no longer shown; reopen the steps');
+  expect(stale).not.toContain('step 0');
+});
+
+it('pages trajectories for a 70,000-character case id with bounded URLs and responses', async () => {
+  const id = 'x'.repeat(70_000);
+  await studio.close();
+  await writeStore({ config: { prompt: 'saved', mode: 'normal' }, cases: [{ id, input: 'one' }] });
+  studio = await startStudio(fixture);
+  await until('/workspace', 'name="config.1"');
+  const body = new URLSearchParams({
+    'config.0': 'candidate',
+    'config.1': 'normal',
+    'case.0.id': id,
+    'case.0.input': 'one',
+    'case.0.expected': '',
+    'case.0.tags': '',
+    selected: '0',
+    trials: '1',
+  });
+  const grid = await pair(body);
+  const link = trajectoryLink(grid, 'saved');
+  const url = new URL(link, studio.address);
+  expect(url.searchParams.get('case')).toBe('0');
+  expect(url.searchParams.get('run')).toBeTruthy();
+  expect(link.length).toBeLessThan(256);
+  expect(grid.includes(id)).toBe(false);
+  const first = await get(link);
+  expect(Buffer.byteLength(first)).toBeLessThanOrEqual(64 * 1024);
+  expect(first).toContain('step 0');
+  const more = /hx-get="([^"]+)"/.exec(first)?.[1];
+  if (!more) throw new Error('Missing next-page link');
+  expect(more.length).toBeLessThan(256);
+  expect(new URL(more.replaceAll('&amp;', '&'), studio.address).searchParams.get('run')).toBe(
+    url.searchParams.get('run'),
+  );
+  const second = await get(more.replaceAll('&amp;', '&'));
+  expect(Buffer.byteLength(second)).toBeLessThanOrEqual(64 * 1024);
+  expect(second).toContain('step 16');
+});
+
+it.each([
+  ['throw-saved', 'Saved run failed'],
+  ['error-saved', 'Saved run has an error case'],
+  ['error-candidate', 'Your changes run has an error case'],
+  ['different-name', 'different eval names'],
+])('refuses a pair for %s instead of falling back to an older run', async (mode, reason) => {
+  await pair(form());
+  const store = await readStore();
+  await studio.close();
+  store.config.mode = mode;
+  await writeStore(store);
+  studio = await startStudio(fixture);
+  await until('/workspace', `value="${mode}"`);
+  const result = await pair(form(mode));
+  expect(result).toContain(reason);
+  expect(result).not.toContain('Compared 2 of 2 cases');
+  expect(result).not.toContain('No gate regression');
+  expect((await readStore()).calls?.at(-1)?.prompt).toBe('candidate');
+  if (mode === 'throw-saved') {
+    expect((await post('/save', form(mode))).status).toBe(200);
+    while ((await readStore()).config.prompt !== 'candidate') {
+      /* wait for save */
+    }
+    const afterSave = await finish();
+    expect(afterSave).toContain('Saved run failed');
+    expect(afterSave).not.toContain('Compared 2 of 2 cases');
+  }
+});
+
+it.each([
+  ['saved', 'hang-saved', 1],
+  ['draft', 'gate-saved-hang-candidate', 3],
+] as const)(
+  'Stop during the %s side keeps one child and starts no further side',
+  async (side, mode, count) => {
+    const store = await readStore();
+    await studio.close();
+    store.config.mode = mode;
+    await writeStore(store);
+    studio = await startStudio(fixture);
+    await until('/workspace', `value="${mode}"`);
+    const body = form(mode);
+    const response = await post('/run-pair', body);
+    expect(response.status).toBe(200);
+    const initial = await response.text();
+    expect(initial).toContain('Running the saved config (1 of 2)…');
+    expect(initial).not.toContain('Saved config: reused the run from');
+    if (side === 'draft') {
+      while (((await readStore()).calls?.length ?? 0) < 1) {
+        /* wait until the saved side is held */
+      }
+      await writeFile(join(folder, 'release'), 'release');
+    }
+    while (((await readStore()).calls?.length ?? 0) < count) {
+      /* wait for the hanging task */
+    }
+    if (side === 'draft') {
+      const phase = await get('/grid?busy=pair-saved');
+      expect(phase).toContain('Running your changes (2 of 2)…');
+      expect(phase).toContain('Saved config: ran now');
+      expect(await get('/grid?busy=pair-draft')).not.toContain('id="status"');
+    }
+    expect((await post('/run-pair', body)).status).toBe(400);
+    expect((await post('/run', body)).status).toBe(400);
+    expect((await post('/stop')).status).toBe(200);
+    const result = await finish();
+    expect(result).toContain('Run stopped.');
+    expect(result).not.toContain('Compared 2 of 2 cases');
+    if (side === 'draft') {
+      expect(result).toContain('About 2 calls');
+      expect(result).not.toContain('4 with the saved config');
+    }
+    expect((await readStore()).calls).toHaveLength(count);
+  },
+);

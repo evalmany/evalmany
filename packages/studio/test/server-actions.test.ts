@@ -95,7 +95,19 @@ async function post(path: string, body?: URLSearchParams): Promise<string> {
 async function until(path: string, text: string): Promise<string> {
   while (true) {
     const value = await get(path);
-    if (value.includes(text)) return value;
+    if (
+      value.includes(text) &&
+      (path !== '/workspace' || !value.includes('hx-trigger="every 1s"'))
+    ) {
+      return value;
+    }
+  }
+}
+
+async function runFinished(): Promise<string> {
+  while (true) {
+    const value = await get('/grid');
+    if (!value.includes('hx-trigger="every 1s"')) return value;
   }
 }
 
@@ -129,7 +141,7 @@ function form(mode = 'hang-save'): URLSearchParams {
     'config.0': 'candidate',
     'config.1': mode,
     'case.0.id': 'a',
-    'case.0.input': '"one"',
+    'case.0.input': 'one',
     'case.0.expected': '',
     'case.0.tags': '',
     selected: '0',
@@ -168,7 +180,7 @@ it.each(['stop', 'deadline'] as const)(
     await until('/workspace', 'name="config.1"');
     const draft = form();
     await post('/run', draft);
-    await until('/grid', 'No saved-config base run');
+    expect(await runFinished()).toContain('No comparison was asked for.');
     const saving = post('/save', draft).catch(() => '');
     await untilStore('saveStarted');
     if (how === 'stop') {
@@ -186,7 +198,7 @@ it.each(['stop', 'deadline'] as const)(
       reloaded = await get('/workspace');
       if (!reloaded.includes('hx-trigger="every 1s"')) break;
     }
-    expect(reloaded).toContain("based on the saved config's policy");
+    expect(reloaded).toContain('About 1 call');
     expect(reloaded).toContain('value="candidate"');
     await post('/save', draft);
     while (true) {
@@ -207,7 +219,7 @@ it('can stop the reload after a save and retry without losing the draft', async 
   await until('/workspace', 'name="config.1"');
   const draft = form('hang-load');
   await post('/run', draft);
-  await until('/grid', 'No saved-config base run');
+  expect(await runFinished()).toContain('No comparison was asked for.');
   const saving = post('/save', draft).catch(() => '');
   await untilStore('loadStarted');
   const busy = await get('/workspace');
@@ -217,7 +229,7 @@ it('can stop the reload after a save and retry without losing the draft', async 
   const failed = await until('/workspace', 'Save stopped.');
   expect(failed).toContain('Retry load');
   expect(failed).toContain('value="candidate"');
-  expect(failed).toContain('Most model calls: unknown');
+  expect(failed).toContain('Calls: unknown; the saved policy could not be reloaded.');
   await post('/load');
   let reloaded: string;
   while (true) {
@@ -225,5 +237,5 @@ it('can stop the reload after a save and retry without losing the draft', async 
     if (!reloaded.includes('hx-trigger="every 1s"')) break;
   }
   expect(reloaded).toContain('value="candidate"');
-  expect(reloaded).toContain("based on the saved config's policy");
+  expect(reloaded).toContain('About 1 call');
 });

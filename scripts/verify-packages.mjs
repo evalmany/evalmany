@@ -256,6 +256,13 @@ function studioProblems(pkg) {
   if (!isDeepStrictEqual(pkg.bin, { 'trialkit-studio': './dist/esm/bin.js' })) {
     problems.push('Studio must expose trialkit-studio as ./dist/esm/bin.js');
   }
+  const draft = {
+    import: { types: './dist/esm/draft.d.ts', default: './dist/esm/draft.js' },
+    require: { types: './dist/cjs/draft.d.ts', default: './dist/cjs/draft.js' },
+  };
+  if (!isDeepStrictEqual(pkg.exports?.['./draft'], draft)) {
+    problems.push('Studio must expose ./draft with ESM and CommonJS types and code');
+  }
   if (!pkg.files?.includes('static')) problems.push('Studio files must include static');
   return problems;
 }
@@ -275,7 +282,17 @@ function studioPackedFiles(pkg, tarball) {
   } catch (error) {
     return [`could not list Studio tarball: ${error.message}`];
   }
-  return ['dist/esm/child.js', 'static/htmx.min.js', 'static/htmx.LICENSE', 'static/studio.css']
+  return [
+    'dist/esm/child.js',
+    'dist/esm/draft.js',
+    'dist/esm/draft.d.ts',
+    'dist/cjs/draft.js',
+    'dist/cjs/draft.d.ts',
+    'dist/cjs/package.json',
+    'static/htmx.min.js',
+    'static/htmx.LICENSE',
+    'static/studio.css',
+  ]
     .filter((file) => !files.has(`package/${file}`))
     .map((file) => `packed Studio is missing ${file}`);
 }
@@ -472,22 +489,34 @@ function pack(dir, pkg, destination) {
 
 /** Runs @arethetypeswrong/cli on the tarball that pnpm would publish. */
 function attw(pkg, tarball) {
-  // node16 profile: node10 resolution cannot see subpath exports, and TypeScript 7 removed it.
-  // (typesVersions and the install test cover node10.) A package without a `require` condition is
-  // ESM only, so attw skips the CommonJS resolution.
-  const profile = JSON.stringify(pkg.exports).includes('"require"') ? 'node16' : 'esm-only';
-  try {
-    execFileSync(
-      process.execPath,
-      [attwCommand(), tarball, '--profile', profile, '--format', 'ascii'],
-      {
-        stdio: 'pipe',
-      },
-    );
-    return [];
-  } catch (error) {
-    return [`attw:\n${error.stdout}${error.stderr}`];
+  // node10 cannot see subpath exports; typesVersions and the install test cover it.
+  const entries = Object.entries(pkg.exports).filter(([subpath]) => subpath !== './package.json');
+  const dual = entries.filter(([, conditions]) => conditions?.require !== undefined);
+  const esmOnly = entries.filter(([, conditions]) => conditions?.require === undefined);
+  const profiles = [];
+  if (dual.length > 0 && esmOnly.length > 0) {
+    profiles.push(['esm-only']);
+    profiles.push([
+      'node16',
+      '--entrypoints',
+      ...dual.map(([subpath]) => subpath.replace(/^\.\//, '')),
+    ]);
+  } else {
+    profiles.push([dual.length > 0 ? 'node16' : 'esm-only']);
   }
+  const problems = [];
+  for (const [profile, ...extra] of profiles) {
+    try {
+      execFileSync(
+        process.execPath,
+        [attwCommand(), tarball, '--profile', profile, '--format', 'ascii', ...extra],
+        { stdio: 'pipe' },
+      );
+    } catch (error) {
+      problems.push(`attw (${profile}):\n${error.stdout}${error.stderr}`);
+    }
+  }
+  return problems;
 }
 
 /** The script of @arethetypeswrong/cli, so that `node scripts/verify-packages.mjs` needs no pnpm. */

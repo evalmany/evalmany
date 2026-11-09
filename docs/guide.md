@@ -549,8 +549,11 @@ npx trialkit-studio evals/triage.studio.ts
 ```
 
 - `eval(config)` builds the eval that a run uses. A run replaces its cases with the selection on the page and its `trials` with the count that you set. Add `cases` with `load` and `save` to edit the cases in your own store (see [Cases from a database or API](#cases-from-a-database-or-api)).
-- A run makes real model calls. The page shows the most calls before you start, writes the run to `eval-studio/`, and compares it with the latest run of the saved config. It shows a regression verdict only when every case ran in both runs and no case changed from the cases loaded when the run started. Saving does not change that classification.
+- A run makes real model calls. The page shows the call estimate before you start and writes each run to `eval-studio/`. A comparison shows a regression verdict only when every case ran and the cases match the loaded ones; a selection or edited cases get flips and rates without a verdict.
 - Save writes a candidate through your `save` function, after a completed run. It never promotes: [`trialkit compare`](#gate-a-config-change) in CI or in a promotion script still decides what goes live. Stop ends a load, run or save; a load or save also has a 60-second deadline. The page keeps a stopped draft and lets you retry.
+
+- "Run and compare" runs your changes and compares them with the saved config on the same cases. It reuses an earlier saved-config run when that run covers the same cases, inputs and trial count; otherwise it runs the saved config first. "Run without comparing" runs only your changes. Each trial cell shows its trajectory: the model calls and tool steps that the trial recorded with `ctx.span` or `spansOf`.
+- An eval in the test form works too: point `test: { runner, file }` at the `describeEval` file, and in that file read your changes from the page with `studioDraft` from `@trialkit/studio/draft`. Your runner config, setup files and assertions apply. Edited cases run only when the test body is row-driven (`it.for(cases)`).
 
 The [package README](../packages/studio/README.md) has the options, the security model and the limits. [`examples/config-from-db`](../examples/config-from-db) is a complete app.
 

@@ -1,5 +1,5 @@
 // The studio file: `pnpm studio` serves a page to edit the row `candidate` and the table `tickets`,
-// run the eval on the draft, and compare it with the saved row. A save writes `db.json`, and never
+// run the eval on your changes, and compare them with the saved row. A save writes `db.json`, and never
 // the row `production`: a promotion stays with `pnpm promote candidate`.
 import { studio } from '@trialkit/studio';
 import { clientFor } from './openrouter.ts';
@@ -20,7 +20,7 @@ const dataset = await ticketsDataset();
 export default studio({
   // A run replaces the cases of the dataset with the cases that the page selects.
   eval: (config: Config) => triageEval(clientFor('live'), config, dataset),
-  // The studio records the draft config of each run itself, so take the labels only.
+  // The studio records the config of each run itself, so take the labels only.
   runOptions: (config) => ({
     labels: runOptions('live', CANDIDATE, config).labels,
     concurrency: 4,

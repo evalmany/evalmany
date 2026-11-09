@@ -2,19 +2,128 @@
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
   line-height: 1.5;
+  --line: color-mix(in srgb, CanvasText 30%, transparent);
+  --muted: color-mix(in srgb, CanvasText 65%, transparent);
+  --pass: #1a7f45;
+  --fail: #c4302b;
+  --warn: #b86e00;
+  --accent: #1d4ed8;
+}
+html {
+  /* A focused field scrolls into view below the sticky bar. */
+  scroll-padding-top: 10rem;
 }
 body {
   margin: 0;
 }
 main {
-  max-width: 76rem;
+  max-width: 110rem;
   margin: auto;
-  padding: 1rem;
+  padding: 0.5rem 1rem 2rem;
 }
-section {
-  border-top: 1px solid #888;
+.top h1 {
+  margin: 0;
+  padding: 0.5rem 1rem 0;
+  font-size: 1.1rem;
+}
+h2 {
+  margin: 0.5rem 0;
+  font-size: 1.1rem;
+}
+h3 {
+  font-size: 1rem;
+}
+
+/* The sticky action bar */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 1rem;
+  background: Canvas;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+#summary {
+  flex: 1 1 22rem;
+  margin: 0;
+}
+#controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+#status {
+  flex: 1 1 100%;
+  max-height: 40vh;
+  overflow: auto;
+}
+#status:empty {
+  display: none;
+}
+.bar p {
+  margin: 0.25rem 0;
+}
+@media (max-width: 899px) {
+  .bar {
+    gap: 0.2rem 0.5rem;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.85rem;
+    line-height: 1.35;
+  }
+  #status {
+    max-height: 25vh;
+  }
+  /* The three buttons share one row at 390 px. */
+  #controls {
+    gap: 0.4rem;
+  }
+  #controls button {
+    padding: 0.25rem 0.5rem;
+  }
+}
+.error {
+  border-left: 0.3rem solid var(--fail);
+  padding: 0.25rem 0.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notice {
+  border-left: 0.3rem solid var(--pass);
+  padding: 0.25rem 0.5rem;
+}
+.note {
+  border-left: 0.3rem solid var(--warn);
+  padding: 0.25rem 0.5rem;
+}
+.muted,
+.time {
+  color: var(--muted);
+}
+
+/* Two columns, one below 900 px */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 1.5rem;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(20rem, 2fr) minmax(0, 3fr);
+  }
+}
+.left section,
+.right section {
+  border-top: 1px solid var(--line);
   padding: 0.5rem 0 1rem;
 }
+
+/* Forms */
 label {
   display: block;
   margin: 0.5rem 0;
@@ -28,7 +137,8 @@ textarea {
   font: inherit;
 }
 textarea,
-pre {
+pre,
+code {
   font-family: ui-monospace, monospace;
 }
 pre {
@@ -37,28 +147,277 @@ pre {
 }
 button {
   font: inherit;
-  margin: 0.25rem;
-  padding: 0.25rem 0.6rem;
+  padding: 0.25rem 0.8rem;
+  cursor: pointer;
 }
-fieldset {
+button:disabled {
+  cursor: not-allowed;
+}
+button.primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+button.primary:disabled {
+  opacity: 0.5;
+}
+details {
+  margin: 0.25rem 0;
+}
+summary {
+  cursor: pointer;
+}
+
+/* Your changes */
+.changes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+.changes h2 {
+  flex: 1 0 100%;
+  margin: 0;
+}
+#changes-summary {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+.saved {
+  margin: -0.25rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.saved:empty {
+  display: none;
+}
+.mark,
+.badge {
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--warn) 25%, Canvas);
+  color: CanvasText;
+  font-size: 0.8rem;
+  font-weight: normal;
+}
+.badge {
+  flex: none;
+}
+.badge:empty {
+  display: none;
+}
+.badge.new {
+  background: color-mix(in srgb, var(--pass) 25%, Canvas);
+}
+
+/* Cases */
+.cases,
+.case-cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.case {
+  border-top: 1px solid var(--line);
+  padding: 0.4rem 0;
+}
+.case-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.case-row .pick {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+}
+.case-id {
+  font-weight: 600;
+}
+.excerpt {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Trials */
+.case-card {
   margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
 }
-.scroll {
-  overflow-x: auto;
+.case-card h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.5rem;
 }
-table {
-  border-collapse: collapse;
-  width: 100%;
+.sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem;
 }
-th,
-td {
-  border: 1px solid #888;
-  padding: 0.5rem;
-  text-align: left;
-  vertical-align: top;
+.side {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
 }
-[role="alert"] {
-  border-left: 0.3rem solid #c44;
-  padding: 0.5rem;
+.side h4 {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.trial {
+  flex: 1 1 13rem;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  border-left: 0.3rem solid var(--line);
+  overflow-wrap: anywhere;
+}
+.trial p,
+.trial ul {
+  margin: 0.15rem 0;
+}
+.trial.pass {
+  border-left-color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 12%, Canvas);
+}
+.trial.fail {
+  border-left-color: var(--fail);
+  background: color-mix(in srgb, var(--fail) 12%, Canvas);
+}
+.trial.error {
+  border-left-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, Canvas);
+}
+.scores {
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.score.fail strong {
+  color: var(--fail);
+}
+pre.clip {
+  max-height: 14rem;
+  margin: 0.25rem 0;
+  padding: 0.4rem;
+  overflow: auto;
+  background: color-mix(in srgb, CanvasText 6%, Canvas);
+  font-size: 0.85rem;
+}
+.steps {
+  margin: 0.25rem 0;
+  padding-left: 1.4rem;
+  font-size: 0.9rem;
+}
+.step .kind {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.step code {
+  overflow-wrap: anywhere;
+}
+.step .failed {
+  color: var(--fail);
+}
+.steps.all .args,
+.steps.all .result {
+  display: block;
   white-space: pre-wrap;
+}
+.steps.all .arrow {
+  display: none;
+}
+.steps.all .args::before,
+.steps.all .result::before {
+  display: block;
+  color: var(--muted);
+  font-family: system-ui, sans-serif;
+  font-size: 0.75rem;
+}
+.steps.all .args::before {
+  content: "arguments";
+}
+.steps.all .result::before {
+  content: "result";
+}
+
+/* Compare */
+.flips,
+.reasons {
+  padding-left: 1.2rem;
+}
+.flip {
+  border-radius: 0.25rem;
+  font-size: 0.9rem;
+}
+.flip .kind {
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, CanvasText 10%, Canvas);
+}
+.flip.regression .kind,
+.flip.errored .kind {
+  background: color-mix(in srgb, var(--fail) 25%, Canvas);
+}
+.flip.improvement .kind {
+  background: color-mix(in srgb, var(--pass) 25%, Canvas);
+}
+.flip.flipped .kind {
+  background: color-mix(in srgb, var(--warn) 25%, Canvas);
+}
+h3 .flip {
+  padding: 0 0.4rem;
+  font-weight: normal;
+  background: color-mix(in srgb, CanvasText 10%, Canvas);
+}
+h3 .flip.regression,
+h3 .flip.errored {
+  background: color-mix(in srgb, var(--fail) 25%, Canvas);
+}
+h3 .flip.improvement {
+  background: color-mix(in srgb, var(--pass) 25%, Canvas);
+}
+h3 .flip.flipped {
+  background: color-mix(in srgb, var(--warn) 25%, Canvas);
+}
+
+.saved-side {
+  margin: 0.25rem 0;
+  color: var(--muted);
+}
+
+/* Save */
+.diff {
+  max-height: 24rem;
+  overflow: auto;
+  font-size: 0.85rem;
+}
+.diff span {
+  display: block;
+}
+.diff .added {
+  background: color-mix(in srgb, var(--pass) 20%, Canvas);
+}
+.diff .removed {
+  background: color-mix(in srgb, var(--fail) 20%, Canvas);
+}
+.diff .gap {
+  color: var(--muted);
 }

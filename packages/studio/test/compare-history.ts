@@ -22,10 +22,14 @@ export interface Recording {
   inputs?: Record<string, string>;
   /** Per case id, the tags of the case. */
   tags?: Record<string, readonly string[]>;
+  /** The requested number of trials per case. */
+  trials?: number;
   /** Stops the run after its first trial (`stoppedBy: 'tokenBudget'`). Each trial uses 15 tokens. */
   stopEarly?: boolean;
   /** Writes the file without its `RunCompleted` line, as a run that crashed leaves it. */
   incomplete?: boolean;
+  /** Simulates an older writer that did not record case input hashes. */
+  omitInputHash?: boolean;
 }
 
 const exact: Scorer<string, string, string> = {
@@ -63,7 +67,7 @@ export async function withRecorder(use: (record: Recorder) => Promise<void>): Pr
 }
 
 async function record(dir: string, recording: Recording): Promise<string> {
-  const { time, script, config, evalName, inputs, tags, stopEarly, incomplete } = recording;
+  const { time, script, config, evalName, inputs, tags, trials, stopEarly, incomplete } = recording;
   vi.setSystemTime(new Date(time));
   const result = await runEval(
     {
@@ -78,7 +82,7 @@ async function record(dir: string, recording: Recording): Promise<string> {
         })),
       },
       scorers: [exact],
-      trials: 1,
+      trials: trials ?? 1,
       async task(_input, ctx) {
         ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
         const step = script[ctx.caseId];
@@ -94,17 +98,20 @@ async function record(dir: string, recording: Recording): Promise<string> {
       ...(stopEarly && { tokenBudget: 15 }),
     },
   );
-  if (incomplete) await dropRunCompleted(dir, result.runId);
+  if (incomplete || recording.omitInputHash) await editRecording(dir, result.runId, recording);
   return result.runId;
 }
 
-async function dropRunCompleted(dir: string, runId: string): Promise<void> {
+async function editRecording(dir: string, runId: string, recording: Recording): Promise<void> {
   const name = (await readdir(dir)).find((file) => file.includes(runId));
   if (name === undefined) throw new Error(`no file for run ${runId}`);
   const path = join(dir, name);
   const lines = (await readFile(path, 'utf8')).split('\n').filter((line) => line !== '');
-  await writeFile(
-    path,
-    `${lines.filter((line) => !line.includes('"type":"RunCompleted"')).join('\n')}\n`,
-  );
+  const rewritten = lines.flatMap((line) => {
+    const event = JSON.parse(line) as Record<string, unknown>;
+    if (recording.incomplete && event['type'] === 'RunCompleted') return [];
+    if (recording.omitInputHash && event['type'] === 'CaseCompleted') delete event['inputHash'];
+    return [JSON.stringify(event)];
+  });
+  await writeFile(path, `${rewritten.join('\n')}\n`);
 }

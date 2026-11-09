@@ -78,7 +78,7 @@ describe('local request authorization', () => {
     expect(
       (await fetch(`${studio.address}/`, { headers: { 'X-Studio-Token': studio.token } })).status,
     ).toBe(200);
-    for (const path of ['/', '/stop', '/draft']) {
+    for (const path of ['/', '/stop', '/draft', '/run-pair', '/reset']) {
       const response = await fetch(`${studio.address}${path}?token=${studio.token}`, {
         method: 'POST',
         headers: { Origin: studio.address, 'Sec-Fetch-Site': 'same-origin' },
@@ -101,6 +101,7 @@ describe('local request authorization', () => {
     for (const path of [
       '/workspace',
       '/grid',
+      '/trajectory?side=single&run=r&case=0&trial=1&from=0',
       '/report-link',
       '/static/not-present.css',
       '/unknown',

@@ -69,8 +69,20 @@ async function saveDraft(body: URLSearchParams): Promise<string> {
 async function until(path: string, text: string): Promise<string> {
   while (true) {
     const result = await get(path);
-    if (result.includes('role="alert"')) throw new Error(result);
-    if (result.includes(text)) return result;
+    if (result.includes('class="error"')) throw new Error(result);
+    if (
+      result.includes(text) &&
+      (path !== '/workspace' || !result.includes('hx-trigger="every 1s"'))
+    ) {
+      return result;
+    }
+  }
+}
+
+async function runFinished(): Promise<string> {
+  while (true) {
+    const result = await get('/grid');
+    if (!result.includes('hx-trigger="every 1s"')) return result;
   }
 }
 
@@ -78,7 +90,7 @@ function draft(input: string): URLSearchParams {
   return new URLSearchParams({
     'config.0': 'candidate',
     'case.0.id': 'a',
-    'case.0.input': JSON.stringify(input),
+    'case.0.input': input,
     'case.0.expected': '',
     'case.0.tags': '',
     selected: '0',
@@ -86,20 +98,17 @@ function draft(input: string): URLSearchParams {
   });
 }
 
-it('loads, runs a draft and saved base, compares, opens a one-use report and saves config and cases', async () => {
+it('loads, compares, opens a one-use report and saves config and cases', async () => {
   const first = await fetch(`${studio.address}/?token=${studio.token}`);
   expect(first.status).toBe(200);
   expect(await until('/workspace', 'name="config.0"')).toContain('saved');
 
-  await post('/run', draft('one'));
-  const noBase = await until('/grid', 'No saved-config base run');
-  expect(noBase).toContain('candidate:one');
-  expect(noBase).toContain('token budget is not enforced');
-
-  await post('/run-saved');
-  const compared = await until('/grid', 'Compared 1 of 1 cases');
-  expect(compared).toContain('No regression.');
+  await post('/run-pair', draft('one'));
+  const compared = await runFinished();
+  expect(compared).toContain('Compared 1 of 1 cases');
+  expect(compared).toContain('No gate regression.');
   expect(compared).toContain('candidate:one');
+  expect(compared).toContain('token budget is not enforced');
 
   const link = await get('/report-link');
   const match = /href="(\/report\/[a-f0-9]{64})"/.exec(link);
@@ -117,14 +126,15 @@ it('loads, runs a draft and saved base, compares, opens a one-use report and sav
   expect((await fetch(`${studio.address}/report/${'a'.repeat(64)}`)).status).toBe(403);
 
   const edited = await post('/draft', draft('changed'));
-  expect(edited).toContain('Complete a run of the current draft before saving');
+  expect(edited).toContain('Complete a run of your current changes before saving');
   expect(edited).toContain('changed');
-  await post('/run', draft('changed'));
-  const partial = await until('/grid', 'Edited cases are not comparable');
+  await post('/run-pair', draft('changed'));
+  const partial = await runFinished();
+  expect(partial).toContain('Compared 1 of 1 cases');
   expect(partial).toContain('No regression verdict');
   expect(partial).toContain('candidate:changed');
   const refused = await saveDraft(draft('different'));
-  expect(refused).toContain('Complete a run of the current draft before saving');
+  expect(refused).toContain('Complete a run of your current changes before saving');
   const beforeSave = JSON.parse(await readFile(join(folder, 'store.json'), 'utf8')) as {
     config: { prompt: string };
     cases: { input: string }[];
@@ -143,36 +153,32 @@ it('loads, runs a draft and saved base, compares, opens a one-use report and sav
   expect(store.configLoaded.prompt).toBe('saved');
   expect(store.cases[0]?.input).toBe('changed');
   expect(store.casesLoaded[0]?.input).toBe('one');
-  expect(store.calls).toBe(3);
+  expect(store.calls).toBe(4);
 });
 
-it('keeps edited cases non-comparable after saving and reloading them', async () => {
+it('keeps an edited comparison without a verdict after saving, until a new comparison', async () => {
   await until('/workspace', 'name="config.0"');
   const baseline = draft('one');
   baseline.set('config.0', 'saved');
   await post('/run', baseline);
-  await until('/grid', 'No saved-config base run');
+  expect(await runFinished()).toContain('No comparison was asked for.');
 
   const edited = draft('one');
   edited.set('config.0', 'saved');
   edited.set('case.0.tags', '["changed"]');
-  await post('/run', edited);
-  const comparison = await until('/grid', 'Edited cases are not comparable');
+  await post('/run-pair', edited);
+  const comparison = await runFinished();
+  expect(comparison).toContain('Compared 1 of 1 cases');
   expect(comparison).toContain('No regression verdict');
 
   const saved = await saveDraft(edited);
-  expect(saved).toContain('Edited cases are not comparable: a');
   expect(saved).toContain('No regression verdict');
-  expect(saved).not.toContain('<p>No regression.</p>');
+  expect(saved).not.toContain('<p>No gate regression.</p>');
 
-  await post('/run', edited);
-  let next: string;
-  while (true) {
-    next = await get('/grid');
-    if (!next.includes('hx-trigger="every 1s"')) break;
-  }
-  expect(next).toContain('<p>No regression.</p>');
-  expect(next).not.toContain('Edited cases are not comparable');
+  await post('/run-pair', edited);
+  const next = await runFinished();
+  expect(next).toContain('<p>No gate regression.</p>');
+  expect(next).not.toContain('No regression verdict');
 });
 
 it('runs only one child at a time and Stop aborts a hanging task', async () => {
@@ -195,7 +201,7 @@ it('runs only one child at a time and Stop aborts a hanging task', async () => {
   await post('/run', hanging);
   while (true) {
     const grid = await get('/grid');
-    if (grid.includes('role="alert"')) throw new Error(grid);
+    if (grid.includes('class="error"')) throw new Error(grid);
     try {
       const store = JSON.parse(await readFile(join(folder, 'store.json'), 'utf8')) as {
         calls?: number;
@@ -216,7 +222,7 @@ it('runs only one child at a time and Stop aborts a hanging task', async () => {
     const grid = await get('/grid');
     if (!grid.includes('hx-trigger="every 1s"')) {
       expect(grid).toContain('Run stopped.');
-      expect(grid).toContain('Complete a run of the current draft before saving');
+      expect(grid).toContain('Complete a run of your current changes before saving');
       break;
     }
   }
@@ -239,7 +245,7 @@ it('shows a load child failure and retries without stopping the server', async (
   studio = await startStudio(fixture);
   while (true) {
     const body = await get('/workspace');
-    if (body.includes('role="alert"')) {
+    if (body.includes('class="error"')) {
       expect(body).toContain('load failed');
       expect(body).toContain('Child exit code: 1');
       break;
@@ -253,13 +259,33 @@ it('shows a load child failure and retries without stopping the server', async (
   expect(await until('/workspace', 'name="config.0"')).toContain('recovered');
 });
 
+it('keeps the no-comparison explanation when a single run fails before its first event', async () => {
+  await studio.close();
+  await writeFile(
+    join(folder, 'store.json'),
+    JSON.stringify({
+      config: { prompt: 'saved', mode: 'normal' },
+      cases: [{ id: 'a', input: 'one' }],
+    }),
+  );
+  studio = await startStudio(fixture);
+  await until('/workspace', 'name="config.1"');
+  const failing = draft('one');
+  failing.set('config.1', 'throw-eval');
+  await post('/run', failing);
+  const result = await runFinished();
+  expect(result).toContain('eval failed');
+  expect(result).toContain('No comparison was asked for.');
+  expect(result).not.toContain('Run and compare runs your changes on the selected cases');
+});
+
 it('renders hostile task output inert in both the grid and standalone trial report', async () => {
   await until('/workspace', 'name="config.0"');
   const hostile = '<script>alert(1)</script>" hx-get="/steal" </textarea>';
   const input = draft('one');
   input.set('config.0', hostile);
   await post('/run', input);
-  const grid = await until('/grid', 'No saved-config base run');
+  const grid = await runFinished();
   expect(grid).not.toContain('<script>alert(1)</script>');
   expect(grid).toContain('&lt;script&gt;');
   expect(grid).toContain('&lt;/textarea&gt;');
@@ -283,7 +309,7 @@ it('reloads the saved policy after a config save without losing the draft', asyn
   );
   studio = await startStudio(fixture);
   const editor = await until('/workspace', 'name="config.1"');
-  expect(editor).toContain('Most model calls: 1');
+  expect(editor).toContain('About 1 call');
   const promptField = /<label>prompt<input[^>]*name="(config\.\d+)"/.exec(editor)?.[1];
   const retriesField = /<label>retries<input[^>]*name="(config\.\d+)"/.exec(editor)?.[1];
   if (!(promptField && retriesField)) throw new Error('Config fields not found');
@@ -291,9 +317,9 @@ it('reloads the saved policy after a config save without losing the draft', asyn
   next.set(promptField, 'candidate');
   next.set(retriesField, '2');
   await post('/run', next);
-  await until('/grid', 'No saved-config base run');
+  expect(await runFinished()).toContain('No comparison was asked for.');
   const saved = await saveDraft(next);
-  expect(saved).toContain('Most model calls: 3');
+  expect(saved).toContain('About 3 calls');
   expect(saved).toContain('value="candidate"');
   expect(saved).toContain('value="2"');
 });
@@ -313,7 +339,7 @@ async function guardedDraft(): Promise<{ storePath: string; next: URLSearchParam
   const next = draft('one');
   next.set('config.1', 'guard-save');
   await post('/run', next);
-  await until('/grid', 'No saved-config base run');
+  expect(await runFinished()).toContain('No comparison was asked for.');
   return { storePath, next };
 }
 
@@ -352,7 +378,7 @@ it('reports both errors and keeps the draft when a refused save cannot be reload
   expect(refused).toContain('config changed since it was loaded');
   expect(refused).toContain('Could not reload saved values');
   expect(refused).toContain('load failed');
-  expect(refused).toContain('Most model calls: unknown');
+  expect(refused).toContain('Calls: unknown; the saved policy could not be reloaded.');
   expect(refused).toContain('value="candidate"');
 });
 
@@ -375,10 +401,10 @@ it('reports an unknown call bound when a completed save cannot be reloaded', asy
   next.set(modeField, 'throw-load');
   next.set(promptField, 'candidate');
   await post('/run', next);
-  await until('/grid', 'No saved-config base run');
+  expect(await runFinished()).toContain('No comparison was asked for.');
   const response = await saveDraft(next);
   expect(response).toContain('Could not reload saved values');
-  expect(response).toContain('Most model calls: unknown');
+  expect(response).toContain('Calls: unknown; the saved policy could not be reloaded.');
   const store = JSON.parse(await readFile(storePath, 'utf8')) as { config: { mode: string } };
   expect(store.config.mode).toBe('throw-load');
 });
@@ -401,7 +427,7 @@ it('aborts an active action before the server closes', async () => {
   next.set(modeField, 'hang');
   next.set(promptField, 'candidate');
   await post('/run', next);
-  await until('/grid', 'Trial 1');
+  await until('/grid', 'trial 1');
   await studio.close();
   closed = true;
   await expect(fetch(`${studio.address}/workspace`, { headers: auth() })).rejects.toThrow();
