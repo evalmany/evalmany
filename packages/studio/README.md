@@ -1,5 +1,7 @@
 # @trialkit/studio
 
+> Alpha, parked: it works and is tested, but its API and page may change, or the package may be removed. Do not build a workflow that depends on it yet.
+
 A local page to change an eval's config and cases, run a few trials, compare your changes with the saved config, and save a candidate. Your app keeps the config and the cases; the studio stores nothing.
 
 ## Install
@@ -45,7 +47,7 @@ npx trialkit-studio evals/triage.studio.ts
 - Save writes through your `save` functions, after a completed run of your changes. Save a candidate, not production: promotion stays with [`trialkit compare`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) in CI or in a promotion script.
 - The server listens on `127.0.0.1` only. Use `ssh -L` to reach it on another machine.
 
-A complete app is [`examples/config-from-db`](https://github.com/lzehrung/trialkit/blob/main/examples/config-from-db/README.md). The [guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#edit-and-run-in-the-studio) says when to use the studio, and the [design](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#15-studio) says why it works this way.
+A complete app is [`examples/config-from-db`](https://github.com/lzehrung/trialkit/blob/main/examples/config-from-db/README.md). The [guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#edit-and-run-in-the-studio) says when to use the studio, and the [design](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#15-studio-alpha-parked) says why it works this way.
 
 ## Command
 

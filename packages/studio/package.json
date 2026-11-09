@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/studio",
   "version": "0.1.0",
-  "description": "A local page to edit an eval's config and cases, run trials and compare with the saved config.",
+  "description": "Alpha: a local page to edit an eval's config and cases, run trials and compare with the saved config.",
   "keywords": [
     "trialkit",
     "eval",

@@ -528,6 +528,8 @@ Python has no replay package: record the HTTP replies with VCR.py and pytest-rec
 
 ## Edit and run in the studio
 
+> Alpha, parked: the studio works and is tested, but its design may change or it may be removed. Do not build a workflow that depends on it yet.
+
 Use the studio when the config or the cases of an eval live outside the code, and you want to try a change before you save it: edit a prompt, run a few trials, and compare with the saved config on one page. It runs on your machine and stores nothing: your own functions load and save the config and the cases.
 
 ```ts

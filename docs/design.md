@@ -914,9 +914,9 @@ Live checks cover integrations that fakes and recordings cannot prove.
 - A value that a task, a scorer, a set check or a test body throws is a `fail`, unless it is about infrastructure (the signals of section 6) or a mistake in the use of trialkit: then it is an `error`. A 401 or a 404 is no answer of the model, so it is an `error`. `errorRetries` retries only `error` trials (sections 6 and 7).
 - trialkit records, groups, diffs and gates configs; it does not store them. A team keeps its config where it already keeps it: in code, in files, in a product database, in MLflow Prompt Registry or in a gateway route. A run takes `config` (a JSON object), `RunStarted` records it with `configHash`, and the CLI groups and compares runs by it (sections 6 and 11).
 
-## 15. Studio
+## 15. Studio (alpha, parked)
 
-The studio is a local page for the inner loop: change the model, the prompt or another config value, edit cases, run trials of a few cases, compare with the saved config, and save a candidate. It is the part that hosted eval platforms sell, without the platform: the app's own files or store keep the config and the cases, and trialkit stores nothing. Status: built in `packages/studio`. The [package README](../packages/studio/README.md) lists the options and defaults, and [`examples/config-from-db`](../examples/config-from-db) shows a studio file.
+The studio is a local page for the inner loop: change the model, the prompt or another config value, edit cases, run trials of a few cases, compare with the saved config, and save a candidate. It is the part that hosted eval platforms sell, without the platform: the app's own files or store keep the config and the cases, and trialkit stores nothing. Status: alpha, parked. It is built in `packages/studio` and tested in `pnpm check`, but it gets no new features until its use is clear, and it may change or be removed. Open gap: viewing the traces and logs of a trial beyond the step summary. The [package README](../packages/studio/README.md) lists the options and defaults, and [`examples/config-from-db`](../examples/config-from-db) shows a studio file.
 
 - [Contract](#contract): the studio file that a user writes.
 - [Runtime](#runtime): the child process, its protocol and runs.

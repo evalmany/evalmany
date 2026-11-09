@@ -54,7 +54,7 @@ Two passes decide the majority, so the case stops early. The run is saved to `ev
 - First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest).
 - [Guide](docs/guide.md): scoring, judges, trial policies, replay and CI.
 - Examples: [replay](examples/replay), [PR gate](examples/history), [HTTP service](examples/blackbox), [model comparison](examples/compare-models), [configs from a database](examples/config-from-db), [all levels together](examples/support-triage).
-- Try a prompt or config change before you save it: the [studio](packages/studio/README.md) is a local page that runs the eval on your changes and compares them with the saved config ([example](examples/config-from-db)).
+- Try a prompt or config change before you save it: the [studio](packages/studio/README.md) (alpha, parked) is a local page that runs the eval on your changes and compares them with the saved config ([example](examples/config-from-db)).
 - Leaving OpenAI Evals (it shuts down on 2026-11-30), promptfoo or vitest-evals: [migration notes](docs/migrating.md).
 
 ## Use something else when
@@ -122,21 +122,21 @@ Each package depends only on trialkit and the tool in its last column, which you
 
 ### TypeScript
 
-| Package                                                       | Purpose                                                 | Uses from your project                                       |
-| ------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
-| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest adapter                                          | `vitest` ^4.1.12 \|\| ^5.0.3                                 |
-| [`@trialkit/jest`](packages/jest/README.md)                   | Jest adapter                                            | `jest` ^29 \|\| ^30                                          |
-| [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test` adapter                                     | None (Node.js built-in)                                      |
-| [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                         | None                                                         |
-| [`@trialkit/scorers`](packages/scorers/README.md)             | Exact match, regex, schema validation and other scorers | None; `schema` takes your Standard Schema validator          |
-| [`@trialkit/judge`](packages/judge/README.md)                 | LLM judges and calibration                              | Optional: `openai` ^4.55 to ^7, or `ai` ^6.0.214 \|\| ^7.0.4 |
-| [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                  | None                                                         |
-| [`@trialkit/cases`](packages/cases/README.md)                 | Cases from YAML and TOML files                          | Optional: `yaml` ^2.8.3 or `smol-toml` ^1.9                  |
-| [`trialkit`](packages/cli/README.md)                          | Reports and regression gates                            | None                                                         |
-| [`@trialkit/report-junit`](packages/report-junit/README.md)   | JUnit XML                                               | None                                                         |
-| [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                           | `@opentelemetry/api` ^1                                      |
-| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                   | None                                                         |
-| [`@trialkit/studio`](packages/studio/README.md)               | Local page to edit config and cases and run trials      | `@trialkit/core`, `trialkit`                                 |
+| Package                                                       | Purpose                                                           | Uses from your project                                       |
+| ------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------ |
+| [`@trialkit/vitest`](packages/vitest/README.md)               | Vitest adapter                                                    | `vitest` ^4.1.12 \|\| ^5.0.3                                 |
+| [`@trialkit/jest`](packages/jest/README.md)                   | Jest adapter                                                      | `jest` ^29 \|\| ^30                                          |
+| [`@trialkit/node-test`](packages/node-test/README.md)         | `node:test` adapter                                               | None (Node.js built-in)                                      |
+| [`@trialkit/core`](packages/core/README.md)                   | Run evals without a test runner                                   | None                                                         |
+| [`@trialkit/scorers`](packages/scorers/README.md)             | Exact match, regex, schema validation and other scorers           | None; `schema` takes your Standard Schema validator          |
+| [`@trialkit/judge`](packages/judge/README.md)                 | LLM judges and calibration                                        | Optional: `openai` ^4.55 to ^7, or `ai` ^6.0.214 \|\| ^7.0.4 |
+| [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                            | None                                                         |
+| [`@trialkit/cases`](packages/cases/README.md)                 | Cases from YAML and TOML files                                    | Optional: `yaml` ^2.8.3 or `smol-toml` ^1.9                  |
+| [`trialkit`](packages/cli/README.md)                          | Reports and regression gates                                      | None                                                         |
+| [`@trialkit/report-junit`](packages/report-junit/README.md)   | JUnit XML                                                         | None                                                         |
+| [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                                     | `@opentelemetry/api` ^1                                      |
+| [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                             | None                                                         |
+| [`@trialkit/studio`](packages/studio/README.md)               | Alpha, parked: local page to edit config and cases and run trials | `@trialkit/core`, `trialkit`                                 |
 
 ### Python
 
