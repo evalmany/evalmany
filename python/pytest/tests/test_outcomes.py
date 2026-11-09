@@ -96,6 +96,60 @@ def test_a_failed_case_fails_its_test_with_the_reason_and_each_failing_score(
     result.stdout.no_fnmatch_line("trialkit_test = *")
 
 
+def test_failed_cases_show_bounded_log_sections(pytester: pytest.Pytester) -> None:
+    result = run_module(
+        pytester,
+        """
+        def logged(text, ctx):
+            ctx.log("diagnostic <evidence>", data={"value": "x" * 1000})
+            return text
+
+        definition = EvalDefinition(
+            name="logs",
+            dataset=Dataset(cases=[case("pass"), case("fail", input="wrong")]),
+            task=logged,
+            scorers=[exact],
+        )
+        test_logs = eval_suite(definition, reporters=[RECORD])
+        """,
+    )
+    result.assert_outcomes(passed=1, failed=1)
+    output = result.stdout.str()
+    assert "trialkit logs" in output
+    assert "diagnostic <evidence>" in output
+    assert "x" * 500 not in output
+
+
+def test_failed_case_shows_logs_from_its_later_skipped_trial(pytester: pytest.Pytester) -> None:
+    result = run_module(
+        pytester,
+        """
+        async def logged(text, ctx):
+            ctx.log(f"trial {ctx.trial} evidence")
+            if ctx.trial == 3:
+                ctx.skip("stop")
+            for _ in range(300):
+                ctx.log("earlier filler")
+            return "wrong"
+
+        definition = EvalDefinition(
+            name="skip logs",
+            dataset=Dataset(cases=[case("fail")]),
+            task=logged,
+            scorers=[exact],
+            trials=3,
+            early_stop=False,
+        )
+        test_logs = eval_suite(definition, reporters=[RECORD])
+        """,
+    )
+    result.assert_outcomes(failed=1)
+    output = result.stdout.str()
+    assert "trialkit logs" in output
+    assert "trial 1 evidence" in output
+    assert "trial 3 evidence" in output
+
+
 def test_an_error_case_fails_its_test_with_one_line_and_the_task_traceback_as_its_cause(
     pytester: pytest.Pytester,
 ) -> None:

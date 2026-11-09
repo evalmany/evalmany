@@ -1,4 +1,5 @@
 import type {
+  AttachmentAdded,
   CaseCompleted,
   CheckCompleted,
   ErrorInfo,
@@ -7,6 +8,7 @@ import type {
   TrialCompleted,
   TrialOutcome,
 } from '@trialkit/core';
+import { formatLogs } from '@trialkit/core/util';
 import { attributes, escapeText, seconds } from './xml.js';
 
 /** What the reporter keeps of a trial: enough for the report, without the score data. */
@@ -24,6 +26,7 @@ export interface RunRecord {
   started: RunStarted;
   /** Trials by case id, in the order they ended. */
   trials: Map<string, TrialRecord[]>;
+  logs: Map<string, Map<number, AttachmentAdded[]>>;
   cases: CaseCompleted[];
   checks: CheckCompleted[];
 }
@@ -62,7 +65,9 @@ interface TestCase {
 /** The JUnit XML document of one run. Each case and each set check is one `testcase`. */
 export function junitXml(run: RunRecord, completed: RunCompleted): string {
   const testCases = [
-    ...run.cases.map((c) => caseTestCase(c, run.trials.get(c.caseId) ?? [])),
+    ...run.cases.map((c) =>
+      caseTestCase(c, run.trials.get(c.caseId) ?? [], run.logs.get(c.caseId)),
+    ),
     ...run.checks.map(checkTestCase),
   ];
   const count = (kind: TestCase['kind']) =>
@@ -96,14 +101,24 @@ export function junitXml(run: RunRecord, completed: RunCompleted): string {
   ].join('\n');
 }
 
-function caseTestCase(c: CaseCompleted, trials: TrialRecord[]): TestCase {
+function caseTestCase(
+  c: CaseCompleted,
+  trials: TrialRecord[],
+  logs: Map<number, AttachmentAdded[]> | undefined,
+): TestCase {
   const durationMs = trials.reduce((sum, trial) => sum + trial.durationMs, 0);
-  const base = { name: c.caseId, durationMs };
+  const logText = [...(logs ?? [])]
+    .flatMap(([trial, entries]) => formatLogs(entries).map((line) => `trial ${trial}: ${line}`))
+    .join('\n');
+  const output = [c.outcome === 'xpass' ? (c.reason ?? 'known failure passed') : '', logText]
+    .filter(Boolean)
+    .join('\n');
+  const base = { name: c.caseId, durationMs, ...(output && { output }) };
   switch (c.outcome) {
     case 'pass':
       return { ...base, kind: 'pass' };
     case 'xpass':
-      return { ...base, kind: 'pass', output: c.reason ?? 'known failure passed' };
+      return { ...base, kind: 'pass' };
     case 'fail':
       return {
         ...base,

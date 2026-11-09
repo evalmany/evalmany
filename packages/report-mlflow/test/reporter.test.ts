@@ -54,6 +54,22 @@ function rateMetrics(name: string, passes: number, n: number) {
 }
 
 describe('the MLflow run', () => {
+  it('does not send trial log attachments to MLflow', async () => {
+    const { server, reporter } = setup();
+    const definition = defineEval({
+      name: 'logs',
+      dataset: { cases: [{ id: 'c', input: 'right', expected: 'right' }] },
+      task(input, ctx) {
+        ctx.log('local-only-evidence');
+        return input;
+      },
+      scorers: [exact],
+    });
+    const result = await runEval(definition, { reporters: [reporter] });
+    expect(result.reporterErrors).toEqual([]);
+    expect(JSON.stringify(server.calls)).not.toContain('local-only-evidence');
+  });
+
   it('has the eval, the run id, the dataset hash and the labels as tags', async () => {
     const { server, reporter } = setup();
     const { events } = await runWith(reporter);

@@ -34,6 +34,8 @@ result = asyncio.run(
 - The reporter makes one MLflow run per eval run. It does not create traces, upload the JSON Lines file as an artifact, log datasets or retry requests.
 - Requires Python 3.11 or later and `trialkit-core`. HTTP uses the standard library; the `mlflow` package is not required. The package is not yet published.
 
+The reporter ignores trial log attachments. Keep JSON Lines to retain them locally.
+
 ## Options
 
 `mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` use these keyword options. `None` selects the default where one exists.

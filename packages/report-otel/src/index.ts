@@ -1,6 +1,7 @@
 import type { Context } from '@opentelemetry/api';
 import { context, SpanStatusCode, trace } from '@opentelemetry/api';
 import type {
+  AttachmentAdded,
   CaseCompleted,
   CaseStarted,
   CheckCompleted,
@@ -12,7 +13,7 @@ import type {
   TrialkitEvent,
   TrialStarted,
 } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue, isLogEntry, LOG_ATTACHMENT } from '@trialkit/core/util';
 
 /** A span attribute value. */
 type Attribute = string | number | boolean | string[] | number[] | boolean[];
@@ -22,7 +23,11 @@ export interface OtelSpan {
   spanContext(): { traceId: string; spanId: string; traceFlags: number };
   setAttribute(key: string, value: Attribute): void;
   setStatus(status: { code: number; message?: string }): void;
-  addEvent(name: string, attributes?: Record<string, Attribute>, time?: Date): void;
+  addEvent(
+    name: string,
+    attributes?: Record<string, Attribute>,
+    time?: Date | [number, number],
+  ): void;
   end(endTime?: Date | [number, number]): void;
 }
 
@@ -151,6 +156,22 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
     });
   }
 
+  function addLog(run: RunSpan, event: AttachmentAdded): void {
+    if (event.name !== LOG_ATTACHMENT || !isLogEntry(event.value)) return;
+    const trial = run.cases.get(event.caseId)?.trials.get(event.trial);
+    if (!trial) return;
+    const { sequence, offsetMs, message, data } = event.value;
+    trial.span.addEvent(
+      'trialkit.log',
+      {
+        'trialkit.log.sequence': sequence,
+        'trialkit.log.message': message,
+        ...(data !== undefined && { 'trialkit.log.data': JSON.stringify(data) }),
+      },
+      spanTime(trial.start, offsetMs),
+    );
+  }
+
   function completeTrial(run: RunSpan, event: TrialCompleted): void {
     const evalCase = run.cases.get(event.caseId);
     const trial = evalCase?.trials.get(event.trial);
@@ -244,9 +265,10 @@ export function otelReporter(options: OtelReporterOptions = {}): Reporter {
       case 'RunCompleted':
         completeRun(run, event);
         break;
-      // `onEvent` starts a run before it gets here, and an attachment has no span.
-      case 'RunStarted':
       case 'Attachment':
+        addLog(run, event);
+        break;
+      case 'RunStarted':
         break;
     }
   }

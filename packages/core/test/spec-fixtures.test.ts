@@ -21,6 +21,7 @@ import {
   type StartRunOptions,
   startRun,
   type TrialkitEvent,
+  type TrialResult,
 } from '../src/index.js';
 import { caseReport, checksReport, problems, trialCounts } from '../src/report.js';
 import { canonicalJson, describeValue, isPlainObject } from '../src/util.js';
@@ -147,7 +148,7 @@ describe('adapter-reports.json', () => {
   const fixture = readSpec<{
     cases: {
       title: string;
-      result: unknown;
+      result: Omit<CaseResult, 'trials'> & { trials: Omit<TrialResult, 'attachments'>[] };
       needs: number;
       trials: string;
       report?: unknown;
@@ -174,9 +175,14 @@ describe('adapter-reports.json', () => {
   }>('fixtures/adapter-reports.json');
 
   it.each(fixture.cases.map((row) => [row.title, row] as const))('a case test: %s', (_, row) => {
-    const report = caseReport(row.result as CaseResult, { needs: row.needs, declared: '' });
+    // The shared fixture omits attachments; both implementations construct empty ones.
+    const result: CaseResult = {
+      ...row.result,
+      trials: row.result.trials.map((trial) => ({ ...trial, attachments: [] })),
+    };
+    const report = caseReport(result, { needs: row.needs, declared: '' });
     expect(report.case?.trials).toBe(row.trials);
-    expect(report.case?.outcome).toBe((row.result as CaseResult).outcome);
+    expect(report.case?.outcome).toBe(result.outcome);
     expectReport(report, row);
   });
 

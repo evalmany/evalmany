@@ -203,6 +203,8 @@ Verified with vcrpy 9.4.2, pytest-recording 0.14.1, openai 3.46.0 and pytest 9.2
 
 Verbose output and the JUnit `trials` property show counted passes/trials and any errors. The last failing test-form assertion retains its traceback. A set-check test fails if a check fails or errors, skips if all checks skip, and otherwise passes; a mix of passing and skipped checks warns.
 
+Failed or errored cases include bounded trial logs in a `trialkit logs` report section. Passing-case logs stay in reporters and the history report.
+
 Use `-k`, node ids, `--deselect` or `--lf` to select tests. Deselected cases can make checks partial; this intentional selection does not by itself fail the session. `partial_checks="fail"` makes a partial check fail. A case that skips while running or is dropped by `filter` is not a pytest selection: a partial check then fails the session at closing. A dataset or `eval_case` skip mark intentionally excludes the case from checks. To select only the set checks, use `-k checks` or its node id; `-k "set checks"` is a pytest usage error.
 
 The plugin moves `set checks` after the last case of its eval, including with random-order plugins and `--ff` or `--lf`. A case still run after it fails. A runner retry reports the first case result without rerunning trials. `unittest.TestCase` tests in a marked module remain ordinary tests.

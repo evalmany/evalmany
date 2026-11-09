@@ -413,3 +413,40 @@ describe('junitFile: characters that XML 1.0 forbids', () => {
     expect(xml.match(/got high {2}low {2}pair 😀 marks {2}end/g)).toHaveLength(2);
   });
 });
+
+it('writes bounded, escaped logs to system-out for passing, failing and skipped cases', async () => {
+  const dir = await tempDir();
+  await runEval(
+    defineEval({
+      name: 'logs',
+      dataset: {
+        cases: [
+          { id: 'pass', input: 'ok' },
+          { id: 'fail', input: 'wrong' },
+          { id: 'skip', input: 'skip' },
+        ],
+      },
+      task(input, ctx) {
+        ctx.log('<secret & text>', { value: 'x'.repeat(1000) });
+        if (input === 'skip') ctx.skip('not ready');
+        return input;
+      },
+      scorers: [
+        {
+          name: 'exact',
+          version: '1',
+          score: ({ output }) => ({ value: Number(output === 'ok'), pass: output === 'ok' }),
+        },
+      ],
+    }),
+    { reporters: [junitFile({ dir })] },
+  );
+  const xml = await onlyFile(dir);
+  for (const id of ['pass', 'fail', 'skip']) {
+    const result = testcase(xml, id);
+    expect(result).toContain('<system-out>');
+    expect(result).toContain('&lt;secret &amp; text&gt;');
+    expect(result).not.toContain('x'.repeat(500));
+  }
+  expect(testcase(xml, 'skip')).toContain('<skipped');
+});

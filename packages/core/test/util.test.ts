@@ -21,12 +21,16 @@ const foreign = (code: string): unknown => runInNewContext(code);
 describe('@trialkit/core/util', () => {
   it('exports the documented helpers and nothing else', () => {
     expect(Object.keys(util).sort()).toEqual([
+      'LOG_ATTACHMENT',
       'canonicalJson',
       'describeValue',
       'errorMessage',
+      'formatLogs',
+      'isLogEntry',
       'isPlainObject',
       'misuseError',
       'sha256Hex',
+      'validateSpans',
     ]);
   });
 });

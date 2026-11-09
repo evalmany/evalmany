@@ -502,6 +502,7 @@ async function runBody<I, O>(
     trial: ctx.trial,
     signal: ctx.signal,
     attach: ctx.attach,
+    log: ctx.log,
     span: ctx.span,
     get spans() {
       return ctx.spans;

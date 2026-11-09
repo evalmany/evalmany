@@ -46,3 +46,5 @@ A `<testsuite>` is named for the eval, has summary counts and start `timestamp`,
 | Check `fail` / `error` / `skip` | Same elements, with the check value in the text.                                     |
 
 Case time is the sum of trial durations, in seconds to three decimals; checks have no time. XML text and attributes are escaped, and XML 1.0-forbidden characters are removed.
+
+Each case with recorded logs has bounded, escaped per-trial log text in `<system-out>`, including passing and skipped cases. Keep JSONL for the full evidence.

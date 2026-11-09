@@ -12,7 +12,7 @@ import contextlib
 import inspect
 import threading
 from collections import deque
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import perf_counter_ns, time_ns
@@ -335,7 +335,7 @@ class EventBus:
         self._lock = threading.Lock()
         self._pending: deque[Event] = deque()
 
-    def emit(self, fields: Mapping[str, Any]) -> None:
+    def emit(self, fields: Mapping[str, Any], *, origin: float | None = None) -> None:
         """Sends the event to every reporter. After `RunCompleted` or `close()`, events are dropped.
 
         From another thread, the event goes to the reporters as soon as the loop is free. An event
@@ -345,7 +345,12 @@ class EventBus:
             return
         event = cast(
             "Event",
-            {"schemaVersion": SCHEMA_VERSION, "runId": self._run_id, "time": _now(), **fields},
+            {
+                "schemaVersion": SCHEMA_VERSION,
+                "runId": self._run_id,
+                "time": _now(origin),
+                **fields,
+            },
         )
         with self._lock:
             if self._closed:
@@ -416,9 +421,10 @@ class EventBus:
         self._errors.append(to_error_info(error))
 
 
-def _now(clock: Callable[[], int] = perf_counter_ns) -> str:
-    # The default captures the real clock before a test patches the time module.
-    timestamp = (_TIME_ORIGIN_NS + clock()) / 1_000_000_000
+def _now(origin: float | None = None) -> str:
+    # `origin` is the same monotonic reading that the trial context uses for offsets.
+    now_ns = perf_counter_ns() if origin is None else round(origin * 1_000_000_000)
+    timestamp = (_TIME_ORIGIN_NS + now_ns) / 1_000_000_000
     return (
         datetime.fromtimestamp(timestamp, UTC)
         .isoformat(timespec="milliseconds")

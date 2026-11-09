@@ -328,6 +328,7 @@ Set checks use the same result validator. A thrown `where` or infrastructure `ev
 
 Core records finished agent operations as data; it does not import OpenTelemetry, read a global tracer, or join production tracing.
 
+- `ctx.log(message, data?)` and Python `ctx.log(message, *, data=None)` snapshot JSON and emit a `trialkit.log.v1` attachment. Sequence and monotonic offsets are trial-local. The limit is 8 KiB per payload, 256 KiB total and 1,000 entries per trial; invalid calls are misuse, and late calls do nothing. Python performs capture and emission under the context lock. The [log contract](../spec/README.md#trial-logs) defines the wire shape.
 - `ctx.span` validates a finished span and exposes recorded spans through `ctx.spans`. Parents precede children; `toolCalls` / `tool_calls` and `modelCalls` / `model_calls` preserve record order. The [agent-span contract](../spec/README.md#agent-spans) sets fields, limits, and JSON rules.
 - `@trialkit/core/otel` and `trialkit.core.otel` import explicitly collected finished spans from one trace. An optional origin makes times trial-relative; without one, times are omitted. They order parents first, detach missing parents, and ignore resources, events, and links. `@trialkit/core/ai-sdk` converts completed AI SDK results without an AI SDK runtime dependency.
 - `@trialkit/report-otel` exports recorded spans to an app-owned telemetry pipeline. Test collection stays separate from production tracing.
@@ -653,6 +654,8 @@ The adapters map the same core result through the capabilities of each runner.
 | Trial counts           | `trials` annotation                                            | `console.info` line                                     | `t.diagnostic`                                          | Verbose pass word and JUnit `trials` property; failures show counts in their message                            |
 | Closing error          | Fails the suite in `afterAll`                                  | Fails the file in `afterAll`                            | Fails the suite in `after`                              | Session summary and exit status; existing nonzero status is kept                                                |
 
+Failed or errored cases show bounded logs through Vitest annotations, Jest's once-only console output, node:test diagnostics or pytest report sections. Passing-case logs stay in the reporters and history report.
+
 Core bounds each trial with `trialTimeoutMs` / `trial_timeout_ms`, which defaults to 120 seconds. Node.js 22.23.4 also applies `--test-timeout` to the whole file, which the adapter cannot override. An explicit pytest timeout mark can terminate the process before closing.
 
 ### Selection and ordering
@@ -725,6 +728,7 @@ Every event has `type`, `schemaVersion`, `runId` and an ISO 8601 `time`. The tab
 
 - The dataset id defaults to the eval name. `configHash` is the SHA-256 of the canonical config and is present when `config` is. `CaseCompleted.inputHash` is absent when the case input is unknown. The `run` attachment holds a task call's input and output; an `undefined` attachment value becomes `null`.
 - `TrialCompleted.spans` contains recorded spans in order, with parents before children (section 6). `usageBy` separates task and scorer usage. `RunSummary` requires `usage` in TypeScript, while the event schema permits its absence.
+- Logs use ordinary `Attachment` events with the convention `trialkit.log.v1`; the name is not reserved. Logs before a skip or interruption remain in JSONL even without a trial completion. Logs have no inferred span parent, and offsets do not establish a total order with spans.
 - `stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal` or `error`; the first cause that stopped work wins. Schema version 1 also covers these additive fields and `inputHash` and `spans`. Bump it for a breaking change, not an added optional field; readers ignore unknown fields.
 - `RunStarted` comes first and `RunCompleted` last. A running case emits `CaseStarted`, then `TrialStarted`, attachments and `TrialCompleted` for each trial, then `CaseCompleted`. Checks follow the last case. Events of concurrent cases can interleave, including in definition suites.
 - A trial that calls `ctx.skip` has no `TrialCompleted` or span list; its usage still enters the run summary. A case skipped before starting emits only `CaseCompleted`. A case whose `filter` throws emits nothing and stops the run with `error`.
@@ -738,6 +742,7 @@ Reporters consume events, and JSON Lines records them for any runtime.
 - The console reporter and `jsonlFile` keep state per run and can be shared. `jsonl(sink)` is runtime-neutral and closes its sink once per run. Use a sink whose close is safe for each run, or a separate sink per run.
 - With a directory, `jsonlFile` creates `<slug>.<run id>.jsonl` for each run. The slug replaces each run of characters other than Unicode letters and digits, `_`, `.` and `-` with `-`. With a path, it creates the file exclusively and fails if it exists. Runner adapters default to `eval-results` when reporters are not supplied (section 10).
 - Python's `console_reporter` and `jsonl_file` validate their options and follow the same file naming and exclusive-creation rules. This also keeps pytest-xdist workers' files separate. The [TypeScript reporter reference](../packages/core/README.md#events-and-reporters), [file options](../packages/core/README.md#node-files) and [Python reference](../python/core/README.md#events-and-reporters) define the APIs.
+- The verbose console includes bounded logs. JUnit adds escaped per-trial logs to `system-out`. OpenTelemetry adds timed `trialkit.log` events to the trial span; MLflow ignores logs. JSONL remains the canonical complete record.
 
 ### Reading histories
 
@@ -758,7 +763,8 @@ Reports group recorded runs into trends and trial details.
 - Labels are free-form. The conventions are `model` (`<provider>:<model>`), `prompt` (`<id>@<version>+<text hash>`), `commit`, `branch` and `env`. `config` and `configHash` record the settings that ran, regardless of where those settings live.
 - `trialkit report` groups by eval and labels, config hash or config field. It shows trial pass-rate trends with 95% intervals, case-consistency and scorer-value histograms, the latest run, flips and incomplete runs. It also shows run usage, USD cost, scorer share, series totals and mean recorded metrics over completed trials.
 - A dataset hash or trial-policy change marks a run as not comparable to the previous completed run in its series; an incomplete run is not that predecessor. Label changes can be marked inside a series. Use the same `trials` and `earlyStop: false` for comparable rates. Both `report` and `compare` warn when a multi-trial early-stopped series can bias its pooled rate.
-- HTML is one self-contained file. Its run pages show config, case and trial details, scores and judge metadata, recorded tool calls and errors. A missing `run` attachment shows as not recorded. Text is escaped; text over 300 characters is clipped with a way to expand it. Markdown includes tool calls; JSON is the summary only. `readTrials` reads selected attachments for rendering.
+- HTML is one self-contained file. Its run pages show the source JSONL path, config, case and trial details, scores, judge metadata, a collapsed span tree, logs and errors. Missing evidence says not recorded; invalid span graphs and malformed logs produce warnings and are omitted. The selected-run read also warns about gaps in log sequence numbers. Span record order is authoritative. No log parents or missing prompts are inferred. A trial without completion keeps its logs and has no invented verdict.
+- HTML trace and log values preview 300 characters and expand to at most 4 KiB. Escaped fragments are capped at 256 KiB per trial and 10 MiB per report, with omission counts and a pointer to JSONL. Markdown names each run's source and uses indented trace rows and sequenced logs, at most 20 of each per trial, 300 characters per value and 64 KiB per report. Both escape recorded content. Collapsing is not redaction.
 - Filters bound the trial details. A date is UTC, a date-time without a zone uses local time, and an invalid calendar date is an argument error. See the [report reference](../packages/cli/README.md#report) for options and formats.
 
 ### Comparing runs

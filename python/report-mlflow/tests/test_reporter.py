@@ -69,6 +69,24 @@ def rate_metrics(name: str, passes: int, n: int) -> dict[str, float]:
 
 class TestTheMlflowRun:
     @asynctest
+    async def test_does_not_send_trial_logs(self) -> None:
+        fake, reporter = setup()
+
+        def task(value: str, ctx: TrialContext) -> str:
+            ctx.log("local-only-evidence")
+            return value
+
+        definition = EvalDefinition(
+            name="logs",
+            dataset=Dataset(cases=[EvalCase(id="c", input="right", expected="right")]),
+            task=task,
+            scorers=[exact],
+        )
+        result = await run_eval(definition, reporters=[reporter])
+        assert result.reporter_errors == ()
+        assert "local-only-evidence" not in str(fake.calls)
+
+    @asynctest
     async def test_has_the_eval_the_run_id_the_dataset_hash_and_the_labels_as_tags(self) -> None:
         fake, reporter = setup()
         events, _ = await run_with(reporter)

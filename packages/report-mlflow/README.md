@@ -52,6 +52,8 @@ The reporter validates options at construction; `host`, experiment selector, `ru
 
 On `RunStarted`, the reporter creates the MLflow run and logs initial params. On `RunCompleted`, it logs final tags, metrics, judge params, marks the run `FINISHED`, then sends trace assessments. A reporter failure stops reporting that core run, records a reporter error, and never changes its eval outcome.
 
+The reporter ignores trial log attachments. Keep a JSON Lines reporter to retain them locally.
+
 | MLflow run field | Value                                                                                                                |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Experiment       | `experimentId`, or the found/created `experimentName`.                                                               |

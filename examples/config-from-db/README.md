@@ -118,6 +118,14 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 
 No flips since the previous completed run of each series.
 
+Source JSONL for run 81fb8293-356d-4f61-bf80-af3a09fb5632: examples/config-from-db/history/ticket-category.81fb8293-356d-4f61-bf80-af3a09fb5632.jsonl
+
+Source JSONL for run f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04: examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl
+
+Source JSONL for run 05b9d3af-aafc-4e90-86c3-c6db4465a9ea: examples/config-from-db/history/ticket-category.05b9d3af-aafc-4e90-86c3-c6db4465a9ea.jsonl
+
+Source JSONL for run e81bb33f-e10b-45ed-b49e-3da2bb2d39c5: examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl
+
 <!-- report:end -->
 
 `--by config,configName` makes one series per config hash and row name. Production passed all 7 cases in both recordings. The candidate failed `crash-and-charge` and `feature-and-login` in both.

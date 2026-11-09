@@ -971,6 +971,40 @@ describe('otelReporter', () => {
     expect(named(spans, 'chat').attributes).toEqual({});
   });
 
+  it('records valid trial logs as timed span events, including before skip', async () => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      caseStarted('r1', 10, 'c1'),
+      trialStarted('r1', 20, 'c1'),
+      ev('r1', 21, {
+        type: 'Attachment',
+        caseId: 'c1',
+        trial: 1,
+        name: 'trialkit.log.v1',
+        value: { sequence: 1, offsetMs: 979.999999, message: 'hello', data: { n: 3 } },
+      }),
+      ev('r1', 22, {
+        type: 'Attachment',
+        caseId: 'c1',
+        trial: 1,
+        name: 'trialkit.log.v1',
+        value: { sequence: 0, offsetMs: 0, message: 'bad' },
+      }),
+      caseCompleted('r1', 1100, 'c1', 'skip'),
+      runCompleted('r1', 1101, true),
+    ]);
+    const trial = named(await finished(), 'trialkit.trial c1 #1');
+    expect(trial.events).toHaveLength(1);
+    expect(trial.events[0]?.name).toBe('trialkit.log');
+    expect(trial.events[0]?.attributes).toEqual({
+      'trialkit.log.sequence': 1,
+      'trialkit.log.message': 'hello',
+      'trialkit.log.data': '{"n":3}',
+    });
+    expect(trial.events[0]?.time).toEqual([Math.floor(T0 / 1000), 999999999]);
+  });
+
   it('works with no tracer option, and rejects an object that is not a tracer', () => {
     expect(() => otelReporter()).not.toThrow();
     expect(() => otelReporter({ tracer: {} as never })).toThrow(TypeError);

@@ -1,0 +1,40 @@
+{
+  "spans": [
+    {
+      "name": "chat <script>",
+      "spanId": "model",
+      "start": 1.25,
+      "end": 3.5,
+      "attributes": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "example",
+        "gen_ai.input.messages": [{ "role": "user", "content": "<hello>" }]
+      },
+      "status": "ok"
+    },
+    {
+      "name": "lookup",
+      "spanId": "tool",
+      "parentSpanId": "model",
+      "attributes": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "lookup",
+        "gen_ai.tool.call.arguments": { "query": "snow ☃" },
+        "error.type": "LookupError",
+        "exception.message": "not found"
+      },
+      "status": "error"
+    },
+    { "name": "other", "spanId": "other", "attributes": {}, "status": "ok" }
+  ],
+  "logs": [
+    { "sequence": 1, "offsetMs": 0.5, "message": "before <lookup>", "data": { "count": 3 } },
+    { "sequence": 2, "offsetMs": 4, "message": "finished" }
+  ],
+  "invalidLogs": [
+    { "sequence": 0, "offsetMs": 0, "message": "bad sequence" },
+    { "sequence": 1, "offsetMs": -1, "message": "bad offset" },
+    { "sequence": 1, "offsetMs": 0, "message": "null data", "data": null },
+    { "sequence": 1, "offsetMs": 0, "message": "extra field", "level": "info" }
+  ]
+}

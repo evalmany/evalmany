@@ -70,7 +70,7 @@ Each block has its own policy, run, and report series. Use a separately named bl
 | `it.for(rows)(name, body)` | One case per row; `$key` or `$a.b` expands fields, row marks apply, and the body receives `(row, ctx)`.                              |
 | `it.only`, `it.skip`       | Runner selection; excluded cases can make checks partial.                                                                            |
 
-A new context is passed on each trial, with `caseId`, `trial`, `signal`, `traceId`, `attach`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run`, and `score`.
+A new context is passed on each trial, with `caseId`, `trial`, `signal`, `traceId`, `attach`, `log`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run`, and `score`.
 
 - `await run(input)` calls the task and records a `run` attachment. Input must be JSON; the first call sets the case input, which must stay the same across trials. An unawaited or unsettled call makes the trial an error even if the body also fails.
 - `await score(scorer, output, expected?)` records a score and throws on failure. An unawaited or unsettled call is an error.
@@ -115,6 +115,8 @@ A returning body passes; throws follow the shared [outcome](https://github.com/l
 | Infrastructure error | `InfrastructureError: 0/0 trials passed, 1 error, needs 2; <reason>`, with the task stack and cause.                          |
 | Misuse               | Keeps its error class and call frame, e.g. `TypeError: ... run() was not awaited`.                                            |
 | Skip / warning       | `ctx.skip(note)` for skip or xfail; warning annotation for xpass or partly skipped checks.                                    |
+
+Failed or errored cases add a bounded `logs` annotation before the error. Passing-case logs stay in reporters and the history report.
 
 The `afterAll` hook fails the suite for reporter errors, early stop, no verdict despite cases running, failed or errored checks whose test did not run, checks partial because a case skipped while running, or a token budget with no reported tokens. Runner-excluded cases do not themselves fail the hook. Check failures and definition-form case failures use the declaration stack.
 

@@ -15,6 +15,7 @@ import { type Html, html, raw } from './markup.js';
 import { seriesEarlyStopWarning } from './rates.js';
 import { CASES_STYLE, caseList } from './run-cases.js';
 import { configDetails } from './run-config.js';
+import { TRACE_STYLE, type TraceBudget, traceBudget } from './trace.js';
 import type {
   EvalSummary,
   HistorySummary,
@@ -55,6 +56,7 @@ export function renderHtml(summary: HistorySummary, trials?: Trials): string {
     })),
   }));
   const anchors = pageAnchors(summary, trials);
+  const budget = traceBudget();
   const page = html`<!doctype html>
 <html lang="en">
 <head>
@@ -62,7 +64,7 @@ export function renderHtml(summary: HistorySummary, trials?: Trials): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>trialkit report</title>
-<style>${raw(STYLE)}${raw(CASES_STYLE)}</style>
+<style>${raw(STYLE)}${raw(CASES_STYLE)}${raw(TRACE_STYLE)}</style>
 </head>
 <body>
 <main>
@@ -78,7 +80,8 @@ ${
 ${summary.evals.length === 0 && html`<p>No runs to report.</p>`}
 ${evals.map(({ evalSummary, items }, index) => evalSection(evalSummary, index, items, summary.mark, anchors))}
 </div>
-${trials && evals.map(({ evalSummary, items }, index) => runPages(index, evalSummary.name, items, anchors, trials))}
+${trials && evals.map(({ evalSummary, items }, index) => runPages(index, evalSummary.name, items, anchors, trials, budget))}
+${(budget.omittedSpans > 0 || budget.omittedLogs > 0) && html`<p>${budget.omittedSpans} span(s) and ${budget.omittedLogs} log(s) omitted; see source JSONL.</p>`}
 </main>
 </body>
 </html>
@@ -152,6 +155,7 @@ function runPages(
   items: readonly ChartSeries[],
   anchors: Anchors,
   trials: Trials,
+  budget: TraceBudget,
 ): Html {
   return html`${items.flatMap((item) =>
     item.series.runs.map((run) => {
@@ -162,7 +166,7 @@ function runPages(
 <p><a href="#eval-${evalIndex}">← Back to the report</a></p>
 ${runHeader(evalName, item, run)}
 <h3>Cases</h3>
-${caseList(run.cases, trials.get(run.runId))}
+${caseList(run.cases, trials.get(run.runId), budget)}
 </section>`
       );
     }),
@@ -176,6 +180,7 @@ function runHeader(evalName: string, { series, colorIndex }: ChartSeries, run: S
   return html`<h2>${evalName}</h2>
 <p>${seriesLabel(series, colorIndex)}</p>
 <p class="muted">Started ${timeText(run.time)} UTC · run <code>${run.runId}</code></p>
+<p class="muted">Source JSONL: <code>${run.file}</code></p>
 <p>${outcomes(run)}</p>
 ${flags.text !== '' && html`<p>${flags}</p>`}
 <p class="muted">${labels.length === 0 ? 'No labels.' : html`Labels: ${labels.map(([name, value], i) => html`${i > 0 && ' '}<code>${name}=${value}</code>`)}`}</p>

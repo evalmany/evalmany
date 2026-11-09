@@ -1,6 +1,7 @@
 import { failureReason, isFailure, isSkipSignal, skipSignal, toErrorInfo } from './errors.js';
 import type { EventBus } from './events.js';
 import { ATTACHMENT_LEVELS, eventProblem, RUN_LEVELS } from './json.js';
+import { createLog, LOG_ATTACHMENT } from './logs.js';
 import { misuse } from './marks.js';
 import { parseScore } from './score.js';
 import { type Span, validateSpan } from './spans.js';
@@ -29,6 +30,7 @@ export interface TrialInput<I, E> {
   signal: AbortSignal;
   timeoutMs: number;
   bus: EventBus;
+  origin: { clock: { now(): number }; started: number };
 }
 
 /** Why a trial of a runner adapter does not run when `setTimeout` is fake (`refusedForFakeTimers`). */
@@ -55,6 +57,8 @@ export interface TrialSkipped {
   /** The tokens that the trial used before it skipped. They count toward the run; no trial result records them. */
   usage: TokenUsage;
   usageBy?: TrialResult['usageBy'];
+  /** Attachments emitted before the skip, for runner diagnostics. */
+  attachments: readonly Attachment[];
 }
 
 /**
@@ -101,7 +105,7 @@ export async function runTrial<I, E>(
   input: TrialInput<I, E>,
   work: (frame: TrialFrame) => Promise<TrialVerdict>,
 ): Promise<TrialEnd> {
-  const { evalCase, trial, signal, timeoutMs, bus } = input;
+  const { evalCase, trial, signal, timeoutMs, bus, origin } = input;
   const controller = new AbortController();
   const onAbort = () => controller.abort(signal.reason);
   if (signal.aborted) onAbort();
@@ -122,6 +126,8 @@ export async function runTrial<I, E>(
   const attachments: Attachment[] = [];
   const spans: Span[] = [];
   let spanBytes = 2;
+  let logCount = 0;
+  let logBytes = 0;
   const refuseMutation = () => false;
   const spanView: readonly Span[] = new Proxy(spans, {
     set: refuseMutation,
@@ -152,6 +158,19 @@ export async function runTrial<I, E>(
     attach(name, value) {
       if (ended) return;
       attach(name, checkedAttachment(name, value));
+    },
+    log(message, data) {
+      if (ended) return;
+      const checked = createLog(
+        message,
+        data,
+        logCount + 1,
+        Math.max(0, origin.clock.now() - origin.started),
+        logBytes,
+      );
+      logCount++;
+      logBytes = checked.bytes;
+      attach(LOG_ATTACHMENT, checked.entry);
     },
     span(value) {
       if (ended) return;
@@ -239,8 +258,7 @@ export async function runTrial<I, E>(
 
   // The clock of the start of the trial, as the timer: fake timers that the body installs replace
   // `performance`, and their time would make the duration negative.
-  const clock = performance;
-  const started = clock.now();
+  const { clock, started } = origin;
   const result: TrialResult = { trial, outcome: 'error', scores: [], durationMs: 0, attachments };
   let stopped = false;
   try {
@@ -252,6 +270,7 @@ export async function runTrial<I, E>(
       const by = usageBy();
       return {
         skip: error.message,
+        attachments,
         usage: usage.snapshot(),
         ...(by !== undefined && { usageBy: by }),
       };

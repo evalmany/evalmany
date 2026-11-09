@@ -3,6 +3,7 @@
 // module so that a shared fixture can test them without a run. They use only ECMAScript.
 import { skippedWhileRunning } from './checks.js';
 import { failureReason, isMisuse, quietInfrastructureError } from './errors.js';
+import { formatLogs, SKIPPED_LOGS, type SkippedLogs } from './logs.js';
 import { hidden, read } from './marks.js';
 import type {
   CaseOutcome,
@@ -26,7 +27,7 @@ export type TestReport = (
   | { status: 'pass'; warning?: string }
   | { status: 'skip'; message: string }
   | { status: 'fail'; error: Error }
-) & { case?: { outcome: CaseOutcome; trials: string } };
+) & { case?: { outcome: CaseOutcome; trials: string; logs?: string[] } };
 
 /** What a case report needs besides the result of the case. */
 export interface ReportContext {
@@ -82,10 +83,12 @@ export function caseReport(
   failure?: Error,
 ): TestReport {
   const reason = result.reason ?? result.outcome;
+  const logs = result.outcome === 'fail' || result.outcome === 'error' ? caseLogs(result) : [];
   const shown = {
     case: {
       outcome: result.outcome,
       trials: trialCounts(result.passes, result.failures, result.errors),
+      ...(logs.length > 0 && { logs }),
     },
   };
   switch (result.outcome) {
@@ -102,6 +105,25 @@ export function caseReport(
     case 'skip':
       return { status: 'skip', message: reason, ...shown };
   }
+}
+
+function caseLogs(result: CaseResult): string[] {
+  const lines: string[] = [];
+  let remaining = 4096;
+  const skipped = (result as CaseResult & { [SKIPPED_LOGS]?: SkippedLogs })[SKIPPED_LOGS];
+  const trials = skipped === undefined ? result.trials : [...result.trials, skipped];
+  for (const trial of trials) {
+    for (const line of formatLogs(trial.attachments)) {
+      const text = `trial ${trial.trial}: ${line}`;
+      if (text.length + 1 > remaining) {
+        lines.push('More logs omitted; see source JSONL');
+        return lines;
+      }
+      lines.push(text);
+      remaining -= text.length + 1;
+    }
+  }
+  return lines;
 }
 
 /**

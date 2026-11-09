@@ -45,7 +45,9 @@ trialkit report eval-history --by model --last 30
 trialkit report eval-history --format markdown --out summary.md
 ```
 
-A report groups runs by eval and series, shows pass-rate trends, score and consistency distributions, usage and cost totals, recorded metric means, changes, the latest run, and recorded tool calls when available. Markdown shows usage as one table per eval, without columns that are unknown for every series; HTML also lists each run. A shown unknown value is `unknown`, not zero. It warns and skips unusable lines or files; incomplete runs are shown but do not contribute to trends, distributions, or flips.
+A report groups runs by eval and series, shows pass-rate trends, score and consistency distributions, usage and cost totals, recorded metric means, changes, the latest run, and recorded spans and logs when available. Markdown shows usage as one table per eval, without columns that are unknown for every series; HTML also lists each run. A shown unknown value is `unknown`, not zero. It warns and skips unusable lines or evidence; incomplete runs are shown but do not contribute to trends, distributions, or flips.
+
+HTML uses static disclosure controls for each trace and log list. Values show a 300-character preview and at most 4 KiB when expanded. Trace and log fragments use at most 256 KiB per trial and 10 MiB per report. Markdown shows at most 20 spans and 20 logs per trial, 300 characters per value and 64 KiB per report. Each run names its unchanged source JSONL; Markdown uses forward slashes in paths. HTML and Markdown validate selected-run logs and warn about malformed logs and sequence gaps; JSON reads the summary only. Capture is opt-in; redact before recording. A collapsed value is not redacted.
 
 | Option              | Default                                             | Meaning                                                                                                       |
 | ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -112,10 +114,10 @@ The package root exports these functions:
 
 | Export                                    | Contract                                                                                                                                    |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readHistory(paths)`                      | Reads the same files and directories as the commands and returns `{ runs, warnings }`; invalid history is reported in `warnings`.           |
+| `readHistory(paths)`                      | Reads files without attachments and returns `{ runs, warnings }`; warnings cover invalid lines and spans.                                   |
 | `summarizeHistory(runs, options?)`        | Builds the report model. `SummaryOptions`: `by` (`['model', 'prompt']`), `mark` (prompt when appropriate), `evalName`, `since`, and `last`. |
-| `readTrials(summary)`                     | Reads the selected runs' task attachments and tool calls for report rendering.                                                              |
-| `renderReport(summary, format?, trials?)` | Renders `html` (default) or `markdown`; trials add HTML run pages and tool calls.                                                           |
+| `readTrials(summary, onWarning?)`         | Reads selected runs' task attachments, validated spans and logs. Calls `onWarning` for malformed logs and sequence gaps.                    |
+| `renderReport(summary, format?, trials?)` | Renders `html` (default) or `markdown`; trials add trace and log evidence.                                                                  |
 | `compareRuns(base, head, options?)`       | Builds a comparison. `CompareOptions`: `by` (`['model']`), `gateFlips` (`['regression']`), `gateRate` (`true`), and `maxCost` (off).        |
 | `renderComparison(comparison, format?)`   | Renders `text` (default) or `markdown`; serialize the returned models with `JSON.stringify` for JSON.                                       |
 

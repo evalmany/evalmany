@@ -1,10 +1,14 @@
 // Helpers for trialkit packages and for custom scorers, so that no package needs its own copy.
 // They use only ECMAScript and web APIs, so they run in every runtime. The package exports this
 // file as `@trialkit/core/util`.
+import { describeValue } from './describe.js';
 import { canonicalText, NotJson } from './json.js';
 import { misuse } from './marks.js';
 
+export { describeValue } from './describe.js';
 export { isPlainObject } from './json.js';
+export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry } from './logs.js';
+export { validateSpans } from './spans.js';
 
 /**
  * JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in
@@ -29,18 +33,6 @@ export async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-const MAX_DESCRIBED = 200;
-
-/**
- * Describes any value for an error message or a reason: its JSON text, clipped to 200 characters.
- * Never throws, whatever the value is: a `bigint`, a cycle, a getter or a Proxy that throws.
- */
-export function describeValue(value: unknown): string {
-  const text = jsonText(value);
-  const chars = Array.from(text);
-  return chars.length > MAX_DESCRIBED ? `${chars.slice(0, MAX_DESCRIBED).join('')}…` : text;
 }
 
 /**
@@ -78,53 +70,4 @@ export function misuseError(message: string, options?: { cause?: unknown }): Typ
   // test runner points at the code that found the mistake, not at this function.
   Error.captureStackTrace?.(error, misuseError);
   return error;
-}
-
-/** The text of a JSON string, with its quotes: a backslash takes the next character with it. */
-const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
-
-const NUL = '\u0000';
-/** The start of a string that `jsonText` marked: the quote, and NUL as JSON writes it. */
-const MARKED = '"\\u0000';
-
-function jsonText(value: unknown): string {
-  try {
-    if (typeof value === 'bigint') return `${value}n`;
-    // JSON.stringify throws on a bigint inside the value, and writes a number that is not finite as
-    // `null`, which would hide the value that is wrong. The replacer writes a bigint as text, and
-    // such a number as a mark: NUL and the number. A string of the value that starts with NUL gets
-    // a second NUL, so that no string of the value looks like a mark. `marked` says that the last
-    // step has work to do.
-    let marked = false;
-    const json = JSON.stringify(value, (_key, member: unknown) => {
-      if (typeof member === 'bigint') return `${member}n`;
-      if (typeof member === 'number' && !Number.isFinite(member)) {
-        marked = true;
-        return `${NUL}${member}`;
-      }
-      const text = member instanceof String ? member.valueOf() : member;
-      if (typeof text === 'string' && text.startsWith(NUL)) {
-        marked = true;
-        return `${NUL}${text}`;
-      }
-      return member;
-    });
-    if (json === undefined) return String(value);
-    return marked ? json.replace(JSON_STRING, unmarked) : json;
-  } catch {
-    try {
-      return Object.prototype.toString.call(value);
-    } catch {
-      return '[unprintable value]';
-    }
-  }
-}
-
-/** A string of the text that `jsonText` marked, as it must read: the number, or the string. */
-function unmarked(token: string, at: number, json: string): string {
-  // The replacer cannot change a key, and only a key has a colon after it.
-  if (!token.startsWith(MARKED) || json[at + token.length] === ':') return token;
-  const rest = token.slice(MARKED.length);
-  // `"\u0000\u0000x"` is the string `\u0000x` of the value, and `"\u0000NaN"` is the mark of `NaN`.
-  return rest.startsWith('\\u0000') ? `"${rest}` : rest.slice(0, -1);
 }

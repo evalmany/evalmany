@@ -1,3 +1,4 @@
+import { sep } from 'node:path';
 import {
   breakTexts,
   caseText,
@@ -9,54 +10,109 @@ import {
   timeText,
 } from './format.js';
 import { seriesEarlyStopWarning } from './rates.js';
-import { valueText } from './run-cases.js';
-import type { EvalSummary, HistorySummary, SeriesRun, SeriesSummary, Trials } from './types.js';
+import {
+  escapeMarkdown,
+  type MarkdownTraceBudget,
+  markdownTraceBudget,
+  traceMarkdown,
+} from './trace.js';
+import type {
+  EvalSummary,
+  HistorySummary,
+  SeriesRun,
+  SeriesSummary,
+  TrialRecord,
+  Trials,
+} from './types.js';
+
 import { judgeShareText, metricMeans, numberText, seriesUsage } from './usage.js';
 import { label } from './util.js';
+
+export { escapeMarkdown } from './trace.js';
 
 const BLOCKS = '▁▂▃▄▅▆▇█';
 /** Per series, the flips that get a table row; one more row counts the rest. */
 const MAX_FLIP_ROWS = 20;
+const encoder = new TextEncoder();
 
 /**
  * GitHub-flavored Markdown, for `$GITHUB_STEP_SUMMARY` or a pull request comment: per eval, a table
- * with the latest completed run of each series, a sparkline, flips, and recorded tool calls.
+ * with the latest completed run of each series, a sparkline, flips, recorded spans and logs.
  */
 export function renderMarkdown(summary: HistorySummary, trials?: Trials): string {
   const lines = ['## trialkit report', '', overviewText(summary).join(' '), ''];
+  const budget = markdownTraceBudget();
   if (summary.evals.length === 0) lines.push('No runs to report.', '');
   for (const evalSummary of summary.evals) {
     lines.push(...evalLines(evalSummary, summary.mark));
-    if (trials) lines.push(...toolLines(evalSummary, trials));
+    lines.push(...traceLines(evalSummary, trials, budget));
   }
-  return `${lines.join('\n').trimEnd()}\n`;
+  if (budget.omittedSpans > 0 || budget.omittedLogs > 0) {
+    lines.push(
+      `${budget.omittedSpans} span(s) and ${budget.omittedLogs} log(s) omitted; see source JSONL.`,
+      '',
+    );
+  }
+  return boundedReport(lines);
 }
 
-function toolLines({ series }: EvalSummary, trials: Trials): string[] {
+function boundedReport(lines: string[]): string {
+  const report = `${lines.join('\n').trimEnd()}\n`;
+  const limit = 64 * 1024;
+  if (encoder.encode(report).byteLength <= limit) return report;
+  const kept: string[] = [];
+  let bytes = 0;
+  for (const line of lines) {
+    const size = encoder.encode(`${line}\n`).byteLength;
+    if (bytes + size > limit - 160) break;
+    kept.push(line);
+    bytes += size;
+  }
+  return `${kept.join('\n').trimEnd()}\n\n${lines.length - kept.length} report line(s) omitted; see source JSONL.\n`;
+}
+
+function traceLines(
+  { series }: EvalSummary,
+  trials: Trials | undefined,
+  budget: MarkdownTraceBudget,
+): string[] {
   const lines: string[] = [];
   for (const { runs } of series) {
-    for (const run of runs) appendRunToolLines(lines, run, trials);
+    for (const run of runs) {
+      const source = `Source JSONL for run ${escapeMarkdown(run.runId)}: ${escapeMarkdown(run.file.split(sep).join('/'))}`;
+      const sourceBytes = encoder.encode(`${source}\n\n`).byteLength;
+      lines.push(source, '');
+      budget.remaining = Math.max(0, budget.remaining - sourceBytes);
+      for (const [caseId, records] of trials?.get(run.runId) ?? []) {
+        for (const trial of records) {
+          appendTrialTrace(lines, run.runId, caseId, trial, budget);
+        }
+      }
+    }
   }
   return lines;
 }
 
-function appendRunToolLines(lines: string[], run: SeriesRun, trials: Trials): void {
-  for (const [caseId, records] of trials.get(run.runId) ?? []) {
-    for (const trial of records) {
-      const calls = trial.toolCalls;
-      if (!calls?.length) continue;
-      lines.push(
-        `**Tool calls** in run ${escapeMarkdown(run.runId)}, case ${escapeMarkdown(caseId)}, trial ${trial.trial}:`,
-        '',
-      );
-      for (const call of calls) {
-        lines.push(
-          `- ${escapeMarkdown(call.name ?? 'null')}: arguments ${escapeMarkdown(valueText(call.arguments))}; result ${escapeMarkdown(valueText(call.result))}; error ${call.error === true ? 'yes' : 'no'}`,
-        );
-      }
-      lines.push('');
-    }
+function appendTrialTrace(
+  lines: string[],
+  runId: string,
+  caseId: string,
+  trial: TrialRecord,
+  budget: MarkdownTraceBudget,
+): void {
+  if (!(trial.spans?.length || trial.logs?.length)) return;
+  const run = escapeMarkdown(Array.from(runId).slice(0, 300).join(''));
+  const id = escapeMarkdown(Array.from(caseId).slice(0, 300).join(''));
+  const heading = `**Trace and logs** in run ${run}, case ${id}, trial ${trial.trial}${trial.outcome === undefined ? ' (No trial completion recorded)' : ''}:`;
+  const headingBytes = encoder.encode(`${heading}\n\n\n`).byteLength;
+  if (headingBytes + 128 > budget.remaining) {
+    budget.omittedSpans += trial.spans?.length ?? 0;
+    budget.omittedLogs += trial.logs?.length ?? 0;
+    return;
   }
+  budget.remaining -= headingBytes;
+  const trace = traceMarkdown(trial, budget);
+  if (trace.length > 0) lines.push(heading, '', ...trace, '');
 }
 
 function evalLines({ name, series }: EvalSummary, mark: readonly string[]): string[] {
@@ -266,9 +322,4 @@ function incompleteLines(series: readonly SeriesSummary[]): string[] {
 
 function row(cells: readonly string[]): string {
   return `| ${cells.join(' | ')} |`;
-}
-
-/** Escapes the characters that Markdown or a table would read as syntax. */
-export function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_[\]<>|#~&]/g, '\\$&').replace(/\s*[\r\n]+\s*/g, ' ');
 }

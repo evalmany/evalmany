@@ -2,6 +2,8 @@ import { evaluateCheck, skippedWhileRunning } from './checks.js';
 import { EventBus, type Reporter } from './events.js';
 import { datasetHash, recordedConfig } from './hash.js';
 import { canonicalText } from './json.js';
+import { LOG_ATTACHMENT, SKIPPED_LOGS, type SkippedLogs } from './logs.js';
+import { hidden } from './marks.js';
 import { decide, type ResolvedPolicy, requiredPasses, resolveConcurrency } from './policy.js';
 import { failureDetail } from './report.js';
 import {
@@ -269,6 +271,9 @@ export async function openRun<I, E>(
           : { ...emptyResult(evalCase), outcome: 'skip' as const, reason: skipReason };
       const inputHash = await inputHashOf(evalCase, skipReason === undefined);
       const result: CaseResult = { ...ran, ...(inputHash !== undefined && { inputHash }) };
+      const skippedLogs = (ran as CaseResult & { [SKIPPED_LOGS]?: SkippedLogs })[SKIPPED_LOGS];
+      if (skippedLogs !== undefined)
+        Object.defineProperty(result, SKIPPED_LOGS, hidden(skippedLogs));
       // A case that ends after finish() (for example, when runEval stopped on an error) is not recorded.
       if (finished !== undefined) return result;
       results.set(evalCase.id, result);
@@ -297,9 +302,10 @@ export async function openRun<I, E>(
     evalCase: EvalCase<I, E>,
     trial: number,
     signal: AbortSignal,
+    origin: TrialInput<I, E>['origin'],
   ): TrialEnd | Promise<TrialEnd> {
     const refused = refuseFakeTimers ? refusedForFakeTimers(trial) : undefined;
-    return refused ?? form.trial({ evalCase, trial, signal, timeoutMs, bus });
+    return refused ?? form.trial({ evalCase, trial, signal, timeoutMs, bus, origin });
   }
 
   async function runTrials(
@@ -317,11 +323,12 @@ export async function openRun<I, E>(
       shouldContinue(result, policy)
     ) {
       const trial = result.trials.length + 1;
-      bus.emit({ type: 'TrialStarted', caseId: evalCase.id, trial });
+      const origin = { clock: bus.clock, started: bus.clock.now() };
+      bus.emit({ type: 'TrialStarted', caseId: evalCase.id, trial }, origin.started);
       let end: TrialEnd;
       activeTrials++;
       try {
-        end = await startTrial(evalCase, trial, signal);
+        end = await startTrial(evalCase, trial, signal, origin);
       } finally {
         activeTrials--;
       }
@@ -346,9 +353,21 @@ export async function openRun<I, E>(
   function skipped(evalCase: EvalCase<I, E>, result: CaseResult, end: TrialSkipped): CaseResult {
     addUsage(end.usage, end.usageBy);
     const verdict = decide(result.passes, result.passes + result.failures, policy);
-    return verdict === undefined
-      ? { ...result, outcome: 'skip', reason: end.skip }
-      : { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
+    const ended =
+      verdict === undefined
+        ? { ...result, outcome: 'skip' as const, reason: end.skip }
+        : { ...result, ...caseVerdict(evalCase, result, verdict, policy) };
+    if (ended.outcome === 'fail' || ended.outcome === 'error') {
+      Object.defineProperty(
+        ended,
+        SKIPPED_LOGS,
+        hidden({
+          trial: result.trials.length + 1,
+          attachments: end.attachments.filter((attachment) => attachment.name === LOG_ATTACHMENT),
+        }),
+      );
+    }
+    return ended;
   }
 
   /**

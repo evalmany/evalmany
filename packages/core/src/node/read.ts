@@ -57,6 +57,11 @@ export interface ReadRunsOptions {
    * option, so the problems of a file do not depend on it.
    */
   attachments?: readonly string[];
+  /**
+   * Run ids to include. Default: all. An empty list selects no runs. Events and attachments with an
+   * unselected run id are omitted without a problem.
+   */
+  runIds?: readonly string[];
 }
 
 const INVALID_JSON = 'invalid JSON';
@@ -119,7 +124,7 @@ export function readRuns(
       `readRuns: paths must be an array of non-empty strings, got ${describeValue(paths)}`,
     );
   }
-  const { attachments } = options;
+  const { attachments, runIds } = options;
   if (
     attachments !== undefined &&
     !(Array.isArray(attachments) && attachments.every((name) => typeof name === 'string'))
@@ -128,13 +133,25 @@ export function readRuns(
       `readRuns: attachments must be an array of strings, got ${describeValue(attachments)}`,
     );
   }
-  return read(paths, options);
+  if (
+    runIds !== undefined &&
+    !(Array.isArray(runIds) && runIds.every((id) => typeof id === 'string' && id !== ''))
+  ) {
+    throw new TypeError(
+      `readRuns: runIds must be an array of non-empty strings, got ${describeValue(runIds)}`,
+    );
+  }
+  return read(paths, options, runIds === undefined ? undefined : new Set(runIds));
 }
 
-async function* read(paths: readonly string[], options: ReadRunsOptions): AsyncGenerator<FileRuns> {
+async function* read(
+  paths: readonly string[],
+  options: ReadRunsOptions,
+  runIds: ReadonlySet<string> | undefined,
+): AsyncGenerator<FileRuns> {
   const firstFileOf = new Map<string, string>();
   for (const file of await findFiles(paths)) {
-    const { runs, problems } = await readFileRuns(file, options);
+    const { runs, problems } = await readFileRuns(file, options, runIds);
     const fresh: ReadRun[] = [];
     for (const run of runs) {
       const first = firstFileOf.get(run.runId);
@@ -203,6 +220,7 @@ async function realPath(path: string): Promise<string> {
 async function readFileRuns(
   file: string,
   options: ReadRunsOptions,
+  runIds: ReadonlySet<string> | undefined,
 ): Promise<Omit<FileRuns, 'file'>> {
   const collected = new Map<string, Collected>();
   const problems: ReadProblem[] = [];
@@ -210,7 +228,7 @@ async function readFileRuns(
   try {
     for await (const { number, text } of contentLines(file)) {
       last = number;
-      const reason = addLine(collected, text, options);
+      const reason = addLine(collected, text, options, runIds);
       if (reason !== undefined) problems.push({ line: number, reason });
     }
   } catch (error) {
@@ -292,8 +310,16 @@ function addLine(
   runs: Map<string, Collected>,
   text: string,
   { check, attachments }: ReadRunsOptions,
+  runIds: ReadonlySet<string> | undefined,
 ): string | undefined {
-  const event = parseEvent(text);
+  const parsed = parseJsonLine(text);
+  if (parsed.reason !== undefined) return parsed.reason;
+  const { value } = parsed;
+  if (runIds !== undefined && isPlainObject(value)) {
+    const { runId } = value;
+    if (typeof runId === 'string' && runId !== '' && !runIds.has(runId)) return undefined;
+  }
+  const event = eventOf(value);
   if (typeof event === 'string') return event;
   if (event.type === 'Attachment') {
     keepAttachment(runs, event, attachments);
@@ -326,10 +352,7 @@ export function parseJsonLine(
 }
 
 /** The event on the line, or why the line is not an event that this reader supports. */
-function parseEvent(text: string): TrialkitEvent | string {
-  const parsed = parseJsonLine(text);
-  if (parsed.reason !== undefined) return parsed.reason;
-  const { value } = parsed;
+function eventOf(value: unknown): TrialkitEvent | string {
   if (!isPlainObject(value)) return NOT_AN_EVENT;
   const { type, schemaVersion, runId } = value;
   if (typeof type !== 'string') return NOT_AN_EVENT;

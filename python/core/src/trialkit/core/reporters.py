@@ -18,6 +18,8 @@ from trialkit.core.events import (
     RunStarted,
 )
 from trialkit.core.jsontext import json_text
+from trialkit.core.logs import LOG_ATTACHMENT, format_logs, is_log_entry
+from trialkit.core.results import Attachment
 from trialkit.core.util import describe_value
 
 _MAX_SLUG = 100
@@ -134,18 +136,28 @@ class _Console:
         self._write = write if write is not None else _print
         self._verbose = verbose
         # The title and the lines of each run that has not ended yet, by run id.
-        self._runs: dict[str, tuple[str, list[str]]] = {}
+        self._runs: dict[str, tuple[str, list[str], dict[str, dict[int, list[Attachment]]]]] = {}
 
     def on_event(self, event: Event) -> None:
         run_id = event["runId"]
         if event["type"] == "RunStarted":
-            self._runs[run_id] = (_title(event), [])
+            self._runs[run_id] = (_title(event), [], {})
         run = self._runs.get(run_id)
         if run is None:
             return
-        title, lines = run
+        title, lines, logs = run
+        if (
+            self._verbose
+            and event["type"] == "Attachment"
+            and event["name"] == LOG_ATTACHMENT
+            and is_log_entry(event["value"])
+        ):
+            entries = logs.setdefault(event["caseId"], {}).setdefault(event["trial"], [])
+            entries.append(Attachment(event["name"], event["value"]))
         if event["type"] == "CaseCompleted" and (self._verbose or event["outcome"] != "pass"):
             lines.append(_line(event))
+            for trial, entries in logs.pop(event["caseId"], {}).items():
+                lines.extend(f"    trial {trial}: {text}" for text in format_logs(entries))
         if event["type"] == "CheckCompleted":
             lines.append(_line(event))
         if event["type"] == "RunCompleted":

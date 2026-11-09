@@ -77,6 +77,29 @@ PASSING = """
 """
 
 
+def test_failed_test_form_includes_logs_before_later_skip(pytester: pytest.Pytester) -> None:
+    result = run_form(
+        pytester,
+        """
+        def logged(text, ctx):
+            ctx.log(f"form trial {ctx.trial}")
+            if ctx.trial == 3:
+                ctx.skip("stop")
+            return text
+
+        pytestmark = describe_eval(
+            "skip logs", task=logged, trials=3, early_stop=False, reporters=[RECORD]
+        )
+
+        def test_failed(run):
+            assert run("wrong") == "right"
+        """,
+    )
+    result.assert_outcomes(failed=1)
+    assert "form trial 1" in result.stdout.str()
+    assert "form trial 3" in result.stdout.str()
+
+
 def test_each_test_function_is_a_case_and_a_def_test_and_an_async_test_both_run(
     pytester: pytest.Pytester,
 ) -> None:

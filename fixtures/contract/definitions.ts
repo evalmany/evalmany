@@ -477,7 +477,10 @@ function formOutcomes(describeEval: DescribeEval, expect: Expect): void {
     },
     (it) => {
       it('passes', { tags: ['core', 'stable'] }, rightAnswer(expect, ['right']));
-      it('fails', { tags: ['core'] }, rightAnswer(expect, ['wrong']));
+      it('fails', { tags: ['core'] }, async (ctx) => {
+        ctx.log('contract evidence');
+        expect(await ctx.run(['wrong'])).toBe('right');
+      });
       it('flaky', { tags: ['core', 'stable'] }, rightAnswer(expect, ['wrong', 'right']));
       it('errors', rightAnswer(expect, ['throw']));
       it('invariant', rightAnswer(expect, ['invariant']));

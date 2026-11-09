@@ -73,6 +73,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     timeout_ms: int,
     bus: EventBus,
     stop: asyncio.Future[tuple[str, str]] | None = None,
+    origin: float | None = None,
 ) -> TrialResult | Skipped:
     """Runs the program of a case once, within the time limit of the trial.
 
@@ -95,8 +96,8 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
             }
         )
 
-    started = time.perf_counter()
-    ctx = TrialContext(case_id, trial, attach)
+    started = time.perf_counter() if origin is None else origin
+    ctx = TrialContext(case_id, trial, attach, origin=started)
     ctx._deadline = started + timeout_ms / 1000
     task: asyncio.Task[Executed] = asyncio.create_task(program.execute(ctx))
     task.add_done_callback(_retrieve)

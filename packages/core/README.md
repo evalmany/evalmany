@@ -79,12 +79,15 @@ if (!result.summary.ok) process.exitCode = 1;
 | `signal`              | Aborts on run cancellation, trial timeout, or trial end. Pass it to work that can wait.           |
 | `traceId`             | Optional string recorded with the trial; assign `undefined` to clear it.                          |
 | `attach(name, value)` | Records JSON data and emits an `Attachment` event. `undefined` becomes `null`.                    |
+| `log(message, data?)` | Snapshot optional JSON data and emit a bounded trial log. `null` and `undefined` omit data.       |
 | `span(span)`, `spans` | Add a validated finished span and read immutable recorded spans. See [Agent spans](#agent-spans). |
 | `addUsage(usage)`     | Adds finite, non-negative token usage and USD cost. Counts are rounded.                           |
 | `metric(name, value)` | Records a finite number; the last value for a name wins.                                          |
 | `skip(reason)`        | Ends the open case as `skip`; usage already added still counts.                                   |
 
 Calls or assignments after a trial ends do nothing. `TokenUsage` has optional `inputTokens`, `outputTokens`, `cachedInputTokens`, `reasoningTokens`, and `cost`; `UsageInput` also accepts AI SDK `inputTokenDetails.cacheReadTokens` and `outputTokenDetails.reasoningTokens`; `UsageBy` separates optional `task` and `scorers` totals.
+`ctx.log('Retrieved documents', { count: 3 })` records `trialkit.log.v1` attachments with a one-based sequence and monotonic trial-relative offset. Each compact payload is at most 8 KiB; a trial accepts at most 1,000 entries and 256 KiB total. Log data is serialized once; nested `undefined`, functions, symbols, sparse arrays and non-finite numbers are misuse rather than silently omitted or changed. Invalid or excess input is misuse. Log data can contain secrets; redact it before recording.
+
 
 #### `TrialPolicy`
 
@@ -193,11 +196,11 @@ Every `TrialkitEvent` has `schemaVersion`, `runId`, and ISO-8601 `time`. Events 
 | `SCHEMA_VERSION`  | `1`; bump only for a breaking event-shape change. Readers must ignore unknown fields.                                                                      |
 | `VERSION`         | Version recorded in `RunStarted.library`.                                                                                                                  |
 
-| Export or option                                                   | Default                                    | Contract                                                                             |
-| ------------------------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `ConsoleReporterOptions` / `consoleReporter({ write?, verbose? })` | `write`: `console.log`; `verbose`: `false` | Prints a run summary and non-passing cases. `verbose` also prints passing cases.     |
-| `jsonl(sink)`                                                      | —                                          | Writes one JSON event plus newline through a `LineSink`. It keeps no per-run state.  |
-| `LineSink`                                                         | `close`: absent                            | `write(line)` and optional `close()`. A shared sink must tolerate one close per run. |
+| Export or option                                                   | Default                                    | Contract                                                                                                |
+| ------------------------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `ConsoleReporterOptions` / `consoleReporter({ write?, verbose? })` | `write`: `console.log`; `verbose`: `false` | Prints a run summary and non-passing cases. `verbose` also prints passing cases and bounded trial logs. |
+| `jsonl(sink)`                                                      | —                                          | Writes one JSON event plus newline through a `LineSink`. It keeps no per-run state.                     |
+| `LineSink`                                                         | `close`: absent                            | `write(line)` and optional `close()`. A shared sink must tolerate one close per run.                    |
 
 ### Model port
 
@@ -313,21 +316,27 @@ The `@trialkit/core/node` subpath uses file APIs and works in Node.js, Bun, and 
 | ----------------------- | ------- | ----------------------------------------------------------------------- |
 | `check`                 | None    | `(event) => reason \| undefined`; rejected events become line problems. |
 | `attachments`           | None    | Attachment names to retain; unrequested attachments are omitted.        |
+| `runIds`                | All     | Non-empty run ids to include; an empty list selects none.               |
 
 The reader accepts a BOM, `\n`, `\r\n`, or `\r` line endings, and blank space/tab lines. It keeps a run only when `RunStarted` is first, records no event after `RunCompleted`, and marks a run incomplete when its final event is missing.
+
+Unselected run ids are omitted silently before event-field validation, including their attachments. Invalid JSON and lines without a usable run id still produce problems.
 
 ### Utilities
 
 The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the root entry does not.
 
-| Export                             | Contract                                                                                                                      |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `canonicalJson(value)`             | Canonical JSON with UTF-16-sorted keys and ECMAScript number formatting; rejects non-canonical JSON values.                   |
-| `sha256Hex(text)`                  | SHA-256 of UTF-8 text as 64 lowercase hexadecimal characters.                                                                 |
-| `describeValue(value)`             | Total, JSON-like error text clipped to 200 characters.                                                                        |
-| `errorMessage(value)`              | A thrown value’s string `message`, or `describeValue(value)`; safe across realms.                                             |
-| `misuseError(message, { cause? })` | `TypeError` for invalid dataset/options discovered by a scorer; core records it as an `error`.                                |
-| `isPlainObject(value)`             | True for object literals, null-prototype objects, and matching cross-realm objects; false for arrays, classes, and built-ins. |
+| Export                                            | Contract                                                                                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `canonicalJson(value)`                            | Canonical JSON with UTF-16-sorted keys and ECMAScript number formatting; rejects non-canonical JSON values.                   |
+| `sha256Hex(text)`                                 | SHA-256 of UTF-8 text as 64 lowercase hexadecimal characters.                                                                 |
+| `describeValue(value)`                            | Total, JSON-like error text clipped to 200 characters.                                                                        |
+| `errorMessage(value)`                             | A thrown value’s string `message`, or `describeValue(value)`; safe across realms.                                             |
+| `misuseError(message, { cause? })`                | `TypeError` for invalid dataset/options discovered by a scorer; core records it as an `error`.                                |
+| `isPlainObject(value)`                            | True for object literals, null-prototype objects, and matching cross-realm objects; false for arrays, classes, and built-ins. |
+| `validateSpans(value)`                            | Validate a span list and return immutable snapshots, or throw a misuse error.                                                 |
+| `LOG_ATTACHMENT`, `LogEntry`, `isLogEntry(value)` | The v1 log attachment name, payload type and payload validator.                                                               |
+| `formatLogs(attachments)`                         | Format valid log attachments as bounded diagnostic lines.                                                                     |
 
 ## Runner adapters
 
@@ -335,13 +344,13 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 
 ### `createSuite(definition, options?)`
 
-| Export                                                              | Contract                                                                                                                                                                        |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createSuite(definition, options = {}, caller = createSuite)`       | Creates a definition-form `Suite`, validates at declaration, and starts the run at the first test.                                                                              |
-| `createTestSuite(name, options, declare, caller = createTestSuite)` | Creates a test-form `Suite`; `declare` receives `EvalIt`.                                                                                                                       |
-| `Suite`                                                             | `name`, ordered `tests`, `select(names)`, and `close()`. `close()` rejects for reporter errors, incomplete runs, unchecked failures, or partial checks caused by running skips. |
-| `SuiteTest`                                                         | Case id or `set checks`, optional `mode: 'only' \| 'skip'`, and one-shot `run(signal?, hooks?)`.                                                                                |
-| `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }`, or `{ status: 'fail'; error }`, optionally with case outcome and trial-count text.                               |
+| Export                                                              | Contract                                                                                                                                                                          |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createSuite(definition, options = {}, caller = createSuite)`       | Creates a definition-form `Suite`, validates at declaration, and starts the run at the first test.                                                                                |
+| `createTestSuite(name, options, declare, caller = createTestSuite)` | Creates a test-form `Suite`; `declare` receives `EvalIt`.                                                                                                                         |
+| `Suite`                                                             | `name`, ordered `tests`, `select(names)`, and `close()`. `close()` rejects for reporter errors, incomplete runs, unchecked failures, or partial checks caused by running skips.   |
+| `SuiteTest`                                                         | Case id or `set checks`, optional `mode: 'only' \| 'skip'`, and one-shot `run(signal?, hooks?)`.                                                                                  |
+| `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }`, or `{ status: 'fail'; error }`, optionally with case outcome, trial-count text and bounded logs for a failed case. |
 
 | Case or check outcome | Runner action                                                                                              |
 | --------------------- | ---------------------------------------------------------------------------------------------------------- |

@@ -6,7 +6,7 @@ import type { HistorySummary, Trials } from './types.js';
 /**
  * Writes a summary as one self-contained HTML page (the default) or as GitHub-flavored Markdown.
  * With `trials` (see `readTrials`), HTML shows each run's cases and trials, and both formats show
- * recorded tool calls. JSON is `JSON.stringify(summary)`.
+ * recorded spans and logs. JSON is `JSON.stringify(summary)`.
  */
 export function renderReport(
   summary: HistorySummary,

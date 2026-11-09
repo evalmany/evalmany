@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import math
 import threading
+import time
 from collections.abc import Callable
 from typing import Any, NoReturn
 
 from trialkit.core.errors import SkipSignal, misuse
 from trialkit.core.jsontext import ATTACHMENT_LEVELS, RUN_VALUE_LEVELS, json_problem
+from trialkit.core.logs import LOG_ATTACHMENT, create_log
 from trialkit.core.results import Attachment, TokenUsage, UsageBy
 from trialkit.core.spans import Span, validate_span
 from trialkit.core.usage import UsageCounter
@@ -45,7 +47,10 @@ class TrialContext:
         "_end_callbacks",
         "_ended",
         "_lock",
+        "_log_bytes",
+        "_log_count",
         "_metrics",
+        "_origin",
         "_scorer_usage",
         "_span_bytes",
         "_spans",
@@ -55,11 +60,21 @@ class TrialContext:
         "_usage",
     )
 
-    def __init__(self, case_id: str, trial: int, attach: Callable[[str, Any], None]) -> None:
+    def __init__(
+        self,
+        case_id: str,
+        trial: int,
+        attach: Callable[[str, Any], None],
+        *,
+        origin: float | None = None,
+    ) -> None:
         self._case_id = case_id
         self._deadline: float | None = None
         self._trial = trial
         self._attach = attach
+        self._origin = time.perf_counter() if origin is None else origin
+        self._log_count = 0
+        self._log_bytes = 0
         self._attachments: list[Attachment] = []
         self._usage = UsageCounter()
         self._task_usage = UsageCounter()
@@ -118,6 +133,25 @@ class TrialContext:
             snapshot, bytes_after = validate_span(span, self._spans, self._span_bytes)
             self._spans.append(snapshot)
             self._span_bytes = bytes_after
+
+    def log(self, message: str, *, data: Any = None) -> None:
+        """Record a bounded message and optional JSON data on this trial."""
+        if self._ended:
+            return
+        with self._lock:
+            if self._ended:
+                return
+            payload, total = create_log(
+                message,
+                data,
+                self._log_count + 1,
+                max(0.0, (time.perf_counter() - self._origin) * 1000),
+                self._log_bytes,
+            )
+            self._log_count += 1
+            self._log_bytes = total
+            self._attachments.append(Attachment(LOG_ATTACHMENT, payload))
+            self._attach(LOG_ATTACHMENT, payload)
 
     def attach(self, name: str, value: Any) -> None:
         """Records a named value on the trial, for example the raw response.

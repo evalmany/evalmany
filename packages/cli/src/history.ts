@@ -1,5 +1,6 @@
-import { type CaseOutcome, toolCalls } from '@trialkit/core';
+import type { CaseOutcome, Span } from '@trialkit/core';
 import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
+import { isLogEntry, LOG_ATTACHMENT, type LogEntry, validateSpans } from '@trialkit/core/util';
 import {
   type CompletedEvent,
   type DecodedEvent,
@@ -64,55 +65,185 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
   const runs: HistoryRun[] = [];
   for await (const { file, runs: read, problems } of readRuns(paths, { check: invalidFields })) {
     warnings.push(...fileWarnings(file, problems));
-    for (const run of read) runs.push(readRun(run, file));
+    for (const run of read) {
+      warnings.push(
+        ...evidenceWarnings(run).map((warning) => `${file}: run ${run.runId}: ${warning}; skipped`),
+      );
+      runs.push(readRun(run, file));
+    }
   }
   return { runs, warnings };
 }
 
 /**
- * Reads trials of the runs in the summary for HTML drill-down and Markdown tool calls. It reads
- * these files again with the checks of `readHistory`, including the recorded spans, and keeps each
- * trial's outcome, scores, error, tool calls and `run` attachment. The summary window bounds memory.
+ * Reads trials of the selected runs, including full spans and log attachments.
+ * Reports log-evidence warnings through `onWarning` when supplied.
  */
-export async function readTrials({ evals }: HistorySummary): Promise<Trials> {
+export async function readTrials(
+  { evals }: HistorySummary,
+  onWarning?: (warning: string) => void,
+): Promise<Trials> {
   const runs = evals.flatMap((evalSummary) => evalSummary.series.flatMap((series) => series.runs));
-  const wanted = new Set(runs.map((run) => run.runId));
+  const runIds = [...new Set(runs.map((run) => run.runId))];
   const files = [...new Set(runs.map((run) => run.file))];
   const trials = new Map<string, Map<string, TrialRecord[]>>();
-  const options = { check: invalidFields, attachments: [RUN_ATTACHMENT] };
-  for await (const { runs: read } of readRuns(files, options)) {
-    for (const run of read) if (wanted.has(run.runId)) trials.set(run.runId, caseTrials(run));
+  const options = { check: invalidFields, runIds, attachments: [RUN_ATTACHMENT, LOG_ATTACHMENT] };
+  for await (const { file, runs: read } of readRuns(files, options)) {
+    for (const run of read) {
+      const evidence = logEvidence(run);
+      for (const warning of evidence.warnings) onWarning?.(`${file}: run ${run.runId}: ${warning}`);
+      trials.set(run.runId, caseTrials(run, evidence.groups));
+    }
   }
   return trials;
 }
 
-/** The trials of one run per case id: each `TrialCompleted` event, with the `run` attachment of its trial. */
-function caseTrials({ events, attachments }: ReadRun): Map<string, TrialRecord[]> {
+/** The completed trials and any started trials with logs but no completion. */
+function caseTrials(run: ReadRun, groups: readonly LogGroup[]): Map<string, TrialRecord[]> {
   const cases = new Map<string, TrialRecord[]>();
-  for (const event of events) {
-    if (event.type !== 'TrialCompleted') continue;
-    const decoded = decodeEvent(event);
-    if (decoded?.type !== 'TrialCompleted') continue;
-    const { caseId, trial, outcome, scores, error } = decoded;
-    const record: TrialRecord = {
-      trial,
-      outcome,
-      scores,
-      ...(error !== undefined && { error }),
-      ...(event.spans?.length && { toolCalls: toolCalls(event.spans) }),
-    };
-    const trials = cases.get(caseId);
-    if (trials) trials.push(record);
-    else cases.set(caseId, [record]);
-  }
-  for (const attachment of attachments) {
+  const records = new Map<string, TrialRecord>();
+  for (const event of run.events) addCompletedTrial(event, cases, records);
+  for (const group of groups) addTrialLogs(group, cases, records);
+  for (const attachment of run.attachments) {
+    if (attachment.name !== RUN_ATTACHMENT) continue;
     const call = decodeRunAttachment(attachment);
     if (!call) continue;
-    const { caseId, trial, ...run } = call;
-    const record = cases.get(caseId)?.find((candidate) => candidate.trial === trial);
-    if (record) record.run = run;
+    const { caseId, trial, ...callRecord } = call;
+    const record = records.get(JSON.stringify([caseId, trial]));
+    if (record) record.run = callRecord;
+  }
+  for (const caseRecords of cases.values()) {
+    caseRecords.sort((a, b) => a.trial - b.trial);
   }
   return cases;
+}
+
+function addCompletedTrial(
+  event: ReadEvent,
+  cases: Map<string, TrialRecord[]>,
+  records: Map<string, TrialRecord>,
+): void {
+  if (event.type !== 'TrialCompleted') return;
+  const decoded = decodeEvent(event);
+  if (decoded?.type !== 'TrialCompleted') return;
+  const { caseId, trial, outcome, scores, error } = decoded;
+  const spans = event.spans === undefined ? undefined : validSpans(event.spans);
+  const record: TrialRecord = {
+    trial,
+    outcome,
+    scores,
+    ...(error !== undefined && { error }),
+    ...(spans !== undefined && { spans }),
+  };
+  records.set(JSON.stringify([caseId, trial]), record);
+  const trials = cases.get(caseId) ?? [];
+  trials.push(record);
+  cases.set(caseId, trials);
+}
+
+function addTrialLogs(
+  { caseId, trial, logs }: LogGroup,
+  cases: Map<string, TrialRecord[]>,
+  records: Map<string, TrialRecord>,
+): void {
+  const key = JSON.stringify([caseId, trial]);
+  let record = records.get(key);
+  if (!record) {
+    record = { trial, scores: [] };
+    const trials = cases.get(caseId) ?? [];
+    trials.push(record);
+    cases.set(caseId, trials);
+    records.set(key, record);
+  }
+  record.logs = logs.sort((a, b) => a.sequence - b.sequence);
+}
+
+function validSpans(value: unknown): readonly Span[] | undefined {
+  try {
+    return validateSpans(value);
+  } catch {
+    return undefined;
+  }
+}
+
+interface LogGroup {
+  caseId: string;
+  trial: number;
+  logs: LogEntry[];
+  sequences: Set<number>;
+  bytes: number;
+}
+
+function logEvidence(run: ReadRun): { groups: LogGroup[]; warnings: string[] } {
+  const started = new Set(
+    run.events.flatMap((event) =>
+      event.type === 'TrialStarted' ? [JSON.stringify([event.caseId, event.trial])] : [],
+    ),
+  );
+  const groups = new Map<string, LogGroup>();
+  let invalid = 0;
+  const encoder = new TextEncoder();
+  for (const { name, caseId, trial, value } of run.attachments) {
+    if (name !== LOG_ATTACHMENT) continue;
+    const key = JSON.stringify([caseId, trial]);
+    if (
+      typeof caseId !== 'string' ||
+      typeof trial !== 'number' ||
+      !Number.isInteger(trial) ||
+      trial < 1 ||
+      !started.has(key) ||
+      !isLogEntry(value)
+    ) {
+      invalid++;
+      continue;
+    }
+    const group = groups.get(key) ?? {
+      caseId,
+      trial,
+      logs: [],
+      sequences: new Set<number>(),
+      bytes: 0,
+    };
+    const bytes = encoder.encode(JSON.stringify(value)).byteLength;
+    if (
+      group.sequences.has(value.sequence) ||
+      group.logs.length >= 1000 ||
+      group.bytes + bytes > 262_144
+    ) {
+      invalid++;
+      continue;
+    }
+    group.logs.push(value);
+    group.sequences.add(value.sequence);
+    group.bytes += bytes;
+    groups.set(key, group);
+  }
+  const warnings = invalid
+    ? [`${invalid} malformed or over-limit trialkit.log.v1 attachment(s); skipped`]
+    : [];
+  for (const group of groups.values()) {
+    const ordered = [...group.sequences].sort((a, b) => a - b);
+    if (ordered.some((sequence, index) => sequence !== index + 1)) {
+      warnings.push(
+        `log sequence has a gap in case ${JSON.stringify(group.caseId)} trial ${group.trial}`,
+      );
+    }
+  }
+  return { groups: [...groups.values()], warnings };
+}
+
+function evidenceWarnings(run: ReadRun): string[] {
+  const warnings: string[] = [];
+  for (const event of run.events) {
+    if (
+      event.type === 'TrialCompleted' &&
+      event.spans !== undefined &&
+      validSpans(event.spans) === undefined
+    ) {
+      warnings.push(`invalid spans in case ${JSON.stringify(event.caseId)} trial ${event.trial}`);
+    }
+  }
+  return warnings;
 }
 
 /** Why the reports cannot use the event, or undefined: the fields that they read must be valid. */

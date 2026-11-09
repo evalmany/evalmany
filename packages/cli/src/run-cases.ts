@@ -1,7 +1,7 @@
-import type { ToolCall } from '@trialkit/core';
 import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { caseText, plural, shortHashes } from './format.js';
 import { type Html, html } from './markup.js';
+import { type TraceBudget, traceBudget, traceHtml } from './trace.js';
 import type { CaseRecord, TrialRecord, TrialScore } from './types.js';
 import { compareNames } from './util.js';
 
@@ -16,13 +16,21 @@ const PREVIEW_CHARS = 300;
 export function caseList(
   cases: readonly CaseRecord[],
   trials: ReadonlyMap<string, readonly TrialRecord[]> | undefined,
+  budget: TraceBudget = traceBudget(),
 ): Html {
-  if (cases.length === 0) return html`<p class="muted">No case completed.</p>`;
   const sorted = [...cases].sort((a, b) => compareNames(a.caseId, b.caseId));
-  return html`${sorted.map((record) => caseSection(record, trials?.get(record.caseId) ?? []))}`;
+  const completed = new Set(cases.map((record) => record.caseId));
+  const incomplete = [...(trials ?? [])].filter(([id]) => !completed.has(id));
+  if (sorted.length === 0 && incomplete.length === 0)
+    return html`<p class="muted">No case completed.</p>`;
+  return html`${sorted.map((record) => caseSection(record, trials?.get(record.caseId) ?? [], budget))}${incomplete.map(([id, records]) => html`<article class="case"><h4><code>${id}</code></h4><div class="panels">${records.map((record) => trialPanel(record, budget))}</div></article>`)}`;
 }
 
-function caseSection(record: CaseRecord, trials: readonly TrialRecord[]): Html {
+function caseSection(
+  record: CaseRecord,
+  trials: readonly TrialRecord[],
+  budget: TraceBudget,
+): Html {
   return html`<article class="case">
 <h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>
 ${record.tags.length > 0 && html`<p class="muted">Tags: ${record.tags.map((tag) => html`<code>${tag}</code> `)}</p>`}
@@ -30,30 +38,22 @@ ${record.reason !== undefined && html`<div class="muted">${clipped(record.reason
 ${
   trials.length === 0
     ? html`<p class="muted">No trial ran.</p>`
-    : html`<div class="panels">${trials.map(trialPanel)}</div>`
+    : html`<div class="panels">${trials.map((trial) => trialPanel(trial, budget))}</div>`
 }
 </article>`;
 }
 
-function trialPanel({ trial, outcome, scores, error, run, toolCalls }: TrialRecord): Html {
+function trialPanel(record: TrialRecord, budget: TraceBudget): Html {
+  const { trial, outcome, scores, error, run } = record;
   return html`<div class="panel">
-<div class="panel-title">Trial ${trial} <span class="o-${outcome}">${outcome}</span></div>
+<div class="panel-title">Trial ${trial} ${outcome === undefined ? 'No trial completion recorded' : html`<span class="o-${outcome}">${outcome}</span>`}</div>
 <dl class="fields">
 ${callFields(run)}
 ${scores.length > 0 && html`<dt>Scores</dt><dd><ul class="scores">${scores.map(scoreItem)}</ul></dd>`}
-${(toolCalls?.length ?? 0) > 0 && html`<dt>Tool calls</dt><dd><ol>${toolCalls?.map(toolItem)}</ol></dd>`}
 ${error !== undefined && html`<dt>Error</dt><dd class="o-error">${clipped(error)}</dd>`}
 </dl>
+${traceHtml(record, budget)}
 </div>`;
-}
-
-function toolItem(call: ToolCall): Html {
-  return html`<li><code>${call.name ?? 'null'}</code>
-<dl class="fields">
-<dt>Arguments</dt><dd class="io">${clipped(valueText(call.arguments))}</dd>
-<dt>Result</dt><dd class="io">${clipped(valueText(call.result))}</dd>
-<dt>Error</dt><dd>${call.error === true ? 'yes' : 'no'}</dd>
-</dl></li>`;
 }
 
 /** The input and the output of the task call. A trial has no output when the task threw. */

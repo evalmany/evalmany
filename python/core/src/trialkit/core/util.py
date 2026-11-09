@@ -20,7 +20,7 @@ import math
 import os
 import threading
 from collections.abc import Callable, Mapping
-from typing import Any, TypeGuard, TypeVar
+from typing import TYPE_CHECKING, Any, TypeGuard, TypeVar
 
 from trialkit.core.jsontext import (
     MAX_DEPTH,
@@ -31,6 +31,9 @@ from trialkit.core.jsontext import (
     utf16_order,
 )
 
+if TYPE_CHECKING:
+    from trialkit.core.spans import Span
+
 __all__ = [
     "call_in_thread",
     "canonical_json",
@@ -40,8 +43,17 @@ __all__ = [
     "is_plain_object",
     "js_number",
     "sha256_hex",
+    "validate_spans",
     "whole_number",
 ]
+
+
+def validate_spans(value: object) -> tuple[Span, ...]:
+    """Validate and snapshot a span list with the trial's graph and size rules."""
+    from trialkit.core.spans import validate_spans as validate
+
+    return validate(value)
+
 
 _T = TypeVar("_T")
 

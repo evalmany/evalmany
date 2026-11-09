@@ -82,6 +82,41 @@ describe('readRuns', () => {
     expect(found?.runs.map((run) => run.events.length)).toEqual([6, 6]);
   });
 
+  it('selects run ids before event validation without retaining excluded attachments', async () => {
+    const mixed = await readFile(
+      new URL('../../../spec/fixtures/trace-mixed.jsonl', import.meta.url),
+      'utf8',
+    );
+    const file = join(await tempDir(), 'selected.jsonl');
+    const excluded = JSON.stringify({ schemaVersion: 2, runId: 'py-trace', type: 'TrialStarted' });
+    const selected = JSON.stringify({ schemaVersion: 1, runId: 'ts-trace', type: 'TrialStarted' });
+    await writeFile(file, `${mixed}${excluded}\n${selected}\nnot json\n{"type":"Attachment"}\n`);
+    const checked: string[] = [];
+
+    const [found] = await readAll([file], {
+      runIds: ['ts-trace'],
+      attachments: ['trialkit.log.v1'],
+      check: (item) => {
+        checked.push(item.runId);
+        return undefined;
+      },
+    });
+    expect(found?.runs.map((run) => run.runId)).toEqual(['ts-trace']);
+    expect(found?.runs[0]?.attachments).toHaveLength(1);
+    expect(new Set(checked)).toEqual(new Set(['ts-trace']));
+    expect(found?.problems.map((problem) => problem.reason)).toEqual([
+      expect.stringContaining('TrialStarted has no'),
+      'invalid JSON',
+      'schemaVersion undefined is not supported',
+    ]);
+    const [none] = await readAll([file], { runIds: [], attachments: ['trialkit.log.v1'] });
+    expect(none?.runs).toEqual([]);
+    expect(none?.problems.map((problem) => problem.reason)).toEqual([
+      'invalid JSON',
+      'schemaVersion undefined is not supported',
+    ]);
+  });
+
   it('leaves out Attachment events, which can be large', async () => {
     const dir = await tempDir();
     const result = await runEval(
@@ -579,6 +614,15 @@ describe('readRuns arguments', () => {
     expect(() => readRuns(['results'], names([1]))).toThrow(/got \[1\]/);
     expect(() => readRuns(['results'], names(['run', 5]))).toThrow(/got \["run",5\]/);
     expect(() => readRuns(['results'], names(null))).toThrow(/got null/);
+  });
+
+  it('rejects invalid run id lists when called', () => {
+    const ids = (value: unknown) => ({ runIds: value as string[] });
+    for (const value of ['run', null, [1], [''], ['run', 5]]) {
+      expect(() => readRuns(['results'], ids(value))).toThrow(
+        /runIds must be an array of non-empty strings/,
+      );
+    }
   });
 
   it('rejects a path that does not exist, when the iteration starts', async () => {

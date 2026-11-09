@@ -72,6 +72,8 @@ export interface TrialContext {
    * a `TypeError`, so that the line of the task is in the stack. `name` must be a string.
    */
   attach(name: string, value: unknown): void;
+  /** Records a bounded, trial-local message and optional JSON data. */
+  log(message: string, data?: unknown): void;
   /** Validates and snapshots a finished span. Calls after trial end do nothing. */
   span(span: Span): void;
   /** Recorded spans in record order. Neither the view nor its snapshots can mutate the store. */

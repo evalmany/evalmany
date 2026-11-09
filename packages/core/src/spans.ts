@@ -1,6 +1,6 @@
+import { describeValue } from './describe.js';
 import { isPlainObject, MAX_JSON_DEPTH } from './json.js';
 import { misuse } from './marks.js';
-import { describeValue } from './util.js';
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 

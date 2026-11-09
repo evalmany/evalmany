@@ -93,6 +93,9 @@ export function fakeContext(caseId = 'case'): TrialContext & { usage: TokenUsage
     attach() {
       // The tests do not read attachments.
     },
+    log() {
+      // The tests do not read logs.
+    },
     metric() {
       // The tests do not read metrics.
     },

@@ -61,6 +61,14 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 
 No flips since the previous completed run of each series.
 
+Source JSONL for run 77e054ea-7575-447e-a628-f477c92e722b: examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.77e054ea-7575-447e-a628-f477c92e722b.jsonl
+
+Source JSONL for run 228174ab-dead-47ac-9b6a-153dab3347f0: examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl
+
+Source JSONL for run 1fc4b72c-67ce-484a-a7b4-31271775362c: examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.1fc4b72c-67ce-484a-a7b4-31271775362c.jsonl
+
+Source JSONL for run 22dda106-96fa-4aae-a9d9-7a511a9088a0: examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl
+
 <!-- report:end -->
 
 The report has no cost. This table adds it, from the cassette, and the cases that did not pass.
@@ -116,6 +124,14 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 | z-ai/glm-5.3-flash  | costUsd: 0.00007655463333 |
 
 No flips since the previous completed run of each series.
+
+Source JSONL for run c1fd9ee0-26e5-47b9-b0b7-a3d482c454bb: examples/compare-models/history/routing/typesafe-jev-router/routing.c1fd9ee0-26e5-47b9-b0b7-a3d482c454bb.jsonl
+
+Source JSONL for run e6510e32-6e14-4556-9b3f-a090e42a655e: examples/compare-models/history/routing/typesafe-jev-router/routing.e6510e32-6e14-4556-9b3f-a090e42a655e.jsonl
+
+Source JSONL for run 172b1821-1e76-43a0-81fe-90be27286b01: examples/compare-models/history/routing/z-ai-glm-5.3-flash/routing.172b1821-1e76-43a0-81fe-90be27286b01.jsonl
+
+Source JSONL for run a1d65af4-5763-40ca-a1ce-322e7462cee2: examples/compare-models/history/routing/z-ai-glm-5.3-flash/routing.a1d65af4-5763-40ca-a1ce-322e7462cee2.jsonl
 
 <!-- report:end -->
 

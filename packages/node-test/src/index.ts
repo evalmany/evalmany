@@ -82,6 +82,8 @@ function declareSuite(suite: Suite): void {
  */
 function settle(report: TestReport, t: TestNotes): void {
   if (report.case !== undefined) t.diagnostic(report.case.trials);
+  if (report.status === 'fail' && report.case?.logs?.length)
+    t.diagnostic(`logs:\n${report.case.logs.join('\n')}`);
   if (report.status === 'fail') throw report.error;
   if (report.status === 'skip') t.skip(report.message);
   else if (report.warning !== undefined) t.diagnostic(`warning: ${report.warning}`);

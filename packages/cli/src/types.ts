@@ -3,10 +3,11 @@ import type {
   CheckOutcome,
   RateDifference,
   RunSummary,
-  ToolCall,
+  Span,
   TrialOutcome,
   TrialPolicy,
 } from '@trialkit/core';
+import type { LogEntry } from '@trialkit/core/util';
 
 /** The trial policy of a run, as `RunStarted` records it: every field is set. */
 export type RunPolicy = Required<TrialPolicy>;
@@ -65,11 +66,13 @@ export interface TrialScore {
   judge: JudgeFields;
 }
 
-/** One trial of a case, from its `TrialCompleted` event and the `run` attachment before it. */
+/** A completed trial, or a started trial with logs and no completion. */
 export interface TrialRecord {
   /** The number of the trial in its case, from 1. */
   trial: number;
-  outcome: TrialOutcome;
+  /** Absent when no trial completion was recorded. */
+  outcome?: TrialOutcome;
+  /** Empty when no trial completion was recorded. */
   scores: TrialScore[];
   /** `<name>: <message>` of the error that ended the trial. In a `fail`: of what the task threw. */
   error?: string;
@@ -78,8 +81,10 @@ export interface TrialRecord {
    * when the trial has none: it ended before the call settled, or its writer did not record it.
    */
   run?: { input: unknown; output?: unknown };
-  /** Recorded execute_tool operations, in their span order. Absent for older histories. */
-  toolCalls?: ToolCall[];
+  /** Valid recorded spans in record order, or absent when not recorded. */
+  spans?: readonly Span[];
+  /** Valid log entries in sequence order. */
+  logs?: LogEntry[];
 }
 
 /** The trials of the runs, per run id and then per case id, in trial order. `readTrials` makes it. */

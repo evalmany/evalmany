@@ -242,7 +242,10 @@ class Run(Generic[InputT, ExpectedT]):
             and self._should_continue(state)
         ):
             number = len(state.trials) + 1
-            self._bus.emit({"type": "TrialStarted", "caseId": case.id, "trial": number})
+            origin = time.perf_counter()
+            self._bus.emit(
+                {"type": "TrialStarted", "caseId": case.id, "trial": number}, origin=origin
+            )
             state.started += 1
             self._active_trials += 1
             try:
@@ -253,6 +256,7 @@ class Run(Generic[InputT, ExpectedT]):
                     timeout_ms=self._timeout_ms,
                     bus=self._bus,
                     stop=self._guard,
+                    origin=origin,
                 )
             finally:
                 self._active_trials -= 1

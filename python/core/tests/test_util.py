@@ -55,6 +55,7 @@ class TestModule:
             "is_plain_object",
             "js_number",
             "sha256_hex",
+            "validate_spans",
             "whole_number",
         ]
         for name in util.__all__:

@@ -77,7 +77,7 @@ trialkit report <paths...> [options]
   directory) and writes a report: per eval and series, the pass rate over time, histograms of case
   consistency and scores, the latest run, and the cases that changed outcome. In the HTML report,
   the start time of a run opens its config, its cases and their trials. HTML and Markdown show
-  recorded tool calls within each trial, when present.
+  recorded spans and logs within each trial, when present.
 
   --by <names>       The labels whose values make a series, comma-separated. Default: model,prompt.
                      config is the config hash of a run, and config.<path> a field of the config,
@@ -446,14 +446,17 @@ async function report({ paths, options, format, out }: ReportArgs, io: Io): Prom
     io.stderr(`trialkit: ${nothingToReport(runs, paths, options)}\n`);
     return 1;
   }
-  await writeOutput(out, await reportText(summary, format), io);
+  await writeOutput(out, await reportText(summary, format, io), io);
   return 0;
 }
 
 /** The report in its format. The HTML and Markdown pages read the trials of their runs. */
-async function reportText(summary: HistorySummary, format: ReportFormat): Promise<string> {
+async function reportText(summary: HistorySummary, format: ReportFormat, io: Io): Promise<string> {
   if (format === 'json') return toJson(summary);
-  return renderReport(summary, format, await readTrials(summary));
+  const trials = await readTrials(summary, (warning) =>
+    io.stderr(`trialkit: warning: ${warning}\n`),
+  );
+  return renderReport(summary, format, trials);
 }
 
 function nothingToReport(

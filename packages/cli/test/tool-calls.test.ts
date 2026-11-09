@@ -23,6 +23,7 @@ useFixtures('trialkit-tools-', async (dir) => {
         dataset: { cases: [{ id: 'case', input: 'question' }] },
         task: (_input: string, ctx) => {
           if (record) {
+            ctx.log('before <lookup>', { count: 2 });
             ctx.span({
               name: 'chat model',
               spanId: 'model',
@@ -63,29 +64,27 @@ useFixtures('trialkit-tools-', async (dir) => {
   }
 });
 
-describe('trialkit report tool calls', () => {
-  it('reads tool spans in original order and renders escaped, clipped HTML per trial', async () => {
+describe('trialkit report traces', () => {
+  it('reads the full span forest and logs, and renders escaped HTML per trial', async () => {
     const { runs } = await readHistory([historyDir]);
     const summary = summarizeHistory(runs);
     const trials = await readTrials(summary);
-    const calls = trials.get(runs[0]?.runId ?? '')?.get('case')?.[0]?.toolCalls;
-    expect(
-      calls?.map(({ name, arguments: args, result, error }) => ({ name, args, result, error })),
-    ).toEqual([
-      { name: '<lookup|*>', args: { id: '<42|*>' }, result: longResult, error: undefined },
-      { name: 'fail', args: 'bad', result: null, error: true },
+    const record = trials.get(runs[0]?.runId ?? '')?.get('case')?.[0];
+    expect(record?.spans?.map((span) => span.spanId)).toEqual(['model', 'first', 'second']);
+    expect(record?.logs?.map((log) => [log.sequence, log.message, log.data])).toEqual([
+      [1, 'before <lookup>', { count: 2 }],
     ]);
     const page = renderReport(summary, 'html', trials);
-    expect(page).toContain('<dt>Tool calls</dt>');
-    expect(page.indexOf('&lt;lookup|*&gt;')).toBeLessThan(page.indexOf('<code>fail</code>'));
+    expect(page).toContain('<summary>Trace</summary>');
+    expect(page).toContain('<summary>Logs</summary>');
+    expect(page.indexOf('chat model')).toBeLessThan(page.indexOf('execute_tool fail'));
     expect(page).toContain('&lt;lookup|*&gt;');
     expect(page).toContain('&lt;42|*&gt;');
     expect(page).not.toContain('<script>');
     expect(page).toContain('&lt;script&gt;alert');
-    expect(page).toContain('<details class="clip">');
-    expect(page).toContain('Show all');
-    expect(page).toContain('<dt>Error</dt><dd>yes</dd>');
-    expect(page).toContain('<dt>Result</dt><dd class="io"><div class="text">null</div></dd>');
+    expect(page).toContain('class="trace-value"');
+    expect(page).toContain('error.type');
+    expect(page).toContain('Not recorded');
   });
 
   it('loads trial details for the Markdown command and escapes recorded content', async () => {
@@ -101,21 +100,23 @@ describe('trialkit report tool calls', () => {
     });
     expect(code).toBe(0);
     expect(stderr).toBe('');
-    expect(stdout).toContain('**Tool calls** in run ');
-    expect(stdout).toContain('- \\<lookup\\|\\*\\>: arguments');
+    expect(stdout).toContain('**Trace and logs** in run ');
+    expect(stdout).toContain('tool execute\\_tool');
     expect(stdout).toContain('\\<42\\|\\*\\>');
-    expect(stdout).toContain('error yes');
-    expect(stdout.indexOf('lookup')).toBeLessThan(stdout.indexOf('- fail:'));
+    expect(stdout).toContain('error.type');
+    expect(stdout).toContain('Log #1');
     expect(stdout).not.toContain('<script>');
-    expect(stdout).toContain('\\<script\\>');
   });
 
-  it('keeps the exact previous HTML and Markdown for histories without spans', async () => {
+  it('shows not-recorded evidence for histories without spans or logs', async () => {
     const { runs } = await readHistory([plainDir]);
     const summary = summarizeHistory(runs);
     const trials = await readTrials(summary);
-    expect(trials.get(runs[0]?.runId ?? '')?.get('case')?.[0]?.toolCalls).toBeUndefined();
-    expect(renderReport(summary, 'html', trials)).not.toContain('<dt>Tool calls</dt>');
+    const record = trials.get(runs[0]?.runId ?? '')?.get('case')?.[0];
+    expect(record?.spans).toBeUndefined();
+    expect(record?.logs).toBeUndefined();
+    expect(renderReport(summary, 'html', trials)).toContain('<p>Not recorded</p>');
+    expect(renderReport(summary, 'markdown', trials)).toContain('Source JSONL for run');
     expect(renderReport(summary, 'markdown', trials)).toBe(renderReport(summary, 'markdown'));
   });
 });

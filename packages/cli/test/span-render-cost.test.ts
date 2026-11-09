@@ -6,13 +6,16 @@ import type { HistorySummary, SeriesRun, Trials } from '../src/types.js';
 const RATE = { passes: 1, n: 1, rate: 1, low: 1, high: 1 };
 
 function rendered(count: number): { html: string; markdown: string } {
-  const calls = Array.from({ length: count }, (_, index) => ({
+  const spans = Array.from({ length: count }, (_, index) => ({
     name: `lookup_${index}`,
-    arguments: { id: `<${index}>`, note: 'a&b' },
-    result: { ok: true, index },
+    attributes: {
+      'gen_ai.operation.name': 'execute_tool',
+      'gen_ai.tool.name': `lookup_${index}`,
+      'gen_ai.tool.call.arguments': { id: `<${index}>`, note: 'a&b' },
+      'gen_ai.tool.call.result': { ok: true, index },
+    },
     spanId: `s-${index}`,
-    index,
-    ...(index % 17 === 0 ? { error: true as const } : {}),
+    status: index % 17 === 0 ? ('error' as const) : ('ok' as const),
   }));
   const run = {
     runId: 'run-1',
@@ -63,7 +66,7 @@ function rendered(count: number): { html: string; markdown: string } {
     ],
   };
   const trials: Trials = new Map([
-    ['run-1', new Map([['case', [{ trial: 1, outcome: 'pass', scores: [], toolCalls: calls }]]])],
+    ['run-1', new Map([['case', [{ trial: 1, outcome: 'pass', scores: [], spans }]]])],
   ]);
   return {
     html: renderReport(summary, 'html', trials),
@@ -90,8 +93,8 @@ function bestCpu(count: number): number {
       reps += 1;
       micros = spent(start);
     }
-    if (!(page.html.includes('Tool calls') && page.markdown.includes('Tool calls'))) {
-      throw new Error('the report did not render the tool calls');
+    if (!(page.html.includes('Trace') && page.markdown.includes('Trace'))) {
+      throw new Error('the report did not render the trace');
     }
     return micros / reps;
   });

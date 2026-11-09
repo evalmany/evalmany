@@ -71,7 +71,7 @@ export function valueProperties(oracle) {
         expectSame(ts, py, `value ${JSON.stringify(wire)}`);
       },
     },
-    ...[0, 1, 3].map(eventValue),
+    ...[0, 1, 2, 3].map(eventValue),
     {
       name: 'nesting check: the same answer',
       runs: 400,

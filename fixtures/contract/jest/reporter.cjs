@@ -53,6 +53,7 @@ function record(result, output) {
  */
 function annotationOf({ type, text }) {
   if (type === 'warn') return [`warning: ${text}`];
+  if (type === 'info' && text.startsWith('logs:\n')) return [`logs: ${text.slice(6)}`];
   const counts = /^(?:pass|fail|error|skip|xfail|xpass), (\d+\/\d+ trials passed.*)$/s.exec(text);
   return type === 'info' && counts ? [`trials: ${counts[1]}`] : [];
 }

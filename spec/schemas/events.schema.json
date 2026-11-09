@@ -187,7 +187,7 @@
     },
     "Attachment": {
       "type": "object",
-      "description": "A named value on a trial. The name run holds { input, output } of one call of the task: output is absent when the task threw, and is the describeValue text of an output that is not JSON. A trial whose task called ctx.skip, or that ended before the call settled, has no run attachment.",
+      "description": "A named value on a trial. The name run holds { input, output } of one call of the task: output is absent when the task threw, and is the describeValue text of an output that is not JSON. A trial whose task called ctx.skip, or that ended before the call settled, has no run attachment. The conventional name trialkit.log.v1 holds a log payload as described by log.schema.json; the name is not reserved.",
       "required": ["type", "caseId", "trial", "name", "value"],
       "properties": {
         "type": { "const": "Attachment" },

@@ -116,7 +116,7 @@ export class EventBus {
   readonly #runId: string;
   readonly #queues: Queue[];
   readonly #errors: ErrorInfo[] = [];
-  readonly #clock = globalThis.performance;
+  readonly clock = globalThis.performance;
   #closed = false;
 
   constructor(runId: string, reporters: readonly Reporter[]) {
@@ -132,12 +132,12 @@ export class EventBus {
    * Sends the event to every reporter. After `close()`, events are dropped. A run with no reporter
    * builds no event: a large dataset would spend its time on events that nobody reads.
    */
-  emit(input: EventInput): void {
+  emit(input: EventInput, started?: number): void {
     if (this.#closed || this.#queues.length === 0) return;
     const event = {
       schemaVersion: SCHEMA_VERSION,
       runId: this.#runId,
-      time: new Date(this.#clock.timeOrigin + this.#clock.now()).toISOString(),
+      time: new Date(this.clock.timeOrigin + (started ?? this.clock.now())).toISOString(),
       ...input,
     } as TrialkitEvent;
     for (const queue of this.#queues) {

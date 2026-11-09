@@ -630,7 +630,7 @@ describe('long texts', () => {
   it('shows a text of the limit whole, and no click', () => {
     const markup = listOf('a'.repeat(LIMIT));
 
-    expect(markup).not.toContain('<details');
+    expect(markup).not.toContain('<details class="clip">');
     expect(markup).toContain(`<div class="text">${'a'.repeat(LIMIT)}</div>`);
   });
 
@@ -642,7 +642,7 @@ describe('long texts', () => {
     expect(clipped(markup)).toEqual({ preview: `${'a'.repeat(LIMIT)}…`, whole: text });
     expect(markup).toContain('Show all 1000 characters');
     // The input of the same trial is short, so it has no click.
-    expect(markup.match(/<details/g)).toHaveLength(1);
+    expect(markup.match(/<details class="clip">/g)).toHaveLength(1);
   });
 
   it('cuts at a character, not in the middle of a surrogate pair', () => {
@@ -664,7 +664,7 @@ describe('long texts', () => {
       new Map([['c', [trialWith('ok', { outcome: 'error', error: long })]]]),
     ).text;
 
-    expect(markup.match(/<details/g)).toHaveLength(2);
+    expect(markup.match(/<details class="clip">/g)).toHaveLength(2);
   });
 
   it('shows a value that is not text as indented JSON, and an empty text as empty', () => {

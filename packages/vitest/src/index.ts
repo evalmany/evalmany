@@ -152,6 +152,8 @@ function declareSuite(suite: Suite): void {
 /** Maps the report to the test: the trial counts as an annotation, then the outcome. */
 async function settle(report: TestReport, ctx: TestContext): Promise<void> {
   if (report.case !== undefined) await ctx.annotate(report.case.trials, 'trials');
+  if (report.status === 'fail' && report.case?.logs?.length)
+    await ctx.annotate(report.case.logs.join('\n'), 'logs');
   if (report.status === 'fail') throw report.error;
   // `ctx.skip` throws, so nothing follows it.
   if (report.status === 'skip') return ctx.skip(report.message);

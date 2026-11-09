@@ -21,6 +21,7 @@ _MODULES = {
     "events.py",
     "hashing.py",
     "jsontext.py",
+    "logs.py",
     "otel.py",
     "policy.py",
     "py.typed",

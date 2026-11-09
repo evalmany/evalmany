@@ -51,6 +51,7 @@ from trialkit.core.definitions import (
 )
 from trialkit.core.errors import InfrastructureError, is_misuse, misuse
 from trialkit.core.events import Reporter
+from trialkit.core.logs import LOG_ATTACHMENT, format_logs, is_log_entry
 from trialkit.core.policy import TrialPolicy, required_passes, resolve_policy
 from trialkit.core.results import (
     CaseOutcome,
@@ -89,6 +90,7 @@ __all__ = [
     "ASSERT_VERSION",
     "CHECKS_TEST",
     "DEFAULT_TRIAL_TIMEOUT_MS",
+    "LOG_ATTACHMENT",
     "Body",
     "CaseMarks",
     "EvalSettings",
@@ -101,6 +103,8 @@ __all__ = [
     "create_eval_suite",
     "create_suite",
     "eval_settings",
+    "format_logs",
+    "is_log_entry",
     "misuse",
     "named_cases",
     "trial_counts",

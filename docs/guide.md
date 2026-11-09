@@ -224,6 +224,7 @@ Use spans when an agent's calls, tools or intermediate messages are part of the 
 import type { TrialContext } from '@trialkit/core';
 
 async function answer(question: string, ctx: TrialContext) {
+  ctx.log('Looking up an order', { source: 'orders' });
   const result = await executeTool('lookup_order', { question }, { signal: ctx.signal });
   ctx.span({
     name: 'execute_tool lookup_order',
@@ -238,6 +239,10 @@ async function answer(question: string, ctx: TrialContext) {
 - Record each parent before its children. `ctx.spans` starts empty for a trial and is read-only; call `ctx.addUsage` because span attributes do not count tokens.
 - Capture tool arguments, results and messages only when they are safe to send or store. Redact before a trajectory judge sees them.
 - The [core reference](../packages/core/README.md#agent-spans) defines span fields, `toolCalls`, `modelCalls`, AI SDK capture and OpenTelemetry import.
+
+Use `ctx.log("Looking up an order", data={"source": "orders"})` in Python. Logs are opt-in trial attachments. They have a sequence and a monotonic offset, not a span parent. Invalid or over-limit data is a misuse error. Redact before capture: a collapsed report value is not redaction.
+
+Run `trialkit report eval-results` to inspect the static HTML trace tree and log list. Use `--format markdown` for bounded text. Both report formats show each run's source JSONL path and any omissions. The selected-run read warns about malformed logs and sequence gaps. A failed or errored case also shows bounded logs in the runner output.
 
 ### Score the session
 
@@ -629,6 +634,42 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 
 No flips since the previous completed run of each series.
 
+Source JSONL for run 75a75702-874d-41a0-965f-ea935521e996: examples/support-triage/history-sample/support-triage.75a75702-874d-41a0-965f-ea935521e996.jsonl
+
+Source JSONL for run 9b0035e6-4312-42e2-8b11-4fc0cf4caa01: examples/support-triage/history-sample/support-triage.9b0035e6-4312-42e2-8b11-4fc0cf4caa01.jsonl
+
+Source JSONL for run d03d1344-15f2-4477-a509-22ee13950699: examples/support-triage/history-sample/support-triage.d03d1344-15f2-4477-a509-22ee13950699.jsonl
+
+Source JSONL for run 03378131-9f85-483d-9096-fb35368d1e08: examples/support-triage/history-sample/support-triage.03378131-9f85-483d-9096-fb35368d1e08.jsonl
+
+Source JSONL for run b108cdab-a644-4e7b-a8a6-a7428b36490d: examples/support-triage/history-sample/support-triage.b108cdab-a644-4e7b-a8a6-a7428b36490d.jsonl
+
+Source JSONL for run 581f294d-9557-4ab6-a412-250db41fab6d: examples/support-triage/history-sample/support-triage.581f294d-9557-4ab6-a412-250db41fab6d.jsonl
+
+Source JSONL for run e00d49cb-a385-4d81-b929-51c9ceb67f69: examples/support-triage/history-sample/support-triage.e00d49cb-a385-4d81-b929-51c9ceb67f69.jsonl
+
+Source JSONL for run 533881ac-803e-41c8-8075-e4569cc2258a: examples/support-triage/history-sample/support-triage.533881ac-803e-41c8-8075-e4569cc2258a.jsonl
+
+Source JSONL for run 6686e7b7-8372-4b3b-b42f-29db62cd13a9: examples/support-triage/history-sample/support-triage.6686e7b7-8372-4b3b-b42f-29db62cd13a9.jsonl
+
+Source JSONL for run 0cc6b085-9194-4d9f-893d-aae81e227695: examples/support-triage/history-sample/support-triage.0cc6b085-9194-4d9f-893d-aae81e227695.jsonl
+
+Source JSONL for run 17fa6703-f6c5-486c-8355-b41482a566d3: examples/support-triage/history-sample/support-triage.17fa6703-f6c5-486c-8355-b41482a566d3.jsonl
+
+Source JSONL for run 49b37ff7-f799-4c85-9e3d-f2aeccc2f4b3: examples/support-triage/history-sample/support-triage.49b37ff7-f799-4c85-9e3d-f2aeccc2f4b3.jsonl
+
+Source JSONL for run 19c1db5c-c3a9-4dd7-a0bc-54a027ee2ef9: examples/support-triage/history-sample/support-triage.19c1db5c-c3a9-4dd7-a0bc-54a027ee2ef9.jsonl
+
+Source JSONL for run 04afa8f6-4ef2-46fc-85bd-aef41ae5358c: examples/support-triage/history-sample/support-triage.04afa8f6-4ef2-46fc-85bd-aef41ae5358c.jsonl
+
+Source JSONL for run 95e215e0-380f-4982-9c55-4475c1229d2b: examples/support-triage/history-sample/support-triage.95e215e0-380f-4982-9c55-4475c1229d2b.jsonl
+
+Source JSONL for run 36fd9f0d-411c-4a0d-848d-7f5d4a5afd43: examples/support-triage/history-sample/support-triage.36fd9f0d-411c-4a0d-848d-7f5d4a5afd43.jsonl
+
+Source JSONL for run f1daf85e-fe94-45c1-bb51-bbbc600943ff: examples/support-triage/history-sample/support-triage.f1daf85e-fe94-45c1-bb51-bbbc600943ff.jsonl
+
+Source JSONL for run 029fb86b-4958-4fc2-b187-c6406017f867: examples/support-triage/history-sample/support-triage.029fb86b-4958-4fc2-b187-c6406017f867.jsonl
+
 <!-- report:end -->
 
 <!-- report:start compare-models -->
@@ -656,6 +697,14 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 | z-ai/glm-5.3-flash         |     54673 |       8415 |
 
 No flips since the previous completed run of each series.
+
+Source JSONL for run 77e054ea-7575-447e-a628-f477c92e722b: examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.77e054ea-7575-447e-a628-f477c92e722b.jsonl
+
+Source JSONL for run 228174ab-dead-47ac-9b6a-153dab3347f0: examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl
+
+Source JSONL for run 1fc4b72c-67ce-484a-a7b4-31271775362c: examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.1fc4b72c-67ce-484a-a7b4-31271775362c.jsonl
+
+Source JSONL for run 22dda106-96fa-4aae-a9d9-7a511a9088a0: examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl
 
 <!-- report:end -->
 
@@ -685,6 +734,14 @@ _Trend: the trial pass rate of each completed run in the window, oldest first, o
 
 No flips since the previous completed run of each series.
 
+Source JSONL for run c1fd9ee0-26e5-47b9-b0b7-a3d482c454bb: examples/compare-models/history/routing/typesafe-jev-router/routing.c1fd9ee0-26e5-47b9-b0b7-a3d482c454bb.jsonl
+
+Source JSONL for run e6510e32-6e14-4556-9b3f-a090e42a655e: examples/compare-models/history/routing/typesafe-jev-router/routing.e6510e32-6e14-4556-9b3f-a090e42a655e.jsonl
+
+Source JSONL for run 172b1821-1e76-43a0-81fe-90be27286b01: examples/compare-models/history/routing/z-ai-glm-5.3-flash/routing.172b1821-1e76-43a0-81fe-90be27286b01.jsonl
+
+Source JSONL for run a1d65af4-5763-40ca-a1ce-322e7462cee2: examples/compare-models/history/routing/z-ai-glm-5.3-flash/routing.a1d65af4-5763-40ca-a1ce-322e7462cee2.jsonl
+
 <!-- report:end -->
 
 <!-- report:start config-from-db -->
@@ -707,6 +764,14 @@ The output of `trialkit report examples/config-from-db/history --by config,confi
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
 No flips since the previous completed run of each series.
+
+Source JSONL for run 81fb8293-356d-4f61-bf80-af3a09fb5632: examples/config-from-db/history/ticket-category.81fb8293-356d-4f61-bf80-af3a09fb5632.jsonl
+
+Source JSONL for run f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04: examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl
+
+Source JSONL for run 05b9d3af-aafc-4e90-86c3-c6db4465a9ea: examples/config-from-db/history/ticket-category.05b9d3af-aafc-4e90-86c3-c6db4465a9ea.jsonl
+
+Source JSONL for run e81bb33f-e10b-45ed-b49e-3da2bb2d39c5: examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl
 
 <!-- report:end -->
 

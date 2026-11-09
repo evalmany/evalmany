@@ -254,7 +254,13 @@ export const tests = {
   // The test form (`describeEval`): the cases of `outcomes`, with the assertion of the body in
   // place of a failed score. The set checks are those of `outcomes`.
   'form outcomes > passes': { state: 'passed', annotations: counts('2/2 trials passed') },
-  'form outcomes > fails': assertionFailed,
+  'form outcomes > fails': {
+    ...assertionFailed,
+    annotations: counts(
+      '0/2 trials passed',
+      /^logs: trial 1: #1 \+[\d.e-]+ ms contract evidence\ntrial 2: #1 \+[\d.e-]+ ms contract evidence$/,
+    ),
+  },
   'form outcomes > flaky': { state: 'passed', annotations: counts('2/3 trials passed') },
   'form outcomes > errors': taskFailed(2),
   'form outcomes > known-bug': {

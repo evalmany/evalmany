@@ -158,6 +158,31 @@ class TestReadRuns:
         assert found.problems == []
         assert found.file == str(file)
 
+    def test_selects_run_ids_before_event_validation(self, tmp_path: Path) -> None:
+        mixed = (SPEC / "fixtures" / "trace-mixed.jsonl").read_text(encoding="utf-8")
+        excluded = json.dumps({"schemaVersion": 2, "runId": "py-trace", "type": "TrialStarted"})
+        selected = json.dumps({"schemaVersion": 1, "runId": "ts-trace", "type": "TrialStarted"})
+        file = tmp_path / "selected.jsonl"
+        file.write_text(
+            f'{mixed}{excluded}\n{selected}\nnot json\n{{"type":"Attachment"}}\n',
+            encoding="utf-8",
+        )
+
+        (found,) = read_runs([file], run_ids=["ts-trace"], attachments=["trialkit.log.v1"])
+        assert [run.run_id for run in found.runs] == ["ts-trace"]
+        assert len(found.runs[0].attachments) == 1
+        assert [problem.reason for problem in found.problems] == [
+            "TrialStarted has no time, caseId, trial",
+            "invalid JSON",
+            "schemaVersion undefined is not supported",
+        ]
+        (none,) = read_runs([file], run_ids=[], attachments=["trialkit.log.v1"])
+        assert none.runs == []
+        assert [problem.reason for problem in none.problems] == [
+            "invalid JSON",
+            "schemaVersion undefined is not supported",
+        ]
+
     @asynctest
     async def test_groups_the_events_of_runs_whose_lines_alternate(self, tmp_path: Path) -> None:
         one_id, one = await record(tmp_path, "one")
@@ -781,6 +806,11 @@ class TestAttachments:
             read_runs([tmp_path], attachments=attachments)
 
         assert str(raised.value) == f"read_runs: attachments must be a list of strings, got {shown}"
+
+    @pytest.mark.parametrize("run_ids", ["run", [1], [""], ["run", 5]])
+    def test_rejects_invalid_run_ids_when_called(self, tmp_path: Path, run_ids: Any) -> None:
+        with pytest.raises(TypeError, match="run_ids must be a list of non-empty strings"):
+            read_runs([tmp_path], run_ids=run_ids)
 
 
 class TestProblems:

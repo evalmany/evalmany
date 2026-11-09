@@ -243,6 +243,14 @@ def pytest_runtest_makereport(
     if report.skipped and isinstance(report.longrepr, tuple) and test_of(item) is not None:
         path, line = item_location(item)
         report.longrepr = (path, line, report.longrepr[2])
+    if report.when == "call" and report.failed:
+        found = test_of(item)
+        if found is not None:
+            declaration, name = found
+            run = item.config.stash[REGISTRY].runs.get(declaration)
+            text = "" if run is None else run.logs_of(name)
+            if text:
+                report.sections.append(("trialkit logs", text))
     return report
 
 

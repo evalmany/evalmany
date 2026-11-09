@@ -63,6 +63,7 @@ class Collector {
 
 /** The trial counts, which the adapter writes as a bare diagnostic, are the `trials` annotation. */
 function annotation(message) {
+  if (message.startsWith('logs:\n')) return `logs: ${message.slice(6)}`;
   return /^\d+\/\d+ trials passed/.test(message) ? `trials: ${message}` : message;
 }
 

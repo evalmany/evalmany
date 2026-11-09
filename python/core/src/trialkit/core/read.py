@@ -115,7 +115,10 @@ class _Unreadable(Exception):
 
 
 def read_runs(
-    paths: Sequence[str | os.PathLike[str]], *, attachments: Sequence[str] | None = None
+    paths: Sequence[str | os.PathLike[str]],
+    *,
+    attachments: Sequence[str] | None = None,
+    run_ids: Sequence[str] | None = None,
 ) -> Iterator[FileRuns]:
     """Reads the runs from JSON Lines files, such as the files that `jsonl_file` writes.
 
@@ -135,6 +138,9 @@ def read_runs(
     never starts a run and never ends one. It does not check the fields of an `Attachment`. Any
     other value than a list or tuple of strings raises a `TypeError` when you call the function.
 
+    `run_ids` is a list or tuple of non-empty strings, or `None` to include all runs. An empty list
+    selects none. Lines with an unselected run id, including attachments, are omitted silently.
+
     It returns an iterator with one `FileRuns` for each file, in the order of the file paths, as
     JavaScript sorts them: by UTF-16 code units, not by code points. It reads one file at a time,
     so that a long history does not sit in memory.
@@ -153,7 +159,10 @@ def read_runs(
     """
     check_paths("read_runs", paths)
     _check_attachments(attachments)
-    return _read(paths, frozenset(attachments or ()))
+    _check_run_ids(run_ids)
+    return _read(
+        paths, frozenset(attachments or ()), None if run_ids is None else frozenset(run_ids)
+    )
 
 
 def _check_attachments(attachments: object) -> None:
@@ -166,10 +175,22 @@ def _check_attachments(attachments: object) -> None:
         )
 
 
-def _read(paths: Sequence[str | os.PathLike[str]], names: frozenset[str]) -> Iterator[FileRuns]:
+def _check_run_ids(run_ids: object) -> None:
+    if run_ids is not None and not (
+        isinstance(run_ids, list | tuple)
+        and all(isinstance(run_id, str) and run_id != "" for run_id in run_ids)
+    ):
+        raise TypeError(
+            f"read_runs: run_ids must be a list of non-empty strings, got {describe_value(run_ids)}"
+        )
+
+
+def _read(
+    paths: Sequence[str | os.PathLike[str]], names: frozenset[str], run_ids: frozenset[str] | None
+) -> Iterator[FileRuns]:
     first_file_of: dict[str, str] = {}
     for file in _find_files(paths):
-        runs, problems = _read_file_runs(file, names)
+        runs, problems = _read_file_runs(file, names, run_ids)
         fresh: list[ReadRun] = []
         for run in runs:
             first = first_file_of.get(run.run_id)
@@ -213,7 +234,9 @@ def _raise(error: OSError) -> NoReturn:
     raise error
 
 
-def _read_file_runs(file: str, names: frozenset[str]) -> tuple[list[ReadRun], list[ReadProblem]]:
+def _read_file_runs(
+    file: str, names: frozenset[str], run_ids: frozenset[str] | None
+) -> tuple[list[ReadRun], list[ReadProblem]]:
     """The runs of one file, and what is wrong with the file."""
     collected: dict[str, _Collected] = {}
     problems: list[ReadProblem] = []
@@ -221,7 +244,7 @@ def _read_file_runs(file: str, names: frozenset[str]) -> tuple[list[ReadRun], li
     try:
         for number, text in _content_lines(file):
             last = number
-            reason = _add_line(collected, text, names)
+            reason = _add_line(collected, text, names, run_ids)
             if reason is not None:
                 problems.append(ReadProblem(reason, number))
     except _Unreadable as error:
@@ -260,9 +283,18 @@ def _content_lines(file: str) -> Iterator[tuple[int, str]]:
         raise _Unreadable(str(error)) from error
 
 
-def _add_line(runs: dict[str, _Collected], text: str, names: frozenset[str]) -> str | None:
+def _add_line(
+    runs: dict[str, _Collected], text: str, names: frozenset[str], run_ids: frozenset[str] | None
+) -> str | None:
     """Adds the event on the line to its run. Returns why the line cannot be used, or `None`."""
-    event = _parse_event(text)
+    value, problem = _parse_json_line(text)
+    if problem is not None:
+        return problem
+    if run_ids is not None and isinstance(value, dict):
+        run_id = value.get("runId")
+        if isinstance(run_id, str) and run_id != "" and run_id not in run_ids:
+            return None
+    event = _event_of(value)
     if isinstance(event, str):
         return event
     if event["type"] == "Attachment":
@@ -300,12 +332,6 @@ def _parse_json_line(text: str) -> tuple[object, str | None]:
     except (ValueError, RecursionError):
         return None, INVALID_JSON
     return value, None
-
-
-def _parse_event(text: str) -> dict[str, Any] | str:
-    """The event on the line, or why the line is not an event that this reader supports."""
-    value, problem = _parse_json_line(text)
-    return problem if problem is not None else _event_of(value)
 
 
 def _event_of(value: object) -> dict[str, Any] | str:

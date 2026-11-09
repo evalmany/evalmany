@@ -20,14 +20,17 @@ from typing import Any, TypeVar, cast
 
 import pytest
 
-from trialkit.core import Event, Reporter
+from trialkit.core import Attachment, Event, Reporter
 from trialkit.core.adapter import (
+    LOG_ATTACHMENT,
     Body,
     EvalSuite,
     EvalTest,
     Suite,
     SuiteTest,
     TestReport,
+    format_logs,
+    is_log_entry,
     named_cases,
     trial_counts,
 )
@@ -160,12 +163,22 @@ class _Outcomes:
     def __init__(self) -> None:
         self.cases: dict[str, _Ended] = {}
         self.checks: list[str] = []
+        self.logs: dict[str, dict[int, list[Attachment]]] = {}
 
     def on_event(self, event: Event) -> None:
+        if (
+            event["type"] == "Attachment"
+            and event["name"] == LOG_ATTACHMENT
+            and is_log_entry(event["value"])
+        ):
+            entries = self.logs.setdefault(event["caseId"], {}).setdefault(event["trial"], [])
+            entries.append(Attachment(event["name"], event["value"]))
         if event["type"] == "CaseCompleted":
             self.cases[event["caseId"]] = _Ended(
                 event["passes"], event["failures"], event["errors"]
             )
+            if event["outcome"] not in ("fail", "error"):
+                self.logs.pop(event["caseId"], None)
         elif event["type"] == "CheckCompleted":
             self.checks.append(event["outcome"])
 
@@ -230,6 +243,14 @@ class SuiteRun:
         if ended is None or ended.passes + ended.failures + ended.errors == 0:
             return None
         return trial_counts(ended.passes, ended.failures, ended.errors)
+
+    def logs_of(self, name: str) -> str:
+        """Bounded diagnostics for the trials of a case."""
+        lines: list[str] = []
+        for trial, entries in self._outcomes.logs.get(name, {}).items():
+            lines.extend(f"trial {trial}: {line}" for line in format_logs(entries))
+        text = "\n".join(lines)
+        return text if len(text) <= 4096 else text[:4000] + "\nMore logs omitted; see source JSONL"
 
     def close(self) -> list[str]:
         """Ends the run, closes the reporters and the event loop, and returns what fails the suite.

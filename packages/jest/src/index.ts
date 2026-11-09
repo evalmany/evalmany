@@ -144,6 +144,8 @@ function settle(report: TestReport, testName: string): void {
   if (first && report.case !== undefined) {
     say('info', testName, `${report.case.outcome}, ${report.case.trials}`);
   }
+  if (first && report.status === 'fail' && report.case?.logs?.length)
+    say('info', testName, `logs:\n${report.case.logs.join('\n')}`);
   if (report.status === 'fail') throw report.error;
   if (!first) return;
   if (report.status === 'skip') say('info', testName, `skipped (${report.message})`);

@@ -2049,6 +2049,7 @@ def test_the_context_has_the_documented_calls() -> None:
     names = {name for name in dir(EvalTestContext) if not name.startswith("_")}
 
     assert names == {
+        "log",
         "run",
         "score",
         "run_from_thread",

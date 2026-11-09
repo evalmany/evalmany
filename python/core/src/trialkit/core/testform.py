@@ -207,6 +207,10 @@ class EvalTestContext:
         """Records one finished span."""
         self._ctx.span(span)
 
+    def log(self, message: str, *, data: Any = None) -> None:
+        """Record a bounded trial log message and optional JSON data."""
+        self._ctx.log(message, data=data)
+
     def run(self, input: Any) -> Coroutine[Any, Any, Any]:
         """Calls the task, as the definition form does, and gives the coroutine of its output.
 

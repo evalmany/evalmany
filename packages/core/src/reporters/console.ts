@@ -1,10 +1,12 @@
 import type {
+  AttachmentAdded,
   CaseCompleted,
   CheckCompleted,
   Reporter,
   RunCompleted,
   RunStarted,
 } from '../events.js';
+import { formatLogs, isLogEntry, LOG_ATTACHMENT } from '../logs.js';
 import { describeValue, isPlainObject } from '../util.js';
 
 const MARK = { pass: '✓', fail: '✗', error: '!', skip: '-', xfail: '·', xpass: '?' } as const;
@@ -14,6 +16,12 @@ export interface ConsoleReporterOptions {
   write?: (text: string) => void;
   /** Also list the cases that passed. Default: false. */
   verbose?: boolean;
+}
+
+interface ConsoleRun {
+  title: string;
+  lines: string[];
+  logs: Map<string, Map<number, { name: string; value: unknown }[]>>;
 }
 
 /**
@@ -26,15 +34,18 @@ export function consoleReporter(options?: ConsoleReporterOptions): Reporter {
   const { write, verbose } = checkedOptions(options);
   // biome-ignore lint/suspicious/noConsole: printing is this reporter's job.
   const print = write ?? ((text: string) => console.log(text));
-  const runs = new Map<string, { title: string; lines: string[] }>();
+  const runs = new Map<string, ConsoleRun>();
 
   return {
     onEvent(event) {
-      if (event.type === 'RunStarted') runs.set(event.runId, { title: title(event), lines: [] });
+      if (event.type === 'RunStarted')
+        runs.set(event.runId, { title: title(event), lines: [], logs: new Map() });
       const run = runs.get(event.runId);
       if (!run) return;
-      if (event.type === 'CaseCompleted' && (verbose || event.outcome !== 'pass'))
-        run.lines.push(line(event));
+      if (verbose && event.type === 'Attachment') addLog(run, event);
+      if (event.type === 'CaseCompleted' && (verbose || event.outcome !== 'pass')) {
+        addCase(run, event);
+      }
       if (event.type === 'CheckCompleted') run.lines.push(line(event));
       if (event.type === 'RunCompleted') {
         runs.delete(event.runId);
@@ -42,6 +53,23 @@ export function consoleReporter(options?: ConsoleReporterOptions): Reporter {
       }
     },
   };
+}
+
+function addLog(run: ConsoleRun, event: AttachmentAdded): void {
+  if (event.name !== LOG_ATTACHMENT || !isLogEntry(event.value)) return;
+  const trials = run.logs.get(event.caseId) ?? new Map();
+  const entries = trials.get(event.trial) ?? [];
+  entries.push({ name: event.name, value: event.value });
+  trials.set(event.trial, entries);
+  run.logs.set(event.caseId, trials);
+}
+
+function addCase(run: ConsoleRun, event: CaseCompleted): void {
+  run.lines.push(line(event));
+  for (const [trial, entries] of run.logs.get(event.caseId) ?? []) {
+    run.lines.push(...formatLogs(entries).map((text) => `    trial ${trial}: ${text}`));
+  }
+  run.logs.delete(event.caseId);
 }
 
 /** The options of `consoleReporter` with their defaults. Throws a `TypeError` for a wrong value. */
