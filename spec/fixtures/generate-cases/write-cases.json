@@ -1,0 +1,415 @@
+{
+  "description": "What writeCases and write_cases write for a .jsonl file, and what they refuse. `jsonl` is the whole text of the file: canonical JSON (keys sorted, ECMAScript numbers), one row on each line, each line ended by LF. A path is a file name in a new folder, except the empty path. {fn} stands for the name of the function, and {shownPath} for the path in the message, as describeValue writes it. The tags $number, $repeatString and $nested stand for values as in the other fixtures. `yamlStyles` lists texts for a .yaml draft: the writer writes each `text` as the `input` of one row, in the style that `style` names, and the reader of the same language reads it back as the same text. `block` is a literal block (`input: |`, with a chomping sign when the text needs one, and never an indentation indicator); `double-quoted` is a double-quoted scalar.",
+  "files": [
+    {
+      "why": "a row with only an id and an input",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a",
+          "input": "x"
+        }
+      ],
+      "jsonl": "{\"id\":\"a\",\"input\":\"x\"}\n"
+    },
+    {
+      "why": "every field, with keys sorted at each level and fields that are not values left out",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "tags": ["t", "u"],
+          "xfail": "known bug",
+          "skip": "later",
+          "metadata": {
+            "z": 1,
+            "a": "text",
+            "m": true
+          },
+          "expected": [
+            {
+              "b": 2,
+              "a": 1
+            },
+            "x"
+          ],
+          "input": {
+            "zebra": [
+              3,
+              {
+                "y": null,
+                "x": "two"
+              }
+            ],
+            "apple": 1
+          },
+          "id": "all"
+        }
+      ],
+      "jsonl": "{\"expected\":[{\"a\":1,\"b\":2},\"x\"],\"id\":\"all\",\"input\":{\"apple\":1,\"zebra\":[3,{\"x\":\"two\",\"y\":null}]},\"metadata\":{\"a\":\"text\",\"m\":true,\"z\":1},\"skip\":\"later\",\"tags\":[\"t\",\"u\"],\"xfail\":\"known bug\"}\n"
+    },
+    {
+      "why": "a null field, empty tags and empty metadata are left out",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a",
+          "input": "x",
+          "expected": null,
+          "tags": [],
+          "metadata": {},
+          "skip": null,
+          "xfail": null
+        }
+      ],
+      "jsonl": "{\"id\":\"a\",\"input\":\"x\"}\n"
+    },
+    {
+      "why": "a value that is false, 0, empty or null stays",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a",
+          "input": null,
+          "expected": 0
+        },
+        {
+          "id": "b",
+          "input": false,
+          "expected": ""
+        },
+        {
+          "id": "c",
+          "input": 0,
+          "expected": false
+        },
+        {
+          "id": "d",
+          "input": "",
+          "expected": []
+        },
+        {
+          "id": "e",
+          "input": [],
+          "expected": {}
+        }
+      ],
+      "jsonl": "{\"expected\":0,\"id\":\"a\",\"input\":null}\n{\"expected\":\"\",\"id\":\"b\",\"input\":false}\n{\"expected\":false,\"id\":\"c\",\"input\":0}\n{\"expected\":[],\"id\":\"d\",\"input\":\"\"}\n{\"expected\":{},\"id\":\"e\",\"input\":[]}\n"
+    },
+    {
+      "why": "numbers as ECMAScript writes them",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "n",
+          "input": [1, 1e21, 1e-7, -0.5, 100, 0.1, 5e-324, 123456789012345680000]
+        }
+      ],
+      "jsonl": "{\"id\":\"n\",\"input\":[1,1e+21,1e-7,-0.5,100,0.1,5e-324,123456789012345680000]}\n"
+    },
+    {
+      "why": "text that needs escapes, and characters that stay as they are",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "escapes",
+          "input": "line\nbreak\r\ntab\tquote\"back\\slash \u0001 \u001f",
+          "expected": "café 😀       ﻿"
+        }
+      ],
+      "jsonl": "{\"expected\":\"café 😀       ﻿\",\"id\":\"escapes\",\"input\":\"line\\nbreak\\r\\ntab\\tquote\\\"back\\\\slash \\u0001 \\u001f\"}\n"
+    },
+    {
+      "why": "two rows make two lines, each ended by LF",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "one",
+          "input": "first"
+        },
+        {
+          "id": "two",
+          "input": "second",
+          "tags": ["x"]
+        }
+      ],
+      "jsonl": "{\"id\":\"one\",\"input\":\"first\"}\n{\"id\":\"two\",\"input\":\"second\",\"tags\":[\"x\"]}\n"
+    },
+    {
+      "why": "a row nested deeper than a case file may be still fits in JSON Lines",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "deep",
+          "input": {
+            "$nested": {
+              "levels": 62,
+              "of": "arrays"
+            }
+          }
+        }
+      ],
+      "jsonl": "{\"id\":\"deep\",\"input\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}\n"
+    }
+  ],
+  "errors": [
+    {
+      "why": "a path that is empty",
+      "path": "",
+      "rows": [
+        {
+          "id": "a",
+          "input": 1
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: path must be a non-empty string, got {shownPath}"
+      }
+    },
+    {
+      "why": "a file that is not YAML or JSON Lines",
+      "path": "draft.csv",
+      "rows": [
+        {
+          "id": "a",
+          "input": 1
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: expected a .yaml, .yml or .jsonl file, got {shownPath}"
+      }
+    },
+    {
+      "why": "a file with no extension",
+      "path": "draft",
+      "rows": [
+        {
+          "id": "a",
+          "input": 1
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: expected a .yaml, .yml or .jsonl file, got {shownPath}"
+      }
+    },
+    {
+      "why": "an extension in capitals",
+      "path": "draft.JSONL",
+      "rows": [
+        {
+          "id": "a",
+          "input": 1
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: expected a .yaml, .yml or .jsonl file, got {shownPath}"
+      }
+    },
+    {
+      "why": "rows that are not an array",
+      "path": "draft.jsonl",
+      "rows": "x",
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: cases must be an array"
+      }
+    },
+    {
+      "why": "no rows",
+      "path": "draft.jsonl",
+      "rows": [],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: no cases"
+      }
+    },
+    {
+      "why": "a row without input",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a"
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: row 1: dataset.cases[0].input is required"
+      }
+    },
+    {
+      "why": "two rows with one id",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a",
+          "input": 1
+        },
+        {
+          "id": "a",
+          "input": 2
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: row 2: dataset \"{fn} rows\" has two cases with id \"a\""
+      }
+    },
+    {
+      "why": "a row with an unknown field",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a",
+          "input": 1,
+          "note": "x"
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: row 1: dataset.cases[0] has unknown field \"note\""
+      }
+    },
+    {
+      "why": "a row with metadata that is not text, a number or a boolean",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a",
+          "input": 1,
+          "metadata": {
+            "k": {
+              "deep": 1
+            }
+          }
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: row 1: dataset.cases[0].metadata must be an object of strings, numbers or booleans, got {\"k\":{\"deep\":1}}"
+      }
+    },
+    {
+      "why": "an input that is not a number JSON can write",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a",
+          "input": {
+            "$number": "NaN"
+          }
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: row 1: dataset.cases[0].input must be a JSON value: NaN is not valid JSON"
+      }
+    },
+    {
+      "why": "an input with a lone surrogate",
+      "path": "draft.jsonl",
+      "rows": [
+        {
+          "id": "a",
+          "input": "\ud83d"
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: row 1: dataset.cases[0].input must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "why": "a row nested deeper than a case file may be, for YAML",
+      "path": "draft.yaml",
+      "rows": [
+        {
+          "id": "a",
+          "input": "x"
+        },
+        {
+          "id": "b",
+          "input": {
+            "$nested": {
+              "levels": 62,
+              "of": "arrays"
+            }
+          }
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: row 2: nested deeper than 64 levels"
+      }
+    },
+    {
+      "why": "the same for the extension yml",
+      "path": "draft.yml",
+      "rows": [
+        {
+          "id": "b",
+          "input": "x",
+          "expected": {
+            "$nested": {
+              "levels": 62,
+              "of": "arrays"
+            }
+          }
+        }
+      ],
+      "error": {
+        "class": "TypeError",
+        "message": "{fn} rows: row 1: nested deeper than 64 levels"
+      }
+    }
+  ],
+  "yamlStyles": [
+    {
+      "why": "text with several lines is a literal block",
+      "text": "first line\nsecond line",
+      "style": "block"
+    },
+    {
+      "why": "a block keeps one final line break",
+      "text": "first line\nsecond line\n",
+      "style": "block"
+    },
+    {
+      "why": "a block keeps two final line breaks",
+      "text": "first line\nsecond line\n\n",
+      "style": "block"
+    },
+    {
+      "why": "a later line that starts with spaces stays in a block",
+      "text": "first line\n  indented line",
+      "style": "block"
+    },
+    {
+      "why": "text that starts with a space is double-quoted, because a block would need an indentation indicator",
+      "text": " starts with space\nsecond",
+      "style": "double-quoted"
+    },
+    {
+      "why": "text that starts with a line break is double-quoted",
+      "text": "\nstarts with a line break\nsecond",
+      "style": "double-quoted"
+    },
+    {
+      "why": "text that starts with line breaks and ends with two is double-quoted",
+      "text": "\n\ntrailing newlines\n\n",
+      "style": "double-quoted"
+    },
+    {
+      "why": "text of only spaces and line breaks is double-quoted, because readers disagree about its spaces",
+      "text": " \n",
+      "style": "double-quoted"
+    },
+    {
+      "why": "text of line breaks and spaces, with a line break first, is double-quoted",
+      "text": "\n  \n",
+      "style": "double-quoted"
+    }
+  ]
+}

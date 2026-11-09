@@ -1,0 +1,32 @@
+{
+  "name": "example-generate-cases",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example: draft eval cases from seed cases with generateCases and a fake model, write them to a YAML file for review, and read them back. Offline: no model, API key or network call.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "generate": "node scripts/generate.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@trialkit/cases": "workspace:*",
+    "@trialkit/core": "workspace:*",
+    "@trialkit/judge": "workspace:*",
+    "@types/node": "^22.19.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.5",
+    "yaml": "^2.9.1"
+  },
+  "dependenciesMeta": {
+    "@trialkit/cases": {
+      "injected": true
+    },
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/judge": {
+      "injected": true
+    }
+  }
+}

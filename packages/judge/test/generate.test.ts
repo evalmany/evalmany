@@ -1,0 +1,522 @@
+import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
+import {
+  casesFromRows,
+  type EvalCase,
+  fromFunction,
+  isInfrastructureError,
+  type ModelClient,
+  type ModelReply,
+} from '@trialkit/core';
+import { canonicalJson } from '@trialkit/core/util';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { type GenerateCasesOptions, generateCases } from '../src/generate.js';
+import { casesV1 } from '../src/generation-templates.js';
+import { fakeModel, rejection } from './helpers.js';
+
+const SOURCE = { description: 'Short support tickets.' };
+
+/** A reply with `count` cases that have the inputs `n 1` to `n <count>`. */
+function cases(count: number, name = 'n'): { cases: { input: string; expected: null }[] } {
+  return {
+    cases: Array.from({ length: count }, (_, index) => ({
+      input: `${name} ${index + 1}`,
+      expected: null,
+    })),
+  };
+}
+
+const replyOf = (count: number): string => JSON.stringify(cases(count));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('what a call asks and gives', () => {
+  it('calls the model once and returns the rows with their provenance', async () => {
+    const model = fakeModel([replyOf(3)], 'fake:cases');
+
+    const result = await generateCases({ model, source: SOURCE, count: 3, seed: 5 });
+
+    expect(model.requests).toHaveLength(1);
+    expect(result.rows).toHaveLength(3);
+    expect(result.rows.length + result.discarded).toBe(3);
+    for (const row of result.rows) {
+      expect(row.tags).toEqual(['generated']);
+      expect(row.metadata).toMatchObject({
+        generated: true,
+        'generation.model': 'fake:cases',
+        'generation.replyModel': 'fake-model-1',
+        'generation.template': 'cases@1',
+        'generation.seed': 5,
+      });
+      expect(Object.keys(row.metadata ?? {}).sort()).toEqual([
+        'generated',
+        'generation.model',
+        'generation.promptHash',
+        'generation.replyModel',
+        'generation.seed',
+        'generation.sourceHash',
+        'generation.template',
+      ]);
+    }
+  });
+
+  it('makes the id of a row from the SHA-256 of the canonical JSON of its input', async () => {
+    const input = { b: [1, 'two'], a: null };
+    const model = fakeModel([JSON.stringify({ cases: [{ input, expected: 'x' }] })]);
+
+    const { rows } = await generateCases({ model, source: SOURCE, count: 1 });
+
+    const expected = createHash('sha256').update(canonicalJson(input), 'utf8').digest('hex');
+    expect(rows[0]?.id).toBe(`generated-${expected}`);
+    expect(canonicalJson(input)).toBe('{"a":null,"b":[1,"two"]}');
+  });
+
+  it('gives rows that casesFromRows accepts, with unique ids', async () => {
+    const model = fakeModel([replyOf(20)]);
+
+    const { rows } = await generateCases({ model, source: SOURCE, count: 20 });
+
+    expect(casesFromRows(rows, { source: 'rows' })).toEqual(rows);
+    expect(new Set(rows.map(({ id }) => id)).size).toBe(20);
+  });
+
+  it('gives each row a metadata object of its own', async () => {
+    const model = fakeModel([replyOf(2)]);
+
+    const { rows } = await generateCases({ model, source: SOURCE, count: 2 });
+    const [first, second] = rows;
+    if (first?.metadata) first.metadata['generation.model'] = 'changed';
+
+    expect(second?.metadata?.['generation.model']).toBe('fake:judge');
+  });
+
+  it('records the same hashes for the same request, and other hashes for another one', async () => {
+    const hashes = async (options: Partial<GenerateCasesOptions>) => {
+      const model = fakeModel([replyOf(1)]);
+      const { rows } = await generateCases({ model, source: SOURCE, count: 1, ...options });
+      const metadata = rows[0]?.metadata ?? {};
+      return [metadata['generation.sourceHash'], metadata['generation.promptHash']];
+    };
+
+    const base = await hashes({});
+    expect(await hashes({})).toEqual(base);
+    // The seed and the count are in the prompt, not in the source.
+    const [sameSource, otherPrompt] = await hashes({ seed: 1 });
+    expect(sameSource).toBe(base[0]);
+    expect(otherPrompt).not.toBe(base[1]);
+    expect((await hashes({ source: { description: 'Other tickets.' } }))[0]).not.toBe(base[0]);
+  });
+
+  it('adds no time, so that identical requests make identical rows', async () => {
+    const make = async () => {
+      const model = fakeModel([replyOf(2)]);
+      return JSON.stringify(await generateCases({ model, source: SOURCE, count: 2, seed: 3 }));
+    };
+
+    expect(await make()).toBe(await make());
+  });
+
+  it('keeps the existing and seed cases as they are, and does not return the seeds', async () => {
+    const seeds = [{ id: 's1', input: 'seed text', expected: 'seed answer', tags: ['t'] }];
+    const existing = [{ id: 'e1', input: 'old text', metadata: { owner: 'me' } }];
+    const copies = structuredClone({ seeds, existing });
+    const model = fakeModel([replyOf(2)]);
+
+    const { rows } = await generateCases({ model, source: { cases: seeds }, count: 2, existing });
+
+    expect({ seeds, existing }).toEqual(copies);
+    expect(rows.map(({ id }) => id)).not.toContain('s1');
+    expect(rows.map(({ id }) => id)).not.toContain('e1');
+  });
+
+  it('sends the usage that the reply reported, and leaves it out when there was none', async () => {
+    const usage = { inputTokens: 10, outputTokens: 2, cost: 0.5 };
+    const withUsage = fakeModel([{ text: replyOf(1), usage }]);
+    const without = fakeModel([replyOf(1)]);
+
+    const first = await generateCases({ model: withUsage, source: SOURCE, count: 1 });
+    const second = await generateCases({ model: without, source: SOURCE, count: 1 });
+
+    expect(first.usage).toEqual(usage);
+    expect(Object.hasOwn(second, 'usage')).toBe(false);
+  });
+});
+
+describe('options', () => {
+  it('takes the default for each optional option that is undefined', async () => {
+    const model = fakeModel([replyOf(1)]);
+
+    // The types refuse an explicit undefined, and a JavaScript caller can pass it.
+    const { rows } = await generateCases({
+      model,
+      source: SOURCE,
+      count: 1,
+      existing: undefined,
+      seed: undefined,
+      maxOutputTokens: undefined,
+      temperature: undefined,
+      requestTimeoutMs: undefined,
+    } as never);
+
+    const [request] = model.requests;
+    expect(request?.maxOutputTokens).toBe(4096);
+    expect(Object.hasOwn(request ?? {}, 'temperature')).toBe(false);
+    expect(rows[0]?.metadata?.['generation.seed']).toBe(0);
+  });
+
+  it.each([
+    ['existing', { existing: null }, TypeError, 'existing must be an array of cases, got null'],
+    ['seed', { seed: null }, RangeError, 'seed must be an integer from 0 to 4294967295, got null'],
+    ['temperature', { temperature: null }, RangeError, 'temperature must be a number from 0 to 2'],
+  ])(
+    'refuses null for %s: undefined is the way to say "not given"',
+    async (_name, extra, kind, text) => {
+      const model = fakeModel([replyOf(1)]);
+
+      const error = await rejection(
+        generateCases({ model, source: SOURCE, count: 1, ...extra } as never),
+      );
+
+      expect(error).toBeInstanceOf(kind);
+      expect(error.message).toContain(text);
+      expect(model.requests).toHaveLength(0);
+    },
+  );
+
+  it('refuses options that are not an object', async () => {
+    for (const options of [undefined, null, 'x', [1]]) {
+      const error = await rejection(generateCases(options as never));
+      expect(error).toBeInstanceOf(TypeError);
+      expect(error.message).toMatch(/^generateCases: options must be an object, got /);
+    }
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['a string', 'openai:gpt'],
+    ['no generate function', { id: 'x' }],
+    ['no id', { generate: async () => ({ text: '', model: 'm' }) }],
+  ])('refuses a model that is %s, before it asks for anything', async (_name, model) => {
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 } as never));
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toMatch(/^generateCases: model must be a ModelClient \(an id and a /);
+  });
+
+  it('does not treat an option error as infrastructure', async () => {
+    const model = fakeModel([replyOf(1)]);
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 0 }));
+
+    expect(isInfrastructureError(error)).toBe(false);
+  });
+
+  it('reads sources, options and replies that come from another realm', async () => {
+    const source = runInNewContext('({ cases: [{ id: "a", input: { q: [1] }, expected: "x" }] })');
+    const reply = runInNewContext('({ cases: [{ input: { q: ["new"] }, expected: null }] })');
+    const model = fakeModel([{ text: '', json: reply }]);
+
+    const { rows } = await generateCases({ model, source: source as never, count: 1 });
+
+    expect(rows).toHaveLength(1);
+  });
+
+  it('keeps each call apart when two run together', async () => {
+    const first = fakeModel([replyOf(1)]);
+    const second = fakeModel([replyOf(1)]);
+
+    const [one, two] = await Promise.all([
+      generateCases({ model: first, source: { description: 'one' }, count: 1, seed: 1 }),
+      generateCases({ model: second, source: { description: 'two' }, count: 1, seed: 2 }),
+    ]);
+
+    expect(one.rows[0]?.metadata?.['generation.seed']).toBe(1);
+    expect(two.rows[0]?.metadata?.['generation.seed']).toBe(2);
+    expect(first.requests[0]?.messages[1]?.content).toContain('"description":"one"');
+    expect(second.requests[0]?.messages[1]?.content).toContain('"description":"two"');
+  });
+});
+
+describe('a failed call', () => {
+  it('is an infrastructure error with the cause, whatever the client threw', async () => {
+    for (const thrown of [new Error('boom'), Object.assign(new Error('x'), { status: 503 })]) {
+      const model = fakeModel(() => {
+        throw thrown;
+      });
+
+      const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+      expect(isInfrastructureError(error)).toBe(true);
+      expect(error.message).toBe(`case generation model call failed: ${thrown.message}`);
+      expect(error.cause).toBe(thrown);
+      expect(model.requests).toHaveLength(1);
+    }
+  });
+
+  it('describes a value that is no error', async () => {
+    const model: ModelClient = fromFunction('fake:x', () => Promise.reject('rate limited'));
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toBe('case generation model call failed: "rate limited"');
+    expect(error.cause).toBe('rate limited');
+  });
+
+  it('wraps a client that throws before it returns a promise', async () => {
+    const model: ModelClient = {
+      id: 'fake:sync',
+      generate: () => {
+        throw new Error('sync boom');
+      },
+    };
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toBe('case generation model call failed: sync boom');
+  });
+
+  it('does not call the model a second time', async () => {
+    const model = fakeModel(() => {
+      throw new Error('down');
+    });
+
+    await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(model.requests).toHaveLength(1);
+  });
+});
+
+describe('a reply that cannot be used', () => {
+  it.each([
+    ['no object', undefined],
+    ['a string', 'text'],
+    ['null', null],
+  ])('is an infrastructure error when the client returns %s', async (_name, reply) => {
+    const model: ModelClient = fromFunction('fake:x', async () => reply as unknown as ModelReply);
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toMatch(/^case generation reply unreadable: the reply must be an object/);
+  });
+
+  it('is an infrastructure error when the reply has no model name', async () => {
+    const reply = { text: replyOf(1) } as unknown as ModelReply;
+    const model: ModelClient = fromFunction('fake:x', async () => reply);
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toBe(
+      'case generation reply unreadable: the reply model must be a string, got undefined',
+    );
+  });
+
+  it('is an infrastructure error when the structured reply is not JSON', async () => {
+    const json = { cases: [{ input: Number.NaN, expected: null }] };
+    const model = fakeModel([{ text: '', json }]);
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toMatch(
+      /^case generation reply unreadable: the structured output is not JSON/,
+    );
+  });
+
+  it('is an infrastructure error when a structured output of another kind is not JSON', async () => {
+    const text = JSON.stringify({ cases: [{ input: 'x', expected: null }] });
+    const model = fakeModel([{ text, json: Number.NaN }]);
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toMatch(
+      /^case generation reply unreadable: the structured output is not JSON/,
+    );
+  });
+
+  it('is an infrastructure error when a structured case has an undefined input', async () => {
+    const model = fakeModel([
+      { text: '', json: { cases: [{ input: undefined, expected: null }] } },
+    ]);
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(error.message).toBe(
+      'case generation reply unreadable: cases[0].input must be a JSON value',
+    );
+  });
+
+  it('is an infrastructure error, not a stack overflow, when a case is nested 30000 levels', async () => {
+    const deep = `${'['.repeat(30_000)}${']'.repeat(30_000)}`;
+    const model = fakeModel([`{"cases":[{"input":${deep},"expected":null}]}`]);
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 1 }));
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toContain('nested deeper than 500 levels');
+  });
+
+  it('keeps the cause of a reply that is not JSON, and of a case that is not valid', async () => {
+    const notJson = await rejection(
+      generateCases({ model: fakeModel(['nope']), source: SOURCE, count: 1 }),
+    );
+    const invalid = await rejection(
+      generateCases({
+        model: fakeModel(['{"cases":[{"input":"\\ud83d","expected":null}]}']),
+        source: SOURCE,
+        count: 1,
+      }),
+    );
+
+    expect(notJson.cause).toBeInstanceOf(SyntaxError);
+    expect(invalid.cause).toBeInstanceOf(TypeError);
+  });
+
+  it('writes nothing about the reply to the rows: a refused reply returns no row', async () => {
+    const model = fakeModel([
+      JSON.stringify({ cases: [{ input: 'ok', expected: null }, { input: 'two' }] }),
+    ]);
+
+    const error = await rejection(generateCases({ model, source: SOURCE, count: 2 }));
+
+    expect(error.message).toBe(
+      'case generation reply unreadable: cases[1]: missing field "expected"',
+    );
+  });
+});
+
+describe('the deadline', () => {
+  // These tests are about a real timer: the deadline is a setTimeout, and a client that never
+  // answers has no other way to end. The client never settles, so the outcome does not depend on
+  // how long the timer takes.
+  it('aborts the call and stops waiting for a client that never answers', async () => {
+    const model = fakeModel(() => new Promise<never>(() => undefined));
+
+    const error = await rejection(
+      generateCases({ model, source: SOURCE, count: 1, requestTimeoutMs: 1 }),
+    );
+
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toBe('case generation model call failed: timed out after 1 ms');
+    expect(model.signals[0]?.aborted).toBe(true);
+    expect(model.requests).toHaveLength(1);
+  });
+
+  it('ignores a reply that comes late, also a failure', async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', record);
+    try {
+      let settleLate: (reply: ModelReply | Error) => void = () => undefined;
+      const model: ModelClient = fromFunction(
+        'fake:slow',
+        () =>
+          new Promise<ModelReply>((resolve, reject) => {
+            settleLate = (reply) => (reply instanceof Error ? reject(reply) : resolve(reply));
+          }),
+      );
+
+      const error = await rejection(
+        generateCases({ model, source: SOURCE, count: 1, requestTimeoutMs: 1 }),
+      );
+      settleLate(new Error('failed after the deadline'));
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(error.message).toBe('case generation model call failed: timed out after 1 ms');
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', record);
+    }
+  });
+
+  it('does not let a late good reply change the outcome', async () => {
+    let settleLate: (reply: ModelReply) => void = () => undefined;
+    const model: ModelClient = fromFunction(
+      'fake:slow',
+      () =>
+        new Promise<ModelReply>((resolve) => {
+          settleLate = resolve;
+        }),
+    );
+
+    const error = await rejection(
+      generateCases({ model, source: SOURCE, count: 1, requestTimeoutMs: 1 }),
+    );
+    settleLate({ text: replyOf(1), model: 'late' });
+
+    expect(error.message).toBe('case generation model call failed: timed out after 1 ms');
+  });
+
+  it('clears its timer after a reply and after a failure', async () => {
+    const started: unknown[] = [];
+    const cleared: unknown[] = [];
+    const setTimer = globalThis.setTimeout;
+    const clearTimer = globalThis.clearTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      ...args: Parameters<typeof setTimeout>
+    ) => {
+      const timer = setTimer(...args);
+      started.push(timer);
+      return timer;
+    }) as typeof setTimeout);
+    vi.spyOn(globalThis, 'clearTimeout').mockImplementation((timer) => {
+      cleared.push(timer);
+      clearTimer(timer);
+    });
+
+    await generateCases({ model: fakeModel([replyOf(1)]), source: SOURCE, count: 1 });
+    await rejection(
+      generateCases({
+        model: fakeModel(() => {
+          throw new Error('x');
+        }),
+        source: SOURCE,
+        count: 1,
+      }),
+    );
+
+    expect(cleared).toEqual(started);
+    expect(started).toHaveLength(2);
+  });
+
+  it('gives the signal to the client, which is not aborted after a reply', async () => {
+    const model = fakeModel([replyOf(1)]);
+
+    await generateCases({ model, source: SOURCE, count: 1 });
+
+    expect(model.signals[0]).toBeInstanceOf(AbortSignal);
+    expect(model.signals[0]?.aborted).toBe(false);
+  });
+});
+
+describe('types', () => {
+  it('takes exactly one kind of source, and infers the rows', () => {
+    const model = fakeModel([replyOf(1)]);
+    const accepts = (options: GenerateCasesOptions) => options;
+    const twoKeys = { description: 'a', documents: [] };
+
+    accepts({ model, source: { documents: [{ id: 'a', text: 'b' }] }, count: 1 });
+    // @ts-expect-error A source has one key.
+    accepts({ model, source: twoKeys, count: 1 });
+    expectTypeOf(generateCases)
+      .returns.resolves.toHaveProperty('discarded')
+      .toEqualTypeOf<number>();
+    expectTypeOf<Awaited<ReturnType<typeof generateCases>>['rows']>().toEqualTypeOf<
+      EvalCase<unknown, unknown>[]
+    >();
+  });
+
+  it('has a reply schema that the template names and the request sends', async () => {
+    const model = fakeModel([replyOf(1)]);
+
+    await generateCases({ model, source: SOURCE, count: 1 });
+
+    expect(model.requests[0]?.jsonSchema).toEqual({ name: casesV1.id, schema: casesV1.schema });
+  });
+});

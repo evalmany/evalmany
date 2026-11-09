@@ -29,16 +29,18 @@ import pytest
 
 import trialkit.core
 from python.core.tests.support import asynctest, nested, read_spec, revive
-from trialkit.core import util
+from trialkit.core import EvalCase, cases_from_rows, util
 from trialkit.core.jsontext import MAX_DEPTH
 from trialkit.core.util import (
     call_in_thread,
     canonical_json,
+    case_row,
     check_paths,
     describe_value,
     error_message,
     is_plain_object,
     js_number,
+    json_levels,
     sha256_hex,
     whole_number,
 )
@@ -49,11 +51,13 @@ class TestModule:
         assert sorted(util.__all__) == [
             "call_in_thread",
             "canonical_json",
+            "case_row",
             "check_paths",
             "describe_value",
             "error_message",
             "is_plain_object",
             "js_number",
+            "json_levels",
             "sha256_hex",
             "validate_spans",
             "whole_number",
@@ -66,6 +70,84 @@ class TestModule:
         # The root has the API of core. The helpers are in the submodule, as in TypeScript.
         for name in util.__all__:
             assert name not in trialkit.core.__all__
+
+
+class TestJsonLevels:
+    @pytest.mark.parametrize(
+        ("value", "levels"),
+        [
+            ("text", 0),
+            (5, 0),
+            (None, 0),
+            ([], 1),
+            ({}, 1),
+            ([[]], 2),
+            ({"a": [{}]}, 3),
+            ([[1], [[[]]]], 4),
+            ([[[[1]]]], 4),
+            (([[]],), 3),
+        ],
+        ids=lambda value: json.dumps(value) if isinstance(value, list | dict) else repr(value),
+    )
+    def test_counts_the_levels_of_arrays_and_objects(self, value: Any, levels: int) -> None:
+        assert json_levels(value) == levels
+
+    def test_does_not_recurse_so_a_value_of_100000_levels_is_counted(self) -> None:
+        assert json_levels(nested(100_000, "arrays")) == 100_000
+        assert json_levels(nested(100_000, "objects")) == 100_000
+
+    def test_counts_a_set_as_a_scalar(self) -> None:
+        assert json_levels([{1, 2}]) == 1
+
+
+class TestCaseRow:
+    def test_gives_id_and_input_and_the_fields_that_have_a_value(self) -> None:
+        case = EvalCase(
+            "a",
+            {"q": 1},
+            expected=["x"],
+            tags=("t", "u"),
+            metadata={"k": 1},
+            skip="later",
+            xfail="bug",
+        )
+
+        row = case_row(case)
+
+        assert row == {
+            "id": "a",
+            "input": {"q": 1},
+            "expected": ["x"],
+            "tags": ["t", "u"],
+            "metadata": {"k": 1},
+            "skip": "later",
+            "xfail": "bug",
+        }
+        assert list(row) == ["id", "input", "expected", "tags", "metadata", "skip", "xfail"]
+        assert isinstance(row["tags"], list)
+
+    def test_leaves_out_none_and_empty_tags_and_metadata_but_keeps_a_none_input(self) -> None:
+        assert case_row(EvalCase("a", None)) == {"id": "a", "input": None}
+        assert case_row(EvalCase("a", "x", tags=[], metadata={})) == {"id": "a", "input": "x"}
+
+    @pytest.mark.parametrize("expected", [0, False, "", [], {}], ids=repr)
+    def test_keeps_a_falsy_expected_value(self, expected: object) -> None:
+        assert case_row(EvalCase("a", "x", expected=expected))["expected"] == expected
+
+    def test_gives_new_containers_for_tags_and_metadata(self) -> None:
+        tags, metadata = ["t"], {"k": "v"}
+        row = case_row(EvalCase("a", "x", tags=tags, metadata=metadata))
+
+        row["tags"].append("changed")
+        row["metadata"]["k"] = "changed"
+
+        assert tags == ["t"]
+        assert metadata == {"k": "v"}
+
+    def test_is_what_cases_from_rows_reads_back(self) -> None:
+        case = EvalCase("a", {"q": [1, 2]}, expected="x", tags=["t"], metadata={"k": True})
+
+        assert cases_from_rows([case_row(case)], source="rows") == [case]
 
 
 class CanonicalCase(TypedDict):

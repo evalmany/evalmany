@@ -1,6 +1,6 @@
 # trialkit-cases
 
-Read eval cases from YAML or TOML and use them with [`trialkit-core`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md). TOML needs no extra dependency; YAML uses the optional `ruamel.yaml` parser.
+Read eval cases from YAML or TOML and use them with [`trialkit-core`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md), and write draft cases to YAML or JSON Lines. TOML needs no extra dependency; YAML uses the optional `ruamel.yaml` parser.
 
 ## Install
 
@@ -52,3 +52,18 @@ tags = ["support"]
 Case fields and their validation match [`read_cases`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#cases-from-a-file). Inputs and expected values must be JSON values. Quote dates when they are text: YAML timestamps, TOML dates and times, binary values, sets, non-string keys, non-finite numbers and integers that a double cannot represent exactly are rejected. YAML aliases, explicit tags, duplicate keys and multiple YAML documents are rejected. A document permits at most 64 nested arrays and mappings, counting the top-level mapping as level 1.
 
 Invalid documents or cases raise `TypeError` with the path and reason. Parser errors include a location when available. A problem in a case of a TOML file names the row: `<path>: row <n>: <reason>`. A missing YAML parser raises `ImportError` with the install command. The [case document schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) supports YAML language servers and Taplo.
+
+## Write a draft
+
+```python
+from trialkit.cases import write_cases
+
+write_cases("draft.yaml", result.rows)  # rows from generate_cases in trialkit.judge.generate
+```
+
+`write_cases(path, rows)` makes a new file for a person to review. `rows` are `EvalCase` values or case rows. The extension chooses the format: `.yaml` and `.yml` write one `cases` array (it needs `ruamel.yaml`; a missing parser raises `ImportError` with the install command), and `.jsonl` writes the canonical JSON of each row on its own line, ended by LF. The path can be a string or a path-like object.
+
+- The rows pass `cases_from_rows`, so a problem raises `TypeError` that names `write_cases rows: row <n>`. A YAML draft must also fit in 64 levels. A row has only the fields that have a value: `None` fields, empty `tags` and empty `metadata` are left out.
+- The whole text is made before the file is, and the file is created exclusively: an existing file raises `FileExistsError` and is never overwritten or extended. A failed write deletes the file that it created, and no other. A draft that is gone already is no failure, and the write error is raised as it is. When the delete fails for another reason, the call raises an `OSError` that names the draft that stays, with the write error as its cause (a `KeyboardInterrupt` or a `SystemExit` goes on as it is, with that report as a note). The directory must exist.
+- YAML has no alias and no folded line. Text with several lines is a block, unless it starts with a space or a line break: a block of it would need an indentation indicator, which readers do not agree on, so it is double-quoted. A scalar that a reader could take for another type (a date, a number, `yes`) is double-quoted, and so is text with control characters. A whole number that no double holds is written as the float that it rounds to, because the readers refuse an integer that is not exactly a double.
+- `read_yaml_cases` and `read_cases` read the file back. Review and edit it, then copy the approved rows into your dataset. TypeScript has the same function, [`writeCases`](https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md#write-a-draft).

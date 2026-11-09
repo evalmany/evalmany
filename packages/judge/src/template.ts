@@ -22,6 +22,25 @@ export interface JudgeTemplate {
   readonly schema: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * A prompt for a model call that does not grade an output. The files in `spec/generation-templates`
+ * have this shape, and the Python package reads the same files. As for a judge template, a released
+ * version never changes.
+ */
+export interface GenerationTemplate {
+  /** Letters, digits, `_` and `-`. The model API sees it as the name of the reply schema. */
+  readonly id: string;
+  /** Letters, digits, `.`, `_` and `-`. For example `1`. */
+  readonly version: string;
+  readonly description: string;
+  /** The names that `system` and `user` use as `{{name}}`. */
+  readonly placeholders: readonly string[];
+  readonly system: string;
+  readonly user: string;
+  /** The JSON Schema of the reply. The call sends it as the structured-output schema. */
+  readonly schema: Readonly<Record<string, unknown>>;
+}
+
 /** The values for the placeholders of a template. */
 export type TemplateVars = Readonly<Record<string, string>>;
 
@@ -68,7 +87,7 @@ export function loadTemplate(data: unknown): JudgeTemplate {
 
 /** Fills in the placeholders of both prompts. */
 export function renderTemplate(
-  template: JudgeTemplate,
+  template: Pick<JudgeTemplate, 'system' | 'user'>,
   vars: TemplateVars,
 ): { system: string; user: string } {
   return { system: fill(template.system, vars), user: fill(template.user, vars) };

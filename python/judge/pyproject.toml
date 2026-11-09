@@ -1,7 +1,7 @@
 [project]
 name = "trialkit-judge"
 version = "0.1.0"
-description = "Model-graded scorers and model clients for trialkit evals."
+description = "Model-graded scorers, model clients and a case generator for trialkit evals."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

@@ -33,11 +33,12 @@ const refundPolicy = rubricJudge({
 
 ## API
 
-| Entry                    | Exports                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@trialkit/judge`        | `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `calibrate`, `loadTemplate`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`, and type exports `Scorer`, `JudgeTemplate`, `TemplateOutput`, `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationError`, `Disagreement`, `LabeledOutput`. |
-| `@trialkit/judge/openai` | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                     |
-| `@trialkit/judge/ai-sdk` | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                              |
+| Entry                      | Exports                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@trialkit/judge`          | `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `calibrate`, `loadTemplate`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`, and type exports `Scorer`, `JudgeTemplate`, `TemplateOutput`, `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationError`, `Disagreement`, `LabeledOutput`. |
+| `@trialkit/judge/openai`   | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                     |
+| `@trialkit/judge/ai-sdk`   | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                              |
+| `@trialkit/judge/generate` | `generateCases` plus `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, and the type exports `EvalCase` and `TokenUsage`.                                                                                                                                                                                                                                          |
 
 ## Judges
 
@@ -80,6 +81,39 @@ The built-ins are versioned prompt data. Do not change a released template; add 
 | `trialTimeoutMs`          | `120000` | Per-call integer millisecond limit from 1 through 2147483647. Timed-out calls enter `errors`. |
 
 `CalibrationReport` contains `n`, `agreement`, Cohen's `kappa`, `confusion`, `disagreements`, `errors`, and aggregate `usage`. `Disagreement` has `caseId`, human and judge labels, and optional reason. `CalibrationError` has `caseId` and message. `agreement` is `NaN` for no scored cases; `kappa` is also `NaN` when it is undefined. Keep calibration data separate from cases used to tune the rubric.
+
+## Generate cases
+
+`generateCases(options)` from `@trialkit/judge/generate` asks a model once for new eval cases and returns them as rows for a person to review. It runs in every runtime, like the judges. [`writeCases`](https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md#write-a-draft) saves the rows as a draft file; copy the approved rows into the dataset. The references that a model writes are not ground truth.
+
+```ts
+import { writeCases } from '@trialkit/cases/node';
+import { readCases } from '@trialkit/core/node';
+import { generateCases } from '@trialkit/judge/generate';
+
+const result = await generateCases({
+  model,
+  source: { cases: await readCases('seeds.jsonl') },
+  count: 12,
+  seed: 7,
+});
+await writeCases('draft.yaml', result.rows);
+```
+
+| Option             | Default  | Meaning                                                                                                                                                                                                               |
+| ------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`            | Required | A core `ModelClient`. Each row records its `id`.                                                                                                                                                                      |
+| `source`           | Required | Exactly one of `{ cases }` (seed cases), `{ documents: [{ id, text }] }` (unique ids) or `{ description }`. Each is non-empty. Only seed `input` and `expected`, document ids and texts, or the description are sent. |
+| `count`            | Required | Integer from 1 to 100: the number of candidates to ask for. The reply must have exactly this many.                                                                                                                    |
+| `existing`         | None     | Cases that the rows must not repeat, for example the dataset that the draft joins. Checked here, never sent. Seed cases count as existing.                                                                            |
+| `seed`             | `0`      | Integer from 0 to 4294967295 that the prompt shows. It is a nonce for the prompt, not a seed for the model's random numbers.                                                                                          |
+| `maxOutputTokens`  | `4096`   | Integer from 1 to 32768, sent to the model. The SDK or the provider enforces it.                                                                                                                                      |
+| `temperature`      | Omitted  | Number from 0 through 2. Omitted means no request field.                                                                                                                                                              |
+| `requestTimeoutMs` | `120000` | Number above 0 and at most 2147483647. At the deadline the call is aborted (`signal`), and a late reply is ignored.                                                                                                   |
+
+The result has `rows`, `discarded` and `usage`. Each row is a core `EvalCase` with the id `generated-<sha256 of the canonical JSON of its input>`, the tag `generated`, and the metadata `generated`, `generation.model`, `generation.replyModel`, `generation.template` (`cases@1`), `generation.seed`, `generation.sourceHash` and `generation.promptHash`. Keep them after the review: they record the origin, not an approval. `count` asks for candidates: a candidate that repeats an existing case, a seed case or an earlier candidate (same id or same canonical input; no trimming or case folding) is dropped and counted in `discarded`, and nothing refills it. `usage` is the usage of the reply, and absent when the reply has none.
+
+The model is called once, with no retry and no cache. Options that are not valid throw a `TypeError` or a `RangeError` before the call; a prompt of more than 64 KiB throws a `RangeError` there too. A failed call, a reply that is not exactly `{ "cases": [{ "input", "expected" }] }` with `count` valid cases (one invalid candidate rejects all), a reply text or a structured output of more than 64 KiB (each is checked on its own), a case nested more than a case file allows (64 levels), and a reply with no new case throw an infrastructure error, and no row is returned. The reply schema allows text, numbers, booleans, null and arrays of these, because strict structured output cannot express a free-form object. The limits are not a hard cost cap, and a failed call can cost money. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/generation-templates/README.md) has the prompt and the provenance.
 
 ## Model clients
 

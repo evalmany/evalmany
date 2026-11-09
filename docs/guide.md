@@ -216,6 +216,43 @@ describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
 
 See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows). To edit these cases on a page and run them, see [Edit and run in the studio](#edit-and-run-in-the-studio).
 
+### Draft cases with a model
+
+Use `generateCases` when you have a few real cases and want more to review. It asks a model once, drops repeats, and gives rows that `writeCases` saves as a draft file. A person edits the draft and copies the approved cases into the dataset: the references that a model writes are not ground truth.
+
+```ts
+import { writeCases } from '@trialkit/cases/node';
+import { readCases } from '@trialkit/core/node';
+import { generateCases } from '@trialkit/judge/generate';
+import { openaiModel } from '@trialkit/judge/openai';
+
+const model = openaiModel({ client, model: 'gpt-5-mini' });
+const result = await generateCases({
+  model,
+  source: { cases: await readCases('seeds.jsonl') },
+  count: 12,
+  seed: 7,
+});
+await writeCases('draft.yaml', result.rows);
+```
+
+```python
+from trialkit.cases import write_cases
+from trialkit.core import read_cases
+from trialkit.judge.generate import generate_cases
+
+result = await generate_cases(
+    model=model, source={"cases": read_cases("seeds.jsonl")}, count=12, seed=7
+)
+write_cases("draft.yaml", result.rows)
+```
+
+- The source is seed cases, `{ documents: [{ id, text }] }` that you loaded, or `{ description }` that says what an input and a reference look like. Give the dataset that the draft will join as `existing`, so that the model does not repeat it.
+- `count` asks for candidates. `result.discarded` says how many repeated a case, and nothing refills them.
+- Each row has the tag `generated` and metadata with the model, the template (`cases@1`), the seed and two hashes. Keep them after the review: they record the origin.
+- A failed call, a reply that cannot be read and a reply with no new case are infrastructure errors, and no file is written. `writeCases` never overwrites a file.
+- There is no command: run this in a script of your app, with your own credentials. [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
+
 ## Agent sessions
 
 Use spans when an agent's calls, tools or intermediate messages are part of the behavior to assess.

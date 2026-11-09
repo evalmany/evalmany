@@ -1,6 +1,6 @@
 import type { EvalCase, ModelClient, ModelReply, ModelRequest, Scorer } from '@trialkit/core';
 import { describeValue, isPlainObject, misuseError, sha256Hex } from '@trialkit/core/util';
-import { modelCallFailed, parseChoice, parseVerdict } from './reply.js';
+import { isModelClient, modelCallFailed, parseChoice, parseVerdict } from './reply.js';
 import {
   hasPlaceholder,
   type JudgeTemplate,
@@ -231,17 +231,6 @@ function checkFunction(judge: string, option: string, value: unknown): void {
   }
 }
 
-function isModelClient(value: unknown): value is ModelClient {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'id' in value &&
-    typeof value.id === 'string' &&
-    'generate' in value &&
-    typeof value.generate === 'function'
-  );
-}
-
 /** Checks the types of the options, so that a bad option throws when the judge is made. */
 function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>): void {
   const { name, model, input, output, expected, context } = options;
@@ -335,7 +324,7 @@ async function askModel(
   try {
     return await model.generate(request, signal);
   } catch (error) {
-    throw modelCallFailed(error);
+    throw modelCallFailed('judge', error);
   }
 }
 

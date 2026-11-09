@@ -8,6 +8,7 @@ import {
   describeValue,
   errorMessage,
   isPlainObject,
+  jsonLevels,
   misuseError,
   sha256Hex,
 } from '../src/util.js';
@@ -28,10 +29,37 @@ describe('@trialkit/core/util', () => {
       'formatLogs',
       'isLogEntry',
       'isPlainObject',
+      'jsonLevels',
       'misuseError',
       'sha256Hex',
       'validateSpans',
     ]);
+  });
+});
+
+describe('jsonLevels', () => {
+  it.each([
+    ['a string', 'text', 0],
+    ['a number', 5, 0],
+    ['null', null, 0],
+    ['an empty array', [], 1],
+    ['an empty object', {}, 1],
+    ['an array in an array', [[]], 2],
+    ['an object in an array in an object', { a: [{}] }, 3],
+    ['the deepest of two members', [[1], [[[]]]], 4],
+    ['a scalar inside a deep array', [[[[1]]]], 4],
+  ])('counts %s', (_name, value, levels) => {
+    expect(jsonLevels(value)).toBe(levels);
+  });
+
+  it('does not recurse, so a value of 100000 levels is counted', () => {
+    let value: unknown = [];
+    for (let level = 1; level < 100_000; level++) value = [value];
+    expect(jsonLevels(value)).toBe(100_000);
+  });
+
+  it('counts a class instance and a Map as scalars', () => {
+    expect(jsonLevels([new Map([[1, [2]]])])).toBe(1);
   });
 });
 

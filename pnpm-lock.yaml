@@ -334,6 +334,37 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
 
+  examples/generate-cases:
+    dependenciesMeta:
+      '@trialkit/cases':
+        injected: true
+      '@trialkit/core':
+        injected: true
+      '@trialkit/judge':
+        injected: true
+    devDependencies:
+      '@trialkit/cases':
+        specifier: workspace:*
+        version: file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
+      '@trialkit/core':
+        specifier: workspace:*
+        version: file:packages/core
+      '@trialkit/judge':
+        specifier: workspace:*
+        version: file:packages/judge(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))(openai@7.47.0(undici@7.30.1)(zod@4.6.7))
+      '@types/node':
+        specifier: ^22.19.0
+        version: 22.20.5
+      vite:
+        specifier: ^8.0.0
+        version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+
   examples/history:
     dependenciesMeta:
       '@trialkit/core':
@@ -2285,6 +2316,19 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@trialkit/cases@file:packages/cases':
+    resolution: {directory: packages/cases, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@trialkit/core': workspace:^
+      smol-toml: ^1.9.0
+      yaml: ^2.8.3
+    peerDependenciesMeta:
+      smol-toml:
+        optional: true
+      yaml:
+        optional: true
 
   '@trialkit/core@file:packages/core':
     resolution: {directory: packages/core, type: directory}
@@ -7467,6 +7511,13 @@ snapshots:
       '@sinonjs/commons': 3.0.1
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)':
+    dependencies:
+      '@trialkit/core': file:packages/core
+    optionalDependencies:
+      smol-toml: 1.9.1
+      yaml: 2.9.1
 
   '@trialkit/core@file:packages/core': {}
 

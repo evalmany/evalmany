@@ -1,4 +1,4 @@
-import { infrastructureError, type ModelReply } from '@trialkit/core';
+import { infrastructureError, type ModelClient, type ModelReply } from '@trialkit/core';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 
 export interface Verdict {
@@ -43,27 +43,44 @@ export function parseChoice(reply: ModelReply, scores: ReadonlyMap<string, numbe
 }
 
 function readFields(reply: ModelReply, names: readonly string[]): Record<string, unknown> {
-  const object = readObject(reply);
-  const missing = names.filter((name) => !Object.hasOwn(object, name));
-  if (missing.length > 0) throw unreadable(`missing ${fields(missing)}`);
-  const extra = Object.keys(object).filter((name) => !names.includes(name));
-  if (extra.length > 0) throw unreadable(`unexpected ${fields(extra)}`);
+  const object = readObject(reply, 'judge');
+  const problem = fieldsProblem(object, names);
+  if (problem !== undefined) throw unreadable(problem);
   return object;
 }
 
-/** The structured output when it is an object, else the reply text as JSON. */
-function readObject(reply: ModelReply): Record<string, unknown> {
+/**
+ * The structured output when it is an object, else the reply text as JSON. Anything else throws an
+ * infrastructure error `<subject> reply unreadable: ...`, with the parse error as its cause.
+ */
+export function readObject(reply: ModelReply, subject: string): Record<string, unknown> {
   if (isPlainObject(reply.json)) return reply.json;
   const text = typeof reply.text === 'string' ? reply.text.trim() : '';
   let value: unknown;
   try {
     value = JSON.parse(JSON_FENCE.exec(text)?.[1] ?? text);
   } catch (cause) {
-    throw unreadable(`the reply is not valid JSON: ${describeValue(text)}`, cause);
+    throw replyUnreadable(subject, `the reply is not valid JSON: ${describeValue(text)}`, cause);
   }
-  if (!isPlainObject(value))
-    throw unreadable(`the reply is not a JSON object: ${describeValue(text)}`);
+  if (!isPlainObject(value)) {
+    throw replyUnreadable(subject, `the reply is not a JSON object: ${describeValue(text)}`);
+  }
   return value;
+}
+
+/**
+ * Says what is wrong when the object has other fields than `names`: the missing ones first, then
+ * the unexpected ones. Nothing when it has exactly these fields.
+ */
+export function fieldsProblem(
+  object: Record<string, unknown>,
+  names: readonly string[],
+): string | undefined {
+  const missing = names.filter((name) => !Object.hasOwn(object, name));
+  if (missing.length > 0) return `missing ${fields(missing)}`;
+  const extra = Object.keys(object).filter((name) => !names.includes(name));
+  if (extra.length > 0) return `unexpected ${fields(extra)}`;
+  return undefined;
 }
 
 function fields(names: readonly string[]): string {
@@ -72,7 +89,12 @@ function fields(names: readonly string[]): string {
 }
 
 function unreadable(detail: string, cause?: unknown): Error {
-  const message = `judge reply unreadable: ${detail}`;
+  return replyUnreadable('judge', detail, cause);
+}
+
+/** The error of a reply that cannot be read. It is about infrastructure: never a verdict or a case. */
+export function replyUnreadable(subject: string, detail: string, cause?: unknown): Error {
+  const message = `${subject} reply unreadable: ${detail}`;
   return infrastructureError(message, cause === undefined ? undefined : { cause });
 }
 
@@ -81,8 +103,21 @@ function unreadable(detail: string, cause?: unknown): Error {
  * threw: an HTTP error, an abort, a plain `Error` that has no `status` and no `code`, or a value
  * that is not an error. Core would sort a plain `Error` as a failure of quality, and a model that
  * is down must never lower a pass rate. The error that the call threw is the `cause`.
+ * `subject` names the caller in the message: `judge`.
  */
-export function modelCallFailed(cause: unknown): Error {
-  const message = `judge model call failed: ${errorMessage(cause)}`;
+export function modelCallFailed(subject: string, cause: unknown): Error {
+  const message = `${subject} model call failed: ${errorMessage(cause)}`;
   return infrastructureError(message, cause === undefined ? undefined : { cause });
+}
+
+/** True for an object with a string `id` and a `generate` function: what a caller of the model needs. */
+export function isModelClient(value: unknown): value is ModelClient {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'generate' in value &&
+    typeof value.generate === 'function'
+  );
 }

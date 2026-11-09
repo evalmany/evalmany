@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -16,6 +14,7 @@ from trialkit.core.jsontext import json_text
 from trialkit.core.util import describe_value, error_message, sha256_hex
 
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
+from ._reply import fields_problem, is_model_client, read_object, reply_unreadable
 from ._templates import (
     JudgeTemplate,
     classifier_v1,
@@ -29,39 +28,12 @@ from ._templates import (
 )
 from ._trajectory import trajectory_text
 
-_FENCE = re.compile(r"^```json[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
-
-
-def _bad_constant(value: str) -> Any:
-    raise ValueError(f"invalid JSON constant {value}")
-
 
 def _fields(reply: ModelReply, names: tuple[str, str]) -> dict[str, Any]:
-    if isinstance(reply.json, dict):
-        data = reply.json
-    else:
-        text = reply.text.strip() if isinstance(reply.text, str) else ""
-        match = _FENCE.fullmatch(text)
-        try:
-            data = json.loads(match.group(1) if match else text, parse_constant=_bad_constant)
-        except (ValueError, TypeError) as error:
-            raise InfrastructureError(
-                f"judge reply unreadable: the reply is not valid JSON: {describe_value(text)}"
-            ) from error
-        if not isinstance(data, dict):
-            raise InfrastructureError(
-                f"judge reply unreadable: the reply is not a JSON object: {describe_value(text)}"
-            )
-    missing = [key for key in names if key not in data]
-    extra = [key for key in data if key not in names]
-    if missing:
-        fields = ", ".join(describe_value(key) for key in missing)
-        noun = "field" if len(missing) == 1 else "fields"
-        raise InfrastructureError(f"judge reply unreadable: missing {noun} {fields}")
-    if extra:
-        fields = ", ".join(describe_value(key) for key in extra)
-        noun = "field" if len(extra) == 1 else "fields"
-        raise InfrastructureError(f"judge reply unreadable: unexpected {noun} {fields}")
+    data = read_object(reply, "judge")
+    problem = fields_problem(data, names)
+    if problem is not None:
+        raise reply_unreadable("judge", problem)
     if not isinstance(data["reason"], str):
         raise InfrastructureError(
             'judge reply unreadable: "reason" must be a string, got '
@@ -139,9 +111,7 @@ def _make(options: _Options) -> Scorer[Any, Any, Any]:
         )
     if not isinstance(options.name, str):
         raise TypeError(f"{name}: name must be a string")
-    if not isinstance(getattr(options.model, "id", None), str) or not callable(
-        getattr(options.model, "generate", None)
-    ):
+    if not is_model_client(options.model):
         raise TypeError(f"{name}: model must be a ModelClient")
     for key in ("input", "output", "context", "pass_label"):
         value = getattr(options, key)

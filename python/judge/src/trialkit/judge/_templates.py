@@ -25,6 +25,19 @@ class JudgeTemplate:
     schema: Mapping[str, Any]
 
 
+@dataclass(frozen=True, slots=True)
+class GenerationTemplate:
+    """A prompt for a call that does not grade an output: a file of `spec/generation-templates`."""
+
+    id: str
+    version: str
+    description: str
+    placeholders: tuple[str, ...]
+    system: str
+    user: str
+    schema: Mapping[str, Any]
+
+
 def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
     if isinstance(data, JudgeTemplate):
         data = asdict(data)
@@ -68,7 +81,9 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
     )
 
 
-def render(template: JudgeTemplate, values: Mapping[str, str]) -> tuple[str, str]:
+def render(
+    template: JudgeTemplate | GenerationTemplate, values: Mapping[str, str]
+) -> tuple[str, str]:
     def fill(match: re.Match[str]) -> str:
         key = match.group(1)
         if key not in values:
@@ -95,3 +110,21 @@ rubric_v2 = _builtin("rubric.v2")
 classifier_v1 = _builtin("classifier.v1")
 classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
+
+
+def _generation(name: str) -> GenerationTemplate:
+    data = json.loads(
+        files(__name__.rpartition(".")[0]).joinpath(f"{name}.json").read_text(encoding="utf-8")
+    )
+    return GenerationTemplate(
+        id=data["id"],
+        version=data["version"],
+        description=data["description"],
+        placeholders=tuple(data["placeholders"]),
+        system=data["system"],
+        user=data["user"],
+        schema=data["schema"],
+    )
+
+
+cases_v1 = _generation("cases.v1")

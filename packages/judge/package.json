@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/judge",
   "version": "0.1.0",
-  "description": "LLM-as-judge scorers with versioned prompts, strict reply parsing and calibration; OpenAI-compatible and AI SDK model clients.",
+  "description": "LLM-as-judge scorers with versioned prompts, strict reply parsing and calibration; OpenAI-compatible and AI SDK model clients; a one-call generator of eval cases for review.",
   "keywords": [
     "trialkit",
     "eval",
@@ -34,6 +34,9 @@
       ],
       "ai-sdk": [
         "./dist/cjs/ai-sdk.d.ts"
+      ],
+      "generate": [
+        "./dist/cjs/generate.d.ts"
       ]
     }
   },
@@ -66,6 +69,16 @@
       "require": {
         "types": "./dist/cjs/ai-sdk.d.ts",
         "default": "./dist/cjs/ai-sdk.js"
+      }
+    },
+    "./generate": {
+      "import": {
+        "types": "./dist/esm/generate.d.ts",
+        "default": "./dist/esm/generate.js"
+      },
+      "require": {
+        "types": "./dist/cjs/generate.d.ts",
+        "default": "./dist/cjs/generate.js"
       }
     },
     "./package.json": "./package.json"

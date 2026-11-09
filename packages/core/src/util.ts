@@ -2,7 +2,7 @@
 // They use only ECMAScript and web APIs, so they run in every runtime. The package exports this
 // file as `@trialkit/core/util`.
 import { describeValue } from './describe.js';
-import { canonicalText, NotJson } from './json.js';
+import { canonicalText, isPlainObject, NotJson } from './json.js';
 import { misuse } from './marks.js';
 
 export { describeValue } from './describe.js';
@@ -33,6 +33,31 @@ export async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * The levels of arrays and objects in a JSON value: none for a scalar, one for `[]` and two for
+ * `[[]]`. It counts with a list of its own, so a value that is deeper than the stack cannot break
+ * it. The Python implementation is `json_levels`.
+ */
+export function jsonLevels(value: unknown): number {
+  let deepest = 0;
+  const pending: [unknown, number][] = [[value, 1]];
+  for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
+    const [current, level] = item;
+    const members = membersOf(current);
+    if (members !== undefined) {
+      deepest = Math.max(deepest, level);
+      for (const member of members) pending.push([member, level + 1]);
+    }
+  }
+  return deepest;
+}
+
+/** The items of an array or the values of a plain object, and nothing for any other value. */
+function membersOf(value: unknown): unknown[] | undefined {
+  if (Array.isArray(value)) return value;
+  return isPlainObject(value) ? Object.values(value) : undefined;
 }
 
 /**

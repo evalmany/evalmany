@@ -1,0 +1,2180 @@
+{
+  "description": "What generateCases makes of the reply of a fake model: the rows (ids, tag, provenance), the count of dropped candidates and the usage, or the class and the whole message of the error. The model answers once, with `reply` (text, json, model and usage; `textOf` is the JSON text of a value; the model id is fake:cases and the reply model fake-model-1 unless the reply says another) or by throwing the message in `throws`. Usage keys are camelCase here; Python writes them in snake_case. {fn} stands for the name of the function. An error of class infrastructure is an infrastructure error.",
+  "calls": [
+    {
+      "why": "a structured reply: the rows have ids, the tag and the provenance",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "billing",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a reply as JSON text",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "textOf": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "billing",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a reply in one json fence, with LF",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": "```json\n{\"cases\":[{\"input\":\"ticket A\",\"expected\":\"billing\"},{\"input\":\"ticket B\",\"expected\":null},{\"input\":\"ticket C\",\"expected\":[\"x\",2,true,null]}]}\n```"
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "billing",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a reply in one json fence, with CRLF and spaces around the marks",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": "\n ```json  \r\n{\"cases\":[{\"input\":\"ticket A\",\"expected\":\"billing\"},{\"input\":\"ticket B\",\"expected\":null},{\"input\":\"ticket C\",\"expected\":[\"x\",2,true,null]}]}\r\n  ``` \n"
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "billing",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a structured output that is not an object does not hide the text",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": 5,
+        "textOf": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "billing",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a structured output takes precedence over the text",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        },
+        "text": "not JSON at all"
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "billing",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "the usage and the model of the reply are reported",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 4294967295
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        },
+        "model": "provider-model-9",
+        "usage": {
+          "inputTokens": 100,
+          "outputTokens": 20,
+          "cachedInputTokens": 5,
+          "reasoningTokens": 3,
+          "cost": 0.002
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "billing",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "provider-model-9",
+              "generation.template": "cases@1",
+              "generation.seed": 4294967295,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:68289661490333ee8a9d5ab0e0eb7c16920b5528b56cd552a3770f5d76996f8b"
+            }
+          },
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "provider-model-9",
+              "generation.template": "cases@1",
+              "generation.seed": 4294967295,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:68289661490333ee8a9d5ab0e0eb7c16920b5528b56cd552a3770f5d76996f8b"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "provider-model-9",
+              "generation.template": "cases@1",
+              "generation.seed": 4294967295,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:68289661490333ee8a9d5ab0e0eb7c16920b5528b56cd552a3770f5d76996f8b"
+            }
+          }
+        ],
+        "discarded": 0,
+        "usage": {
+          "inputTokens": 100,
+          "outputTokens": 20,
+          "cachedInputTokens": 5,
+          "reasoningTokens": 3,
+          "cost": 0.002
+        }
+      }
+    },
+    {
+      "why": "the inputs and references can be any JSON value",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 4,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": {
+                "q": "x",
+                "n": [
+                  1,
+                  2.5,
+                  {
+                    "deep": null
+                  }
+                ]
+              },
+              "expected": {
+                "a": 1
+              }
+            },
+            {
+              "input": 42,
+              "expected": 0
+            },
+            {
+              "input": false,
+              "expected": false
+            },
+            {
+              "input": null,
+              "expected": ""
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-7ec15b46e260bb751b75fdea409be6df26cc2d82cb51832737214a83aea5759b",
+            "input": {
+              "q": "x",
+              "n": [
+                1,
+                2.5,
+                {
+                  "deep": null
+                }
+              ]
+            },
+            "expected": {
+              "a": 1
+            },
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:959095b4de5fbb8c89c2e0a16a1a06e2b023df76a8f5a3a7817316594d5b42c0"
+            }
+          },
+          {
+            "id": "generated-73475cb40a568e8da8a045ced110137e159f890ac4da883b6b17dc651b3a8049",
+            "input": 42,
+            "expected": 0,
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:959095b4de5fbb8c89c2e0a16a1a06e2b023df76a8f5a3a7817316594d5b42c0"
+            }
+          },
+          {
+            "id": "generated-fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "input": false,
+            "expected": false,
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:959095b4de5fbb8c89c2e0a16a1a06e2b023df76a8f5a3a7817316594d5b42c0"
+            }
+          },
+          {
+            "id": "generated-74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "input": null,
+            "expected": "",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:959095b4de5fbb8c89c2e0a16a1a06e2b023df76a8f5a3a7817316594d5b42c0"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a null input is a value",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": null,
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "input": null,
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:7562c6c09b26520b5ad4221b34959c089f51fa63e38f01edf8d28e0c474ae561"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a text of 65536 bytes beside a structured output is read",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "x",
+              "expected": null
+            }
+          ]
+        },
+        "text": {
+          "$repeatString": {
+            "text": " ",
+            "count": 65536
+          }
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
+            "input": "x",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:7562c6c09b26520b5ad4221b34959c089f51fa63e38f01edf8d28e0c474ae561"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a text of 65537 bytes beside a structured output is refused",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "x",
+              "expected": null
+            }
+          ]
+        },
+        "text": {
+          "$repeatString": {
+            "text": " ",
+            "count": 65537
+          }
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the reply text has more than 65536 bytes"
+      }
+    },
+    {
+      "why": "a candidate that repeats an earlier one is dropped, and the first one stays",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "first"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket A",
+              "expected": "second"
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "first",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 1
+      }
+    },
+    {
+      "why": "one input in a reply 3 times leaves one row",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": null
+            },
+            {
+              "input": "ticket A",
+              "expected": null
+            },
+            {
+              "input": "ticket A",
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 2
+      }
+    },
+    {
+      "why": "the canonical input decides: the order of keys does not matter",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 2,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": {
+                "a": 1,
+                "b": 2
+              },
+              "expected": null
+            },
+            {
+              "input": {
+                "b": 2,
+                "a": 1
+              },
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777",
+            "input": {
+              "a": 1,
+              "b": 2
+            },
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:58ea7a72ca8bf2ad4b1dcdfac8c1da73ac0489d01e9a50b22bed046cf815450f"
+            }
+          }
+        ],
+        "discarded": 1
+      }
+    },
+    {
+      "why": "there is no trimming and no case folding",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "a",
+              "expected": null
+            },
+            {
+              "input": "a ",
+              "expected": null
+            },
+            {
+              "input": "A",
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-ac8d8342bbb2362d13f0a559a3621bb407011368895164b628a54f7fc33fc43c",
+            "input": "a",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e64e6f1b53ea28ee926b1f723ffbfb2a83dc5d702267a4d1dc967b9de4bf64e3",
+            "input": "a ",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-798640599597df7a8daa32b1132f07850a68b5e71bd295650399a38074f52804",
+            "input": "A",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a number and its text are different inputs",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 2,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": 1,
+              "expected": null
+            },
+            {
+              "input": "1",
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+            "input": 1,
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:58ea7a72ca8bf2ad4b1dcdfac8c1da73ac0489d01e9a50b22bed046cf815450f"
+            }
+          },
+          {
+            "id": "generated-391552c099c101b131feaf24c5795a6a15bc8ec82015424e0d2b4274a369a0bf",
+            "input": "1",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:58ea7a72ca8bf2ad4b1dcdfac8c1da73ac0489d01e9a50b22bed046cf815450f"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a candidate that repeats an existing input is dropped",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7,
+        "existing": [
+          {
+            "id": "old",
+            "input": "ticket A",
+            "expected": "kept as it is"
+          }
+        ]
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 1
+      }
+    },
+    {
+      "why": "seed cases count as existing",
+      "options": {
+        "source": {
+          "cases": [
+            {
+              "id": "seed-1",
+              "input": "ticket A",
+              "expected": "x"
+            }
+          ]
+        },
+        "count": 3,
+        "seed": 3
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "ticket B",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 3,
+              "generation.sourceHash": "sha256:e84fc2ec561d9e094182c0dfe31c38cd27218fad3b527be69997e085500fe652",
+              "generation.promptHash": "sha256:74eb1ef90dd11aefbab7837840bc6e90594dc06dbe89fc8608997d907a11c034"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 3,
+              "generation.sourceHash": "sha256:e84fc2ec561d9e094182c0dfe31c38cd27218fad3b527be69997e085500fe652",
+              "generation.promptHash": "sha256:74eb1ef90dd11aefbab7837840bc6e90594dc06dbe89fc8608997d907a11c034"
+            }
+          }
+        ],
+        "discarded": 1
+      }
+    },
+    {
+      "why": "an existing id blocks a candidate, also when its input differs",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7,
+        "existing": [
+          {
+            "id": "generated-5149b3ae166e4b0febccc59f632c5105f3e64c87748f67e6244ecd34486e03a9",
+            "input": "edited after the review"
+          }
+        ]
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-05717aec528e25351e6dd3a147681c6a73403f64e9f16bb3c6f1da2cf6f4c515",
+            "input": "ticket A",
+            "expected": "billing",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          },
+          {
+            "id": "generated-e6fca449ca66964713ce6f30d724122d9e898914a2e00a0ba2c172bf760aae85",
+            "input": "ticket C",
+            "expected": ["x", 2, true, null],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:c287d2c5da9ae87137391cfb3dd08c01a56d9e4f95f2a209523fcae762f5529e"
+            }
+          }
+        ],
+        "discarded": 1
+      }
+    },
+    {
+      "why": "a reply of repeats only is an error",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7,
+        "existing": [
+          {
+            "id": "x",
+            "input": "ticket A"
+          },
+          {
+            "id": "y",
+            "input": "ticket B"
+          },
+          {
+            "id": "z",
+            "input": "ticket C"
+          }
+        ]
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation produced no new case: all 3 candidates repeat an existing case or an earlier candidate"
+      }
+    },
+    {
+      "why": "text that is not JSON",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": "I cannot do that."
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the reply is not valid JSON: \"I cannot do that.\""
+      }
+    },
+    {
+      "why": "no text and no structured output",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": ""
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the reply is not valid JSON: \"\""
+      }
+    },
+    {
+      "why": "text around the JSON",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": "Here you go:\n{\"cases\":[{\"input\":\"ticket A\",\"expected\":\"billing\"},{\"input\":\"ticket B\",\"expected\":null},{\"input\":\"ticket C\",\"expected\":[\"x\",2,true,null]}]}"
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the reply is not valid JSON: \"Here you go:\\n{\\\"cases\\\":[{\\\"input\\\":\\\"ticket A\\\",\\\"expected\\\":\\\"billing\\\"},{\\\"input\\\":\\\"ticket B\\\",\\\"expected\\\":null},{\\\"input\\\":\\\"ticket C\\\",\\\"expected\\\":[\\\"x\\\",2,true,null]}]}\""
+      }
+    },
+    {
+      "why": "a fence of another language",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": "```js\n{\"cases\":[{\"input\":\"ticket A\",\"expected\":\"billing\"},{\"input\":\"ticket B\",\"expected\":null},{\"input\":\"ticket C\",\"expected\":[\"x\",2,true,null]}]}\n```"
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the reply is not valid JSON: \"```js\\n{\\\"cases\\\":[{\\\"input\\\":\\\"ticket A\\\",\\\"expected\\\":\\\"billing\\\"},{\\\"input\\\":\\\"ticket B\\\",\\\"expected\\\":null},{\\\"input\\\":\\\"ticket C\\\",\\\"expected\\\":[\\\"x\\\",2,true,null]}]}\\n```\""
+      }
+    },
+    {
+      "why": "two fences",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": "```json\n{\"cases\":[{\"input\":\"ticket A\",\"expected\":\"billing\"},{\"input\":\"ticket B\",\"expected\":null},{\"input\":\"ticket C\",\"expected\":[\"x\",2,true,null]}]}\n```\n```json\n{\"cases\":[{\"input\":\"ticket A\",\"expected\":\"billing\"},{\"input\":\"ticket B\",\"expected\":null},{\"input\":\"ticket C\",\"expected\":[\"x\",2,true,null]}]}\n```"
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the reply is not valid JSON: \"```json\\n{\\\"cases\\\":[{\\\"input\\\":\\\"ticket A\\\",\\\"expected\\\":\\\"billing\\\"},{\\\"input\\\":\\\"ticket B\\\",\\\"expected\\\":null},{\\\"input\\\":\\\"ticket C\\\",\\\"expected\\\":[\\\"x\\\",2,true,null]}]}\\n```\\n```json\\n{\\\"cases\\\"…"
+      }
+    },
+    {
+      "why": "JSON that is an array",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": "[1]"
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the reply is not a JSON object: \"[1]\""
+      }
+    },
+    {
+      "why": "a reply without cases",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {}
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: missing field \"cases\""
+      }
+    },
+    {
+      "why": "a reply with a field besides cases",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ],
+          "note": "x"
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: unexpected field \"note\""
+      }
+    },
+    {
+      "why": "cases that is not an array",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": "x"
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: \"cases\" must be an array, got \"x\""
+      }
+    },
+    {
+      "why": "fewer cases than asked for",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: \"cases\" must have exactly 3 items, got 2"
+      }
+    },
+    {
+      "why": "more cases than asked for",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            },
+            {
+              "input": "ticket D",
+              "expected": null
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: \"cases\" must have exactly 3 items, got 4"
+      }
+    },
+    {
+      "why": "a case that is not an object",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": ["a", "b", "c"]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: cases[0] must be an object, got \"a\""
+      }
+    },
+    {
+      "why": "a case without expected",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "ticket A",
+              "expected": "billing"
+            },
+            {
+              "input": "ticket B"
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: cases[1]: missing field \"expected\""
+      }
+    },
+    {
+      "why": "a case with an id",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "id": "x",
+              "input": "ticket A",
+              "expected": null
+            },
+            {
+              "input": "ticket B",
+              "expected": null
+            },
+            {
+              "input": "ticket C",
+              "expected": ["x", 2, true, null]
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: cases[0]: unexpected field \"id\""
+      }
+    },
+    {
+      "why": "a case with a lone surrogate in its input",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "reply": {
+        "text": "{\"cases\":[{\"input\":\"ok\",\"expected\":null},{\"input\":\"\\ud83d\",\"expected\":null},{\"input\":\"fine\",\"expected\":null}]}"
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: cases: row 2: dataset.cases[1].input must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "why": "a candidate that repeats another is checked too",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 2,
+        "seed": 7
+      },
+      "reply": {
+        "text": "{\"cases\":[{\"input\":\"same\",\"expected\":null},{\"input\":\"same\",\"expected\":\"\\ude00\"}]}"
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: cases: row 2: dataset.cases[1].expected must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "why": "a reference with a lone surrogate",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "text": "{\"cases\":[{\"input\":\"x\",\"expected\":\"\\ude00\"}]}"
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: cases: row 1: dataset.cases[0].expected must be a JSON value: a string has a lone surrogate"
+      }
+    },
+    {
+      "why": "an input of 61 levels fits in a case file",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": {
+                "$nested": {
+                  "levels": 61,
+                  "of": "arrays"
+                }
+              },
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-61e6407c653b26dca0045e6f2576fee8d03a8132e3cbf18b783beb5658778cd4",
+            "input": [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          [
+                            [
+                              [
+                                [
+                                  [
+                                    [
+                                      [
+                                        [
+                                          [
+                                            [
+                                              [
+                                                [
+                                                  [
+                                                    [
+                                                      [
+                                                        [
+                                                          [
+                                                            [
+                                                              [
+                                                                [
+                                                                  [
+                                                                    [
+                                                                      [
+                                                                        [
+                                                                          [
+                                                                            [
+                                                                              [
+                                                                                [
+                                                                                  [
+                                                                                    [
+                                                                                      [
+                                                                                        [
+                                                                                          [
+                                                                                            [
+                                                                                              [
+                                                                                                [
+                                                                                                  [
+                                                                                                    [
+                                                                                                      [
+                                                                                                        [
+                                                                                                          [
+                                                                                                            [
+                                                                                                              [
+                                                                                                                [
+                                                                                                                  [
+                                                                                                                    [
+                                                                                                                      [
+                                                                                                                        [
+                                                                                                                          [
+                                                                                                                            [
+                                                                                                                              [
+                                                                                                                                [
+                                                                                                                                  [
+                                                                                                                                    []
+                                                                                                                                  ]
+                                                                                                                                ]
+                                                                                                                              ]
+                                                                                                                            ]
+                                                                                                                          ]
+                                                                                                                        ]
+                                                                                                                      ]
+                                                                                                                    ]
+                                                                                                                  ]
+                                                                                                                ]
+                                                                                                              ]
+                                                                                                            ]
+                                                                                                          ]
+                                                                                                        ]
+                                                                                                      ]
+                                                                                                    ]
+                                                                                                  ]
+                                                                                                ]
+                                                                                              ]
+                                                                                            ]
+                                                                                          ]
+                                                                                        ]
+                                                                                      ]
+                                                                                    ]
+                                                                                  ]
+                                                                                ]
+                                                                              ]
+                                                                            ]
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:7562c6c09b26520b5ad4221b34959c089f51fa63e38f01edf8d28e0c474ae561"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "an input of 62 levels does not",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": {
+                "$nested": {
+                  "levels": 62,
+                  "of": "arrays"
+                }
+              },
+              "expected": null
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: cases: row 1: nested deeper than 64 levels"
+      }
+    },
+    {
+      "why": "a reference of 62 levels does not either",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": "x",
+              "expected": {
+                "$nested": {
+                  "levels": 62,
+                  "of": "arrays"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: cases: row 1: nested deeper than 64 levels"
+      }
+    },
+    {
+      "why": "a reply of 65536 bytes as text is read",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "textOf": {
+          "cases": [
+            {
+              "input": {
+                "$repeatString": {
+                  "text": "x",
+                  "count": 65496
+                }
+              },
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-4364cc46811d511117536efc76c7a59985b6f85dd0921324eeab695d6a02e7c8",
+            "input": {
+              "$repeatString": {
+                "text": "x",
+                "count": 65496
+              }
+            },
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:7562c6c09b26520b5ad4221b34959c089f51fa63e38f01edf8d28e0c474ae561"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a reply of 65537 bytes as text is refused",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "textOf": {
+          "cases": [
+            {
+              "input": {
+                "$repeatString": {
+                  "text": "x",
+                  "count": 65497
+                }
+              },
+              "expected": null
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the reply text has more than 65536 bytes"
+      }
+    },
+    {
+      "why": "a structured reply of 65536 bytes is read",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": {
+                "$repeatString": {
+                  "text": "x",
+                  "count": 65496
+                }
+              },
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-4364cc46811d511117536efc76c7a59985b6f85dd0921324eeab695d6a02e7c8",
+            "input": {
+              "$repeatString": {
+                "text": "x",
+                "count": 65496
+              }
+            },
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:7562c6c09b26520b5ad4221b34959c089f51fa63e38f01edf8d28e0c474ae561"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a structured reply of 65537 bytes is refused",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "input": {
+                "$repeatString": {
+                  "text": "x",
+                  "count": 65497
+                }
+              },
+              "expected": null
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the structured output has more than 65536 bytes"
+      }
+    },
+    {
+      "why": "a structured output that is an array of 65536 bytes is read beside a valid text",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": [
+          {
+            "$repeatString": {
+              "text": "x",
+              "count": 65532
+            }
+          }
+        ],
+        "textOf": {
+          "cases": [
+            {
+              "input": "x",
+              "expected": null
+            }
+          ]
+        }
+      },
+      "result": {
+        "rows": [
+          {
+            "id": "generated-ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
+            "input": "x",
+            "tags": ["generated"],
+            "metadata": {
+              "generated": true,
+              "generation.model": "fake:cases",
+              "generation.replyModel": "fake-model-1",
+              "generation.template": "cases@1",
+              "generation.seed": 7,
+              "generation.sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+              "generation.promptHash": "sha256:7562c6c09b26520b5ad4221b34959c089f51fa63e38f01edf8d28e0c474ae561"
+            }
+          }
+        ],
+        "discarded": 0
+      }
+    },
+    {
+      "why": "a structured output that is an array of 65537 bytes is refused, although the reader does not take it",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": [
+          {
+            "$repeatString": {
+              "text": "x",
+              "count": 65533
+            }
+          }
+        ],
+        "textOf": {
+          "cases": [
+            {
+              "input": "x",
+              "expected": null
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the structured output has more than 65536 bytes"
+      }
+    },
+    {
+      "why": "a structured output that is a string of 65537 bytes is refused",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 7
+      },
+      "reply": {
+        "json": {
+          "$repeatString": {
+            "text": "x",
+            "count": 65535
+          }
+        },
+        "textOf": {
+          "cases": [
+            {
+              "input": "x",
+              "expected": null
+            }
+          ]
+        }
+      },
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation reply unreadable: the structured output has more than 65536 bytes"
+      }
+    },
+    {
+      "why": "a model call that fails",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 3,
+        "seed": 7
+      },
+      "throws": "boom",
+      "error": {
+        "class": "infrastructure",
+        "message": "case generation model call failed: boom"
+      }
+    }
+  ]
+}

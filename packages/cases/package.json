@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/cases",
   "version": "0.1.0",
-  "description": "Read trialkit eval cases from YAML and TOML files.",
+  "description": "Read trialkit eval cases from YAML and TOML files, and write draft cases to YAML or JSON Lines.",
   "keywords": [
     "trialkit",
     "eval",
@@ -28,6 +28,9 @@
       ],
       "toml": [
         "./dist/cjs/toml.d.ts"
+      ],
+      "node": [
+        "./dist/cjs/node.d.ts"
       ]
     }
   },
@@ -50,6 +53,16 @@
       "require": {
         "types": "./dist/cjs/toml.d.ts",
         "default": "./dist/cjs/toml.js"
+      }
+    },
+    "./node": {
+      "import": {
+        "types": "./dist/esm/node.d.ts",
+        "default": "./dist/esm/node.js"
+      },
+      "require": {
+        "types": "./dist/cjs/node.d.ts",
+        "default": "./dist/cjs/node.js"
       }
     },
     "./package.json": "./package.json"

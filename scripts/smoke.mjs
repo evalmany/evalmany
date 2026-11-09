@@ -40,6 +40,7 @@ const packageLoaders = {
     scorers: await import('@trialkit/scorers'),
     judge: await import('@trialkit/judge'),
     openai: await import('@trialkit/judge/openai'),
+    generate: await import('@trialkit/judge/generate'),
     replay: { ...(await import('@trialkit/replay')), ...(await import('@trialkit/replay/node')) },
     mlflow: {
       ...(await import('@trialkit/report-mlflow')),
@@ -50,6 +51,7 @@ const packageLoaders = {
     scorers: requireModule('@trialkit/scorers'),
     judge: requireModule('@trialkit/judge'),
     openai: requireModule('@trialkit/judge/openai'),
+    generate: requireModule('@trialkit/judge/generate'),
     replay: { ...requireModule('@trialkit/replay'), ...requireModule('@trialkit/replay/node') },
     mlflow: {
       ...requireModule('@trialkit/report-mlflow'),
@@ -84,6 +86,7 @@ for (const [how, load] of Object.entries(loaders)) {
   await timesOutHungTask(trialkit, running);
   await runsScorersAndJudges(trialkit, packages, running);
   await runsModelAdapter(packages, running);
+  await generatesCases(packages, running);
   await replaysCalls(packages, running);
   await loadsMlflow(packages, running);
   running = undefined;
@@ -91,7 +94,7 @@ for (const [how, load] of Object.entries(loaders)) {
     `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter and /otel through ${how}`,
   );
   console.log(
-    `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/openai, replay and report-mlflow through ${how}`,
+    `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/openai, judge/generate, replay and report-mlflow through ${how}`,
   );
 }
 process.exitCode = 0;
@@ -99,6 +102,36 @@ process.exitCode = 0;
 // From Node.js, run the same file in the other runtimes.
 if (runtime === 'node' && !runInOtherRuntimes(fileURLToPath(import.meta.url))) {
   process.exitCode = 1;
+}
+
+/**
+ * generateCases makes rows from a fake model: the ids have the SHA-256 of the input, which needs
+ * crypto.subtle, and the one call has a deadline, which needs a timer that the runtime clears.
+ */
+async function generatesCases({ generate }, label) {
+  const reply = {
+    cases: [
+      { input: 'a', expected: null },
+      { input: 'b', expected: 'x' },
+    ],
+  };
+  const model = {
+    id: 'fake:cases',
+    generate: async () => ({ model: 'fake-1', text: JSON.stringify(reply) }),
+  };
+  const { rows, discarded } = await generate.generateCases({
+    model,
+    source: { description: 'Tickets.' },
+    count: 2,
+  });
+  const ids = rows.map((row) => row.id);
+  if (
+    discarded !== 0 ||
+    ids.length !== 2 ||
+    !ids.every((id) => /^generated-[0-9a-f]{64}$/.test(id))
+  ) {
+    throw new Error(`${label}: generateCases returned ${JSON.stringify({ ids, discarded })}`);
+  }
 }
 
 /**

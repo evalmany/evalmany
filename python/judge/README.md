@@ -62,6 +62,34 @@ Rubric and trajectory replies must contain exactly `reason` and boolean `pass`; 
 
 The HTTP client follows no redirects, hides the API key from `repr` and uses `urllib` proxy settings. Timeout or cancellation stops waiting; Python cannot force-stop a blocked daemon worker. Its socket timeout limits inactivity.
 
+## Generate cases
+
+```python
+from trialkit.cases import write_cases
+from trialkit.core import read_cases
+from trialkit.judge.generate import generate_cases
+
+result = await generate_cases(
+    model=model, source={"cases": read_cases("seeds.jsonl")}, count=12, seed=7
+)
+write_cases("draft.yaml", result.rows)
+```
+
+`generate_cases` asks a model once for new eval cases and returns them for a person to review. It behaves as [`generateCases`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases) in TypeScript; read that page for the rules. All options are keywords.
+
+| Option               | Default   | Meaning                                                                                                                                  |
+| -------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`              | Required  | A `ModelClient`; each row records its `id`.                                                                                              |
+| `source`             | Required  | Exactly one of `{"cases": [EvalCase, ...]}`, `{"documents": [{"id": ..., "text": ...}]}` or `{"description": "..."}`. Each is non-empty. |
+| `count`              | Required  | Integer from 1 to 100: the candidates to ask for. The reply must have exactly this many.                                                 |
+| `existing`           | `None`    | `EvalCase` values or rows that the new rows must not repeat. Never sent. Seed cases count as existing.                                   |
+| `seed`               | `0`       | Integer from 0 to 4294967295 that the prompt shows: a nonce, not a seed for the model.                                                   |
+| `max_output_tokens`  | `4096`    | Integer from 1 to 32768, sent to the model.                                                                                              |
+| `temperature`        | `None`    | Number from 0 to 2. `None` sends no temperature.                                                                                         |
+| `request_timeout_ms` | `120_000` | Number above 0 and at most 2147483647. At the deadline the call is cancelled, and a late reply is ignored.                               |
+
+It returns `GeneratedCases(rows, discarded, usage)`: `EvalCase` rows with the id `generated-<sha256>`, the tag `generated` and the provenance metadata, the number of dropped candidates, and the usage of the reply (`None` when unknown, never zero). Invalid options raise `TypeError` or `ValueError` before the call; a prompt of more than 64 KiB raises `ValueError` there too. A failed call, an unreadable reply (a reply text or a structured output of more than 64 KiB is one; each is checked on its own), an invalid candidate and a reply with no new case raise `InfrastructureError` with the cause. Cancellation of the task, `KeyboardInterrupt` and `SystemExit` pass through. The model is called once, with no retry and no cache.
+
 ## Trajectory judge
 
 ```python

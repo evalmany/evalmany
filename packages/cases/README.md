@@ -1,6 +1,6 @@
 # @trialkit/cases
 
-Read trialkit eval cases from YAML or TOML files. The readers are synchronous, so a runner test can declare cases without top-level `await`.
+Read trialkit eval cases from YAML or TOML files, and write draft cases to YAML or JSON Lines. The readers are synchronous, so a runner test can declare cases without top-level `await`.
 
 ## Install
 
@@ -47,11 +47,27 @@ const cases = readTomlCases('evals/cases.toml');
 
 TOML uses `[[cases]]` tables and supports multi-line strings. It has the same case fields and JSON-value rules as YAML. Date and time values, non-finite numbers, and integers that are not exactly representable as an ECMAScript double fail. Taplo can use the same [`cases.schema.json`](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json).
 
+## Write a draft
+
+```ts
+import { writeCases } from '@trialkit/cases/node';
+
+await writeCases('draft.yaml', result.rows); // rows from generateCases in @trialkit/judge/generate
+```
+
+`writeCases(path, rows)` makes a file for a person to review, for example the rows of [`generateCases`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases). The extension chooses the format: `.yaml` and `.yml` write one `cases` array (the optional `yaml` peer is required), and `.jsonl` writes the canonical JSON of each row on its own line, ended by LF.
+
+- The rows pass `casesFromRows`, so a problem names `writeCases rows: row <n>`. A YAML draft must also fit in 64 levels. A row has only the fields that have a value: `null` fields, empty `tags` and empty `metadata` are left out.
+- The whole text is made before the file is, and the file is created exclusively: an existing file is never overwritten or extended, and the call throws. A failed write deletes the file that it created, and no other. A draft that is gone already is no failure, and the write error is thrown as it is. When the delete fails for another reason, the call throws an `Error` that names the draft that stays, with the write error as its `cause`. The directory must exist.
+- YAML has no alias and no folded line. Text with several lines is a block, unless it starts with a space or a line break: a block of it would need an indentation indicator, which readers do not agree on, so it is double-quoted. A scalar that a reader could take for another type (a date, a number, `yes`) is double-quoted, and so is text with control characters. A whole number above 2^53 is a float, because the readers refuse an integer that no double holds.
+- `readYamlCases` and `readCases` read the file back. Review and edit it, then copy the approved rows into your dataset.
+
 ## Reference
 
-| Export                                            | Behavior                                                                                                                                                                                                                                                             |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readYamlCases(path)` from `@trialkit/cases/yaml` | Synchronously reads one UTF-8 YAML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser or case problem as `TypeError` with path, source line when available, and reason.                                                                    |
-| `readTomlCases(path)` from `@trialkit/cases/toml` | Synchronously reads one UTF-8 TOML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser problem as `TypeError` with path, source line, and reason. A TOML parser gives no line for a case, so it names the row: `<path>: row <n>: <reason>`. |
+| Export                                               | Behavior                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readYamlCases(path)` from `@trialkit/cases/yaml`    | Synchronously reads one UTF-8 YAML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser or case problem as `TypeError` with path, source line when available, and reason.                                                                    |
+| `readTomlCases(path)` from `@trialkit/cases/toml`    | Synchronously reads one UTF-8 TOML file and returns ordered `EvalCase<unknown, unknown>[]`. It reports a parser problem as `TypeError` with path, source line, and reason. A TOML parser gives no line for a case, so it names the row: `<path>: row <n>: <reason>`. |
+| `writeCases(path, rows)` from `@trialkit/cases/node` | Asynchronously writes `rows` to a new `.yaml`, `.yml` or `.jsonl` file. It refuses an existing file, and an invalid row or a missing parser leaves no file. See [Write a draft](#write-a-draft).                                                                     |
 
 The shared [`read-case-files` corpus](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/read-case-files/) pins both readers.

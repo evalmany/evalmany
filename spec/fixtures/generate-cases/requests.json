@@ -1,0 +1,260 @@
+{
+  "description": "What generateCases sends for a source and options: the user prompt, maxOutputTokens, temperature (absent unless set) and the two hashes. The system prompt is the one of spec/generation-templates/cases.v1.json. The fake model replies with `count` valid cases: {\"cases\":[{\"input\":\"candidate <n>\",\"expected\":null}]}.",
+  "calls": [
+    {
+      "why": "a description, with the default options",
+      "options": {
+        "source": {
+          "description": "Support tickets about billing, accounts and bugs."
+        },
+        "count": 2,
+        "seed": 7
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 2\nSeed: 7\n</request>\n\n<source>\n{\"description\":\"Support tickets about billing, accounts and bugs.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:71722f95a0b4fcba2d583d2cf27ad7f4356d702ef10971c3ed840f947ba47dab",
+        "promptHash": "sha256:8924cea1d8299e08082fc7396d5e568db28c1a1aa2d1b199c6dfe8ffaab11ee2"
+      }
+    },
+    {
+      "why": "seed cases: only input and expected are sent, and a missing expected is null",
+      "options": {
+        "source": {
+          "cases": [
+            {
+              "id": "a",
+              "input": "Charged twice for March",
+              "expected": "billing",
+              "tags": ["private-tag"],
+              "metadata": {
+                "owner": "private-owner"
+              },
+              "xfail": "private reason"
+            },
+            {
+              "id": "b",
+              "input": {
+                "question": "Where is my order?",
+                "customer": "Ada"
+              },
+              "expected": ["shipping", "urgent"]
+            },
+            {
+              "id": "c",
+              "input": "No reference answer"
+            }
+          ]
+        },
+        "count": 3
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 3\nSeed: 0\n</request>\n\n<source>\n{\"cases\":[{\"expected\":\"billing\",\"input\":\"Charged twice for March\"},{\"expected\":[\"shipping\",\"urgent\"],\"input\":{\"customer\":\"Ada\",\"question\":\"Where is my order?\"}},{\"expected\":null,\"input\":\"No reference answer\"}]}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:59296bc08b3c7bc6de0fc36e5e87f8d4d1bfd911fe1be479ad7ae1ab6e49d311",
+        "promptHash": "sha256:521582175083753967e21b8bf00f13b27260f9613499e1ae0f963a8350e81221"
+      }
+    },
+    {
+      "why": "documents: the id and the text are sent, and a text that is not ASCII stays as it is",
+      "options": {
+        "source": {
+          "documents": [
+            {
+              "id": "refunds.md",
+              "text": "# Refunds\nRefunds take 5 days. Prix: 5€ 😀"
+            },
+            {
+              "id": "shipping.md",
+              "text": "Ships in 2 days.\r\nTabs\tstay."
+            }
+          ]
+        },
+        "count": 1,
+        "seed": 4294967295
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 1\nSeed: 4294967295\n</request>\n\n<source>\n{\"documents\":[{\"id\":\"refunds.md\",\"text\":\"# Refunds\\nRefunds take 5 days. Prix: 5€ 😀\"},{\"id\":\"shipping.md\",\"text\":\"Ships in 2 days.\\r\\nTabs\\tstay.\"}]}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:6e22e248f2952aed9e3bab3da08bed278e9c12aa6c5d9c5f9b3087e55ee8f9ea",
+        "promptHash": "sha256:d06a53f29afbd46fba3666d5000a8368850762a0e5fc1572cafd58e55fca3f02"
+      }
+    },
+    {
+      "why": "existing cases are never sent",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "existing": [
+          {
+            "id": "old",
+            "input": "never sent to the model",
+            "expected": "never sent either"
+          }
+        ]
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 1\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+        "promptHash": "sha256:54c69fef601a6cdf1db5b20e208d9e83dafb5a27cee6d9a97c3bc3b79cd87a41"
+      }
+    },
+    {
+      "why": "text that looks like a placeholder stays as it is",
+      "options": {
+        "source": {
+          "description": "Use {{count}} and {{source}} and {{seed}} as written."
+        },
+        "count": 1
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 1\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Use {{count}} and {{source}} and {{seed}} as written.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:caad6168105094800b3b73d05adf492534e44278acc5cd7c58b39f57dc2c1206",
+        "promptHash": "sha256:37818b6d3c5b693649f7dd5c58212da396e7956c01178130ff6861848b062928"
+      }
+    },
+    {
+      "why": "temperature 0 is sent, with the smallest maxOutputTokens",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "temperature": 0,
+        "maxOutputTokens": 1
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 1\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 1,
+        "temperature": 0,
+        "sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+        "promptHash": "sha256:54c69fef601a6cdf1db5b20e208d9e83dafb5a27cee6d9a97c3bc3b79cd87a41"
+      }
+    },
+    {
+      "why": "temperature 2 and the largest maxOutputTokens",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "temperature": 2,
+        "maxOutputTokens": 32768
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 1\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 32768,
+        "temperature": 2,
+        "sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+        "promptHash": "sha256:54c69fef601a6cdf1db5b20e208d9e83dafb5a27cee6d9a97c3bc3b79cd87a41"
+      }
+    },
+    {
+      "why": "a temperature that is not 0 or 2",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 2,
+        "temperature": 0.7,
+        "maxOutputTokens": 100,
+        "seed": 0
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 2\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 100,
+        "temperature": 0.7,
+        "sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+        "promptHash": "sha256:44c996934557bd94a0147f4527b833ff1f348b5a47a236c4658e1839c91e2e6a"
+      }
+    },
+    {
+      "why": "the largest count",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 100,
+        "seed": 1
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 100\nSeed: 1\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+        "promptHash": "sha256:57415cfdb590dc4e941e5aa27b9db4c02958aed2ded4230bdd3feb6cbdbd8b10"
+      }
+    },
+    {
+      "why": "the smallest requestTimeoutMs is accepted",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "requestTimeoutMs": 1
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 1\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+        "promptHash": "sha256:54c69fef601a6cdf1db5b20e208d9e83dafb5a27cee6d9a97c3bc3b79cd87a41"
+      }
+    },
+    {
+      "why": "the largest requestTimeoutMs is accepted",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "requestTimeoutMs": 2147483647
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 1\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+        "promptHash": "sha256:54c69fef601a6cdf1db5b20e208d9e83dafb5a27cee6d9a97c3bc3b79cd87a41"
+      }
+    },
+    {
+      "why": "a fractional requestTimeoutMs is accepted",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "requestTimeoutMs": 0.5
+      },
+      "request": {
+        "user": "<request>\nNumber of cases: 1\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:2e256facb5df7531c2de92ba9e31278a1bdf7b6e8b3e5355cb60902c90ff64ab",
+        "promptHash": "sha256:54c69fef601a6cdf1db5b20e208d9e83dafb5a27cee6d9a97c3bc3b79cd87a41"
+      }
+    },
+    {
+      "why": "a prompt of exactly 65536 bytes is accepted",
+      "options": {
+        "source": {
+          "description": {
+            "$repeatString": {
+              "text": "y",
+              "count": 63724
+            }
+          }
+        },
+        "count": 1
+      },
+      "request": {
+        "promptBytes": 65536,
+        "maxOutputTokens": 4096,
+        "sourceHash": "sha256:6b270826d7117761d201e51cdb4f2e9ac6ea012ebd609b99d1fd3597ea7ea056",
+        "promptHash": "sha256:7874036600eedf7950b4126128435f768e29f19e280cb8a7f8c820848d70b28d"
+      }
+    }
+  ]
+}

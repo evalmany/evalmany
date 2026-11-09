@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Node.js runs the script's TypeScript directly, so imports name the .ts files.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    // Typecheck runs before the build, so resolve the workspace packages to their sources.
+    "paths": {
+      "@trialkit/core": ["../../packages/core/src/index.ts"],
+      "@trialkit/core/util": ["../../packages/core/src/util.ts"],
+      "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
+      "@trialkit/judge/generate": ["../../packages/judge/src/generate.ts"],
+      "@trialkit/cases/node": ["../../packages/cases/src/node.ts"],
+      "@trialkit/cases/yaml": ["../../packages/cases/src/yaml.ts"]
+    }
+  },
+  "include": ["src", "scripts", "generate.test.ts", "vitest.config.ts"]
+}

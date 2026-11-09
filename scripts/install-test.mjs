@@ -150,6 +150,8 @@ studio({
 const EMIT_SOURCE = `
 import { classifierJudge, rubricJudge } from '@trialkit/judge';
 import { openaiModel } from '@trialkit/judge/openai';
+import { generateCases } from '@trialkit/judge/generate';
+import { writeCases } from '@trialkit/cases/node';
 import {
   editDistance,
   exact,
@@ -186,6 +188,13 @@ export const classifier = classifierJudge({
   rubric: 'Say how polite the answer is.',
   choices: { polite: 1, rude: 0 },
 });
+
+// What case generation returns, exported: the declaration has to name EvalCase through the judge
+// package, because the app cannot import core.
+export const draftRows = async () =>
+  (await generateCases({ model, source: { description: 'Short tickets.' }, count: 1 })).rows;
+export const saveDraft = (rows: Awaited<ReturnType<typeof draftRows>>) =>
+  writeCases('draft.jsonl', rows);
 `;
 
 /**
@@ -231,6 +240,7 @@ export function installTest(root, tarballs, needsPeer) {
       loadLine(flat, entries, problems),
       cliLine(flat, manifests, problems),
       studioBinLine(flat, manifests, problems),
+      casegenLine(flat, problems),
       ...installConsumers(root, tarballs, manifests, problems),
     ];
     return { problems, report: [...table(rows, compilers), ...lines] };
@@ -738,6 +748,52 @@ function cliLine(flat, manifests, problems) {
     problems.push(`trialkit --version failed:\n${output(error)}`);
   }
   return 'trialkit --version ✗';
+}
+
+/**
+ * The packed case generator and the packed writer work together offline, through `import` and
+ * through `require`: a fake model, JSON Lines read back by core, and YAML that is written when a
+ * parser can be found from the scratch folder, and else names the parser that is missing.
+ */
+function casegenLine(flat, problems) {
+  const results = [];
+  for (const kind of ['import', 'require']) {
+    const load = (name) => (kind === 'import' ? `await import('${name}')` : `require('${name}')`);
+    const source = `(async () => {
+  const reply = { cases: [{ input: 'a', expected: null }, { input: 'b', expected: 'x' }] };
+  const model = { id: 'fake:cases', generate: async () => ({ model: 'fake-1', text: JSON.stringify(reply) }) };
+  const { generateCases } = ${load('@trialkit/judge/generate')};
+  const { writeCases } = ${load('@trialkit/cases/node')};
+  const { readCases } = ${load('@trialkit/core/node')};
+  const { rows, discarded } = await generateCases({ model, source: { description: 'Tickets.' }, count: 2 });
+  await writeCases('draft-${kind}.jsonl', rows);
+  const read = await readCases('draft-${kind}.jsonl');
+  const yaml = await writeCases('draft-${kind}.yaml', rows).then(() => 'written', (error) => error.message);
+  console.log(JSON.stringify({ ids: read.map((row) => row.id), discarded, yaml }));
+})();
+`;
+    const file = kind === 'import' ? 'casegen.mjs' : 'casegen.cjs';
+    writeFiles(flat, { [file]: source });
+    try {
+      const stdout = execFileSync(process.execPath, [join(flat, file)], {
+        cwd: flat,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+      const { ids, discarded, yaml } = JSON.parse(stdout.trim().split('\n').at(-1));
+      const ok =
+        discarded === 0 &&
+        ids.length === 2 &&
+        ids.every((id) => /^generated-[0-9a-f]{64}$/.test(id)) &&
+        (yaml === 'written' || yaml.includes('npm i yaml'));
+      if (!ok) problems.push(`case generation through ${kind} gave ${stdout.trim()}`);
+      results.push(`${kind} ${ok ? '✓' : '✗'}`);
+    } catch (error) {
+      problems.push(`case generation through ${kind} failed:\n${output(error)}`);
+      results.push(`${kind} ✗`);
+    }
+  }
+  return `generateCases and writeCases of the packed packages, offline: ${results.join(', ')}`;
 }
 
 /** The packed Studio bin starts and prints its usage. */

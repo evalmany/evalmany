@@ -35,6 +35,37 @@ const PYTHON_INTEGRATIONS = { 'pytest-trialkit': ['pytest'], 'trialkit-cases': [
 // A peer can supply modules under other package names: Jest provides `@jest/globals` to the test
 // files, and to the packages that they import.
 const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
+/** The subpaths of case generation are dual entries, with ESM and CommonJS types and code. */
+const CASEGEN_SUBPATHS = { '@trialkit/judge': ['./generate'], '@trialkit/cases': ['./node'] };
+
+/** Files that the tarball of a package must hold, besides the ones that `exports` names. */
+const PACKED_FILES = {
+  '@trialkit/studio': [
+    'dist/esm/child.js',
+    'dist/esm/draft.js',
+    'dist/esm/draft.d.ts',
+    'dist/cjs/draft.js',
+    'dist/cjs/draft.d.ts',
+    'dist/cjs/package.json',
+    'static/htmx.min.js',
+    'static/htmx.LICENSE',
+    'static/studio.css',
+  ],
+  '@trialkit/judge': [
+    'dist/esm/generate.js',
+    'dist/esm/generate.d.ts',
+    'dist/esm/generation-templates.js',
+    'dist/cjs/generate.js',
+    'dist/cjs/generate.d.ts',
+    'dist/cjs/generation-templates.js',
+  ],
+  '@trialkit/cases': [
+    'dist/esm/node.js',
+    'dist/esm/node.d.ts',
+    'dist/cjs/node.js',
+    'dist/cjs/node.d.ts',
+  ],
+};
 
 // The scanner of TypeScript 5.4 (a devDependency, with the compiler that the install test uses
 // for the lowest supported TypeScript) finds the imports of a file, and ignores comments.
@@ -75,6 +106,7 @@ const rules = [
   (pkg) => (pkg.engines?.node ? [] : ['has no engines.node']),
   metadataProblems,
   studioProblems,
+  casegenProblems,
   exportsProblems,
   typesVersionsProblems,
   readmeProblems,
@@ -178,10 +210,19 @@ async function verify(scratchDir) {
     else {
       tarballs.push(packed.tarball);
       problems.push(...attw(pkg, packed.tarball));
-      problems.push(...studioPackedFiles(pkg, packed.tarball));
+      problems.push(...packedFilesProblems(pkg, packed.tarball));
     }
     report(pkg.name, 'policy, metadata, exports, imports, README, publint, attw', problems);
   }
+
+  // Case generation must load in a project that has no model SDK and no YAML parser.
+  report(
+    'case generation entries',
+    'load without a peer',
+    ['@trialkit/judge/generate', '@trialkit/cases/node']
+      .filter((specifier) => needsPeer.has(specifier))
+      .map((specifier) => `${specifier} imports a peer, so a project without it cannot load it`),
+  );
 
   // All packages release together, so they have one version.
   const versions = [...new Set(packages.map(({ pkg }) => pkg.version))];
@@ -267,9 +308,23 @@ function studioProblems(pkg) {
   return problems;
 }
 
+function casegenProblems(pkg) {
+  return (CASEGEN_SUBPATHS[pkg.name] ?? []).flatMap((subpath) => {
+    const name = subpath.slice(2);
+    const entry = {
+      import: { types: `./dist/esm/${name}.d.ts`, default: `./dist/esm/${name}.js` },
+      require: { types: `./dist/cjs/${name}.d.ts`, default: `./dist/cjs/${name}.js` },
+    };
+    return isDeepStrictEqual(pkg.exports?.[subpath], entry)
+      ? []
+      : [`${pkg.name} must expose ${subpath} with ESM and CommonJS types and code`];
+  });
+}
+
 /** Inspect the archive itself, not the workspace's static or dist directories. */
-function studioPackedFiles(pkg, tarball) {
-  if (pkg.name !== '@trialkit/studio') return [];
+function packedFilesProblems(pkg, tarball) {
+  const wanted = PACKED_FILES[pkg.name];
+  if (wanted === undefined) return [];
   let files;
   try {
     // A Windows drive prefix looks like a remote host to GNU tar; use a filename in its directory.
@@ -280,21 +335,11 @@ function studioPackedFiles(pkg, tarball) {
       }).split(/\r?\n/),
     );
   } catch (error) {
-    return [`could not list Studio tarball: ${error.message}`];
+    return [`could not list the tarball of ${pkg.name}: ${error.message}`];
   }
-  return [
-    'dist/esm/child.js',
-    'dist/esm/draft.js',
-    'dist/esm/draft.d.ts',
-    'dist/cjs/draft.js',
-    'dist/cjs/draft.d.ts',
-    'dist/cjs/package.json',
-    'static/htmx.min.js',
-    'static/htmx.LICENSE',
-    'static/studio.css',
-  ]
+  return wanted
     .filter((file) => !files.has(`package/${file}`))
-    .map((file) => `packed Studio is missing ${file}`);
+    .map((file) => `packed ${pkg.name} is missing ${file}`);
 }
 
 /**

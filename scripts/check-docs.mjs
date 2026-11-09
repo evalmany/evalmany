@@ -49,7 +49,7 @@ for (const dir of list('python')) {
 }
 
 // Each spec file: named in spec/README.md.
-for (const dir of ['fixtures', 'schemas', 'judge-templates']) {
+for (const dir of ['fixtures', 'schemas', 'judge-templates', 'generation-templates']) {
   for (const file of list(join('spec', dir))) {
     expect(specReadme.includes(file), `spec/README.md: does not name ${dir}/${file}`);
   }

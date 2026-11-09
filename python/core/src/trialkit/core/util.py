@@ -4,8 +4,9 @@ Core uses these functions itself. Other trialkit packages and your own scorers c
 of private copies, so no package needs its own. They use only the standard library. `trialkit.core`
 does not export them: import them from `trialkit.core.util`. This module is the twin of
 `@trialkit/core/util` in TypeScript, and `canonical_json` gives the same bytes in both languages.
-`call_in_thread`, `check_paths` and `whole_number` have no twin: JavaScript has no threads and one
-kind of number, and the TypeScript packages check their paths where they read them.
+`call_in_thread`, `case_row`, `check_paths` and `whole_number` have no twin: JavaScript has no
+threads and one kind of number, a case there is a row already, and the TypeScript packages check
+their paths where they read them.
 """
 
 from __future__ import annotations
@@ -22,6 +23,9 @@ import threading
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, TypeGuard, TypeVar
 
+if TYPE_CHECKING:
+    from trialkit.core.definitions import EvalCase
+
 from trialkit.core.jsontext import (
     MAX_DEPTH,
     TOO_DEEP,
@@ -37,11 +41,13 @@ if TYPE_CHECKING:
 __all__ = [
     "call_in_thread",
     "canonical_json",
+    "case_row",
     "check_paths",
     "describe_value",
     "error_message",
     "is_plain_object",
     "js_number",
+    "json_levels",
     "sha256_hex",
     "validate_spans",
     "whole_number",
@@ -183,6 +189,28 @@ def sha256_hex(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def json_levels(value: Any) -> int:
+    """The levels of lists and dicts in JSON: none for a scalar, one for `[]`, two for `[[]]`.
+
+    It counts with a list of its own, so a value that is deeper than the stack cannot break it. A
+    mapping and a list or tuple are levels, as in `canonical_json`. The TypeScript twin is
+    `jsonLevels`.
+    """
+    deepest = 0
+    pending: list[tuple[Any, int]] = [(value, 1)]
+    while pending:
+        item, level = pending.pop()
+        if isinstance(item, Mapping):
+            members: list[Any] = list(item.values())
+        elif isinstance(item, list | tuple):
+            members = list(item)
+        else:
+            continue
+        deepest = max(deepest, level)
+        pending.extend((member, level + 1) for member in members)
+    return deepest
+
+
 def describe_value(value: object) -> str:
     """The JSON text of any value, clipped to 200 characters, for an error message or a reason.
 
@@ -210,6 +238,27 @@ def error_message(error: object) -> str:
     except Exception:
         return describe_value(error)
     return describe_value(error)
+
+
+def case_row(case: EvalCase[Any, Any]) -> dict[str, Any]:
+    """The row of a case, as `cases_from_rows` reads it, with the fields that have a value.
+
+    A row has `id` and `input`. It has `expected`, `tags`, `metadata`, `skip` and `xfail` only when
+    the case has one: `None`, empty `tags` and empty `metadata` are left out. `tags` and `metadata`
+    are new containers, and the values inside them are the values of the case.
+    """
+    row: dict[str, Any] = {"id": case.id, "input": case.input}
+    if case.expected is not None:
+        row["expected"] = case.expected
+    if case.tags:
+        row["tags"] = list(case.tags)
+    if case.metadata:
+        row["metadata"] = dict(case.metadata)
+    if case.skip is not None:
+        row["skip"] = case.skip
+    if case.xfail is not None:
+        row["xfail"] = case.xfail
+    return row
 
 
 def is_plain_object(value: object) -> TypeGuard[Mapping[str, Any]]:

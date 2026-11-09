@@ -1,0 +1,810 @@
+{
+  "description": "Options that generateCases refuses before it calls the model, with the class and the whole message of each error. {fn} stands for generateCases or generate_cases; {maxOutputTokens} and {requestTimeoutMs} stand for the option as the language names it. RangeError is a ValueError in Python. The model must not be called.",
+  "calls": [
+    {
+      "why": "a source that is a string",
+      "options": {
+        "source": "tickets",
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source must have exactly one of \"cases\", \"documents\" or \"description\", got \"tickets\""
+      }
+    },
+    {
+      "why": "a source with no key",
+      "options": {
+        "source": {},
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source must have exactly one of \"cases\", \"documents\" or \"description\", got {}"
+      }
+    },
+    {
+      "why": "a source with two keys",
+      "options": {
+        "source": {
+          "description": "a",
+          "documents": [
+            {
+              "id": "a",
+              "text": "b"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source must have exactly one of \"cases\", \"documents\" or \"description\", got {\"description\":\"a\",\"documents\":[{\"id\":\"a\",\"text\":\"b\"}]}"
+      }
+    },
+    {
+      "why": "a source with an unknown key",
+      "options": {
+        "source": {
+          "text": "a"
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source must have exactly one of \"cases\", \"documents\" or \"description\", got {\"text\":\"a\"}"
+      }
+    },
+    {
+      "why": "seed cases that are not an array",
+      "options": {
+        "source": {
+          "cases": "a"
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "source.cases: cases must be an array"
+      }
+    },
+    {
+      "why": "seed cases that are empty",
+      "options": {
+        "source": {
+          "cases": []
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "source.cases: no cases"
+      }
+    },
+    {
+      "why": "a seed case without input",
+      "options": {
+        "source": {
+          "cases": [
+            {
+              "id": "a"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "source.cases: row 1: dataset.cases[0].input is required"
+      }
+    },
+    {
+      "why": "seed cases with one id twice",
+      "options": {
+        "source": {
+          "cases": [
+            {
+              "id": "a",
+              "input": 1
+            },
+            {
+              "id": "a",
+              "input": 2
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "source.cases: row 2: dataset \"source.cases\" has two cases with id \"a\""
+      }
+    },
+    {
+      "why": "a seed case with an unknown field",
+      "options": {
+        "source": {
+          "cases": [
+            {
+              "id": "a",
+              "input": 1,
+              "note": "x"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "source.cases: row 1: dataset.cases[0] has unknown field \"note\""
+      }
+    },
+    {
+      "why": "documents that are not an array",
+      "options": {
+        "source": {
+          "documents": "a"
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.documents must be a non-empty array of { id, text }, got \"a\""
+      }
+    },
+    {
+      "why": "documents that are empty",
+      "options": {
+        "source": {
+          "documents": []
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.documents must be a non-empty array of { id, text }, got []"
+      }
+    },
+    {
+      "why": "a document that is a string",
+      "options": {
+        "source": {
+          "documents": ["text"]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.documents[0] must be an object, got \"text\""
+      }
+    },
+    {
+      "why": "a document without text",
+      "options": {
+        "source": {
+          "documents": [
+            {
+              "id": "a"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.documents[0]: missing field \"text\""
+      }
+    },
+    {
+      "why": "a document with a path",
+      "options": {
+        "source": {
+          "documents": [
+            {
+              "id": "a",
+              "text": "t",
+              "path": "p"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.documents[0]: unexpected field \"path\""
+      }
+    },
+    {
+      "why": "a document with an empty id",
+      "options": {
+        "source": {
+          "documents": [
+            {
+              "id": "",
+              "text": "t"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.documents[0].id must be a non-empty string, got \"\""
+      }
+    },
+    {
+      "why": "a document with an empty text",
+      "options": {
+        "source": {
+          "documents": [
+            {
+              "id": "a",
+              "text": "t"
+            },
+            {
+              "id": "b",
+              "text": ""
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.documents[1].text must be a non-empty string, got \"\""
+      }
+    },
+    {
+      "why": "a document with an id that is not text",
+      "options": {
+        "source": {
+          "documents": [
+            {
+              "id": 5,
+              "text": "t"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.documents[0].id must be a non-empty string, got 5"
+      }
+    },
+    {
+      "why": "two documents with one id",
+      "options": {
+        "source": {
+          "documents": [
+            {
+              "id": "a",
+              "text": "t"
+            },
+            {
+              "id": "a",
+              "text": "u"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: two documents have the id \"a\""
+      }
+    },
+    {
+      "why": "an empty description",
+      "options": {
+        "source": {
+          "description": ""
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.description must be a non-empty string, got \"\""
+      }
+    },
+    {
+      "why": "a description that is a number",
+      "options": {
+        "source": {
+          "description": 5
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source.description must be a non-empty string, got 5"
+      }
+    },
+    {
+      "why": "a description with a lone surrogate",
+      "options": {
+        "source": {
+          "description": "\ud83d"
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: the source is not text that JSON can hold: a string has a lone surrogate"
+      }
+    },
+    {
+      "why": "a document text with a lone surrogate",
+      "options": {
+        "source": {
+          "documents": [
+            {
+              "id": "a",
+              "text": "x\ude00"
+            }
+          ]
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: the source is not text that JSON can hold: a string has a lone surrogate"
+      }
+    },
+    {
+      "why": "a count of 0",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 0
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: count must be an integer from 1 to 100, got 0"
+      }
+    },
+    {
+      "why": "a count of 101",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 101
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: count must be an integer from 1 to 100, got 101"
+      }
+    },
+    {
+      "why": "a count with a fraction",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1.5
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: count must be an integer from 1 to 100, got 1.5"
+      }
+    },
+    {
+      "why": "a count that is text",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": "2"
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: count must be an integer from 1 to 100, got \"2\""
+      }
+    },
+    {
+      "why": "a count that is not a number",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": {
+          "$number": "NaN"
+        }
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: count must be an integer from 1 to 100, got NaN"
+      }
+    },
+    {
+      "why": "existing that is not an array",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "existing": "x"
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: existing must be an array of cases, got \"x\""
+      }
+    },
+    {
+      "why": "an existing case without input",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "existing": [
+          {
+            "id": "a"
+          }
+        ]
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "existing: row 1: dataset.cases[0].input is required"
+      }
+    },
+    {
+      "why": "existing cases with one id twice",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "existing": [
+          {
+            "id": "a",
+            "input": 1
+          },
+          {
+            "id": "a",
+            "input": 2
+          }
+        ]
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "existing: row 2: dataset \"existing\" has two cases with id \"a\""
+      }
+    },
+    {
+      "why": "a seed below 0",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": -1
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: seed must be an integer from 0 to 4294967295, got -1"
+      }
+    },
+    {
+      "why": "a seed of 2^32",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 4294967296
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: seed must be an integer from 0 to 4294967295, got 4294967296"
+      }
+    },
+    {
+      "why": "a seed with a fraction",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": 1.5
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: seed must be an integer from 0 to 4294967295, got 1.5"
+      }
+    },
+    {
+      "why": "a seed that is text",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": "7"
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: seed must be an integer from 0 to 4294967295, got \"7\""
+      }
+    },
+    {
+      "why": "maxOutputTokens of 0",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "maxOutputTokens": 0
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {maxOutputTokens} must be an integer from 1 to 32768, got 0"
+      }
+    },
+    {
+      "why": "maxOutputTokens of 32769",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "maxOutputTokens": 32769
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {maxOutputTokens} must be an integer from 1 to 32768, got 32769"
+      }
+    },
+    {
+      "why": "maxOutputTokens with a fraction",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "maxOutputTokens": 1.5
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {maxOutputTokens} must be an integer from 1 to 32768, got 1.5"
+      }
+    },
+    {
+      "why": "a temperature below 0",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "temperature": -0.1
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: temperature must be a number from 0 to 2, got -0.1"
+      }
+    },
+    {
+      "why": "a temperature above 2",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "temperature": 2.1
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: temperature must be a number from 0 to 2, got 2.1"
+      }
+    },
+    {
+      "why": "a temperature that is text",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "temperature": "0.5"
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: temperature must be a number from 0 to 2, got \"0.5\""
+      }
+    },
+    {
+      "why": "a temperature that is not a number",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "temperature": {
+          "$number": "NaN"
+        }
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: temperature must be a number from 0 to 2, got NaN"
+      }
+    },
+    {
+      "why": "a requestTimeoutMs of 0",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "requestTimeoutMs": 0
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {requestTimeoutMs} must be a number above 0 and at most 2147483647, got 0"
+      }
+    },
+    {
+      "why": "a requestTimeoutMs below 0",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "requestTimeoutMs": -1
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {requestTimeoutMs} must be a number above 0 and at most 2147483647, got -1"
+      }
+    },
+    {
+      "why": "a requestTimeoutMs above the longest timer",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "requestTimeoutMs": 2147483648
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {requestTimeoutMs} must be a number above 0 and at most 2147483647, got 2147483648"
+      }
+    },
+    {
+      "why": "a requestTimeoutMs that is Infinity",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "requestTimeoutMs": {
+          "$number": "Infinity"
+        }
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {requestTimeoutMs} must be a number above 0 and at most 2147483647, got Infinity"
+      }
+    },
+    {
+      "why": "a requestTimeoutMs that is not a number",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "requestTimeoutMs": {
+          "$number": "NaN"
+        }
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {requestTimeoutMs} must be a number above 0 and at most 2147483647, got NaN"
+      }
+    },
+    {
+      "why": "a prompt of 65537 bytes",
+      "options": {
+        "source": {
+          "description": {
+            "$repeatString": {
+              "text": "y",
+              "count": 63725
+            }
+          }
+        },
+        "count": 1
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: the rendered prompt has 65537 bytes, and the limit is 65536. Use a shorter source"
+      }
+    },
+    {
+      "why": "two problems: the source comes before the count",
+      "options": {
+        "source": "tickets",
+        "count": 0
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: source must have exactly one of \"cases\", \"documents\" or \"description\", got \"tickets\""
+      }
+    },
+    {
+      "why": "two problems: the count comes before existing",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 0,
+        "existing": "x"
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: count must be an integer from 1 to 100, got 0"
+      }
+    },
+    {
+      "why": "two problems: existing comes before the seed",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "existing": "x",
+        "seed": -1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: existing must be an array of cases, got \"x\""
+      }
+    },
+    {
+      "why": "two problems: the seed comes before maxOutputTokens",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "seed": -1,
+        "maxOutputTokens": 0
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: seed must be an integer from 0 to 4294967295, got -1"
+      }
+    },
+    {
+      "why": "two problems: maxOutputTokens comes before the temperature",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "maxOutputTokens": 0,
+        "temperature": 9
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: {maxOutputTokens} must be an integer from 1 to 32768, got 0"
+      }
+    },
+    {
+      "why": "two problems: the temperature comes before requestTimeoutMs",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1,
+        "temperature": 9,
+        "requestTimeoutMs": 0
+      },
+      "error": {
+        "class": "RangeError",
+        "message": "{fn}: temperature must be a number from 0 to 2, got 9"
+      }
+    }
+  ]
+}

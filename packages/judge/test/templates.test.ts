@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
+import { casesV1 } from '../src/generation-templates.js';
 import {
   classifierV1,
   classifierV2,
@@ -196,5 +198,122 @@ describe('renderTemplate', () => {
     // A template that was not loaded, so no check kept {{constructor}} out of it.
     const unchecked: JudgeTemplate = { ...rubricV1, user: '{{constructor}}' };
     expect(() => renderTemplate(unchecked, vars)).toThrow('{{constructor}}');
+  });
+});
+
+describe('the generation template in the package', () => {
+  const generationDir = new URL('../../../spec/generation-templates/', import.meta.url);
+  const generationFiles = readdirSync(generationDir).filter((file) => file.endsWith('.json'));
+
+  it('is the file in spec/generation-templates, unchanged', () => {
+    expect(generationFiles).toEqual(['cases.v1.json']);
+    expect(
+      casesV1,
+      'run `pnpm --filter @trialkit/judge generate` to copy spec/generation-templates into src/generation-templates.ts',
+    ).toEqual(JSON.parse(readFileSync(new URL('cases.v1.json', generationDir), 'utf8')));
+  });
+
+  it('is named <id>.v<version>.json', () => {
+    expect(`${casesV1.id}.v${casesV1.version}.json`).toBe('cases.v1.json');
+  });
+
+  it('lists the placeholders that its prompts use, and no other', () => {
+    const used = [casesV1.system, casesV1.user].flatMap((text) =>
+      Array.from(text.matchAll(/\{\{([^{}]*)\}\}/g), (match) => match[1]),
+    );
+
+    expect([...new Set(used)].sort()).toEqual([...casesV1.placeholders].sort());
+    expect(casesV1.placeholders).toEqual(['count', 'seed', 'source']);
+    // The system prompt is the same for every request: the request values are in the user prompt.
+    expect(casesV1.system).not.toContain('{{');
+  });
+
+  it('renders with one pass, so that a source that looks like a placeholder stays', () => {
+    const source = '{"description":"{{count}} {{seed}}"}';
+
+    const { user } = renderTemplate(casesV1, { count: '2', seed: '7', source });
+
+    expect(user).toBe(
+      `<request>\nNumber of cases: 2\nSeed: 7\n</request>\n\n<source>\n${source}\n</source>\n\nReply with the JSON object only.`,
+    );
+  });
+});
+
+/** The parts of a JSON Schema that the reply schema of the generation template uses. */
+interface Schema {
+  type?: string;
+  properties?: Record<string, Schema>;
+  required?: string[];
+  additionalProperties?: boolean;
+  items?: Schema;
+  anyOf?: Schema[];
+}
+
+/** The schema and every schema inside it: a property, an item or an alternative. */
+function schemasIn(node: Schema): Schema[] {
+  const inner = [
+    ...Object.values(node.properties ?? {}),
+    ...(node.items === undefined ? [] : [node.items]),
+    ...(node.anyOf ?? []),
+  ];
+  return [node, ...inner.flatMap(schemasIn)];
+}
+
+/**
+ * The reply schema goes to the provider as a strict structured-output schema. These are the rules
+ * that OpenAI documents for it, and the other providers take a schema that follows them: every
+ * object lists all its properties as required and refuses others, and every value names its type
+ * or lists the types that it allows. A free-form object cannot follow them, so the schema allows
+ * text, numbers, booleans, null and arrays of these.
+ */
+describe('the reply schema of the generation template', () => {
+  // The template is our own data: it has the parts that Schema names.
+  const schema = casesV1.schema as Schema;
+
+  it('is a valid JSON Schema', () => {
+    const ajv = new Ajv2020({ strict: true, allErrors: true });
+
+    expect(() => ajv.compile(casesV1.schema)).not.toThrow();
+  });
+
+  it('follows the rules of strict structured output', () => {
+    for (const node of schemasIn(schema)) {
+      expect(typeof node.type === 'string' || Array.isArray(node.anyOf), JSON.stringify(node)).toBe(
+        true,
+      );
+      if (node.properties === undefined) continue;
+      expect(node.type, 'an object names its type').toBe('object');
+      expect(node.required, 'an object requires every property').toEqual(
+        Object.keys(node.properties),
+      );
+      expect(node.additionalProperties, 'an object refuses other properties').toBe(false);
+    }
+    expect(JSON.stringify(schema)).not.toMatch(/"\$ref"|"\$defs"|"oneOf"|"allOf"/);
+  });
+
+  it('accepts replies that have the shape, and refuses the others', () => {
+    const validate = new Ajv2020({ strict: true }).compile(casesV1.schema);
+    const accepted = [
+      { cases: [{ input: 'x', expected: null }] },
+      {
+        cases: [
+          { input: 1, expected: 'a' },
+          { input: true, expected: false },
+        ],
+      },
+      { cases: [{ input: ['a', 1, null], expected: [1, 'b'] }] },
+      { cases: [{ input: null, expected: null }] },
+    ];
+    const refused = [
+      {},
+      { cases: 'x' },
+      { cases: [{ input: 'x' }] },
+      { cases: [{ input: 'x', expected: null, id: 'a' }] },
+      { cases: [{ input: { a: 1 }, expected: null }] },
+      { cases: [], note: 'x' },
+    ];
+
+    for (const reply of accepted) expect(validate(reply), JSON.stringify(reply)).toBe(true);
+    for (const reply of refused) expect(validate(reply), JSON.stringify(reply)).toBe(false);
   });
 });

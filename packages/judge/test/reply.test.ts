@@ -163,7 +163,7 @@ describe('parseChoice', () => {
 describe('modelCallFailed', () => {
   it('is an infrastructure error with the message of the call, whatever the call threw', () => {
     for (const cause of [new Error('boom'), Object.assign(new Error('x'), { status: 503 })]) {
-      const error = modelCallFailed(cause);
+      const error = modelCallFailed('judge', cause);
       expect(isInfrastructureError(error)).toBe(true);
       expect(error.message).toBe(`judge model call failed: ${cause.message}`);
       expect(error.cause).toBe(cause);
@@ -171,12 +171,12 @@ describe('modelCallFailed', () => {
   });
 
   it('describes a value that is no error, and keeps no cause for undefined', () => {
-    const text = modelCallFailed('rate limited');
+    const text = modelCallFailed('judge', 'rate limited');
     expect(isInfrastructureError(text)).toBe(true);
     expect(text.message).toBe('judge model call failed: "rate limited"');
     expect(text.cause).toBe('rate limited');
 
-    const nothing = modelCallFailed(undefined);
+    const nothing = modelCallFailed('judge', undefined);
     expect(isInfrastructureError(nothing)).toBe(true);
     expect(Object.hasOwn(nothing, 'cause')).toBe(false);
   });
