@@ -61,18 +61,48 @@ const evidenceRow = (feature, side, fact) => [
   cell(fact.method),
 ];
 
+/** The rows in order, split where `group` changes. A row without a `group` gets no sub-heading. */
+function groupRows(rows) {
+  const sections = [];
+  for (const row of rows) {
+    const last = sections.at(-1);
+    if (last !== undefined && last.group === row.group) last.rows.push(row);
+    else sections.push({ group: row.group, rows: [row] });
+  }
+  return sections;
+}
+
+const matrixTable = (name, rows) =>
+  table(
+    ['Feature', cell(name), 'trialkit', 'Status'],
+    rows.map((row) => [
+      cell(row.feature),
+      factCell(row.tool),
+      factCell(row.trialkit),
+      statusCell(row),
+    ]),
+  );
+
+/** The gaps for the README: each feature, or the count in each group when every gap has a group. */
+function behindSentence(gaps) {
+  if (gaps.length === 0) return [];
+  const lead = `It is behind on ${gaps.length}, each with a plan`;
+  if (gaps.some(({ group }) => group === undefined)) {
+    return [`${lead}: ${gaps.map(({ feature }) => feature).join('; ')}.`];
+  }
+  const counts = [...Map.groupBy(gaps, ({ group }) => group)].map(
+    ([group, list]) => `${group} (${list.length})`,
+  );
+  return [`${lead}. By group: ${counts.join('; ')}.`];
+}
+
 /** One README line for a matrix: the count of each status, the gaps and the link to its section. */
 function matrixLine(name, rows) {
   const count = (wanted) => rows.filter(({ status }) => status === wanted).length;
-  const gaps = rows.filter(({ status }) => status === 'gap').map(({ feature }) => feature);
-  const behind =
-    gaps.length === 0
-      ? []
-      : [`It is behind on ${gaps.length}, each with a plan: ${gaps.join('; ')}.`];
   return [
     `${matrixTitle(name)}, ${rows.length} features with sources.`,
     `trialkit is ahead on ${count('ahead')} and at parity on ${count('parity')}.`,
-    ...behind,
+    ...behindSentence(rows.filter(({ status }) => status === 'gap')),
     `It leaves ${count('out of scope')} out of scope.`,
     `[Rows, sources and plans](docs/comparison.md#${anchor(matrixTitle(name))}).`,
   ].join(' ');
@@ -92,18 +122,13 @@ function featureSections(features) {
       `- **gap**: ${name} does it and trialkit does not yet. The status links the plan, or says planned.`,
       `- **out of scope**: ${name} does it. trialkit leaves it to other tools by design ([non-goals](design.md#3-goals-and-non-goals)).`,
       '',
-      '(unverified) marks a claim that the cited source did not establish, such as a feature that was not found. It does not prove that the feature is absent.',
+      '(unverified) marks a claim that the cited source did not establish, such as a feature that was not found. It does not prove that the feature is absent. It also marks a trialkit claim about work that is not merged: only the pull request states it, so the claim stays unverified until the pull request merges.',
       '',
-      table(
-        ['Feature', cell(name), 'trialkit', 'Status'],
-        rows.map((row) => [
-          cell(row.feature),
-          factCell(row.tool),
-          factCell(row.trialkit),
-          statusCell(row),
-        ]),
-      ),
-      '',
+      ...groupRows(rows).flatMap(({ group, rows: part }) => [
+        ...(group === undefined ? [] : [`### ${group}`, '']),
+        matrixTable(name, part),
+        '',
+      ]),
       `### Evidence for the matrix against ${name}`,
       '',
       table(
@@ -202,7 +227,7 @@ export function renderComparisonPage(data) {
       '',
       'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
       '',
-      'Each section of `features` compares trialkit with one tool from `tools`. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. To compare another tool, add a section with its name.',
+      'Each section of `features` compares trialkit with one tool from `tools`. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, the README lists the gaps by group, not by name. To compare another tool, add a section with its name.',
       '',
       ...sections,
     ].join('\n'),

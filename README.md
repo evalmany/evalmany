@@ -85,7 +85,7 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-11-09. **?**
 | Inspect AI     | Own CLI (Py)                             | epochs               | Sample errors    | JSON + viewer; No service               | — / —                |
 | Mastra evals   | Mastra/Vitest (TS)                       | ?                    | Separate         | Database + Studio; Local storage option | 4 / 153              |
 
-Feature matrix against DeepEval, 22 features with sources. trialkit is ahead on 9 and at parity on 5. It is behind on 3, each with a plan: Ready-made metrics for RAG, agents and conversations; Case generation; Local trace and log view. It leaves 5 out of scope. [Rows, sources and plans](docs/comparison.md#feature-matrix-against-deepeval).
+Feature matrix against DeepEval, 85 features with sources. trialkit is ahead on 10 and at parity on 23. It is behind on 41, each with a plan. By group: Judge types and custom metrics (3); RAG and grounding (6); Agents (6); Conversations (11); Safety and text quality (7); MCP (3); Images and voice (1); RAGAS adapters and legacy helpers (1); Classifiers (3). It leaves 11 out of scope. [Rows, sources and plans](docs/comparison.md#feature-matrix-against-deepeval).
 
 <details>
 <summary>Sources</summary>

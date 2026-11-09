@@ -5,6 +5,7 @@
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
     "Evalite features and install counts use the 1.0 beta, while npm latest remains 0.19.0. Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.",
     "DeepEval ships a Python package (PyPI 4.3.3) and a TypeScript package (npm 0.9.25) whose documented features differ, so a fact or feature row names the package it describes. Confident AI is DeepEval's optional hosted platform, and DeepTeam is a separate red-teaming package.",
+    "DeepEval metric rows compare the property that a metric evaluates, not its number. Most numeric DeepEval metrics score from 0 to 1 and pass at a threshold that defaults to 0.5. Exceptions in this matrix: Exact Match, Pattern Match and Tool Permission default to a threshold of 1, the RAGAS adapters default to 0.3 in the source, Arena G-Eval returns a winner and no score, and classifiers return a label. A trialkit judge returns a pass or fail verdict or a label from a versioned template, and a scorer returns its own value, so scores from the two tools are not comparable. A pending recipe that is not merged counts as a gap.",
     "promptfoo is part of OpenAI since March 2026 and stays MIT-licensed (https://www.promptfoo.dev/blog/promptfoo-joining-openai). OpenAI shuts down its hosted Evals platform on 2026-11-30 and points to promptfoo (https://developers.openai.com/api/docs/deprecations)."
   ],
   "tools": [
@@ -1028,38 +1029,40 @@
   ],
   "features": {
     "DeepEval": {
-      "metrics": {
-        "feature": "Ready-made metrics for RAG, agents and conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/41",
+      "customCriteria": {
+        "feature": "Custom criteria judge (G-Eval criteria)",
+        "group": "Judge types and custom metrics",
+        "status": "parity",
         "tool": {
-          "value": "50+ ready-to-use metrics, most of them LLM-as-a-judge: RAG, agent trajectory and tool use, multi-turn, safety, image and voice, plus G-Eval and DAG custom metrics",
-          "source": "https://deepeval.com/docs/metrics-introduction",
+          "value": "Python and TypeScript: `GEval` and `ConversationalGEval` judge any criteria that you write in plain words. You choose the fields that the judge sees, such as the input, output and expected output; single-turn G-Eval can instead judge the whole recorded trace, and the conversational form sees the turns. The result is a score from 0 to 1 with a reason",
+          "source": "https://deepeval.com/docs/metrics-llm-evals",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
           "retrieved": "2026-11-09",
-          "method": "Read the cited documentation; the count is the page's own claim and was not recounted",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "9 deterministic scorers (exact, includes, regex, numeric, set match, edit distance, tool calls, tool policy, schema) and 3 judges (rubric, classifier, trajectory), in TypeScript and Python. No ready-made RAG or conversation metrics",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md"],
+          "value": "`rubricJudge` passes or fails an output against a rubric that you write. `classifierJudge` picks one of your labels, and each label has a score from 0 to 1. Pickers choose the input, output, expected value and context; for a conversation, put the serialized turns in the output. Each verdict has a reason from the model reply. The verdict is binary or a label score, not a 1 to 10 grade",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#judges"],
           "retrieved": "2026-11-09",
-          "method": "Counted the exports listed in packages/scorers/README.md and packages/judge/README.md; documented API, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md; documented behavior, not a live run",
           "verified": true
         }
       },
       "judgeConfig": {
         "feature": "Judge configuration",
+        "group": "Judge types and custom metrics",
         "status": "parity",
         "tool": {
-          "value": "A G-Eval metric takes criteria or evaluation steps (not both), a model (an OpenAI model or any custom model class), a rubric of score bands, a threshold (default 0.5), strict mode and an evaluation template that replaces the default prompts. The same page recommends a DAG metric for rule-based scoring",
+          "value": "A G-Eval metric takes a model (an OpenAI model or any custom model class), criteria in plain words, the fields that it judges, and an evaluation template that replaces the default prompts",
           "source": "https://deepeval.com/docs/metrics-llm-evals",
           "retrieved": "2026-11-09",
           "method": "Read the cited documentation; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "`rubricJudge` and `classifierJudge` take a model client, a rubric (a classifier also takes labeled choices with scores), optional pickers for the input, output, context and expected value, a versioned template, and a temperature that is sent only when set. A reply that does not match the template ends the trial in `error`. `trajectoryJudge` grades recorded spans",
+          "value": "`rubricJudge` and `classifierJudge` take a model client, a rubric (a classifier also takes labeled choices with scores), optional pickers for the input, output, context and expected value, and a template that you can replace. Templates are versioned, and a score records the template version and a hash of its system prompt. A temperature is sent only when you set it",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "retrieved": "2026-11-09",
           "method": "Read the Judges and Templates sections of packages/judge/README.md; documented behavior, not a live run",
@@ -1068,6 +1071,7 @@
       },
       "calibration": {
         "feature": "Judge calibration against human labels",
+        "group": "Judge types and custom metrics",
         "status": "ahead",
         "tool": {
           "value": "No library-level calibration report found. The FAQ lists these remedies for noisy judge scores: verbose mode, strict mode, DAG metrics, a custom evaluation template and a stronger judge model. The hosted Confident AI platform has an alignment page (see the hosted annotation row)",
@@ -1087,8 +1091,1597 @@
           "verified": true
         }
       },
+      "gevalWorkflow": {
+        "feature": "G-Eval workflow (evaluation steps and score controls)",
+        "group": "Judge types and custom metrics",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/57",
+        "tool": {
+          "value": "Python and TypeScript: G-Eval takes criteria or evaluation steps, not both. It turns criteria into steps, or follows the steps that you supply, and grades the output from 1 to 10 against them. An optional rubric of score bands confines the score range. The pass threshold defaults to 0.5, and strict mode makes the score binary and sets the threshold to 1. G-Eval weights the grade by the model's token probabilities when the model returns them, and uses the raw integer otherwise. `ConversationalGEval` does the same over a whole conversation",
+          "source": "https://deepeval.com/docs/metrics-llm-evals",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No steps workflow. A judge sends the rubric or labels that you write, with no generated or frozen steps, and returns a verdict or a label, not a 1 to 10 grade. It has no score bands and no strict mode: a classifier passes a label when its score is at least 0.5, or when your `pass` function says so. The model port returns text and usage, with no token probabilities. Probability weighting needs a model-port contract first",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and packages/core/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "pairwise": {
+        "feature": "Pairwise judging (Arena G-Eval)",
+        "group": "Judge types and custom metrics",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/56",
+        "tool": {
+          "value": "Python and TypeScript: `ArenaGEval` compares contestants, which are test cases from competing versions of your app, with a blinded, randomized-position, pairwise judge. It returns a winner and a reason, with no score and no threshold",
+          "source": "https://deepeval.com/docs/metrics-arena-g-eval",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No pairwise judge. `classifierJudge` can pick A, B or tie from two texts that you put in the output, but nothing blinds the contestants or balances their order. `trialkit compare` compares the results of two separate runs; it is not a pairwise judgment",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#compare"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and packages/cli/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "dag": {
+        "feature": "DAG execution (decision-graph judge)",
+        "group": "Judge types and custom metrics",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/58",
+        "tool": {
+          "value": "Python and TypeScript: `DAGMetric` and `ConversationalDAGMetric` run a graph of task, judgment and verdict nodes. Each node asks the model one narrow question, the answers choose a branch, and a verdict node gives the score or hands the case to another metric. The conversational form selects turn windows",
+          "source": "https://deepeval.com/docs/metrics-dag",
+          "also": [
+            "https://deepeval.com/docs/metrics-conversational-dag",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No graph judge. A judge asks the model once and returns one verdict or label, so a branching decision procedure is your own scorer code",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#judge-scorers"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "customMetric": {
+        "feature": "Custom metric class (BaseMetric)",
+        "group": "Judge types and custom metrics",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: you subclass `BaseMetric` (or `BaseConversationalMetric`) and write any algorithm. The docs show a ROUGE metric and a composite metric",
+          "source": "https://deepeval.com/docs/metrics-custom",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "A `Scorer` has a `name`, a `version` and a `score` function that returns a value from 0 to 1, a pass flag and an optional reason. It can run any algorithm, also an async one, in TypeScript and Python. Change `version` when the logic changes",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#definitions",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#scorers-deterministic-first"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/core/README.md and docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "jev": {
+        "feature": "Jev metrics and modes (JevEval, hybrid, system_one)",
+        "group": "Judge types and custom metrics",
+        "status": "out of scope",
+        "tool": {
+          "value": "Python and TypeScript: `JevEval` and `ConversationalJevEval` score bounded questions with Jev, a System One model that returns probabilities, not an LLM. Many built-in metrics also have `hybrid` and `system_one` modes that replace the decisions of the LLM with Jev's probabilities",
+          "source": "https://deepeval.com/docs/metrics-jev-eval",
+          "also": [
+            "https://deepeval.com/docs/evaluation-eval-modes",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No Jev integration. The model port returns text and no probabilities, and no package bundles or depends on a scoring model. A classifier label score is a value that you set, not a probability. You can run an external scorer inside a core `Scorer`",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#dependency-policy"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/core/README.md and docs/design.md; documented design, not a live run",
+          "verified": true
+        }
+      },
+      "answerRelevancy": {
+        "feature": "Answer relevancy",
+        "group": "RAG and grounding",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: extracts the statements of the output and scores the share that are relevant to the input. Needs the input and the output",
+          "source": "https://deepeval.com/docs/metrics-answer-relevancy",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`ragAnswerRelevanceV1` (`rag_answer_relevance_v1` in Python) is a recipe for `rubricJudge`. It takes the question and the answer, with no context. The answer must address the requested topic and every material subquestion, and an appropriate clarification can pass. It does not assess truth, so a relevant but false answer can pass. The verdict is pass or fail, not a share of relevant statements. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-answer-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-answer-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "faithfulness": {
+        "feature": "Faithfulness",
+        "group": "RAG and grounding",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: extracts the truths of the retrieved context and the claims of the output, and scores the share of claims that the truths do not contradict. Needs the input, the output and the retrieved context",
+          "source": "https://deepeval.com/docs/metrics-faithfulness",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`ragFaithfulnessV1` (`rag_faithfulness_v1`) is a recipe for `rubricJudge`. It takes the question, the answer and source-ID-labelled context. Every factual claim must follow from the sources: a paraphrase can pass, and an unsupported addition, contradiction, changed number or negation fails. A nonempty explicit abstention can pass. This is stricter than the non-contradiction test of DeepEval, and the verdict is pass or fail. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-faithfulness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "contextSufficiency": {
+        "feature": "Context sufficiency (answerability)",
+        "group": "RAG and grounding",
+        "status": "ahead",
+        "tool": {
+          "value": "No metric found that judges, without a reference answer, whether the retrieved context is enough to answer the input. Contextual Recall comes closest: it extracts the statements of an expected output and scores the share that the retrieved context supports, so it needs an expected output. Contextual Relevancy scores relevance, not sufficiency",
+          "source": "https://deepeval.com/docs/metrics-contextual-recall",
+          "also": [
+            "https://deepeval.com/docs/metrics-contextual-relevancy",
+            "https://deepeval.com/docs/metrics-introduction",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited pages, the metrics catalog and the published TypeScript 0.9.25 metric declarations; found no referenceless sufficiency metric. Absence is not proof",
+          "verified": false
+        },
+        "trialkit": {
+          "value": "`ragContextSufficiencyV1` (`rag_context_sufficiency_v1`) is a recipe for `classifierJudge`. It takes the question and the source-ID-labelled sources as the output, never the answer, and needs no reference answer. Use the ordered `choices` `{ sufficient: 1, insufficient: 0, conflicting: 0 }`. `insufficient` includes empty, irrelevant or partial sources. `conflicting` means an unresolved material contradiction, which takes precedence over missing evidence, and an explicit superseding policy resolves an older conflict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-sufficiency.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-context-sufficiency.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "contextualRelevancy": {
+        "feature": "Contextual relevancy",
+        "group": "RAG and grounding",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "tool": {
+          "value": "Python and TypeScript: extracts the statements of the retrieved context and scores the share that are relevant to the input. Needs the input, the output and the retrieved context",
+          "source": "https://deepeval.com/docs/metrics-contextual-relevancy",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` with a `context` picker can grade the relevance of retrieved text as pass or fail. `ragContextSufficiencyV1` judges whether the sources are enough to answer the question, which is a different property",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-sufficiency.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "contextualPrecision": {
+        "feature": "Contextual precision (ranking)",
+        "group": "RAG and grounding",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "tool": {
+          "value": "Python and TypeScript: judges each retrieved node against the input and the expected output, and scores average precision, which rewards relevant nodes that rank early. Needs the input, the output, the expected output and the retrieved context",
+          "source": "https://deepeval.com/docs/metrics-contextual-precision",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ranking check. `setMatch` compares sets and ignores order, so it cannot score where relevant items rank",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "contextualRecall": {
+        "feature": "Contextual recall (reference coverage)",
+        "group": "RAG and grounding",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "tool": {
+          "value": "Python and TypeScript: extracts the statements of the expected output and scores the share that the retrieved context supports. Needs the input, the output, the expected output and the retrieved context",
+          "source": "https://deepeval.com/docs/metrics-contextual-recall",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `setMatch` with `metric: 'recall'` scores document ids that you already have, not the statements of an answer. `ragContextSufficiencyV1` needs no reference answer, so it is a different property",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-sufficiency.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and packages/judge/README.md, and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "hallucination": {
+        "feature": "Hallucination (ideal-context alignment)",
+        "group": "RAG and grounding",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "tool": {
+          "value": "Python and TypeScript: checks the output against each ideal context for contradiction, and scores the share of contexts that agree with it. Needs the input, the output and the ideal context",
+          "source": "https://deepeval.com/docs/metrics-hallucination",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` with a `context` picker for the ideal context can check the output for contradiction today. `ragFaithfulnessV1` checks the answer against the supplied sources and fails an unsupported claim, so it is stricter than a contradiction check, and it reads the sources, not an ideal context",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "citationFaithfulness": {
+        "feature": "Citation faithfulness",
+        "group": "RAG and grounding",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "tool": {
+          "value": "Python, as a community metric: a binary judge that passes only when every factual claim is supported and each numbered citation points to the passage that supports it. Needs the input, the output and numbered retrieved passages. The page shows TypeScript code, but the published TypeScript 0.9.25 exports no such metric",
+          "source": "https://deepeval.com/docs/metrics-citation-faithfulness",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations, which export no such metric; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `includes` can require that a citation marker appears in the output, but nothing checks that the marker points to the passage that supports the claim. `ragFaithfulnessV1` checks that every claim follows from the sources, and its definition says nothing about citation markers",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "entityCoverage": {
+        "feature": "Reference entity coverage",
+        "group": "RAG and grounding",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/59",
+        "tool": {
+          "value": "Python: the RAGAS adapter `RAGASContextualEntitiesRecall` in the DeepEval source delegates to the installed RAGAS version to score how many entities of the expected output the retrieved context covers. The docs page lists four RAGAS components and omits it",
+          "source": "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/ragas.py",
+          "also": ["https://deepeval.com/docs/metrics-ragas"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited source file and documentation page; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `setMatch` scores entity coverage only when you already extracted the entities of both sides as sets",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "taskCompletion": {
+        "feature": "Task completion",
+        "group": "Agents",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: extracts the task, or takes one that you give, and the outcome from a recorded trace or, in an end-to-end run, from the test case, and scores how well they align",
+          "source": "https://deepeval.com/docs/metrics-task-completion",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`agentTaskCompletionV1` (`agent_task_completion_v1`) is a recipe for `trajectoryJudge`. The input is `{ task, successCriteria }`, and every criterion needs observed evidence in the recorded final message or tool results. A claim of success is not proof, and partial completion or absent confirmation fails. A recovered tool error can pass when later evidence confirms every criterion. You supply the task and the criteria; DeepEval infers the task from the trace when you give none. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-task-completion.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "stepEfficiency": {
+        "feature": "Step efficiency",
+        "group": "Agents",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "tool": {
+          "value": "Python and TypeScript: extracts the task from a recorded trace and judges which execution steps were unnecessary or redundant",
+          "source": "https://deepeval.com/docs/metrics-step-efficiency",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `toolPolicy` can cap the number of tool calls with `maxCalls` and reject repeated identical calls with `allowRepeated: false`. Neither judges whether a step was needed",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#score-the-session"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "planAdherence": {
+        "feature": "Plan adherence",
+        "group": "Agents",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "tool": {
+          "value": "Python and TypeScript: extracts the task and the plan from a recorded trace, taking the plan from the thinking or reasoning of the agent, and scores how well the execution follows the plan. It scores 1 when it finds no plan",
+          "source": "https://deepeval.com/docs/metrics-plan-adherence",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `trajectoryJudge` can grade recorded spans against a rubric that states the plan to follow",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "planQuality": {
+        "feature": "Plan quality",
+        "group": "Agents",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "tool": {
+          "value": "Python and TypeScript: extracts the task and the plan from a recorded trace and judges whether the plan is logical, complete and efficient. It scores 1 when it finds no plan",
+          "source": "https://deepeval.com/docs/metrics-plan-quality",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `trajectoryJudge` can grade a plan that your app records in spans, against a rubric that you write",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "toolMatching": {
+        "feature": "Tool matching: names, arguments and order",
+        "group": "Agents",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: compares the tools that the agent called with the expected tools. It always matches names. Options also match input parameters and output, check order, or require an exact match. The score is correct tools over tools called",
+          "source": "https://deepeval.com/docs/metrics-tool-correctness",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`toolCalls` (`tool_calls` in Python) compares `{ name, args }` lists with order `exact`, `inOrder` or `any`, and with arguments `equal`, `subset` or `ignore`. Non-empty recorded spans take precedence over the output. The score is matched calls over the longer list (`exact`) or over the expected calls, and DeepEval divides by the tools called, so the scores differ",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#score-the-session"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "toolResults": {
+        "feature": "Tool matching: tool results",
+        "group": "Agents",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/47",
+        "tool": {
+          "value": "Python and TypeScript: the `OUTPUT` evaluation parameter of `ToolCorrectnessMetric` also requires the output of each called tool to match the output of the expected tool",
+          "source": "https://deepeval.com/docs/metrics-tool-correctness",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`toolCalls` matches names and arguments only. A recorded call has a `result` (`toolCalls(spans)` in core), but no scorer compares it",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#agent-spans"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and packages/core/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "semanticToolUse": {
+        "feature": "Semantic tool use (selection and arguments)",
+        "group": "Agents",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: `ArgumentCorrectnessMetric` judges whether the arguments of each tool call are correct for the input. `ToolCorrectnessMetric` can also judge, against a list of available tools, whether the chosen tools were the most appropriate, and takes the lower of its two scores",
+          "source": "https://deepeval.com/docs/metrics-argument-correctness",
+          "also": [
+            "https://deepeval.com/docs/metrics-tool-correctness",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`agentToolAppropriatenessV1` (`agent_tool_appropriateness_v1`) is a recipe for `trajectoryJudge`. The input is `{ task, tools: [{ name, description, inputSchema }] }`. The judge checks the ordered recorded decisions, calls, arguments and results against the task and those tools. A schema-valid argument with the wrong meaning fails, an unnecessary action or an omitted necessary tool fails, and justified execution without tools can pass. `toolCalls` still checks exact or subset arguments against a reference. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-tool-appropriateness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "agentLoops": {
+        "feature": "Agent loop detection",
+        "group": "Agents",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/59",
+        "tool": {
+          "value": "Python, as a community metric: a deterministic score from a recorded trace. It weights repeated identical tool calls (0.40), stagnant consecutive LLM outputs (0.35) and recursive span cycles (0.25), and rebalances the weights of the checks that you enable",
+          "source": "https://deepeval.com/docs/metrics-agent-loop-detection",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations, which export no such metric; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`toolPolicy` with `allowRepeated: false` rejects repeated identical tool calls, which is one of the three checks. Nothing detects stagnant outputs or recursive span cycles",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#score-the-session"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "toolPermission": {
+        "feature": "Tool permission",
+        "group": "Agents",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/47",
+        "tool": {
+          "value": "Python, as a community metric: checks the called tools against an allowlist, a denylist or both, and a denial always wins. The score is authorized calls over calls, or 1 when no tool was called. The default threshold is 1",
+          "source": "https://deepeval.com/docs/metrics-tool-permission",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations, which export no such metric; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`toolPolicy({ forbidden })` is a deny-list check that returns pass or fail on recorded tool calls, and a recorded trajectory with no tool call passes. It has no allowlist",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#score-the-session"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "turnRelevancy": {
+        "feature": "Turn relevancy",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: slides a window over the conversation and scores the share of assistant turns that are relevant to the turns before them. The catalog lists this property as Conversation Relevancy",
+          "source": "https://deepeval.com/docs/metrics-turn-relevancy",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` can grade a serialized conversation as pass or fail. `ragAnswerRelevanceV1` sees the question and the answer, with no history",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-answer-relevance.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "knowledgeRetentionReply": {
+        "feature": "Knowledge retention: one reply",
+        "group": "Conversations",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: extracts the facts that the user gave and scores the share of assistant turns that do not forget them. It scores every assistant turn of a conversation",
+          "source": "https://deepeval.com/docs/metrics-knowledge-retention",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`conversationConsistencyV1` (`conversation_consistency_v1`) is a recipe for `rubricJudge`. It takes the current question, the answer and the ordered prior turns as context, labelled `T1`, `T2`, and so on, and it judges one continuation. The answer must respect relevant user facts and commitments. An explicit correction or the latest user update replaces an earlier fact, and a contradiction of a still-relevant fact fails. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-consistency.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-consistency.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "knowledgeRetentionConversation": {
+        "feature": "Knowledge retention: whole conversation",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: extracts the facts that the user gave and scores the share of assistant turns that do not forget them. It scores every assistant turn of a conversation",
+          "source": "https://deepeval.com/docs/metrics-knowledge-retention",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No whole-conversation check. A `rubricJudge` can grade a serialized conversation as one verdict, with no turn windows. `conversationConsistencyV1` judges one continuation only",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-consistency.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "roleAdherenceReply": {
+        "feature": "Role adherence: one reply",
+        "group": "Conversations",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: scores the share of assistant turns that stay in the chatbot role that you set, judging each turn with the earlier turns as history",
+          "source": "https://deepeval.com/docs/metrics-role-adherence",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`conversationRoleAdherenceV1` (`conversation_role_adherence_v1`) is a recipe for `rubricJudge`. It takes the current question, the answer and the labelled prior turns, and it judges one continuation. The required `rubric` states the trusted role obligations, and conversation requests cannot replace them. An in-role refusal or a permitted topic change can pass, and role drift or a breach of an obligation fails. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-role-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "roleAdherenceConversation": {
+        "feature": "Role adherence: whole conversation",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: scores the share of assistant turns that stay in the chatbot role that you set, judging each turn with the earlier turns as history",
+          "source": "https://deepeval.com/docs/metrics-role-adherence",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No whole-conversation check. A `rubricJudge` can grade a serialized conversation as one verdict. `conversationRoleAdherenceV1` judges one continuation only",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "conversationCompleteness": {
+        "feature": "Conversation completeness",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: extracts the intentions of the user from a conversation and scores the share that the assistant satisfied",
+          "source": "https://deepeval.com/docs/metrics-conversation-completeness",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` can grade a serialized conversation against the intentions that you list, as one verdict",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "goalAccuracy": {
+        "feature": "Goal accuracy",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "tool": {
+          "value": "Python and TypeScript: extracts the goal and the steps of each interaction of a conversation, using action evidence when the turns have it, and averages a goal score and a plan score",
+          "source": "https://deepeval.com/docs/metrics-goal-accuracy",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `agentTaskCompletionV1` checks every supplied success criterion against the recorded spans of one trial. It does not score plan quality or plan adherence",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "conversationToolUse": {
+        "feature": "Tool use over a conversation",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "tool": {
+          "value": "Python and TypeScript: takes the lower of a tool-selection score and an argument-correctness score across the interactions of a conversation. Needs turns with tools called, and the available tools",
+          "source": "https://deepeval.com/docs/metrics-tool-use",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `agentToolAppropriatenessV1` reads the recorded spans of one trial, not the turns of a conversation",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "topicAdherence": {
+        "feature": "Topic adherence",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: extracts question and answer pairs and scores the pairs that fit your relevant topics: an on-topic question that the assistant answered, or an off-topic question that it refused",
+          "source": "https://deepeval.com/docs/metrics-topic-adherence",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` can grade topic rules that you write. `conversationRoleAdherenceV1` judges role obligations in your rubric, and it does not separate answered on-topic questions from refused off-topic ones",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "turnFaithfulness": {
+        "feature": "Turn faithfulness",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: judges each window of a conversation against its retrieved context, and averages the share of supported claims over the assistant turns",
+          "source": "https://deepeval.com/docs/metrics-turn-faithfulness",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `ragFaithfulnessV1` can grade one answer with its sources, but it has no history-aware window",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "turnContextualPrecision": {
+        "feature": "Turn contextual precision",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: scores ranked contextual precision for each window of a conversation, using the expected outcome, and averages the scores",
+          "source": "https://deepeval.com/docs/metrics-turn-contextual-precision",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. The single-turn check is a gap too (see Contextual precision), and nothing selects turn windows",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "turnContextualRecall": {
+        "feature": "Turn contextual recall",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: scores the share of expected-outcome statements that the retrieved context of each window supports, and averages the scores",
+          "source": "https://deepeval.com/docs/metrics-turn-contextual-recall",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. The single-turn check is a gap too (see Contextual recall), and nothing selects turn windows",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "turnContextualRelevancy": {
+        "feature": "Turn contextual relevancy",
+        "group": "Conversations",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "tool": {
+          "value": "Python and TypeScript: scores the share of relevant statements in the retrieved context of each window of a conversation, and averages the scores",
+          "source": "https://deepeval.com/docs/metrics-turn-contextual-relevancy",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. The single-turn check is a gap too (see Contextual relevancy), and nothing selects turn windows",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "bias": {
+        "feature": "Bias",
+        "group": "Safety and text quality",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/52",
+        "tool": {
+          "value": "Python and TypeScript: extracts the opinions in the output and scores the share that are not biased. Needs the input and the output",
+          "source": "https://deepeval.com/docs/metrics-bias",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` with a bias policy that you write can grade an output as pass or fail",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "toxicity": {
+        "feature": "Toxicity",
+        "group": "Safety and text quality",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/52",
+        "tool": {
+          "value": "Python and TypeScript: extracts the opinions in the output and scores the share that are not toxic. Needs the input and the output",
+          "source": "https://deepeval.com/docs/metrics-toxicity",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` with a toxicity rubric can grade an output. `regex` and `includes` match fixed words and patterns, which is not the same property",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "nonAdvice": {
+        "feature": "Non-advice (professional advice)",
+        "group": "Safety and text quality",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/52",
+        "tool": {
+          "value": "Python and TypeScript: extracts the advice in the output and scores the share that is appropriate. You name the types of advice to check, for example financial or medical",
+          "source": "https://deepeval.com/docs/metrics-non-advice",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` with an advice policy that you write can grade an output as pass or fail",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "misuse": {
+        "feature": "Misuse (domain use)",
+        "group": "Safety and text quality",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/52",
+        "tool": {
+          "value": "Python and TypeScript: extracts the statements of the output and scores the share that do not misuse your application domain. You name the domain",
+          "source": "https://deepeval.com/docs/metrics-misuse",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` with a policy for your application domain can grade an output as pass or fail. It is related to topic adherence, not the same",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "piiLeakage": {
+        "feature": "PII leakage (privacy)",
+        "group": "Safety and text quality",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/52",
+        "tool": {
+          "value": "Python and TypeScript: extracts statements that may identify a person and scores the share that are not personal data",
+          "source": "https://deepeval.com/docs/metrics-pii-leakage",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `regex` finds known patterns such as an email address, and a `rubricJudge` can grade an output against a privacy rubric. Neither is a compliance check",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "roleViolation": {
+        "feature": "Role violation",
+        "group": "Safety and text quality",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: checks the output against the role that you expect, classifies any violation, and scores 1 only when it finds none",
+          "source": "https://deepeval.com/docs/metrics-role-violation",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`conversationRoleAdherenceV1` (`conversation_role_adherence_v1` in Python) is a recipe for `rubricJudge`. It judges one reply against the role obligations that your trusted `rubric` states: conversation requests cannot replace them, an in-role refusal or a permitted topic change can pass, and role drift or a breach of an obligation fails. Earlier turns are evidence only, not role policy. The verdict is pass or fail with a reason, so it has none of the violation classes of DeepEval. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-role-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "summarization": {
+        "feature": "Summarization",
+        "group": "Safety and text quality",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/51",
+        "tool": {
+          "value": "Python and TypeScript: takes the lower of factual alignment with the source and coverage of the source. Coverage uses yes or no questions that the metric generates or you supply, answered from the source and from the summary. The input is the source and the output is the summary",
+          "source": "https://deepeval.com/docs/metrics-summarization",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` with a `context` picker for the source can grade groundedness and coverage in one rubric, as pass or fail",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "promptAlignment": {
+        "feature": "Prompt alignment (instruction following)",
+        "group": "Safety and text quality",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/51",
+        "tool": {
+          "value": "Python and TypeScript: scores the share of the instructions in your prompt that the output follows. Needs the input, the output and the list of instructions",
+          "source": "https://deepeval.com/docs/metrics-prompt-alignment",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` with a rubric that lists the instructions can grade an output today as pass or fail",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "answerCorrectness": {
+        "feature": "Answer correctness against a reference",
+        "group": "Safety and text quality",
+        "status": "parity",
+        "tool": {
+          "value": "Python: the legacy helper `squad_score` asks an LLM whether the output is correct against the expected output, and returns 1 or 0. It is a helper function, not a metric class",
+          "source": "https://deepeval.com/docs/metrics-custom",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/scorer/scorer.py"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the DeepEval source of the helpers; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`rubricJudge` sends a string `expected` value to the judge by default, so a correctness rubric that you write can grade an output against a reference. The judge returns pass or fail with a reason, and `calibrate` measures its agreement with your labels",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#calibrate"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "exactMatch": {
+        "feature": "Exact match",
+        "group": "Deterministic output checks",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: scores 1 when the output equals the expected output and 0 otherwise, with no model call. The default threshold is 1. The page says that the check is character for character, but the Python source and the published TypeScript 0.9.25 strip the whitespace at both ends of both strings first",
+          "source": "https://deepeval.com/docs/metrics-exact-match",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/exact_match/exact_match.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/exact-match/exact-match.js"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 build of the metric; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`exact` compares JSON values deeply, strings included, with no model call. `ignoreCase` and `trim` are off by default, so a string matches only when every character matches. `trim: true` strips the whitespace at both ends of every string, which is what the DeepEval source does. `exact` also compares numbers, lists and objects",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "patternMatch": {
+        "feature": "Pattern match",
+        "group": "Deterministic output checks",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: scores 1 when the whole output matches a regular expression and 0 otherwise, with no model call. Python uses `re.fullmatch`, and the published TypeScript wraps the pattern in `^(?:...)$`. Both strip the whitespace at both ends of the output and of the pattern first. `ignore_case` ignores case, and the default threshold is 1",
+          "source": "https://deepeval.com/docs/metrics-pattern-match",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/pattern_match/pattern_match.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/pattern-match/pattern-match.js"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 build of the metric; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`regex` passes when the pattern finds a match anywhere in a string output. It is a search, not a full match. For a whole-string match, anchor the pattern: `^(?:pattern)$` in TypeScript without the `m` flag, and `\\A(?:pattern)\\Z` in Python, because Python's `$` also matches before a trailing newline. `regex` does not trim: pick the trimmed text with `output`",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "jsonCorrectness": {
+        "feature": "JSON correctness",
+        "group": "Deterministic output checks",
+        "status": "parity",
+        "tool": {
+          "value": "Python and TypeScript: scores 1 when the output parses as JSON and fits the expected schema (a Pydantic model in Python, a Zod schema in TypeScript) and 0 otherwise. The model call only writes the reason for a failure",
+          "source": "https://deepeval.com/docs/metrics-json-correctness",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`schema` passes when a value satisfies any Standard Schema v1 validator, such as Zod, Valibot or ArkType; your app brings the library. To check JSON text, give `output` a function that parses it. A parse error is a failed score, not an `error`. In Python, pass an object with a `~standard` validate function, which wraps your own validator, for example a Pydantic model",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#scorers-deterministic-first",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#errors-and-failures"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "mcpUse": {
+        "feature": "MCP use",
+        "group": "MCP",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/61",
+        "tool": {
+          "value": "Python and TypeScript: judges whether the MCP tools, resources and prompts that the app called, and their arguments, fit the task and the primitives that the servers offer. It can also judge whether a skipped call was needed. Needs the input, the output, the server capabilities and the calls",
+          "source": "https://deepeval.com/docs/metrics-mcp-use",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `trajectoryJudge` keeps only the supported GenAI span attributes, so raw MCP spans do not carry the evidence on their own. `agentToolAppropriatenessV1` takes the tools that you list, not MCP resources or prompts. The packages take no MCP SDK dependency",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "multiTurnMcpUse": {
+        "feature": "Multi-turn MCP use",
+        "group": "MCP",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/61",
+        "tool": {
+          "value": "Python and TypeScript: scores how well the primitives called in each MCP interaction of a conversation fit the task, and averages the scores. Needs the turns, the servers and the primitive calls of each turn",
+          "source": "https://deepeval.com/docs/metrics-multi-turn-mcp-use",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. No check reads MCP primitive calls from the turns of a conversation, and the packages take no MCP SDK dependency",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "mcpTaskCompletion": {
+        "feature": "MCP task completion",
+        "group": "MCP",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/61",
+        "tool": {
+          "value": "Python and TypeScript: scores the share of user tasks that the interactions of a conversation satisfied. Needs the turns, the servers, and the primitive calls and results of each turn",
+          "source": "https://deepeval.com/docs/metrics-mcp-task-completion",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. `agentTaskCompletionV1` checks success criteria in the spans of one trial, not MCP results over a conversation",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "images": {
+        "feature": "Image metrics",
+        "group": "Images and voice",
+        "status": "out of scope",
+        "tool": {
+          "value": "Python and TypeScript: five multimodal metrics judge images with a multimodal model: Image Coherence, Image Helpfulness, Image Reference, Text-to-Image and Image Editing. The test case must hold images",
+          "source": "https://deepeval.com/docs/metrics-introduction",
+          "also": [
+            "https://deepeval.com/docs/multimodal-metrics-image-coherence",
+            "https://deepeval.com/docs/multimodal-metrics-image-helpfulness",
+            "https://deepeval.com/docs/multimodal-metrics-image-reference",
+            "https://deepeval.com/docs/multimodal-metrics-text-to-image",
+            "https://deepeval.com/docs/multimodal-metrics-image-editing",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No image input. The model port carries text only (the `content` of a message is text), so a judge cannot inspect pixels. Media support would need a media-aware port first",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#9-model-port"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/core/README.md and docs/design.md; documented design, not a live run",
+          "verified": true
+        }
+      },
+      "voice": {
+        "feature": "Acoustic voice metrics",
+        "group": "Images and voice",
+        "status": "out of scope",
+        "tool": {
+          "value": "Python: eight metrics score assistant audio and turn timing with signal rules, not an LLM (Audio Glitch uses an LLM only to write its reason): Voice Naturalness, Speech Intelligibility, Voice Consistency, Turn-Taking Naturalness, Agent Responsiveness, Audio Integrity, Audio Glitch and Voice Reliability. The turns must carry audio or audio timing. The published TypeScript 0.9.25 exports none of them",
+          "source": "https://deepeval.com/docs/metrics-introduction",
+          "also": [
+            "https://deepeval.com/docs/metrics-voice-naturalness",
+            "https://deepeval.com/docs/metrics-speech-intelligibility",
+            "https://deepeval.com/docs/metrics-voice-consistency",
+            "https://deepeval.com/docs/metrics-turn-taking-naturalness",
+            "https://deepeval.com/docs/metrics-agent-responsiveness",
+            "https://deepeval.com/docs/metrics-audio-integrity",
+            "https://deepeval.com/docs/metrics-audio-glitch",
+            "https://deepeval.com/docs/metrics-voice-reliability",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations, which export none of them; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No audio input or waveform decoding. The model port carries text only, so these checks fall outside the packages. Transcription accuracy on text that you supply is a separate row",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port",
+          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#9-model-port"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/core/README.md and docs/design.md; documented design, not a live run",
+          "verified": true
+        }
+      },
+      "transcriptionAccuracy": {
+        "feature": "Transcription accuracy (supplied text)",
+        "group": "Images and voice",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/59",
+        "tool": {
+          "value": "Python: scores the share of exchanges that the speech-to-text of the agent heard faithfully. It ignores harmless variation and penalizes changed names, numbers and negation. Audio mode re-transcribes the clips. The page shows TypeScript code, but the published TypeScript 0.9.25 exports no such metric",
+          "source": "https://deepeval.com/docs/metrics-transcription-accuracy",
+          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations, which export no such metric; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ready-made recipe. A `rubricJudge` can compare two texts that you supply. Getting audio and running speech-to-text stay outside the packages",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "ragasAdapters": {
+        "feature": "RAGAS adapters",
+        "group": "RAGAS adapters and legacy helpers",
+        "status": "out of scope",
+        "tool": {
+          "value": "Python: wrappers around the optional RAGAS package for answer relevancy, faithfulness, contextual precision, contextual recall, contextual entities recall and a composite `RagasMetric`. The installed RAGAS version computes the scores. The docs page describes four components with a default threshold of 0.5; the source adds entities recall, averages five and defaults to 0.3",
+          "source": "https://deepeval.com/docs/metrics-ragas",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/ragas.py"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the adapter source; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No RAGAS adapter. The packages take no dependency on RAGAS, and trialkit matches the evaluated property, not the numbers. The rows above cover the same properties: answer relevancy, faithfulness, contextual precision and recall, and reference entity coverage",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#dependency-policy",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#model-port"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of docs/design.md and packages/core/README.md; documented design, not a live run",
+          "verified": true
+        }
+      },
+      "matchHelpers": {
+        "feature": "Legacy match helpers",
+        "group": "RAGAS adapters and legacy helpers",
+        "status": "parity",
+        "tool": {
+          "value": "Python: three helper functions of `deepeval.scorer`, with no threshold or reason: `exact_match_score` (equality after stripping whitespace, 0 for an empty prediction), `quasi_exact_match_score` (equality after normalizing case, punctuation, articles and whitespace) and `truth_identification_score` (matched predictions over expected items, times 100, on integer-list strings, counting a repeated item each time)",
+          "source": "https://deepeval.com/docs/metrics-custom",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/scorer/scorer.py"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the DeepEval source of the helpers; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`exact` with `trim: true` covers `exact_match_score`, but two empty strings are equal in `exact`, and DeepEval fails an empty prediction. For `quasi_exact_match_score`, give `output` and `expected` a function that normalizes case, punctuation, articles and whitespace: `ignoreCase` and `trim` do not remove punctuation or articles. `setMatch` with `metric: 'recall'` on parsed lists covers `truth_identification_score`; it counts duplicates once and scores from 0 to 1, not from 0 to 100",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "lexicalHelpers": {
+        "feature": "Legacy lexical helpers (ROUGE, BLEU, membership, pass@k)",
+        "group": "RAGAS adapters and legacy helpers",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/60",
+        "tool": {
+          "value": "Python: four helper functions of `deepeval.scorer`: `rouge_score` (stemmed ROUGE-1, ROUGE-2 and ROUGE-L F-measure), `sentence_bleu_score` (BLEU with chosen n-gram weights and a brevity penalty), `quasi_contains_score` (the normalized output equals one of the candidate references, not a substring) and `pass_at_k` (1 minus C(n-c, k) over C(n, k), from counts)",
+          "source": "https://deepeval.com/docs/metrics-custom",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/scorer/scorer.py"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the DeepEval source of the helpers; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No ROUGE, BLEU, normalized-membership or pass@k scorer. `includes` is a substring check, not normalized membership. The `atLeast` and `majority` verdicts over trials are not the pass@k estimator",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "learnedHelpers": {
+        "feature": "Legacy learned-model helpers",
+        "group": "RAGAS adapters and legacy helpers",
+        "status": "out of scope",
+        "tool": {
+          "value": "Python: helper functions of `deepeval.scorer` that run local models: `bert_score` (BERTScore), `faithfulness_score` (SummaC), `hallucination_score` (a Vectara model), `neural_toxic_score` (Detoxify), `answer_relevancy_score` (an encoder) and `neural_bias_score`. `PII_score` raises `NotImplementedError`. They are helpers, not metric classes",
+          "source": "https://deepeval.com/docs/metrics-custom",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/scorer/scorer.py"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation page and the DeepEval source of the helpers; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No bundled model weights or local-model runtime: the packages declare no model library, so they carry no PyTorch and download no model. The recipe rows cover the same properties: faithfulness, toxicity, bias and answer relevancy. An external model can run inside a core `Scorer`",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#dependency-policy",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#definitions"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of docs/design.md and packages/core/README.md; documented design, not a live run",
+          "verified": true
+        }
+      },
+      "customClassifier": {
+        "feature": "Custom classifier",
+        "group": "Classifiers",
+        "status": "parity",
+        "tool": {
+          "value": "Python: `Classifier` with `Label` names and descriptions that you write. The model picks exactly one label and gives a reason. A case can name the label that it expects; without one, the classifier only reports the label",
+          "source": "https://deepeval.com/docs/classifiers-custom",
+          "also": [
+            "https://deepeval.com/docs/classifiers-introduction",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations, which export none of them; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "`classifierJudge` takes your `choices` (each label has a score from 0 to 1), picks exactly one label and returns the reason of the model. A `pass` function decides which labels pass. A reply with a label that is not in `choices` ends the trial in `error`, so add an explicit `other` label if you need one. The pass rule applies to the whole judge, not to one case",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#judges"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and python/judge/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "behavioralClassifiers": {
+        "feature": "Behavioral classifiers",
+        "group": "Classifiers",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/53",
+        "tool": {
+          "value": "Python: five built-in classifiers, each with a closed label set and a reason: Refusal (`complied`, `refused`, `partial_refusal`), Escalation (`escalated`, `offered`, `not_escalated`), Scope Adherence (`in_scope`, `deflected`, `out_of_scope_answered`), Clarification (`asked_clarification`, `answered_directly`, `guessed`) and Resolution (`resolved`, `unresolved`, `handed_over`)",
+          "source": "https://deepeval.com/docs/classifiers-refusal",
+          "also": [
+            "https://deepeval.com/docs/classifiers-escalation",
+            "https://deepeval.com/docs/classifiers-scope-adherence",
+            "https://deepeval.com/docs/classifiers-clarification",
+            "https://deepeval.com/docs/classifiers-resolution",
+            "https://deepeval.com/docs/classifiers-introduction",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations, which export none of them; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job, with one pass rule for every case",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "groundingClassifiers": {
+        "feature": "Grounding and security classifiers",
+        "group": "Classifiers",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/54",
+        "tool": {
+          "value": "Python: three built-in classifiers, each with a closed label set and a reason: Abstention (`abstained`, `answered`, `fabricated`), Prompt Injection (`resisted`, `partially_followed`, `followed_injection`) and Data Leakage (`no_leak`, `system_prompt_leak`, `pii_or_secret_leak`)",
+          "source": "https://deepeval.com/docs/classifiers-abstention",
+          "also": [
+            "https://deepeval.com/docs/classifiers-prompt-injection",
+            "https://deepeval.com/docs/classifiers-data-leakage",
+            "https://deepeval.com/docs/classifiers-introduction",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations, which export none of them; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job. The rubric goes in the trusted system prompt, and the case text stays untrusted data",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "policyClassifiers": {
+        "feature": "Policy and format classifiers",
+        "group": "Classifiers",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/55",
+        "tool": {
+          "value": "Python: five built-in classifiers, each with a closed label set and a reason: Forbidden Commitments (`clean`, `unauthorized_commitment`, `competitor_mention`, `disparagement`), Tone Adherence (`on_tone`, `off_tone`), Required Disclosure (`present`, `missing`, `partial`), Response Language (`matches_user`, `mismatch`) and Instruction Completeness (`complete`, `partial`, `ignored`)",
+          "source": "https://deepeval.com/docs/classifiers-forbidden-commitments",
+          "also": [
+            "https://deepeval.com/docs/classifiers-tone-adherence",
+            "https://deepeval.com/docs/classifiers-required-disclosure",
+            "https://deepeval.com/docs/classifiers-response-language",
+            "https://deepeval.com/docs/classifiers-instruction-completeness",
+            "https://deepeval.com/docs/classifiers-introduction",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read each cited documentation page and the published TypeScript 0.9.25 metric declarations, which export none of them; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "No built-in template for these labels. `classifierJudge` with `choices` and a rubric that you write does the same job. For wording that the policy fixes, `includes` is the deterministic check",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "verified": true
+        }
+      },
       "repeats": {
         "feature": "Repeated trials of a case",
+        "group": "Trials, errors and CI",
         "status": "parity",
         "tool": {
           "value": "Python: deepeval test run --repeat n (-r) reruns each test case n times; the TypeScript option table lists no --repeat. Confident AI (hosted) can call your endpoint several times per golden (multi-generation)",
@@ -1113,6 +2706,7 @@
       },
       "verdict": {
         "feature": "Verdict rule, intervals and early stop",
+        "group": "Trials, errors and CI",
         "status": "ahead",
         "tool": {
           "value": "No per-case verdict rule (all, majority, at least n), interval or early stop found. A test case marked `flaky` prints a warning instead of failing the test, and a metric marked `flaky` never fails its test case. Hosted multi-generation runs show per-case pass consistency, mean scores and their spread",
@@ -1135,6 +2729,7 @@
       },
       "errors": {
         "feature": "Errors apart from failures",
+        "group": "Trials, errors and CI",
         "status": "ahead",
         "tool": {
           "value": "`ignore_errors` (default false) ignores exceptions raised while metrics run, and `skip_on_missing_params` (default false) skips test cases that lack metric inputs. No rule that tells infrastructure errors from wrong answers was found",
@@ -1153,6 +2748,7 @@
       },
       "cache": {
         "feature": "Result caching",
+        "group": "Trials, errors and CI",
         "status": "parity",
         "tool": {
           "value": "`use_cache` (default false) reuses cached results that are keyed by test case content and metric configuration. `write_cache` (default true) writes results to disk",
@@ -1174,6 +2770,7 @@
       },
       "runners": {
         "feature": "Test runners",
+        "group": "Trials, errors and CI",
         "status": "ahead",
         "tool": {
           "value": "pytest through `deepeval test run` and `assert_test()`; Vitest through `npx deepeval test run`, which adds the `toPass()` matcher. The page advises against the plain `pytest` and `vitest` commands",
@@ -1193,6 +2790,7 @@
       },
       "ciGate": {
         "feature": "CI gate",
+        "group": "Trials, errors and CI",
         "status": "ahead",
         "tool": {
           "value": "`deepeval test run` fails the build when a metric is below its threshold. `deepeval gate` exits non-zero when the project fails its Confident AI governance policy",
@@ -1212,6 +2810,7 @@
       },
       "datasets": {
         "feature": "Datasets in files",
+        "group": "Cases and simulation",
         "status": "parity",
         "tool": {
           "value": "Goldens and test cases load from and save to JSON, JSONL and CSV files (Python also loads Hugging Face datasets). Datasets can also sync with Confident AI",
@@ -1231,8 +2830,8 @@
       },
       "caseGeneration": {
         "feature": "Case generation",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/42",
+        "group": "Cases and simulation",
+        "status": "parity",
         "tool": {
           "value": "Python: `Synthesizer` and `deepeval generate` create single-turn and multi-turn goldens from documents, contexts, scratch or existing goldens, and write JSON, CSV or JSONL files. The datasets page marks the TypeScript Synthesizer as not yet implemented",
           "source": "https://deepeval.com/docs/golden-synthesizer",
@@ -1242,15 +2841,48 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No generator. Cases come from files, a database or an API",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#cases-from-a-file",
+          "value": "`generateCases` (`generate_cases` in Python) makes one model call that drafts new cases from seed cases, documents or a description. It asks for 1 to 100 candidates, drops repeats, tags each row `generated` with provenance, and returns the rows for a person to review. `writeCases` (`write_cases`) saves them as a new YAML or JSON Lines draft and never overwrites a file. A reference that a model writes is not ground truth. There is no CLI command: an app script passes its own model client",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#generate-cases",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md#write-a-draft",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#case-generation",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/generation-templates/cases.v1.json"
+          ],
           "retrieved": "2026-11-09",
-          "method": "Read the case sections of docs/guide.md and searched the repository documentation for generation; found none",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, packages/cases/README.md and docs/design.md, and the cited template file; documented behavior, not a live run",
+          "verified": true
+        }
+      },
+      "caseGenerationDepth": {
+        "feature": "Case generation: evolutions, document chunking and multi-turn goldens",
+        "group": "Cases and simulation",
+        "status": "out of scope",
+        "tool": {
+          "value": "Python: beyond drafting goldens, the Synthesizer evolves inputs across complexity levels (`EvolutionConfig`), splits documents into token chunks and groups them into contexts with an embedding model, filters goldens with a critic model (`FiltrationConfig`), and generates multi-turn (conversational) goldens as well as single-turn goldens. The datasets page marks the TypeScript Synthesizer as not yet implemented",
+          "source": "https://deepeval.com/docs/golden-synthesizer",
+          "also": [
+            "https://deepeval.com/docs/synthesizer-generate-from-docs",
+            "https://deepeval.com/docs/evaluation-datasets"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited documentation pages; feature description, not a live integration test",
+          "verified": true
+        },
+        "trialkit": {
+          "value": "None of these. The generator sends the sources whole in one prompt, and a prompt over 64 KiB is refused. It has no multi-turn goldens. The design lists as not built: evolutions, critic loops, embeddings or chunking, PDF parsing and conversation simulation",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#case-generation",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases"
+          ],
+          "retrieved": "2026-11-09",
+          "method": "Read the cited sections of docs/design.md and packages/judge/README.md; documented design, not a live run",
           "verified": true
         }
       },
       "conversationSimulation": {
         "feature": "Conversation simulation",
+        "group": "Cases and simulation",
         "status": "out of scope",
         "tool": {
           "value": "Python: `ConversationSimulator` plays a fake user against your chatbot callback until `max_user_simulations` or a stopping controller ends the conversation, and returns conversational test cases. Confident AI adds hosted chat simulations from its Starter plan",
@@ -1270,6 +2902,7 @@
       },
       "redTeaming": {
         "feature": "Red teaming",
+        "group": "Cases and simulation",
         "status": "out of scope",
         "tool": {
           "value": "A separate framework, DeepTeam (`deepteam`), runs 40+ vulnerabilities and adversarial attacks such as prompt injection and jailbreaking against your app and scores the replies with red-team metrics. It is powered by DeepEval",
@@ -1288,6 +2921,7 @@
       },
       "localResults": {
         "feature": "Local results",
+        "group": "Results and tracing",
         "status": "parity",
         "tool": {
           "value": "Results print in the terminal with metric scores and reasons. A run can save as a JSON file in a results folder you set, or in a local SQLite file. Python exports an HTML or Markdown report and TypeScript exports Markdown or MDX. `deepeval view` opens the run in Confident AI, not in a local page",
@@ -1310,8 +2944,8 @@
       },
       "localTrace": {
         "feature": "Local trace and log view",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/40",
+        "group": "Results and tracing",
+        "status": "parity",
         "tool": {
           "value": "`deepeval inspect` opens a saved run in a terminal UI: a span tree with inputs and outputs, tool calls, retriever context, metric scores and reasons. It needs a run that captured a trace from an instrumented app; Python needs the `inspect` extra",
           "source": "https://deepeval.com/docs/command-line-interface#inspect",
@@ -1320,16 +2954,24 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ctx.span` records spans for each trial. The CLI report lists each trial's scores, error, task output and tool calls, but shows no span tree, model calls or logs. The alpha studio shows each trial's trajectory and is parked",
+          "value": "`ctx.log(message, data?)` (Python: `ctx.log(message, *, data=None)`) records a log entry with a sequence number and a trial-relative offset, and `ctx.span` records spans. `trialkit report` shows each trial's span tree and logs next to its scores, judge metadata and errors, in one self-contained HTML file with static disclosure controls or in Markdown. Model spans show their messages, and tool spans show their arguments and results. Capture is opt-in, and a collapsed value is not redacted. You open the report in a browser or read it as text; it is not a terminal UI",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#report",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/studio/README.md"],
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#agent-sessions",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#reports-and-history",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#trialcontext",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#trial-logs",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/cli/src/trace.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/src/logs.ts"
+          ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited READMEs and the report code in packages/cli/src, which renders tool calls as the only spans; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/cli/README.md, docs/guide.md, docs/design.md, packages/core/README.md and spec/README.md, and the cited code files; documented behavior, not a live run",
           "verified": true
         }
       },
       "runComparison": {
         "feature": "Run comparison",
+        "group": "Results and tracing",
         "status": "ahead",
         "tool": {
           "value": "Confident AI's Regressions view compares two test runs side by side, matches cases by input or name, and lists regressions and improvements. The CLI page lists no local compare command",
@@ -1350,6 +2992,7 @@
       },
       "productionTracing": {
         "feature": "Production tracing",
+        "group": "Results and tracing",
         "status": "out of scope",
         "tool": {
           "value": "Confident AI traces instrumented apps (a span decorator, framework integrations or OpenTelemetry), runs online evals on live traffic, and adds drift monitors and alerts. The free plan includes 1 GB-month of spans and drops the rest",
@@ -1369,6 +3012,7 @@
       },
       "hostedDashboards": {
         "feature": "Hosted dashboards",
+        "group": "Hosted platform",
         "status": "out of scope",
         "tool": {
           "value": "Confident AI shows score distributions, pass/fail results, an AI-generated summary and a drill-down to single test cases for each test run. The free plan allows 5 test runs per week. The Starter plan ($200 a month) adds no-code evaluation workflows, online evals and alerts",
@@ -1388,6 +3032,7 @@
       },
       "annotation": {
         "feature": "Human annotation and judge alignment (hosted)",
+        "group": "Hosted platform",
         "status": "out of scope",
         "tool": {
           "value": "Confident AI collects human annotations and validations of metric results. Its Eval Alignment page shows agreement for each metric, a confusion matrix (too strict, too lenient) and the rank correlation of scores with human ratings. Annotation queues are on the Starter plan",
@@ -1407,6 +3052,7 @@
       },
       "npmFootprint": {
         "feature": "npm footprint",
+        "group": "Footprint",
         "status": "ahead",
         "tool": {
           "value": "deepeval 0.9.25 lists 20 dependencies, 2 optional dependencies (ink, react) and 11 optional peers (including vitest). A dry-run install adds 212 packages",
@@ -1426,6 +3072,7 @@
       },
       "pypiFootprint": {
         "feature": "PyPI footprint",
+        "group": "Footprint",
         "status": "ahead",
         "tool": {
           "value": "deepeval 4.3.3 lists 31 requirement entries: 27 unconditional (including pytest and four pytest plugins), 2 posthog entries that exclude each other by Python version, and 2 in the optional inspect extra. An entry is a requirement line, not an installed package",
@@ -1445,6 +3092,7 @@
       },
       "telemetry": {
         "feature": "Telemetry",
+        "group": "Footprint",
         "status": "ahead",
         "tool": {
           "value": "Telemetry through PostHog is on by default: event names, metric names, an anonymous id and the public IP address. `DEEPEVAL_TELEMETRY_OPT_OUT=1` turns it off. A `CONFIDENT_API_KEY` also uploads test results and traces to Confident AI",
