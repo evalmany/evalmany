@@ -12,6 +12,7 @@ build/
 *.egg-info/
 
 eval-results/
+eval-studio/
 trialkit-report.html
 .DS_Store
 .codegraph/

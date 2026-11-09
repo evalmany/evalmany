@@ -1,0 +1,110 @@
+// Real runs for the comparison tests: `runEval` with a fake task writes JSON Lines files, and
+// `readHistory` reads them, as the studio server does with `eval-studio/`.
+
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runEval, type Scorer } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
+import { type HistoryRun, readHistory } from 'trialkit';
+import { vi } from 'vitest';
+
+type Step = 'pass' | 'fail' | 'error';
+
+export interface Recording {
+  /** The start time of the run, ISO 8601. */
+  time: string;
+  /** Per case id, what its one trial does. The script also lists the cases of the run. */
+  script: Record<string, Step>;
+  config?: Record<string, unknown>;
+  evalName?: string;
+  /** Per case id, the input of the case. Default: the case id. */
+  inputs?: Record<string, string>;
+  /** Per case id, the tags of the case. */
+  tags?: Record<string, readonly string[]>;
+  /** Stops the run after its first trial (`stoppedBy: 'tokenBudget'`). Each trial uses 15 tokens. */
+  stopEarly?: boolean;
+  /** Writes the file without its `RunCompleted` line, as a run that crashed leaves it. */
+  incomplete?: boolean;
+}
+
+const exact: Scorer<string, string, string> = {
+  name: 'exact',
+  version: '1',
+  score: ({ output, evalCase }) => {
+    const pass = output === evalCase.expected;
+    return { value: pass ? 1 : 0, pass };
+  },
+};
+
+/** The run of the recording, read back through `readHistory`. */
+export type Recorder = (recording: Recording) => Promise<HistoryRun>;
+
+/** Runs `use` with a recorder that writes into a fresh folder, and removes the folder after. */
+export async function withRecorder(use: (record: Recorder) => Promise<void>): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), 'trialkit-studio-compare-'));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const clock = vi
+    .spyOn(performance, 'now')
+    .mockImplementation(() => Date.now() - performance.timeOrigin);
+  try {
+    await use(async (recording) => {
+      const runId = await record(dir, recording);
+      const { runs } = await readHistory([dir]);
+      const run = runs.find((candidate) => candidate.runId === runId);
+      if (run === undefined) throw new Error(`run ${runId} is not in the history`);
+      return run;
+    });
+  } finally {
+    clock.mockRestore();
+    vi.useRealTimers();
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function record(dir: string, recording: Recording): Promise<string> {
+  const { time, script, config, evalName, inputs, tags, stopEarly, incomplete } = recording;
+  vi.setSystemTime(new Date(time));
+  const result = await runEval(
+    {
+      name: evalName ?? 'triage',
+      dataset: {
+        id: 'tickets',
+        cases: Object.keys(script).map((id) => ({
+          id,
+          input: inputs?.[id] ?? id,
+          expected: 'right',
+          ...(tags?.[id] && { tags: tags[id] }),
+        })),
+      },
+      scorers: [exact],
+      trials: 1,
+      async task(_input, ctx) {
+        ctx.addUsage({ inputTokens: 10, outputTokens: 5 });
+        const step = script[ctx.caseId];
+        if (step === 'error') {
+          throw Object.assign(new Error(`scripted error in ${ctx.caseId}`), { status: 503 });
+        }
+        return step === 'pass' ? 'right' : 'wrong';
+      },
+    },
+    {
+      reporters: [jsonlFile({ dir })],
+      ...(config !== undefined && { config }),
+      ...(stopEarly && { tokenBudget: 15 }),
+    },
+  );
+  if (incomplete) await dropRunCompleted(dir, result.runId);
+  return result.runId;
+}
+
+async function dropRunCompleted(dir: string, runId: string): Promise<void> {
+  const name = (await readdir(dir)).find((file) => file.includes(runId));
+  if (name === undefined) throw new Error(`no file for run ${runId}`);
+  const path = join(dir, name);
+  const lines = (await readFile(path, 'utf8')).split('\n').filter((line) => line !== '');
+  await writeFile(
+    path,
+    `${lines.filter((line) => !line.includes('"type":"RunCompleted"')).join('\n')}\n`,
+  );
+}

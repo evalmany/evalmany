@@ -1,30 +1,79 @@
 {
-  "production": {
-    "model": "z-ai/glm-5.3-flash",
-    "effort": "medium",
-    "systemPrompt": "You triage customer support tickets for a file-sharing app.\nReply with the category of the ticket, one of:\n- billing: a charge, a refund, an invoice, a price or a payment method.\n- account: login, password, profile, team members or the plan.\n- bug: an error, a crash or a wrong result in the app.\n- other: praise, a feature request, a question about how to use the app, or anything else.\nWhen a ticket states two problems, or one problem fits two categories, use the first of these: billing, account, bug, other.",
-    "firstPrompt": "Classify this support ticket:\n\n{{ticket}}",
-    "responseSchema": {
-      "type": "object",
-      "properties": {
-        "category": { "type": "string", "enum": ["billing", "account", "bug", "other"] }
-      },
-      "required": ["category"],
-      "additionalProperties": false
+  "configs": {
+    "production": {
+      "model": "z-ai/glm-5.3-flash",
+      "effort": "medium",
+      "systemPrompt": "You triage customer support tickets for a file-sharing app.\nReply with the category of the ticket, one of:\n- billing: a charge, a refund, an invoice, a price or a payment method.\n- account: login, password, profile, team members or the plan.\n- bug: an error, a crash or a wrong result in the app.\n- other: praise, a feature request, a question about how to use the app, or anything else.\nWhen a ticket states two problems, or one problem fits two categories, use the first of these: billing, account, bug, other.",
+      "firstPrompt": "Classify this support ticket:\n\n{{ticket}}",
+      "responseSchema": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string", "enum": ["billing", "account", "bug", "other"] }
+        },
+        "required": ["category"],
+        "additionalProperties": false
+      }
+    },
+    "candidate": {
+      "model": "z-ai/glm-5.3-flash",
+      "effort": "low",
+      "systemPrompt": "You triage customer support tickets for a file-sharing app.\nReply with the category of the ticket, one of:\n- billing: a charge, a refund, an invoice, a price or a payment method.\n- account: login, password, profile, team members or the plan.\n- bug: an error, a crash or a wrong result in the app.\n- other: praise, a feature request, a question about how to use the app, or anything else.\nWhen a ticket states two problems, use the category of the first one in the ticket.",
+      "firstPrompt": "Classify this support ticket:\n\n{{ticket}}",
+      "responseSchema": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string", "enum": ["billing", "account", "bug", "other"] }
+        },
+        "required": ["category"],
+        "additionalProperties": false
+      }
     }
   },
-  "candidate": {
-    "model": "z-ai/glm-5.3-flash",
-    "effort": "low",
-    "systemPrompt": "You triage customer support tickets for a file-sharing app.\nReply with the category of the ticket, one of:\n- billing: a charge, a refund, an invoice, a price or a payment method.\n- account: login, password, profile, team members or the plan.\n- bug: an error, a crash or a wrong result in the app.\n- other: praise, a feature request, a question about how to use the app, or anything else.\nWhen a ticket states two problems, use the category of the first one in the ticket.",
-    "firstPrompt": "Classify this support ticket:\n\n{{ticket}}",
-    "responseSchema": {
-      "type": "object",
-      "properties": {
-        "category": { "type": "string", "enum": ["billing", "account", "bug", "other"] }
+  "tickets": {
+    "revision": 1,
+    "rows": [
+      {
+        "id": "double-charge",
+        "input": "I was charged twice for my March subscription. Please refund one of the charges.",
+        "expected": "billing",
+        "tags": ["plain"]
       },
-      "required": ["category"],
-      "additionalProperties": false
-    }
+      {
+        "id": "share-error",
+        "input": "When I click Share, the page shows an error 500 and no link appears.",
+        "expected": "bug",
+        "tags": ["plain"]
+      },
+      {
+        "id": "praise",
+        "input": "Thanks, the new search is great!",
+        "expected": "other",
+        "tags": ["plain"]
+      },
+      {
+        "id": "paid-still-free",
+        "input": "You charged my card $29 for Pro an hour ago, but the app still shows the Free plan.",
+        "expected": "billing",
+        "tags": ["regression"]
+      },
+      {
+        "id": "login-after-update",
+        "input": "Since your last update I cannot log in. It says my password is wrong, but it is not. Is this a bug?",
+        "expected": "account",
+        "tags": ["regression"]
+      },
+      {
+        "id": "crash-and-charge",
+        "input": "The export to CSV crashes every time. Also, you charged my card twice this month.",
+        "expected": "billing",
+        "tags": ["regression"]
+      },
+      {
+        "id": "feature-and-login",
+        "input": "Hi! A dark mode would be great for working at night. Also, since this morning the app does not let me log in: it shows 'session expired' every time.",
+        "expected": "account",
+        "tags": ["regression"]
+      }
+    ]
   }
 }

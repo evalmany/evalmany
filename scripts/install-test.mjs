@@ -7,8 +7,8 @@
 // @trialkit/core, as pnpm does: core is a peer, so the app cannot import it, and TypeScript has to
 // name each type that a package returns through that package (TS2883 and TS2742 when it cannot).
 //
-// In the flat project, `tsc` checks every entry and the types of `describeEval` with each TypeScript
-// version and module resolution below. Node.js loads the entries and starts the CLI. Separate npm
+// In the flat project, `tsc` checks every entry and the types of `describeEval` and `studio` with
+// each TypeScript version and module resolution below. Node.js loads the entries and starts the CLIs. Separate npm
 // and pnpm consumer projects then install packed adapters with strict peer resolution and run real
 // node:test, Vitest and Jest evals. `pnpm deploy` supplies external runners' locked dependencies
 // offline, in scratch node_modules that do not link back into the workspace.
@@ -107,6 +107,29 @@ describeEval('typed', { task: (country: string) => country.length }, (it) => {
 });
 `;
 
+/** The Studio definition is inferred from the packed declarations, without generic arguments. */
+const STUDIO_SOURCE = `
+import { defineEval } from '@trialkit/core';
+import { studio } from '@trialkit/studio';
+
+studio({
+  eval: (config: { prompt: string }) => defineEval({
+    name: 'packed studio',
+    dataset: { cases: [{ id: 'a', input: config.prompt }] },
+    task: (input) => input,
+    scorers: [{ name: 'check', version: '1', score: () => ({ value: 1, pass: true }) }],
+  }),
+  config: {
+    load: () => ({ prompt: 'saved' }),
+    save: (next, { loaded }) => {
+      const prompt: string = next.prompt;
+      const saved: string = loaded.prompt;
+      void [prompt, saved];
+    },
+  },
+});
+`;
+
 /** What a scorer or a judge returns, exported: its declaration has to name the type Scorer. */
 const EMIT_SOURCE = `
 import { classifierJudge, rubricJudge } from '@trialkit/judge';
@@ -191,6 +214,7 @@ export function installTest(root, tarballs, needsPeer) {
     const lines = [
       loadLine(flat, entries, problems),
       cliLine(flat, manifests, problems),
+      studioBinLine(flat, manifests, problems),
       ...installConsumers(root, tarballs, manifests, problems),
     ];
     return { problems, report: [...table(rows, compilers), ...lines] };
@@ -498,6 +522,12 @@ function packedManifestProblems(manifests) {
         `${manifest.name}: the packed peer range of @trialkit/core is ${range}, expected ^${core.version}`,
       ];
     }
+    if (manifest.name === '@trialkit/studio') {
+      const cli = manifests.find((item) => item.name === CLI);
+      if (manifest.peerDependencies?.[CLI] !== `^${cli.version}`) {
+        return [`${manifest.name}: the packed peer range of ${CLI} must be ^${cli.version}`];
+      }
+    }
     return [];
   });
 }
@@ -531,6 +561,7 @@ function writeApp(flat, setting, entries) {
       ...entries.map(({ specifier }, index) => `import * as ${names[index]} from '${specifier}';`),
       `void [${names.join(', ')}];`,
       TYPED_SOURCE,
+      STUDIO_SOURCE,
       TYPED_SOURCE.replace('describeEval(', 'describeEvalVitest('),
     ].join('\n'),
     'emit.ts': EMIT_SOURCE,
@@ -691,6 +722,24 @@ function cliLine(flat, manifests, problems) {
     problems.push(`trialkit --version failed:\n${output(error)}`);
   }
   return 'trialkit --version ✗';
+}
+
+/** The packed Studio bin starts and prints its usage. */
+function studioBinLine(flat, manifests, problems) {
+  const studio = manifests.find((manifest) => manifest.name === '@trialkit/studio');
+  const bin = join(flat, 'node_modules', studio.name, studio.bin['trialkit-studio']);
+  try {
+    const stdout = execFileSync(process.execPath, [bin, '--help'], {
+      cwd: flat,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
+    if (stdout.includes('trialkit-studio <file>')) return 'trialkit-studio --help ✓';
+    problems.push(`trialkit-studio --help printed ${stdout.trim()}`);
+  } catch (error) {
+    problems.push(`trialkit-studio --help failed:\n${output(error)}`);
+  }
+  return 'trialkit-studio --help ✗';
 }
 
 /** The lines of the report: a column for each compiler. */

@@ -155,6 +155,7 @@ The tables list built packages. TypeScript packages live in `packages/`.
 | @trialkit/report-otel   | `@trialkit/core`, `@opentelemetry/api` `^1.0.0`                                                                | Spans through the app's tracer provider.                                                                                                                                                                                         |
 | @trialkit/report-mlflow | `@trialkit/core`                                                                                               | MLflow REST API over `fetch`, for open-source MLflow and Databricks. `/node` uploads recorded runs.                                                                                                                              |
 | trialkit                | `@trialkit/core`                                                                                               | Unscoped CLI: `trialkit report` shows history trends; `trialkit compare` compares runs.                                                                                                                                          |
+| @trialkit/studio        | `@trialkit/core`, `trialkit`                                                                                   | A local page to edit a config and its cases, run trials, compare with the saved config and save a candidate. `trialkit-studio <file>` serves it on `127.0.0.1`; no other package imports it (section 15).                        |
 
 CI tests the supported floors, including Vitest 4.1.12 and 5.0.3, Jest 29.0.0 and 30.0.0, OpenAI 4.55.0 and 5.0.0, AI SDK 6.0.214 and 7.0.4, `yaml` 2.8.3 and `smol-toml` 1.9.0.
 
@@ -174,7 +175,6 @@ Not built:
 - `@trialkit/judge/anthropic`: an Anthropic SDK integration with an optional `@anthropic-ai/sdk` peer.
 - `@trialkit/report-allure` and `@trialkit/report-datadog`: Allure with an `allure-js-commons` peer, and Datadog over HTTP with only the core peer.
 - `trialkit-model-*` and `trialkit-report-*`: one distribution per other provider SDK or backend.
-- `@trialkit/studio`: a local page to edit a config and its cases, run trials and compare with the last saved run (section 15).
 
 ### Dependency policy
 
@@ -914,9 +914,9 @@ Live checks cover integrations that fakes and recordings cannot prove.
 - A value that a task, a scorer, a set check or a test body throws is a `fail`, unless it is about infrastructure (the signals of section 6) or a mistake in the use of trialkit: then it is an `error`. A 401 or a 404 is no answer of the model, so it is an `error`. `errorRetries` retries only `error` trials (sections 6 and 7).
 - trialkit records, groups, diffs and gates configs; it does not store them. A team keeps its config where it already keeps it: in code, in files, in a product database, in MLflow Prompt Registry or in a gateway route. A run takes `config` (a JSON object), `RunStarted` records it with `configHash`, and the CLI groups and compares runs by it (sections 6 and 11).
 
-## 15. Studio (planned)
+## 15. Studio
 
-The studio is a local page for the inner loop: change the model, the prompt or another config value, edit cases, run trials of a few cases, compare with the saved config, and save a candidate. It is the part that hosted eval platforms sell, without the platform: the app's own files or store keep the config and the cases, and trialkit stores nothing. Status: designed, not built ([plan](https://github.com/lzehrung/trialkit/issues/32)).
+The studio is a local page for the inner loop: change the model, the prompt or another config value, edit cases, run trials of a few cases, compare with the saved config, and save a candidate. It is the part that hosted eval platforms sell, without the platform: the app's own files or store keep the config and the cases, and trialkit stores nothing. Status: built in `packages/studio`. The [package README](../packages/studio/README.md) lists the options and defaults, and [`examples/config-from-db`](../examples/config-from-db) shows a studio file.
 
 - [Contract](#contract): the studio file that a user writes.
 - [Runtime](#runtime): the child process, its protocol and runs.
@@ -944,12 +944,12 @@ export default studio({
 });
 ```
 
-| Part                          | Rule                                                                                                                                                                                                                                                                                                                       |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `eval(config)`                | Builds the eval for one config; the task reads the config from this argument. A run replaces `dataset.cases` with the cases on the page and `trials` with the trial count on the page, then validates the result before any model call (an empty selection, or a `verdict` that the trial count cannot reach, is refused). |
-| `runOptions(config)`          | Optional. A subset of core's run options: `labels`, `tokenBudget`, `maxErrors`, `runTimeoutMs`, `concurrency`. The studio adds the label `studio: true` and finite defaults for `maxErrors` and `runTimeoutMs`.                                                                                                            |
-| `config.load` / `config.save` | A JSON object in and out. `save` gets the next value and the value it replaces (`{ loaded }`), so a store can refuse a stale write.                                                                                                                                                                                        |
-| `cases.load` / `cases.save`   | Optional. Without `cases`, the studio shows the definition's own dataset, read-only. Loaded rows go through the shared case validator (`casesFromRows`, section 6), so a database or an API is a case source like a file; map extra columns before you return the rows.                                                    |
+| Part                          | Rule                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eval(config)`                | Builds the eval for one config; the task reads the config from this argument. A run replaces `dataset.cases` with the cases on the page and `trials` with the trial count on the page, then validates the result before any model call (an empty selection, or a `verdict` that the trial count cannot reach, is refused).          |
+| `runOptions(config)`          | Optional. A subset of core's run options: `labels`, `tokenBudget`, `maxErrors`, `runTimeoutMs`, `concurrency`. The studio adds the label `studio: 'true'`, and `maxErrors: 10` and `runTimeoutMs: 600000` when `runOptions` leaves them out.                                                                                        |
+| `config.load` / `config.save` | A JSON object in and out. `save` gets the next value and the value it replaces (`{ loaded }`), so a store can refuse a stale write.                                                                                                                                                                                                 |
+| `cases.load` / `cases.save`   | Optional. Without `cases`, the studio shows the definition's own dataset, read-only; without `cases.save`, it shows the loaded cases, read-only. Loaded rows go through the shared case validator (`casesFromRows`, section 6), so a database or an API is a case source like a file; map extra columns before you return the rows. |
 
 - **Save a candidate, not production.** `save` writes where the app keeps candidates (a file in a branch, a `candidate` row, an MLflow alias that the app does not serve). Promotion stays with the existing gate: `trialkit compare` in CI or a promotion script.
 - **The test form.** `describeEval` declares cases in a test file and has no definition to rebuild per config. A team that writes its evals in the test form adds a definition for the studio that reads the same config and case store; the runner keeps its test file.
@@ -960,21 +960,23 @@ export default studio({
 A small server renders the page; each action runs the user's code in a fresh child process.
 
 - `trialkit-studio evals/triage.studio.ts` starts the server and prints the page address. Each action (load, run, save) starts a child that imports the studio file again, so a code edit applies to the next action, and a crash or a hang in user code cannot stop the server.
-- The child runs with the server's Node.js flags and environment, so the app's own loader works (`node --import tsx node_modules/.bin/trialkit-studio …`). Without one, Node.js 22.23.4 strips types natively: imports need their `.ts` extension, type-only imports need `import type`, and `enum`, namespaces, parameter properties, decorators and `paths` aliases need a loader. The page shows the child's stderr and exit code when it fails.
+- The child runs with the server's Node.js flags and environment, so the app's own loader works (`node --import tsx node_modules/@trialkit/studio/dist/esm/bin.js …`, or `NODE_OPTIONS='--import tsx'`). Without one, Node.js 22.23.4 strips types natively: imports need their `.ts` extension, type-only imports need `import type`, and `enum`, namespaces, parameter properties, decorators and `paths` aliases need a loader. The page shows the child's stderr and exit code when it fails.
 - **Protocol** (in `spec/` before the code; a Python child can serve the same page later):
-  - The request is the first stdin line: the action, the config, the cases and the trial count. A later `abort` line, or stdin closing, aborts the run's signal; after a grace period the server ends the child's process tree.
-  - The child writes JSON Lines to stdout: the run's events (section 11), then one result line. User code that writes to stdout goes to stderr instead. The child exits after its result line, so an open database pool does not keep it alive.
+  - The request is the first stdin line: the action, the config, the cases and the trial count. A later `abort` line, or stdin closing, aborts the run's signal; after a grace period the server ends the child's process tree. Core is unchanged: an abort ends a running trial in `error` (the run is not ok and has no `stoppedBy`), and `stoppedBy: 'signal'` appears only when the abort kept work from starting.
+  - The child writes JSON Lines to stdout: the run's events (section 11), then one result line. Only JSON objects with `type: "event"` or `type: "result"` are protocol lines. The server retains other stdout with stderr, including output from a loader before the child redirects stdout. The child exits after its result line, so an open database pool does not keep it alive.
   - The server caps line length and the number of events that it keeps.
-- A run writes its events to `eval-studio/`, which no documented gate reads, so a studio run never becomes the head of a pull-request comparison. `trialkit report eval-studio --by config.model` reads them.
-- **Cost control:** before Run, the page shows the most model calls that the run can make (cases x trials x (1 + `errorRetries`), plus judge calls). One run at a time. `tokenBudget` from `runOptions` stops the run; when no trial reports usage, the page says that the budget is not enforced.
+  - Stop aborts a load, run or save. Load and save children have a 60-second deadline. After Stop or a deadline, the server sends an abort and kills a process tree that remains alive after the grace period. The page shows the error and lets the user retry; a draft survives a stopped or timed-out save.
+- A run writes its events to `eval-studio/` under the server's working directory, with the label `studio: 'true'`. No documented gate reads that folder, so a studio run never becomes the head of a pull-request comparison. `trialkit report eval-studio --by config.model` reads them.
+- **Cost control:** before Run, the page shows the most model calls that the run can make: cases x trials x (1 + `errorRetries`), labeled as based on the saved config's policy, because a config change can change the policy and scorers and judges can make more calls. One run at a time. `tokenBudget` from `runOptions` stops the run; when no trial reports usage, the page says that the budget is not enforced.
 
 ### Comparing with the saved config
 
 A comparison claims only what the two runs support.
 
-- **Base:** the latest run in `eval-studio/` of the same eval whose config is canonically equal to the saved config (`canonicalJson`), that completed without `stoppedBy`, and whose run id differs from the head. Without one, the page offers "run the saved config on this selection".
-- **Comparison:** `compareRuns([base], [head], { by: [] })` from the `trialkit` package gives flips and rate changes. The page says "compared N of M cases". It shows a regression verdict only when every case ran in both runs; a selection shows flips and rates, not a verdict.
-- Cases edited on the page (input, expected or tags) are listed as not comparable: `inputHash` covers only the input.
+- **Base:** the latest run in `eval-studio/` of the same eval whose config is canonically equal to the saved config (`canonicalJson`) and whose run id differs from the head. The run is complete, has no `stoppedBy` and has no case in `error` (a stopped run ends a running trial in `error`). Without a base, the page offers "run the saved config on this selection".
+- **Comparison:** `compareRuns([base], [head], { by: [] })` from the `trialkit` package gives flips and rate changes. The page says "compared N of M cases".
+- **Edited cases:** a case whose input, expected or tags differ from the cases loaded when the head run started, and a new case, leave both runs before `compareRuns` and are listed as not comparable (`inputHash` covers only the input). Saving the cases does not change that classification.
+- **Verdict:** the page shows a regression verdict only when every case ran in both runs and no case is edited. Otherwise it shows flips and rates.
 - Trial detail is the HTML report of `trialkit report`, opened on its own page.
 
 ### The page
@@ -983,19 +985,20 @@ One screen, rendered by the server as HTML fragments that htmx swaps in.
 
 | Area    | Does                                                                                                                                                                                                    |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Config  | A form that follows the value types (text, number, boolean); arrays, objects and `null` use a JSON text area.                                                                                           |
+| Config  | A form that follows the value types (text, number, boolean); a string with a line break gets a text area; arrays, objects and `null` use a JSON text area.                                              |
 | Cases   | Select cases to run; when `cases.save` exists, edit input, expected and tags, add and remove cases.                                                                                                     |
 | Run     | Trial count, the most model calls, Run and Stop, and a grid of cases and trials (outcome, scores, output). The grid polls the server every second; the server renders it from the events that it holds. |
 | Compare | The comparison above.                                                                                                                                                                                   |
 | Save    | A diff against the loaded value (cases normalized as the validator returns them), then the matching `save`. Save is enabled after a completed run of the draft.                                         |
 
-- Drafts live in the server's memory until a save; a restart loses them. **Why htmx:** the server renders the page, so the logic stays in tested TypeScript and the page has no state to keep in sync. **Why polling:** it needs no second vendored file, no resume logic and no proxy settings.
+- Drafts live in the server's memory until a save; a restart loses them. After a save the server loads the saved values again (a fresh `load` child) and keeps the draft. A refused save does the same and shows the error, so the diff shows what changed. When the reload fails, the page keeps the draft, reports the failure and shows the most model calls as unknown. **Why htmx:** the server renders the page, so the logic stays in tested TypeScript and the page has no state to keep in sync. **Why polling:** it needs no second vendored file, no resume logic and no proxy settings.
 
 ### Security
 
 The server is reachable only from the local machine, and only the page that it served can use it.
 
-- It binds to `127.0.0.1` and refuses a request whose `Host` is not its own. The first page address has a random token; the page then sends it as a header on every request, compared in constant time. A POST also needs a matching `Origin` and `Sec-Fetch-Site: same-origin`. No cookie: a cookie on `127.0.0.1` is shared across ports.
+- It binds to `127.0.0.1` and refuses a request whose `Host` is not its own. The address has a random token. Only a GET of the page takes it from the URL query (a reload works); the page then sends it as a header on every request, compared in constant time. A POST also needs a matching `Origin` and `Sec-Fetch-Site: same-origin`. No cookie: a cookie on `127.0.0.1` is shared across ports.
+- Two kinds of request need no token. The static files are an exact list, served for GET only, with the `Host` check. A trial report opens through a random one-use id that an authenticated request issues.
 - Model output is untrusted. Every fragment escapes through one tested helper; responses send `Content-Security-Policy: script-src 'self'`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, and htmx runs with `allowEval` and `allowScriptTags` off. Tests render hostile output (`<script>`, `hx-get` attributes).
 - The page sends data, never code or file paths. Writes go only through the user's `save` functions; runs go to `eval-studio/`. The config is shown and recorded in each run, so it must not hold secrets (section 6); `eval(config)` validates what it uses, since a config field can name an endpoint or a tool.
 - **Remote use:** forward the port (`ssh -L` or a dev container) and keep the server on `127.0.0.1`. Each person runs their own studio, for example on a development machine in the team's network. A shared, multi-user server is not in this design: it needs sign-in, per-user drafts and a run lock, which belong to a platform.
@@ -1005,6 +1008,6 @@ The server is reachable only from the local machine, and only the page that it s
 
 `@trialkit/studio` is an opt-in development tool with no npm dependencies.
 
-- Peers: `@trialkit/core` and `trialkit` (`compareRuns`, `renderReport`). Server: `node:http`. The page: static files in the package, with a copy of htmx 2 (0BSD; 52 KB, 17 KB compressed) at a pinned version whose hash a test checks.
+- Peers: `@trialkit/core` and `trialkit` (`compareRuns`, `renderReport`). Server: `node:http`. The page: static files in the package, with htmx 2.0.11 (0BSD, with its license file). A test pins the SHA-256 of the file, and Biome excludes it so that the vendored bytes stay exact.
 - No other package imports it (section 5). Python serves the same page later through a Python child; the server picks the child command by the file extension.
 - Not in it: a shared server, sign-in or roles, editing code, a store of its own, run history beyond the files, running in CI, and promotion. The test runner and `trialkit compare` stay the gate.

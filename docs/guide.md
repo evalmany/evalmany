@@ -214,7 +214,7 @@ describeEval('triage', { task, trials: 3, verdict: 'majority' }, (it) => {
 - Jest in CommonJS mode has no top-level `await`, and pytest builds its test list before any fixture runs. For these two, snapshot the rows to a file in a step before the tests start (a Jest `globalSetup` module, or a script that runs before pytest). Then read that file with a synchronous reader: `readYamlCases` or `readTomlCases` in TypeScript, `read_cases` in Python.
 - Select the case fields in the query. A column that is not a case field is an error.
 
-See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows).
+See the [core reference](../packages/core/README.md#cases-from-rows) and the [Python reference](../python/core/README.md#cases-from-rows). To edit these cases on a page and run them, see [Edit and run in the studio](#edit-and-run-in-the-studio).
 
 ## Agent sessions
 
@@ -526,6 +526,34 @@ Use the same wrapper for task and judge calls. The [replay reference](../package
 
 Python has no replay package: record the HTTP replies with VCR.py and pytest-recording. See [Record and replay](../python/pytest/README.md#record-and-replay) for the recipe that makes a missing recording a trial `error`.
 
+## Edit and run in the studio
+
+Use the studio when the config or the cases of an eval live outside the code, and you want to try a change before you save it: edit a prompt, run a few trials, and compare with the saved config on one page. It runs on your machine and stores nothing: your own functions load and save the config and the cases.
+
+```ts
+// evals/triage.studio.ts
+import { studio } from '@trialkit/studio';
+
+export default studio({
+  eval: (config: Config) => triageEval(client, config),
+  config: {
+    load: () => readConfig('candidate'),
+    save: (next, { loaded }) => writeCandidate(next, { expect: loaded }),
+  },
+});
+```
+
+```sh
+npm install --save-dev @trialkit/studio @trialkit/core trialkit
+npx trialkit-studio evals/triage.studio.ts
+```
+
+- `eval(config)` builds the eval that a run uses. A run replaces its cases with the selection on the page and its `trials` with the count that you set. Add `cases` with `load` and `save` to edit the cases in your own store (see [Cases from a database or API](#cases-from-a-database-or-api)).
+- A run makes real model calls. The page shows the most calls before you start, writes the run to `eval-studio/`, and compares it with the latest run of the saved config. It shows a regression verdict only when every case ran in both runs and no case changed from the cases loaded when the run started. Saving does not change that classification.
+- Save writes a candidate through your `save` function, after a completed run. It never promotes: [`trialkit compare`](#gate-a-config-change) in CI or in a promotion script still decides what goes live. Stop ends a load, run or save; a load or save also has a 60-second deadline. The page keeps a stopped draft and lets you retry.
+
+The [package README](../packages/studio/README.md) has the options, the security model and the limits. [`examples/config-from-db`](../examples/config-from-db) is a complete app.
+
 ## History and reports
 
 Use JSON Lines history when you need trends, a pull-request gate or a comparison between runs.
@@ -550,7 +578,7 @@ Use `config` when the setting under test lives outside the code.
 trialkit compare history history --by config --base-config sha256:<12-hex> --head-config sha256:<12-hex> --fail-on-regression
 ```
 
-`config` is a JSON record in `RunStarted`, not an applied setting. Reports group with `--by config` or a field such as `--by config.effort`; comparison lists changed config fields without treating them as a regression. Keep secrets out of it. [`examples/config-from-db`](../examples/config-from-db) shows the pattern.
+`config` is a JSON record in `RunStarted`, not an applied setting. Reports group with `--by config` or a field such as `--by config.effort`; comparison lists changed config fields without treating them as a regression. Keep secrets out of it. [`examples/config-from-db`](../examples/config-from-db) shows the pattern, and its studio edits the candidate before the gate sees it (see [Edit and run in the studio](#edit-and-run-in-the-studio)).
 
 ### Reports of this repository
 

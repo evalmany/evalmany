@@ -1,0 +1,95 @@
+{
+  "valid": [
+    { "why": "load", "line": "{\"protocol\":1,\"action\":\"load\"}" },
+    {
+      "why": "run",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{\"prompt\":\"hello\"},\"cases\":[{\"id\":\"a\",\"input\":null}],\"trials\":2,\"dir\":\"eval-studio\"}"
+    },
+    {
+      "why": "run with an empty selection reaches the shared case validator",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"history\"}"
+    },
+    {
+      "why": "save config",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"config\",\"next\":{\"prompt\":\"new\"},\"loaded\":{\"prompt\":\"old\"}}"
+    },
+    {
+      "why": "save cases",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"cases\",\"next\":[{\"id\":\"a\",\"input\":2}],\"loaded\":[{\"id\":\"a\",\"input\":1}]}"
+    }
+  ],
+  "invalid": [
+    { "why": "invalid JSON", "line": "{", "message": "request must be valid JSON" },
+    { "why": "not an object", "line": "null", "message": "request must be an object, got null" },
+    {
+      "why": "wrong protocol",
+      "line": "{\"protocol\":2,\"action\":\"load\"}",
+      "message": "request.protocol must be 1, got 2"
+    },
+    {
+      "why": "missing protocol",
+      "line": "{\"action\":\"load\"}",
+      "message": "request.protocol must be 1, got undefined"
+    },
+    {
+      "why": "unknown action",
+      "line": "{\"protocol\":1,\"action\":\"abort\"}",
+      "message": "request.action must be \"load\", \"run\" or \"save\", got \"abort\""
+    },
+    {
+      "why": "unknown field",
+      "line": "{\"protocol\":1,\"action\":\"load\",\"extra\":true}",
+      "message": "request: unknown field \"extra\""
+    },
+    {
+      "why": "config is not an object",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":[],\"cases\":[],\"trials\":1,\"dir\":\"out\"}",
+      "message": "request.config must be an object, got []"
+    },
+    {
+      "why": "cases are not objects",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[1],\"trials\":1,\"dir\":\"out\"}",
+      "message": "request.cases must be an array of objects, got [1]"
+    },
+    {
+      "why": "fractional trials",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1.5,\"dir\":\"out\"}",
+      "message": "request.trials must be an integer >= 1, got 1.5"
+    },
+    {
+      "why": "zero trials",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":0,\"dir\":\"out\"}",
+      "message": "request.trials must be an integer >= 1, got 0"
+    },
+    {
+      "why": "empty dir",
+      "line": "{\"protocol\":1,\"action\":\"run\",\"config\":{},\"cases\":[],\"trials\":1,\"dir\":\"\"}",
+      "message": "request.dir must be a non-empty string, got \"\""
+    },
+    {
+      "why": "unknown save target",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"other\",\"next\":{},\"loaded\":{}}",
+      "message": "request.target must be \"config\" or \"cases\", got \"other\""
+    },
+    {
+      "why": "config next missing",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"config\",\"loaded\":{}}",
+      "message": "request.next must be an object, got undefined"
+    },
+    {
+      "why": "config loaded wrong type",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"config\",\"next\":{},\"loaded\":null}",
+      "message": "request.loaded must be an object, got null"
+    },
+    {
+      "why": "cases next is not an array",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"cases\",\"next\":{},\"loaded\":[]}",
+      "message": "request.next must be an array of objects, got {}"
+    },
+    {
+      "why": "cases loaded has a non-object",
+      "line": "{\"protocol\":1,\"action\":\"save\",\"target\":\"cases\",\"next\":[],\"loaded\":[null]}",
+      "message": "request.loaded must be an array of objects, got [null]"
+    }
+  ]
+}

@@ -7,7 +7,8 @@
       "!**/dist",
       "!**/.venv",
       "!pnpm-lock.yaml",
-      "!spec/fixtures/read-case-files/*.yaml"
+      "!spec/fixtures/read-case-files/*.yaml",
+      "!packages/studio/static/htmx.min.js"
     ]
   },
   "formatter": {

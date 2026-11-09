@@ -2,12 +2,13 @@
   "name": "example-config-from-db",
   "version": "0.0.0",
   "private": true,
-  "description": "Example app: an LLM step whose config (model, effort, prompts, response schema) lives in a database. A test gates the production config on recorded replies, and a script runs the same eval on a candidate config and on production, records both runs with their config, and lets trialkit compare decide the promotion.",
+  "description": "Example app: an LLM step whose config (model, effort, prompts, response schema) and test tickets live in a database. A test gates the production config on recorded replies, a script runs the same eval on a candidate config and on production, records both runs with their config, and lets trialkit compare decide the promotion, and a studio page edits the candidate row and the tickets.",
   "type": "module",
   "scripts": {
     "test": "vitest run",
     "promote": "node scripts/promote.ts",
     "record": "node scripts/promote.ts candidate --record",
+    "studio": "trialkit-studio triage.studio.ts",
     "report": "trialkit report history --by config,configName",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
@@ -18,6 +19,7 @@
     "@trialkit/core": "workspace:*",
     "@trialkit/replay": "workspace:*",
     "@trialkit/scorers": "workspace:*",
+    "@trialkit/studio": "workspace:*",
     "@trialkit/vitest": "workspace:*",
     "@types/node": "^22.19.0",
     "trialkit": "workspace:*",
@@ -32,6 +34,9 @@
       "injected": true
     },
     "@trialkit/scorers": {
+      "injected": true
+    },
+    "@trialkit/studio": {
       "injected": true
     },
     "@trialkit/vitest": {

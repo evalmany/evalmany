@@ -28,6 +28,7 @@ const requireHere = createRequire(import.meta.url);
 const REPOSITORY = 'https://github.com/lzehrung/trialkit';
 const FORBIDDEN_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
+const TRIALKIT_PACKAGE = /^(?:@trialkit\/|trialkit$)/;
 // What a Python distribution may require besides the trialkit distributions: the technology that
 // it integrates. The TypeScript packages list the same as peers.
 const PYTHON_INTEGRATIONS = { 'pytest-trialkit': ['pytest'], 'trialkit-cases': ['ruamel.yaml'] };
@@ -73,6 +74,7 @@ const rules = [
   (pkg) => FORBIDDEN_SCRIPTS.filter((s) => pkg.scripts?.[s]).map((s) => `has a "${s}" script`),
   (pkg) => (pkg.engines?.node ? [] : ['has no engines.node']),
   metadataProblems,
+  studioProblems,
   exportsProblems,
   typesVersionsProblems,
   readmeProblems,
@@ -176,6 +178,7 @@ async function verify(scratchDir) {
     else {
       tarballs.push(packed.tarball);
       problems.push(...attw(pkg, packed.tarball));
+      problems.push(...studioPackedFiles(pkg, packed.tarball));
     }
     report(pkg.name, 'policy, metadata, exports, imports, README, publint, attw', problems);
   }
@@ -240,6 +243,41 @@ function metadataProblems(pkg, dir) {
   if (pkg.publishConfig?.access !== 'public') problems.push('publishConfig.access is not "public"');
   if (!pkg.keywords?.includes('trialkit')) problems.push('keywords do not include "trialkit"');
   return problems;
+}
+
+/** Studio's bin and static page assets are part of its published package. */
+function studioProblems(pkg) {
+  if (pkg.name !== '@trialkit/studio') return [];
+  const problems = [];
+  const peers = Object.keys(pkg.peerDependencies ?? {}).sort();
+  if (!isDeepStrictEqual(peers, ['@trialkit/core', 'trialkit'])) {
+    problems.push('Studio must have @trialkit/core and trialkit as its only peers');
+  }
+  if (!isDeepStrictEqual(pkg.bin, { 'trialkit-studio': './dist/esm/bin.js' })) {
+    problems.push('Studio must expose trialkit-studio as ./dist/esm/bin.js');
+  }
+  if (!pkg.files?.includes('static')) problems.push('Studio files must include static');
+  return problems;
+}
+
+/** Inspect the archive itself, not the workspace's static or dist directories. */
+function studioPackedFiles(pkg, tarball) {
+  if (pkg.name !== '@trialkit/studio') return [];
+  let files;
+  try {
+    // A Windows drive prefix looks like a remote host to GNU tar; use a filename in its directory.
+    files = new Set(
+      execFileSync('tar', ['-tzf', basename(tarball)], {
+        cwd: dirname(tarball),
+        encoding: 'utf8',
+      }).split(/\r?\n/),
+    );
+  } catch (error) {
+    return [`could not list Studio tarball: ${error.message}`];
+  }
+  return ['dist/esm/child.js', 'static/htmx.min.js', 'static/htmx.LICENSE', 'static/studio.css']
+    .filter((file) => !files.has(`package/${file}`))
+    .map((file) => `packed Studio is missing ${file}`);
 }
 
 /**
@@ -338,7 +376,9 @@ function undeclaredImports(pkg, _dir, imports) {
 
 /** An adapter's declarations reference trialkit types only, never the types of its peer. */
 function peerTypes(pkg, _dir, imports) {
-  const peers = Object.keys(pkg.peerDependencies ?? {}).filter((n) => !n.startsWith('@trialkit/'));
+  const peers = Object.keys(pkg.peerDependencies ?? {}).filter(
+    (name) => !TRIALKIT_PACKAGE.test(name),
+  );
   const found = imports.filter(({ declaration, name }) => declaration && peers.includes(name));
   return [...new Set(found.map(({ file, name }) => `${file} imports ${name}`))];
 }
@@ -410,7 +450,7 @@ function importsPeer(dir, file, seen) {
   return importedFiles.some(({ fileName }) =>
     fileName.startsWith('.')
       ? importsPeer(dir, posix.join(posix.dirname(file), fileName), seen)
-      : isExternal(fileName) && !moduleName(fileName).startsWith('@trialkit/'),
+      : isExternal(fileName) && !TRIALKIT_PACKAGE.test(moduleName(fileName)),
   );
 }
 

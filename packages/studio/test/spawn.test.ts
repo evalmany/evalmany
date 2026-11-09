@@ -1,0 +1,230 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { afterEach, expect, it } from 'vitest';
+import { spawnAction } from '../src/spawn.js';
+
+const folders: string[] = [];
+const stdoutFixture = JSON.parse(
+  await readFile(
+    new URL('../../../spec/fixtures/studio-protocol/stdout.json', import.meta.url),
+    'utf8',
+  ),
+) as { output: { why: string; line: string }[]; invalid: { why: string; line: string }[] };
+
+async function script(source: string): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-spawn-'));
+  folders.push(folder);
+  const path = join(folder, 'child.mjs');
+  await writeFile(path, source);
+  return path;
+}
+
+afterEach(async () => {
+  await Promise.all(
+    folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })),
+  );
+});
+
+it('reports a crash and caps stderr', async () => {
+  const childPath = await script(
+    `process.stdin.once('data', () => { process.stderr.write('crashed ' + 'x'.repeat(70000), () => process.exit(23)); });`,
+  );
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const lines = [];
+  for await (const line of child.lines) lines.push(line);
+  expect(lines).toEqual([]);
+  const result = await child.done;
+  expect(result.code).toBe(23);
+  expect(result.stderr).toMatch(/^crashed /);
+  expect(Buffer.byteLength(result.stderr)).toBe(64 * 1024);
+});
+
+it('reads split UTF-8 JSON lines in order without splitting Unicode separators', async () => {
+  const event = { type: 'event', event: { type: 'ready', value: 'one\u2028two\u2029😀' } };
+  const result = { type: 'result', ok: true, value: { saved: true } };
+  const output = `${JSON.stringify(event)}\n${JSON.stringify(result)}\n`;
+  const childPath = await script(`
+    process.stdin.once('data', () => {
+      const bytes = Buffer.from(${JSON.stringify(output)});
+      const cut = bytes.indexOf(Buffer.from('😀')) + 2;
+      process.stdout.write(bytes.subarray(0, cut), () =>
+        process.stdout.write(bytes.subarray(cut), () => process.exit(0)));
+    });
+  `);
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const lines = [];
+  for await (const line of child.lines) lines.push(line);
+  expect(lines).toEqual([event, result]);
+  expect((await child.done).code).toBe(0);
+});
+
+it('keeps non-protocol stdout as bounded program output, even after the result', async () => {
+  const event = { type: 'event', event: { type: 'ready' } };
+  const result = { type: 'result', ok: true, value: { saved: true } };
+  const text = [
+    ...stdoutFixture.output.map(({ line }) => line),
+    JSON.stringify(event),
+    JSON.stringify(result),
+    'final output',
+  ].join('\n');
+  const childPath = await script(
+    `process.stdin.once('data', () => process.stdout.write(${JSON.stringify(text)}, () => process.exit(0)));`,
+  );
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const lines = [];
+  for await (const line of child.lines) lines.push(line);
+  expect(lines).toEqual([event, result]);
+  const done = await child.done;
+  expect(done.code).toBe(0);
+  for (const { line } of stdoutFixture.output) expect(done.stderr).toContain(`${line}\n`);
+  expect(done.stderr).toContain('final output');
+});
+
+it('caps retained non-protocol stdout together with stderr', async () => {
+  const result = JSON.stringify({ type: 'result', ok: true, value: { saved: true } });
+  const childPath = await script(`
+    process.stdin.once('data', () => {
+      process.stderr.write('stderr-first\\n' + 'y'.repeat(40000), () =>
+        process.stdout.write('x'.repeat(40000) + '\\n' + ${JSON.stringify(result)} + '\\n',
+          () => process.exit(0)));
+    });
+  `);
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  for await (const _line of child.lines) {
+    /* drain */
+  }
+  const done = await child.done;
+  expect(done.code).toBe(0);
+  expect(done.stderr).toContain('stderr-first');
+  expect(Buffer.byteLength(done.stderr)).toBe(64 * 1024);
+});
+
+it('fails when program output has no protocol result', async () => {
+  const childPath = await script(
+    `process.stdin.once('data', () => process.stdout.write('loader output\\n', () => process.exit(0)));`,
+  );
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const read = async () => {
+    for await (const _line of child.lines) {
+      /* drain */
+    }
+  };
+  await expect(read()).rejects.toThrow('Child did not return a result');
+  expect((await child.done).stderr).toContain('loader output');
+});
+
+it('loads with an inherited import that writes to stdout before the child redirects it', async () => {
+  const sourceLoader = new URL('./fixtures/loader.mjs', import.meta.url).href;
+  const noisyLoader = await script(
+    `import ${JSON.stringify(sourceLoader)}; process.stdout.write('import loader output\\n');`,
+  );
+  const childPath = fileURLToPath(new URL('../src/child.ts', import.meta.url));
+  const fixture = fileURLToPath(new URL('./fixtures/readonly.studio.ts', import.meta.url));
+  process.execArgv.push('--import', pathToFileURL(noisyLoader).href);
+  try {
+    const child = spawnAction(fixture, { protocol: 1, action: 'load' }, { childPath });
+    const lines = [];
+    for await (const line of child.lines) lines.push(line);
+    expect(lines).toEqual([expect.objectContaining({ type: 'result', ok: true })]);
+    const done = await child.done;
+    expect(done.code).toBe(0);
+    expect(done.stderr).toContain('import loader output');
+  } finally {
+    process.execArgv.splice(-2);
+  }
+});
+
+it('aborts a hanging process tree after the grace period', async () => {
+  const childPath = await script(`
+    import { spawn } from 'node:child_process';
+    process.stdin.once('data', () => {
+      const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'inherit', 'inherit'] });
+      console.log(JSON.stringify({ type: 'event', event: { type: 'ready', pid: grandchild.pid } }));
+      setInterval(() => {}, 1000);
+    });
+  `);
+  // Real time is required here: this checks the OS process-tree kill after the grace timer fires.
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath, graceMs: 25 });
+  const iterator = child.lines[Symbol.asyncIterator]();
+  const ready = await iterator.next();
+  const payload: unknown = ready.value;
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !('event' in payload) ||
+    !payload.event ||
+    typeof payload.event !== 'object' ||
+    !('pid' in payload.event) ||
+    typeof payload.event.pid !== 'number'
+  )
+    throw new Error('Child did not report its grandchild');
+  const pid = payload.event.pid;
+  child.abort();
+  const result = await child.done;
+  expect(result.code).not.toBe(0);
+  expect(() => process.kill(pid, 0)).toThrow();
+});
+
+it.each([
+  ['protocol', `JSON.stringify({type:'event',event:{type:'ready',value:'x'.repeat(1024 * 1024)}})`],
+  ['program output', `'x'.repeat(1024 * 1024 + 1)`],
+])('reports an overlong %s line', async (_kind, expression) => {
+  const childPath = await script(
+    `process.stdin.once('data', () => { const line = ${expression} + '\\n'; process.stdout.write(line, () => process.exit(0)); });`,
+  );
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath, graceMs: 25 });
+  const read = async () => {
+    for await (const _line of child.lines) {
+      /* drain */
+    }
+  };
+  await expect(read()).rejects.toThrow('line exceeds 1 MiB');
+  await child.done;
+});
+
+it('reports too many events', async () => {
+  const childPath = await script(
+    `process.stdin.once('data', () => { const line = JSON.stringify({type:'event',event:{type:'ready'}}) + '\\n'; process.stdout.write(line.repeat(10001), () => process.exit(0)); });`,
+  );
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath, graceMs: 25 });
+  const read = async () => {
+    for await (const _line of child.lines) {
+      /* drain */
+    }
+  };
+  await expect(read()).rejects.toThrow('event limit exceeded');
+  await child.done;
+});
+
+it('reports events whose total retained size exceeds 16 MiB', async () => {
+  const childPath = await script(
+    `process.stdin.once('data', () => { const line = JSON.stringify({type:'event',event:{type:'ready',value:'x'.repeat(950000)}}) + '\\n'; process.stdout.write(line.repeat(18), () => process.exit(0)); });`,
+  );
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath, graceMs: 25 });
+  const read = async () => {
+    for await (const _line of child.lines) {
+      /* drain */
+    }
+  };
+  await expect(read()).rejects.toThrow('event limit exceeded');
+  await child.done;
+});
+
+it.each([
+  '{"type":"result","ok":true,"value":{}}\n{"type":"result","ok":true,"value":{}}\n',
+  ...stdoutFixture.invalid.map(({ line }) => `${line}\n`),
+])('rejects malformed or extra protocol lines: %s', async (output) => {
+  const childPath = await script(
+    `process.stdin.once('data', () => process.stdout.write(${JSON.stringify(output)}, () => process.exit(0)));`,
+  );
+  const child = spawnAction('ignored', { protocol: 1, action: 'load' }, { childPath });
+  const read = async () => {
+    for await (const _line of child.lines) {
+      /* drain */
+    }
+  };
+  await expect(read()).rejects.toThrow('invalid protocol line');
+  await child.done;
+});

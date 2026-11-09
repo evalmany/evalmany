@@ -1,0 +1,15 @@
+{
+  "output": [
+    { "why": "plain text from a loader", "line": "loader says hello" },
+    { "why": "invalid JSON", "line": "{" },
+    { "why": "JSON number", "line": "42" },
+    { "why": "JSON array", "line": "[\"not\",\"protocol\"]" },
+    { "why": "object without type", "line": "{\"message\":\"output\"}" },
+    { "why": "object with another type", "line": "{\"type\":\"notice\",\"value\":\"output\"}" }
+  ],
+  "invalid": [
+    { "why": "event without payload", "line": "{\"type\":\"event\"}" },
+    { "why": "result with null value", "line": "{\"type\":\"result\",\"ok\":true,\"value\":null}" },
+    { "why": "result with null error", "line": "{\"type\":\"result\",\"ok\":false,\"error\":null}" }
+  ]
+}

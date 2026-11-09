@@ -14,6 +14,7 @@
       "@trialkit/replay": ["../../packages/replay/src/index.ts"],
       "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"],
       "@trialkit/scorers": ["../../packages/scorers/src/index.ts"],
+      "@trialkit/studio": ["../../packages/studio/src/index.ts"],
       "@trialkit/vitest": ["../../packages/vitest/src/index.ts"]
     }
   },
@@ -21,13 +22,14 @@
     "src",
     "scripts",
     "openrouter.ts",
-    "tickets.ts",
     "triage.eval.ts",
+    "triage.studio.ts",
     "promote.ts",
     "classify.test.ts",
     "db.test.ts",
     "promote.test.ts",
     "triage.eval.test.ts",
+    "triage.studio.test.ts",
     "vitest.config.ts"
   ]
 }

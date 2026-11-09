@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { type StudioServer, startStudio } from '../src/server.js';
+
+vi.mock('../src/spawn.js', () => ({
+  spawnAction: () => ({
+    lines: {
+      async *[Symbol.asyncIterator]() {
+        yield {
+          type: 'result',
+          ok: true,
+          value: {
+            evalName: 'eval',
+            config: {
+              text: 'old',
+              count: 2,
+              flag: true,
+              object: { a: 1 },
+              list: [1],
+              nothing: null,
+              lf: 'first\nsecond',
+              crlf: 'first\r\nsecond',
+            },
+            cases: [{ id: 'a', input: 'one' }],
+            casesEditable: true,
+            policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 1 },
+            scorers: [],
+          },
+        };
+      },
+    },
+    abort() {},
+    done: Promise.resolve({ code: 0, stderr: '' }),
+  }),
+}));
+
+let studio: StudioServer;
+beforeEach(async () => {
+  studio = await startStudio('unused');
+});
+afterEach(async () => {
+  await studio.close();
+});
+
+function form(): URLSearchParams {
+  return new URLSearchParams({
+    'config.0': 'new',
+    'config.1': '3.5',
+    'config.3': '{"a":2}',
+    'config.4': '[2,3]',
+    'config.5': 'null',
+    'config.6': 'first\r\nsecond',
+    'config.7': 'first\r\nsecond',
+    'case.0.id': 'a',
+    'case.0.input': '"one"',
+    'case.0.expected': '',
+    'case.0.tags': '',
+    selected: '0',
+    trials: '2',
+  });
+}
+
+async function post(path: string, body: URLSearchParams): Promise<string> {
+  const response = await fetch(`${studio.address}${path}`, {
+    method: 'POST',
+    headers: {
+      'X-Studio-Token': studio.token,
+      Origin: studio.address,
+      'Sec-Fetch-Site': 'same-origin',
+    },
+    body,
+  });
+  expect(response.status).toBe(200);
+  return response.text();
+}
+
+it('edits each config value type and refuses invalid drafts without discarding the input', async () => {
+  const next = form();
+  next.set('config.3', '<broken');
+  const invalid = await post('/draft', next);
+  expect(invalid).toContain('role="alert"');
+  const invalidWorkspace = await fetch(`${studio.address}/workspace`, {
+    headers: { 'X-Studio-Token': studio.token },
+  });
+  expect(await invalidWorkspace.text()).toContain('&lt;broken');
+  expect(invalid).toContain('Complete a run of the current draft before saving');
+  const denied = await fetch(`${studio.address}/save`, {
+    method: 'POST',
+    headers: {
+      'X-Studio-Token': studio.token,
+      Origin: studio.address,
+      'Sec-Fetch-Site': 'same-origin',
+    },
+  });
+  expect(denied.status).toBe(400);
+
+  const valid = await post('/draft', form());
+  expect(valid).not.toContain('role="alert"');
+  expect(valid).toContain('&quot;count&quot;: 3.5');
+  expect(valid).toContain('&quot;flag&quot;: false');
+  expect(valid).toContain('Most model calls: 4');
+  expect(valid).toContain('&quot;list&quot;: [');
+  expect(valid).toContain('2,');
+  expect(valid).toContain('3');
+
+  const badTrials = form();
+  badTrials.set('trials', '0');
+  expect(await post('/draft', badTrials)).toContain('trials must be an integer');
+});
+
+it('updates a draft without replacing the editor or its queued Run button', async () => {
+  const response = await fetch(`${studio.address}/workspace`, {
+    headers: { 'X-Studio-Token': studio.token },
+  });
+  const workspace = await response.text();
+  expect(workspace).toMatch(/<form id="editor"[^>]*hx-swap="none"[^>]*>/);
+  const update = await post('/draft', form());
+  expect(update).toContain('id="status" hx-swap-oob="outerHTML"');
+  expect(update).toContain('id="estimate" hx-swap-oob="outerHTML"');
+  expect(update).toContain('id="save" hx-swap-oob="outerHTML"');
+  expect(update).not.toContain('id="editor"');
+  expect(update).not.toContain('id="controls"');
+  expect(update).not.toContain('id="workspace"');
+});
+
+it('keeps LF and CRLF config strings unchanged when a browser posts textarea line endings', async () => {
+  const result = await post('/draft', form());
+  expect(result).not.toContain('role="alert"');
+  expect(result).toContain('  &quot;lf&quot;: &quot;first\\nsecond&quot;');
+  expect(result).toContain('  &quot;crlf&quot;: &quot;first\\r\\nsecond&quot;');
+  expect(result).not.toContain('+  &quot;lf&quot;');
+  expect(result).not.toContain('-  &quot;lf&quot;');
+  expect(result).not.toContain('+  &quot;crlf&quot;');
+  expect(result).not.toContain('-  &quot;crlf&quot;');
+
+  const changed = form();
+  changed.set('config.6', 'first\r\nchanged');
+  const edited = await post('/draft', changed);
+  expect(edited).toContain('+  &quot;lf&quot;: &quot;first\\r\\nchanged&quot;');
+});
+
+it('adds and removes editable cases but keeps at least one valid row', async () => {
+  const added = await post('/case/add', form());
+  expect(added).toContain('case.1.id');
+  expect(added).toContain('case-2');
+  const next = form();
+  next.set('case.1.id', 'case-2');
+  next.set('case.1.input', 'null');
+  next.set('case.1.expected', '');
+  next.set('case.1.tags', '');
+  next.append('selected', '1');
+  next.set('remove', '0');
+  const removed = await post('/case/remove', next);
+  expect(removed).not.toContain('case.1.id');
+  expect(removed).toContain('case-2');
+  const last = form();
+  last.set('case.0.id', 'case-2');
+  last.set('case.0.input', 'null');
+  last.set('remove', '0');
+  const refused = await post('/case/remove', last);
+  expect(refused).toContain('At least one case is required');
+  expect(refused).toContain('case-2');
+});

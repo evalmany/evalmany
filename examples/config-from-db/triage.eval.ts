@@ -1,20 +1,37 @@
-// The eval definition: importing it runs nothing. The test and the script use it.
-import { defineEval } from '@trialkit/core';
+// The eval definition: importing it runs nothing. The test, the script and the studio file use it.
+import { casesFromRows, defineEval, type EvalCase } from '@trialkit/core';
 import { exact } from '@trialkit/scorers';
 import type OpenAI from 'openai';
 import type { Mode } from './openrouter.ts';
 import { classify, type Reply } from './src/classify.ts';
-import type { Config } from './src/db.ts';
-import { tickets } from './tickets.ts';
+import { type Config, queryTickets } from './src/db.ts';
+
+/** The tickets of one run: the cases of the table `tickets`, and an id that names its revision. */
+export type Dataset = { id: string; cases: EvalCase<string, string>[] };
 
 /**
- * The eval of one config. The config is the only thing that differs between two calls: the tickets,
- * the scorer and the trial policy do not, so a difference between two runs comes from the config.
+ * Reads the table `tickets` and checks its rows with `casesFromRows`. The id says which revision of
+ * the table the cases came from, so that a run whose dataset hash differs shows why. The tag is the
+ * kind of the ticket: `trialkit compare` shows a pass rate for each tag, and its gate fails when a
+ * case tagged `regression` goes from pass to fail.
  */
-export function triageEval(client: OpenAI, config: Config) {
+export async function ticketsDataset(): Promise<Dataset> {
+  const { revision, rows } = await queryTickets();
+  return {
+    id: `tickets-r${revision}`,
+    // The columns of the table are text, so each input and each expected value is a string.
+    cases: casesFromRows(rows, { source: 'tickets table' }) as EvalCase<string, string>[],
+  };
+}
+
+/**
+ * The eval of one config. Give each call the same `dataset`: the scorer and the trial policy do not
+ * differ either, so a difference between two runs comes from the config.
+ */
+export function triageEval(client: OpenAI, config: Config, dataset: Dataset) {
   return defineEval({
     name: 'ticket-category',
-    dataset: { cases: tickets },
+    dataset,
     task: (ticket: string, { signal }) => classify(client, config, ticket, signal),
     // A category is a class, so no judge is needed.
     scorers: [exact({ name: 'category', output: ({ category }: Reply) => category })],

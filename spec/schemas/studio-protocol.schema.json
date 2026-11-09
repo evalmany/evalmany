@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trialkit.dev/schemas/studio-protocol/1.json",
+  "title": "trialkit studio protocol, one JSON line",
+  "description": "A request is the first stdin line. Later an abort line or EOF aborts the run. The child writes event lines followed by exactly one result line. A stdout line is protocol only when it is a JSON object with type event or result; other stdout is program output.",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/abort" },
+    { "$ref": "#/$defs/event" },
+    { "$ref": "#/$defs/result" }
+  ],
+  "$defs": {
+    "object": { "type": "object" },
+    "rows": { "type": "array", "items": { "$ref": "#/$defs/object" } },
+    "request": {
+      "oneOf": [
+        { "$ref": "#/$defs/load" },
+        { "$ref": "#/$defs/run" },
+        { "$ref": "#/$defs/saveConfig" },
+        { "$ref": "#/$defs/saveCases" }
+      ]
+    },
+    "load": {
+      "type": "object",
+      "required": ["protocol", "action"],
+      "properties": { "protocol": { "const": 1 }, "action": { "const": "load" } },
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "required": ["protocol", "action", "config", "cases", "trials", "dir"],
+      "properties": {
+        "protocol": { "const": 1 },
+        "action": { "const": "run" },
+        "config": { "$ref": "#/$defs/object" },
+        "cases": { "$ref": "#/$defs/rows" },
+        "trials": { "type": "integer", "minimum": 1 },
+        "dir": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "saveConfig": {
+      "type": "object",
+      "required": ["protocol", "action", "target", "next", "loaded"],
+      "properties": {
+        "protocol": { "const": 1 },
+        "action": { "const": "save" },
+        "target": { "const": "config" },
+        "next": { "$ref": "#/$defs/object" },
+        "loaded": { "$ref": "#/$defs/object" }
+      },
+      "additionalProperties": false
+    },
+    "saveCases": {
+      "type": "object",
+      "required": ["protocol", "action", "target", "next", "loaded"],
+      "properties": {
+        "protocol": { "const": 1 },
+        "action": { "const": "save" },
+        "target": { "const": "cases" },
+        "next": { "$ref": "#/$defs/rows" },
+        "loaded": { "$ref": "#/$defs/rows" }
+      },
+      "additionalProperties": false
+    },
+    "abort": {
+      "type": "object",
+      "required": ["action"],
+      "properties": { "action": { "const": "abort" } },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "required": ["type", "event"],
+      "properties": {
+        "type": { "const": "event" },
+        "event": { "$ref": "https://trialkit.dev/schemas/events/1.json" }
+      },
+      "additionalProperties": false
+    },
+    "loadValue": {
+      "type": "object",
+      "required": ["evalName", "config", "cases", "casesEditable", "policy", "scorers"],
+      "properties": {
+        "evalName": { "type": "string" },
+        "config": { "$ref": "#/$defs/object" },
+        "cases": { "$ref": "#/$defs/rows" },
+        "casesEditable": { "type": "boolean" },
+        "policy": {
+          "type": "object",
+          "required": ["trials", "verdict", "earlyStop", "errorRetries"],
+          "properties": {
+            "trials": { "type": "integer", "minimum": 1 },
+            "verdict": {
+              "oneOf": [
+                { "enum": ["all", "majority"] },
+                {
+                  "type": "object",
+                  "required": ["atLeast"],
+                  "properties": { "atLeast": { "type": "integer", "minimum": 1 } },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "earlyStop": { "type": "boolean" },
+            "errorRetries": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
+        "scorers": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "runValue": {
+      "type": "object",
+      "required": ["runId", "file"],
+      "properties": { "runId": { "type": "string" }, "file": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "savedValue": {
+      "type": "object",
+      "required": ["saved"],
+      "properties": { "saved": { "const": true } },
+      "additionalProperties": false
+    },
+    "result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "ok", "value"],
+          "properties": {
+            "type": { "const": "result" },
+            "ok": { "const": true },
+            "value": {
+              "oneOf": [
+                { "$ref": "#/$defs/loadValue" },
+                { "$ref": "#/$defs/runValue" },
+                { "$ref": "#/$defs/savedValue" }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["type", "ok", "error"],
+          "properties": {
+            "type": { "const": "result" },
+            "ok": { "const": false },
+            "error": {
+              "type": "object",
+              "required": ["name", "message"],
+              "properties": { "name": { "type": "string" }, "message": { "type": "string" } },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

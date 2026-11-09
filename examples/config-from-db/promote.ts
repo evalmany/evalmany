@@ -10,7 +10,7 @@ import { type Reporter, type RunResult, runEval, type TrialCompleted } from '@tr
 import { jsonlFile } from '@trialkit/core/node';
 import { clientFor, type Mode } from './openrouter.ts';
 import { type Config, PRODUCTION, readConfig } from './src/db.ts';
-import { runOptions, triageEval } from './triage.eval.ts';
+import { runOptions, ticketsDataset, triageEval } from './triage.eval.ts';
 
 /** The JSON Lines record of each recorded run, with the config that it ran. */
 const HISTORY = fileURLToPath(new URL('./history', import.meta.url));
@@ -47,15 +47,16 @@ export async function checkPromotion(
       `The candidate must be another row than "${PRODUCTION}": it would compare it with itself.`,
     );
   }
-  // Read both rows before the first model call, so that a mistyped name costs nothing.
+  // Read both rows and the table before the first model call: a mistyped name then costs nothing.
   const production = readConfig(PRODUCTION);
   const proposed = readConfig(candidate);
+  const dataset = await ticketsDataset();
   const client = clientFor(mode);
   const history = mode === 'record' ? HISTORY : mkdtempSync(join(tmpdir(), 'promote-'));
   const hashes = configHashes();
   const record = withoutStacks(jsonlFile({ dir: history }));
   const evaluate = async (name: string, config: Config): Promise<EvaluatedRun> => {
-    const result = await runEval(triageEval(client, config), {
+    const result = await runEval(triageEval(client, config, dataset), {
       concurrency: 4,
       reporters: [...reporters, record, hashes],
       ...runOptions(mode, name, config),

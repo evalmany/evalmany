@@ -1,0 +1,56 @@
+{
+  "name": "@trialkit/studio",
+  "version": "0.1.0",
+  "description": "A local page to edit an eval's config and cases, run trials and compare with the saved config.",
+  "keywords": [
+    "trialkit",
+    "eval",
+    "llm",
+    "studio",
+    "playground"
+  ],
+  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/studio#readme",
+  "bugs": {
+    "url": "https://github.com/lzehrung/trialkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "directory": "packages/studio"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "bin": {
+    "trialkit-studio": "./dist/esm/bin.js"
+  },
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "default": "./dist/esm/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "static"
+  ],
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@trialkit/core": "workspace:^",
+    "trialkit": "workspace:^"
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*",
+    "trialkit": "workspace:*"
+  }
+}

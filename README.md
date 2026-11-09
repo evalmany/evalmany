@@ -54,6 +54,7 @@ Two passes decide the majority, so the case stops early. The run is saved to `ev
 - First eval without an API key: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest).
 - [Guide](docs/guide.md): scoring, judges, trial policies, replay and CI.
 - Examples: [replay](examples/replay), [PR gate](examples/history), [HTTP service](examples/blackbox), [model comparison](examples/compare-models), [configs from a database](examples/config-from-db), [all levels together](examples/support-triage).
+- Try a prompt or config change before you save it: the [studio](packages/studio/README.md) is a local page that runs the eval on your draft ([example](examples/config-from-db)).
 - Leaving OpenAI Evals (it shuts down on 2026-11-30), promptfoo or vitest-evals: [migration notes](docs/migrating.md).
 
 ## Use something else when
@@ -135,6 +136,7 @@ Each package depends only on trialkit and the tool in its last column, which you
 | [`@trialkit/report-junit`](packages/report-junit/README.md)   | JUnit XML                                               | None                                                         |
 | [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                           | `@opentelemetry/api` ^1                                      |
 | [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                   | None                                                         |
+| [`@trialkit/studio`](packages/studio/README.md)               | Local page to edit config and cases and run trials      | `@trialkit/core`, `trialkit`                                 |
 
 ### Python
 

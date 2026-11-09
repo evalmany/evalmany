@@ -5,6 +5,7 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
 - `schemas/events.schema.json`: the event stream and the JSON Lines record (design section 11). Its description also gives the order of the events in a run. Core and the contract tests validate every event they produce against it.
   The `$defs.span` definition is in this file, so event validators need no second schema or external reference.
 - `schemas/cases.schema.json`: the YAML and TOML case-file shape: one `cases` array of case objects. Editors can use its `$id` or a relative path with YAML Language Server and Taplo. The readers also enforce unique ids, JSON values, source locations, and the 64-level limit that JSON Schema cannot express.
+- `schemas/studio-protocol.schema.json`: protocol version 1 for Studio requests, aborts, events and results. Its event line references `schemas/events.schema.json`. On stdout, only JSON objects with `type: "event"` or `type: "result"` are protocol lines; other lines are program output.
 - `fixtures/`: inputs and expected outputs that every implementation must reproduce. Tests in `packages/*/test` and `python/*/tests` read them. A fixture holds no path of a local machine, such as the frame of a stack (`E:/...`, `/home/<user>/...`): `pnpm check:docs` fails for one. Write relative frames.
   - `wilson.json`: 95% Wilson intervals, to 1e-12.
   - `rate-difference.json`: Newcombe's published examples for the difference of two rates, to 1e-4.
@@ -34,6 +35,8 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
   - `read-cases/`: JSON Lines and CSV case files with BOMs, CRLF, quoted newlines, null marks and invalid rows. `expected.json` lists the cases or the first line and reason for each problem. Both case readers and the parity property use this corpus. See [Cases from a file](#cases-from-a-file).
   - `read-case-files/`: YAML and TOML case files, including block and multi-line strings, Unicode, CRLF, YAML 1.2 core scalar boundaries, every refused YAML or TOML value kind, and the `depth-64.yaml`, `depth-65.yaml`, `depth-2000.yaml`, `toml-depth-64.toml`, `toml-depth-65.toml`, and `toml-depth-2000.toml` boundaries. `expected.json` gives either `cases` or the first error: `{ line, reason }`, `{ row, reason }` for a TOML case (a TOML parser gives no line for a case), or `{ reason }` for `cases` that is empty or not an array. `@trialkit/cases`, `trialkit.cases`, and their tests use this corpus. See [YAML and TOML case files](#yaml-and-toml-case-files).
   - `case-rows.json`: calls of `casesFromRows` and `cases_from_rows`, which validate case rows from a database, an API or a parser. Each call gives the cases that it returns (a `null` field is not given) or the whole message of its error: a bad row with and without `lines`, a duplicate id, no rows, rows that are not a list, a `source` that is not a non-empty string, and `lines` that are not one positive integer per row. A call with two problems pins the order of the checks. `@trialkit/core`, `trialkit.core` and their tests use this file. See [Cases from rows](#cases-from-rows).
+  - `studio-protocol/requests.json`: valid request lines and invalid request lines with their refusal messages. See [Studio protocol](#studio-protocol).
+  - `studio-protocol/stdout.json`: stdout lines that are program output, and tagged protocol lines that are malformed. See [Studio protocol](#studio-protocol).
   - `read-folders.json`: folders that `readRuns` and `read_runs` read, and what they find: which files they take (also symlinks to files and to folders), the order of the files, and which of two files that hold one run gives the run. A test makes each folder, so no symlink sits in the repository. See [Folders that a reader reads](#folders-that-a-reader-reads).
   - `judge-prompts/`: `cases.json` pins rendered rubric and classifier prompts and `promptHash` for versions 1 and 2, including literal placeholder text and a structured expected value that must not be sent by default. `packages/judge/test/prompt-fixtures.test.ts` and `python/judge/tests/test_prompt_fixtures.py` run the same cases.
     `trajectory.json` pins the selected span transcript, rendered trajectory prompt and its hash in both languages.
@@ -47,6 +50,16 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
   - The TypeScript package ships a copy as `src/templates.ts` (`pnpm --filter @trialkit/judge generate`); the Python judge wheel ships copies as JSON. Tests compare each copy with these files.
 
 Change a contract here first, then update each implementation in the same commit.
+
+## Studio protocol
+
+The first stdin line is a version 1 `load`, `run` or `save` request. Unknown request fields are refused. A run request takes a JSON object config, an array of case row objects, a positive integer trial count and a non-empty directory. A save takes `target: "config"` with object values, or `target: "cases"` with arrays of row objects. The shared case validator checks the rows after the protocol checks their shape; an empty selection passes the protocol but is refused before a task runs.
+
+A later `{"action":"abort"}` line or stdin EOF aborts a run. The child writes zero or more event lines and then exactly one result line. Event payloads follow the event schema. A successful result holds a load value, a run id and file, or `{ "saved": true }`; a failed result holds an error name and message. The child redirects user stdout to stderr.
+
+A stdout line is a protocol line only when it is a JSON object whose `type` is `"event"` or `"result"`. Other stdout lines are program output: the server retains them with stderr, including output from a loader that runs before the child redirects stdout. A tagged line that fails the supervisor's envelope checks is an error, as are a duplicate result and a missing result. A stdout line over 1 MiB is an error. The server retains at most 64 KiB of combined output.
+
+`fixtures/studio-protocol/requests.json` gives the text of each valid request line and the exact `TypeError` message for each invalid line. Both the schema and `parseRequest` check the request shape; invalid JSON is refused before schema validation. `fixtures/studio-protocol/stdout.json` gives program-output lines and malformed tagged lines for a supervisor to check.
 
 ## Usage and cost
 
