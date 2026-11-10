@@ -27,6 +27,258 @@
       "reason": "allowed 0 tool calls"
     },
     {
+      "name": "allowlist permits named tools including errors",
+      "options": { "allowed": ["lookup", "fetch"] },
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "first",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        },
+        {
+          "name": "failed fetch",
+          "spanId": "second",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "fetch" },
+          "status": "error"
+        }
+      ],
+      "pass": true,
+      "reason": "allowed 2 tool calls"
+    },
+    {
+      "name": "allowlist accepts whitespace and prototype-like names",
+      "options": { "allowed": [" ", "__proto__", "constructor", "constructor"] },
+      "spans": [
+        {
+          "name": "space",
+          "spanId": "first",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": " " },
+          "status": "ok"
+        },
+        {
+          "name": "prototype",
+          "spanId": "second",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "__proto__"
+          },
+          "status": "ok"
+        },
+        {
+          "name": "constructor",
+          "spanId": "third",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "constructor"
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "allowed 3 tool calls"
+    },
+    {
+      "name": "first disallowed tool is reported",
+      "options": { "allowed": ["lookup"] },
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "first",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        },
+        {
+          "name": "delete",
+          "spanId": "second",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "delete" },
+          "status": "ok"
+        },
+        {
+          "name": "write",
+          "spanId": "third",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "write" },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "call 2: tool \"delete\" is not allowed"
+    },
+    {
+      "name": "allowlist is case sensitive",
+      "options": { "allowed": ["lookup"] },
+      "spans": [
+        {
+          "name": "Lookup",
+          "spanId": "tool",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "Lookup" },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "call 1: tool \"Lookup\" is not allowed"
+    },
+    {
+      "name": "empty allowlist permits zero tools",
+      "options": { "allowed": [] },
+      "spans": [
+        {
+          "name": "chat",
+          "spanId": "model",
+          "attributes": { "gen_ai.operation.name": "chat" },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "allowed 0 tool calls"
+    },
+    {
+      "name": "empty allowlist rejects even an error call",
+      "options": { "allowed": [] },
+      "spans": [
+        {
+          "name": "failed lookup",
+          "spanId": "tool",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "error"
+        }
+      ],
+      "pass": false,
+      "reason": "call 1: tool \"lookup\" is not allowed"
+    },
+    {
+      "name": "allowlist still requires evidence",
+      "options": { "allowed": ["lookup"] },
+      "error": "recorded spans are required"
+    },
+    {
+      "name": "allowlist still rejects empty evidence",
+      "options": { "allowed": ["lookup"] },
+      "spans": [],
+      "error": "recorded spans are required"
+    },
+    {
+      "name": "unnamed tool after disallowed call invalidates evidence",
+      "options": { "allowed": ["lookup"] },
+      "spans": [
+        {
+          "name": "delete",
+          "spanId": "first",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "delete" },
+          "status": "ok"
+        },
+        {
+          "name": "unnamed",
+          "spanId": "second",
+          "attributes": { "gen_ai.operation.name": "execute_tool" },
+          "status": "ok"
+        }
+      ],
+      "error": "call 2 must have a name that is not empty"
+    },
+    {
+      "name": "allowlist with forbidden and maximum permits calls at boundary",
+      "options": { "allowed": ["lookup", "fetch"], "forbidden": ["delete"], "maxCalls": 2 },
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "first",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        },
+        {
+          "name": "fetch",
+          "spanId": "second",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "fetch" },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "allowed 2 tool calls"
+    },
+    {
+      "name": "forbidden name remains forbidden with an allowlist",
+      "options": { "allowed": ["lookup"], "forbidden": ["delete"], "maxCalls": 2 },
+      "spans": [
+        {
+          "name": "delete",
+          "spanId": "tool",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "delete" },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "call 1: forbidden tool \"delete\""
+    },
+    {
+      "name": "maximum remains active with an allowlist",
+      "options": { "allowed": ["lookup"], "forbidden": ["delete"], "maxCalls": 1 },
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "first",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        },
+        {
+          "name": "lookup",
+          "spanId": "second",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "tool calls 2 exceed maxCalls 1"
+    },
+    {
+      "name": "repeat prevention remains active with an allowlist",
+      "options": { "allowed": ["lookup"], "allowRepeated": false },
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "first",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        },
+        {
+          "name": "lookup",
+          "spanId": "second",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "call 2: repeated tool \"lookup\" with identical arguments"
+    },
+    {
+      "name": "disallowed call is named even when maximum is exceeded",
+      "options": { "allowed": ["lookup"], "maxCalls": 0 },
+      "spans": [
+        {
+          "name": "write",
+          "spanId": "tool",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "write" },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "call 1: tool \"write\" is not allowed"
+    },
+    {
+      "name": "overlap check is case sensitive",
+      "options": { "allowed": ["lookup"], "forbidden": ["Lookup"] },
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "tool",
+          "attributes": { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup" },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "allowed 1 tool calls"
+    },
+    {
       "name": "maximum boundary",
       "options": { "maxCalls": 1 },
       "spans": [
@@ -286,6 +538,17 @@
     { "options": { "maxCalls": "1" }, "error": "maxCalls" },
     { "options": { "maxCalls": 1, "allowRepeated": 0 }, "error": "allowRepeated" },
     { "options": { "maxCalls": 1, "forbidden": "delete" }, "error": "forbidden" },
+    { "options": { "allowed": "lookup" }, "error": "allowed", "type": "TypeError" },
+    { "options": { "allowed": 4 }, "error": "allowed", "type": "TypeError" },
+    { "options": { "allowed": {} }, "error": "allowed", "type": "TypeError" },
+    { "options": { "allowed": [""] }, "error": "allowed", "type": "TypeError" },
+    { "options": { "allowed": [null] }, "error": "allowed", "type": "TypeError" },
+    { "options": { "allowed": [4] }, "error": "allowed", "type": "TypeError" },
+    {
+      "options": { "allowed": ["lookup", "delete"], "forbidden": ["delete"] },
+      "error": "delete",
+      "type": "TypeError"
+    },
     { "options": { "forbidden": [""] }, "error": "forbidden" },
     { "options": { "forbidden": [4] }, "error": "forbidden" },
     { "options": { "maxCalls": 1, "name": "" }, "error": "name" },

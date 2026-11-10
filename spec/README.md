@@ -30,7 +30,8 @@ Language-neutral contracts that the TypeScript and Python packages share. Each i
   - `error-classes.json`: which thrown values end a trial in `error` or `fail`. See [Error classification](#error-classification).
   - `event-values.json`: what a value in an event may be: the value of `ctx.attach` and the `data` of a score, and the error for a value that is not JSON, also when it has two problems. See [Values in events](#values-in-events).
   - `spans/`: `valid.json`, `invalid.json` and `projections.json` pin the span list, validation errors and projections. See [Agent spans](#agent-spans).
-  - `trajectory-policy.json`: forbidden tools, call-count limits, repeated identical calls, and missing evidence for `toolPolicy` / `tool_policy`.
+  - `trajectory-policy.json`: allowed and forbidden tools, conflicting policies, call-count limits, repeated identical calls, and missing evidence for `toolPolicy` / `tool_policy`.
+  - `tool-results.json`: result equality and recursive object subsets for `toolCalls` / `tool_calls`, independent argument modes, all call orders, required expected results, absent and null results, failed spans, and unparsed strings. Both scorer test suites read its verdicts and invalid options. Expected calls are checked before output, so a dataset mistake stays `error` when output is also invalid. Mixed-fault rows use `1e400` for a non-JSON result (read as infinity) and `outcome` for the trial outcome.
   - `otel-spans.json`: equivalent SDK span inputs and their normalized core spans for the TypeScript and Python OpenTelemetry importers.
   - `trace-view.json`: a span forest, ordered logs and malformed log payloads for trace readers and renderers.
   - `trace-mixed.jsonl`: interleaved TypeScript- and Python-shaped runs with v1 logs and spans.

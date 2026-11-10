@@ -2,11 +2,15 @@ import { toolCalls as recordedToolCalls, type Scorer, type Span } from '@trialki
 import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
 import { expectedFrom, pickOutput } from './common.js';
 
-/** One call of a tool by an agent: the tool's name and its arguments, an object of JSON values. */
+const SPAN_ERROR = Symbol('tool span error');
+
+/** One call of a tool by an agent: its name, JSON arguments and optional JSON result. */
 export interface ToolCall {
   name: string;
   /** Default: no arguments, the same as `{}`. */
   args?: object | undefined;
+  /** Required when results are compared. Strings are not parsed. */
+  result?: unknown;
 }
 
 /**
@@ -19,7 +23,7 @@ export type ToolCallOrder = 'exact' | 'inOrder' | 'any';
 /**
  * How the arguments of a call are compared. `equal`: the same arguments. `subset`: the output
  * has every argument of the expected call, with a matching value, and may have more; this holds
- * at every depth of an object. `ignore`: the name only.
+ * at every depth of an object. `ignore`: do not compare arguments.
  */
 export type ToolCallArgs = 'equal' | 'subset' | 'ignore';
 
@@ -30,6 +34,8 @@ export interface ToolCallsOptions<O, E> {
   order?: ToolCallOrder;
   /** Default: `equal`. */
   args?: ToolCallArgs;
+  /** Compare JSON results like args, independent of args. Default: `ignore`. */
+  results?: ToolCallArgs;
   /** Picks calls from the output when no spans were recorded. Default: the output itself. */
   output?: (output: O) => readonly ToolCall[] | undefined;
   /**
@@ -42,15 +48,23 @@ export interface ToolCallsOptions<O, E> {
   expected?: readonly ToolCall[] | ((expected: E) => readonly ToolCall[] | undefined);
 }
 
-/** A call after the check: the arguments are plain JSON, or `{}` when they are ignored. */
+/** A checked call: JSON values, or defaults for fields that are ignored or absent. */
 interface Call {
   name: string;
   args: Record<string, unknown>;
+  result: unknown;
+  error: boolean;
+}
+
+interface CallModes {
+  args: ToolCallArgs;
+  results: ToolCallArgs;
 }
 
 interface Matcher {
   same: (want: Call, got: Call) => boolean;
   show: (call: Call) => string;
+  missingResult: (want: Call, actual: Call[], from?: number) => string;
 }
 
 /** How many expected calls the output has, and what the first difference is (none when all match). */
@@ -88,7 +102,7 @@ const COMPARE: Record<ToolCallOrder, Compare> = {
       mismatch:
         first < 0
           ? undefined
-          : `expected call ${first + 1}, ${matcher.show(wanted[first] as Call)}, not found`,
+          : `expected call ${first + 1}, ${matcher.show(wanted[first] as Call)}, not found${matcher.missingResult(wanted[first] as Call, actual)}`,
     };
   },
 };
@@ -99,12 +113,19 @@ const COMPARE: Record<ToolCallOrder, Compare> = {
  * calls that both lists have in the same order, over the longer list, so that a skipped or an extra
  * call costs one call and not the rest; with `inOrder` and `any`, the expected calls that were
  * found, over the expected calls. The reason names the first difference. Arguments must be JSON
- * objects, and the scorer throws a TypeError for any other value.
+ * objects. Compared results must be JSON; missing or failed recorded results never match.
  */
 export function toolCalls<O = unknown, E = unknown>(
   options: ToolCallsOptions<O, E> = {},
 ): Scorer<unknown, O, E> {
-  const { name = 'tool-calls', order = 'exact', args = 'equal', output, expected } = options;
+  const {
+    name = 'tool-calls',
+    order = 'exact',
+    args = 'equal',
+    results = 'ignore',
+    output,
+    expected,
+  } = options;
   if (!Object.hasOwn(COMPARE, order)) {
     throw new TypeError(
       `${name}: order must be "exact", "inOrder" or "any", got ${describeValue(order)}`,
@@ -115,14 +136,15 @@ export function toolCalls<O = unknown, E = unknown>(
       `${name}: args must be "equal", "subset" or "ignore", got ${describeValue(args)}`,
     );
   }
-  const matcher: Matcher = {
-    same: (want, got) =>
-      want.name === got.name &&
-      (args === 'ignore' || jsonMatches(want.args, got.args, args === 'subset')),
-    show: (call) => (args === 'ignore' ? call.name : `${call.name}(${describeValue(call.args)})`),
-  };
+  if (results !== 'equal' && results !== 'subset' && results !== 'ignore') {
+    throw new TypeError(
+      `${name}: results must be "equal", "subset" or "ignore", got ${describeValue(results)}`,
+    );
+  }
+  const modes = { args, results };
+  const matcher = matcherFor(modes);
   const wanted = expectedFrom(name, expected, (value) => {
-    const calls = toCalls(name, 'expected', value, args);
+    const calls = toCalls(name, 'expected', value, modes);
     if (calls.length === 0 && order !== 'exact') {
       throw new TypeError(`${name}: expected needs at least one call for the order "${order}"`);
     }
@@ -132,9 +154,10 @@ export function toolCalls<O = unknown, E = unknown>(
     name,
     version: '2',
     score({ evalCase, output: raw, spans }) {
+      const want = wanted(evalCase);
       const calls = spans?.length ? projectedCalls(spans) : pickOutput(raw, output);
-      const actual = toCalls(name, 'output', calls, args);
-      const { hits, total, mismatch } = COMPARE[order](wanted(evalCase), actual, matcher);
+      const actual = toCalls(name, 'output', calls, modes);
+      const { hits, total, mismatch } = COMPARE[order](want, actual, matcher);
       const tally = `matched ${hits} of ${total} calls`;
       return {
         value: total === 0 ? 1 : hits / total,
@@ -145,34 +168,88 @@ export function toolCalls<O = unknown, E = unknown>(
   };
 }
 
-/** Keep absent arguments as undefined: the legacy contract defaults them to {}, not null. */
-function projectedCalls(spans: readonly Span[]): { name: string | null; args: unknown }[] {
-  return recordedToolCalls(spans).map((call) => ({
-    name: call.name,
-    args: Object.hasOwn(spans[call.index]?.attributes ?? {}, 'gen_ai.tool.call.arguments')
-      ? call.arguments
-      : undefined,
-  }));
+function matcherFor(modes: CallModes): Matcher {
+  const { args, results } = modes;
+  const sameArgs = (want: Call, got: Call) =>
+    want.name === got.name &&
+    (args === 'ignore' || jsonMatches(want.args, got.args, args === 'subset'));
+  const show = (call: Call) => showCall(call, modes);
+  return {
+    same: (want, got) =>
+      sameArgs(want, got) &&
+      (results === 'ignore' ||
+        (!got.error &&
+          got.result !== undefined &&
+          jsonMatches(want.result, got.result, results === 'subset'))),
+    show,
+    missingResult(want, actual, from = 0) {
+      if (results === 'ignore') return '';
+      const got = actual.find(
+        (call, index) =>
+          index >= from && sameArgs(want, call) && (call.error || call.result === undefined),
+      );
+      return got ? `; got ${show(got)}` : '';
+    },
+  };
 }
 
-function toCalls(name: string, label: string, value: unknown, args: ToolCallArgs): Call[] {
+function showCall(call: Call, { args, results }: CallModes): string {
+  const text = args === 'ignore' ? call.name : `${call.name}(${describeValue(call.args)})`;
+  if (results === 'ignore') return text;
+  const result = call.result === undefined ? 'no recorded result' : describeValue(call.result);
+  const error = call.error ? ' (span status is error)' : '';
+  return `${text} -> ${result}${error}`;
+}
+
+/** Preserve absent fields: missing args default to {}, while a missing result cannot match null. */
+function projectedCalls(spans: readonly Span[]): unknown[] {
+  return recordedToolCalls(spans).map((call) => {
+    const attributes = spans[call.index]?.attributes ?? {};
+    return {
+      name: call.name,
+      args: Object.hasOwn(attributes, 'gen_ai.tool.call.arguments') ? call.arguments : undefined,
+      ...(Object.hasOwn(attributes, 'gen_ai.tool.call.result') && {
+        result: attributes['gen_ai.tool.call.result'],
+      }),
+      [SPAN_ERROR]: call.error === true,
+    };
+  });
+}
+
+function toCalls(name: string, label: string, value: unknown, modes: CallModes): Call[] {
   if (!Array.isArray(value)) {
     throw new TypeError(
       `${name}: ${label} must be an array of tool calls, got ${describeValue(value)}`,
     );
   }
-  return value.map((call, index) => toCall(`${name}: ${label} call ${index + 1}`, call, args));
+  return value.map((call, index) =>
+    toCall(`${name}: ${label} call ${index + 1}`, call, modes, label === 'expected'),
+  );
 }
 
-function toCall(where: string, call: unknown, args: ToolCallArgs): Call {
+function toCall(where: string, call: unknown, modes: CallModes, required: boolean): Call {
   if (typeof call !== 'object' || call === null) {
     throw new TypeError(`${where} must be an object with a name, got ${describeValue(call)}`);
   }
-  const { name, args: raw } = call as { name?: unknown; args?: unknown };
+  const {
+    name,
+    args: raw,
+    [SPAN_ERROR]: error,
+  } = call as {
+    name?: unknown;
+    args?: unknown;
+    [SPAN_ERROR]?: boolean;
+  };
   if (typeof name !== 'string' || name === '') {
     throw new TypeError(`${where} must have a name that is not empty, got ${describeValue(name)}`);
   }
-  return { name, args: args === 'ignore' ? {} : toArgs(`${where} (${name})`, raw) };
+  const place = `${where} (${name})`;
+  return {
+    name,
+    args: modes.args === 'ignore' ? {} : toArgs(place, raw),
+    result: modes.results === 'ignore' ? undefined : toResult(place, call, required),
+    error: error === true,
+  };
 }
 
 /** Plain JSON, so that two calls compare by value and a `toJSON` method has run. */
@@ -185,6 +262,19 @@ function toArgs(where: string, args: unknown): Record<string, unknown> {
     return JSON.parse(canonicalJson(args)) as Record<string, unknown>;
   } catch (error) {
     throw new TypeError(`${where}: args are not JSON: ${errorMessage(error)}`);
+  }
+}
+
+function toResult(where: string, call: object, required: boolean): unknown {
+  if (!Object.hasOwn(call, 'result')) {
+    if (required) throw new TypeError(`${where}: result is required when results are compared`);
+    return undefined;
+  }
+  try {
+    const { result } = call as { result: unknown };
+    return JSON.parse(canonicalJson(result)) as unknown;
+  } catch (error) {
+    throw new TypeError(`${where}: result is not JSON: ${errorMessage(error)}`);
   }
 }
 
@@ -265,14 +355,14 @@ function firstPositionMismatch(
 function firstMissingInOrder(
   wanted: Call[],
   actual: Call[],
-  { same, show }: Matcher,
+  { same, show, missingResult }: Matcher,
 ): string | undefined {
   let from = 0;
   for (const [index, want] of wanted.entries()) {
     const at = actual.findIndex((got, position) => position >= from && same(want, got));
     if (at < 0) {
       const after = from > 0 ? ` after call ${from}` : '';
-      return `expected call ${index + 1}, ${show(want)}, not found${after}`;
+      return `expected call ${index + 1}, ${show(want)}, not found${after}${missingResult(want, actual, from)}`;
     }
     from = at + 1;
   }

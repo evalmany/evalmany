@@ -12,8 +12,10 @@ from trialkit.core.util import canonical_json, describe_value
 
 from ._common import UNSET, expected_from, pick
 
+_SPAN_ERROR = object()
 
-def _calls(name: str, label: str, value: Any, args: str) -> list[dict[str, Any]]:
+
+def _calls(name: str, label: str, value: Any, modes: tuple[str, str]) -> list[dict[str, Any]]:
     if not isinstance(value, list | tuple):
         raise TypeError(
             f"{name}: {label} must be an array of tool calls, got {describe_value(value)}"
@@ -28,66 +30,138 @@ def _calls(name: str, label: str, value: Any, args: str) -> list[dict[str, Any]]
             raise TypeError(
                 f"{where} must have a name that is not empty, got {describe_value(tool_name)}"
             )
-        raw = call.get("args", {})
-        if args == "ignore":
-            parsed: dict[str, Any] = {}
-        else:
-            if not isinstance(raw, Mapping):
-                raise TypeError(
-                    f"{where} ({tool_name}): args must be an object, got {describe_value(raw)}"
-                )
-            try:
-                parsed = json.loads(canonical_json(raw))
-            except (TypeError, ValueError) as error:
-                raise TypeError(f"{where} ({tool_name}): args are not JSON: {error}") from error
-        calls.append({"name": tool_name, "args": parsed})
+        place = f"{where} ({tool_name})"
+        calls.append(
+            {
+                "name": tool_name,
+                "args": _args(place, call.get("args", {}), modes[0]),
+                "result": (
+                    UNSET
+                    if modes[1] == "ignore"
+                    else _result(place, call, required=label == "expected")
+                ),
+                "error": call.get(_SPAN_ERROR) is True,
+            }
+        )
     return calls
 
 
+def _args(where: str, raw: Any, mode: str) -> dict[str, Any]:
+    if mode == "ignore":
+        return {}
+    if not isinstance(raw, Mapping):
+        raise TypeError(f"{where}: args must be an object, got {describe_value(raw)}")
+    try:
+        parsed: dict[str, Any] = json.loads(canonical_json(raw))
+        return parsed
+    except (TypeError, ValueError) as error:
+        raise TypeError(f"{where}: args are not JSON: {error}") from error
+
+
+def _result(where: str, call: Mapping[Any, Any], *, required: bool) -> Any:
+    if "result" not in call:
+        if required:
+            raise TypeError(f"{where}: result is required when results are compared")
+        return UNSET
+    try:
+        return json.loads(canonical_json(call["result"]))
+    except (TypeError, ValueError) as error:
+        raise TypeError(f"{where}: result is not JSON: {error}") from error
+
+
 def _matches(want: Any, got: Any, *, subset: bool) -> bool:
-    if isinstance(want, dict) and isinstance(got, dict):
-        return (subset or len(want) == len(got)) and all(
-            key in got and _matches(value, got[key], subset=subset) for key, value in want.items()
-        )
-    if isinstance(want, list) and isinstance(got, list):
-        return len(want) == len(got) and all(
-            _matches(a, b, subset=subset) for a, b in zip(want, got, strict=True)
-        )
-    return isinstance(want, bool) == isinstance(got, bool) and bool(want == got)
+    pending = [(want, got)]
+    while pending:
+        expected, actual = pending.pop()
+        if isinstance(expected, dict) and isinstance(actual, dict):
+            if not subset and len(expected) != len(actual):
+                return False
+            for key, value in expected.items():
+                if key not in actual:
+                    return False
+                pending.append((value, actual[key]))
+        elif isinstance(expected, list) and isinstance(actual, list):
+            if len(expected) != len(actual):
+                return False
+            pending.extend(zip(expected, actual, strict=True))
+        elif isinstance(expected, bool) != isinstance(actual, bool) or expected != actual:
+            return False
+    return True
 
 
-def _same(want: dict[str, Any], got: dict[str, Any], mode: str) -> bool:
+def _same_args(want: dict[str, Any], got: dict[str, Any], mode: str) -> bool:
     return want["name"] == got["name"] and (
         mode == "ignore" or _matches(want["args"], got["args"], subset=mode == "subset")
     )
 
 
-def _show(call: dict[str, Any], mode: str) -> str:
-    return (
-        str(call["name"]) if mode == "ignore" else f"{call['name']}({describe_value(call['args'])})"
+def _same(want: dict[str, Any], got: dict[str, Any], modes: tuple[str, str]) -> bool:
+    args, results = modes
+    return _same_args(want, got, args) and (
+        results == "ignore"
+        or (
+            not got["error"]
+            and got["result"] is not UNSET
+            and _matches(want["result"], got["result"], subset=results == "subset")
+        )
     )
 
 
-def _lcs(wanted: list[dict[str, Any]], actual: list[dict[str, Any]], mode: str) -> int:
+def _show(call: dict[str, Any], modes: tuple[str, str]) -> str:
+    args, results = modes
+    text = (
+        str(call["name"]) if args == "ignore" else f"{call['name']}({describe_value(call['args'])})"
+    )
+    if results == "ignore":
+        return text
+    value = "no recorded result" if call["result"] is UNSET else describe_value(call["result"])
+    error = " (span status is error)" if call["error"] else ""
+    return f"{text} -> {value}{error}"
+
+
+def _missing_result(
+    want: dict[str, Any],
+    actual: list[dict[str, Any]],
+    modes: tuple[str, str],
+    start: int = 0,
+) -> str:
+    if modes[1] == "ignore":
+        return ""
+    got = next(
+        (
+            call
+            for index, call in enumerate(actual)
+            if index >= start
+            and _same_args(want, call, modes[0])
+            and (call["error"] or call["result"] is UNSET)
+        ),
+        None,
+    )
+    return f"; got {_show(got, modes)}" if got is not None else ""
+
+
+def _lcs(wanted: list[dict[str, Any]], actual: list[dict[str, Any]], modes: tuple[str, str]) -> int:
     previous = [0] * (len(actual) + 1)
     for want in wanted:
         row = [0]
         for index, got in enumerate(actual):
             row.append(
                 previous[index] + 1
-                if _same(want, got, mode)
+                if _same(want, got, modes)
                 else max(previous[index + 1], row[index])
             )
         previous = row
     return previous[-1]
 
 
-def _assignment(wanted: list[dict[str, Any]], actual: list[dict[str, Any]], mode: str) -> set[int]:
+def _assignment(
+    wanted: list[dict[str, Any]], actual: list[dict[str, Any]], modes: tuple[str, str]
+) -> set[int]:
     owners = [-1] * len(actual)
 
     def claim(index: int, seen: set[int]) -> bool:
         for at, got in enumerate(actual):
-            if at in seen or not _same(wanted[index], got, mode):
+            if at in seen or not _same(wanted[index], got, modes):
                 continue
             seen.add(at)
             if owners[at] < 0 or claim(owners[at], seen):
@@ -104,56 +178,64 @@ def _mismatch(
     wanted: list[dict[str, Any]],
     actual: list[dict[str, Any]],
     order: str,
-    mode: str,
+    modes: tuple[str, str],
     found: set[int],
 ) -> str | None:
     if order == "any":
         for index, want in enumerate(wanted):
             if index not in found:
-                return f"expected call {index + 1}, {_show(want, mode)}, not found"
+                return (
+                    f"expected call {index + 1}, {_show(want, modes)}, not found"
+                    f"{_missing_result(want, actual, modes)}"
+                )
         return None
     if order in ("in_order", "inOrder"):
-        return _ordered_mismatch(wanted, actual, mode)
-    return _exact_mismatch(wanted, actual, mode)
+        return _ordered_mismatch(wanted, actual, modes)
+    return _exact_mismatch(wanted, actual, modes)
 
 
 def _ordered_mismatch(
-    wanted: list[dict[str, Any]], actual: list[dict[str, Any]], mode: str
+    wanted: list[dict[str, Any]], actual: list[dict[str, Any]], modes: tuple[str, str]
 ) -> str | None:
     start = 0
     for index, want in enumerate(wanted):
-        at = next((i for i in range(start, len(actual)) if _same(want, actual[i], mode)), -1)
+        at = next((i for i in range(start, len(actual)) if _same(want, actual[i], modes)), -1)
         if at < 0:
             after = f" after call {start}" if start else ""
-            return f"expected call {index + 1}, {_show(want, mode)}, not found{after}"
+            return (
+                f"expected call {index + 1}, {_show(want, modes)}, not found{after}"
+                f"{_missing_result(want, actual, modes, start)}"
+            )
         start = at + 1
     return None
 
 
 def _exact_mismatch(
-    wanted: list[dict[str, Any]], actual: list[dict[str, Any]], mode: str
+    wanted: list[dict[str, Any]], actual: list[dict[str, Any]], modes: tuple[str, str]
 ) -> str | None:
     for index in range(max(len(wanted), len(actual))):
         if index >= len(actual):
-            return f"call {index + 1}: expected {_show(wanted[index], mode)}, got no call"
+            return f"call {index + 1}: expected {_show(wanted[index], modes)}, got no call"
         if index >= len(wanted):
-            return f"call {index + 1}: unexpected {_show(actual[index], mode)}"
-        if not _same(wanted[index], actual[index], mode):
+            return f"call {index + 1}: unexpected {_show(actual[index], modes)}"
+        if not _same(wanted[index], actual[index], modes):
             return (
-                f"call {index + 1}: expected {_show(wanted[index], mode)}, "
-                f"got {_show(actual[index], mode)}"
+                f"call {index + 1}: expected {_show(wanted[index], modes)}, "
+                f"got {_show(actual[index], modes)}"
             )
     return None
 
 
-def tool_calls(
+def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option.
     *,
     name: str = "tool-calls",
     order: str = "exact",
     args: str = "equal",
+    results: str = "ignore",
     output: Callable[[Any], Any] | None = None,
     expected: Any = UNSET,
 ) -> Scorer[Any, Any, Any]:
+    """Compare call names, JSON arguments and optional JSON results without parsing strings."""
     if order not in ("exact", "in_order", "inOrder", "any"):
         raise TypeError(
             f'{name}: order must be "exact", "in_order" or "any", got {describe_value(order)}'
@@ -162,9 +244,14 @@ def tool_calls(
         raise TypeError(
             f'{name}: args must be "equal", "subset" or "ignore", got {describe_value(args)}'
         )
+    if results not in ("equal", "subset", "ignore"):
+        raise TypeError(
+            f'{name}: results must be "equal", "subset" or "ignore", got {describe_value(results)}'
+        )
+    modes = (args, results)
 
     def check(value: Any) -> list[dict[str, Any]]:
-        calls = _calls(name, "expected", value, args)
+        calls = _calls(name, "expected", value, modes)
         if not calls and order != "exact":
             raise TypeError(f'{name}: expected needs at least one call for the order "{order}"')
         return calls
@@ -173,23 +260,28 @@ def tool_calls(
 
     @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
+        want = wanted(case)
         spans = ctx.spans
         if spans:
             projected = recorded_tool_calls(spans)
             values = []
             for call in projected:
-                item: dict[str, Any] = {"name": call["name"]}
+                item: dict[Any, Any] = {
+                    "name": call["name"],
+                    _SPAN_ERROR: call.get("error") is True,
+                }
                 if "gen_ai.tool.call.arguments" in spans[call["index"]]["attributes"]:
                     item["args"] = call["arguments"]
+                if "gen_ai.tool.call.result" in spans[call["index"]]["attributes"]:
+                    item["result"] = call["result"]
                 values.append(item)
         else:
             values = pick(raw, output)
-        actual = _calls(name, "output", values, args)
-        want = wanted(case)
-        found = _assignment(want, actual, args) if order == "any" else set()
-        hits = len(found) if order == "any" else _lcs(want, actual, args)
+        actual = _calls(name, "output", values, modes)
+        found = _assignment(want, actual, modes) if order == "any" else set()
+        hits = len(found) if order == "any" else _lcs(want, actual, modes)
         total = max(len(want), len(actual)) if order == "exact" else len(want)
-        mismatch = _mismatch(want, actual, order, args, found)
+        mismatch = _mismatch(want, actual, order, modes, found)
         tally = f"matched {hits} of {total} calls"
         return ScoreValue(
             hits / total if total else 1,

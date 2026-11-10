@@ -18,7 +18,7 @@ const fixture = JSON.parse(
 ) as {
   version: string;
   cases: PolicyCase[];
-  invalidOptions: { options: ToolPolicyOptions; error: string }[];
+  invalidOptions: { options: ToolPolicyOptions; error: string; type?: string }[];
 };
 
 const modelSpan: Span = {
@@ -59,9 +59,13 @@ describe('toolPolicy shared contract', () => {
     }
   });
 
-  it.each(fixture.invalidOptions)('rejects $options at construction', ({ options, error }) => {
-    expect(() => toolPolicy(options)).toThrow(error);
-  });
+  it.each(fixture.invalidOptions)(
+    'rejects $options at construction',
+    ({ options, error, type }) => {
+      expect(() => toolPolicy(options)).toThrow(error);
+      if (type === 'TypeError') expect(() => toolPolicy(options)).toThrow(TypeError);
+    },
+  );
 
   it.each([NaN, Infinity, -Infinity])('rejects non-finite maxCalls %s', (maxCalls) => {
     expect(() => toolPolicy({ maxCalls })).toThrow('maxCalls must be a finite integer');
@@ -72,6 +76,8 @@ describe('toolPolicy shared contract', () => {
     { forbidden: new Array<string>(1) },
     { maxCalls: 1, allowRepeated: null },
     { maxCalls: 1, forbidden: null },
+    { allowed: null, maxCalls: 1 },
+    { allowed: new Array<string>(1) },
   ])('rejects invalid names or option types $name', (options) => {
     expect(() => toolPolicy(options as ToolPolicyOptions)).toThrow(TypeError);
   });
@@ -79,6 +85,7 @@ describe('toolPolicy shared contract', () => {
   it('takes defaults for explicit undefined options', async () => {
     const scorer = toolPolicy({
       name: undefined,
+      allowed: undefined,
       forbidden: undefined,
       maxCalls: 0,
       allowRepeated: undefined,
@@ -92,6 +99,7 @@ describe('toolPolicy shared contract', () => {
       reason: 'allowed 0 tool calls',
     });
     expect(toolPolicy({ forbidden: ['delete'], maxCalls: undefined }).version).toBe('1');
+    expect(() => toolPolicy({ allowed: undefined })).toThrow('at least one restriction');
     expect(() => toolPolicy({ maxCalls: undefined, allowRepeated: undefined })).toThrow(
       'at least one restriction',
     );
@@ -105,6 +113,58 @@ describe('toolPolicy shared contract', () => {
     expect(
       await scorer.score({ evalCase: caseOf(), output: null, ctx, spans: [lookup('tool')] }),
     ).toMatchObject({ value: 0, pass: false, reason: 'call 1: forbidden tool "lookup"' });
+  });
+
+  it('snapshots the allowlist, including an empty list', async () => {
+    const allowed = ['lookup'];
+    const scorer = toolPolicy({ allowed });
+    allowed.splice(0, 1, 'delete');
+    expect(
+      await scorer.score({ evalCase: caseOf(), output: null, ctx, spans: [lookup('tool')] }),
+    ).toEqual({ value: 1, pass: true, reason: 'allowed 1 tool calls' });
+    const empty: string[] = [];
+    const denyAll = toolPolicy({ allowed: empty });
+    empty.push('lookup');
+    expect(
+      await denyAll.score({ evalCase: caseOf(), output: null, ctx, spans: [lookup('tool')] }),
+    ).toEqual({ value: 0, pass: false, reason: 'call 1: tool "lookup" is not allowed' });
+  });
+
+  it('infers an eval with an allowlist and classifies policy violations as failures', async () => {
+    const result = await runEval(
+      defineEval({
+        name: 'allowlist-policy',
+        dataset: {
+          cases: [
+            { id: 'missing', input: { kind: 'missing' } },
+            { id: 'model', input: { kind: 'model' } },
+            { id: 'tool', input: { kind: 'tool' } },
+            { id: 'invalid', input: { kind: 'invalid' } },
+          ],
+        },
+        task: (input, trial) => {
+          if (input.kind === 'model') trial.span(modelSpan);
+          if (input.kind === 'tool') trial.span(lookup('tool'));
+          if (input.kind === 'invalid') {
+            trial.span({
+              ...lookup('tool'),
+              attributes: { 'gen_ai.operation.name': 'execute_tool' },
+            });
+          }
+          return input.kind;
+        },
+        scorers: [toolPolicy({ allowed: [] })],
+      }),
+    );
+    expect(result.cases.map(({ outcome }) => outcome)).toEqual(['error', 'pass', 'fail', 'error']);
+    expect(result.cases[2]?.trials[0]?.scores[0]).toMatchObject({
+      name: 'tool-policy',
+      version: '1',
+      value: 0,
+      pass: false,
+      reason: 'call 1: tool "lookup" is not allowed',
+    });
+    expect(result.cases[3]?.trials[0]?.scores).toEqual([]);
   });
 
   it('classifies missing or malformed evidence as error, and policy violations as fail', async () => {

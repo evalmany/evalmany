@@ -58,6 +58,9 @@ def test_shared_policy_verdicts(row: dict[str, Any]) -> None:
 def test_invalid_options_fail_at_construction(row: dict[str, Any]) -> None:
     with pytest.raises((TypeError, ValueError), match=OPTIONS.get(row["error"], row["error"])):
         tool_policy(**_options(row["options"]))
+    if row.get("type") == "TypeError":
+        with pytest.raises(TypeError):
+            tool_policy(**_options(row["options"]))
 
 
 @pytest.mark.parametrize("maximum", [math.nan, math.inf, -math.inf])
@@ -91,6 +94,78 @@ def test_forbidden_snapshot_and_integral_float_limit() -> None:
     assert result.value == 0
     assert result.passed is False
     assert result.reason == 'call 1: forbidden tool "lookup"'
+
+
+def test_allowed_snapshot_and_tuple() -> None:
+    allowed = ["lookup"]
+    judge: Any = tool_policy(allowed=allowed)
+    allowed[:] = ["delete"]
+    ctx = TrialContext("case", 1, lambda *_: None)
+    ctx.span(_lookup("tool"))
+    result = judge.score(EvalCase("case", "question"), None, ctx)
+    assert (result.value, result.passed, result.reason) == (1, True, "allowed 1 tool calls")
+
+    empty: list[str] = []
+    deny_all: Any = tool_policy(allowed=empty)
+    empty.append("lookup")
+    result = deny_all.score(EvalCase("case", "question"), None, ctx)
+    assert (result.value, result.passed, result.reason) == (
+        0,
+        False,
+        'call 1: tool "lookup" is not allowed',
+    )
+
+    from_tuple: Any = tool_policy(allowed=("lookup",))
+    assert from_tuple.score(EvalCase("case", "question"), None, ctx).passed is True
+
+
+def test_none_allowlist_is_omitted() -> None:
+    with pytest.raises(TypeError, match="at least one restriction"):
+        tool_policy(allowed=None)
+    judge: Any = tool_policy(allowed=None, max_calls=1)
+    ctx = TrialContext("case", 1, lambda *_: None)
+    ctx.span(_lookup("tool"))
+    assert judge.score(EvalCase("case", "question"), None, ctx).passed is True
+
+
+def test_inferred_run_classifies_allowlist_violations_as_failures() -> None:
+    def task(input: dict[str, str], ctx: TrialContext) -> str:
+        if input["kind"] == "model":
+            ctx.span(MODEL)
+        if input["kind"] == "tool":
+            ctx.span(_lookup("tool"))
+        if input["kind"] == "invalid":
+            ctx.span(
+                {
+                    "name": "unnamed",
+                    "spanId": "tool",
+                    "attributes": {"gen_ai.operation.name": "execute_tool"},
+                    "status": "ok",
+                }
+            )
+        return input["kind"]
+
+    definition = EvalDefinition(
+        name="allowlist-policy",
+        dataset=Dataset(
+            cases=[
+                EvalCase(kind, {"kind": kind}) for kind in ("missing", "model", "tool", "invalid")
+            ],
+        ),
+        task=task,
+        scorers=[tool_policy(allowed=[])],
+    )
+    result = asyncio.run(run_eval(definition))
+    assert [case.outcome for case in result.cases] == ["error", "pass", "fail", "error"]
+    score = result.cases[2].trials[0].scores[0]
+    assert (score.name, score.version, score.value, score.passed, score.reason) == (
+        "tool-policy",
+        "1",
+        0,
+        False,
+        'call 1: tool "lookup" is not allowed',
+    )
+    assert result.cases[3].trials[0].scores == ()
 
 
 def test_inferred_run_distinguishes_missing_evidence_and_policy_failure() -> None:

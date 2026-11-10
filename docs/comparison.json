@@ -1570,25 +1570,29 @@
       "toolResults": {
         "feature": "Tool matching: tool results",
         "group": "Agents",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/47",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: the `OUTPUT` evaluation parameter of `ToolCorrectnessMetric` also requires the output of each called tool to match the output of the expected tool",
+          "value": "Python and TypeScript: the `OUTPUT` evaluation parameter of `ToolCorrectnessMetric` also requires the output of each called tool to match the output of the expected tool. It is off by default. The Python source compares the two outputs with plain equality in every mode (exact, partial and ordered), so it has no subset mode",
           "source": "https://deepeval.com/docs/metrics-tool-correctness",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/tool_correctness/tool_correctness.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "`toolCalls` matches names and arguments only. A recorded call has a `result` (`toolCalls(spans)` in core), but no scorer compares it",
+          "value": "`toolCalls({ results })` (`tool_calls(results=...)` in Python) compares the JSON result of each call. `'equal'` needs the same value, and `'subset'` allows extra object fields at every depth, with arrays of the same length and order. With either, every expected call needs a `result` (`null` is valid), and a recorded call with no result never matches, nor does a call whose span status is error. It works with every call order and independently of `args`. Strings compare as recorded: trialkit does not parse a JSON string, and whitespace counts. The default `'ignore'` skips results. A mismatch fails the scorer, and the value is the fraction of matched calls",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#agent-spans"
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#tool-call-results",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#spans-and-trajectories",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/tool-results.json",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/src/tool-calls.ts"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and packages/core/README.md; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/design.md, and the cited fixture and code files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1648,25 +1652,29 @@
       "toolPermission": {
         "feature": "Tool permission",
         "group": "Agents",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/47",
+        "status": "parity",
         "tool": {
-          "value": "Python, as a community metric: checks the called tools against an allowlist, a denylist or both, and a denial always wins. The score is authorized calls over calls, or 1 when no tool was called. The default threshold is 1",
+          "value": "Python, as a community metric: checks the called tools against an allowlist, a denylist or both, and needs at least one list. A denial always wins, so a tool on both lists is unauthorized. The score is the fraction of authorized calls, or 1 when no tool was called, and the default threshold is 1. The source compares names exactly",
           "source": "https://deepeval.com/docs/metrics-tool-permission",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/tool_permission/tool_permission.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations, which export no such metric; feature description, not a live integration test",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations, which export no such metric; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "`toolPolicy({ forbidden })` is a deny-list check that returns pass or fail on recorded tool calls, and a recorded trajectory with no tool call passes. It has no allowlist",
+          "value": "`toolPolicy({ allowed, forbidden })` (`tool_policy(allowed=..., forbidden=...)` in Python) checks recorded tool calls against an allowlist, a denylist or both, and needs at least one restriction. `allowed: []` permits no calls. A call outside `allowed` fails, and the reason names the first such call; a call to a forbidden tool fails too. A recorded trajectory with no tool call passes. The score is binary, 1 or 0, where DeepEval returns the fraction of authorized calls; at the default threshold of 1, both fail on any unauthorized call. A name on both lists is refused when you make the scorer, where DeepEval lets denial win. Both compare names as recorded: case-sensitive, with no trimming. `toolPolicy` also needs recorded spans: missing spans are an `error`, not a pass",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#score-the-session"
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#recorded-tool-policy",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#spans-and-trajectories",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/trajectory-policy.json",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/src/tool-policy.ts"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/design.md, and the cited fixture and code files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2239,7 +2247,9 @@
           "value": "`exact` compares JSON values deeply, strings included, with no model call. `ignoreCase` and `trim` are off by default, so a string matches only when every character matches. `trim: true` strips the whitespace at both ends of every string, which is what the DeepEval source does. `exact` also compares numbers, lists and objects",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#whole-string-and-json-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#whole-string-and-json-checks"
           ],
           "retrieved": "2026-11-09",
           "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
@@ -2262,10 +2272,12 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`regex` passes when the pattern finds a match anywhere in a string output. It is a search, not a full match. For a whole-string match, anchor the pattern: `^(?:pattern)$` in TypeScript without the `m` flag, and `\\A(?:pattern)\\Z` in Python, because Python's `$` also matches before a trailing newline. `regex` does not trim: pick the trimmed text with `output`",
+          "value": "`regex` passes when the pattern finds a match anywhere in a string output. It is a search, not a full match. For a whole-string match, anchor the pattern: `^(?:pattern)$` in TypeScript, and `\\A(?:pattern)\\Z` in Python, because Python's `$` also matches before a trailing newline. In TypeScript, keep the multiline flag off, because with it a match on one line of several passes. The group keeps alternatives inside the anchors. `regex` does not trim: pick the trimmed text with `output`",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#whole-string-and-json-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#whole-string-and-json-checks"
           ],
           "retrieved": "2026-11-09",
           "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
@@ -2285,12 +2297,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`schema` passes when a value satisfies any Standard Schema v1 validator, such as Zod, Valibot or ArkType; your app brings the library. To check JSON text, give `output` a function that parses it. A parse error is a failed score, not an `error`. In Python, pass an object with a `~standard` validate function, which wraps your own validator, for example a Pydantic model",
+          "value": "`schema` passes when a value satisfies any Standard Schema v1 validator, such as Zod, Valibot or ArkType; your app brings the library. To check JSON text, give `output` a function that parses it. A parse error is a failed score, not an `error`, and JSON that breaks the schema is a failed score too. In Python, pass an object with a `~standard` validate function, which wraps your own validator, for example a Pydantic model",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
             "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#scorers-deterministic-first",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#errors-and-failures"
+            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#errors-and-failures",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#whole-string-and-json-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#whole-string-and-json-checks"
           ],
           "retrieved": "2026-11-09",
           "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",

@@ -34,40 +34,72 @@ Exports: `exact`, `includes`, `regex`, `numeric`, `setMatch`, `toolCalls`, `tool
 
 Each factory returns version `'1'`, except `toolCalls` at `'2'`. All except `toolPolicy` accept an `output` picker (default: the output); all except `regex`, `schema`, and `toolPolicy` accept `expected` (default: the case's expected value). `expected` may be a constant or a picker called with the case's expected value, not the case; it is not called when that value is absent. Picker types can be inferred from an annotated parameter.
 
-| Option                           | Default            | Meaning                                                                                                |
-| -------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `name`                           | Factory name below | Scorer name; override for uniqueness.                                                                  |
-| `exact.ignoreCase`, `exact.trim` | `false`, `false`   | Apply to every string at any depth.                                                                    |
-| `includes.mode`                  | `'all'`            | `'all'` requires all expected strings; `'any'` requires one.                                           |
-| `includes.ignoreCase`            | `false`            | Compare without case.                                                                                  |
-| `regex.pattern`                  | Required           | `RegExp` to match; a copy resets global/sticky state on each call.                                     |
-| `numeric.tolerance`              | `0`                | Maximum absolute difference; finite and >= 0.                                                          |
-| `numeric.scale`                  | None               | Finite positive number for partial credit `max(0, 1 - difference / scale)`; otherwise value is 0 or 1. |
-| `setMatch.metric`                | `'f1'`             | `SetMetric`: `'f1'`, `'jaccard'`, `'precision'`, or `'recall'`.                                        |
-| `setMatch.threshold`             | `1`                | Minimum metric, from 0 through 1.                                                                      |
-| `toolCalls.order`                | `'exact'`          | `ToolCallOrder`: exact list, expected calls in order (`'inOrder'`), or in any order (`'any'`).         |
-| `toolCalls.args`                 | `'equal'`          | `ToolCallArgs`: `'equal'`, recursive object `'subset'` with equal arrays, or `'ignore'`.               |
-| `toolPolicy.forbidden`           | `[]`               | Case-sensitive non-empty names that must not be called.                                                |
-| `toolPolicy.maxCalls`            | No limit           | Maximum calls, a non-negative integer.                                                                 |
-| `toolPolicy.allowRepeated`       | `true`             | Allow repeated tool names with identical canonical JSON arguments.                                     |
-| `editDistance.threshold`         | `0.8`              | Minimum similarity, from 0 through 1.                                                                  |
-| `editDistance.ignoreCase`        | `false`            | Compare without case.                                                                                  |
-| `schema.schema`                  | Required           | A `StandardSchemaV1` validator, including async validators.                                            |
+| Option                           | Default            | Meaning                                                                                                          |
+| -------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `name`                           | Factory name below | Scorer name; override for uniqueness.                                                                            |
+| `exact.ignoreCase`, `exact.trim` | `false`, `false`   | Apply to every string at any depth.                                                                              |
+| `includes.mode`                  | `'all'`            | `'all'` requires all expected strings; `'any'` requires one.                                                     |
+| `includes.ignoreCase`            | `false`            | Compare without case.                                                                                            |
+| `regex.pattern`                  | Required           | `RegExp` to match; a copy resets global/sticky state on each call.                                               |
+| `numeric.tolerance`              | `0`                | Maximum absolute difference; finite and >= 0.                                                                    |
+| `numeric.scale`                  | None               | Finite positive number for partial credit `max(0, 1 - difference / scale)`; otherwise value is 0 or 1.           |
+| `setMatch.metric`                | `'f1'`             | `SetMetric`: `'f1'`, `'jaccard'`, `'precision'`, or `'recall'`.                                                  |
+| `setMatch.threshold`             | `1`                | Minimum metric, from 0 through 1.                                                                                |
+| `toolCalls.order`                | `'exact'`          | `ToolCallOrder`: exact list, expected calls in order (`'inOrder'`), or in any order (`'any'`).                   |
+| `toolCalls.args`                 | `'equal'`          | `ToolCallArgs`: `'equal'`, recursive object `'subset'` with equal arrays, or `'ignore'`.                         |
+| `toolCalls.results`              | `'ignore'`         | `'equal'` or recursive object `'subset'` compares JSON results, independent of `args`; `'ignore'` skips results. |
+| `toolPolicy.allowed`             | No allowlist       | Case-sensitive non-empty names that may be called; `[]` permits no calls.                                        |
+| `toolPolicy.forbidden`           | `[]`               | Case-sensitive non-empty names that must not be called.                                                          |
+| `toolPolicy.maxCalls`            | No limit           | Maximum calls, a non-negative integer.                                                                           |
+| `toolPolicy.allowRepeated`       | `true`             | Allow repeated tool names with identical canonical JSON arguments.                                               |
+| `editDistance.threshold`         | `0.8`              | Minimum similarity, from 0 through 1.                                                                            |
+| `editDistance.ignoreCase`        | `false`            | Compare without case.                                                                                            |
+| `schema.schema`                  | Required           | A `StandardSchemaV1` validator, including async validators.                                                      |
 
-| Scorer (default name)              | Result and limits                                                                                                                                                                             |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `exact` (`'exact'`)                | Deep equality of plain JSON values. `undefined` output does not match.                                                                                                                        |
-| `includes` (`'includes'`)          | String output and one non-empty expected string or non-empty array of them. `all` returns the fraction found; `any` returns 0 or 1.                                                           |
-| `regex` (`'regex'`)                | String output; value is 1 on a match, otherwise 0.                                                                                                                                            |
-| `numeric` (`'numeric'`)            | Finite numbers pass when absolute difference <= `tolerance`; `scale` changes the value, not the pass rule.                                                                                    |
-| `setMatch` (`'set-match'`)         | Compares sets of `SetItem` (strings or finite numbers); duplicates count once, bare strings are invalid, two empty sets score 1, and reasons list up to 10 missing and 10 extra items.        |
-| `toolCalls` (`'tool-calls'`)       | Compares `{ name, args? }` lists. Non-empty recorded spans take precedence over the output picker, even when they contain no tool calls; error spans count.                                   |
-| `toolPolicy` (`'tool-policy'`)     | Applies restrictions to recorded `execute_tool` spans, not output or expected values; value is 1 or 0.                                                                                        |
-| `editDistance` (`'edit-distance'`) | Similarity is `1 - levenshtein / longest` in code points, or 1 for two empty strings. No Unicode normalization; strings over 10000 code points throw `RangeError`. Computation blocks timers. |
-| `schema` (`'schema'`)              | Passes when the Standard Schema v1 validator returns no issues; failure reasons list up to five issues and paths.                                                                             |
+| Scorer (default name)              | Result and limits                                                                                                                                                                                  |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `exact` (`'exact'`)                | Deep equality of plain JSON values. `undefined` output does not match.                                                                                                                             |
+| `includes` (`'includes'`)          | String output and one non-empty expected string or non-empty array of them. `all` returns the fraction found; `any` returns 0 or 1.                                                                |
+| `regex` (`'regex'`)                | String output; value is 1 on a match, otherwise 0.                                                                                                                                                 |
+| `numeric` (`'numeric'`)            | Finite numbers pass when absolute difference <= `tolerance`; `scale` changes the value, not the pass rule.                                                                                         |
+| `setMatch` (`'set-match'`)         | Compares sets of `SetItem` (strings or finite numbers); duplicates count once, bare strings are invalid, two empty sets score 1, and reasons list up to 10 missing and 10 extra items.             |
+| `toolCalls` (`'tool-calls'`)       | Compares `{ name, args?, result? }` lists. Non-empty recorded spans take precedence over the output picker, even when they contain no tool calls; error spans match only when results are ignored. |
+| `toolPolicy` (`'tool-policy'`)     | Applies restrictions to recorded `execute_tool` spans, not output or expected values; value is 1 or 0.                                                                                             |
+| `editDistance` (`'edit-distance'`) | Similarity is `1 - levenshtein / longest` in code points, or 1 for two empty strings. No Unicode normalization; strings over 10000 code points throw `RangeError`. Computation blocks timers.      |
+| `schema` (`'schema'`)              | Passes when the Standard Schema v1 validator returns no issues; failure reasons list up to five issues and paths.                                                                                  |
 
 `toolCalls` requires the same list with `exact`; `inOrder` and `any` allow extras and require a non-empty expected list. Repeated expected calls require repeated matches. The score is matched calls divided by the longer list for `exact` (using their longest common subsequence), or by expected calls otherwise. Missing `args` means `{}`; explicit `null` is refused unless arguments are ignored. Arguments must be JSON objects, not JSON-encoded strings. Bad expected calls are errors; bad output calls fail.
 
-`toolPolicy` requires at least one active restriction and snapshots forbidden names. Repetition distinguishes missing arguments from `null` and `{}`; named error spans count. Missing/empty spans or an unnamed tool operation are errors; a model-only trajectory has zero tool calls and can pass.
+With `results: 'equal'` or `'subset'`, every expected call needs a JSON `result`; `null` is valid. A missing expected result is a dataset error. The scorer reads `gen_ai.tool.call.result` from spans, or `result` from output calls. A missing result or an error-status span never matches. Strings compare as recorded, without JSON parsing. Subsets use the same rules as `args`: object fields may have extras at every depth, but arrays must have the same length and order.
+
+```ts
+const requiredResult = toolCalls({
+  args: 'ignore',
+  results: 'subset',
+  expected: [{ name: 'lookup', result: { found: true } }],
+});
+```
+
+`toolPolicy` requires at least one active restriction and snapshots allowed and forbidden names. A name cannot be both allowed and forbidden. A call outside `allowed` fails and the reason names the first such call. Repetition distinguishes missing arguments from `null` and `{}`; named error spans count. Missing/empty spans or an unnamed tool operation are errors; a model-only trajectory has zero tool calls and can pass.
 
 A missing or undefined case expectation, or one rejected by a scorer's expected-value check, ends the trial in `error`. `schema` passes undefined output to its validator; other invalid output ordinarily fails the trial. Validator throws follow the shared [error rule](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors): infrastructure is `error`, other throws are `fail`. Reasons use safely described values, clipped to 200 characters.
+
+## Whole-string and JSON checks
+
+These checks need no extra option. Each snippet runs in `test/recipes.test.ts`.
+
+```ts
+import { exact, regex, schema } from '@trialkit/scorers';
+
+// Exact match: ignore whitespace at both ends of each string.
+const same = exact({ trim: true });
+
+// Whole-string pattern: the pattern must cover all of the output.
+const code = regex({ pattern: /^(?:[A-Z]{3}-\d{4})$/ });
+
+// JSON correctness: parse the output text, then check the value against a schema.
+const json = schema({ schema: person, output: (text: string) => JSON.parse(text) });
+```
+
+- `regex` finds a match anywhere in the output. Write `^(?:p)$` and keep the `m` flag off: with `m`, a match on one line of several passes. The group keeps `|` inside the anchors. `regex` does not trim; to trim first, add `output: (text: string) => text.trim()`.
+- `person` is any Standard Schema v1 validator. A `JSON.parse` error is a `fail` with its message as the reason, not an `error`. JSON that breaks the schema is a `fail` too.

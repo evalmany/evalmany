@@ -24,6 +24,16 @@ def _maximum(name: str, value: int | float | None) -> int | None:
     return int(number)
 
 
+def _names(name: str, option: str, values: Sequence[str]) -> frozenset[str]:
+    if not isinstance(values, list | tuple) or any(
+        not isinstance(tool_name, str) or tool_name == "" for tool_name in values
+    ):
+        raise TypeError(
+            f"{name}: {option} must be an array of non-empty names, got {describe_value(values)}"
+        )
+    return frozenset(values)
+
+
 def _policy_calls(name: str, spans: Sequence[Span]) -> list[ToolCall]:
     if not spans:
         raise misuse(TypeError(f"{name}: recorded spans are required"))
@@ -38,6 +48,20 @@ def _policy_calls(name: str, spans: Sequence[Span]) -> list[ToolCall]:
                 )
             )
     return calls
+
+
+def _allowlist_violation(
+    calls: Sequence[ToolCall], allowed: frozenset[str] | None, forbidden: frozenset[str]
+) -> str | None:
+    if allowed is None:
+        return None
+    for index, call in enumerate(calls, 1):
+        tool_name = call["name"]
+        if tool_name not in allowed:
+            if tool_name in forbidden:
+                return f"call {index}: forbidden tool {describe_value(tool_name)}"
+            return f"call {index}: tool {describe_value(tool_name)} is not allowed"
+    return None
 
 
 def _violation(
@@ -74,34 +98,37 @@ def _violation(
 def tool_policy(
     *,
     name: str = "tool-policy",
+    allowed: Sequence[str] | None = None,
     forbidden: Sequence[str] = (),
     max_calls: int | float | None = None,
     allow_repeated: bool = True,
 ) -> Scorer[Any, Any, Any]:
-    """Enforce forbidden names, a call limit, or no repeated name/JSON arguments."""
+    """Enforce allowed or forbidden names, a call limit, or no repeated calls."""
     if not isinstance(name, str) or name == "":
         raise TypeError(f"tool_policy: name must be a non-empty string, got {describe_value(name)}")
-    if not isinstance(forbidden, list | tuple) or any(
-        not isinstance(tool_name, str) or tool_name == "" for tool_name in forbidden
-    ):
-        raise TypeError(
-            f"{name}: forbidden must be an array of non-empty names, "
-            f"got {describe_value(forbidden)}"
-        )
+    permitted = _names(name, "allowed", allowed) if allowed is not None else None
+    blocked = _names(name, "forbidden", forbidden)
+    if allowed is not None and blocked:
+        for tool_name in allowed:
+            if tool_name in blocked:
+                raise TypeError(
+                    f"{name}: tool {describe_value(tool_name)} cannot be both allowed and forbidden"
+                )
     maximum = _maximum(name, max_calls)
     if not isinstance(allow_repeated, bool):
         raise TypeError(
             f"{name}: allow_repeated must be a boolean, got {describe_value(allow_repeated)}"
         )
-    blocked = frozenset(forbidden)
-    if not blocked and maximum is None and allow_repeated:
+    if permitted is None and not blocked and maximum is None and allow_repeated:
         raise TypeError(f"{name}: set at least one restriction")
 
     @scorer(name=name, version="1")
     def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         spans = ctx.spans
         calls = _policy_calls(name, spans)
-        reason = _violation(calls, spans, blocked, maximum, allow_repeated=allow_repeated)
+        reason = _allowlist_violation(calls, permitted, blocked)
+        if reason is None:
+            reason = _violation(calls, spans, blocked, maximum, allow_repeated=allow_repeated)
         passed = reason is None
         return ScoreValue(int(passed), passed, reason or f"allowed {len(calls)} tool calls")
 

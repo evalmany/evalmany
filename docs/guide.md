@@ -370,6 +370,8 @@ const maxWords: Scorer<string, { summary: string }> = {
 
 The [scorers reference](../packages/scorers/README.md) lists every scorer, option and default.
 
+For a whole-string pattern, an exact match without surrounding whitespace, or a JSON check, see the recipes for [TypeScript](../packages/scorers/README.md#whole-string-and-json-checks) and [Python](../python/scorers/README.md#whole-string-and-json-checks).
+
 ## Judges for free text, with a calibration
 
 Use a judge only when deterministic checks cannot decide whether output meets a free-text rule.

@@ -1,0 +1,357 @@
+import { readFileSync } from 'node:fs';
+import { defineEval, runEval, type Span } from '@trialkit/core';
+import { describe, expect, it } from 'vitest';
+import { type ToolCall, type ToolCallsOptions, toolCalls } from '../src/index.js';
+import { caseOf, ctx, scoreOf } from './helpers.js';
+
+interface ResultCase {
+  name: string;
+  options: ToolCallsOptions<unknown, unknown>;
+  expected: ToolCall[];
+  output?: unknown;
+  spans?: Span[];
+  pass?: boolean;
+  value?: number;
+  reasonIncludes?: string[];
+  error?: string;
+  outcome?: 'error';
+}
+
+const fixture = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/tool-results.json', import.meta.url), 'utf8'),
+) as {
+  version: string;
+  cases: ResultCase[];
+  invalidOptions: { results: unknown; error: string }[];
+};
+
+const lookup: ToolCall = { name: 'lookup', result: 42 };
+
+function span(status: 'ok' | 'error', result: Record<string, unknown> = {}): Span {
+  return {
+    name: 'lookup',
+    spanId: 'tool',
+    status,
+    attributes: {
+      'gen_ai.operation.name': 'execute_tool',
+      'gen_ai.tool.name': 'lookup',
+      ...result,
+    },
+  } as Span;
+}
+
+describe('toolCalls shared result contract', () => {
+  it.each(fixture.cases)('$name', async (row) => {
+    const scorer = toolCalls(row.options);
+    expect(scorer.version).toBe(fixture.version);
+    const score = () =>
+      scorer.score({
+        evalCase: caseOf(row.expected),
+        output: row.output,
+        ctx,
+        ...(row.spans !== undefined && { spans: row.spans }),
+      });
+    if (row.error !== undefined) {
+      await expect(async () => score()).rejects.toThrow(TypeError);
+      await expect(async () => score()).rejects.toThrow(row.error);
+      expect(() => toolCalls({ ...row.options, expected: row.expected })).toThrow(row.error);
+    } else {
+      const result = await score();
+      expect(result).toMatchObject({ value: row.value, pass: row.pass });
+      for (const text of row.reasonIncludes ?? []) expect(result.reason).toContain(text);
+    }
+  });
+
+  it.each(fixture.invalidOptions)('rejects results=$results at creation', ({ results, error }) => {
+    expect(() => toolCalls({ results: results as never })).toThrow(TypeError);
+    expect(() => toolCalls({ results: results as never })).toThrow(error);
+  });
+
+  it.each(fixture.cases.filter((row) => row.outcome !== undefined))(
+    '$name under runEval',
+    async (row) => {
+      const result = await runEval(
+        defineEval({
+          name: 'mixed-tool-result-faults',
+          dataset: { cases: [{ id: 'mixed', input: 'question', expected: row.expected }] },
+          task: () => row.output,
+          scorers: [toolCalls(row.options)],
+        }),
+      );
+      expect(result.cases[0]?.outcome).toBe(row.outcome);
+      expect(result.cases[0]?.reason).toContain(row.error);
+    },
+  );
+});
+
+describe('toolCalls result options', () => {
+  it('uses ignore for an explicit undefined results option', async () => {
+    const options = {};
+    Object.assign(options, { results: undefined });
+    expect(await scoreOf(toolCalls(options), [{ name: 'lookup' }], [lookup])).toMatchObject({
+      value: 1,
+      pass: true,
+    });
+  });
+
+  it('does not read ignored results', async () => {
+    const call = {
+      name: 'lookup',
+      get result(): unknown {
+        throw new Error('ignored result was read');
+      },
+    };
+    expect(await scoreOf(toolCalls(), [call], [call])).toMatchObject({ pass: true });
+  });
+
+  it.each([null, false, 0, '', [], {}])('accepts the JSON result %j', async (result) => {
+    const call = { name: 'lookup', result };
+    expect(await scoreOf(toolCalls({ results: 'equal' }), [call], [call])).toMatchObject({
+      value: 1,
+      pass: true,
+    });
+  });
+
+  it('uses canonical JSON for result values', async () => {
+    const actual = {
+      name: 'lookup',
+      result: { at: new Date('2024-05-01T10:00:00.000Z'), omitted: undefined },
+    };
+    const wanted = { name: 'lookup', result: { at: '2024-05-01T10:00:00.000Z' } };
+    expect(await scoreOf(toolCalls({ results: 'equal' }), [actual], [wanted])).toMatchObject({
+      pass: true,
+    });
+  });
+
+  it('snapshots a fixed expected result', async () => {
+    const value = { id: 42 };
+    const expected = [{ name: 'lookup', result: value }];
+    const scorer = toolCalls({ results: 'equal', expected });
+    value.id = 43;
+    expect(await scoreOf(scorer, [{ name: 'lookup', result: { id: 42 } }])).toMatchObject({
+      pass: true,
+    });
+  });
+
+  it('reads result fields from the output and expected pickers', async () => {
+    const scorer = toolCalls({
+      results: 'equal',
+      output: (output: { calls: ToolCall[] }) => output.calls,
+      expected: (expected: { calls: ToolCall[] }) => expected.calls,
+    });
+    expect(await scoreOf(scorer, { calls: [lookup] }, { calls: [lookup] })).toMatchObject({
+      pass: true,
+    });
+  });
+
+  it('uses recorded results without calling the output picker', async () => {
+    const scorer = toolCalls({
+      results: 'equal',
+      expected: [lookup],
+      output: () => {
+        throw new Error('output picker was called');
+      },
+    });
+    expect(
+      await scorer.score({
+        evalCase: caseOf(),
+        output: null,
+        ctx,
+        spans: [span('ok', { 'gen_ai.tool.call.result': 42 })],
+      }),
+    ).toMatchObject({ pass: true });
+  });
+
+  it('does not treat an extra output error field as a span status', async () => {
+    const call = { ...lookup, error: true };
+    expect(await scoreOf(toolCalls({ results: 'equal' }), [call], [lookup])).toMatchObject({
+      pass: true,
+    });
+  });
+
+  it('clips both result descriptions in mismatch reasons', async () => {
+    const result = await scoreOf(
+      toolCalls({ results: 'equal' }),
+      [{ name: 'lookup', result: 'a'.repeat(1000) }],
+      [{ name: 'lookup', result: 'b'.repeat(1000) }],
+    );
+    expect(result.pass).toBe(false);
+    expect(result.reason).toContain('…');
+    expect(result.reason).not.toContain('a'.repeat(201));
+    expect(result.reason).not.toContain('b'.repeat(201));
+    expect(result.reason?.length).toBeLessThan(500);
+  });
+
+  it('runs the result-checking README example', async () => {
+    const requiredResult = toolCalls({
+      args: 'ignore',
+      results: 'subset',
+      expected: [{ name: 'lookup', result: { found: true } }],
+    });
+    expect(
+      await scoreOf(requiredResult, [{ name: 'lookup', result: { found: true, id: 42 } }]),
+    ).toMatchObject({ pass: true });
+    expect(
+      await scoreOf(requiredResult, [{ name: 'lookup', result: { found: false } }]),
+    ).toMatchObject({ pass: false });
+  });
+});
+
+describe('toolCalls result validation', () => {
+  const circular: { self?: unknown } = {};
+  circular.self = circular;
+  let deep: unknown = {};
+  for (let index = 0; index < 600; index++) deep = { next: deep };
+
+  it.each([
+    ['undefined', undefined],
+    ['NaN', NaN],
+    ['infinity', Infinity],
+    ['bigint', 2n],
+    ['function', () => 42],
+    ['symbol', Symbol('result')],
+    ['map', new Map()],
+    ['nested non-JSON', { value: new Set() }],
+    ['circular value', circular],
+    ['deep value', deep],
+  ])('refuses a non-JSON %s result', async (_label, result) => {
+    const call = { name: 'lookup', result };
+    const scorer = toolCalls({ results: 'equal' });
+    await expect(scoreOf(scorer, [call], [lookup])).rejects.toThrow(
+      /^tool-calls: output call 1 \(lookup\): result is not JSON:/,
+    );
+    expect(() => toolCalls({ results: 'subset', expected: [call] })).toThrow(
+      /^tool-calls: expected call 1 \(lookup\): result is not JSON:/,
+    );
+  });
+
+  it('does not convert an invalid recorded undefined result to null', async () => {
+    const scorer = toolCalls({ results: 'equal', expected: [{ name: 'lookup', result: null }] });
+    await expect(async () =>
+      scorer.score({
+        evalCase: caseOf(),
+        output: null,
+        ctx,
+        spans: [span('ok', { 'gen_ai.tool.call.result': undefined })],
+      }),
+    ).rejects.toThrow('result is not JSON');
+  });
+
+  it('ignores non-JSON results by default', async () => {
+    const call = { name: 'lookup', result: circular };
+    expect(await scoreOf(toolCalls(), [call], [call])).toMatchObject({ pass: true });
+  });
+});
+
+function nestedValue(leaf: object, levels: number, kind: 'arrays' | 'objects'): unknown {
+  let value: unknown = leaf;
+  for (let level = 1; level < levels; level++) {
+    value = kind === 'arrays' ? [value] : { k: value };
+  }
+  return value;
+}
+
+describe.each(['args', 'result'] as const)('toolCalls deep %s', (field) => {
+  it.each([
+    ['equal', 'objects'],
+    ['equal', 'arrays'],
+    ['subset', 'objects'],
+    ['subset', 'arrays'],
+  ] as const)('compares 500 levels with %s and %s', async (mode, kind) => {
+    const actualLeaf: { value: boolean; extra?: number } = { value: true };
+    if (mode === 'subset') actualLeaf.extra = 1;
+    const wrapArgs = field === 'args' && kind === 'arrays';
+    const levels = wrapArgs ? 499 : 500;
+    let wantedValue = nestedValue({ value: true }, levels, kind);
+    let actualValue = nestedValue(actualLeaf, levels, kind);
+    if (wrapArgs) {
+      wantedValue = { k: wantedValue };
+      actualValue = { k: actualValue };
+    }
+    const wantedCall = { name: 'lookup', [field]: wantedValue };
+    const actualCall = { name: 'lookup', [field]: actualValue };
+    const scorer = toolCalls({
+      args: field === 'args' ? mode : 'ignore',
+      results: field === 'result' ? mode : 'ignore',
+    });
+    expect(await scoreOf(scorer, [actualCall], [wantedCall])).toMatchObject({
+      value: 1,
+      pass: true,
+    });
+    actualLeaf.value = false;
+    expect(await scoreOf(scorer, [actualCall], [wantedCall])).toMatchObject({
+      value: 0,
+      pass: false,
+    });
+    await expect(
+      scoreOf(scorer, [{ name: 'lookup', [field]: { k: actualValue } }], [wantedCall]),
+    ).rejects.toThrow('nested deeper than 500 levels');
+  });
+});
+
+describe('toolCalls results under runEval', () => {
+  it('infers call pickers and separates dataset mistakes from wrong answers', async () => {
+    const result = await runEval(
+      defineEval({
+        name: 'tool-results',
+        dataset: {
+          cases: [
+            'pass',
+            'missing-expected',
+            'missing-actual',
+            'error-span',
+            'wrong',
+            'non-json',
+          ].map((kind) => ({
+            id: kind,
+            input: { kind },
+            expected: kind === 'missing-expected' ? [{ name: 'lookup' }] : [lookup],
+          })),
+        },
+        task: (input, trial) => {
+          if (input.kind === 'missing-actual') trial.span(span('ok'));
+          if (input.kind === 'error-span') {
+            trial.span(span('error', { 'gen_ai.tool.call.result': 42 }));
+          }
+          let value: unknown = 42;
+          if (input.kind === 'wrong') value = 43;
+          if (input.kind === 'non-json') value = 2n;
+          return { calls: [{ name: 'lookup', result: value }] };
+        },
+        scorers: [
+          toolCalls({ results: 'equal', output: (output: { calls: ToolCall[] }) => output.calls }),
+        ],
+      }),
+    );
+    expect(result.cases.map(({ outcome }) => outcome)).toEqual([
+      'pass',
+      'error',
+      'fail',
+      'fail',
+      'fail',
+      'fail',
+    ]);
+    expect(result.cases[1]?.reason).toContain('result is required');
+    expect(result.cases[2]?.trials[0]?.scores[0]?.reason).toContain('no recorded result');
+    expect(result.cases[3]?.trials[0]?.scores[0]?.reason).toContain('span status is error');
+    expect(result.cases[5]?.reason).toContain('result is not JSON');
+  });
+
+  it('classifies a non-JSON expected-picker result as error', async () => {
+    const result = await runEval(
+      defineEval({
+        name: 'tool-results-picker',
+        dataset: { cases: [{ id: 'lookup', input: 'question', expected: 42 }] },
+        task: () => [lookup],
+        scorers: [
+          toolCalls({
+            results: 'equal',
+            expected: (value: number) => [{ name: 'lookup', result: BigInt(value) }],
+          }),
+        ],
+      }),
+    );
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(result.cases[0]?.reason).toContain('expected call 1 (lookup): result is not JSON');
+  });
+});
