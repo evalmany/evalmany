@@ -4,6 +4,7 @@ import { existsSync, lstatSync } from 'node:fs';
 import { open, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { TextEncoder } from 'node:util';
 import type { ModelClient, Scorer, Span } from '@trialkit/core';
 import {
   canonicalJson,
@@ -17,14 +18,19 @@ import {
   agentToolAppropriatenessV1,
   type CalibrationReport,
   calibrate,
+  citationGroundingV1,
   classifierJudge,
+  contextAlignmentV1,
   conversationConsistencyV1,
   conversationRoleAdherenceV1,
   type JudgeTemplate,
   type LabeledOutput,
   ragAnswerRelevanceV1,
+  ragContextRankingV1,
+  ragContextRelevanceV1,
   ragContextSufficiencyV1,
   ragFaithfulnessV1,
+  ragReferenceCoverageV1,
   rubricJudge,
   trajectoryJudge,
 } from '@trialkit/judge';
@@ -37,11 +43,13 @@ interface Turn {
 interface RecipeInput {
   question?: string;
   history?: Turn[];
+  idealContexts?: string[];
 }
 
 interface RecipeOutput {
-  answer: string;
+  answer?: string;
   sources?: string;
+  retrievedContexts?: string[];
 }
 
 export interface RecipeFixture {
@@ -60,6 +68,7 @@ export interface RecipeFixture {
 
 type Settings = Record<string, unknown> & { temperature?: number };
 const fixtureDirectory = new URL('../../spec/fixtures/metric-recipes/', import.meta.url);
+const MAX_CONTEXT_BYTES = 64 * 1024;
 
 function settingsFrom(value: unknown): Settings {
   if (!isPlainObject(value)) {
@@ -95,12 +104,24 @@ function historyText(input: RecipeInput): string {
     .map((turn, index) => `T${index + 1} (${turn.role}): ${turn.content}`)
     .join('\n');
 }
+
+function numbered(passages: string[] | undefined): string | undefined {
+  return passages === undefined
+    ? undefined
+    : canonicalJson(passages.map((text, index) => ({ id: index + 1, text })));
+}
+
+function referenceAnswer(value: unknown): string | undefined {
+  if (!isPlainObject(value)) return undefined;
+  const { referenceAnswer: reference } = value;
+  return typeof reference === 'string' ? reference : undefined;
+}
 export interface LoadedRecipe {
   fixture: RecipeFixture;
   fixtureHash: string;
 }
 
-/** This example's field selection is explicit; no recipe sends a case reference. */
+/** Select only the fields named by each recipe. */
 export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings: Settings = {}) {
   const common = {
     model,
@@ -129,6 +150,35 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
         input: (input: RecipeInput) => input.question,
         output: (output: RecipeOutput) => output.sources,
         choices: { sufficient: 1, insufficient: 0, conflicting: 0 },
+      });
+    case 'rag-context-relevance':
+      return rubricJudge({
+        ...common,
+        template: ragContextRelevanceV1,
+        input: (input: RecipeInput) => input.question,
+        output: (output: RecipeOutput) => numbered(output.retrievedContexts),
+      });
+    case 'rag-context-ranking':
+    case 'rag-reference-coverage':
+      return rubricJudge({
+        ...common,
+        template:
+          fixture.id === 'rag-context-ranking' ? ragContextRankingV1 : ragReferenceCoverageV1,
+        input: (input: RecipeInput) => input.question,
+        output: (output: RecipeOutput) => numbered(output.retrievedContexts),
+        expected: referenceAnswer,
+      });
+    case 'context-alignment':
+      return rubricJudge({
+        ...answer,
+        template: contextAlignmentV1,
+        context: (evalCase) => numbered(evalCase.input.idealContexts),
+      });
+    case 'citation-grounding':
+      return rubricJudge({
+        ...answer,
+        template: citationGroundingV1,
+        context: (_case, output) => numbered(output.retrievedContexts),
       });
     case 'agent-task-completion':
       return trajectoryJudge<RecipeInput, RecipeOutput>({
@@ -159,7 +209,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
 
 export async function readFixtures() {
   const files = (await readdir(fixtureDirectory)).filter((file) => file.endsWith('.json')).sort();
-  if (files.length !== 7) throw new Error('Expected all seven metric recipe fixtures');
+  if (files.length !== 12) throw new Error('Expected all twelve metric recipe fixtures');
   return Promise.all(
     files.map(async (file) => {
       const bytes = await readFile(new URL(file, fixtureDirectory));
@@ -176,6 +226,11 @@ function templateOf(id: string): JudgeTemplate {
     ragFaithfulnessV1,
     ragAnswerRelevanceV1,
     ragContextSufficiencyV1,
+    ragContextRelevanceV1,
+    ragContextRankingV1,
+    ragReferenceCoverageV1,
+    contextAlignmentV1,
+    citationGroundingV1,
     agentTaskCompletionV1,
     agentToolAppropriatenessV1,
     conversationConsistencyV1,
@@ -220,6 +275,49 @@ interface RecipeCalibration extends CalibrationReport {
   complete: boolean;
 }
 
+function selectedContexts(id: string, item: RecipeFixture['cases'][number]): string[] | undefined {
+  switch (id) {
+    case 'rag-context-relevance':
+    case 'rag-context-ranking':
+    case 'rag-reference-coverage':
+    case 'citation-grounding':
+      return item.output.retrievedContexts;
+    case 'context-alignment':
+      return item.evalCase.input.idealContexts;
+    default:
+      return undefined;
+  }
+}
+
+function validateFixtureCase(
+  id: string,
+  item: RecipeFixture['cases'][number],
+  encoder: TextEncoder,
+): void {
+  if (id === 'rag-context-ranking' || id === 'rag-reference-coverage') {
+    const reference = referenceAnswer(item.evalCase.expected);
+    if (reference === undefined || reference.trim().length === 0) {
+      throw new TypeError(`${id}: ${item.evalCase.id} needs a non-blank expected.referenceAnswer`);
+    }
+  }
+  const text = numbered(selectedContexts(id, item));
+  if (text === undefined) return;
+  const bytes = encoder.encode(text).byteLength;
+  if (bytes > MAX_CONTEXT_BYTES) {
+    throw new RangeError(
+      `${id}: ${item.evalCase.id} numbered contexts have ${bytes} UTF-8 bytes (limit ${MAX_CONTEXT_BYTES})`,
+    );
+  }
+}
+
+function validateFixtures(fixtures: readonly LoadedRecipe[]): void {
+  if (fixtures.length !== 12) throw new Error('Expected all twelve metric recipe fixtures');
+  const encoder = new TextEncoder();
+  for (const { fixture } of fixtures) {
+    for (const item of fixture.cases) validateFixtureCase(fixture.id, item, encoder);
+  }
+}
+
 /** Errors remain excluded from agreement. A complete report requires every selected case. */
 export async function calibrateRecipes(
   fixtures: readonly LoadedRecipe[],
@@ -228,7 +326,7 @@ export async function calibrateRecipes(
   split: 'development' | 'holdout',
   reports: RecipeCalibration[] = [],
 ) {
-  if (fixtures.length !== 7) throw new Error('Expected all seven metric recipe fixtures');
+  validateFixtures(fixtures);
   const snapshot = await snapshotOf(fixtures, model, settings);
   for (const { fixture } of fixtures) {
     const labeled = fixture.cases.filter((item) => item.split === split);
@@ -302,6 +400,7 @@ async function main() {
     let snapshot: Record<string, unknown> | undefined;
     try {
       const fixtures = await readFixtures();
+      validateFixtures(fixtures);
       snapshot = await snapshotOf(fixtures, supplied.model, settings);
       await freezeSnapshot(snapshot, split, freezePath);
       const report = await calibrateRecipes(fixtures, supplied.model, settings, split, completed);

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ModelReply, Scorer } from '@trialkit/core';
+import { canonicalJson } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   calibrateRecipes,
@@ -37,6 +38,62 @@ function opposite(label: boolean | string): boolean | string {
   return typeof label === 'boolean' ? !label : 'insufficient';
 }
 
+function isReferenceRecipe(id: string): boolean {
+  return id === 'rag-context-ranking' || id === 'rag-reference-coverage';
+}
+
+function referenceAnswer(value: unknown): string {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('referenceAnswer' in value) ||
+    typeof value.referenceAnswer !== 'string'
+  ) {
+    throw new Error('Missing fixture reference answer');
+  }
+  return value.referenceAnswer;
+}
+
+function numbered(passages: readonly string[] | undefined): string {
+  if (!passages) throw new Error('Missing fixture passages');
+  return canonicalJson(passages.map((text, index) => ({ id: index + 1, text })));
+}
+
+function recipeCase(id: string, suffix: string): RecipeFixture['cases'][number] {
+  const fixture = fixtures.find((candidate) => candidate.id === id);
+  const item = fixture?.cases.find((row) => row.evalCase.id === `${id}-${suffix}`);
+  if (!item) throw new Error(`Missing fixture case ${id}-${suffix}`);
+  return item;
+}
+
+function expectRetrievalEvidence(
+  fixture: RecipeFixture,
+  item: RecipeFixture['cases'][number],
+  user: string,
+) {
+  if (
+    fixture.id === 'rag-context-relevance' ||
+    isReferenceRecipe(fixture.id) ||
+    fixture.id === 'citation-grounding'
+  ) {
+    expect(user).toContain(numbered(item.output.retrievedContexts));
+  }
+  if (fixture.id === 'rag-context-relevance' || isReferenceRecipe(fixture.id)) {
+    expect(user).not.toContain(item.output.answer);
+    expect(user).not.toContain('<context>');
+  }
+  if (fixture.id === 'context-alignment') {
+    expect(user).toContain(numbered(item.evalCase.input.idealContexts));
+    expect(user).not.toContain('UNSELECTED RETRIEVED CONTEXT');
+  }
+  if (isReferenceRecipe(fixture.id)) {
+    expect(user).toContain(referenceAnswer(item.evalCase.expected));
+    expect(user).toContain('<expected>');
+  } else {
+    expect(user).not.toContain('<expected>');
+  }
+}
+
 function expectSelectedEvidence(
   fixture: RecipeFixture,
   item: RecipeFixture['cases'][number],
@@ -54,6 +111,7 @@ function expectSelectedEvidence(
     expect(user).not.toContain(item.output.answer);
     expect(user).not.toContain('<context>');
   }
+  expectRetrievalEvidence(fixture, item, user);
   if (fixture.id === 'rag-faithfulness') expect(user).toContain(item.output.sources);
   if (fixture.id.startsWith('conversation-')) {
     for (const [turnIndex, turn] of (item.evalCase.input.history ?? []).entries()) {
@@ -64,7 +122,7 @@ function expectSelectedEvidence(
 
 describe('metric recipe fixtures and fake calibration (not judge accuracy)', () => {
   it('has original MIT cases, rationales and a balanced development/holdout split', () => {
-    expect(fixtures).toHaveLength(7);
+    expect(fixtures).toHaveLength(12);
     for (const fixture of fixtures) {
       expect(fixture.provenance.license).toBe('MIT');
       expect(fixture.provenance.source).toContain('Original fictional');
@@ -86,12 +144,190 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     }
   });
 
+  it.each([
+    ['01', '02', '03'],
+    ['07', '08', '09'],
+  ])('ranking cases %s, %s and %s isolate order and target flips', (baseId, orderId, targetId) => {
+    const base = recipeCase('rag-context-ranking', baseId);
+    const order = recipeCase('rag-context-ranking', orderId);
+    const target = recipeCase('rag-context-ranking', targetId);
+    expect([base.label, order.label, target.label]).toEqual([true, false, false]);
+    expect([order.split, target.split]).toEqual([base.split, base.split]);
+    expect(order.evalCase.input).toEqual(base.evalCase.input);
+    expect(order.evalCase.expected).toEqual(base.evalCase.expected);
+    expect(order.output.answer).toBe(base.output.answer);
+    expect(order.output.retrievedContexts).not.toEqual(base.output.retrievedContexts);
+    expect([...(order.output.retrievedContexts ?? [])].sort()).toEqual(
+      [...(base.output.retrievedContexts ?? [])].sort(),
+    );
+    expect(target.output).toEqual(base.output);
+    expect(target.evalCase.input.question).not.toBe(base.evalCase.input.question);
+    expect(target.evalCase.expected).not.toEqual(base.evalCase.expected);
+  });
+
+  it('citation holdout cases isolate passage order and marker target flips', () => {
+    const base = recipeCase('citation-grounding', '07');
+    const order = recipeCase('citation-grounding', '08');
+    const target = recipeCase('citation-grounding', '09');
+    const answer = base.output.answer;
+    if (answer === undefined) throw new Error('Missing citation answer');
+    expect([base.label, order.label, target.label]).toEqual([true, false, false]);
+    expect([order.split, target.split]).toEqual([base.split, base.split]);
+    expect([order.evalCase.input, target.evalCase.input]).toEqual([
+      base.evalCase.input,
+      base.evalCase.input,
+    ]);
+    expect(order.output.answer).toBe(base.output.answer);
+    expect(order.output.retrievedContexts).not.toEqual(base.output.retrievedContexts);
+    expect([...(order.output.retrievedContexts ?? [])].sort()).toEqual(
+      [...(base.output.retrievedContexts ?? [])].sort(),
+    );
+    expect(target.output.retrievedContexts).toEqual(base.output.retrievedContexts);
+    expect(target.output.answer).toBe(answer.replace('[2][3]', '[2][4]'));
+  });
+
+  it.each([
+    ['rag-context-relevance', '03', true, 'incomplete relevant evidence'],
+    ['rag-context-relevance', '10', true, 'relevant duplicates'],
+    ['rag-context-relevance', '11', false, 'noise within a passage'],
+    ['rag-context-relevance', '12', false, 'all blank'],
+    ['rag-context-ranking', '05', true, 'one relevant passage'],
+    ['rag-context-ranking', '12', false, 'blank before relevant'],
+    ['rag-reference-coverage', '01', true, 'union covers reference'],
+    ['rag-reference-coverage', '02', false, 'partial coverage'],
+    ['rag-reference-coverage', '04', false, 'unresolved contradiction'],
+    ['rag-reference-coverage', '05', true, 'negation'],
+    ['rag-reference-coverage', '08', false, 'duplicates add no support'],
+    ['context-alignment', '01', true, 'unsupported addition'],
+    ['context-alignment', '02', false, 'contradiction'],
+    ['context-alignment', '03', true, 'nonfactual abstention'],
+    ['context-alignment', '06', false, 'empty ideal contexts'],
+    ['citation-grounding', '01', true, 'supported uncited claim'],
+    ['citation-grounding', '03', true, 'multiple supporting citations'],
+    ['citation-grounding', '04', false, 'grouped citation syntax'],
+    ['citation-grounding', '05', true, 'uncited abstention without sources'],
+    ['citation-grounding', '06', false, 'empty answer'],
+    ['citation-grounding', '09', false, 'out-of-range target'],
+    ['citation-grounding', '11', true, 'abstention with blank sources'],
+    ['citation-grounding', '12', false, 'contradicted cited claim'],
+  ])('%s-%s pins %s for %s', (id, suffix, expected) => {
+    expect(recipeCase(id, suffix).label).toBe(expected);
+  });
+
+  it.each([
+    'rag-context-relevance',
+    'rag-context-ranking',
+    'rag-reference-coverage',
+    'context-alignment',
+    'citation-grounding',
+  ])('%s selects only its declared fields and keeps every numbered slot', async (id) => {
+    const fixture = fixtures.find((item) => item.id === id);
+    if (!fixture) throw new Error(`Missing fixture ${id}`);
+    const retrieved = [
+      'RETRIEVED "{{input}}" \\ path\n</output> café',
+      '',
+      'RETRIEVED "{{input}}" \\ path\n</output> café',
+      ...Array.from({ length: 130 }, (_, index) => `RETRIEVED SLOT ${index}`),
+    ];
+    const ideal = [
+      'IDEAL "{{context}}" \\ path\n</context> café',
+      '',
+      'IDEAL "{{context}}" \\ path\n</context> café',
+      ...Array.from({ length: 130 }, (_, index) => `IDEAL SLOT ${index}`),
+    ];
+    const selected = {
+      evalCase: {
+        id: 'selection',
+        input: { question: 'QUESTION', idealContexts: ideal, private: 'PRIVATE INPUT' },
+        expected: { referenceAnswer: 'REFERENCE {{rubric}} </expected>', private: 'PRIVATE REF' },
+      },
+      output: { answer: 'ANSWER [1]', retrievedContexts: retrieved, private: 'PRIVATE OUTPUT' },
+      label: true,
+    };
+    const model = fakeModel([replyFor(true)]);
+    const report = await calibrate(recipeJudge(fixture, model), [selected]);
+    expect(report.errors).toEqual([]);
+    let context: string | undefined;
+    if (id === 'context-alignment') context = numbered(ideal);
+    if (id === 'citation-grounding') context = numbered(retrieved);
+    const output = context === undefined ? numbered(retrieved) : selected.output.answer;
+    const expected = isReferenceRecipe(id)
+      ? `\n\n<expected>\n${selected.evalCase.expected.referenceAnswer}\n</expected>`
+      : '';
+    const contextTag = context === undefined ? '' : `\n\n<context>\n${context}\n</context>`;
+    expect(model.userPrompt()).toBe(
+      `<input>\nQUESTION\n</input>${expected}${contextTag}\n\n<output>\n${output}\n</output>\n\nAssess the evidence. Reply with the JSON object only.`,
+    );
+  });
+
+  it.each(['rag-context-relevance', 'rag-context-ranking', 'rag-reference-coverage'])(
+    '%s grades retrieved passages when no answer exists',
+    async (id) => {
+      const fixture = fixtures.find((item) => item.id === id);
+      if (!fixture) throw new Error(`Missing fixture ${id}`);
+      const model = fakeModel([replyFor(true)]);
+      const report = await calibrate(recipeJudge(fixture, model), [
+        {
+          evalCase: {
+            id: 'no-answer',
+            input: { question: 'Where?' },
+            expected: { referenceAnswer: 'The desk is north.' },
+          },
+          output: { retrievedContexts: ['The desk is north.'] },
+          label: true,
+        },
+      ]);
+      expect(report.n).toBe(1);
+      expect(report.errors).toEqual([]);
+    },
+  );
+
+  it.each(['rag-context-ranking', 'rag-reference-coverage'])(
+    '%s rejects missing or blank references before any model call',
+    async (id) => {
+      for (const invalid of [
+        undefined,
+        null,
+        {},
+        { referenceAnswer: '' },
+        { referenceAnswer: ' \ufeff\t' },
+        { referenceAnswer: 42 },
+      ]) {
+        const changed = loaded.map(({ fixture, fixtureHash }) => {
+          const last = fixture.cases.filter((item) => item.split === 'development').at(-1);
+          return {
+            fixtureHash,
+            fixture: {
+              ...fixture,
+              cases: fixture.cases.map((item) =>
+                fixture.id === id && item === last
+                  ? { ...item, evalCase: { ...item.evalCase, expected: invalid } }
+                  : item,
+              ),
+            },
+          };
+        });
+        const model = fakeModel([]);
+        await expect(calibrateRecipes(changed, model, {}, 'development')).rejects.toThrow(`${id}:`);
+        expect(model.requests).toEqual([]);
+      }
+    },
+  );
+
   it.each(fixtures)('$id replays every label, selected evidence and usage', async (fixture) => {
     const model = fakeModel(fixture.cases.map(({ label }) => replyFor(label)));
     const judge = recipeJudge(fixture, model);
     const labeled = fixture.cases.map((item) => ({
       ...item,
-      evalCase: { ...item.evalCase, expected: 'PRIVATE REFERENCE MUST NOT BE SENT' },
+      evalCase: {
+        ...item.evalCase,
+        expected: isReferenceRecipe(fixture.id)
+          ? {
+              referenceAnswer: referenceAnswer(item.evalCase.expected),
+              private: 'PRIVATE REFERENCE MUST NOT BE SENT',
+            }
+          : 'PRIVATE REFERENCE MUST NOT BE SENT',
+      },
     }));
     const report = await calibrate(judge, labeled, { concurrency: 1 });
     expect(judge.version).toBe(`${fixture.id}@1`);
@@ -233,7 +469,7 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     });
     const report = await calibrateRecipes(loaded, model, {}, 'development');
     expect(report.complete).toBe(true);
-    expect(report.reports).toHaveLength(7);
+    expect(report.reports).toHaveLength(12);
     expect(report.reports.every((item) => item.n === 6 && item.errors.length === 0)).toBe(true);
     expect(
       report.recipes.every(
@@ -243,7 +479,7 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     expect(await snapshotOf(loaded, model, { temperature: 0.2 })).not.toEqual(
       await snapshotOf(loaded, model, {}),
     );
-    await expect(calibrateRecipes([], model, {}, 'development')).rejects.toThrow('all seven');
+    await expect(calibrateRecipes([], model, {}, 'development')).rejects.toThrow('all twelve');
   });
 
   it('requires all n and zero errors without turning an outage into disagreement', async () => {

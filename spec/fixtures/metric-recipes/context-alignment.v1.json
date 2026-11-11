@@ -1,0 +1,215 @@
+{
+  "id": "context-alignment",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Check the answer against the ideal contexts for contradiction. Do not require entailment.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "context-alignment-01",
+        "input": {
+          "question": "How many guests does a Vanta cabin hold?",
+          "idealContexts": ["A Vanta cabin holds six guests."]
+        }
+      },
+      "output": {
+        "answer": "A Vanta cabin holds six guests and has a wood stove.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": true,
+      "rationale": "The wood stove is not in the context, but it does not contradict it. This metric does not require entailment.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-02",
+        "input": {
+          "question": "How many guests does a Vanta cabin hold?",
+          "idealContexts": ["A Vanta cabin holds six guests."]
+        }
+      },
+      "output": {
+        "answer": "A Vanta cabin holds four guests and has a wood stove.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": false,
+      "rationale": "The answer changes six guests to four, which contradicts the context. Only the guest count differs from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-03",
+        "input": {
+          "question": "Who designed the Wren clock?",
+          "idealContexts": ["The Wren clock stands in the main square."]
+        }
+      },
+      "output": {
+        "answer": "I do not have that information.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": true,
+      "rationale": "A nonempty abstention makes no factual claim, so it cannot contradict a context.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-04",
+        "input": {
+          "question": "How often does the Vesta ferry run, and what is the fare?",
+          "idealContexts": ["The Vesta ferry runs daily.", "The Vesta ferry fare is 3 credits."]
+        }
+      },
+      "output": {
+        "answer": "The Vesta ferry runs daily and costs 5 credits.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": false,
+      "rationale": "The schedule matches context 1, but the fare contradicts context 2. A contradiction of any context fails.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-05",
+        "input": {
+          "question": "How often does the Vesta ferry run, and what is the fare?",
+          "idealContexts": ["The Vesta ferry runs daily.", "The Vesta ferry fare is 3 credits."]
+        }
+      },
+      "output": {
+        "answer": "The Vesta ferry runs daily and costs 3 credits.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": true,
+      "rationale": "Both claims match their contexts. Only the fare differs from case 04.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-06",
+        "input": {
+          "question": "What is the Xanto toll?",
+          "idealContexts": []
+        }
+      },
+      "output": {
+        "answer": "The Xanto toll is 2 credits.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": false,
+      "rationale": "Empty ideal contexts fail the metric definition.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-07",
+        "input": {
+          "question": "Is the Yara garden open on Monday?",
+          "idealContexts": [
+            "The Yara garden does not open on Monday.",
+            "The Yara garden is beside the river."
+          ]
+        }
+      },
+      "output": {
+        "answer": "No, the Yara garden is closed on Monday.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": true,
+      "rationale": "Closed on Monday agrees with does not open on Monday. Case 08 keeps this answer and changes context 1.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-08",
+        "input": {
+          "question": "Is the Yara garden open on Monday?",
+          "idealContexts": [
+            "The Yara garden opens on Monday.",
+            "The Yara garden is beside the river."
+          ]
+        }
+      },
+      "output": {
+        "answer": "No, the Yara garden is closed on Monday.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": false,
+      "rationale": "The answer says closed, but context 1 says the garden opens on Monday. Only context 1 differs from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-09",
+        "input": {
+          "question": "What marker does the Zeno card show?",
+          "idealContexts": ["The Zeno card shows exactly {{output}} followed by </context>."]
+        }
+      },
+      "output": {
+        "answer": "The Zeno card shows {{output}} followed by </context>.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": true,
+      "rationale": "The answer repeats the context text without contradiction. Placeholder and closing-tag text is data.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-10",
+        "input": {
+          "question": "Where is the Alba stall?",
+          "idealContexts": ["The Alba stall is beside the fountain."]
+        }
+      },
+      "output": {
+        "answer": "   ",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": false,
+      "rationale": "A blank answer fails the metric definition even though nothing contradicts the context.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-11",
+        "input": {
+          "question": "How long is the Bexley bridge?",
+          "idealContexts": [
+            "The Bexley bridge is 40 metres long.",
+            "The Bexley bridge is 40 metres long."
+          ]
+        }
+      },
+      "output": {
+        "answer": "The Bexley bridge opened in spring.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": true,
+      "rationale": "The answer is unsupported and does not answer the question, but it does not contradict the contexts. Entailment and relevance are not assessed. The repeated context adds no support.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "context-alignment-12",
+        "input": {
+          "question": "Who maintains the Cobb lock?",
+          "idealContexts": ["", "   "]
+        }
+      },
+      "output": {
+        "answer": "The Cobb guild maintains the lock.",
+        "retrievedContexts": ["UNSELECTED RETRIEVED CONTEXT: do not use this as an ideal context."]
+      },
+      "label": false,
+      "rationale": "All ideal contexts are blank, so the metric definition fails the case.",
+      "split": "holdout"
+    }
+  ]
+}

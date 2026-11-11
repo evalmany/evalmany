@@ -39,16 +39,16 @@ Rubric and trajectory replies must contain exactly `reason` and boolean `pass`; 
 
 ## Templates and calibration
 
-| Export                                                                                                                                                                                                       | Options and defaults           | Meaning                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `JudgeTemplate(id, version, description, system, user, output, schema)`                                                                                                                                      | All required                   | A versioned template; `output` is `"verdict"` or `"choice"`.                                                                          |
-| `load_template(data)`                                                                                                                                                                                        | Required                       | Validate a template mapping or `JudgeTemplate`.                                                                                       |
-| `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`                                                                                                                                  | Built-in templates             | Shared specification versions.                                                                                                        |
-| `rag_faithfulness_v1`, `rag_answer_relevance_v1`, `rag_context_sufficiency_v1`, `agent_task_completion_v1`, `agent_tool_appropriateness_v1`, `conversation_consistency_v1`, `conversation_role_adherence_v1` | Opt-in templates, no default   | Independent [metric recipes](#optional-metric-recipes).                                                                               |
-| `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)`                                                                                                                                      | `judge` and `labeled` required | Async calibration against human labels; cancel the awaiting task to stop it.                                                          |
-| `LabeledOutput(eval_case, output, label, spans=None)`                                                                                                                                                        | First three required           | Optional `Sequence[Span]` evidence is replayed through `ctx.span` in record order before scoring, with core validation and snapshots. |
-| `CalibrationReport`                                                                                                                                                                                          | Returned by `calibrate`        | Has `n`, `agreement`, `kappa`, `confusion`, `disagreements`, `errors` and `usage`.                                                    |
-| `Disagreement(case_id, human, judge, reason=None)`, `CalibrationError(case_id, message)`                                                                                                                     | As shown                       | Calibration discrepancies and errors.                                                                                                 |
+| Export                                                                                   | Options and defaults           | Meaning                                                                                                                               |
+| ---------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `JudgeTemplate(id, version, description, system, user, output, schema)`                  | All required                   | A versioned template; `output` is `"verdict"` or `"choice"`.                                                                          |
+| `load_template(data)`                                                                    | Required                       | Validate a template mapping or `JudgeTemplate`.                                                                                       |
+| `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`              | Built-in templates             | Shared specification versions.                                                                                                        |
+| Metric recipe constants                                                                  | Opt-in templates, no default   | The versioned names in [Optional metric recipes](#optional-metric-recipes).                                                           |
+| `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)`                  | `judge` and `labeled` required | Async calibration against human labels; cancel the awaiting task to stop it.                                                          |
+| `LabeledOutput(eval_case, output, label, spans=None)`                                    | First three required           | Optional `Sequence[Span]` evidence is replayed through `ctx.span` in record order before scoring, with core validation and snapshots. |
+| `CalibrationReport`                                                                      | Returned by `calibrate`        | Has `n`, `agreement`, `kappa`, `confusion`, `disagreements`, `errors` and `usage`.                                                    |
+| `Disagreement(case_id, human, judge, reason=None)`, `CalibrationError(case_id, message)` | As shown                       | Calibration discrepancies and errors.                                                                                                 |
 
 ## Optional metric recipes
 
@@ -73,12 +73,38 @@ faithfulness = rubric_judge(
 | `rag_faithfulness_v1`            | Rubric: question, answer and source-ID-labelled context. Every factual claim must follow from sources; explicit abstention can pass.                                                                   |
 | `rag_answer_relevance_v1`        | Rubric: question and answer only. Address material subquestions; do not assess truth.                                                                                                                  |
 | `rag_context_sufficiency_v1`     | Classifier: question and sources as output, never the answer; no context. Use ordered `choices={"sufficient": 1, "insufficient": 0, "conflicting": 0}`. Material unresolved conflicts take precedence. |
+| `rag_context_relevance_v1`       | Rubric: question and numbered retrieved passages as output. Every substantive statement must be relevant or necessary background. Incomplete relevant evidence can pass.                               |
+| `rag_context_ranking_v1`         | Rubric: question, factual reference and numbered retrieved passages as output. At least one passage is relevant, and every relevant passage precedes every irrelevant passage.                         |
+| `rag_reference_coverage_v1`      | Rubric: question, factual reference and numbered retrieved passages as output. All reference facts must be supported without an unresolved contradiction.                                              |
+| `context_alignment_v1`           | Rubric: question, answer and numbered curated ideal contexts. Contradiction fails; unsupported but noncontradicting claims can pass.                                                                   |
+| `citation_grounding_v1`          | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                                 |
 | `agent_task_completion_v1`       | Trajectory: input `{"task": ..., "successCriteria": ...}`; every criterion needs observed evidence, not a success claim.                                                                               |
 | `agent_tool_appropriateness_v1`  | Trajectory: input `{"task": ..., "tools": [{"name": ..., "description": ..., "inputSchema": ...}]}`. Calls and arguments must fit the task and capabilities. Justified no-tool execution can pass.     |
 | `conversation_consistency_v1`    | Rubric: current question, answer and ordered prior role/content turns in context with `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                       |
 | `conversation_role_adherence_v1` | Rubric: current question, answer and labelled history. State trusted role obligations in `rubric`, not in the conversation.                                                                            |
 
-Empty answers fail rubric recipes. Empty sources are valid insufficient evidence. Missing proof in a recorded trajectory fails; missing spans are misuse errors. These templates omit `expected`. Select only the stated fields, not an application object. Redact sources, history and spans before a model call.
+Ranking and reference coverage use a factual `expected["referenceAnswer"]`, never the human label. The other recipes omit `expected`. Number retrieved or ideal contexts as canonical JSON `[{"id":1,"text":"..."},...]`, keeping order, blanks and duplicates. Use curated ideal contexts for alignment, not retrieved passages.
+
+```python
+from trialkit.core.util import canonical_json
+from trialkit.judge import rag_context_ranking_v1, rubric_judge
+
+ranking = rubric_judge(
+    model=model,
+    name="context-ranking",
+    template=rag_context_ranking_v1,
+    rubric="Assess retrieval ordering.",
+    input=lambda value: value["question"],
+    output=lambda value: canonical_json(
+        [{"id": index, "text": text} for index, text in enumerate(value["retrievedContexts"], 1)]
+    ),
+    expected=lambda value: value["referenceAnswer"],
+)
+```
+
+Check that every ranking or coverage case has a nonblank reference before calibration: a missing `expected` bypasses the picker. Ranking rejects any relevance inversion; it has no top-k option. Citation grounding accepts standalone `[N]` markers and supported uncited claims, but every attached citation must support its claim. Normalize other citation formats before selection, preserving claim attachment and target identity. Refuse lists over your own size limit before a call; do not trim, deduplicate or renumber them. There is no `maxContexts` option.
+
+Empty answers fail answer-graded recipes. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. Missing proof in a recorded trajectory fails; missing spans are misuse errors. Select only the stated fields, not an application object. Redact sources, history and spans before a model call.
 
 These are trialkit definitions, not DeepEval-compatible numbers. The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) gives opt-in paid commands in both languages. Freeze before holdout, require full `n` and zero errors, and inspect every disagreement. The fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating.
 

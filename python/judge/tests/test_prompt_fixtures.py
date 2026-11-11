@@ -16,15 +16,20 @@ from trialkit.judge import (
     ModelRequest,
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
+    citation_grounding_v1,
     classifier_judge,
     classifier_v1,
     classifier_v2,
+    context_alignment_v1,
     conversation_consistency_v1,
     conversation_role_adherence_v1,
     from_function,
     rag_answer_relevance_v1,
+    rag_context_ranking_v1,
+    rag_context_relevance_v1,
     rag_context_sufficiency_v1,
     rag_faithfulness_v1,
+    rag_reference_coverage_v1,
     rubric_judge,
     rubric_v1,
     rubric_v2,
@@ -49,6 +54,11 @@ TEMPLATES = (
     rag_faithfulness_v1,
     rag_answer_relevance_v1,
     rag_context_sufficiency_v1,
+    rag_context_ranking_v1,
+    rag_context_relevance_v1,
+    rag_reference_coverage_v1,
+    context_alignment_v1,
+    citation_grounding_v1,
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
     conversation_consistency_v1,
@@ -74,6 +84,8 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
         options["template"] = next(template for template in TEMPLATES if template.id == row["id"])
     if row["context"] is not None:
         options["context"] = lambda _case, _output: row["context"]
+    if row.get("id") in {"rag-context-ranking", "rag-reference-coverage"}:
+        options["expected"] = lambda value: value["referenceAnswer"]
     judge: Any
     if row["kind"] == "trajectory":
         judge = trajectory_judge(**options)
@@ -100,6 +112,11 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
         assert requests[0].temperature is None
         assert "PRIVATE REFERENCE MUST NOT BE SENT" not in row["user"]
         assert "PRIVATE ATTRIBUTE MUST NOT BE SENT" not in row["user"]
+        if row["id"] in {"rag-context-ranking", "rag-reference-coverage"}:
+            assert row["expected"]["referenceAnswer"] in row["user"]
+            assert "<expected>" in row["user"]
+        else:
+            assert "<expected>" not in row["user"]
         assert ("<context>" in row["user"]) == (row["context"] is not None)
     if row.get("transcript"):
         assert row["transcript"] in requests[0].messages[1].content

@@ -3,7 +3,7 @@ import type { Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { classifierJudge, rubricJudge, trajectoryJudge } from '../src/index.js';
 import * as shipped from '../src/templates.js';
-import { aCase, fakeContext, fakeModel, promptHashOf } from './helpers.js';
+import { aCase, type FakeModel, fakeContext, fakeModel, promptHashOf } from './helpers.js';
 
 interface PromptCase {
   id?: string;
@@ -33,6 +33,33 @@ const cases = ['cases.json', 'metric-recipes.json'].flatMap(
     ) as PromptCase[],
 );
 
+function referenceAnswer(value: unknown): string {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('referenceAnswer' in value) ||
+    typeof value.referenceAnswer !== 'string'
+  ) {
+    throw new Error('Expected a reference answer');
+  }
+  return value.referenceAnswer;
+}
+
+function expectSchemaAndPrivacy(row: PromptCase, model: FakeModel) {
+  if (!row.schema) return;
+  expect(model.requests[0]?.jsonSchema).toEqual({ name: row.id, schema: row.schema });
+  expect(model.requests[0]).not.toHaveProperty('temperature');
+  expect(model.userPrompt()).not.toContain('PRIVATE REFERENCE MUST NOT BE SENT');
+  expect(model.userPrompt()).not.toContain('PRIVATE ATTRIBUTE MUST NOT BE SENT');
+  if (row.id === 'rag-context-ranking' || row.id === 'rag-reference-coverage') {
+    expect(model.userPrompt()).toContain(referenceAnswer(row.expected));
+    expect(model.userPrompt()).toContain('<expected>');
+  } else {
+    expect(model.userPrompt()).not.toContain('<expected>');
+  }
+  expect(model.userPrompt().includes('<context>')).toBe(row.context !== null);
+}
+
 describe('shared assembled prompts', () => {
   it.each(cases)('$id $kind version $version', async (row) => {
     const reply =
@@ -45,6 +72,9 @@ describe('shared assembled prompts', () => {
       model,
       rubric: row.rubric,
       ...(row.context !== null && { context: () => row.context as string }),
+      ...((row.id === 'rag-context-ranking' || row.id === 'rag-reference-coverage') && {
+        expected: referenceAnswer,
+      }),
       ...(template && { template }),
     };
     const makeJudge = () => {
@@ -64,13 +94,7 @@ describe('shared assembled prompts', () => {
     expect(model.systemPrompt()).toBe(row.system);
     expect(model.userPrompt()).toBe(row.user);
     expect(promptHashOf(score)).toBe(row.promptHash);
-    if (row.schema) {
-      expect(model.requests[0]?.jsonSchema).toEqual({ name: row.id, schema: row.schema });
-      expect(model.requests[0]).not.toHaveProperty('temperature');
-      expect(model.userPrompt()).not.toContain('PRIVATE REFERENCE MUST NOT BE SENT');
-      expect(model.userPrompt()).not.toContain('PRIVATE ATTRIBUTE MUST NOT BE SENT');
-      expect(model.userPrompt().includes('<context>')).toBe(row.context !== null);
-    }
+    expectSchemaAndPrivacy(row, model);
     if (row.transcript) expect(model.userPrompt()).toContain(row.transcript);
   });
 });

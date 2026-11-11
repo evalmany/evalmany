@@ -93,12 +93,37 @@ const faithfulness = rubricJudge({
 | `ragFaithfulnessV1`           | Rubric: question, answer, source-ID-labelled context. All claims must follow from sources; explicit abstention can pass.                                                                            |
 | `ragAnswerRelevanceV1`        | Rubric: question and answer, no context. Cover material subquestions; truth is not assessed.                                                                                                        |
 | `ragContextSufficiencyV1`     | Classifier: question and sources as output; never the answer. No context. Use ordered `choices: { sufficient: 1, insufficient: 0, conflicting: 0 }`. Unresolved material conflicts take precedence. |
+| `ragContextRelevanceV1`       | Rubric: question and numbered retrieved passages as output. Every substantive statement must be relevant or necessary background. Incomplete relevant evidence can pass.                            |
+| `ragContextRankingV1`         | Rubric: question, factual reference and numbered retrieved passages as output. At least one passage is relevant, and every relevant passage precedes every irrelevant passage.                      |
+| `ragReferenceCoverageV1`      | Rubric: question, factual reference and numbered retrieved passages as output. All reference facts must be supported without an unresolved contradiction.                                           |
+| `contextAlignmentV1`          | Rubric: question, answer and numbered curated ideal contexts. Contradiction fails; unsupported but noncontradicting claims can pass.                                                                |
+| `citationGroundingV1`         | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                              |
 | `agentTaskCompletionV1`       | Trajectory: input `{ task, successCriteria }`; every criterion needs recorded confirmation, not a success claim.                                                                                    |
 | `agentToolAppropriatenessV1`  | Trajectory: input `{ task, tools: [{ name, description, inputSchema }] }`; fit calls and arguments to task and capabilities. Justified no-tool execution can pass.                                  |
 | `conversationConsistencyV1`   | Rubric: current question, answer and prior turns as context, ordered and labelled `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                        |
 | `conversationRoleAdherenceV1` | Rubric: current question, answer and labelled history. State trusted role obligations in the required `rubric`, not in the conversation.                                                            |
 
-Empty answers fail rubric recipes. Empty sources are valid insufficient evidence. A recorded trajectory without proof fails; missing spans are misuse errors. No recipe sends `expected`. Select only the named fields, not an entire application object. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes) defines the boundaries.
+Ranking and reference coverage use a factual `expected.referenceAnswer`, never the human label. The other recipes omit `expected`. Number retrieved or ideal context lists as canonical JSON `[{"id":1,"text":"..."},...]`, keeping order, blanks and duplicates. Use curated ideal contexts for alignment, not retrieved passages.
+
+```ts
+import { canonicalJson } from '@trialkit/core/util';
+import { ragContextRankingV1, rubricJudge } from '@trialkit/judge';
+
+const ranking = rubricJudge({
+  model,
+  name: 'context-ranking',
+  template: ragContextRankingV1,
+  rubric: 'Assess retrieval ordering.',
+  input: (input: { question: string }) => input.question,
+  output: (output: { retrievedContexts: string[] }) =>
+    canonicalJson(output.retrievedContexts.map((text, index) => ({ id: index + 1, text }))),
+  expected: (expected: { referenceAnswer: string }) => expected.referenceAnswer,
+});
+```
+
+Check that every ranking or coverage case has a nonblank reference before calibration: a missing `expected` bypasses the picker. Ranking rejects any relevance inversion; it has no top-k option. Citation grounding accepts standalone `[N]` markers and supported uncited claims, but every attached citation must support its claim. Normalize other citation formats before selection, preserving claim attachment and target identity. Refuse lists over your own size limit before a call; do not trim, deduplicate or renumber them. There is no `maxContexts` option.
+
+Empty answers fail answer-graded recipes. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. A recorded trajectory without proof fails; missing spans are misuse errors. Select only the named fields, not an entire application object. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes) defines each boundary.
 
 The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) has opt-in paid commands for TypeScript and Python. Freeze before holdout; require full `n` and zero errors, and inspect every disagreement. Its tiny fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating. Redact sources, history and spans before sending them to a model.
 

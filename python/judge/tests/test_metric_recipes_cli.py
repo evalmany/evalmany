@@ -96,6 +96,27 @@ def generate(request: ModelRequest) -> ModelReply:
     return module_path
 
 
+def override_fixture(module_path: Path, recipe_id: str, change: str) -> None:
+    source = module_path.read_text(encoding="utf-8")
+    module_path.write_text(
+        source
+        + f"""
+import json as _json
+from pathlib import Path as _Path
+_original_read_bytes = _Path.read_bytes
+def _read_fixture(path):
+    content = _original_read_bytes(path)
+    if path.parent.name != "metric-recipes" or path.name != {recipe_id + ".v1.json"!r}:
+        return content
+    fixture = _json.loads(content)
+{indent(change, "    ")}
+    return _json.dumps(fixture, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+_Path.read_bytes = _read_fixture
+""",
+        encoding="utf-8",
+    )
+
+
 def run_calibration(directory: Path, module_path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
@@ -113,14 +134,122 @@ def run_calibration(directory: Path, module_path: Path) -> subprocess.CompletedP
     )
 
 
+@pytest.mark.parametrize(
+    ("recipe_id", "field"),
+    [
+        ("rag-context-relevance", 'row["output"]["retrievedContexts"]'),
+        ("rag-context-ranking", 'row["output"]["retrievedContexts"]'),
+        ("rag-reference-coverage", 'row["output"]["retrievedContexts"]'),
+        ("context-alignment", 'row["evalCase"]["input"]["idealContexts"]'),
+        ("citation-grounding", 'row["output"]["retrievedContexts"]'),
+    ],
+)
+def test_oversized_selected_list_is_refused_before_freeze_and_calls(
+    tmp_path: Path, recipe_id: str, field: str
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        f'row = next(item for item in fixture["cases"] if item["split"] == "holdout")\n'
+        f'{field} = ["é" * 32768]',
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert f"{recipe_id}-07" in report["error"]
+    assert "numbered contexts" in report["error"]
+    assert "65536" in report["error"]
+    assert not report["completed"]
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_context_byte_boundary_preserves_text_or_refuses_before_calls(
+    tmp_path: Path, extra: int
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "rag-context-ranking",
+        "global _expected_text\n"
+        'row = next(item for item in fixture["cases"] if item["split"] == "development")\n'
+        'budget = 65536 - len(b\'[{"id":1,"text":""}]\')\n'
+        f'_expected_text = "é" * (budget // 2) + "x" * (budget % 2 + {extra})\n'
+        'row["output"]["retrievedContexts"] = [_expected_text]',
+    )
+    source = module_path.read_text(encoding="utf-8")
+    module_path.write_text(
+        source
+        + """
+_checked = False
+def checked_generate(request):
+    global _checked
+    if not _checked and request.json_schema["name"] == "rag-context-ranking":
+        _checked = True
+        if _expected_text not in request.messages[1].content:
+            raise RuntimeError("Context was trimmed")
+    return generate(request)
+model = from_function("fake:cli", checked_generate)
+""",
+        encoding="utf-8",
+    )
+    result = run_calibration(tmp_path, module_path)
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    if extra == 0:
+        assert result.returncode == 0, result.stderr
+        assert report["complete"]
+        assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 72
+    else:
+        assert result.returncode != 0
+        assert "65537" in report["error"]
+        assert not (tmp_path / "freeze.json").exists()
+        assert not module_path.with_suffix(".calls").exists()
+
+
+def test_context_alignment_ignores_oversized_unselected_retrieved_list(tmp_path: Path) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "context-alignment",
+        'fixture["cases"][0]["output"]["retrievedContexts"] = ["é" * 32768]',
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode == 0, result.stderr
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["complete"]
+
+
+@pytest.mark.parametrize("recipe_id", ["rag-context-ranking", "rag-reference-coverage"])
+def test_bad_holdout_reference_is_refused_during_development_before_freeze_and_calls(
+    tmp_path: Path, recipe_id: str
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        'row = next(item for item in fixture["cases"] if item["split"] == "holdout")\n'
+        'row["evalCase"]["expected"]["referenceAnswer"] = "  "',
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert f"{recipe_id}-07" in report["error"]
+    assert "expected.referenceAnswer" in report["error"]
+    assert not report["completed"]
+
+
 def test_supplied_dataclass_model_imports_and_writes_a_complete_report(tmp_path: Path) -> None:
     module_path = write_fake_model(tmp_path, use_dataclass=True)
     result = run_calibration(tmp_path, module_path)
     assert result.returncode == 0, result.stderr
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert report["complete"]
-    assert len(report["reports"]) == 7
-    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 42
+    assert len(report["reports"]) == 12
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 72
 
 
 @pytest.mark.parametrize("kind", ["file", "directory"])
@@ -154,7 +283,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
     assert result.returncode != 0
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert "Calibration is incomplete" in report["error"]
-    assert len(report["completed"]) == 7
+    assert len(report["completed"]) == 12
     frozen = json.loads((tmp_path / "freeze.json").read_text(encoding="utf-8"))
     assert report["split"] == "development"
     assert report["model"] == frozen["model"] == "fake:cli"
@@ -167,7 +296,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
         }
     )
     assert report["recipes"] == frozen["recipes"]
-    assert len(report["recipes"]) == 7
+    assert len(report["recipes"]) == 12
     for recipe in report["recipes"]:
         assert recipe["template"] == f"{recipe['id']}@1"
         assert recipe["fixtureRevision"] == "1"

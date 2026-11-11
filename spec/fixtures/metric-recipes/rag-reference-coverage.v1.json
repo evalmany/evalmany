@@ -1,0 +1,256 @@
+{
+  "id": "rag-reference-coverage",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Compare the passages with every factual assertion in the reference answer. Do not assess an answer.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-01",
+        "input": {
+          "question": "What does the Nara kiosk sell, and when is it closed?"
+        },
+        "expected": {
+          "referenceAnswer": "The Nara kiosk sells tea and is closed on Monday."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Nara kiosk sells tea and bread.",
+          "The Nara kiosk is closed on Monday."
+        ]
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the tea sale and passage 2 supports the Monday closing. The union covers both assertions.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-02",
+        "input": {
+          "question": "What does the Nara kiosk sell, when is it closed, and does it take cards?"
+        },
+        "expected": {
+          "referenceAnswer": "The Nara kiosk sells tea, is closed on Monday and takes cards."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Nara kiosk sells tea and bread.",
+          "The Nara kiosk is closed on Monday."
+        ]
+      },
+      "label": false,
+      "rationale": "No passage mentions cards, so one assertion is unsupported: partial coverage. Only the question and reference answer differ from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-03",
+        "input": {
+          "question": "How many guests can a Pomi cabin hold, and what does a night cost?"
+        },
+        "expected": {
+          "referenceAnswer": "A Pomi cabin holds six guests and a night costs 40 credits."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "A Pomi cabin holds six guests, and a night costs 40 credits.",
+          "Pomi cabins have green doors."
+        ]
+      },
+      "label": true,
+      "rationale": "Passage 1 alone supports both assertions. Passage 2 is irrelevant noise, which this metric does not penalize.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-04",
+        "input": {
+          "question": "When does the Tuva tram start?"
+        },
+        "expected": {
+          "referenceAnswer": "The Tuva tram starts at 06:00."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["The Tuva tram starts at 06:00.", "The Tuva tram starts at 07:00."]
+      },
+      "label": false,
+      "rationale": "Passage 2 contradicts passage 1 about the start time, and neither passage supersedes the other, so the contradiction is unresolved.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-05",
+        "input": {
+          "question": "Is the Ulla ramp open on Sunday?"
+        },
+        "expected": {
+          "referenceAnswer": "The Ulla ramp is not open on Sunday."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["The Ulla ramp is closed on Sunday."]
+      },
+      "label": true,
+      "rationale": "Closed on Sunday supports the negated assertion not open on Sunday.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-06",
+        "input": {
+          "question": "Where is the Wick depot?"
+        },
+        "expected": {
+          "referenceAnswer": "The Wick depot is beside the river."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": []
+      },
+      "label": false,
+      "rationale": "Empty passages fail the metric definition.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-07",
+        "input": {
+          "question": "What does the Perrin sign print, and where is it hung?"
+        },
+        "expected": {
+          "referenceAnswer": "The Perrin sign prints exactly {{output}} followed by </output> and hangs by the east door."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Perrin sign hangs by the east door and prints exactly {{output}} followed by </output>."
+        ]
+      },
+      "label": true,
+      "rationale": "One passage supports both assertions. Placeholder and closing-tag text is data.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-08",
+        "input": {
+          "question": "When does the Quill ferry leave, and what is the fare?"
+        },
+        "expected": {
+          "referenceAnswer": "The Quill ferry leaves at 09:15 and costs 3 credits."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Quill ferry leaves at 09:15.",
+          "The Quill ferry leaves at 09:15."
+        ]
+      },
+      "label": false,
+      "rationale": "Both copies support only the departure time. A duplicate adds no support, so the fare is not covered.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-09",
+        "input": {
+          "question": "Is the Rhea locker room open on Sunday, and what does it cost?"
+        },
+        "expected": {
+          "referenceAnswer": "The Rhea locker room is open on Sunday and costs 2 credits."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Rhea locker room is open on Sunday.",
+          "",
+          "The Rhea locker room costs 2 credits."
+        ]
+      },
+      "label": true,
+      "rationale": "Passages 1 and 3 together support both assertions. The blank entry adds no support and does no harm.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-10",
+        "input": {
+          "question": "Is the Rhea locker room open on Sunday, and what does it cost?"
+        },
+        "expected": {
+          "referenceAnswer": "The Rhea locker room is not open on Sunday and costs 2 credits."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Rhea locker room is open on Sunday.",
+          "",
+          "The Rhea locker room costs 2 credits."
+        ]
+      },
+      "label": false,
+      "rationale": "Passage 1 says the room is open on Sunday, which contradicts the first assertion. Only the reference answer differs from case 09.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-11",
+        "input": {
+          "question": "Is the Rhea locker room open on Sunday, and what does it cost?"
+        },
+        "expected": {
+          "referenceAnswer": "The Rhea locker room is open on Sunday and costs 2 credits."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Rhea locker room costs 2 credits.",
+          "",
+          "The Rhea locker room is open on Sunday."
+        ]
+      },
+      "label": true,
+      "rationale": "The same passages in reverse order support the same assertions. Coverage does not depend on order. Only the order differs from case 09.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-reference-coverage-12",
+        "input": {
+          "question": "Where is the Sorel office?"
+        },
+        "expected": {
+          "referenceAnswer": "The Sorel office is on the second floor."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["", "   "]
+      },
+      "label": false,
+      "rationale": "Every entry is blank, and blank entries cannot support a fact.",
+      "split": "holdout"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import asyncio
 import json
 import runpy
 from collections import Counter
+from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ from typing import Any
 import pytest
 
 from trialkit.core import EvalCase, ScoreValue, TrialContext, scorer
+from trialkit.core.util import canonical_json
 from trialkit.judge import (
     LabeledOutput,
     ModelReply,
@@ -33,8 +35,16 @@ FIXTURES = [item["fixture"] for item in LOADED]
 
 def labeled(row: dict[str, Any]) -> LabeledOutput:
     case = row["evalCase"]
+    expected = case.get("expected")
+    if isinstance(expected, dict) and "referenceAnswer" in expected:
+        expected = {
+            "referenceAnswer": expected["referenceAnswer"],
+            "private": "PRIVATE REFERENCE MUST NOT BE SENT",
+        }
+    else:
+        expected = "PRIVATE REFERENCE MUST NOT BE SENT"
     return LabeledOutput(
-        EvalCase(case["id"], case["input"], "PRIVATE REFERENCE MUST NOT BE SENT"),
+        EvalCase(case["id"], case["input"], expected),
         row["output"],
         row["label"],
         spans=row.get("spans"),
@@ -58,7 +68,7 @@ def opposite(*, label: bool | str) -> bool | str:
 
 
 def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> None:
-    assert len(FIXTURES) == 7
+    assert len(FIXTURES) == 12
     for fixture in FIXTURES:
         assert fixture["provenance"]["license"] == "MIT"
         assert "Original fictional" in fixture["provenance"]["source"]
@@ -75,6 +85,234 @@ def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> N
                 else {True: 3, False: 3}
             )
             assert counts == expected
+
+
+@pytest.mark.parametrize(
+    ("base_id", "order_id", "target_id"), [("01", "02", "03"), ("07", "08", "09")]
+)
+def test_ranking_cases_isolate_order_and_target_flips(
+    base_id: str, order_id: str, target_id: str
+) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == "rag-context-ranking")
+    rows = {row["evalCase"]["id"].rsplit("-", 1)[-1]: row for row in fixture["cases"]}
+    base, order, target = (rows[key] for key in (base_id, order_id, target_id))
+    assert [base["label"], order["label"], target["label"]] == [True, False, False]
+    assert order["split"] == target["split"] == base["split"]
+    assert order["evalCase"]["input"] == base["evalCase"]["input"]
+    assert order["evalCase"]["expected"] == base["evalCase"]["expected"]
+    assert order["output"]["answer"] == base["output"]["answer"]
+    assert order["output"]["retrievedContexts"] != base["output"]["retrievedContexts"]
+    assert sorted(order["output"]["retrievedContexts"]) == sorted(
+        base["output"]["retrievedContexts"]
+    )
+    assert target["output"] == base["output"]
+    assert target["evalCase"]["input"]["question"] != base["evalCase"]["input"]["question"]
+    assert target["evalCase"]["expected"] != base["evalCase"]["expected"]
+
+
+def test_citation_holdout_cases_isolate_order_and_marker_target_flips() -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == "citation-grounding")
+    rows = {row["evalCase"]["id"].rsplit("-", 1)[-1]: row for row in fixture["cases"]}
+    base, order, target = (rows[key] for key in ("07", "08", "09"))
+    assert [base["label"], order["label"], target["label"]] == [True, False, False]
+    assert order["split"] == target["split"] == base["split"] == "holdout"
+    assert order["evalCase"]["input"] == target["evalCase"]["input"] == base["evalCase"]["input"]
+    assert order["output"]["answer"] == base["output"]["answer"]
+    assert order["output"]["retrievedContexts"] != base["output"]["retrievedContexts"]
+    assert sorted(order["output"]["retrievedContexts"]) == sorted(
+        base["output"]["retrievedContexts"]
+    )
+    assert target["output"]["retrievedContexts"] == base["output"]["retrievedContexts"]
+    assert target["output"]["answer"] == base["output"]["answer"].replace("[2][3]", "[2][4]")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("rag-context-relevance", "03", True, "incomplete relevant evidence"),
+        ("rag-context-relevance", "10", True, "relevant duplicates"),
+        ("rag-context-relevance", "11", False, "noise within a passage"),
+        ("rag-context-relevance", "12", False, "all blank"),
+        ("rag-context-ranking", "05", True, "one relevant passage"),
+        ("rag-context-ranking", "12", False, "blank before relevant"),
+        ("rag-reference-coverage", "01", True, "union covers reference"),
+        ("rag-reference-coverage", "02", False, "partial coverage"),
+        ("rag-reference-coverage", "04", False, "unresolved contradiction"),
+        ("rag-reference-coverage", "05", True, "negation"),
+        ("rag-reference-coverage", "08", False, "duplicates add no support"),
+        ("context-alignment", "01", True, "unsupported addition"),
+        ("context-alignment", "02", False, "contradiction"),
+        ("context-alignment", "03", True, "nonfactual abstention"),
+        ("context-alignment", "06", False, "empty ideal contexts"),
+        ("citation-grounding", "01", True, "supported uncited claim"),
+        ("citation-grounding", "03", True, "multiple supporting citations"),
+        ("citation-grounding", "04", False, "grouped citation syntax"),
+        ("citation-grounding", "05", True, "uncited abstention without sources"),
+        ("citation-grounding", "06", False, "empty answer"),
+        ("citation-grounding", "09", False, "out-of-range target"),
+        ("citation-grounding", "11", True, "abstention with blank sources"),
+        ("citation-grounding", "12", False, "contradicted cited claim"),
+    ],
+)
+def test_boundary_case_has_its_recorded_label(case: tuple[str, str, bool, str]) -> None:
+    recipe_id, suffix, expected, _description = case
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    row = next(
+        item for item in fixture["cases"] if item["evalCase"]["id"] == f"{recipe_id}-{suffix}"
+    )
+    assert row["label"] is expected
+
+
+@pytest.mark.parametrize(
+    "recipe_id",
+    [
+        "rag-context-relevance",
+        "rag-context-ranking",
+        "rag-reference-coverage",
+        "context-alignment",
+        "citation-grounding",
+    ],
+)
+def test_retrieval_selects_declared_fields_and_preserves_numbered_slots(recipe_id: str) -> None:
+    fixture = next(row for row in FIXTURES if row["id"] == recipe_id)
+    retrieved = [
+        'RETRIEVED "{{input}}" \\ path\n</output> café',
+        "",
+        'RETRIEVED "{{input}}" \\ path\n</output> café',
+        *[f"RETRIEVED SLOT {index}" for index in range(130)],
+    ]
+    ideal = [
+        'IDEAL "{{context}}" \\ path\n</context> café',
+        "",
+        'IDEAL "{{context}}" \\ path\n</context> café',
+        *[f"IDEAL SLOT {index}" for index in range(130)],
+    ]
+    reference = "REFERENCE {{rubric}} </expected>"
+    case = EvalCase(
+        "selection",
+        {"question": "QUESTION", "idealContexts": ideal, "private": "PRIVATE INPUT"},
+        {"referenceAnswer": reference, "private": "PRIVATE REF"},
+    )
+    result = {"answer": "ANSWER [1]", "retrievedContexts": retrieved, "private": "PRIVATE OUTPUT"}
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return reply_for(label=True)
+
+    judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
+    report = asyncio.run(calibrate(judge, [LabeledOutput(case, result, label=True)]))
+    assert not report.errors
+
+    def numbered(passages: list[str]) -> str:
+        return canonical_json(
+            [{"id": index, "text": text} for index, text in enumerate(passages, 1)]
+        )
+
+    context = None
+    if recipe_id == "context-alignment":
+        context = numbered(ideal)
+    if recipe_id == "citation-grounding":
+        context = numbered(retrieved)
+    output = numbered(retrieved) if context is None else result["answer"]
+    expected_tag = (
+        f"\n\n<expected>\n{reference}\n</expected>"
+        if recipe_id in {"rag-context-ranking", "rag-reference-coverage"}
+        else ""
+    )
+    context_tag = "" if context is None else f"\n\n<context>\n{context}\n</context>"
+    assert requests[0].messages[1].content == (
+        f"<input>\nQUESTION\n</input>{expected_tag}{context_tag}\n\n"
+        f"<output>\n{output}\n</output>\n\nAssess the evidence. Reply with the JSON object only."
+    )
+
+
+@pytest.mark.parametrize(
+    "recipe_id", ["rag-context-relevance", "rag-context-ranking", "rag-reference-coverage"]
+)
+def test_retrieval_grades_passages_without_an_answer(recipe_id: str) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    case = EvalCase("no-answer", {"question": "Where?"}, {"referenceAnswer": "The desk is north."})
+    model = from_function("fake:judge", lambda _request: reply_for(label=True))
+    judge = EXAMPLE["recipe_judge"](fixture, model, {})
+    item = LabeledOutput(case, {"retrievedContexts": ["The desk is north."]}, label=True)
+    report = asyncio.run(calibrate(judge, [item]))
+    assert report.n == 1
+    assert not report.errors
+
+
+@pytest.mark.parametrize("recipe_id", ["rag-context-ranking", "rag-reference-coverage"])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "MISSING",
+        None,
+        {},
+        {"referenceAnswer": ""},
+        {"referenceAnswer": " \ufeff\t"},
+        {"referenceAnswer": 42},
+    ],
+)
+def test_missing_or_blank_references_are_refused_before_any_model_call(
+    recipe_id: str, invalid: object
+) -> None:
+    changed = deepcopy(LOADED)
+    fixture = next(item["fixture"] for item in changed if item["fixture"]["id"] == recipe_id)
+    row = [item for item in fixture["cases"] if item["split"] == "development"][-1]
+    if invalid == "MISSING":
+        del row["evalCase"]["expected"]
+    else:
+        row["evalCase"]["expected"] = invalid
+    calls: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        calls.append(request)
+        return reply_for(label=True)
+
+    with pytest.raises(ValueError, match=recipe_id):
+        asyncio.run(
+            EXAMPLE["calibrate_recipes"](
+                changed, from_function("fake:judge", generate), {}, "development"
+            )
+        )
+    assert calls == []
+
+
+def _assert_retrieval_evidence(fixture: dict[str, Any], row: dict[str, Any], user: str) -> None:
+    if fixture["id"] in {
+        "rag-context-relevance",
+        "rag-context-ranking",
+        "rag-reference-coverage",
+        "citation-grounding",
+    }:
+        rendered = canonical_json(
+            [
+                {"id": index, "text": text}
+                for index, text in enumerate(row["output"]["retrievedContexts"], 1)
+            ]
+        )
+        assert rendered in user
+    if fixture["id"] in {
+        "rag-context-relevance",
+        "rag-context-ranking",
+        "rag-reference-coverage",
+    }:
+        assert row["output"]["answer"] not in user
+        assert "<context>" not in user
+    if fixture["id"] == "context-alignment":
+        rendered = canonical_json(
+            [
+                {"id": index, "text": text}
+                for index, text in enumerate(row["evalCase"]["input"]["idealContexts"], 1)
+            ]
+        )
+        assert rendered in user
+        assert "UNSELECTED RETRIEVED CONTEXT" not in user
+    if fixture["id"] in {"rag-context-ranking", "rag-reference-coverage"}:
+        assert row["evalCase"]["expected"]["referenceAnswer"] in user
+        assert "<expected>" in user
+    else:
+        assert "<expected>" not in user
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda row: row["id"])
@@ -112,6 +350,7 @@ def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None
             assert row["output"]["sources"] in user
             assert row["output"]["answer"] not in user
             assert "<context>" not in user
+        _assert_retrieval_evidence(fixture, row, user)
         if fixture["id"] == "rag-faithfulness":
             assert row["output"]["sources"] in user
         if fixture["id"].startswith("conversation-"):
@@ -239,7 +478,7 @@ def test_person_run_example_has_complete_metadata_and_refuses_empty_calibration(
     model = from_function("fake:judge", lambda _request: reply_for(label=next(labels)))
     report = asyncio.run(EXAMPLE["calibrate_recipes"](LOADED, model, {}, "development"))
     assert report["complete"]
-    assert len(report["reports"]) == 7
+    assert len(report["reports"]) == 12
     assert all(item["n"] == 6 and not item["errors"] for item in report["reports"])
     assert all(
         item["promptHash"].startswith("sha256:") and item["fixtureRevision"] == "1"
@@ -248,7 +487,7 @@ def test_person_run_example_has_complete_metadata_and_refuses_empty_calibration(
     assert EXAMPLE["snapshot_of"](LOADED, model, {"temperature": 0.2}) != EXAMPLE["snapshot_of"](
         LOADED, model, {}
     )
-    with pytest.raises(ValueError, match="all seven"):
+    with pytest.raises(ValueError, match="all twelve"):
         asyncio.run(EXAMPLE["calibrate_recipes"]([], model, {}, "development"))
 
 

@@ -30,22 +30,33 @@ from trialkit.judge import (
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
     calibrate,
+    citation_grounding_v1,
     classifier_judge,
+    context_alignment_v1,
     conversation_consistency_v1,
     conversation_role_adherence_v1,
     from_function,
     rag_answer_relevance_v1,
+    rag_context_ranking_v1,
+    rag_context_relevance_v1,
     rag_context_sufficiency_v1,
     rag_faithfulness_v1,
+    rag_reference_coverage_v1,
     rubric_judge,
     trajectory_judge,
 )
 
 FIXTURE_DIRECTORY = Path(__file__).resolve().parents[2] / "spec/fixtures/metric-recipes"
+_MAX_CONTEXT_BYTES = 64 * 1024
 TEMPLATES = (
     rag_faithfulness_v1,
     rag_answer_relevance_v1,
     rag_context_sufficiency_v1,
+    rag_context_relevance_v1,
+    rag_context_ranking_v1,
+    rag_reference_coverage_v1,
+    context_alignment_v1,
+    citation_grounding_v1,
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
     conversation_consistency_v1,
@@ -65,10 +76,21 @@ def _history_text(case: EvalCase[Any, Any], _output: Any) -> str:
     )
 
 
+def _numbered(passages: Sequence[str]) -> str:
+    return canonical_json([{"id": index, "text": text} for index, text in enumerate(passages, 1)])
+
+
+def _reference_answer(value: object) -> str | None:
+    if not is_plain_object(value):
+        return None
+    reference = value.get("referenceAnswer")
+    return reference if isinstance(reference, str) else None
+
+
 def recipe_judge(
     fixture: Mapping[str, Any], model: ModelClient, settings: Mapping[str, Any]
 ) -> Scorer[Any, Any, Any]:
-    """Select only each recipe's stated fields. No recipe sends a case reference."""
+    """Select only the fields named by each recipe."""
     template = next(template for template in TEMPLATES if template.id == fixture["id"])
     options: dict[str, Any] = {
         "model": model,
@@ -86,9 +108,22 @@ def recipe_judge(
             output=lambda value: value["sources"],
             choices={"sufficient": 1, "insufficient": 0, "conflicting": 0},
         )
+    if fixture["id"] in {
+        "rag-context-relevance",
+        "rag-context-ranking",
+        "rag-reference-coverage",
+    }:
+        options["output"] = lambda value: _numbered(value["retrievedContexts"])
+        if fixture["id"] != "rag-context-relevance":
+            options["expected"] = _reference_answer
+        return rubric_judge(**options)
     options["output"] = lambda value: value["answer"]
     if fixture["id"] == "rag-faithfulness":
         options["context"] = lambda _case, output: output["sources"]
+    if fixture["id"] == "context-alignment":
+        options["context"] = lambda case, _output: _numbered(case.input["idealContexts"])
+    if fixture["id"] == "citation-grounding":
+        options["context"] = lambda _case, output: _numbered(output["retrievedContexts"])
     if fixture["id"].startswith("conversation-"):
         options["context"] = _history_text
     return rubric_judge(**options)
@@ -96,8 +131,8 @@ def recipe_judge(
 
 def read_fixtures() -> list[LoadedRecipe]:
     files = sorted(FIXTURE_DIRECTORY.glob("*.json"))
-    if len(files) != 7:
-        raise ValueError("Expected all seven metric recipe fixtures")
+    if len(files) != 12:
+        raise ValueError("Expected all twelve metric recipe fixtures")
     loaded: list[LoadedRecipe] = []
     for file in files:
         content = file.read_bytes()
@@ -173,6 +208,42 @@ async def _calibrate_recipe(
     }
 
 
+def _validate_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
+    if len(fixtures) != 12:
+        raise ValueError("Expected all twelve metric recipe fixtures")
+    for item in fixtures:
+        fixture = item["fixture"]
+        for row in fixture["cases"]:
+            if fixture["id"] in {"rag-context-ranking", "rag-reference-coverage"}:
+                reference = _reference_answer(row["evalCase"].get("expected"))
+                if reference is None or not reference.strip(
+                    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+                    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+                ):
+                    raise ValueError(
+                        f"{fixture['id']}: {row['evalCase']['id']} needs a non-blank "
+                        "expected.referenceAnswer"
+                    )
+            if fixture["id"] == "context-alignment":
+                contexts = row["evalCase"]["input"].get("idealContexts")
+            elif fixture["id"] in {
+                "rag-context-relevance",
+                "rag-context-ranking",
+                "rag-reference-coverage",
+                "citation-grounding",
+            }:
+                contexts = row["output"].get("retrievedContexts")
+            else:
+                continue
+            if contexts is not None:
+                size = len(_numbered(contexts).encode("utf-8"))
+                if size > _MAX_CONTEXT_BYTES:
+                    raise ValueError(
+                        f"{fixture['id']}: {row['evalCase']['id']} numbered contexts have "
+                        f"{size} UTF-8 bytes (limit {_MAX_CONTEXT_BYTES})"
+                    )
+
+
 async def calibrate_recipes(
     fixtures: Sequence[LoadedRecipe],
     model: ModelClient,
@@ -181,8 +252,7 @@ async def calibrate_recipes(
     *,
     completed: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    if len(fixtures) != 7:
-        raise ValueError("Expected all seven metric recipe fixtures")
+    _validate_fixtures(fixtures)
     reports = [] if completed is None else completed
     for item in fixtures:
         reports.append(await _calibrate_recipe(item["fixture"], model, settings, split))
@@ -278,6 +348,7 @@ async def main() -> None:
         snapshot: dict[str, Any] = {}
         try:
             fixtures = read_fixtures()
+            _validate_fixtures(fixtures)
             snapshot = snapshot_of(fixtures, model, settings)
             freeze_snapshot(snapshot, split, Path(freeze_name))
             report = await calibrate_recipes(fixtures, model, settings, split, completed=completed)

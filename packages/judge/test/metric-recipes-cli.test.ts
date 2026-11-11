@@ -65,6 +65,26 @@ ${reservation}
   return modulePath;
 }
 
+async function overrideFixture(modulePath: string, id: string, change: string) {
+  const source = await readFile(modulePath, 'utf8');
+  await writeFile(
+    modulePath,
+    `${source}
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+const originalReadFile = fsPromises.readFile;
+fsPromises.readFile = async (path, ...options) => {
+  const bytes = await originalReadFile(path, ...options);
+  if (!String(path).endsWith(${JSON.stringify(`/metric-recipes/${id}.v1.json`)})) return bytes;
+  const fixture = JSON.parse(bytes.toString());
+  ${change}
+  return Buffer.from(JSON.stringify(fixture));
+};
+syncBuiltinESMExports();
+`,
+  );
+}
+
 function runCalibration(directory: string, modulePath: string) {
   return spawnSync(
     process.execPath,
@@ -80,6 +100,122 @@ function runCalibration(directory: string, modulePath: string) {
 }
 
 describe('person-run metric CLI with a local fake model only', () => {
+  it.each([
+    ['rag-context-relevance', 'row.output.retrievedContexts'],
+    ['rag-context-ranking', 'row.output.retrievedContexts'],
+    ['rag-reference-coverage', 'row.output.retrievedContexts'],
+    ['context-alignment', 'row.evalCase.input.idealContexts'],
+    ['citation-grounding', 'row.output.retrievedContexts'],
+  ])('%s refuses an oversized selected list before freeze or calls', async (id, field) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        id,
+        `const row = fixture.cases.find((item) => item.split === 'holdout'); ${field} = ['é'.repeat(32768)];`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.error).toContain(`${id}-07`);
+      expect(report.error).toContain('numbered contexts');
+      expect(report.error).toContain('65536');
+      expect(report.completed).toEqual([]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([0, 1])('accepts exactly 65536 bytes and refuses %i byte over', async (extra) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        'rag-context-ranking',
+        `
+const row = fixture.cases.find((item) => item.split === 'development');
+const budget = 65536 - Buffer.byteLength(JSON.stringify([{ id: 1, text: '' }]));
+const text = 'é'.repeat(Math.floor(budget / 2)) + 'x'.repeat((budget % 2) + ${extra});
+row.output.retrievedContexts = [text];
+const generate = model.generate;
+let checked = false;
+model.generate = async (request) => {
+  if (!checked && request.jsonSchema.name === 'rag-context-ranking') {
+    checked = true;
+    if (!request.messages[1].content.includes(text)) throw new Error('Context was trimmed');
+  }
+  return generate(request);
+};
+`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      if (extra === 0) {
+        expect(result.status, result.stderr).toBe(0);
+        expect(report.complete).toBe(true);
+        expect(
+          (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
+        ).toHaveLength(72);
+      } else {
+        expect(result.status).not.toBe(0);
+        expect(report.error).toContain('65537');
+        expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+        expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores an oversized unselected retrieved list for context alignment', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        'context-alignment',
+        "fixture.cases[0].output.retrievedContexts = ['é'.repeat(32768)];",
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.status, result.stderr).toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.complete).toBe(true);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['rag-context-ranking', 'rag-reference-coverage'])(
+    '%s refuses a bad holdout reference during development before freeze or calls',
+    async (id) => {
+      const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+      try {
+        const modulePath = await writeFakeModel(directory);
+        await overrideFixture(
+          modulePath,
+          id,
+          "fixture.cases.find((item) => item.split === 'holdout').evalCase.expected.referenceAnswer = '  ';",
+        );
+        const result = runCalibration(directory, modulePath);
+        expect(result.error).toBeUndefined();
+        expect(result.status).not.toBe(0);
+        expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+        expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+        const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+        expect(report.error).toContain(`${id}-07`);
+        expect(report.error).toContain('expected.referenceAnswer');
+        expect(report.completed).toEqual([]);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
   it.each(['file', 'directory'])(
     'refuses an existing report %s before model calls',
     async (kind) => {
@@ -122,10 +258,10 @@ describe('person-run metric CLI with a local fake model only', () => {
         bad: null,
         '\u{1d11e}': 'named',
       });
-      expect(report.reports).toHaveLength(7);
+      expect(report.reports).toHaveLength(12);
       expect(
         (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-      ).toHaveLength(42);
+      ).toHaveLength(72);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -154,12 +290,12 @@ describe('person-run metric CLI with a local fake model only', () => {
       expect(result.status).not.toBe(0);
       const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
       expect(report.error).toContain('Calibration is incomplete');
-      expect(report.completed).toHaveLength(7);
+      expect(report.completed).toHaveLength(12);
       const frozen = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
       expect(report).toMatchObject({ ...frozen, split: 'development' });
       expect(report.model).toBe('fake:cli');
       expect(report.settings).toEqual({ temperature: 0.2, providerSetting: 'fictional' });
-      expect(report.recipes).toHaveLength(7);
+      expect(report.recipes).toHaveLength(12);
       for (const recipe of report.recipes) {
         expect(recipe).toMatchObject({
           template: `${recipe.id}@1`,

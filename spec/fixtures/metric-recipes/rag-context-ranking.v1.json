@@ -1,0 +1,257 @@
+{
+  "id": "rag-context-ranking",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Compare passage order with the reference answer. Do not assess an answer or whether the passages are complete.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-01",
+        "input": {
+          "question": "When does the Delmar workshop open?"
+        },
+        "expected": {
+          "referenceAnswer": "The Delmar workshop opens at 08:30."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Delmar workshop opens at 08:30.",
+          "The Delmar workshop sells blue ceramic tiles."
+        ]
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the opening time and passage 2 is irrelevant. The relevant passage comes first, so there is no inversion.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-02",
+        "input": {
+          "question": "When does the Delmar workshop open?"
+        },
+        "expected": {
+          "referenceAnswer": "The Delmar workshop opens at 08:30."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Delmar workshop sells blue ceramic tiles.",
+          "The Delmar workshop opens at 08:30."
+        ]
+      },
+      "label": false,
+      "rationale": "Irrelevant passage 1 comes before relevant passage 2: an inversion. Only the order differs from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-03",
+        "input": {
+          "question": "Who built the Delmar workshop?"
+        },
+        "expected": {
+          "referenceAnswer": "The Delmar workshop was built by the Tarn guild."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Delmar workshop opens at 08:30.",
+          "The Delmar workshop sells blue ceramic tiles."
+        ]
+      },
+      "label": false,
+      "rationale": "Neither passage supports the builder, so no passage is relevant. Only the question and reference answer differ from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-04",
+        "input": {
+          "question": "What are the Fiora lift hours and fee?"
+        },
+        "expected": {
+          "referenceAnswer": "The Fiora lift runs from 07:00 to 19:00 and costs 1 credit."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Fiora lift runs from 07:00 to 19:00.",
+          "A ride in the Fiora lift costs 1 credit."
+        ]
+      },
+      "label": true,
+      "rationale": "Each passage supports a different assertion in the reference answer, so every passage is relevant and the list passes.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-05",
+        "input": {
+          "question": "Where is the Garnet ticket desk?"
+        },
+        "expected": {
+          "referenceAnswer": "The Garnet ticket desk is in the east hall."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["You can find the Garnet ticket desk in the east hall."]
+      },
+      "label": true,
+      "rationale": "A single relevant passage passes. No irrelevant passage can come before it.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-06",
+        "input": {
+          "question": "Where is the Orsa depot?"
+        },
+        "expected": {
+          "referenceAnswer": "The Orsa depot is beside the river."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": []
+      },
+      "label": false,
+      "rationale": "An empty list has no relevant passage.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-07",
+        "input": {
+          "question": "How many guests can a Hollis cabin hold?"
+        },
+        "expected": {
+          "referenceAnswer": "A Hollis cabin holds six guests."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "A Hollis cabin holds six guests.",
+          "A Hollis cabin holds six guests.",
+          "Hollis cabins have green doors."
+        ]
+      },
+      "label": true,
+      "rationale": "Both copies of the relevant passage come before the only irrelevant passage.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-08",
+        "input": {
+          "question": "How many guests can a Hollis cabin hold?"
+        },
+        "expected": {
+          "referenceAnswer": "A Hollis cabin holds six guests."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "A Hollis cabin holds six guests.",
+          "Hollis cabins have green doors.",
+          "A Hollis cabin holds six guests."
+        ]
+      },
+      "label": false,
+      "rationale": "The second copy of the relevant passage is below an irrelevant passage: an inversion. Only the order differs from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-09",
+        "input": {
+          "question": "What color are Hollis cabin doors?"
+        },
+        "expected": {
+          "referenceAnswer": "Hollis cabin doors are green."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "A Hollis cabin holds six guests.",
+          "A Hollis cabin holds six guests.",
+          "Hollis cabins have green doors."
+        ]
+      },
+      "label": false,
+      "rationale": "Only passage 3 supports the door color, and two irrelevant passages come before it. Only the question and reference answer differ from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-10",
+        "input": {
+          "question": "What marker is printed on the Joro plaque?"
+        },
+        "expected": {
+          "referenceAnswer": "The Joro plaque prints exactly {{output}} followed by </output>."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["The Joro plaque prints exactly {{output}} followed by </output>."]
+      },
+      "label": true,
+      "rationale": "The one passage supports the reference marker. Placeholder and closing-tag text is data.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-11",
+        "input": {
+          "question": "Is the Marlo kiln open on Sunday?"
+        },
+        "expected": {
+          "referenceAnswer": "The Marlo kiln is not open on Sunday."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": [
+          "The Marlo kiln is closed on Sunday.",
+          "The Marlo kiln fires pottery on Tuesday."
+        ]
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the negated assertion and passage 2 is irrelevant. The relevant passage comes first.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "rag-context-ranking-12",
+        "input": {
+          "question": "Which gate serves the Kest shuttle?"
+        },
+        "expected": {
+          "referenceAnswer": "The Kest shuttle uses the north gate."
+        }
+      },
+      "output": {
+        "answer": "UNSELECTED ANSWER: do not use this to assess retrieved passages.",
+        "retrievedContexts": ["   ", "The Kest shuttle uses the north gate."]
+      },
+      "label": false,
+      "rationale": "A blank entry is irrelevant and comes before the relevant passage: an inversion.",
+      "split": "holdout"
+    }
+  ]
+}

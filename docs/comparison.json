@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-11-09",
+  "snapshot": "2026-11-11",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
@@ -1293,129 +1293,128 @@
       "contextualRelevancy": {
         "feature": "Contextual relevancy",
         "group": "RAG and grounding",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts the statements of the retrieved context and scores the share that are relevant to the input. Needs the input, the output and the retrieved context",
+          "value": "Python and TypeScript: extracts the statements of the retrieved context and scores the share that are relevant to the input. The score is relevant statements over all statements. The page lists the input, the output and the retrieved context as required arguments, but the calculation reads only the input and the retrieved context. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-contextual-relevancy",
           "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-11",
           "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. A `rubricJudge` with a `context` picker can grade the relevance of retrieved text as pass or fail. `ragContextSufficiencyV1` judges whether the sources are enough to answer the question, which is a different property",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`ragContextRelevanceV1` (`rag_context_relevance_v1`) is a recipe for `rubricJudge`. It takes the question as the input and the numbered retrieved passages as the output. It does not take the answer. Every substantive statement in the passages must help answer the question or give necessary background. Unrelated material fails. One relevant but incomplete passage can pass, because the check is for noise, not for enough evidence. Empty or all-blank passages fail. One judge call returns a pass or fail verdict with a reason. There is no statement extraction and no share. DeepEval passes at a share of 0.5 by default, and only its strict mode, which needs a score of 1, is as strict as this rule. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-sufficiency.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-context-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "contextualPrecision": {
         "feature": "Contextual precision (ranking)",
         "group": "RAG and grounding",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: judges each retrieved node against the input and the expected output, and scores average precision, which rewards relevant nodes that rank early. Needs the input, the output, the expected output and the retrieved context",
+          "value": "Python and TypeScript: judges each retrieved node against the input and the expected output. It scores weighted cumulative precision, the mean of the precision at the rank of each relevant node, so relevant nodes that rank early score higher. Nodes with the same source count as one node when `RetrievedContextData` is used. By the equation, the score is 1 only when no irrelevant node comes before a relevant one, and the source scores 0 for an empty list or when no node is relevant. Needs the input, the output, the expected output and the retrieved context. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-contextual-precision",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/contextual_precision/contextual_precision.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-11",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test. The statement about a score of 1 follows from the equation and the source code; it was not run",
           "verified": true
         },
         "trialkit": {
-          "value": "No ranking check. `setMatch` compares sets and ignores order, so it cannot score where relevant items rank",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "value": "`ragContextRankingV1` (`rag_context_ranking_v1`) is a recipe for `rubricJudge`. It takes the question as the input, the factual reference answer as `expected` (never the human label) and the numbered retrieved passages in their original order as the output. A passage is relevant when it supports a question-relevant fact of the reference answer. The verdict passes only when at least one passage is relevant and every relevant passage comes before every irrelevant one. One inversion fails, at any position. An empty list or a list with no relevant passage fails. A relevant duplicate below an irrelevant passage is an inversion. This matches the DeepEval score of 1, which strict mode needs, and nothing between 0 and 1: there is no rank weighting, no partial credit and no top-k option. Each passage keeps its own slot, where DeepEval can group nodes that share a source. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-ranking.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-context-ranking.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md and python/scorers/README.md; documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "contextualRecall": {
         "feature": "Contextual recall (reference coverage)",
         "group": "RAG and grounding",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts the statements of the expected output and scores the share that the retrieved context supports. Needs the input, the output, the expected output and the retrieved context",
+          "value": "Python and TypeScript: extracts the statements of the expected output and scores the share that can be attributed to the retrieved context. The score is attributable statements over all statements. It uses the expected output, not the actual output, because it measures the retriever. Needs the input, the output, the expected output and the retrieved context. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-contextual-recall",
           "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-11",
           "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `setMatch` with `metric: 'recall'` scores document ids that you already have, not the statements of an answer. `ragContextSufficiencyV1` needs no reference answer, so it is a different property",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "value": "`ragReferenceCoverageV1` (`rag_reference_coverage_v1`) is a recipe for `rubricJudge`. It takes the question as the input, the factual reference answer as `expected` (never the human label) and the numbered retrieved passages as the output. It does not take the answer. The passages together must support every factual assertion of the reference answer, without an unresolved contradiction about that assertion. Partial coverage fails. One passage passes only if it supports every assertion. Empty or all-blank passages fail, and blank or duplicate entries add no support. The verdict is pass or fail. This matches the DeepEval score of 1, which strict mode needs, not the share of attributable statements. The rule about an unresolved contradiction is an addition: the DeepEval page asks only whether each statement can be attributed. The check covers a reference answer. `ragContextSufficiencyV1` is the separate check that needs no reference. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-sufficiency.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-reference-coverage.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-reference-coverage.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and packages/judge/README.md, and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "hallucination": {
         "feature": "Hallucination (ideal-context alignment)",
         "group": "RAG and grounding",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: checks the output against each ideal context for contradiction, and scores the share of contexts that agree with it. Needs the input, the output and the ideal context",
+          "value": "Python and TypeScript: judges, for each ideal context, whether the output contradicts it. It scores the share of contexts that the output stays consistent with, so higher is better and the threshold (default 0.5) is a minimum. Strict mode needs a score of 1. The ideal contexts are curated ground truth that you supply, not retrieved text, and for a live RAG system the page sends you to Faithfulness. Needs the input, the output and the ideal context",
           "source": "https://deepeval.com/docs/metrics-hallucination",
           "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-11",
           "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. A `rubricJudge` with a `context` picker for the ideal context can check the output for contradiction today. `ragFaithfulnessV1` checks the answer against the supplied sources and fails an unsupported claim, so it is stricter than a contradiction check, and it reads the sources, not an ideal context",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`contextAlignmentV1` (`context_alignment_v1`) is a recipe for `rubricJudge`. It takes the question as the input, the answer as the output and the numbered curated ideal contexts as `context`, not retrieved passages. It needs no `expected`. The answer must not contradict any context: a changed fact, number or negation fails. Unsupported but noncontradicting additions can pass, and so can a nonempty nonfactual abstention. The check is for contradiction, not entailment. An empty answer fails, and so do empty or all-blank contexts. One verdict covers all contexts. This matches the DeepEval score of 1, which strict mode needs, not the share of aligned contexts. `ragFaithfulnessV1` is stricter: it fails an unsupported claim, and it reads retrieved sources, not ideal contexts. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-alignment.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/context-alignment.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "citationFaithfulness": {
         "feature": "Citation faithfulness",
         "group": "RAG and grounding",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/48",
+        "status": "parity",
         "tool": {
-          "value": "Python, as a community metric: a binary judge that passes only when every factual claim is supported and each numbered citation points to the passage that supports it. Needs the input, the output and numbered retrieved passages. The page shows TypeScript code, but the published TypeScript 0.9.25 exports no such metric",
+          "value": "Python, as a community metric that you import from `deepeval.metrics.community`: a binary judge. The verdict is faithful (score 1) only when every factual claim is supported and every `[N]` marker points to a passage that supports its attached claim. DeepEval numbers the retrieved passages before the judge sees them. Needs the input, the output and the retrieved context. The default threshold is 1. The page's code example is Python, and the published TypeScript 0.9.25 exports no such metric. The page does not say how it treats a marker such as `[1,2]` or a marker with no passage",
           "source": "https://deepeval.com/docs/metrics-citation-faithfulness",
           "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-11",
           "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations, which export no such metric; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `includes` can require that a citation marker appears in the output, but nothing checks that the marker points to the passage that supports the claim. `ragFaithfulnessV1` checks that every claim follows from the sources, and its definition says nothing about citation markers",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`citationGroundingV1` (`citation_grounding_v1`) is a recipe for `rubricJudge`. It takes the question as the input, the answer with its citation markers as the output and the numbered retrieved passages as `context`. It needs no `expected`. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You number the passages as canonical JSON and normalize other citation formats to this dialect before you select the answer, because the recipe has no citation parser. Like DeepEval, it returns a pass or fail verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/citation-grounding.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/citation-grounding.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1514,7 +1513,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1539,7 +1538,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1700,7 +1699,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-answer-relevance.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1751,7 +1750,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-consistency.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1802,7 +1801,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1826,7 +1825,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1853,7 +1852,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1880,7 +1879,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1906,7 +1905,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1932,7 +1931,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1950,13 +1949,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. The single-turn check is a gap too (see Contextual precision), and nothing selects turn windows",
+          "value": "No ready-made recipe. `ragContextRankingV1` is the single-turn check (see Contextual precision), but nothing selects turn windows",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-ranking.v1.json"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template file; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1974,13 +1975,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. The single-turn check is a gap too (see Contextual recall), and nothing selects turn windows",
+          "value": "No ready-made recipe. `ragReferenceCoverageV1` is the single-turn check (see Contextual recall), but nothing selects turn windows",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-reference-coverage.v1.json"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template file; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1998,13 +2001,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. The single-turn check is a gap too (see Contextual relevancy), and nothing selects turn windows",
+          "value": "No ready-made recipe. `ragContextRelevanceV1` is the single-turn check (see Contextual relevancy), but nothing selects turn windows",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-relevance.v1.json"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template file; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2028,7 +2033,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2053,7 +2058,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2077,7 +2082,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2101,7 +2106,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2126,7 +2131,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2175,7 +2180,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2199,7 +2204,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2334,7 +2339,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2359,7 +2364,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2386,7 +2391,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2469,7 +2474,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2597,7 +2602,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#judges"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and python/judge/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and python/judge/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2628,7 +2633,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2657,7 +2662,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -2689,7 +2694,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
           "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the seven metric recipes); documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, docs/design.md and packages/scorers/README.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
           "verified": true
         }
       },

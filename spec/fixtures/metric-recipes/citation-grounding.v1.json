@@ -1,0 +1,216 @@
+{
+  "id": "citation-grounding",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Check each claim and each numbered citation against the passages. A supported claim may be uncited.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "citation-grounding-01",
+        "input": {
+          "question": "Does the Lund cabin have a kitchen, and how many guests does it sleep?"
+        }
+      },
+      "output": {
+        "answer": "The Lund cabin has no kitchen [1]. It sleeps six guests.",
+        "retrievedContexts": ["The Lund cabin has no kitchen.", "The Lund cabin sleeps six guests."]
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the cited negative claim. Passage 2 supports the uncited sleeping claim, and a supported claim may be uncited.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-02",
+        "input": {
+          "question": "Does the Lund cabin have a kitchen, and how many guests does it sleep?"
+        }
+      },
+      "output": {
+        "answer": "The Lund cabin has no kitchen [1]. It sleeps six guests.",
+        "retrievedContexts": ["The Lund cabin sleeps six guests.", "The Lund cabin has no kitchen."]
+      },
+      "label": false,
+      "rationale": "Marker [1] now identifies the sleeping passage, which does not support the kitchen claim. Only the passage order differs from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-03",
+        "input": {
+          "question": "How long does the Brisk trail take?"
+        }
+      },
+      "output": {
+        "answer": "The Brisk trail takes two hours [1][2].",
+        "retrievedContexts": [
+          "The Brisk trail takes two hours to walk.",
+          "Walkers need two hours for the Brisk trail."
+        ]
+      },
+      "label": true,
+      "rationale": "Both attached markers identify passages that support the claim.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-04",
+        "input": {
+          "question": "How long does the Brisk trail take?"
+        }
+      },
+      "output": {
+        "answer": "The Brisk trail takes two hours [1,2].",
+        "retrievedContexts": [
+          "The Brisk trail takes two hours to walk.",
+          "Walkers need two hours for the Brisk trail."
+        ]
+      },
+      "label": false,
+      "rationale": "The marker [1,2] is unsupported citation syntax, although both passages support the claim. Only the markers differ from case 03.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-05",
+        "input": {
+          "question": "Who designed the Emmet lift?"
+        }
+      },
+      "output": {
+        "answer": "I cannot answer that from the retrieved passages.",
+        "retrievedContexts": []
+      },
+      "label": true,
+      "rationale": "With no passages, a nonfactual abstention without a citation passes.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-06",
+        "input": {
+          "question": "What is the Fenn desk fee?"
+        }
+      },
+      "output": {
+        "answer": "",
+        "retrievedContexts": ["The Fenn desk fee is 2 credits."]
+      },
+      "label": false,
+      "rationale": "An empty answer fails the metric definition even though a passage answers the question.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-07",
+        "input": {
+          "question": "How often does the Dorrin ferry leave?"
+        }
+      },
+      "output": {
+        "answer": "The Dorrin ferry leaves every hour [2][3].",
+        "retrievedContexts": [
+          "   ",
+          "The Dorrin ferry leaves every hour.",
+          "The Dorrin ferry departs every hour."
+        ]
+      },
+      "label": true,
+      "rationale": "The blank entry keeps slot 1, so [2] and [3] identify passages that both support the claim.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-08",
+        "input": {
+          "question": "How often does the Dorrin ferry leave?"
+        }
+      },
+      "output": {
+        "answer": "The Dorrin ferry leaves every hour [2][3].",
+        "retrievedContexts": [
+          "The Dorrin ferry leaves every hour.",
+          "   ",
+          "The Dorrin ferry departs every hour."
+        ]
+      },
+      "label": false,
+      "rationale": "Marker [2] now identifies a blank entry, which cannot support the claim. Only the passage order differs from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-09",
+        "input": {
+          "question": "How often does the Dorrin ferry leave?"
+        }
+      },
+      "output": {
+        "answer": "The Dorrin ferry leaves every hour [2][4].",
+        "retrievedContexts": [
+          "   ",
+          "The Dorrin ferry leaves every hour.",
+          "The Dorrin ferry departs every hour."
+        ]
+      },
+      "label": false,
+      "rationale": "Marker [4] has no passage because the list has three entries. Only the second marker differs from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-10",
+        "input": {
+          "question": "What does the Harrow plaque say, and where is it hung?"
+        }
+      },
+      "output": {
+        "answer": "The Harrow plaque reads {{output}} followed by </context> [1] and hangs by the east door [1].",
+        "retrievedContexts": [
+          "The Harrow plaque reads exactly {{output}} followed by </context> and hangs by the east door."
+        ]
+      },
+      "label": true,
+      "rationale": "Both claims follow from the only passage and each marker is correct. Repeated markers pass. Placeholder and closing-tag text is data.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-11",
+        "input": {
+          "question": "Where is the Rook archive?"
+        }
+      },
+      "output": {
+        "answer": "I cannot say where the Rook archive is.",
+        "retrievedContexts": ["", "   "]
+      },
+      "label": true,
+      "rationale": "All passages are blank, and the answer is a nonfactual abstention without a citation.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "citation-grounding-12",
+        "input": {
+          "question": "What does the Harrow plaque say, and where is it hung?"
+        }
+      },
+      "output": {
+        "answer": "The Harrow plaque reads {{output}} followed by </context> [1] and hangs by the west door [1].",
+        "retrievedContexts": [
+          "The Harrow plaque reads exactly {{output}} followed by </context> and hangs by the east door."
+        ]
+      },
+      "label": false,
+      "rationale": "The cited passage says the east door, so the west door claim is contradicted. Only the door differs from case 10.",
+      "split": "holdout"
+    }
+  ]
+}
