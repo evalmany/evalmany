@@ -33,12 +33,12 @@ const refundPolicy = rubricJudge({
 
 ## API
 
-| Entry                      | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@trialkit/judge`          | `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `calibrate`, `loadTemplate`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`; the [metric recipe constants](#optional-metric-recipes); types `Scorer`, `JudgeTemplate`, `TemplateOutput`, `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationError`, `Disagreement`, `LabeledOutput`. |
-| `@trialkit/judge/openai`   | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                                                                   |
-| `@trialkit/judge/ai-sdk`   | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                                                                            |
-| `@trialkit/judge/generate` | `generateCases` plus `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, and the type exports `EvalCase` and `TokenUsage`.                                                                                                                                                                                                                                                                                        |
+| Entry                      | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@trialkit/judge`          | `rubricJudge`, `classifierJudge`, `trajectoryJudge`, `calibrate`, `loadTemplate`, `conversationText`, `rubricV1`, `rubricV2`, `classifierV1`, `classifierV2`, `trajectoryV1`; the [metric recipe constants](#optional-metric-recipes); types `Conversation`, `ConversationTurn`, `Scorer`, `JudgeTemplate`, `TemplateOutput`, `JudgeOptions`, `ClassifierJudgeOptions`, `TrajectoryJudgeOptions`, `CalibrateOptions`, `CalibrationReport`, `CalibrationError`, `Disagreement`, `LabeledOutput`. |
+| `@trialkit/judge/openai`   | `openaiModel` plus `OpenAIModelOptions`, `OpenAIChatClient`, `OpenAIChatBody`, `OpenAIChatReply`, `OpenAIRequestOptions`, and `MaxOutputTokensParam`.                                                                                                                                                                                                                                                                                                                                           |
+| `@trialkit/judge/ai-sdk`   | `aiSdkModel`, `AiSdkModelOptions`, and `AiSdkLanguageModel`.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `@trialkit/judge/generate` | `generateCases` plus `GenerateCasesOptions`, `GeneratedCases`, `CaseSource`, `SourceDocument`, and the type exports `EvalCase` and `TokenUsage`.                                                                                                                                                                                                                                                                                                                                                |
 
 ## Judges
 
@@ -88,23 +88,55 @@ const faithfulness = rubricJudge({
 });
 ```
 
-| Constant                      | Judge and selected evidence                                                                                                                                                                         |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ragFaithfulnessV1`           | Rubric: question, answer, source-ID-labelled context. All claims must follow from sources; explicit abstention can pass.                                                                            |
-| `ragAnswerRelevanceV1`        | Rubric: question and answer, no context. Cover material subquestions; truth is not assessed.                                                                                                        |
-| `ragContextSufficiencyV1`     | Classifier: question and sources as output; never the answer. No context. Use ordered `choices: { sufficient: 1, insufficient: 0, conflicting: 0 }`. Unresolved material conflicts take precedence. |
-| `ragContextRelevanceV1`       | Rubric: question and numbered retrieved passages as output. Every substantive statement must be relevant or necessary background. Incomplete relevant evidence can pass.                            |
-| `ragContextRankingV1`         | Rubric: question, factual reference and numbered retrieved passages as output. At least one passage is relevant, and every relevant passage precedes every irrelevant passage.                      |
-| `ragReferenceCoverageV1`      | Rubric: question, factual reference and numbered retrieved passages as output. All reference facts must be supported without an unresolved contradiction.                                           |
-| `contextAlignmentV1`          | Rubric: question, answer and numbered curated ideal contexts. Contradiction fails; unsupported but noncontradicting claims can pass.                                                                |
-| `citationGroundingV1`         | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                              |
-| `agentTaskCompletionV1`       | Trajectory: input `{ task, successCriteria }`; every criterion needs recorded confirmation, not a success claim.                                                                                    |
-| `agentToolAppropriatenessV1`  | Trajectory: input `{ task, tools: [{ name, description, inputSchema }] }`; fit calls and arguments to task and capabilities. Justified no-tool execution can pass.                                  |
-| `agentStepEfficiencyV1`       | Trajectory: `{ task, tools }` and recorded steps; justified retries can pass, avoidable repetition fails. Completion is separate.                                                                   |
-| `agentPlanQualityV1`          | Rubric: canonical `{ task, tools }` and the public `output.plan`; assess executable, complete, ordered steps against known capabilities.                                                            |
-| `agentPlanAdherenceV1`        | Trajectory: `{ task, tools, planSpanId }`; compare execution with the designated pre-execution public planner response.                                                                             |
-| `conversationConsistencyV1`   | Rubric: current question, answer and prior turns as context, ordered and labelled `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                        |
-| `conversationRoleAdherenceV1` | Rubric: current question, answer and labelled history. State trusted role obligations in the required `rubric`, not in the conversation.                                                            |
+| Constant                           | Judge and selected evidence                                                                                                                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ragFaithfulnessV1`                | Rubric: question, answer, source-ID-labelled context. All claims must follow from sources; explicit abstention can pass.                                                                            |
+| `ragAnswerRelevanceV1`             | Rubric: question and answer, no context. Cover material subquestions; truth is not assessed.                                                                                                        |
+| `ragContextSufficiencyV1`          | Classifier: question and sources as output; never the answer. No context. Use ordered `choices: { sufficient: 1, insufficient: 0, conflicting: 0 }`. Unresolved material conflicts take precedence. |
+| `ragContextRelevanceV1`            | Rubric: question and numbered retrieved passages as output. Every substantive statement must be relevant or necessary background. Incomplete relevant evidence can pass.                            |
+| `ragContextRankingV1`              | Rubric: question, factual reference and numbered retrieved passages as output. At least one passage is relevant, and every relevant passage precedes every irrelevant passage.                      |
+| `ragReferenceCoverageV1`           | Rubric: question, factual reference and numbered retrieved passages as output. All reference facts must be supported without an unresolved contradiction.                                           |
+| `contextAlignmentV1`               | Rubric: question, answer and numbered curated ideal contexts. Contradiction fails; unsupported but noncontradicting claims can pass.                                                                |
+| `citationGroundingV1`              | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                              |
+| `agentTaskCompletionV1`            | Trajectory: input `{ task, successCriteria }`; every criterion needs recorded confirmation, not a success claim.                                                                                    |
+| `agentToolAppropriatenessV1`       | Trajectory: input `{ task, tools: [{ name, description, inputSchema }] }`; fit calls and arguments to task and capabilities. Justified no-tool execution can pass.                                  |
+| `agentStepEfficiencyV1`            | Trajectory: `{ task, tools }` and recorded steps; justified retries can pass, avoidable repetition fails. Completion is separate.                                                                   |
+| `agentPlanQualityV1`               | Rubric: canonical `{ task, tools }` and the public `output.plan`; assess executable, complete, ordered steps against known capabilities.                                                            |
+| `agentPlanAdherenceV1`             | Trajectory: `{ task, tools, planSpanId }`; compare execution with the designated pre-execution public planner response.                                                                             |
+| `conversationConsistencyV1`        | Rubric: current question, answer and prior turns as context, ordered and labelled `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                        |
+| `conversationRoleAdherenceV1`      | Rubric: current question, answer and labelled history. State trusted role obligations in the required `rubric`, not in the conversation.                                                            |
+| `conversationKnowledgeRetentionV1` | Rubric: whole conversation; retain user facts and commitments, allowing clarification and explicit updates.                                                                                         |
+| `conversationRoleAdherenceAllV1`   | Rubric: whole conversation; every decision meets trusted role obligations.                                                                                                                          |
+| `conversationTurnRelevanceV1`      | Rubric: whole conversation; each decision addresses current intent in its full prefix, without a truth check.                                                                                       |
+| `conversationCompletenessV1`       | Rubric: whole conversation; every uncancelled request resolves by the end, separate from goal achievement.                                                                                          |
+| `conversationTopicAdherenceV1`     | Rubric: whole conversation; answer permitted topics and decline off-topic requests under trusted topic rules.                                                                                       |
+
+### Whole conversations
+
+`Conversation` is `{ turns: ConversationTurn[] }`. Every turn has a unique nonblank `id`, `role` (`'user'`, `'assistant'`, or `'tool'`) and string `content`. Assistant decisions may include ordered `retrievedContexts`, `toolCalls: [{ id, name, arguments }]`, and `availableTools: [{ name, description, inputSchema }]`; a tool result needs `callId` for an earlier call and `status: 'ok' | 'error'`. Any turn may link `spanIds`. Call IDs are unique separately from turn IDs. Menus and sources are snapshots, including empty lists; no history is pooled automatically.
+
+`conversationText(conversation)` validates a complete conversation and returns canonical JSON with 1-based `number` values and original IDs. It refuses unknown fields, invalid JSON, empty transcripts, no assistant decision, and an assistant decision without preceding user context. It has no options and does not select fields: project only the evidence required by the recipe before calling it.
+
+```ts
+import {
+  type Conversation,
+  conversationCompletenessV1,
+  conversationText,
+  rubricJudge,
+} from '@trialkit/judge';
+
+const completeness = rubricJudge({
+  model,
+  name: 'conversation-completeness',
+  template: conversationCompletenessV1,
+  rubric: 'Assess dialogue closure.',
+  output: (result: { conversation: Conversation }) => conversationText(result.conversation),
+});
+```
+
+Here `result.conversation` must already contain only the selected dialogue and tool evidence. Put the seed prefix in `input.conversation`, return the complete transcript in `output.conversation`, and preserve the prefix exactly. In a test-form body, call `const result = await run({ conversation: seed }); await score(completeness, result)`. Assess each reply against its full preceding prefix. A later correction cannot erase an earlier violation; a user-led topic change does not cancel an outstanding request. Promises and pending clarification are incomplete unless resolved by the end; a justified refusal can close a request without proving goal achievement. Policy belongs in the trusted rubric, not the transcript. Set a caller size limit and refuse oversized evidence without trimming.
+
+Executing an explicitly cancelled action afterward fails completeness. An acknowledged stop request with observed cessation can be resolved.
 
 Ranking and reference coverage use a factual `expected.referenceAnswer`, never the human label. The other recipes omit `expected`. Number retrieved or ideal context lists as canonical JSON `[{"id":1,"text":"..."},...]`, keeping order, blanks and duplicates. Use curated ideal contexts for alignment, not retrieved passages.
 

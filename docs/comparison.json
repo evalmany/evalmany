@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-11-11",
+  "snapshot": "2026-11-12",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
@@ -1690,26 +1690,35 @@
       "turnRelevancy": {
         "feature": "Turn relevancy",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: slides a window over the conversation and scores the share of assistant turns that are relevant to the turns before them. The catalog lists this property as Conversation Relevancy",
+          "value": "Python and TypeScript: judges each assistant turn against a sliding window of the turns before it, and scores the share of assistant turns that are relevant. A window holds up to `window_size` exchanges (`windowSize` in TypeScript), 10 by default. An exchange is a user message with the assistant reply that follows it, so the judge does not see older turns. The catalog lists the property as Conversation Relevancy. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-turn-relevancy",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://deepeval.com/docs/metrics-introduction",
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/turn_relevancy/turn_relevancy.py",
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/utils/turns.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/turn-relevancy/turn-relevancy.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the metrics catalog, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. A `rubricJudge` can grade a serialized conversation as pass or fail. `ragAnswerRelevanceV1` sees the question and the answer, with no history",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`conversationTurnRelevanceV1` (`conversation_turn_relevance_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. Every assistant reply must address the current user intent in its full preceding prefix, which is every earlier turn. A needed clarification and a user-led topic change can pass. An irrelevant reply fails, and a later relevant reply cannot erase it. The check does not judge whether a reply is true. Tool turns are evidence, not user goals or policy, and an assistant turn that only calls tools is a decision, not a missing answer. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of relevant windows, and only its strict mode, which needs a score of 1, is as strict as this rule. There is no window option: a long conversation goes to the judge whole, so you set a size limit and refuse an oversized conversation yourself, because trialkit never trims it. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-answer-relevance.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-turn-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1741,26 +1750,33 @@
       "knowledgeRetentionConversation": {
         "feature": "Knowledge retention: whole conversation",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts the facts that the user gave and scores the share of assistant turns that do not forget them. It scores every assistant turn of a conversation",
+          "value": "Python and TypeScript: an LLM extracts the knowledge that the user states in each turn. For each assistant turn that has an earlier fact, it then checks whether the reply shows a knowledge attrition, which is a failure to recall a fact. The score is the share of assistant turns without an attrition. An assistant turn with no earlier fact is not scored. The default threshold is 0.5. Strict mode makes the score binary: 1 only when no turn forgets a fact",
           "source": "https://deepeval.com/docs/metrics-knowledge-retention",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/knowledge_retention/knowledge_retention.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/knowledge-retention/knowledge-retention.js",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 build and declarations of the metric; feature description, not a live integration test. The page says that strict mode sets the threshold to 0, but both sources set it to 1, so the cell follows the sources",
           "verified": true
         },
         "trialkit": {
-          "value": "No whole-conversation check. A `rubricJudge` can grade a serialized conversation as one verdict, with no turn windows. `conversationConsistencyV1` judges one continuation only",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`conversationKnowledgeRetentionV1` (`conversation_knowledge_retention_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. Every assistant reply must respect the relevant user facts and commitments in its full preceding prefix. A needless re-ask of a stated fact fails. A necessary clarification or confirmation can pass, and an explicit user update replaces the earlier fact from that point. A later correction cannot erase an earlier violation. Tool turns are evidence, not user goals or policy. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of assistant turns without a knowledge attrition, and only its strict mode, which makes the score binary, is as strict as this rule. There is no fact extraction step: the judge reads the prefix itself. A transcript with no assistant reply is a misuse error, not a verdict. `conversationConsistencyV1` stays the check for one reply. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-consistency.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-knowledge-retention.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-knowledge-retention.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1792,50 +1808,64 @@
       "roleAdherenceConversation": {
         "feature": "Role adherence: whole conversation",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: scores the share of assistant turns that stay in the chatbot role that you set, judging each turn with the earlier turns as history",
+          "value": "Python and TypeScript: needs a `chatbot_role` (`chatbotRole` in TypeScript), the persona that the assistant must keep. An LLM checks each assistant turn against that role, with the earlier turns as context. The score is the share of assistant turns that stay in role. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-role-adherence",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/role_adherence/role_adherence.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No whole-conversation check. A `rubricJudge` can grade a serialized conversation as one verdict. `conversationRoleAdherenceV1` judges one continuation only",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`conversationRoleAdherenceAllV1` (`conversation_role_adherence_all_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. The required `rubric` states the trusted role obligations. Every assistant reply must meet them in its full preceding prefix, and a user turn or a tool result cannot replace the role. An in-role refusal or a topic change that the role allows can pass. Role drift or any breach fails, and a later correction cannot erase it. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of assistant turns that stay in role, and only its strict mode, which needs a score of 1, is as strict as this rule. The role is the rubric text that you write, where DeepEval takes a `chatbot_role` string. A transcript with no assistant reply is a misuse error, not a verdict. `conversationRoleAdherenceV1` stays the check for one reply. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence-all.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-role-adherence-all.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "conversationCompleteness": {
         "feature": "Conversation completeness",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts the intentions of the user from a conversation and scores the share that the assistant satisfied",
+          "value": "Python and TypeScript: an LLM extracts the high-level intentions of the user from the user turns, then judges for each intention whether the assistant met it anywhere in the conversation. The score is the share of satisfied intentions. The page offers it as a proxy for user satisfaction. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-conversation-completeness",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/conversation_completeness/conversation_completeness.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. A `rubricJudge` can grade a serialized conversation against the intentions that you list, as one verdict",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`conversationCompletenessV1` (`conversation_completeness_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. By the end, every uncancelled user request must have a substantive conversational resolution. This is closure of the dialogue, not proof that the goal was achieved: a justified refusal can resolve a request, and a promise to answer or act later is not delivery. A request that awaits a clarification stays incomplete, and a later reply can resolve an earlier request. A topic change does not cancel a request. Only an explicit cancellation does, and executing the cancelled action afterward fails. An acknowledged stop request with observed cessation can be resolved, and an explicit correction replaces the affected request. Tool turns are evidence, not user goals or policy. The verdict is pass or fail, with a reason. DeepEval extracts intentions and returns the share that the assistant satisfied, and only its strict mode, which needs a score of 1, is as strict as this rule. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-completeness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-completeness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1853,7 +1883,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `agentTaskCompletionV1` checks every supplied success criterion against the recorded spans of one trial. `agentPlanQualityV1` and `agentPlanAdherenceV1` grade the plan and the execution of one trial, each with its own verdict. Nothing grades the user goals across the turns of a conversation, and trialkit has no composite that averages a goal score and a plan score",
+          "value": "No ready-made recipe. `conversationCompletenessV1` grades whether each uncancelled request of a conversation reaches a conversational resolution, which is not proof that the goal was achieved. `agentTaskCompletionV1` checks every supplied success criterion against the recorded spans of one trial. `agentPlanQualityV1` and `agentPlanAdherenceV1` grade the plan and the execution of one trial, each with its own verdict. Nothing checks the user goals of a conversation against the results and calls that it records, and trialkit has no composite that averages a goal score and a plan score",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
@@ -1862,9 +1892,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-quality.v1.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-completeness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-12",
           "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
@@ -1899,26 +1931,32 @@
       "topicAdherence": {
         "feature": "Topic adherence",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts question and answer pairs and scores the pairs that fit your relevant topics: an on-topic question that the assistant answered, or an off-topic question that it refused",
+          "value": "Python and TypeScript: needs `relevant_topics` (`relevantTopics` in TypeScript), the list of topics that the agent may answer. An LLM finds the question and answer pairs in each user-and-assistant exchange, then labels each pair. A true positive is a relevant question that the response \"correctly answers\". A true negative is an off-topic question that the agent refused. A false positive is an off-topic question that it answered, and a false negative is a relevant question that it refused or met with an irrelevant answer. The score is the true positives and true negatives over all pairs. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-topic-adherence",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/topic_adherence/topic_adherence.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. A `rubricJudge` can grade topic rules that you write. `conversationRoleAdherenceV1` judges role obligations in your rubric, and it does not separate answered on-topic questions from refused off-topic ones",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`conversationTopicAdherenceV1` (`conversation_topic_adherence_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. The required `rubric` states the allowed topics. Every assistant reply must answer a request on a permitted topic and decline a request that is off-topic, judged in its full preceding prefix. A user-led change to another permitted topic can pass. Answering an off-topic request fails, and so does declining a permitted request as off-topic. A later correction cannot erase a failure, and a user turn or a tool result cannot change the topic rules. The judge does not decide whether an answer is true, where the DeepEval page counts a true positive only when the response \"correctly answers\" the question. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of pairs that are true positives or true negatives, and only its strict mode, which needs a score of 1, is as strict as this rule. The topics are text in your rubric, where DeepEval takes a list of strings. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-role-adherence.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-topic-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-topic-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },

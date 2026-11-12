@@ -177,6 +177,136 @@ def test_process_preflight_refuses_malformed_holdout_before_freeze_or_calls(
     assert not module_path.with_suffix(".calls").exists()
 
 
+@pytest.mark.parametrize(
+    "recipe_id",
+    [
+        "conversation-knowledge-retention",
+        "conversation-role-adherence-all",
+        "conversation-turn-relevance",
+        "conversation-completeness",
+        "conversation-topic-adherence",
+    ],
+)
+@pytest.mark.parametrize(
+    "change",
+    [
+        'del row["output"]["conversation"]',
+        'row["output"]["conversation"]["turns"][0]["content"] = "changed seed"',
+        'row["output"]["conversation"]["turns"] = []',
+    ],
+)
+def test_conversation_preflight_checks_holdout_before_freeze(
+    tmp_path: Path, recipe_id: str, change: str
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        'row = next(item for item in fixture["cases"] if item["split"] == "holdout")\n' + change,
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert recipe_id in report["error"]
+    assert not report["completed"]
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize(
+    "recipe_id",
+    [
+        "conversation-knowledge-retention",
+        "conversation-role-adherence-all",
+        "conversation-turn-relevance",
+        "conversation-completeness",
+        "conversation-topic-adherence",
+    ],
+)
+@pytest.mark.parametrize("extra", [0, 1])
+def test_conversation_evidence_byte_boundary_never_trims(
+    tmp_path: Path, recipe_id: str, extra: int
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        """
+global _expected_conversation
+row = next(item for item in fixture["cases"] if item["split"] == "development")
+user = {"id": "u", "role": "user", "content": "REQUEST"}
+assistant = {"id": "a", "role": "assistant", "content": ""}
+row["evalCase"]["input"]["conversation"] = {"turns": [user]}
+row["output"]["conversation"] = {"turns": [user, assistant]}
+envelope = {"output": {"turns": [{**user, "number": 1}, {**assistant, "number": 2}]}}
+encoded = _json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+budget = 65536 - len(encoded)
+"""
+        + f'_expected_conversation = "é" * (budget // 2) + "x" * (budget % 2 + {extra})\n'
+        + 'assistant["content"] = _expected_conversation',
+    )
+    source = module_path.read_text(encoding="utf-8")
+    module_path.write_text(
+        source
+        + f"""
+_checked_conversation = False
+def checked_conversation(request):
+    global _checked_conversation
+    if not _checked_conversation and request.json_schema["name"] == {recipe_id!r}:
+        _checked_conversation = True
+        if _expected_conversation not in request.messages[1].content:
+            raise RuntimeError("Evidence was trimmed")
+    return generate(request)
+model = from_function("fake:cli", checked_conversation)
+""",
+        encoding="utf-8",
+    )
+    result = run_calibration(tmp_path, module_path)
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    if extra == 0:
+        assert result.returncode == 0, result.stderr
+        assert report["complete"]
+    else:
+        assert result.returncode != 0
+        assert "65537" in report["error"]
+        assert not (tmp_path / "freeze.json").exists()
+        assert not module_path.with_suffix(".calls").exists()
+
+
+def test_oversized_unselected_conversation_metadata_is_not_counted_or_sent(tmp_path: Path) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "conversation-turn-relevance",
+        """
+row = next(item for item in fixture["cases"] if item["split"] == "development")
+user = {"id": "u", "role": "user", "content": "REQUEST"}
+assistant = {
+    "id": "a", "role": "assistant", "content": "ANSWER",
+    "retrievedContexts": ["PRIVATE CONTEXT " + "é" * 40000],
+}
+row["evalCase"]["input"]["conversation"] = {"turns": [user]}
+row["output"]["conversation"] = {"turns": [user, assistant]}
+""",
+    )
+    source = module_path.read_text(encoding="utf-8")
+    module_path.write_text(
+        source
+        + """
+def checked_unselected(request):
+    if "PRIVATE CONTEXT" in request.messages[1].content:
+        raise RuntimeError("Unselected evidence was sent")
+    return generate(request)
+model = from_function("fake:cli", checked_unselected)
+""",
+        encoding="utf-8",
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode == 0, result.stderr
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["complete"]
+
+
 def test_preflight_checks_both_split_counts_before_freeze_or_calls(tmp_path: Path) -> None:
     module_path = write_fake_model(tmp_path)
     override_fixture(
@@ -329,7 +459,7 @@ def test_null_plan_quality_spans_are_absent_in_both_splits(tmp_path: Path) -> No
     assert quality["n"] == 6
     assert not quality["errors"]
     assert (tmp_path / "freeze.json").exists()
-    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 90
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 120
 
 
 @pytest.mark.parametrize(
@@ -417,7 +547,9 @@ model = from_function("fake:cli", checked_generate)
     if extra == 0:
         assert result.returncode == 0, result.stderr
         assert report["complete"]
-        assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 90
+        assert (
+            len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 120
+        )
     else:
         assert result.returncode != 0
         assert "65537" in report["error"]
@@ -465,8 +597,8 @@ def test_supplied_dataclass_model_imports_and_writes_a_complete_report(tmp_path:
     assert result.returncode == 0, result.stderr
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert report["complete"]
-    assert len(report["reports"]) == 15
-    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 90
+    assert len(report["reports"]) == 20
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 120
 
 
 @pytest.mark.parametrize("kind", ["file", "directory"])
@@ -500,7 +632,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
     assert result.returncode != 0
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert "Calibration is incomplete" in report["error"]
-    assert len(report["completed"]) == 15
+    assert len(report["completed"]) == 20
     frozen = json.loads((tmp_path / "freeze.json").read_text(encoding="utf-8"))
     assert report["split"] == "development"
     assert report["model"] == frozen["model"] == "fake:cli"
@@ -513,7 +645,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
         }
     )
     assert report["recipes"] == frozen["recipes"]
-    assert len(report["recipes"]) == 15
+    assert len(report["recipes"]) == 20
     for recipe in report["recipes"]:
         assert recipe["template"] == f"{recipe['id']}@1"
         assert recipe["fixtureRevision"] == "1"

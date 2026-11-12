@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 from trialkit.core import EvalCase, Scorer
 from trialkit.core.util import (
@@ -24,6 +24,7 @@ from trialkit.core.util import (
     validate_spans,
 )
 from trialkit.judge import (
+    ConversationTurn,
     LabeledOutput,
     ModelClient,
     ModelReply,
@@ -37,8 +38,14 @@ from trialkit.judge import (
     citation_grounding_v1,
     classifier_judge,
     context_alignment_v1,
+    conversation_completeness_v1,
     conversation_consistency_v1,
+    conversation_knowledge_retention_v1,
+    conversation_role_adherence_all_v1,
     conversation_role_adherence_v1,
+    conversation_text,
+    conversation_topic_adherence_v1,
+    conversation_turn_relevance_v1,
     from_function,
     rag_answer_relevance_v1,
     rag_context_ranking_v1,
@@ -52,23 +59,28 @@ from trialkit.judge import (
 
 FIXTURE_DIRECTORY = Path(__file__).resolve().parents[2] / "spec/fixtures/metric-recipes"
 _MAX_CONTEXT_BYTES = 64 * 1024
-TEMPLATES = (
-    rag_faithfulness_v1,
-    rag_answer_relevance_v1,
-    rag_context_sufficiency_v1,
-    rag_context_relevance_v1,
-    rag_context_ranking_v1,
-    rag_reference_coverage_v1,
-    context_alignment_v1,
-    citation_grounding_v1,
-    agent_task_completion_v1,
-    agent_tool_appropriateness_v1,
-    agent_step_efficiency_v1,
-    agent_plan_quality_v1,
-    agent_plan_adherence_v1,
-    conversation_consistency_v1,
-    conversation_role_adherence_v1,
-)
+TEMPLATES = {
+    "rag-faithfulness": rag_faithfulness_v1,
+    "rag-answer-relevance": rag_answer_relevance_v1,
+    "rag-context-sufficiency": rag_context_sufficiency_v1,
+    "rag-context-relevance": rag_context_relevance_v1,
+    "rag-context-ranking": rag_context_ranking_v1,
+    "rag-reference-coverage": rag_reference_coverage_v1,
+    "context-alignment": context_alignment_v1,
+    "citation-grounding": citation_grounding_v1,
+    "agent-task-completion": agent_task_completion_v1,
+    "agent-tool-appropriateness": agent_tool_appropriateness_v1,
+    "agent-step-efficiency": agent_step_efficiency_v1,
+    "agent-plan-quality": agent_plan_quality_v1,
+    "agent-plan-adherence": agent_plan_adherence_v1,
+    "conversation-consistency": conversation_consistency_v1,
+    "conversation-role-adherence": conversation_role_adherence_v1,
+    "conversation-knowledge-retention": conversation_knowledge_retention_v1,
+    "conversation-role-adherence-all": conversation_role_adherence_all_v1,
+    "conversation-turn-relevance": conversation_turn_relevance_v1,
+    "conversation-completeness": conversation_completeness_v1,
+    "conversation-topic-adherence": conversation_topic_adherence_v1,
+}
 
 
 class LoadedRecipe(TypedDict):
@@ -92,6 +104,25 @@ def _reference_answer(value: object) -> str | None:
         return None
     reference = value.get("referenceAnswer")
     return reference if isinstance(reference, str) else None
+
+
+_CONVERSATION_RECIPES = {
+    "conversation-knowledge-retention",
+    "conversation-role-adherence-all",
+    "conversation-turn-relevance",
+    "conversation-completeness",
+    "conversation-topic-adherence",
+}
+
+
+def _selected_conversation(conversation: Any) -> str:
+    conversation_text(conversation)
+    keys = ("id", "role", "content", "toolCalls", "callId", "status")
+    turns = [
+        cast(ConversationTurn, {key: turn[key] for key in keys if key in turn})
+        for turn in conversation["turns"]
+    ]
+    return conversation_text({"turns": turns})
 
 
 _PROCESS_RECIPES = {"agent-step-efficiency", "agent-plan-quality", "agent-plan-adherence"}
@@ -124,7 +155,7 @@ def recipe_judge(
     fixture: Mapping[str, Any], model: ModelClient, settings: Mapping[str, Any]
 ) -> Scorer[Any, Any, Any]:
     """Select only the fields named by each recipe."""
-    template = next(template for template in TEMPLATES if template.id == fixture["id"])
+    template = TEMPLATES[fixture["id"]]
     options: dict[str, Any] = {
         "model": model,
         "name": fixture["id"],
@@ -134,6 +165,12 @@ def recipe_judge(
     }
     if fixture["id"] in _TRAJECTORY_RECIPES:
         return trajectory_judge(**options)
+    if fixture["id"] in _CONVERSATION_RECIPES:
+        return rubric_judge(
+            **options,
+            input=lambda _value: "",
+            output=lambda value: _selected_conversation(value.get("conversation")),
+        )
     if fixture["id"] == "agent-plan-quality":
         return rubric_judge(
             **options,
@@ -163,15 +200,15 @@ def recipe_judge(
         options["context"] = lambda case, _output: _numbered(case.input["idealContexts"])
     if fixture["id"] == "citation-grounding":
         options["context"] = lambda _case, output: _numbered(output["retrievedContexts"])
-    if fixture["id"].startswith("conversation-"):
+    if fixture["id"] in {"conversation-consistency", "conversation-role-adherence"}:
         options["context"] = _history_text
     return rubric_judge(**options)
 
 
 def read_fixtures() -> list[LoadedRecipe]:
     files = sorted(FIXTURE_DIRECTORY.glob("*.json"))
-    if len(files) != 15:
-        raise ValueError("Expected all fifteen metric recipe fixtures")
+    if len(files) != 20:
+        raise ValueError("Expected all twenty metric recipe fixtures")
     loaded: list[LoadedRecipe] = []
     for file in files:
         content = file.read_bytes()
@@ -190,7 +227,7 @@ def snapshot_of(
     recipes = []
     for item in fixtures:
         fixture = item["fixture"]
-        template = next(template for template in TEMPLATES if template.id == fixture["id"])
+        template = TEMPLATES[fixture["id"]]
         choices = "\n".join(
             "- " + json.dumps(label, ensure_ascii=False) for label in fixture.get("choices", {})
         )
@@ -334,9 +371,36 @@ def _validate_retrieval_case(recipe_id: str, row: Mapping[str, Any]) -> None:
             )
 
 
+def _validate_conversation_case(recipe_id: str, row: Mapping[str, Any]) -> None:
+    case = row["evalCase"]
+    seed = case["input"].get("conversation")
+    complete = row["output"].get("conversation")
+    try:
+        text = _selected_conversation(complete)
+    except TypeError as error:
+        raise ValueError(
+            f"{recipe_id}: {case['id']} invalid conversation: {error_message(error)}"
+        ) from error
+    if not isinstance(seed, dict) or set(seed) != {"turns"} or not isinstance(seed["turns"], list):
+        raise ValueError(f"{recipe_id}: {case['id']} needs a seed conversation")
+    if len(seed["turns"]) > len(complete["turns"]) or canonical_json(
+        seed["turns"]
+    ) != canonical_json(complete["turns"][: len(seed["turns"])]):
+        raise ValueError(f"{recipe_id}: {case['id']} must preserve the seed conversation prefix")
+    size = len(canonical_json({"output": json.loads(text)}).encode("utf-8"))
+    if size > _MAX_CONTEXT_BYTES:
+        raise ValueError(
+            f"{recipe_id}: {case['id']} evidence has {size} UTF-8 bytes "
+            f"(limit {_MAX_CONTEXT_BYTES})"
+        )
+
+
 def _validate_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
-    if len(fixtures) != 15:
-        raise ValueError("Expected all fifteen metric recipe fixtures")
+    if len(fixtures) != 20:
+        raise ValueError("Expected all twenty metric recipe fixtures")
+    ids = [item["fixture"]["id"] for item in fixtures]
+    if len(set(ids)) != len(ids) or any(recipe_id not in TEMPLATES for recipe_id in ids):
+        raise ValueError("Expected one fixture for each known metric recipe")
     for item in fixtures:
         fixture = item["fixture"]
         for split in ("development", "holdout"):
@@ -345,7 +409,9 @@ def _validate_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
         if len(fixture["cases"]) != 12:
             raise ValueError(f"{fixture['id']}: expected twelve cases")
         for row in fixture["cases"]:
-            if fixture["id"] in _PROCESS_RECIPES:
+            if fixture["id"] in _CONVERSATION_RECIPES:
+                _validate_conversation_case(fixture["id"], row)
+            elif fixture["id"] in _PROCESS_RECIPES:
                 _validate_process_case(fixture["id"], row)
             else:
                 _validate_retrieval_case(fixture["id"], row)

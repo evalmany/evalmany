@@ -9,6 +9,7 @@ export {
   type Disagreement,
   type LabeledOutput,
 } from './calibrate.js';
+export { type Conversation, type ConversationTurn, conversationText } from './conversation.js';
 export {
   type ClassifierJudgeOptions,
   classifierJudge,

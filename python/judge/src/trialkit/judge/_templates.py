@@ -125,6 +125,11 @@ agent_plan_quality_v1 = _builtin("agent-plan-quality.v1")
 agent_plan_adherence_v1 = _builtin("agent-plan-adherence.v1")
 conversation_consistency_v1 = _builtin("conversation-consistency.v1")
 conversation_role_adherence_v1 = _builtin("conversation-role-adherence.v1")
+conversation_knowledge_retention_v1 = _builtin("conversation-knowledge-retention.v1")
+conversation_role_adherence_all_v1 = _builtin("conversation-role-adherence-all.v1")
+conversation_turn_relevance_v1 = _builtin("conversation-turn-relevance.v1")
+conversation_completeness_v1 = _builtin("conversation-completeness.v1")
+conversation_topic_adherence_v1 = _builtin("conversation-topic-adherence.v1")
 
 
 def _generation(name: str) -> GenerationTemplate:

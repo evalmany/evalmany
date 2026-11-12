@@ -1,0 +1,202 @@
+"""Validation and canonical rendering of complete conversations."""
+
+from __future__ import annotations
+
+from typing import Any, Literal, NoReturn, NotRequired, TypedDict
+
+from trialkit.core.errors import misuse
+from trialkit.core.util import canonical_json
+
+
+class _ToolCall(TypedDict):
+    id: str
+    name: str
+    arguments: Any
+
+
+class _Tool(TypedDict):
+    name: str
+    description: str
+    inputSchema: dict[str, Any]
+
+
+class ConversationTurn(TypedDict):
+    """One user message, assistant decision or tool result, with wire-format keys."""
+
+    id: str
+    role: Literal["user", "assistant", "tool"]
+    content: str
+    retrievedContexts: NotRequired[list[str]]
+    toolCalls: NotRequired[list[_ToolCall]]
+    availableTools: NotRequired[list[_Tool]]
+    callId: NotRequired[str]
+    status: NotRequired[Literal["ok", "error"]]
+    spanIds: NotRequired[list[str]]
+
+
+class Conversation(TypedDict):
+    """An ordered complete conversation."""
+
+    turns: list[ConversationTurn]
+
+
+_WHITESPACE = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+
+
+def _invalid(message: str) -> NoReturn:
+    raise misuse(TypeError(f"conversation: {message}"))
+
+
+def _json_value(value: object) -> None:
+    pending = [value]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if current is None or isinstance(current, str | bool | int | float):
+            continue
+        if not isinstance(current, dict | list):
+            _invalid("values must be JSON")
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, dict):
+            if not all(isinstance(key, str) for key in current):
+                _invalid("JSON object keys must be strings")
+            pending.extend(current.values())
+        else:
+            pending.extend(current)
+
+
+def _object(value: object, keys: set[str], label: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        _invalid(f"{label} must be an object")
+    if any(key not in keys for key in value):
+        _invalid(f"{label} has unknown fields")
+    return value
+
+
+def _nonblank(value: object, label: str) -> str:
+    if not isinstance(value, str) or not value.strip(_WHITESPACE):
+        _invalid(f"{label} must be nonblank")
+    return value
+
+
+def _strings(value: object, label: str, *, nonempty: bool) -> None:
+    if not isinstance(value, list):
+        _invalid(f"{label} must be an array")
+    for entry in value:
+        if not isinstance(entry, str) or (nonempty and not entry.strip(_WHITESPACE)):
+            _invalid(f"{label} must contain {'nonblank ' if nonempty else ''}strings")
+
+
+def _calls(value: object, seen: set[str]) -> None:
+    if not isinstance(value, list):
+        _invalid("toolCalls must be an array")
+    for entry in value:
+        call = _object(entry, {"id", "name", "arguments"}, "tool call")
+        call_id = _nonblank(call.get("id"), "tool call id")
+        _nonblank(call.get("name"), "tool call name")
+        if "arguments" not in call:
+            _invalid("tool call arguments are required")
+        if call_id in seen:
+            _invalid("tool call ids must be unique")
+        seen.add(call_id)
+
+
+def _tools(value: object) -> None:
+    if not isinstance(value, list):
+        _invalid("availableTools must be an array")
+    for entry in value:
+        tool = _object(entry, {"name", "description", "inputSchema"}, "available tool")
+        _nonblank(tool.get("name"), "available tool name")
+        if not isinstance(tool.get("description"), str) or not isinstance(
+            tool.get("inputSchema"), dict
+        ):
+            _invalid("available tools need a description and inputSchema object")
+
+
+def _assistant_turn(turn: dict[str, Any], call_ids: set[str], *, has_user: bool) -> None:
+    if not has_user:
+        _invalid("assistant decisions need preceding user context")
+    if "retrievedContexts" in turn:
+        _strings(turn["retrievedContexts"], "retrievedContexts", nonempty=False)
+    if "toolCalls" in turn:
+        _calls(turn["toolCalls"], call_ids)
+    if "availableTools" in turn:
+        _tools(turn["availableTools"])
+
+
+def _tool_turn(turn: dict[str, Any], call_ids: set[str]) -> None:
+    call_id = _nonblank(turn.get("callId"), "tool callId")
+    if call_id not in call_ids:
+        _invalid("tool callId must refer to an earlier call")
+    if turn.get("status") not in ("ok", "error"):
+        _invalid("tool status must be ok or error")
+
+
+def _turn(value: object, ids: set[str], call_ids: set[str], *, has_user: bool) -> dict[str, Any]:
+    turn = _object(
+        value,
+        {
+            "id",
+            "role",
+            "content",
+            "retrievedContexts",
+            "toolCalls",
+            "availableTools",
+            "callId",
+            "status",
+            "spanIds",
+        },
+        "turn",
+    )
+    turn_id = _nonblank(turn.get("id"), "turn id")
+    if turn_id in ids:
+        _invalid("turn ids must be unique")
+    ids.add(turn_id)
+    role = turn.get("role")
+    if role not in ("user", "assistant", "tool"):
+        _invalid("invalid turn role")
+    if not isinstance(turn.get("content"), str):
+        _invalid("turn content must be a string")
+    if "spanIds" in turn:
+        _strings(turn["spanIds"], "spanIds", nonempty=True)
+    if role != "assistant" and any(
+        key in turn for key in ("retrievedContexts", "toolCalls", "availableTools")
+    ):
+        _invalid("retrieval, calls and menus belong to assistant turns")
+    if role != "tool" and ("callId" in turn or "status" in turn):
+        _invalid("callId and status belong to tool turns")
+    if role == "assistant":
+        _assistant_turn(turn, call_ids, has_user=has_user)
+    if role == "tool":
+        _tool_turn(turn, call_ids)
+    return turn
+
+
+def conversation_text(conversation: Conversation) -> str:
+    """Validate a complete conversation and render canonical numbered JSON."""
+    _json_value(conversation)
+    value = _object(conversation, {"turns"}, "conversation")
+    turns = value.get("turns")
+    if not isinstance(turns, list) or not turns:
+        _invalid("turns must be a nonempty array")
+    ids: set[str] = set()
+    call_ids: set[str] = set()
+    has_user = False
+    has_assistant = False
+    numbered = []
+    for index, entry in enumerate(turns, 1):
+        turn = _turn(entry, ids, call_ids, has_user=has_user)
+        has_user = has_user or turn["role"] == "user"
+        has_assistant = has_assistant or turn["role"] == "assistant"
+        numbered.append({**turn, "number": index})
+    if not has_assistant:
+        _invalid("at least one assistant decision is required")
+    try:
+        return canonical_json({"turns": numbered})
+    except TypeError as error:
+        raise misuse(error) from None

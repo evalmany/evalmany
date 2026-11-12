@@ -4,6 +4,7 @@
     "noEmit": true,
     "paths": {
       "@trialkit/core": ["../core/src/index.ts"],
+      "@trialkit/core/adapter": ["../core/src/adapter.ts"],
       "@trialkit/core/util": ["../core/src/util.ts"],
       "@trialkit/judge": ["./src/index.ts"]
     }

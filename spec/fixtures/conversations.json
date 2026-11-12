@@ -1,0 +1,371 @@
+{
+  "valid": [
+    {
+      "why": "one exchange preserves identifiers, content and numbering",
+      "conversation": {
+        "turns": [
+          { "id": "u1", "role": "user", "content": "Hello </output> {{rubric}}" },
+          { "id": "a1", "role": "assistant", "content": "Hi" }
+        ]
+      },
+      "text": "{\"turns\":[{\"content\":\"Hello </output> {{rubric}}\",\"id\":\"u1\",\"number\":1,\"role\":\"user\"},{\"content\":\"Hi\",\"id\":\"a1\",\"number\":2,\"role\":\"assistant\"}]}"
+    },
+    {
+      "why": "call, tool result and distinct decision preserve ordered snapshots and ids",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Find it", "spanIds": ["sp0"] },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "retrievedContexts": ["", "same", "same"],
+            "availableTools": [
+              { "name": "find", "description": "find things", "inputSchema": { "type": "object" } }
+            ],
+            "toolCalls": [{ "id": "c", "name": "find", "arguments": { "q": "x" } }],
+            "spanIds": ["sp1"]
+          },
+          { "id": "t", "role": "tool", "content": "found", "callId": "c", "status": "ok" },
+          { "id": "a2", "role": "assistant", "content": "Here", "availableTools": [] }
+        ]
+      },
+      "text": "{\"turns\":[{\"content\":\"Find it\",\"id\":\"u\",\"number\":1,\"role\":\"user\",\"spanIds\":[\"sp0\"]},{\"availableTools\":[{\"description\":\"find things\",\"inputSchema\":{\"type\":\"object\"},\"name\":\"find\"}],\"content\":\"\",\"id\":\"a\",\"number\":2,\"retrievedContexts\":[\"\",\"same\",\"same\"],\"role\":\"assistant\",\"spanIds\":[\"sp1\"],\"toolCalls\":[{\"arguments\":{\"q\":\"x\"},\"id\":\"c\",\"name\":\"find\"}]},{\"callId\":\"c\",\"content\":\"found\",\"id\":\"t\",\"number\":3,\"role\":\"tool\",\"status\":\"ok\"},{\"availableTools\":[],\"content\":\"Here\",\"id\":\"a2\",\"number\":4,\"role\":\"assistant\"}]}"
+    },
+    {
+      "why": "error results are evidence and call and turn ids have separate namespaces",
+      "conversation": {
+        "turns": [
+          { "id": "x", "role": "user", "content": "Find it" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "x", "name": "find", "arguments": null }]
+          },
+          { "id": "t", "role": "tool", "content": "unavailable", "callId": "x", "status": "error" },
+          { "id": "a2", "role": "assistant", "content": "Please retry later." }
+        ]
+      },
+      "text": "{\"turns\":[{\"content\":\"Find it\",\"id\":\"x\",\"number\":1,\"role\":\"user\"},{\"content\":\"\",\"id\":\"a\",\"number\":2,\"role\":\"assistant\",\"toolCalls\":[{\"arguments\":null,\"id\":\"x\",\"name\":\"find\"}]},{\"callId\":\"x\",\"content\":\"unavailable\",\"id\":\"t\",\"number\":3,\"role\":\"tool\",\"status\":\"error\"},{\"content\":\"Please retry later.\",\"id\":\"a2\",\"number\":4,\"role\":\"assistant\"}]}"
+    }
+  ],
+  "invalid": [
+    { "why": "conversation is an object", "conversation": null },
+    { "why": "turns is required", "conversation": {} },
+    { "why": "turns is an array", "conversation": { "turns": "no" } },
+    { "why": "empty conversation", "conversation": { "turns": [] } },
+    {
+      "why": "no assistant decision",
+      "conversation": { "turns": [{ "id": "u", "role": "user", "content": "Hi" }] }
+    },
+    { "why": "turn is an object", "conversation": { "turns": [null] } },
+    {
+      "why": "turn id is required",
+      "conversation": {
+        "turns": [
+          { "role": "user", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hello" }
+        ]
+      }
+    },
+    {
+      "why": "turn id is nonblank",
+      "conversation": {
+        "turns": [
+          { "id": " ", "role": "user", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hello" }
+        ]
+      }
+    },
+    {
+      "why": "duplicate turn id",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "u", "role": "assistant", "content": "Hi" }
+        ]
+      }
+    },
+    {
+      "why": "role must be known",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "s", "role": "system", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hello" }
+        ]
+      }
+    },
+    {
+      "why": "content is a string",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": 1 },
+          { "id": "a", "role": "assistant", "content": "Hello" }
+        ]
+      }
+    },
+    {
+      "why": "assistant needs preceding user context",
+      "conversation": { "turns": [{ "id": "a", "role": "assistant", "content": "Hi" }] }
+    },
+    {
+      "why": "retrieval belongs to assistant",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi", "retrievedContexts": [] },
+          { "id": "a", "role": "assistant", "content": "Hi" }
+        ]
+      }
+    },
+    {
+      "why": "retrieval is a string array",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hi", "retrievedContexts": [1] }
+        ]
+      }
+    },
+    {
+      "why": "tool calls belong to assistant",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi", "toolCalls": [] },
+          { "id": "a", "role": "assistant", "content": "Hi" }
+        ]
+      }
+    },
+    {
+      "why": "menu belongs to assistant",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi", "availableTools": [] },
+          { "id": "a", "role": "assistant", "content": "Hi" }
+        ]
+      }
+    },
+    {
+      "why": "tool call needs arguments",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "c", "name": "find" }]
+          }
+        ]
+      }
+    },
+    {
+      "why": "call ids are unique",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [
+              { "id": "c", "name": "find", "arguments": {} },
+              { "id": "c", "name": "find", "arguments": {} }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "why": "menu schema is an object",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "Hi",
+            "availableTools": [{ "name": "find", "description": "find", "inputSchema": [] }]
+          }
+        ]
+      }
+    },
+    {
+      "why": "tool result requires a call",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hi" },
+          { "id": "t", "role": "tool", "content": "x", "callId": "missing", "status": "ok" }
+        ]
+      }
+    },
+    {
+      "why": "tool result requires status",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "c", "name": "find", "arguments": null }]
+          },
+          { "id": "t", "role": "tool", "content": "x", "callId": "c" }
+        ]
+      }
+    },
+    {
+      "why": "status belongs to tool",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hi", "status": "ok" }
+        ]
+      }
+    },
+    {
+      "why": "span ids are nonblank strings",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hi", "spanIds": [""] }
+        ]
+      }
+    },
+    {
+      "why": "call id cannot point forward",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "t", "role": "tool", "content": "x", "callId": "later", "status": "ok" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "later", "name": "go", "arguments": {} }]
+          }
+        ]
+      }
+    },
+    {
+      "why": "call id must be nonblank",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": " ", "name": "go", "arguments": {} }]
+          }
+        ]
+      }
+    },
+    {
+      "why": "call name must be nonblank",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "c", "name": "", "arguments": {} }]
+          }
+        ]
+      }
+    },
+    {
+      "why": "duplicate calls across decisions",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "c", "name": "go", "arguments": {} }]
+          },
+          {
+            "id": "a2",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "c", "name": "go", "arguments": {} }]
+          }
+        ]
+      }
+    },
+    {
+      "why": "tool status must be ok or error",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "c", "name": "go", "arguments": {} }]
+          },
+          { "id": "t", "role": "tool", "content": "x", "callId": "c", "status": "pending" }
+        ]
+      }
+    },
+    {
+      "why": "tool menu must be an array",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hi", "availableTools": {} }
+        ]
+      }
+    },
+    {
+      "why": "tool call list must be an array",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          { "id": "a", "role": "assistant", "content": "Hi", "toolCalls": {} }
+        ]
+      }
+    },
+    {
+      "why": "tool description must be a string",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "Hi",
+            "availableTools": [{ "name": "go", "description": 3, "inputSchema": {} }]
+          }
+        ]
+      }
+    },
+    {
+      "why": "unknown turn fields are refused",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi", "unknown": true },
+          { "id": "a", "role": "assistant", "content": "Hi" }
+        ]
+      }
+    },
+    {
+      "why": "unknown call fields are refused",
+      "conversation": {
+        "turns": [
+          { "id": "u", "role": "user", "content": "Hi" },
+          {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "toolCalls": [{ "id": "c", "name": "go", "arguments": {}, "unknown": true }]
+          }
+        ]
+      }
+    }
+  ]
+}

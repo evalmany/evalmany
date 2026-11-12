@@ -11,6 +11,7 @@ import {
   describeValue,
   errorMessage,
   isPlainObject,
+  misuseError,
   sha256Hex,
   validateSpans,
 } from '@trialkit/core/util';
@@ -21,12 +22,19 @@ import {
   agentTaskCompletionV1,
   agentToolAppropriatenessV1,
   type CalibrationReport,
+  type Conversation,
   calibrate,
   citationGroundingV1,
   classifierJudge,
   contextAlignmentV1,
+  conversationCompletenessV1,
   conversationConsistencyV1,
+  conversationKnowledgeRetentionV1,
+  conversationRoleAdherenceAllV1,
   conversationRoleAdherenceV1,
+  conversationText,
+  conversationTopicAdherenceV1,
+  conversationTurnRelevanceV1,
   type JudgeTemplate,
   type LabeledOutput,
   ragAnswerRelevanceV1,
@@ -51,6 +59,7 @@ interface RecipeInput {
   task?: string | undefined;
   tools?: { name: string; description: string; inputSchema: Record<string, unknown> }[] | undefined;
   planSpanId?: string | undefined;
+  conversation?: Conversation;
 }
 
 interface RecipeOutput {
@@ -58,6 +67,7 @@ interface RecipeOutput {
   sources?: string;
   retrievedContexts?: string[];
   plan?: string;
+  conversation?: Conversation;
 }
 
 export interface RecipeFixture {
@@ -136,6 +146,32 @@ function processInput(id: string, input: RecipeInput): RecipeInput {
   };
   if (id === 'agent-plan-adherence') selected.planSpanId = input.planSpanId;
   return selected;
+}
+
+const CONVERSATION_RECIPES = [
+  'conversation-knowledge-retention',
+  'conversation-role-adherence-all',
+  'conversation-turn-relevance',
+  'conversation-completeness',
+  'conversation-topic-adherence',
+];
+
+function selectedConversation(conversation: Conversation | undefined): string {
+  if (conversation === undefined) throw misuseError('output.conversation is required');
+  conversationText(conversation);
+  return conversationText({
+    turns: conversation.turns.map((turn) => {
+      const { id, role, content, toolCalls, callId, status } = turn;
+      return {
+        id,
+        role,
+        content,
+        ...(toolCalls !== undefined && { toolCalls }),
+        ...(callId !== undefined && { callId }),
+        ...(status !== undefined && { status }),
+      };
+    }),
+  });
 }
 
 const PROCESS_RECIPES = ['agent-step-efficiency', 'agent-plan-quality', 'agent-plan-adherence'];
@@ -242,6 +278,17 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
         template: conversationRoleAdherenceV1,
         context: (evalCase) => historyText(evalCase.input),
       });
+    case 'conversation-knowledge-retention':
+    case 'conversation-role-adherence-all':
+    case 'conversation-turn-relevance':
+    case 'conversation-completeness':
+    case 'conversation-topic-adherence':
+      return rubricJudge({
+        ...common,
+        template: templateOf(fixture.id),
+        input: () => '',
+        output: (output: RecipeOutput) => selectedConversation(output.conversation),
+      });
     default:
       throw new TypeError(`Unknown recipe id: ${describeValue(fixture.id)}`);
   }
@@ -249,7 +296,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
 
 export async function readFixtures() {
   const files = (await readdir(fixtureDirectory)).filter((file) => file.endsWith('.json')).sort();
-  if (files.length !== 15) throw new Error('Expected all fifteen metric recipe fixtures');
+  if (files.length !== 20) throw new Error('Expected all twenty metric recipe fixtures');
   return Promise.all(
     files.map(async (file) => {
       const bytes = await readFile(new URL(file, fixtureDirectory));
@@ -261,27 +308,32 @@ export async function readFixtures() {
   );
 }
 
+const TEMPLATES: Record<string, JudgeTemplate> = {
+  'rag-faithfulness': ragFaithfulnessV1,
+  'rag-answer-relevance': ragAnswerRelevanceV1,
+  'rag-context-sufficiency': ragContextSufficiencyV1,
+  'rag-context-relevance': ragContextRelevanceV1,
+  'rag-context-ranking': ragContextRankingV1,
+  'rag-reference-coverage': ragReferenceCoverageV1,
+  'context-alignment': contextAlignmentV1,
+  'citation-grounding': citationGroundingV1,
+  'agent-task-completion': agentTaskCompletionV1,
+  'agent-tool-appropriateness': agentToolAppropriatenessV1,
+  'agent-step-efficiency': agentStepEfficiencyV1,
+  'agent-plan-quality': agentPlanQualityV1,
+  'agent-plan-adherence': agentPlanAdherenceV1,
+  'conversation-consistency': conversationConsistencyV1,
+  'conversation-role-adherence': conversationRoleAdherenceV1,
+  'conversation-knowledge-retention': conversationKnowledgeRetentionV1,
+  'conversation-role-adherence-all': conversationRoleAdherenceAllV1,
+  'conversation-turn-relevance': conversationTurnRelevanceV1,
+  'conversation-completeness': conversationCompletenessV1,
+  'conversation-topic-adherence': conversationTopicAdherenceV1,
+};
+
 function templateOf(id: string): JudgeTemplate {
-  const templates = [
-    ragFaithfulnessV1,
-    ragAnswerRelevanceV1,
-    ragContextSufficiencyV1,
-    ragContextRelevanceV1,
-    ragContextRankingV1,
-    ragReferenceCoverageV1,
-    contextAlignmentV1,
-    citationGroundingV1,
-    agentTaskCompletionV1,
-    agentToolAppropriatenessV1,
-    agentStepEfficiencyV1,
-    agentPlanQualityV1,
-    agentPlanAdherenceV1,
-    conversationConsistencyV1,
-    conversationRoleAdherenceV1,
-  ];
-  const found = templates.find((template) => template.id === id);
-  if (found === undefined) throw new TypeError(`Unknown recipe id: ${describeValue(id)}`);
-  return found;
+  if (!Object.hasOwn(TEMPLATES, id)) throw new TypeError(`Unknown recipe id: ${describeValue(id)}`);
+  return TEMPLATES[id] as JudgeTemplate;
 }
 
 export async function snapshotOf(
@@ -404,12 +456,51 @@ function validateProcessCase(
     );
   }
 }
+function validateConversationCase(
+  id: string,
+  item: RecipeFixture['cases'][number],
+  encoder: TextEncoder,
+): void {
+  const seed = item.evalCase.input.conversation;
+  const complete = item.output.conversation;
+  let text: string;
+  try {
+    text = selectedConversation(complete);
+  } catch (error) {
+    throw new TypeError(`${id}: ${item.evalCase.id} invalid conversation: ${errorMessage(error)}`, {
+      cause: error,
+    });
+  }
+  if (
+    !(isPlainObject(seed) && Array.isArray(seed.turns)) ||
+    Object.keys(seed).some((key) => key !== 'turns')
+  ) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs a seed conversation`);
+  }
+  if (
+    complete === undefined ||
+    seed.turns.length > complete.turns.length ||
+    canonicalJson(seed.turns) !== canonicalJson(complete.turns.slice(0, seed.turns.length))
+  ) {
+    throw new TypeError(`${id}: ${item.evalCase.id} must preserve the seed conversation prefix`);
+  }
+  const bytes = encoder.encode(canonicalJson({ output: JSON.parse(text) as unknown })).byteLength;
+  if (bytes > MAX_CONTEXT_BYTES) {
+    throw new RangeError(
+      `${id}: ${item.evalCase.id} evidence has ${bytes} UTF-8 bytes (limit ${MAX_CONTEXT_BYTES})`,
+    );
+  }
+}
 
 function validateFixtureCase(
   id: string,
   item: RecipeFixture['cases'][number],
   encoder: TextEncoder,
 ): void {
+  if (CONVERSATION_RECIPES.includes(id)) {
+    validateConversationCase(id, item, encoder);
+    return;
+  }
   if (PROCESS_RECIPES.includes(id)) {
     validateProcessCase(id, item, encoder);
     return;
@@ -431,7 +522,11 @@ function validateFixtureCase(
 }
 
 function validateFixtures(fixtures: readonly LoadedRecipe[]): void {
-  if (fixtures.length !== 15) throw new Error('Expected all fifteen metric recipe fixtures');
+  if (fixtures.length !== 20) throw new Error('Expected all twenty metric recipe fixtures');
+  const ids = fixtures.map(({ fixture }) => fixture.id);
+  if (new Set(ids).size !== ids.length || ids.some((id) => !Object.hasOwn(TEMPLATES, id))) {
+    throw new Error('Expected one fixture for each known metric recipe');
+  }
   const encoder = new TextEncoder();
   for (const { fixture } of fixtures) {
     for (const split of ['development', 'holdout']) {

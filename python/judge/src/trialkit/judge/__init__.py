@@ -3,6 +3,7 @@
 from trialkit.core import Scorer
 
 from ._calibrate import CalibrationError, CalibrationReport, Disagreement, LabeledOutput, calibrate
+from ._conversation import Conversation, ConversationTurn, conversation_text
 from ._judge import classifier_judge, rubric_judge, trajectory_judge
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest, from_function, openai_model
 from ._templates import (
@@ -16,8 +17,13 @@ from ._templates import (
     classifier_v1,
     classifier_v2,
     context_alignment_v1,
+    conversation_completeness_v1,
     conversation_consistency_v1,
+    conversation_knowledge_retention_v1,
+    conversation_role_adherence_all_v1,
     conversation_role_adherence_v1,
+    conversation_topic_adherence_v1,
+    conversation_turn_relevance_v1,
     load_template,
     rag_answer_relevance_v1,
     rag_context_ranking_v1,
@@ -33,6 +39,8 @@ from ._templates import (
 __all__ = [
     "CalibrationError",
     "CalibrationReport",
+    "Conversation",
+    "ConversationTurn",
     "Disagreement",
     "JudgeTemplate",
     "LabeledOutput",
@@ -52,8 +60,14 @@ __all__ = [
     "classifier_v1",
     "classifier_v2",
     "context_alignment_v1",
+    "conversation_completeness_v1",
     "conversation_consistency_v1",
+    "conversation_knowledge_retention_v1",
+    "conversation_role_adherence_all_v1",
     "conversation_role_adherence_v1",
+    "conversation_text",
+    "conversation_topic_adherence_v1",
+    "conversation_turn_relevance_v1",
     "from_function",
     "load_template",
     "openai_model",

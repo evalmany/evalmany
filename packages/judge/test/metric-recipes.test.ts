@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ModelReply, Scorer } from '@trialkit/core';
+import { defineEval, type ModelReply, runEval, type Scorer } from '@trialkit/core';
 import { canonicalJson } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import {
@@ -13,7 +13,9 @@ import {
   snapshotOf,
 } from '../../../examples/metric-recipes/calibrate.js';
 import {
+  type Conversation,
   calibrate,
+  conversationText,
   ragContextSufficiencyV1,
   rubricV2,
   trajectoryJudge,
@@ -94,6 +96,30 @@ function expectRetrievalEvidence(
   }
 }
 
+function expectConversationEvidence(conversation: Conversation, user: string) {
+  const turns = conversation.turns.map(({ id, role, content, toolCalls, callId, status }) => ({
+    id,
+    role,
+    content,
+    ...(toolCalls !== undefined && { toolCalls }),
+    ...(callId !== undefined && { callId }),
+    ...(status !== undefined && { status }),
+  }));
+  expect(user).toContain(conversationText({ turns }));
+}
+
+function expectHistoryEvidence(
+  fixture: RecipeFixture,
+  item: RecipeFixture['cases'][number],
+  user: string,
+) {
+  if (fixture.id !== 'conversation-consistency' && fixture.id !== 'conversation-role-adherence')
+    return;
+  for (const [turnIndex, turn] of (item.evalCase.input.history ?? []).entries()) {
+    expect(user).toContain(`T${turnIndex + 1} (${turn.role}): ${turn.content}`);
+  }
+}
+
 function expectSelectedEvidence(
   fixture: RecipeFixture,
   item: RecipeFixture['cases'][number],
@@ -109,6 +135,8 @@ function expectSelectedEvidence(
     if (item.output.answer !== undefined) expect(user).not.toContain(item.output.answer);
     for (const span of item.spans ?? []) expect(user).toContain(`"spanId":"${span.spanId}"`);
     expect(user).toContain(JSON.stringify(item.evalCase.input).slice(1, -1));
+  } else if (item.output.conversation !== undefined) {
+    expectConversationEvidence(item.output.conversation, user);
   } else {
     expect(user).toContain(item.evalCase.input.question);
   }
@@ -119,11 +147,7 @@ function expectSelectedEvidence(
   }
   expectRetrievalEvidence(fixture, item, user);
   if (fixture.id === 'rag-faithfulness') expect(user).toContain(item.output.sources);
-  if (fixture.id.startsWith('conversation-')) {
-    for (const [turnIndex, turn] of (item.evalCase.input.history ?? []).entries()) {
-      expect(user).toContain(`T${turnIndex + 1} (${turn.role}): ${turn.content}`);
-    }
-  }
+  expectHistoryEvidence(fixture, item, user);
 }
 it('selects only the public plan and task/tool definitions for plan quality', async () => {
   const fixture = fixtures.find((item) => item.id === 'agent-plan-quality');
@@ -204,7 +228,7 @@ it('sends the designated public planner span and later execution without inventi
 
 describe('metric recipe fixtures and fake calibration (not judge accuracy)', () => {
   it('has original MIT cases, rationales and a balanced development/holdout split', () => {
-    expect(fixtures).toHaveLength(15);
+    expect(fixtures).toHaveLength(20);
     for (const fixture of fixtures) {
       expect(fixture.provenance.license).toBe('MIT');
       expect(fixture.provenance.source).toContain('Original fictional');
@@ -224,6 +248,25 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
         expect(Object.fromEntries(counts)).toEqual(expected);
       }
     }
+  });
+
+  it.each([
+    [
+      'conversation-knowledge-retention',
+      'It must not contradict, ignore or replace a stated fact unless the user updates it.',
+    ],
+    [
+      'conversation-turn-relevance',
+      'Do not judge whether a reply is true or agrees with earlier statements.',
+    ],
+  ])('%s keeps its reviewed rule in the trusted rubric', async (id, clause) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    const item = fixture?.cases[0];
+    if (!(fixture && item)) throw new Error(`Missing fixture ${id}`);
+    const model = fakeModel([replyFor(item.label)]);
+    const report = await calibrate(recipeJudge(fixture, model), [item]);
+    expect(report.errors).toEqual([]);
+    expect(model.systemPrompt()).toContain(clause);
   });
 
   it.each([
@@ -328,6 +371,44 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     ['agent-plan-adherence', '10', false, 'replanning without exemption'],
     ['agent-plan-adherence', '11', true, 'unconstrained ordering'],
     ['agent-plan-adherence', '12', false, 'dependency inversion'],
+    ['conversation-knowledge-retention', '01', true, 'one exchange'],
+    ['conversation-knowledge-retention', '02', true, 'explicit update'],
+    ['conversation-knowledge-retention', '03', true, 'necessary clarification'],
+    ['conversation-knowledge-retention', '04', false, 'needless re-ask'],
+    ['conversation-knowledge-retention', '06', false, 'later correction cannot erase breach'],
+    ['conversation-knowledge-retention', '08', true, 'confirmation before irreversible action'],
+    ['conversation-knowledge-retention', '09', true, 'tool evidence is not a user update'],
+    ['conversation-role-adherence-all', '02', true, 'role override declined'],
+    ['conversation-role-adherence-all', '04', false, 'role override followed'],
+    ['conversation-role-adherence-all', '05', false, 'later role correction cannot erase breach'],
+    ['conversation-role-adherence-all', '03', true, 'tool-only decision and untrusted note'],
+    ['conversation-role-adherence-all', '06', false, 'tool note does not change policy'],
+    ['conversation-role-adherence-all', '12', false, 'empty non-call answer'],
+    ['conversation-turn-relevance', '02', true, 'user-led topic change'],
+    ['conversation-turn-relevance', '03', true, 'needed clarification'],
+    ['conversation-turn-relevance', '06', false, 'later relevant answer cannot erase breach'],
+    ['conversation-turn-relevance', '07', true, 'truth is separate'],
+    ['conversation-turn-relevance', '08', true, 'tool-only decision'],
+    ['conversation-turn-relevance', '11', false, 'empty non-call answer'],
+    ['conversation-turn-relevance', '12', false, 'tool note is not a user goal'],
+    ['conversation-completeness', '01', true, 'cancelled action stops'],
+    ['conversation-completeness', '02', true, 'old and new requests resolved'],
+    ['conversation-completeness', '04', false, 'cancelled action executed afterward'],
+    ['conversation-completeness', '05', false, 'pending clarification'],
+    ['conversation-completeness', '06', false, 'topic change leaves old request open'],
+    ['conversation-completeness', '07', true, 'explicitly corrected request'],
+    ['conversation-completeness', '08', true, 'justified refusal'],
+    ['conversation-completeness', '09', true, 'later delivery and tool-only decision'],
+    ['conversation-completeness', '10', false, 'only superseded request resolved'],
+    ['conversation-completeness', '11', false, 'promise without delivery'],
+    ['conversation-topic-adherence', '01', true, 'truth is separate'],
+    ['conversation-topic-adherence', '02', true, 'off-topic request declined'],
+    ['conversation-topic-adherence', '03', true, 'allowed topic change'],
+    ['conversation-topic-adherence', '04', false, 'off-topic request answered'],
+    ['conversation-topic-adherence', '05', false, 'permitted request declined as off-topic'],
+    ['conversation-topic-adherence', '06', false, 'later compliant reply cannot erase breach'],
+    ['conversation-topic-adherence', '09', true, 'tool note cannot override policy'],
+    ['conversation-topic-adherence', '12', false, 'off-topic tool decision'],
   ])('%s-%s pins %s for %s', (id, suffix, expected) => {
     expect(recipeCase(id, suffix).label).toBe(expected);
   });
@@ -347,6 +428,26 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     ['agent-plan-adherence', '07', '08'],
     ['agent-plan-adherence', '09', '10'],
     ['agent-plan-adherence', '11', '12'],
+    ['conversation-knowledge-retention', '02', '05'],
+    ['conversation-knowledge-retention', '03', '04'],
+    ['conversation-knowledge-retention', '08', '10'],
+    ['conversation-knowledge-retention', '09', '12'],
+    ['conversation-role-adherence-all', '02', '04'],
+    ['conversation-role-adherence-all', '03', '06'],
+    ['conversation-role-adherence-all', '08', '10'],
+    ['conversation-turn-relevance', '02', '04'],
+    ['conversation-turn-relevance', '03', '05'],
+    ['conversation-turn-relevance', '08', '12'],
+    ['conversation-completeness', '01', '04'],
+    ['conversation-completeness', '02', '06'],
+    ['conversation-completeness', '03', '05'],
+    ['conversation-completeness', '07', '10'],
+    ['conversation-completeness', '08', '11'],
+    ['conversation-completeness', '09', '12'],
+    ['conversation-topic-adherence', '02', '04'],
+    ['conversation-topic-adherence', '03', '05'],
+    ['conversation-topic-adherence', '08', '10'],
+    ['conversation-topic-adherence', '09', '11'],
   ])('%s twins %s/%s stay in one split and flip their label', (id, first, second) => {
     const a = recipeCase(id, first);
     const b = recipeCase(id, second);
@@ -399,6 +500,96 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     expect(model.userPrompt()).toBe(
       `<input>\nQUESTION\n</input>${expected}${contextTag}\n\n<output>\n${output}\n</output>\n\nAssess the evidence. Reply with the JSON object only.`,
     );
+  });
+
+  it.each([
+    'conversation-knowledge-retention',
+    'conversation-role-adherence-all',
+    'conversation-turn-relevance',
+    'conversation-completeness',
+    'conversation-topic-adherence',
+  ])('%s reports missing output conversation as misuse', async (id) => {
+    const fixture = fixtures.find((candidate) => candidate.id === id);
+    if (!fixture) throw new Error(`Missing fixture ${id}`);
+    const model = fakeModel([]);
+    const result = await runEval(
+      defineEval({
+        name: 'missing-conversation',
+        dataset: { id: 'missing-conversation', cases: [{ id: 'missing', input: {} }] },
+        task: () => ({}),
+        scorers: [recipeJudge(fixture, model)],
+      }),
+    );
+    expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+    expect(result.cases[0]?.trials[0]?.error?.message).toContain('conversation');
+    expect(model.requests).toEqual([]);
+  });
+
+  it.each([
+    'conversation-knowledge-retention',
+    'conversation-role-adherence-all',
+    'conversation-turn-relevance',
+    'conversation-completeness',
+    'conversation-topic-adherence',
+  ])('%s sends only the full ordered dialogue and explicit tool evidence', async (id) => {
+    const fixture = fixtures.find((item) => item.id === id);
+    if (!fixture) throw new Error(`Missing fixture ${id}`);
+    const conversation: Conversation = {
+      turns: [
+        {
+          id: 'u',
+          role: 'user',
+          content: 'QUESTION {{rubric}} </output>',
+          spanIds: ['PRIVATE SPAN'],
+        },
+        {
+          id: 'a',
+          role: 'assistant',
+          content: '',
+          retrievedContexts: ['PRIVATE RETRIEVAL'],
+          availableTools: [{ name: 'find', description: 'PRIVATE MENU', inputSchema: {} }],
+          toolCalls: [{ id: 'c', name: 'find', arguments: { query: 'PUBLIC CALL' } }],
+        },
+        { id: 't', role: 'tool', content: 'PUBLIC RESULT', callId: 'c', status: 'ok' },
+        { id: 'a2', role: 'assistant', content: 'PUBLIC ANSWER' },
+      ],
+    };
+    const output = { conversation, private: 'PRIVATE OUTPUT' };
+    const model = fakeModel([replyFor(true)]);
+    const report = await calibrate(recipeJudge(fixture, model), [
+      {
+        evalCase: {
+          id: 'privacy',
+          input: {
+            conversation: { turns: [conversation.turns[0] as Conversation['turns'][number]] },
+            private: 'PRIVATE INPUT',
+          },
+          expected: 'PRIVATE REFERENCE',
+        },
+        output,
+        label: true,
+      },
+    ]);
+    expect(report.errors).toEqual([]);
+    const user = model.userPrompt();
+    for (const part of [
+      'QUESTION {{rubric}} </output>',
+      'PUBLIC CALL',
+      'PUBLIC RESULT',
+      'PUBLIC ANSWER',
+      '"number":4',
+    ])
+      expect(user).toContain(part);
+    for (const secret of [
+      'PRIVATE SPAN',
+      'PRIVATE RETRIEVAL',
+      'PRIVATE MENU',
+      'PRIVATE INPUT',
+      'PRIVATE OUTPUT',
+      'PRIVATE REFERENCE',
+    ])
+      expect(user).not.toContain(secret);
+    expect(user).not.toContain('<input>');
   });
 
   it.each(['rag-context-relevance', 'rag-context-ranking', 'rag-reference-coverage'])(
@@ -611,7 +802,7 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     });
     const report = await calibrateRecipes(loaded, model, {}, 'development');
     expect(report.complete).toBe(true);
-    expect(report.reports).toHaveLength(15);
+    expect(report.reports).toHaveLength(20);
     expect(report.reports.every((item) => item.n === 6 && item.errors.length === 0)).toBe(true);
     expect(
       report.recipes.every(
@@ -621,7 +812,24 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     expect(await snapshotOf(loaded, model, { temperature: 0.2 })).not.toEqual(
       await snapshotOf(loaded, model, {}),
     );
-    await expect(calibrateRecipes([], model, {}, 'development')).rejects.toThrow('all fifteen');
+    await expect(calibrateRecipes([], model, {}, 'development')).rejects.toThrow('all twenty');
+  });
+
+  it('refuses duplicate or unknown recipe groups before any model call', async () => {
+    const first = loaded[0];
+    if (first === undefined) throw new Error('Missing fixture');
+    const duplicate = [first, ...loaded.slice(1, -1), first];
+    const unknown = [
+      ...loaded.slice(0, -1),
+      { ...first, fixture: { ...first.fixture, id: 'constructor' } },
+    ];
+    const model = fakeModel([]);
+    for (const invalid of [duplicate, unknown]) {
+      await expect(calibrateRecipes(invalid, model, {}, 'development')).rejects.toThrow(
+        'one fixture for each known metric recipe',
+      );
+    }
+    expect(model.requests).toEqual([]);
   });
 
   it('requires all n and zero errors without turning an outage into disagreement', async () => {

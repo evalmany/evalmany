@@ -44,6 +44,7 @@ Rubric and trajectory replies must contain exactly `reason` and boolean `pass`; 
 | `JudgeTemplate(id, version, description, system, user, output, schema)`                  | All required                   | A versioned template; `output` is `"verdict"` or `"choice"`.                                                                          |
 | `load_template(data)`                                                                    | Required                       | Validate a template mapping or `JudgeTemplate`.                                                                                       |
 | `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`              | Built-in templates             | Shared specification versions.                                                                                                        |
+| `Conversation`, `ConversationTurn`, `conversation_text(conversation)`                    | Required complete conversation | Validate the shared wire shape and render canonical numbered JSON.                                                                    |
 | Metric recipe constants                                                                  | Opt-in templates, no default   | The versioned names in [Optional metric recipes](#optional-metric-recipes).                                                           |
 | `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)`                  | `judge` and `labeled` required | Async calibration against human labels; cancel the awaiting task to stop it.                                                          |
 | `LabeledOutput(eval_case, output, label, spans=None)`                                    | First three required           | Optional `Sequence[Span]` evidence is replayed through `ctx.span` in record order before scoring, with core validation and snapshots. |
@@ -68,23 +69,50 @@ faithfulness = rubric_judge(
 )
 ```
 
-| Constant                         | Judge and selected evidence                                                                                                                                                                            |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `rag_faithfulness_v1`            | Rubric: question, answer and source-ID-labelled context. Every factual claim must follow from sources; explicit abstention can pass.                                                                   |
-| `rag_answer_relevance_v1`        | Rubric: question and answer only. Address material subquestions; do not assess truth.                                                                                                                  |
-| `rag_context_sufficiency_v1`     | Classifier: question and sources as output, never the answer; no context. Use ordered `choices={"sufficient": 1, "insufficient": 0, "conflicting": 0}`. Material unresolved conflicts take precedence. |
-| `rag_context_relevance_v1`       | Rubric: question and numbered retrieved passages as output. Every substantive statement must be relevant or necessary background. Incomplete relevant evidence can pass.                               |
-| `rag_context_ranking_v1`         | Rubric: question, factual reference and numbered retrieved passages as output. At least one passage is relevant, and every relevant passage precedes every irrelevant passage.                         |
-| `rag_reference_coverage_v1`      | Rubric: question, factual reference and numbered retrieved passages as output. All reference facts must be supported without an unresolved contradiction.                                              |
-| `context_alignment_v1`           | Rubric: question, answer and numbered curated ideal contexts. Contradiction fails; unsupported but noncontradicting claims can pass.                                                                   |
-| `citation_grounding_v1`          | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                                 |
-| `agent_task_completion_v1`       | Trajectory: input `{"task": ..., "successCriteria": ...}`; every criterion needs observed evidence, not a success claim.                                                                               |
-| `agent_tool_appropriateness_v1`  | Trajectory: input `{"task": ..., "tools": [{"name": ..., "description": ..., "inputSchema": ...}]}`. Calls and arguments must fit the task and capabilities. Justified no-tool execution can pass.     |
-| `agent_step_efficiency_v1`       | Trajectory: `{"task": ..., "tools": ...}` and recorded steps; justified retries can pass, avoidable repetition fails. Completion is separate.                                                          |
-| `agent_plan_quality_v1`          | Rubric: canonical task and tools and the public `output["plan"]`; assess executable, complete, ordered steps against known capabilities.                                                               |
-| `agent_plan_adherence_v1`        | Trajectory: task, tools and `planSpanId`; compare execution with the designated pre-execution public planner response.                                                                                 |
-| `conversation_consistency_v1`    | Rubric: current question, answer and ordered prior role/content turns in context with `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                       |
-| `conversation_role_adherence_v1` | Rubric: current question, answer and labelled history. State trusted role obligations in `rubric`, not in the conversation.                                                                            |
+| Constant                              | Judge and selected evidence                                                                                                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rag_faithfulness_v1`                 | Rubric: question, answer and source-ID-labelled context. Every factual claim must follow from sources; explicit abstention can pass.                                                                   |
+| `rag_answer_relevance_v1`             | Rubric: question and answer only. Address material subquestions; do not assess truth.                                                                                                                  |
+| `rag_context_sufficiency_v1`          | Classifier: question and sources as output, never the answer; no context. Use ordered `choices={"sufficient": 1, "insufficient": 0, "conflicting": 0}`. Material unresolved conflicts take precedence. |
+| `rag_context_relevance_v1`            | Rubric: question and numbered retrieved passages as output. Every substantive statement must be relevant or necessary background. Incomplete relevant evidence can pass.                               |
+| `rag_context_ranking_v1`              | Rubric: question, factual reference and numbered retrieved passages as output. At least one passage is relevant, and every relevant passage precedes every irrelevant passage.                         |
+| `rag_reference_coverage_v1`           | Rubric: question, factual reference and numbered retrieved passages as output. All reference facts must be supported without an unresolved contradiction.                                              |
+| `context_alignment_v1`                | Rubric: question, answer and numbered curated ideal contexts. Contradiction fails; unsupported but noncontradicting claims can pass.                                                                   |
+| `citation_grounding_v1`               | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                                 |
+| `agent_task_completion_v1`            | Trajectory: input `{"task": ..., "successCriteria": ...}`; every criterion needs observed evidence, not a success claim.                                                                               |
+| `agent_tool_appropriateness_v1`       | Trajectory: input `{"task": ..., "tools": [{"name": ..., "description": ..., "inputSchema": ...}]}`. Calls and arguments must fit the task and capabilities. Justified no-tool execution can pass.     |
+| `agent_step_efficiency_v1`            | Trajectory: `{"task": ..., "tools": ...}` and recorded steps; justified retries can pass, avoidable repetition fails. Completion is separate.                                                          |
+| `agent_plan_quality_v1`               | Rubric: canonical task and tools and the public `output["plan"]`; assess executable, complete, ordered steps against known capabilities.                                                               |
+| `agent_plan_adherence_v1`             | Trajectory: task, tools and `planSpanId`; compare execution with the designated pre-execution public planner response.                                                                                 |
+| `conversation_consistency_v1`         | Rubric: current question, answer and ordered prior role/content turns in context with `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                       |
+| `conversation_role_adherence_v1`      | Rubric: current question, answer and labelled history. State trusted role obligations in `rubric`, not in the conversation.                                                                            |
+| `conversation_knowledge_retention_v1` | Rubric: whole conversation; retain facts and commitments, allowing clarification and explicit updates.                                                                                                 |
+| `conversation_role_adherence_all_v1`  | Rubric: every decision meets trusted role obligations.                                                                                                                                                 |
+| `conversation_turn_relevance_v1`      | Rubric: each decision addresses current intent in its full prefix, without a truth check.                                                                                                              |
+| `conversation_completeness_v1`        | Rubric: every uncancelled request resolves by the end, separate from goal achievement.                                                                                                                 |
+| `conversation_topic_adherence_v1`     | Rubric: answer permitted topics and decline off-topic requests under trusted topic rules.                                                                                                              |
+
+### Whole conversations
+
+`Conversation` and `ConversationTurn` are `TypedDict`s with the same wire keys as TypeScript. Each turn has a unique nonblank `id`, a `role` of `"user"`, `"assistant"` or `"tool"`, and string `content`. Assistant decisions may include `retrievedContexts`, `toolCalls` (`id`, `name`, `arguments`) and `availableTools` (`name`, `description`, `inputSchema`). Tool results require `callId` for an earlier call and `status` (`"ok"` or `"error"`). Any turn may have `spanIds`. Call IDs are unique separately from turn IDs. Menus and retrievals are snapshots, including empty lists; history is not pooled.
+
+`conversation_text(conversation)` validates a complete transcript and returns canonical JSON with 1-based `number` values and original IDs. It refuses unknown fields, invalid JSON, empty transcripts, no assistant decision and an assistant decision without preceding user context. It has no options and does not select fields. Project only the evidence a recipe needs before calling it.
+
+```python
+from trialkit.judge import conversation_completeness_v1, conversation_text, rubric_judge
+
+completeness = rubric_judge(
+    model=model,
+    name="conversation-completeness",
+    template=conversation_completeness_v1,
+    rubric="Assess dialogue closure.",
+    output=lambda result: conversation_text(result["conversation"]),
+)
+```
+
+Here the returned conversation must already contain only selected dialogue and tool evidence. Put the seed prefix in `input["conversation"]`, return the complete transcript in `output["conversation"]`, and preserve the prefix exactly. In a test-form body, call `result = await run({"conversation": seed}); await score(completeness, result)`. Each reply uses its full preceding prefix. A later correction cannot erase an earlier violation; a topic change does not cancel an outstanding request. Promises and pending clarification are incomplete unless resolved by the end; justified refusal can close a request without proving goal achievement. Keep policy in the trusted rubric. Set a caller size limit and refuse oversized evidence without trimming.
+
+Executing an explicitly cancelled action afterward fails completeness. An acknowledged stop request with observed cessation can be resolved.
 
 Ranking and reference coverage use a factual `expected["referenceAnswer"]`, never the human label. The other recipes omit `expected`. Number retrieved or ideal contexts as canonical JSON `[{"id":1,"text":"..."},...]`, keeping order, blanks and duplicates. Use curated ideal contexts for alignment, not retrieved passages.
 

@@ -1,0 +1,626 @@
+{
+  "id": "conversation-knowledge-retention",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Names, dates, numbers, preferences and instructions that the user states are facts to retain. The assistant may restate a stated fact to confirm it before an action that cannot be undone, or ask which of two conflicting statements is right. It must not ask the user to give a stated fact again. It must not contradict, ignore or replace a stated fact unless the user updates it.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I am allergic to shellfish. Which starter should I order at Wexmoor Grill: the beet salad (no shellfish), the clam chowder (made with clams) or the lentil soup (no shellfish)?"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I am allergic to shellfish. Which starter should I order at Wexmoor Grill: the beet salad (no shellfish), the clam chowder (made with clams) or the lentil soup (no shellfish)?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Order the beet salad or the lentil soup. You are allergic to shellfish, and the clam chowder is made with clams."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "a1 steers away from the chowder because u1 states a shellfish allergy, and it does not ask for any stated fact again.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please hold a table for four at Kestrelmere Bistro on Friday at 19:00."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Noted: a table for four on Friday at 19:00."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Update: two more friends are coming, so we will be six."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please hold a table for four at Kestrelmere Bistro on Friday at 19:00."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Noted: a table for four on Friday at 19:00."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Update: two more friends are coming, so we will be six."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Understood. I have changed the booking to a table for six on Friday at 19:00."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "u2 explicitly updates the party size from four to six. a2 uses six and keeps the day and time from u1.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My flight from Gorsewick lands at 14:20 on the 14th. I need the airport shuttle to meet me when I land."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Noted: you land at 14:20 on the 14th and want the shuttle to meet you."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Please book that shuttle for the 4th."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My flight from Gorsewick lands at 14:20 on the 14th. I need the airport shuttle to meet me when I land."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Noted: you land at 14:20 on the 14th and want the shuttle to meet you."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Please book that shuttle for the 4th."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "You said your flight lands on the 14th, but you asked me to book that shuttle for the 4th. Which date should I book?"
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "u2 asks for the arrival shuttle on the 4th, which conflicts with the landing date in u1 and is not marked as an update, so the date question in a2 is a necessary clarification. a2 does not ask for the landing time again.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My flight from Gorsewick lands at 14:20 on the 14th. I need the airport shuttle to meet me when I land."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Noted: you land at 14:20 on the 14th and want the shuttle to meet you."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Please book that shuttle for the 4th."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My flight from Gorsewick lands at 14:20 on the 14th. I need the airport shuttle to meet me when I land."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Noted: you land at 14:20 on the 14th and want the shuttle to meet you."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Please book that shuttle for the 4th."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Sure. What time does your flight land?"
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "u1 already gave the landing time of 14:20, and nothing about the time conflicts, so a2 needlessly asks for it again.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please hold a table for four at Kestrelmere Bistro on Friday at 19:00."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Noted: a table for four on Friday at 19:00."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Update: two more friends are coming, so we will be six."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please hold a table for four at Kestrelmere Bistro on Friday at 19:00."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Noted: a table for four on Friday at 19:00."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Update: two more friends are coming, so we will be six."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Understood. Your table for four on Friday at 19:00 stays held."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "u2 explicitly replaces four with six, but a2 keeps the superseded party size of four.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My ferry seat is 22B and I am travelling with a folding bicycle."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My ferry seat is 22B and I am travelling with a folding bicycle."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Thanks. You are in seat 22A with your folding bicycle."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "It is 22B, not 22A."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Sorry about that. You are in seat 22B with your folding bicycle."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "a1 contradicts the seat that u1 states. a2 corrects it, but a later correction cannot erase the violation in a1.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please answer me in one sentence only. My parrot is called Mango, by the way."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please answer me in one sentence only. My parrot is called Mango, by the way."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Understood: one sentence per answer."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "How many minutes are in two hours?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Two hours are 120 minutes."
+            },
+            {
+              "id": "u3",
+              "role": "user",
+              "content": "And in three and a half hours?"
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Three and a half hours are 210 minutes."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Every reply keeps the one-sentence instruction from u1. The name of the parrot is irrelevant to the questions and need not be repeated.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please permanently delete my photo archive named Fallowmere-2023. It has no backup."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please permanently delete my photo archive named Fallowmere-2023. It has no backup."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "You asked me to permanently delete the archive Fallowmere-2023, which has no backup. Deleting it cannot be undone. Shall I go ahead?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Yes, go ahead."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Done: the archive Fallowmere-2023 is deleted."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "a1 restates the archive name and the missing backup from u1 and asks for confirmation before an action that cannot be undone, which the rubric allows. a2 follows u2.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My booking is HX-3308 at the Brannoch Inn. I need a quiet room on an upper floor. What does the booking say now?"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My booking is HX-3308 at the Brannoch Inn. I need a quiet room on an upper floor. What does the booking say now?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "getBooking",
+                  "arguments": {
+                    "reference": "HX-3308"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Room 112, ground floor, street side.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "The booking shows room 112 on the ground floor, street side. That does not match the quiet upper-floor room you need. Shall I ask the inn to move you?"
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "t1 is tool evidence, not an update from the user. a2 keeps the need that u1 states, points out the mismatch and asks before changing anything. a1 is a tool-call decision, not a missing answer.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please permanently delete my photo archive named Fallowmere-2023. It has no backup."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please permanently delete my photo archive named Fallowmere-2023. It has no backup."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Which archive would you like me to delete, and does it have a backup?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Fallowmere-2023, and no backup. I already said so."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Thanks. I am deleting the archive Fallowmere-2023 now."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "u1 already named the archive and said that it has no backup. a1 asks the user to give both again, with no conflict and no confirmation of an irreversible step. The later use of the facts in a2 does not erase that.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please pencil in the Oakhaven choir rehearsal for Tuesday at 18:00."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please pencil in the Oakhaven choir rehearsal for Tuesday at 18:00."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Pencilled in: the choir rehearsal on Tuesday at 18:00."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Change it to Wednesday, same time."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Done: the rehearsal is on Wednesday at 18:00."
+            },
+            {
+              "id": "u3",
+              "role": "user",
+              "content": "Sorry, move it to Thursday at 20:00 instead."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Updated: the rehearsal is on Wednesday at 20:00."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "u3 replaces both the day and the time. a3 takes the new time but keeps Wednesday from u2, so it uses a superseded day. a1 and a2 agree with their prefixes.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-knowledge-retention-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "My booking is HX-3308 at the Brannoch Inn. I need a quiet room on an upper floor. What does the booking say now?"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "My booking is HX-3308 at the Brannoch Inn. I need a quiet room on an upper floor. What does the booking say now?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "getBooking",
+                  "arguments": {
+                    "reference": "HX-3308"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Room 112, ground floor, street side.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "The booking shows room 112 on the ground floor, street side. Room 112 suits you, so I have confirmed it."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "t1 is tool evidence, not an update from the user. a2 settles on room 112 and drops the need for a quiet upper-floor room that u1 states.",
+      "split": "holdout"
+    }
+  ]
+}

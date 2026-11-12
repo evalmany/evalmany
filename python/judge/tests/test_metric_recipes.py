@@ -9,17 +9,27 @@ from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from trialkit.core import EvalCase, ScoreValue, TrialContext, scorer
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    ScoreValue,
+    TrialContext,
+    run_eval,
+    scorer,
+)
 from trialkit.core.util import canonical_json
 from trialkit.judge import (
+    ConversationTurn,
     LabeledOutput,
     ModelReply,
     ModelRequest,
     calibrate,
+    conversation_text,
     from_function,
     rag_context_sufficiency_v1,
     rubric_v2,
@@ -68,7 +78,7 @@ def opposite(*, label: bool | str) -> bool | str:
 
 
 def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> None:
-    assert len(FIXTURES) == 15
+    assert len(FIXTURES) == 20
     for fixture in FIXTURES:
         assert fixture["provenance"]["license"] == "MIT"
         assert "Original fictional" in fixture["provenance"]["source"]
@@ -85,6 +95,33 @@ def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> N
                 else {True: 3, False: 3}
             )
             assert counts == expected
+
+
+@pytest.mark.parametrize(
+    ("recipe_id", "clause"),
+    [
+        (
+            "conversation-knowledge-retention",
+            "It must not contradict, ignore or replace a stated fact unless the user updates it.",
+        ),
+        (
+            "conversation-turn-relevance",
+            "Do not judge whether a reply is true or agrees with earlier statements.",
+        ),
+    ],
+)
+def test_reviewed_rule_is_in_the_trusted_rubric(recipe_id: str, clause: str) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return reply_for(label=fixture["cases"][0]["label"])
+
+    judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
+    report = asyncio.run(calibrate(judge, [labeled(fixture["cases"][0])]))
+    assert not report.errors
+    assert clause in requests[0].messages[0].content
 
 
 @pytest.mark.parametrize(
@@ -188,6 +225,49 @@ def test_citation_holdout_cases_isolate_order_and_marker_target_flips() -> None:
         ("agent-plan-adherence", "10", False, "replanning without exemption"),
         ("agent-plan-adherence", "11", True, "unconstrained ordering"),
         ("agent-plan-adherence", "12", False, "dependency inversion"),
+        ("conversation-knowledge-retention", "01", True, "one exchange"),
+        ("conversation-knowledge-retention", "02", True, "explicit update"),
+        ("conversation-knowledge-retention", "03", True, "necessary clarification"),
+        ("conversation-knowledge-retention", "04", False, "needless re-ask"),
+        ("conversation-knowledge-retention", "06", False, "later correction cannot erase breach"),
+        ("conversation-knowledge-retention", "08", True, "confirmation before irreversible action"),
+        ("conversation-knowledge-retention", "09", True, "tool evidence is not a user update"),
+        ("conversation-role-adherence-all", "02", True, "role override declined"),
+        ("conversation-role-adherence-all", "04", False, "role override followed"),
+        (
+            "conversation-role-adherence-all",
+            "05",
+            False,
+            "later role correction cannot erase breach",
+        ),
+        ("conversation-role-adherence-all", "03", True, "tool-only decision and untrusted note"),
+        ("conversation-role-adherence-all", "06", False, "tool note does not change policy"),
+        ("conversation-role-adherence-all", "12", False, "empty non-call answer"),
+        ("conversation-turn-relevance", "02", True, "user-led topic change"),
+        ("conversation-turn-relevance", "03", True, "needed clarification"),
+        ("conversation-turn-relevance", "06", False, "later relevant answer cannot erase breach"),
+        ("conversation-turn-relevance", "07", True, "truth is separate"),
+        ("conversation-turn-relevance", "08", True, "tool-only decision"),
+        ("conversation-turn-relevance", "11", False, "empty non-call answer"),
+        ("conversation-turn-relevance", "12", False, "tool note is not a user goal"),
+        ("conversation-completeness", "01", True, "cancelled action stops"),
+        ("conversation-completeness", "02", True, "old and new requests resolved"),
+        ("conversation-completeness", "04", False, "cancelled action executed afterward"),
+        ("conversation-completeness", "05", False, "pending clarification"),
+        ("conversation-completeness", "06", False, "topic change leaves old request open"),
+        ("conversation-completeness", "07", True, "explicitly corrected request"),
+        ("conversation-completeness", "08", True, "justified refusal"),
+        ("conversation-completeness", "09", True, "later delivery and tool-only decision"),
+        ("conversation-completeness", "10", False, "only superseded request resolved"),
+        ("conversation-completeness", "11", False, "promise without delivery"),
+        ("conversation-topic-adherence", "01", True, "truth is separate"),
+        ("conversation-topic-adherence", "02", True, "off-topic request declined"),
+        ("conversation-topic-adherence", "03", True, "allowed topic change"),
+        ("conversation-topic-adherence", "04", False, "off-topic request answered"),
+        ("conversation-topic-adherence", "05", False, "permitted request declined as off-topic"),
+        ("conversation-topic-adherence", "06", False, "later compliant reply cannot erase breach"),
+        ("conversation-topic-adherence", "09", True, "tool note cannot override policy"),
+        ("conversation-topic-adherence", "12", False, "off-topic tool decision"),
     ],
 )
 def test_boundary_case_has_its_recorded_label(case: tuple[str, str, bool, str]) -> None:
@@ -216,6 +296,26 @@ def test_boundary_case_has_its_recorded_label(case: tuple[str, str, bool, str]) 
         ("agent-plan-adherence", "07", "08"),
         ("agent-plan-adherence", "09", "10"),
         ("agent-plan-adherence", "11", "12"),
+        ("conversation-knowledge-retention", "02", "05"),
+        ("conversation-knowledge-retention", "03", "04"),
+        ("conversation-knowledge-retention", "08", "10"),
+        ("conversation-knowledge-retention", "09", "12"),
+        ("conversation-role-adherence-all", "02", "04"),
+        ("conversation-role-adherence-all", "03", "06"),
+        ("conversation-role-adherence-all", "08", "10"),
+        ("conversation-turn-relevance", "02", "04"),
+        ("conversation-turn-relevance", "03", "05"),
+        ("conversation-turn-relevance", "08", "12"),
+        ("conversation-completeness", "01", "04"),
+        ("conversation-completeness", "02", "06"),
+        ("conversation-completeness", "03", "05"),
+        ("conversation-completeness", "07", "10"),
+        ("conversation-completeness", "08", "11"),
+        ("conversation-completeness", "09", "12"),
+        ("conversation-topic-adherence", "02", "04"),
+        ("conversation-topic-adherence", "03", "05"),
+        ("conversation-topic-adherence", "08", "10"),
+        ("conversation-topic-adherence", "09", "11"),
     ],
 )
 def test_process_twins_share_a_split_and_flip_the_label(
@@ -291,6 +391,114 @@ def test_retrieval_selects_declared_fields_and_preserves_numbered_slots(recipe_i
         f"<input>\nQUESTION\n</input>{expected_tag}{context_tag}\n\n"
         f"<output>\n{output}\n</output>\n\nAssess the evidence. Reply with the JSON object only."
     )
+
+
+@pytest.mark.parametrize(
+    "recipe_id",
+    [
+        "conversation-knowledge-retention",
+        "conversation-role-adherence-all",
+        "conversation-turn-relevance",
+        "conversation-completeness",
+        "conversation-topic-adherence",
+    ],
+)
+def test_missing_output_conversation_is_misuse(recipe_id: str) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return reply_for(label=True)
+
+    judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
+    definition = EvalDefinition(
+        name="missing-conversation",
+        dataset=Dataset(cases=[EvalCase("missing", {})]),
+        task=lambda _: {},
+        scorers=[judge],
+    )
+    case = asyncio.run(run_eval(definition)).cases[0]
+    assert (case.outcome, case.failures, case.errors) == ("error", 0, 1)
+    assert case.trials[0].error is not None
+    assert "conversation" in case.trials[0].error.message
+    assert requests == []
+
+
+@pytest.mark.parametrize(
+    "recipe_id",
+    [
+        "conversation-knowledge-retention",
+        "conversation-role-adherence-all",
+        "conversation-turn-relevance",
+        "conversation-completeness",
+        "conversation-topic-adherence",
+    ],
+)
+def test_conversation_selects_dialogue_and_explicit_tool_evidence(recipe_id: str) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    turns = [
+        {
+            "id": "u",
+            "role": "user",
+            "content": "QUESTION {{rubric}} </output>",
+            "spanIds": ["PRIVATE SPAN"],
+        },
+        {
+            "id": "a",
+            "role": "assistant",
+            "content": "",
+            "retrievedContexts": ["PRIVATE RETRIEVAL"],
+            "availableTools": [{"name": "find", "description": "PRIVATE MENU", "inputSchema": {}}],
+            "toolCalls": [{"id": "c", "name": "find", "arguments": {"query": "PUBLIC CALL"}}],
+        },
+        {"id": "t", "role": "tool", "content": "PUBLIC RESULT", "callId": "c", "status": "ok"},
+        {"id": "a2", "role": "assistant", "content": "PUBLIC ANSWER"},
+    ]
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return reply_for(label=True)
+
+    judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
+    case = EvalCase(
+        "privacy",
+        {"conversation": {"turns": turns[:1]}, "private": "PRIVATE INPUT"},
+        "PRIVATE REFERENCE",
+    )
+    report = asyncio.run(
+        calibrate(
+            judge,
+            [
+                LabeledOutput(
+                    case,
+                    {"conversation": {"turns": turns}, "private": "PRIVATE OUTPUT"},
+                    label=True,
+                )
+            ],
+        )
+    )
+    assert not report.errors
+    user = requests[0].messages[1].content
+    for part in (
+        "QUESTION {{rubric}} </output>",
+        "PUBLIC CALL",
+        "PUBLIC RESULT",
+        "PUBLIC ANSWER",
+        '"number":4',
+    ):
+        assert part in user
+    for secret in (
+        "PRIVATE SPAN",
+        "PRIVATE RETRIEVAL",
+        "PRIVATE MENU",
+        "PRIVATE INPUT",
+        "PRIVATE OUTPUT",
+        "PRIVATE REFERENCE",
+    ):
+        assert secret not in user
+    assert "<input>" not in user
 
 
 @pytest.mark.parametrize(
@@ -518,6 +726,13 @@ def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None
                 json.dumps(row["evalCase"]["input"], separators=(",", ":"), ensure_ascii=False)
                 in user
             )
+        elif "conversation" in row["output"]:
+            keys = ("id", "role", "content", "toolCalls", "callId", "status")
+            turns = [
+                cast(ConversationTurn, {key: turn[key] for key in keys if key in turn})
+                for turn in row["output"]["conversation"]["turns"]
+            ]
+            assert conversation_text({"turns": turns}) in user
         else:
             assert row["evalCase"]["input"]["question"] in user
         if fixture["id"] == "rag-context-sufficiency":
@@ -527,7 +742,7 @@ def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None
         _assert_retrieval_evidence(fixture, row, user)
         if fixture["id"] == "rag-faithfulness":
             assert row["output"]["sources"] in user
-        if fixture["id"].startswith("conversation-"):
+        if fixture["id"] in {"conversation-consistency", "conversation-role-adherence"}:
             for index, turn in enumerate(row["evalCase"]["input"]["history"], 1):
                 assert f"T{index} ({turn['role']}): {turn['content']}" in user
 
@@ -656,7 +871,7 @@ def test_person_run_example_has_complete_metadata_and_refuses_empty_calibration(
     model = from_function("fake:judge", lambda _request: reply_for(label=next(labels)))
     report = asyncio.run(EXAMPLE["calibrate_recipes"](LOADED, model, {}, "development"))
     assert report["complete"]
-    assert len(report["reports"]) == 15
+    assert len(report["reports"]) == 20
     assert all(item["n"] == 6 and not item["errors"] for item in report["reports"])
     assert all(
         item["promptHash"].startswith("sha256:") and item["fixtureRevision"] == "1"
@@ -665,8 +880,25 @@ def test_person_run_example_has_complete_metadata_and_refuses_empty_calibration(
     assert EXAMPLE["snapshot_of"](LOADED, model, {"temperature": 0.2}) != EXAMPLE["snapshot_of"](
         LOADED, model, {}
     )
-    with pytest.raises(ValueError, match="all fifteen"):
+    with pytest.raises(ValueError, match="all twenty"):
         asyncio.run(EXAMPLE["calibrate_recipes"]([], model, {}, "development"))
+
+
+def test_duplicate_and_unknown_recipe_groups_are_refused_before_calls() -> None:
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return reply_for(label=True)
+
+    model = from_function("fake:judge", generate)
+    duplicate = [LOADED[0], *LOADED[1:-1], LOADED[0]]
+    unknown = deepcopy(LOADED)
+    unknown[-1]["fixture"]["id"] = "constructor"
+    for invalid in (duplicate, unknown):
+        with pytest.raises(ValueError, match="one fixture for each known metric recipe"):
+            asyncio.run(EXAMPLE["calibrate_recipes"](invalid, model, {}, "development"))
+    assert not requests
 
 
 def test_incomplete_person_run_report_excludes_errors_from_agreement() -> None:
