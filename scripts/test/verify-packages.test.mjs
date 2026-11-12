@@ -1,0 +1,411 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  entriesImportingPeer,
+  packedFilesProblems,
+  peerRangeProblems,
+  pythonRules,
+  relativeLinks,
+  rules,
+  scanImports,
+} from '../verify-packages.mjs';
+
+// Each rule of `verify-packages.mjs` gets a package that breaks it. A rule that stops matching
+// would otherwise show only when a real violation landed.
+
+const REPOSITORY = 'https://github.com/lzehrung/trialkit';
+
+const roots = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function write(dir, files) {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+}
+
+/** A package that passes every rule, in a new `packages/thing`. Returns its folder and manifest. */
+function validPackage() {
+  const root = mkdtempSync(join(tmpdir(), 'verify-packages-'));
+  roots.push(root);
+  const dir = join(root, 'packages', 'thing');
+  write(dir, {
+    'README.md': '# @trialkit/thing\n\nSee [the guide](https://example.com/guide).\n',
+    'dist/esm/index.js': 'export const a = 1;\n',
+    'dist/esm/index.d.ts': 'export declare const a = 1;\n',
+    'dist/cjs/index.js': 'exports.a = 1;\n',
+    'dist/cjs/index.d.ts': 'export declare const a = 1;\n',
+  });
+  const pkg = {
+    name: '@trialkit/thing',
+    version: '0.1.0',
+    repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory: 'packages/thing' },
+    homepage: `${REPOSITORY}/tree/main/packages/thing#readme`,
+    bugs: { url: `${REPOSITORY}/issues` },
+    publishConfig: { access: 'public' },
+    keywords: ['trialkit'],
+    engines: { node: '>=22.23.4' },
+    types: './dist/cjs/index.d.ts',
+    exports: {
+      '.': {
+        import: { types: './dist/esm/index.d.ts', default: './dist/esm/index.js' },
+        require: { types: './dist/cjs/index.d.ts', default: './dist/cjs/index.js' },
+      },
+      './package.json': './package.json',
+    },
+    peerDependencies: { '@trialkit/core': 'workspace:^' },
+  };
+  return { dir, pkg };
+}
+
+/** The problems that all the rules find in the package. */
+const problemsOf = (pkg, dir) => rules.flatMap((rule) => rule(pkg, dir, scanImports(dir)));
+
+describe('the package rules', () => {
+  it('find nothing in a package that follows the policy', () => {
+    const { pkg, dir } = validPackage();
+
+    expect(problemsOf(pkg, dir)).toEqual([]);
+  });
+
+  it.each([
+    ['a dependency', { dependencies: { 'left-pad': '^1.0.0' } }, 'dependency left-pad'],
+    [
+      'an optional dependency',
+      { optionalDependencies: { fsevents: '^2.0.0' } },
+      'optional dependency fsevents',
+    ],
+    ['bundled dependencies', { bundleDependencies: true }, 'has bundleDependencies'],
+    ['an install script', { scripts: { postinstall: 'node x.js' } }, 'has a "postinstall" script'],
+    ['no engines', { engines: undefined }, 'has no engines.node'],
+    [
+      'a repository of another place',
+      { repository: { type: 'git', url: 'git+https://example.com/x.git', directory: 'x' } },
+      'repository is',
+    ],
+    [
+      'a public access that is missing',
+      { publishConfig: {} },
+      'publishConfig.access is not "public"',
+    ],
+    ['no keyword trialkit', { keywords: ['eval'] }, 'keywords do not include "trialkit"'],
+    [
+      'an entry without a require condition',
+      {
+        exports: {
+          '.': { import: { types: './dist/esm/index.d.ts', default: './dist/esm/index.js' } },
+        },
+      },
+      'exports .: write import and require',
+    ],
+    [
+      'an entry whose file is missing',
+      {
+        exports: {
+          '.': {
+            import: { types: './dist/esm/index.d.ts', default: './dist/esm/index.js' },
+            require: { types: './dist/cjs/missing.d.ts', default: './dist/cjs/index.js' },
+          },
+        },
+        types: './dist/cjs/missing.d.ts',
+      },
+      'exports .: ./dist/cjs/missing.d.ts is missing',
+    ],
+    ['a root types that is not the require types', { types: './dist/esm/index.d.ts' }, 'types is'],
+    [
+      'a subpath that typesVersions does not map',
+      {
+        exports: {
+          '.': {
+            import: { types: './dist/esm/index.d.ts', default: './dist/esm/index.js' },
+            require: { types: './dist/cjs/index.d.ts', default: './dist/cjs/index.js' },
+          },
+          './util': {
+            import: { types: './dist/esm/index.d.ts', default: './dist/esm/index.js' },
+            require: { types: './dist/cjs/index.d.ts', default: './dist/cjs/index.js' },
+          },
+        },
+      },
+      'typesVersions["*"]["util"] is undefined',
+    ],
+    [
+      'a typesVersions entry that no export has',
+      { typesVersions: { '*': { gone: ['./dist/cjs/index.d.ts'] } } },
+      'typesVersions["*"]["gone"] has no entry in exports',
+    ],
+  ])('find %s', (_name, change, expected) => {
+    const { pkg, dir } = validPackage();
+
+    const problems = problemsOf({ ...pkg, ...change }, dir);
+
+    expect(
+      problems.some((problem) => problem.includes(expected)),
+      problems.join('\n'),
+    ).toBe(true);
+  });
+
+  it('find a README that is missing, and a link in it that npm cannot follow', () => {
+    const { pkg, dir } = validPackage();
+    write(dir, { 'README.md': '# @trialkit/thing\n\nSee [the design](../../docs/design.md).\n' });
+
+    expect(problemsOf(pkg, dir)).toEqual([
+      'README.md: link ../../docs/design.md is relative; write the https:// address',
+    ]);
+
+    rmSync(join(dir, 'README.md'));
+    expect(problemsOf(pkg, dir)).toEqual(['README.md: missing']);
+  });
+
+  it('find a module that dist imports and the package does not declare as a peer', () => {
+    const { pkg, dir } = validPackage();
+    write(dir, { 'dist/esm/index.js': "import 'left-pad';\nexport const a = 1;\n" });
+
+    expect(problemsOf(pkg, dir)).toEqual([
+      'dist imports left-pad, which is not a peer (in esm/index.js)',
+    ]);
+  });
+
+  it('find a declaration file that references the types of a peer', () => {
+    const { pkg, dir } = validPackage();
+    write(dir, {
+      'dist/esm/index.d.ts': "import type { Foo } from 'vitest';\nexport type A = Foo;\n",
+    });
+
+    const problems = problemsOf(
+      { ...pkg, peerDependencies: { ...pkg.peerDependencies, vitest: '^5.0.0' } },
+      dir,
+    );
+
+    expect(problems).toEqual(['esm/index.d.ts imports vitest']);
+  });
+
+  it('find a Studio package that has another peer, and no bin, draft export or static folder', () => {
+    const { pkg, dir } = validPackage();
+
+    const problems = problemsOf({ ...pkg, name: '@trialkit/studio' }, dir);
+
+    for (const expected of [
+      'Studio must have @trialkit/core and trialkit as its only peers',
+      'Studio must expose trialkit-studio as ./dist/esm/bin.js',
+      'Studio must expose ./draft with ESM and CommonJS types and code',
+      'Studio files must include static',
+    ]) {
+      expect(problems, expected).toContain(expected);
+    }
+  });
+
+  it('find a case generation package without its dual subpath', () => {
+    const { pkg, dir } = validPackage();
+
+    expect(problemsOf({ ...pkg, name: '@trialkit/judge' }, dir)).toContain(
+      '@trialkit/judge must expose ./generate with ESM and CommonJS types and code',
+    );
+  });
+});
+
+describe('the peer ranges', () => {
+  const problem = (range) => peerRangeProblems({ peerDependencies: { thing: range } });
+
+  it.each([
+    '^1.0.0',
+    '^4.1.12 || ^5.0.3',
+    '^4.55.0 || ^5.0.0 || ^6.0.0 || ^7.0.0',
+    '>=1 <3',
+    '>=1 <3 || >=4 <5',
+    '~1.2.3',
+    '1.x',
+    'workspace:^',
+  ])('accept %s', (range) => {
+    expect(problem(range)).toEqual([]);
+  });
+
+  it.each(['1.2.3', '=1.2.3', '1.2.3-beta.1', 'workspace:*', '1.2.3 || 1.2.4', '^1.0.0 || 2.0.0'])(
+    'reject the exact pin %s',
+    (range) => {
+      expect(problem(range)).toEqual([
+        `peer thing@${range} is an exact pin (use a caret range or workspace:^)`,
+      ]);
+    },
+  );
+
+  it.each([
+    '*',
+    '',
+    'x',
+    'latest',
+    '>=1',
+    '>1.2.0',
+    '^1.0.0 || *',
+    '>=1 <3 || >=4',
+    '^1.0.0 || >=2',
+  ])('reject the open-ended range "%s"', (range) => {
+    expect(problem(range)).toEqual([`peer thing@${range} is open-ended; list each tested major`]);
+  });
+});
+
+describe('the imports of dist', () => {
+  it('lists the modules that it imports, with the files, and skips built-ins and relative paths', () => {
+    const { dir } = validPackage();
+    write(dir, {
+      'dist/esm/index.js': [
+        "import { readFileSync } from 'node:fs';",
+        "import path from 'path';",
+        "import './other.js';",
+        "import { x } from 'left-pad/lib/x';",
+        "export * from '@scope/pkg/sub';",
+        "const later = () => import('dynamic-one');",
+        '// import "in-a-comment";',
+        '',
+      ].join('\n'),
+    });
+
+    const names = scanImports(dir)
+      .filter(({ file }) => file === 'esm/index.js')
+      .map(({ name }) => name)
+      .sort();
+
+    expect(names).toEqual(['@scope/pkg', 'dynamic-one', 'left-pad']);
+  });
+
+  it('names the entries that cannot load without a peer, and no entry that imports a trialkit package', () => {
+    const { dir, pkg } = validPackage();
+
+    write(dir, { 'dist/esm/index.js': "import '@trialkit/core';\n" });
+    expect(entriesImportingPeer(dir, pkg)).toEqual([]);
+
+    write(dir, { 'dist/esm/index.js': "import 'vitest';\n" });
+    expect(entriesImportingPeer(dir, pkg)).toEqual(['@trialkit/thing']);
+
+    // The entry reaches the peer through another file of the package.
+    write(dir, {
+      'dist/esm/index.js': "export * from './inner.js';\n",
+      'dist/esm/inner.js': "import 'vitest';\n",
+    });
+    expect(entriesImportingPeer(dir, pkg)).toEqual(['@trialkit/thing']);
+  });
+});
+
+describe('the files of a tarball', () => {
+  it('names each file that the package must hold and the tarball lacks', () => {
+    const root = mkdtempSync(join(tmpdir(), 'verify-packed-'));
+    roots.push(root);
+    write(root, { 'package/dist/esm/child.js': '', 'package/package.json': '{}' });
+    execFileSync('tar', ['-czf', 'studio.tgz', 'package'], { cwd: root });
+
+    const problems = packedFilesProblems({ name: '@trialkit/studio' }, join(root, 'studio.tgz'));
+
+    expect(problems).toContain('packed @trialkit/studio is missing static/htmx.min.js');
+    expect(problems).toContain('packed @trialkit/studio is missing dist/esm/draft.js');
+    expect(problems).not.toContain('packed @trialkit/studio is missing dist/esm/child.js');
+    expect(packedFilesProblems({ name: '@trialkit/core' }, join(root, 'studio.tgz'))).toEqual([]);
+  });
+
+  it('reports a tarball that it cannot list', () => {
+    const root = mkdtempSync(join(tmpdir(), 'verify-packed-'));
+    roots.push(root);
+
+    const [problem] = packedFilesProblems({ name: '@trialkit/studio' }, join(root, 'missing.tgz'));
+
+    expect(problem).toMatch(/^could not list the tarball of @trialkit\/studio/);
+  });
+});
+
+describe('relative links in a README', () => {
+  it('finds the links that npm and PyPI cannot follow, and no link in code', () => {
+    const markdown = [
+      '[a](../a.md) [b](https://x.test) [c](mailto:me@x.test) [d](#top) [e](docs/e.md "title")',
+      '`[f](f.md)`',
+      '```',
+      '[g](g.md)',
+      '```',
+      '[h]: ./h.md',
+      '',
+    ].join('\n');
+
+    expect(relativeLinks(markdown)).toEqual(['../a.md', 'docs/e.md', './h.md']);
+  });
+});
+
+describe('the rules for a Python distribution', () => {
+  const names = ['trialkit-core', 'trialkit-thing'];
+  const project = (change = {}) => ({
+    name: 'trialkit-thing',
+    version: '0.1.0',
+    dir: 'python/thing',
+    dependencies: ['trialkit-core>=0.1.0,<0.2'],
+    urls: { Repository: REPOSITORY, Issues: `${REPOSITORY}/issues`, Homepage: 'https://x.test' },
+    keywords: ['trialkit'],
+    ...change,
+  });
+  const pythonProblems = (change, version = '0.1.0') =>
+    pythonRules.flatMap((rule) => rule(project(change), names, version));
+
+  it('find nothing in a distribution that follows the policy', () => {
+    expect(pythonProblems({})).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a requirement that is not a trialkit distribution',
+      { dependencies: ['requests>=2,<3'] },
+      'requirement requests>=2,<3: not a trialkit distribution or an integration of trialkit-thing',
+    ],
+    [
+      'an exact pin',
+      { dependencies: ['trialkit-core==0.1.0'] },
+      'requirement trialkit-core==0.1.0 is an exact pin (use a range: >=1,<2)',
+    ],
+    [
+      'a requirement with no upper bound',
+      { dependencies: ['trialkit-core>=0.1.0'] },
+      'requirement trialkit-core>=0.1.0 is not bounded on both sides',
+    ],
+    [
+      'a requirement in an extra',
+      { 'optional-dependencies': { more: ['requests>=2,<3'] } },
+      'requirement requests>=2,<3: not a trialkit distribution',
+    ],
+    [
+      'a version that is not the version of the npm packages',
+      { version: '0.2.0' },
+      "version 0.2.0 differs from the npm packages' 0.1.0",
+    ],
+    [
+      'a range of a trialkit distribution that is not the next minor',
+      { dependencies: ['trialkit-core>=0.1.0,<1'] },
+      'requirement trialkit-core>=0.1.0,<1: write trialkit-core>=0.1.0,<0.2',
+    ],
+    ['no repository URL', { urls: {} }, `urls.Repository is not ${REPOSITORY}`],
+    ['no issues URL', { urls: { Repository: REPOSITORY, Homepage: 'x' } }, 'urls.Issues is not'],
+    [
+      'no homepage',
+      { urls: { Repository: REPOSITORY, Issues: `${REPOSITORY}/issues` } },
+      'has no urls.Homepage',
+    ],
+    ['no keyword trialkit', { keywords: [] }, 'keywords do not include "trialkit"'],
+  ])('find %s', (_name, change, expected) => {
+    const problems = pythonProblems(change);
+
+    expect(
+      problems.some((problem) => problem.includes(expected)),
+      problems.join('\n'),
+    ).toBe(true);
+  });
+
+  it('find a README that is missing or has a relative link', () => {
+    const root = mkdtempSync(join(tmpdir(), 'verify-python-'));
+    roots.push(root);
+    write(root, { 'README.md': 'See [the design](../../docs/design.md).\n' });
+
+    expect(pythonProblems({ dir: root, readme: 'README.md' })).toEqual([
+      'README.md: link ../../docs/design.md is relative; write the https:// address',
+    ]);
+    expect(pythonProblems({ dir: root, readme: 'MISSING.md' })).toEqual(['MISSING.md: missing']);
+  });
+});

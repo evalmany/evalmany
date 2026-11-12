@@ -1262,6 +1262,7 @@ def test_set_checks_is_the_last_test_of_the_eval_and_reports_the_line_of_the_dec
     assert read_run(pytester).of_type("CheckCompleted")[0]["outcome"] == "fail"
 
 
+@pytest.mark.usefixtures("keep_pytest_cache")
 def test_set_checks_still_runs_after_the_cases_when_failed_first_reorders_the_tests(
     pytester: pytest.Pytester,
 ) -> None:

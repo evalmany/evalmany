@@ -34,6 +34,9 @@ const CLEAN_RUN_ID = '00000000-0000-4000-8000-000000000001';
 const tempDirs: string[] = [];
 afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
 
+/** The error codes of a machine that does not let a test make a symlink. Any other error is a bug. */
+const NO_SYMLINK = ['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'];
+
 /** True when this machine lets a test make a symlink: Windows asks for a privilege. */
 async function symlinksWork(): Promise<boolean> {
   const dir = await mkdtemp(join(tmpdir(), 'trialkit-link-'));
@@ -41,11 +44,17 @@ async function symlinksWork(): Promise<boolean> {
   try {
     await symlink(dir, join(dir, 'link'), 'dir');
     return true;
-  } catch {
+  } catch (error) {
+    if (!NO_SYMLINK.includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
     return false;
   }
 }
 const canSymlink = await symlinksWork();
+// A developer's machine may refuse symlinks, and the rules for them are skipped there. CI must test
+// them: a runner that refuses symlinks fails here, so that the rules never go untested in silence.
+if (!(canSymlink || ['', '0', 'false'].includes(process.env['CI'] ?? ''))) {
+  throw new Error('this machine cannot make a symlink, and the symlink rules would go untested');
+}
 
 /** Makes the folder of the row, reads it with its paths, and gives what the reader found. */
 async function readFolder(row: Row) {

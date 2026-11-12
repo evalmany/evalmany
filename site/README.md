@@ -56,7 +56,7 @@ Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a bloc
 ## Pages written in `site/`
 
 - `src/pages/index.astro` is the home page. It is a page of its own, not a page of the docs, and it uses the layout of Starlight.
-- `src/content/docs/blog/` is the blog (`starlight-blog`). A post with `draft: true` is in the dev server and not in the build. While every post is a draft, the header has no link to the blog, and the blog has no feed. Remove `draft: true` from `introducing-trialkit.md` to publish the first post: the link and the feed appear.
+- `src/content/docs/blog/` is the blog (`starlight-blog`). A post with `draft: true` is in the dev server and not in the build, so nothing checks its links until you publish it: the build then checks them (`starlight-links-validator`). While every post is a draft, the header has no link to the blog, and the blog has no feed. Remove `draft: true` from `introducing-trialkit.md` to publish the first post: the link and the feed appear.
 - `src/styles/custom.css` has the accent colour, `src/components/SiteTitle.astro` the text wordmark, and `astro.config.mjs` the sidebar and the plugins. The site loads no font and no script of its own, and it has no analytics. The search is Pagefind, which the build makes (the dev server has no search).
 
 ## Publish the site

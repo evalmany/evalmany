@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import {
+  checkoutProblems,
+  pinnedActionProblems,
+  readWorkflows,
+  scriptInjectionProblems,
+  stepsOf,
+  topLevelPermissionProblems,
+  writePermissionProblems,
+} from './workflows.mjs';
+
+// AGENTS.md ("Known pitfalls") and CONTRIBUTING.md ("Secrets and CI rights") name the rules: a full
+// SHA for each `uses:`, `contents: read` at the top, a job of its own for each right, no token in
+// `.git/config` unless the job pushes, and inputs through `env:`. The first part of this file
+// applies each rule to the workflows of the repository. The second gives each rule a workflow that
+// breaks it, so that a rule that stops matching is seen.
+
+// The rights that a job has beyond reading the repository, one job for each right. A new right
+// changes this list and the section of CONTRIBUTING.md.
+const WRITES = {
+  'check.yml': { comment: ['pull-requests'] },
+  'evals.yml': { publish: ['contents'] },
+  'site.yml': { deploy: ['pages', 'id-token'] },
+};
+// The only job that keeps the token in `.git/config`: it pushes to the `eval-history` branch.
+const PUSHING = { 'evals.yml': ['publish'] };
+
+const workflows = readWorkflows();
+
+describe('the workflows of the repository', () => {
+  it('are read: the rules below have something to check', () => {
+    expect(workflows.map(({ name }) => name)).toContain('check.yml');
+    expect(stepsOf(workflows).length).toBeGreaterThan(30);
+  });
+
+  it('pin each action to a full commit SHA', () => {
+    expect(workflows.flatMap(pinnedActionProblems)).toEqual([]);
+  });
+
+  it('can read the repository and nothing else, until a job asks for more', () => {
+    expect(workflows.flatMap(topLevelPermissionProblems)).toEqual([]);
+    expect(workflows.flatMap((file) => writePermissionProblems(file, WRITES))).toEqual([]);
+  });
+
+  it('keep the token out of .git/config, except in the job that pushes', () => {
+    expect(workflows.flatMap((file) => checkoutProblems(file, PUSHING))).toEqual([]);
+  });
+
+  it('pass no expression of a workflow into a script', () => {
+    expect(workflows.flatMap(scriptInjectionProblems)).toEqual([]);
+  });
+});
+
+/** A workflow of `x.yml` from its text. */
+const workflow = (text) => ({ name: 'x.yml', workflow: parse(text) });
+const SHA = '3d3c42e5aac5ba805825da76410c181273ba90b1';
+
+describe('the rule that pins each action', () => {
+  it.each([
+    ['a tag', 'actions/checkout@v5'],
+    ['a branch', 'actions/checkout@main'],
+    ['a short SHA', 'actions/checkout@3d3c42e'],
+    ['a SHA of 41 characters', `actions/checkout@${SHA}0`],
+    ['no version', 'actions/checkout'],
+  ])('finds an action that names %s', (_name, uses) => {
+    const file = workflow(`jobs:\n  a:\n    steps:\n      - uses: ${uses}\n`);
+
+    expect(pinnedActionProblems(file)).toEqual([
+      `x.yml job a step 1: "${uses}" is not pinned to a full commit SHA`,
+    ]);
+  });
+
+  it('finds a reusable workflow that a job names by a branch', () => {
+    const file = workflow('jobs:\n  a:\n    uses: owner/repo/.github/workflows/w.yml@main\n');
+
+    expect(pinnedActionProblems(file)).toEqual([
+      'x.yml job a: "owner/repo/.github/workflows/w.yml@main" is not pinned to a full commit SHA',
+    ]);
+  });
+
+  it('accepts a full SHA with a version in a comment, and an action of the repository', () => {
+    const file = workflow(
+      `jobs:\n  a:\n    steps:\n      - uses: actions/checkout@${SHA} # v7.0.1\n      - uses: ./.github/actions/mine\n      - run: ls\n`,
+    );
+
+    expect(pinnedActionProblems(file)).toEqual([]);
+  });
+});
+
+describe('the rule for the permissions of a workflow', () => {
+  it.each([
+    ['none', 'on: push\njobs: {}\n', 'undefined'],
+    ['every right', 'permissions: write-all\n', '"write-all"'],
+    ['contents: write', 'permissions:\n  contents: write\n', '{"contents":"write"}'],
+    [
+      'another right to read',
+      'permissions:\n  contents: read\n  issues: read\n',
+      '{"contents":"read","issues":"read"}',
+    ],
+    ['none at all', 'permissions: {}\n', '{}'],
+  ])('finds %s at the top', (_name, text, shown) => {
+    expect(topLevelPermissionProblems(workflow(text))).toEqual([
+      `x.yml: the top-level permissions must be "contents: read", not ${shown}`,
+    ]);
+  });
+
+  it('accepts contents: read alone', () => {
+    expect(topLevelPermissionProblems(workflow('permissions:\n  contents: read\n'))).toEqual([]);
+  });
+
+  it('finds a right to write in a job that is not allowed it, and permissions that give all', () => {
+    const file = workflow(
+      [
+        'jobs:',
+        '  comment:',
+        '    permissions:',
+        '      pull-requests: write',
+        '      contents: read',
+        '  build:',
+        '    permissions:',
+        '      contents: write',
+        '  all:',
+        '    permissions: write-all',
+        '',
+      ].join('\n'),
+    );
+
+    expect(writePermissionProblems(file, { 'x.yml': { comment: ['pull-requests'] } })).toEqual([
+      'x.yml job build: permission contents: write is not allowed to this job',
+      'x.yml job all: permissions "write-all" gives every right; list each one',
+    ]);
+  });
+});
+
+describe('the rule for the token of a checkout', () => {
+  const checkout = (extra) =>
+    `jobs:\n  build:\n    steps:\n      - uses: actions/checkout@${SHA}\n${extra}`;
+
+  it('finds a checkout that keeps the token, and one that sets it to true', () => {
+    const message =
+      'x.yml job build: actions/checkout keeps the token; add persist-credentials: false';
+
+    expect(checkoutProblems(workflow(checkout('')))).toEqual([message]);
+    expect(
+      checkoutProblems(workflow(checkout('        with:\n          persist-credentials: true\n'))),
+    ).toEqual([message]);
+  });
+
+  it('accepts persist-credentials: false', () => {
+    const file = workflow(checkout('        with:\n          persist-credentials: false\n'));
+
+    expect(checkoutProblems(file)).toEqual([]);
+  });
+
+  it('accepts the token in the job that is named, has contents: write and pushes', () => {
+    const file = workflow(
+      `${checkout('')}      - run: git push origin eval-history\n    permissions:\n      contents: write\n`,
+    );
+
+    expect(checkoutProblems(file, { 'x.yml': ['build'] })).toEqual([]);
+  });
+
+  it('finds the token in a named job that does not push, or has no right to', () => {
+    const noPush = workflow(`${checkout('')}    permissions:\n      contents: write\n`);
+    const noRight = workflow(`${checkout('')}      - run: git push\n`);
+    const message =
+      'x.yml job build: keeps the token, but the job does not push with contents: write';
+
+    expect(checkoutProblems(noPush, { 'x.yml': ['build'] })).toEqual([message]);
+    expect(checkoutProblems(noRight, { 'x.yml': ['build'] })).toEqual([message]);
+  });
+});
+
+describe('the rule for the scripts', () => {
+  /** An expression of a workflow, `${{ text }}`. */
+  const expression = (text) => `\${{ ${text} }}`;
+
+  it.each([
+    ['an input', `echo "${expression('inputs.models')}"`],
+    ['a field of the event', `echo "${expression('github.event.pull_request.title')}"`],
+    ['the output of a step', `echo ${expression('steps.base.outputs.path')}`],
+  ])('finds %s in a script', (_name, run) => {
+    const file = workflow(
+      `jobs:\n  a:\n    steps:\n      - run: ls\n      - run: |\n          ${run}\n`,
+    );
+
+    expect(scriptInjectionProblems(file)).toEqual([
+      `x.yml job a step 2: a run script has a \${{ }} expression; pass it through env:`,
+    ]);
+  });
+
+  it('accepts an expression in env, and a variable of the shell in the script', () => {
+    const file = workflow(
+      [
+        'env:',
+        `  MODELS: ${expression('inputs.models')}`,
+        'jobs:',
+        '  a:',
+        '    steps:',
+        '      - env:',
+        `          TITLE: ${expression('github.event.pull_request.title')}`,
+        '        run: echo "$TITLE $MODELS"',
+        '',
+      ].join('\n'),
+    );
+
+    expect(scriptInjectionProblems(file)).toEqual([]);
+  });
+});

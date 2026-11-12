@@ -3,27 +3,19 @@
 from __future__ import annotations
 
 import json
-import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from python.core.tests.growth import LIMIT, growth
 from python.core.tests.support import SPEC, read_spec
 from trialkit.core import Dataset, EvalCase, dataset_hash, read_cases
 from trialkit.core.hashing import hashed_cases
 
 FOLDER = SPEC / "fixtures" / "read-cases"
 FILES: dict[str, dict[str, Any]] = read_spec("fixtures/read-cases/expected.json")["files"]
-
-
-def fastest(file: Path) -> float:
-    timings: list[float] = []
-    for _ in range(3):
-        start = time.perf_counter()
-        read_cases(file)
-        timings.append(time.perf_counter() - start)
-    return min(timings)
 
 
 def test_corpus_covers_every_file() -> None:
@@ -75,12 +67,16 @@ def test_quoted_csv_value_spans_file_chunks(tmp_path: Path) -> None:
     assert read_cases(file) == [EvalCase(id="large", input=f'{prefix},\r\n"quoted"', expected="ok")]
 
 
-def test_reader_grows_linearly(tmp_path: Path) -> None:
-    file = tmp_path / "cases.jsonl"
-    rows = [json.dumps({"id": f"c{id}", "input": id}) + "\n" for id in range(2000)]
-    file.write_text("".join(rows), encoding="utf-8")
-    small = fastest(file)
-    rows.extend(json.dumps({"id": f"c{id}", "input": id}) + "\n" for id in range(2000, 8000))
-    file.write_text("".join(rows), encoding="utf-8")
-    large = fastest(file)
-    assert large / small < 8
+def test_reader_costs_the_same_for_a_row_in_a_large_file_as_in_a_small_one(tmp_path: Path) -> None:
+    # The method, and why it counts CPU time, are in `growth.py`.
+    def reader_of(size: int) -> Callable[[], None]:
+        file = tmp_path / f"cases-{size}.jsonl"
+        rows = (json.dumps({"id": f"c{number}", "input": number}) + "\n" for number in range(size))
+        file.write_text("".join(rows), encoding="utf-8")
+
+        def read() -> None:
+            assert len(read_cases(file)) == size
+
+        return read
+
+    assert growth(reader_of, small=2_500, large=20_000, total=40_000) < LIMIT

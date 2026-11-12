@@ -68,47 +68,56 @@ function runningRuntime() {
   return { runtime: 'node', version: process.versions.node };
 }
 
-// When a trial timer does not keep the process alive, Node.js exits while an eval waits for it.
-// This exit code makes that a failure, and the exit handler names the check that did not end.
-let running;
-process.exitCode = 1;
-process.on('exit', () => {
-  if (running) console.log(`✗ ${running}: the process exited before the check ended`);
-});
-for (const [how, load] of Object.entries(loaders)) {
-  const trialkit = await load();
-  const packages = await packageLoaders[how]();
-  running = `${runtime} ${how}`;
-  await writesJsonLines(trialkit, running);
-  await usesUtil(trialkit, running);
-  await importsOtel(trialkit, running);
-  await runsSuite(trialkit, running);
-  await timesOutHungTask(trialkit, running);
-  await runsScorersAndJudges(trialkit, packages, running);
-  await runsModelAdapter(packages, running);
-  await generatesCases(packages, running);
-  await replaysCalls(packages, running);
-  await loadsMlflow(packages, running);
-  running = undefined;
-  console.log(
-    `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter and /otel through ${how}`,
-  );
-  console.log(
-    `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/openai, judge/generate, replay and report-mlflow through ${how}`,
-  );
-}
-process.exitCode = 0;
-
-// From Node.js, run the same file in the other runtimes.
-if (runtime === 'node' && !runInOtherRuntimes(fileURLToPath(import.meta.url))) {
+/**
+ * Runs every check through `import` and through `require`, and from Node.js in Bun and Deno.
+ * When a trial timer does not keep the process alive, Node.js exits while an eval waits for it.
+ * The exit code 1 until the end makes that a failure, and the exit handler names the check that
+ * did not end.
+ */
+async function main() {
+  let running;
   process.exitCode = 1;
+  process.on('exit', () => {
+    if (running) console.log(`✗ ${running}: the process exited before the check ended`);
+  });
+  for (const [how, load] of Object.entries(loaders)) {
+    const trialkit = await load();
+    const packages = await packageLoaders[how]();
+    running = `${runtime} ${how}`;
+    await writesJsonLines(trialkit, running);
+    await usesUtil(trialkit, running);
+    await importsOtel(trialkit, running);
+    await runsSuite(trialkit, running);
+    await timesOutHungTask(trialkit, running);
+    await runsScorersAndJudges(trialkit, packages, running);
+    await runsModelAdapter(packages, running);
+    await generatesCases(packages, running);
+    await replaysCalls(packages, running);
+    await loadsMlflow(packages, running);
+    running = undefined;
+    console.log(
+      `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter and /otel through ${how}`,
+    );
+    console.log(
+      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/openai, judge/generate, replay and report-mlflow through ${how}`,
+    );
+  }
+  process.exitCode = 0;
+
+  // From Node.js, run the same file in the other runtimes.
+  if (runtime === 'node' && !runInOtherRuntimes(fileURLToPath(import.meta.url))) {
+    process.exitCode = 1;
+  }
 }
+
+// Only the runtime that starts this file runs the checks: `test/smoke.test.mjs` imports it.
+if (import.meta.main) await main();
 
 /**
  * generateCases makes rows from a fake model: the ids have the SHA-256 of the input, which needs
  * crypto.subtle, and the one call has a deadline, which needs a timer that the runtime clears.
  */
-async function generatesCases({ generate }, label) {
+export async function generatesCases({ generate }, label) {
   const reply = {
     cases: [
       { input: 'a', expected: null },
@@ -138,7 +147,7 @@ async function generatesCases({ generate }, label) {
  * A passing eval with a jsonlFile reporter: it writes one file, from RunStarted to RunCompleted.
  * readRuns reads the file back as one complete run.
  */
-async function writesJsonLines({ runEval, rate, jsonlFile, readRuns }, label) {
+export async function writesJsonLines({ runEval, rate, jsonlFile, readRuns }, label) {
   const dir = mkdtempSync(join(tmpdir(), 'trialkit-smoke-'));
   try {
     const result = await runEval(
@@ -194,7 +203,7 @@ async function writesJsonLines({ runEval, rate, jsonlFile, readRuns }, label) {
 }
 
 /** The functions of @trialkit/core/util give the results that their documentation promises. */
-async function usesUtil({ canonicalJson, sha256Hex, describeValue, isPlainObject }, label) {
+export async function usesUtil({ canonicalJson, sha256Hex, describeValue, isPlainObject }, label) {
   const checks = [
     [canonicalJson({ b: 1, a: [2, { d: 4, c: 3 }] }), '{"a":[2,{"c":3,"d":4}],"b":1}'],
     // The SHA-256 of "abc" from FIPS 180-2.
@@ -212,7 +221,7 @@ async function usesUtil({ canonicalJson, sha256Hex, describeValue, isPlainObject
 }
 
 /** The OTel subpath converts app-collected, SDK-shaped finished spans without an SDK dependency. */
-function importsOtel({ spansOf }, label) {
+export function importsOtel({ spansOf }, label) {
   const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
   const parent = { traceId, spanId: '0000000000000001' };
   const child = { traceId, spanId: '0000000000000002' };
@@ -262,7 +271,7 @@ function importsOtel({ spansOf }, label) {
 }
 
 /** createSuite gives the tests and the closing call of an eval, with no test runner. */
-async function runsSuite({ createSuite, rate }, label) {
+export async function runsSuite({ createSuite, rate }, label) {
   const suite = createSuite({
     name: 'suite',
     dataset: { id: 'suite', cases: [{ id: 'one', input: 3, expected: 6 }] },
@@ -293,7 +302,7 @@ async function runsSuite({ createSuite, rate }, label) {
 }
 
 /** A task that never answers: the trial timeout must end the case in `error`. */
-async function timesOutHungTask({ runEval }, label) {
+export async function timesOutHungTask({ runEval }, label) {
   const { cases } = await runEval(
     {
       name: 'hung',
@@ -309,7 +318,7 @@ async function timesOutHungTask({ runEval }, label) {
 }
 
 /** The scorers and the judges run in an eval. A judge hashes its prompt with crypto.subtle. */
-async function runsScorersAndJudges({ runEval }, { scorers, judge }, label) {
+export async function runsScorersAndJudges({ runEval }, { scorers, judge }, label) {
   // A model that always gives the same reply: no network.
   const model = (text) => ({ id: 'smoke:judge', generate: async () => ({ text, model: 'smoke' }) });
   const rubric = 'The answer names the capital.';
@@ -359,7 +368,7 @@ async function runsScorersAndJudges({ runEval }, { scorers, judge }, label) {
 }
 
 /** openaiModel turns the client of the OpenAI SDK into a ModelClient, with no network here. */
-async function runsModelAdapter({ openai }, label) {
+export async function runsModelAdapter({ openai }, label) {
   const bodies = [];
   const client = {
     baseURL: 'https://openrouter.ai/api/v1',
@@ -396,7 +405,7 @@ async function runsModelAdapter({ openai }, label) {
 }
 
 /** A call over fetch is recorded into a cassette file, and the replay of that file answers it. */
-async function replaysCalls({ replay }, label) {
+export async function replaysCalls({ replay }, label) {
   const dir = mkdtempSync(join(tmpdir(), 'trialkit-smoke-'));
   try {
     const path = join(dir, 'cassette.json');
@@ -430,7 +439,7 @@ async function replaysCalls({ replay }, label) {
 }
 
 /** The MLflow reporter loads with its two entries, and loads a prompt from a fake `fetch`. */
-async function loadsMlflow({ mlflow }, label) {
+export async function loadsMlflow({ mlflow }, label) {
   const fetch = () => {
     throw new Error('the smoke test calls no server');
   };

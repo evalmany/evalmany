@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { datasetHash, hashedCases } from '../src/hash.js';
 import { readCases } from '../src/node/index.js';
 import type { EvalCase } from '../src/types.js';
+import { growth, LIMIT } from './growth.js';
 import { readSpec } from './helpers.js';
 
 const folder = fileURLToPath(new URL('../../../spec/fixtures/read-cases/', import.meta.url));
@@ -17,16 +19,6 @@ interface Fixture {
 const fixtures = readSpec<{ files: Record<string, Fixture> }>(
   'fixtures/read-cases/expected.json',
 ).files;
-
-async function fastest(file: string): Promise<number> {
-  const timings: number[] = [];
-  for (let trial = 0; trial < 3; trial++) {
-    const start = performance.now();
-    await readCases(file);
-    timings.push(performance.now() - start);
-  }
-  return Math.min(...timings);
-}
 
 describe('readCases shared file corpus', () => {
   it('covers every file in the corpus', async () => {
@@ -88,20 +80,21 @@ describe('readCases shared file corpus', () => {
     }
   });
 
-  it('takes linear time as the input grows fourfold', async () => {
+  // The reader takes time in proportion to the size of the file: a row costs the same in a large
+  // file as in a small one. The method, and why this test has no time limit, are in `growth.ts`.
+  it('costs the same for a row in a large file as in a small one', { timeout: 0 }, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-cases-scale-'));
     try {
-      const file = join(directory, 'cases.jsonl');
-      const lines = Array.from({ length: 2000 }, (_, id) => `{"id":"c${id}","input":${id}}\n`);
-      await writeFile(file, lines.join(''));
-      const small = await fastest(file);
-      const more = Array.from(
-        { length: 6000 },
-        (_, id) => `{"id":"c${id + 2000}","input":${id}}\n`,
-      );
-      await writeFile(file, lines.concat(more).join(''));
-      const large = await fastest(file);
-      expect(large / small).toBeLessThan(8);
+      const readerOf = (size: number) => {
+        const file = join(directory, `cases-${size}.jsonl`);
+        const lines = Array.from({ length: size }, (_, id) => `{"id":"c${id}","input":${id}}\n`);
+        writeFileSync(file, lines.join(''));
+        return async () => {
+          expect(await readCases(file)).toHaveLength(size);
+        };
+      };
+      const sizes = { small: 10_000, large: 80_000, total: 160_000 };
+      expect(await growth(readerOf, sizes)).toBeLessThan(LIMIT);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

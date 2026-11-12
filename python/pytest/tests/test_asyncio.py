@@ -60,8 +60,12 @@ MODULE = """
 
 @pytest.fixture(autouse=True)
 def _asyncio_in_the_runs(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Lets the runs of these tests load pytest-asyncio: `conftest.py` blocks it by default."""
-    monkeypatch.delenv("PYTEST_ADDOPTS")
+    """Lets the runs of these tests load pytest-asyncio: `conftest.py` blocks it by default.
+
+    The cache stays blocked (issue #62). The fixture asks for `pytester` first, because that
+    fixture sets the variable.
+    """
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-p no:cacheprovider")
 
 
 def run_asyncio(pytester: pytest.Pytester, ini: str, source: str, *args: str) -> pytest.RunResult:

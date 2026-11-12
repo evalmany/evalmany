@@ -1307,7 +1307,10 @@ class TestTracebackOfADeclaration:
             {"task": 5},
             {"name": ""},
             {"checks": [rate("no threshold")]},
-            {"dataset": Dataset(id="bad", cases=[EvalCase(id="a", input=object())])},
+            pytest.param(
+                {"dataset": Dataset(id="bad", cases=[EvalCase(id="a", input=object())])},
+                id="a case whose input is not JSON",
+            ),
             {"trials": 0},
             {"verdict": "once"},
             {"policy": "once"},

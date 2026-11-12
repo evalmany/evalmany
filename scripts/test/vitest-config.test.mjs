@@ -45,4 +45,19 @@ describe('the Vitest configs of the repository', () => {
     expect(testTimeout).toBeGreaterThanOrEqual(30_000);
     expect(hookTimeout).toBeGreaterThanOrEqual(60_000);
   });
+
+  // A package that imported another one by name ran the build of that package (`dist`), so after an
+  // edit in `packages/core/src` the tests of `packages/judge` ran the old code.
+  it('the root config resolves a workspace package to its source, as tsc does', async () => {
+    const byName = await import('@trialkit/core');
+    const byFile = await import('../../packages/core/src/index.ts');
+
+    expect(byName.runEval).toBe(byFile.runEval);
+  });
+
+  // Many files wait for a child process or the network. With one worker (the default on a runner
+  // with 2 vCPUs), the wall time of the run was the sum of the times of the files.
+  it('the root config runs at least 3 files at a time', async () => {
+    expect((await testOptions('vitest.config.ts')).maxWorkers).toBeGreaterThanOrEqual(3);
+  });
 });

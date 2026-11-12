@@ -1,4 +1,4 @@
-import { type Context, SpanStatusCode } from '@opentelemetry/api';
+import { type Context, SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
@@ -13,7 +13,7 @@ import {
   SCHEMA_VERSION,
   type TrialkitEvent,
 } from '@trialkit/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { otelReporter } from '../src/index.js';
 
 const T0 = Date.UTC(2026, 9, 31, 12);
@@ -1008,5 +1008,44 @@ describe('otelReporter', () => {
   it('works with no tracer option, and rejects an object that is not a tracer', () => {
     expect(() => otelReporter()).not.toThrow();
     expect(() => otelReporter({ tracer: {} as never })).toThrow(TypeError);
+  });
+});
+
+describe('the default tracer', () => {
+  // The API keeps the global provider for the whole process: each test puts it back.
+  afterEach(() => {
+    trace.disable();
+  });
+
+  it('is the tracer of the global provider, with the scope of the package', async () => {
+    const exporter = new InMemorySpanExporter();
+    const provider = new BasicTracerProvider({
+      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    });
+    trace.setGlobalTracerProvider(provider);
+    try {
+      await runEval(
+        {
+          name: 'default-tracer',
+          dataset: { cases: [{ id: 'a', input: 1 }] },
+          task: (input: number) => input,
+          scorers: [{ name: 'any', version: '1', score: () => ({ value: 1, pass: true }) }],
+        },
+        { reporters: [otelReporter()] },
+      );
+      await provider.forceFlush();
+      const spans = exporter.getFinishedSpans();
+
+      expect(spans.map((span) => span.name).sort()).toEqual([
+        'trialkit.case a',
+        'trialkit.run default-tracer',
+        'trialkit.trial a #1',
+      ]);
+      expect(new Set(spans.map((span) => span.instrumentationScope.name))).toEqual(
+        new Set(['@trialkit/report-otel']),
+      );
+    } finally {
+      await provider.shutdown();
+    }
   });
 });

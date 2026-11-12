@@ -202,7 +202,12 @@ class TestEvalSettings:
         ("options", "error", "message"),
         [
             ({"task": 5}, TypeError, "task must be a function, got 5"),
-            ({"task": lambda: 1}, TypeError, "task must take (input) or (input, ctx)"),
+            pytest.param(
+                {"task": lambda: 1},
+                TypeError,
+                "task must take (input) or (input, ctx)",
+                id="a task without parameters",
+            ),
             ({"trials": 0}, ValueError, "trials must be an integer >= 1, got 0"),
             ({"trials": 1.5}, ValueError, "trials must be an integer >= 1, got 1.5"),
             ({"error_retries": -1}, ValueError, "error_retries must be an integer >= 0"),
@@ -238,7 +243,12 @@ class TestEvalSettings:
             ({"labels": {"model": 1}}, TypeError, "labels.model must be a string, got 1"),
             ({"config": "model=a"}, TypeError, 'config must be a JSON object, got "model=a"'),
             ({"config": {"t": float("nan")}}, TypeError, "config must be JSON: NaN is not valid"),
-            ({"reporters": [object()]}, TypeError, "reporters[0].on_event must be a function"),
+            pytest.param(
+                {"reporters": [object()]},
+                TypeError,
+                "reporters[0].on_event must be a function",
+                id="a reporter without on_event",
+            ),
             ({"filter": 5}, TypeError, "filter must be a function, got 5"),
         ],
         ids=str,

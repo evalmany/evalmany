@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { missingPaths } from '../typecheck-paths.mjs';
+import { missingPaths, workspaceAliases } from '../typecheck-paths.mjs';
 
 const roots = [];
 afterEach(() => {
@@ -51,5 +51,44 @@ describe('typecheck paths', () => {
       writeFileSync(join(dir, 'x.ts'), "import { a } from '@trialkit/core';");
     }
     expect(missingPaths(root)).toEqual([]);
+  });
+});
+
+describe('workspace aliases', () => {
+  const aliasFor = (aliases, id) => aliases.find(({ find }) => find.test(id));
+
+  it('map each path of a package to the absolute file, and only the module that it names', () => {
+    const root = repo({
+      imports: [],
+      paths: {
+        '@trialkit/core': ['../core/src/index.ts'],
+        '@trialkit/core/util': ['../core/src/util.ts'],
+      },
+    });
+
+    const aliases = workspaceAliases(root);
+
+    expect(aliases).toHaveLength(2);
+    expect(aliasFor(aliases, '@trialkit/core')?.replacement).toBe(
+      join(root, 'packages', 'core', 'src', 'index.ts'),
+    );
+    expect(aliasFor(aliases, '@trialkit/core/util')?.replacement).toBe(
+      join(root, 'packages', 'core', 'src', 'util.ts'),
+    );
+    // `@trialkit/core/node` is not `@trialkit/core` with a tail: a prefix match would break it.
+    expect(aliasFor(aliases, '@trialkit/core/node')).toBeUndefined();
+    expect(aliasFor(aliases, 'x@trialkit/core')).toBeUndefined();
+  });
+
+  it('refuse a module that two packages map to two files', () => {
+    const root = repo({ imports: [], paths: { '@trialkit/core': ['../core/src/index.ts'] } });
+    const other = join(root, 'packages', 'other');
+    mkdirSync(other);
+    writeFileSync(
+      join(other, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: { paths: { '@trialkit/core': ['../elsewhere.ts'] } } }),
+    );
+
+    expect(() => workspaceAliases(root)).toThrow(/^@trialkit\/core maps to .+ and to .+/);
   });
 });

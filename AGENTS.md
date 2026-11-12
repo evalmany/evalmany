@@ -14,6 +14,7 @@ Instructions for coding agents and contributors in this repository. Design: [doc
 | `scripts/`  | Build, package verification, smoke, contract and docs checks                                                                                   |
 | `site/`     | The docs site (Astro + Starlight); its pages are generated from the repository Markdown at build time                                          |
 | `docs/`     | Design, plan and guides                                                                                                                        |
+| `.github/`  | CI, secret scan, site, paid-eval and Dependabot workflows                                                                                      |
 
 ## Commands
 
@@ -183,7 +184,7 @@ Mistakes made in this repository so far. Check new code for them.
 
 ## Keep the docs current
 
-Update the docs in the same change as the code. `pnpm check:docs` catches a missing package, spec file, event, directory or check step; it cannot check prose, so use this table.
+Update the docs in the same change as the code. `pnpm check:docs` catches a missing package, spec file, event, directory or check step, and a link or heading that the site cannot follow; it cannot check prose, so use this table.
 
 | When you change                                                                                                                          | Also update                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

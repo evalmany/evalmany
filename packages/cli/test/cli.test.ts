@@ -193,6 +193,27 @@ describe('trialkit', () => {
     );
   });
 
+  // `--mark` has the default `prompt` when `--by` does not name it, takes a list that it makes
+  // unique, and `--mark=` marks nothing (the JSON summary has the list that the report used).
+  it('marks prompt by default, and the labels of --mark once each', async () => {
+    const marked = async (...flags: string[]) => {
+      const { stdout } = await cli(
+        'report',
+        join(dir, 'history'),
+        '--format',
+        'json',
+        '--by',
+        'model',
+        ...flags,
+      );
+      return JSON.parse(stdout).mark;
+    };
+
+    expect(await marked()).toEqual(['prompt']);
+    expect(await marked('--mark', 'model,prompt,model')).toEqual(['model', 'prompt']);
+    expect(await marked('--mark=')).toEqual([]);
+  });
+
   it('makes one series per eval with --by=', async () => {
     const { stdout } = await cli('report', join(dir, 'history'), '--format', 'json', '--by=');
     const summary = JSON.parse(stdout);

@@ -31,6 +31,7 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = join(import.meta.dirname, '..');
 const EXAMPLE = 'examples/support-triage';
@@ -50,7 +51,7 @@ const NOT_COPIED = new Set([
 ]);
 
 /** Whether the copy of the example leaves out the path `relativePath` (either separator). */
-const notCopied = (relativePath) => {
+export const notCopied = (relativePath) => {
   const path = relativePath.split(sep).join('/');
   return [...NOT_COPIED].some((name) => path === name || path.startsWith(`${name}/`));
 };
@@ -68,7 +69,7 @@ const everything = [
 ];
 
 /** Each change edits `file`, and then `vitest run --changed` must run `selects`. */
-const changes = [
+export const changes = [
   { name: 'a documentation change', file: 'README.md', selects: [] },
   // The step imports the prompt, so every test that reaches the step reruns: the unit tests and
   // all the evals. This is what `--changed` is for.
@@ -139,49 +140,58 @@ const changes = [
   { name: 'a change to the Vitest configuration', file: 'vitest.config.ts', selects: everything },
 ];
 
-const workDir = mkdtempSync(join(realpathSync.native(tmpdir()), 'trialkit-changed-'));
+/** The folder of the copy: `main` makes it, and `cleanUp` removes it. */
+let workDir;
 /** The links to the real `node_modules` that the copy holds: `cleanUp` removes them first. */
 const links = [];
-process.on('exit', cleanUp);
-process.on('SIGINT', () => process.exit(130));
-process.on('SIGTERM', () => process.exit(143));
+/** The environment of the child processes. */
+let childEnv;
 
-// Git and Vitest (which calls Git) must work in the copy, and only there. A Git hook that runs this
-// script sets `GIT_DIR` and `GIT_INDEX_FILE`, which would send every command to this repository. So
-// the child processes get no `GIT_*` variable of the caller, and no Git settings of the person who
-// runs the check (autocrlf, a global ignore file, signing, hooks).
-const gitConfig = join(workDir, 'gitconfig');
-writeFileSync(gitConfig, '');
-const childEnv = {
-  ...Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_')),
-  ),
-  GIT_CONFIG_GLOBAL: gitConfig,
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'trialkit',
-  GIT_AUTHOR_EMAIL: 'trialkit@example.invalid',
-  GIT_COMMITTER_NAME: 'trialkit',
-  GIT_COMMITTER_EMAIL: 'trialkit@example.invalid',
-};
+function main() {
+  workDir = mkdtempSync(join(realpathSync.native(tmpdir()), 'trialkit-changed-'));
+  process.on('exit', cleanUp);
+  process.on('SIGINT', () => process.exit(130));
+  process.on('SIGTERM', () => process.exit(143));
 
-const started = performance.now();
-const problems = [];
-try {
-  const { repo, copy } = createRepository();
-  const run = { copy, repo, vitest: vitestScript(), projects: testProjects() };
-  for (const change of changes) problems.push(...checkChange(change, run));
-} catch (error) {
-  problems.push(error instanceof Error ? error.message : String(error));
+  // Git and Vitest (which calls Git) must work in the copy, and only there. A Git hook that runs
+  // this script sets `GIT_DIR` and `GIT_INDEX_FILE`, which would send every command to this
+  // repository. So the child processes get no `GIT_*` variable of the caller, and no Git settings of
+  // the person who runs the check (autocrlf, a global ignore file, signing, hooks).
+  const gitConfig = join(workDir, 'gitconfig');
+  writeFileSync(gitConfig, '');
+  childEnv = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_')),
+    ),
+    GIT_CONFIG_GLOBAL: gitConfig,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'trialkit',
+    GIT_AUTHOR_EMAIL: 'trialkit@example.invalid',
+    GIT_COMMITTER_NAME: 'trialkit',
+    GIT_COMMITTER_EMAIL: 'trialkit@example.invalid',
+  };
+
+  const started = performance.now();
+  const problems = [];
+  try {
+    const { copy } = createRepository();
+    const run = { copy, vitest: vitestScript(), projects: testProjects() };
+    for (const change of changes) problems.push(...checkChange(change, run));
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
+
+  for (const problem of problems) console.log(`✗ ${problem}`);
+  if (problems.length === 0) {
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    console.log(
+      `✓ vitest --changed selects the expected tests for ${changes.length} changes (${seconds} s)`,
+    );
+  }
+  process.exitCode = problems.length > 0 ? 1 : 0;
 }
 
-for (const problem of problems) console.log(`✗ ${problem}`);
-if (problems.length === 0) {
-  const seconds = ((performance.now() - started) / 1000).toFixed(1);
-  console.log(
-    `✓ vitest --changed selects the expected tests for ${changes.length} changes (${seconds} s)`,
-  );
-}
-process.exitCode = problems.length > 0 ? 1 : 0;
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
 
 /** Copies the example into a new Git repository, links its dependencies and commits. */
 function createRepository() {
@@ -263,7 +273,7 @@ function testProjects() {
 }
 
 /** Edits `file`, asks Vitest which tests the edit selects, and puts the file back. Returns the problems. */
-function checkChange({ name, file, selects }, { copy, repo, vitest, projects }) {
+function checkChange({ name, file, selects }, { copy, vitest, projects }) {
   const path = join(copy, file);
   let original;
   try {
@@ -285,26 +295,39 @@ function checkChange({ name, file, selects }, { copy, repo, vitest, projects }) 
     writeFileSync(path, original);
   }
 
+  const problems = selectionProblems({ name, file }, selected, selects);
+  if (problems.length === 0) {
+    console.log(
+      `✓ ${name}: ${selected.length} test files (${Math.round(performance.now() - at)} ms)`,
+    );
+  }
+  return problems;
+}
+
+/**
+ * What `vitest --changed` selected against what it must select for the change `{ name, file }`:
+ * the problem and the differences, or nothing. `selected` and `selects` are lists of `[project] path`.
+ */
+export function selectionProblems({ name, file }, selected, selects) {
   const expected = [...selects].sort();
   const missing = expected.filter((test) => !selected.includes(test));
   const unexpected = selected.filter((test) => !expected.includes(test));
-  if (missing.length + unexpected.length > 0) {
-    return [
-      `${name} (${relative(repo, path).split(sep).join('/')}): vitest --changed selected the wrong tests`,
-      ...missing.map((test) => `    missing:    ${test}`),
-      ...unexpected.map((test) => `    unexpected: ${test}`),
-    ];
-  }
-  console.log(
-    `✓ ${name}: ${selected.length} test files (${Math.round(performance.now() - at)} ms)`,
-  );
-  return [];
+  if (missing.length + unexpected.length === 0) return [];
+  return [
+    `${name} (${EXAMPLE}/${file}): vitest --changed selected the wrong tests`,
+    ...missing.map((test) => `    missing:    ${test}`),
+    ...unexpected.map((test) => `    unexpected: ${test}`),
+  ];
 }
 
-/** `vitest list --changed HEAD`: the sorted `[project] path` of each test file that it selects. */
-function listChanged(copy, vitest, projects) {
+/**
+ * `vitest list --changed HEAD`: the sorted `[project] path` of each test file that it selects. It
+ * throws when Vitest does not finish, exits with an error, or prints no JSON: a Vitest that crashed
+ * must not read as "no test selected", which is the right answer for a change to the docs.
+ */
+export function listChanged(copy, vitest, projects, spawn = spawnSync) {
   const args = [vitest, 'list', '--changed', 'HEAD', '--filesOnly', '--json', ...projects];
-  const result = spawnSync(process.execPath, args, {
+  const result = spawn(process.execPath, args, {
     cwd: copy,
     encoding: 'utf8',
     env: childEnv,

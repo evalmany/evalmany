@@ -136,6 +136,7 @@ def test_set_checks_runs_after_the_cases_when_an_earlier_plugin_reorders_in_its_
     )
 
 
+@pytest.mark.usefixtures("keep_pytest_cache")
 def test_failed_first_runs_the_failed_tests_first_and_still_ends_with_set_checks(
     pytester: pytest.Pytester,
 ) -> None:
@@ -156,6 +157,7 @@ def test_failed_first_runs_the_failed_tests_first_and_still_ends_with_set_checks
     )
 
 
+@pytest.mark.usefixtures("keep_pytest_cache")
 def test_last_failed_runs_only_the_failed_tests_and_set_checks_skips_as_partial(
     pytester: pytest.Pytester,
 ) -> None:

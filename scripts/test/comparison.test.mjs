@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { test } from 'vitest';
 import {
   comparisonProblems,
   featureStatuses,
@@ -10,8 +11,6 @@ import {
   updateComparison,
 } from '../comparison.mjs';
 
-// The same assertions run in the repository's Vitest gate and directly with node --test.
-const { test } = process.env.VITEST ? await import('vitest') : await import('node:test');
 const data = JSON.parse(
   readFileSync(new URL('../../docs/comparison.json', import.meta.url), 'utf8'),
 );

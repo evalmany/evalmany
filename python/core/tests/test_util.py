@@ -513,7 +513,20 @@ class TestWholeNumber:
 
     @pytest.mark.parametrize(
         "value",
-        [True, False, 1.5, math.nan, math.inf, -math.inf, "3", None, [1], 3 + 0j, b"3", object()],
+        [
+            True,
+            False,
+            1.5,
+            math.nan,
+            math.inf,
+            -math.inf,
+            "3",
+            None,
+            [1],
+            3 + 0j,
+            b"3",
+            pytest.param(object(), id="object"),
+        ],
         ids=repr,
     )
     def test_gives_none_for_every_other_value_a_bool_included(self, value: object) -> None:

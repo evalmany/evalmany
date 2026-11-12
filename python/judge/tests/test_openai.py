@@ -20,7 +20,10 @@ from trialkit.judge import ModelMessage, ModelRequest, openai_model
 @contextmanager
 def server(handler: type[BaseHTTPRequestHandler]) -> Iterator[str]:
     http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    thread = threading.Thread(target=http.serve_forever, daemon=True)
+    # `shutdown()` waits for one poll of the server: 0.5 s by default, and 8 tests start servers.
+    thread = threading.Thread(
+        target=http.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+    )
     thread.start()
     try:
         yield f"http://127.0.0.1:{http.server_port}"

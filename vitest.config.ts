@@ -1,11 +1,26 @@
+import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { workspaceAliases } from './scripts/typecheck-paths.mjs';
 
 export default defineConfig({
+  // A test imports `@trialkit/*` from the source, as `tsc` does: the aliases are the `paths` of the
+  // tsconfig.json of each package. Without them, a package imported another one by name from its
+  // `dist`, and after an edit in `packages/core/src` the tests of `packages/judge` ran the old build.
+  // The tests of a built bin (`built-cli.test.ts`) and of the child processes of Studio run `dist` on
+  // purpose: each starts a process of its own, which no alias reaches.
+  resolve: { alias: workspaceAliases(fileURLToPath(new URL('.', import.meta.url))) },
   test: {
     include: ['packages/*/test/**/*.test.ts', 'scripts/test/**/*.test.mjs'],
     // Forked processes, which is Vitest's default. Tests call `process.chdir`, and a worker thread
     // cannot: `--pool=threads` fails 39 tests. A flag on the command line still wins over this.
     pool: 'forks',
+    // The default is one worker less than the CPUs, which is 1 on a runner with 2 vCPUs: the files
+    // then ran one after another (334 s of wall time for files that take 280 s together). Many files
+    // wait for a child process or an HTTP call and leave their CPU idle, so a few more workers than
+    // CPUs finish sooner (123 s against 175 s with 3 workers on 2 CPUs). A machine with more CPUs
+    // keeps its default.
+    maxWorkers: Math.max(3, availableParallelism() - 1),
     // Safety nets for a test or a hook that hangs, not bounds on speed. The defaults (5 s and 10 s)
     // failed on a busy machine: a test that takes 55 ms was stopped at 5 s, and so was the hook that
     // writes the histories of the CLI tests. Do not rely on these numbers. A test about a limit

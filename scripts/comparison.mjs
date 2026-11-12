@@ -1,10 +1,9 @@
 // Generates README's comparison block and docs/comparison.md from docs/comparison.json.
 // No network calls: retrieve and review evidence separately, then run pnpm docs:comparison.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { formatMarkdown } from './format-markdown.mjs';
 
 const root = join(import.meta.dirname, '..');
 const dataFile = join(root, 'docs/comparison.json');
@@ -15,17 +14,6 @@ const show = (fact) => `${cell(fact.value)}${fact.verified ? '' : ' (unverified)
 const brief = (fact) => (fact.verified ? cell(fact.short ?? fact.value) : '?');
 const table = (head, rows) =>
   [head, head.map(() => '---'), ...rows].map((row) => `| ${row.join(' | ')} |`).join('\n');
-
-// Match reports.mjs: generated Markdown must already have the repository's formatting.
-function format(text, file) {
-  const biome = createRequire(import.meta.url).resolve('@biomejs/biome/bin/biome');
-  return execFileSync(process.execPath, [biome, 'format', `--stdin-file-path=${file}`], {
-    cwd: root,
-    input: text,
-    encoding: 'utf8',
-    maxBuffer: 4 * 1024 * 1024,
-  });
-}
 
 function dates(data, keys) {
   const values = [
@@ -165,7 +153,7 @@ export function renderComparison(data) {
     return `- **${cell(name)}:** ${urls.map((url, index) => `[source ${index + 1}](${url})`).join(', ')}.`;
   });
   const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted', 'installPackages'];
-  return format(
+  return formatMarkdown(
     [
       `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds, including resolved peers; — is a Python distribution. [Versions, methods and evidence](docs/comparison.md).`,
       '',
@@ -207,7 +195,7 @@ export function renderComparisonPage(data) {
     ),
     '',
   ]);
-  return format(
+  return formatMarkdown(
     [
       '# Tool comparison',
       '',

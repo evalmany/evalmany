@@ -4,8 +4,8 @@
 // `pnpm pack` makes, and checks that all packages have one version. It also checks each Python
 // distribution (python/*/pyproject.toml and its README) against the same policy. Last, it installs
 // all the tarballs into scratch projects, and compiles and loads an app against them
-// (scripts/install-test.mjs). Run after `pnpm build`.
-import { execFileSync, execSync } from 'node:child_process';
+// (scripts/install-test.mjs). Run after `pnpm build`. Each child process has a time limit
+// (`child-process.mjs`), and `test/verify-packages.test.mjs` feeds each rule a bad package.
 import {
   existsSync,
   mkdirSync,
@@ -18,9 +18,11 @@ import {
 import { builtinModules, createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { publint } from 'publint';
 import { formatMessage } from 'publint/utils';
+import { exec, execFile } from './child-process.mjs';
 import { installTest } from './install-test.mjs';
 
 const requireHere = createRequire(import.meta.url);
@@ -77,10 +79,42 @@ try {
 }
 
 /**
+ * The problems of the peer ranges of one package. A range is a list of alternatives separated by
+ * `||`. Each alternative must be bounded and must not pin one version: each tested major has a
+ * caret range of its own (`^4.1.12 || ^5.0.3`). A test of the whole text let `^1.0.0 || *` and
+ * `>=1 <3 || >=4` pass.
+ */
+export function peerRangeProblems(pkg) {
+  return Object.entries(pkg.peerDependencies ?? {}).flatMap(([name, range]) => {
+    const alternatives = String(range)
+      .split('||')
+      .map((alternative) => alternative.trim());
+    if (alternatives.some(isExactPin)) {
+      return [`peer ${name}@${range} is an exact pin (use a caret range or workspace:^)`];
+    }
+    if (alternatives.some(isOpenEnded)) {
+      return [`peer ${name}@${range} is open-ended; list each tested major`];
+    }
+    return [];
+  });
+}
+
+/** One version with no operator (`1.2.3`, `=1.2.3`), or `workspace:*`, which packs as one version. */
+function isExactPin(alternative) {
+  return EXACT_VERSION.test(alternative.replace(/^[=v]/, '')) || alternative === 'workspace:*';
+}
+
+/** `*`, no range at all, or a lower bound without an upper bound (`>=4`). */
+function isOpenEnded(alternative) {
+  const any = ['', '*', 'x', 'X', 'latest'].includes(alternative);
+  return any || (alternative.includes('>') && !alternative.includes('<'));
+}
+
+/**
  * Each rule returns the problems it finds in one package: from its package.json, its folder, and
  * the modules that its dist imports (`scanImports`).
  */
-const rules = [
+export const rules = [
   // Every package has zero runtime dependencies: model SDKs, runners and @trialkit/core are peers.
   // Optional and bundled dependencies add packages too.
   (pkg) => Object.keys(pkg.dependencies ?? {}).map((name) => `dependency ${name}: make it a peer`),
@@ -92,16 +126,7 @@ const rules = [
     ['bundleDependencies', 'bundledDependencies']
       .filter((key) => pkg[key] === true || pkg[key]?.length > 0)
       .map((key) => `has ${key}: bundle nothing`),
-  (pkg) =>
-    Object.entries(pkg.peerDependencies ?? {}).flatMap(([name, range]) => {
-      if (EXACT_VERSION.test(range) || range === 'workspace:*') {
-        return [`peer ${name}@${range} is an exact pin (use a caret range or workspace:^)`];
-      }
-      if (range === '*' || (range.includes('>') && !range.includes('<'))) {
-        return [`peer ${name}@${range} is open-ended; list each tested major`];
-      }
-      return [];
-    }),
+  peerRangeProblems,
   (pkg) => FORBIDDEN_SCRIPTS.filter((s) => pkg.scripts?.[s]).map((s) => `has a "${s}" script`),
   (pkg) => (pkg.engines?.node ? [] : ['has no engines.node']),
   metadataProblems,
@@ -119,7 +144,7 @@ const rules = [
  * names of all the Python distributions of the repository, and the version of the npm packages
  * (undefined when they do not agree).
  */
-const pythonRules = [
+export const pythonRules = [
   // A requirement is a trialkit distribution or the technology that the package integrates, and it
   // has a lower and an upper bound. An extra is a requirement too.
   (project, names) =>
@@ -182,14 +207,20 @@ const pythonRules = [
 ];
 
 let failed = false;
-const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-verify-')));
-try {
-  await verify(scratch);
-} finally {
-  // The install test removed its links. It never links to a file outside the scratch folder.
-  rmSync(scratch, { recursive: true, force: true });
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
+
+async function main() {
+  failed = false;
+  const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-verify-')));
+  try {
+    await verify(scratch);
+  } finally {
+    // The install test removed its links. It never links to a file outside the scratch folder.
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  process.exitCode = failed ? 1 : 0;
 }
-process.exitCode = failed ? 1 : 0;
 
 async function verify(scratchDir) {
   const packages = readdirSync('packages')
@@ -322,16 +353,17 @@ function casegenProblems(pkg) {
 }
 
 /** Inspect the archive itself, not the workspace's static or dist directories. */
-function packedFilesProblems(pkg, tarball) {
+export function packedFilesProblems(pkg, tarball) {
   const wanted = PACKED_FILES[pkg.name];
   if (wanted === undefined) return [];
   let files;
   try {
     // A Windows drive prefix looks like a remote host to GNU tar; use a filename in its directory.
     files = new Set(
-      execFileSync('tar', ['-tzf', basename(tarball)], {
+      execFile('tar', ['-tzf', basename(tarball)], {
         cwd: dirname(tarball),
         encoding: 'utf8',
+        stdio: 'pipe',
       }).split(/\r?\n/),
     );
   } catch (error) {
@@ -450,7 +482,7 @@ function peerTypes(pkg, _dir, imports) {
  * the built-in modules of Node.js are left out. The scanner of TypeScript finds each `import`,
  * `export ... from`, `import()`, `require()` and `/// <reference types>`, and skips comments.
  */
-function scanImports(dir) {
+export function scanImports(dir) {
   const found = [];
   for (const file of readdirSync(join(dir, 'dist'), { recursive: true })) {
     if (!/\.(?:[cm]?js|d\.[cm]?ts)$/.test(file)) continue;
@@ -488,7 +520,7 @@ function isExternal(specifier) {
  * The specifiers of the entries that Node.js cannot load without a peer, for example
  * `@trialkit/judge/ai-sdk`. A package can have entries that need no peer.
  */
-function entriesImportingPeer(dir, pkg) {
+export function entriesImportingPeer(dir, pkg) {
   return Object.entries(pkg.exports)
     .filter(([subpath]) => subpath !== './package.json')
     .filter(([, conditions]) =>
@@ -524,7 +556,7 @@ function importsPeer(dir, file, seen) {
 function pack(dir, pkg, destination) {
   mkdirSync(destination, { recursive: true });
   try {
-    execSync(`pnpm pack --pack-destination "${destination}"`, { cwd: dir, stdio: 'pipe' });
+    exec(`pnpm pack --pack-destination "${destination}"`, { cwd: dir, stdio: 'pipe' });
   } catch (error) {
     return { problem: `pnpm pack:\n${error.stdout}${error.stderr}` };
   }
@@ -552,7 +584,7 @@ function attw(pkg, tarball) {
   const problems = [];
   for (const [profile, ...extra] of profiles) {
     try {
-      execFileSync(
+      execFile(
         process.execPath,
         [attwCommand(), tarball, '--profile', profile, '--format', 'ascii', ...extra],
         { stdio: 'pipe' },
@@ -585,7 +617,7 @@ for path in sorted(pathlib.Path("python").glob("*/pyproject.toml")):
     projects.append({"dir": path.parent.as_posix(), **project})
 print(json.dumps(projects))
 `;
-  const stdout = execFileSync('uv', ['run', '--frozen', 'python', '-'], {
+  const stdout = execFile('uv', ['run', '--frozen', 'python', '-'], {
     encoding: 'utf8',
     input: program,
   });
@@ -628,7 +660,7 @@ function parseRequirement(text) {
  * The targets of the links of a Markdown text that npm and PyPI cannot follow: the relative ones.
  * An address on the web, a mail address and a place in the page are fine.
  */
-function relativeLinks(markdown) {
+export function relativeLinks(markdown) {
   // Code is not a link: `handlers[kind](event)` has the characters of one.
   const text = markdown.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
   const targets = [

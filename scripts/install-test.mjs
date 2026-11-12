@@ -13,7 +13,8 @@
 // node:test, Vitest and Jest evals. `pnpm deploy` supplies external runners' locked dependencies
 // offline, in scratch node_modules that do not link back into the workspace.
 // Packed-peer resolution may use the registry; each pnpm consumer starts with an empty metadata cache.
-import { execFileSync, execSync } from 'node:child_process';
+// Each child process has a time limit (`child-process.mjs`), and a `tsc` that fails without naming an
+// error fails its cell. `test/install-test.test.mjs` feeds each rule a bad input.
 import {
   cpSync,
   existsSync,
@@ -29,6 +30,7 @@ import {
 import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { exec, execFile } from './child-process.mjs';
 
 const requireHere = createRequire(import.meta.url);
 
@@ -295,7 +297,7 @@ function installConsumers(root, tarballs, manifests, problems) {
 }
 
 /** Refuse any deployed link into the workspace before a package manager can change its target. */
-function assertSelfContained(dir) {
+export function assertSelfContained(dir) {
   const base = realpathSync(dir);
   const modules = join(dir, 'node_modules');
   const paths = [modules];
@@ -311,7 +313,7 @@ function assertSelfContained(dir) {
 }
 
 /** A runner-only consumer must not acquire the judge's optional model SDK peers. */
-function noModelSdks(dir) {
+export function noModelSdks(dir) {
   for (const name of ['ai', 'openai']) {
     if (existsSync(join(dir, 'node_modules', name))) {
       throw new Error(`${name} was installed in a runner-only consumer`);
@@ -378,7 +380,7 @@ function runConsumer(dir, runner, verdict) {
   let exit = 0;
   let printed = '';
   try {
-    printed = execFileSync(process.execPath, args, {
+    printed = execFile(process.execPath, args, {
       cwd: dir,
       stdio: 'pipe',
       encoding: 'utf8',
@@ -439,7 +441,7 @@ function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
     manager === 'npm'
       ? `npm install --prefix "${dir}" --offline --no-audit --no-fund --ignore-scripts --strict-peer-deps --package-lock=false`
       : `pnpm install --prefer-offline --trust-lockfile --ignore-scripts --no-frozen-lockfile --config.strict-peer-dependencies=true --config.cache-dir="${cache}"`;
-  execSync(install, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+  exec(install, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
   for (const name of ['@trialkit/core', adapter]) {
     if (!existsSync(join(dir, 'node_modules', name, 'package.json'))) {
       throw new Error(`the packed ${name} was not installed`);
@@ -450,7 +452,7 @@ function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
 function deployConsumer(dir, fixture, adapter, runner, cache) {
   // The workspace install already checked this locked dependency closure's supply-chain policies.
   // Trust that lock here to avoid registry metadata requests; strict peer checks remain enabled.
-  execSync(
+  exec(
     `pnpm --filter fixture-${fixture} --offline --trust-lockfile --ignore-scripts --config.package-import-method=copy --config.strict-peer-dependencies=true --config.cache-dir="${cache}" deploy "${dir}"`,
     { cwd: join(import.meta.dirname, '..'), stdio: 'pipe', encoding: 'utf8' },
   );
@@ -462,7 +464,7 @@ function deployConsumer(dir, fixture, adapter, runner, cache) {
   assertSelfContained(dir);
 }
 
-function checkConsumerReport(report, runner, verdict, suite, printed) {
+export function checkConsumerReport(report, runner, verdict, suite, printed) {
   if (!existsSync(report)) {
     throw new Error(`${runner} ${verdict} eval wrote no runner report:\n${printed}`);
   }
@@ -479,7 +481,7 @@ function checkConsumerReport(report, runner, verdict, suite, printed) {
   }
 }
 
-function checkConsumerEvents(results, runner, verdict) {
+export function checkConsumerEvents(results, runner, verdict) {
   const files = existsSync(results) ? readdirSync(results) : [];
   if (files.length !== 1 || !files[0].endsWith('.jsonl')) {
     throw new Error(`${runner} ${verdict} eval wrote ${JSON.stringify(files)}, expected one run`);
@@ -510,7 +512,7 @@ function checkConsumerEvents(results, runner, verdict) {
 function installFlat(flat, tarballs) {
   writeFiles(flat, { 'package.json': { name: 'app', version: '0.0.0', private: true } });
   const files = tarballs.map((file) => `"${file}"`).join(' ');
-  execSync(
+  exec(
     `npm install --prefix "${flat}" --offline --no-audit --no-fund --ignore-scripts --legacy-peer-deps --package-lock=false ${files}`,
     { cwd: flat, stdio: 'pipe', encoding: 'utf8' },
   );
@@ -536,7 +538,7 @@ function readInstalledManifests(flat) {
 }
 
 /** `pnpm pack` replaces `workspace:^` with a range: the caret range of core's version. */
-function packedManifestProblems(manifests) {
+export function packedManifestProblems(manifests) {
   const core = manifests.find((manifest) => manifest.name === '@trialkit/core');
   return manifests.flatMap((manifest) => {
     const range = manifest.peerDependencies?.['@trialkit/core'];
@@ -646,14 +648,31 @@ function linkStrict(strict, flat, manifests, links) {
   }
 }
 
-/** One cell of the table: the app in `dir`, checked with `compiler`. */
-function cell(compiler, setting, dir, esmOnly, problems) {
+/** A diagnostic or an output that is too long to show whole. */
+const clip = (text) => (text.length > 200 ? `${text.slice(0, 197)}...` : text);
+
+/**
+ * One cell of the table: the app in `dir`, checked with `compiler`. `timeoutMs` is the time limit
+ * of the compiler; a test gives a short one.
+ */
+export function cell(compiler, setting, dir, esmOnly, problems, timeoutMs) {
   if (setting.compilers && !setting.compilers.includes(compiler.name)) return '-';
-  const diagnostics = compile(compiler, dir);
+  const { diagnostics, failure, crashed, text } = compile(compiler, dir, timeoutMs);
+  // A compiler that ended as tsc does not end when it finds errors (a crash, an out-of-memory kill,
+  // a signal, the time limit, an exit code other than 1 and 2) checked nothing, whatever it printed
+  // before. A compiler that failed and named no error checked nothing either.
+  if (crashed || (failure !== undefined && diagnostics.length === 0)) {
+    const shown = clip(text.trim()) || '(no output)';
+    const named =
+      diagnostics.length === 0
+        ? ' and named no error'
+        : ', so the errors that it printed do not count';
+    problems.push(`${compiler.label}, ${setting.name}: tsc ${failure}${named}:\n${shown}`);
+    return '✗';
+  }
   const expected = diagnostics.filter((diagnostic) => isEsmFromCommonJs(diagnostic, esmOnly));
   const unexpected = diagnostics.filter((diagnostic) => !expected.includes(diagnostic));
   if (unexpected.length > 0) {
-    const clip = (text) => (text.length > 200 ? `${text.slice(0, 197)}...` : text);
     const shown = unexpected.slice(0, 8).map((d) => `    ${d.at ?? ''} ${d.code}: ${clip(d.text)}`);
     if (unexpected.length > shown.length) shown.push(`    ... ${unexpected.length - 8} more`);
     problems.push(`${compiler.label}, ${setting.name}:\n${shown.join('\n')}`);
@@ -673,15 +692,33 @@ function isEsmFromCommonJs(diagnostic, esmOnly) {
   );
 }
 
-/** Runs `tsc` on the app in `dir`, and returns its diagnostics. */
-function compile(compiler, dir) {
+/** The exit codes with which tsc ends when it finds errors: outputs skipped, outputs generated. */
+const TSC_ERROR_EXITS = [1, 2];
+
+/**
+ * Runs `tsc` on the app in `dir`. It returns the diagnostics (the `error TSnnnn` lines), how the
+ * compiler failed (`undefined` when it exited with 0), whether it `crashed` (it ended in another
+ * way than with the exit code 1 or 2 that tsc has for errors: a crash, a kill, a signal, the time
+ * limit), and what it printed. A compiler can fail with no diagnostic at all, and it can print
+ * diagnostics and then crash: neither has checked the app.
+ */
+export function compile(compiler, dir, timeoutMs) {
   const args = [compiler.bin, '-p', join(dir, 'tsconfig.json'), '--pretty', 'false'];
   args.push('--outDir', join(dir, `out-${compiler.name}`));
+  const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
   let text = '';
+  let failure;
+  let crashed = false;
   try {
-    execFileSync(process.execPath, args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    execFile(process.execPath, args, { cwd: dir, encoding: 'utf8', stdio: 'pipe', ...limit });
   } catch (error) {
-    text = output(error);
+    text = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+    // No exit code (a number) means that a signal or the time limit ended the compiler.
+    const exited = typeof error.status === 'number';
+    failure = exited
+      ? `exited with ${error.status}`
+      : `was stopped (${error.code ?? error.signal})`;
+    crashed = !(exited && TSC_ERROR_EXITS.includes(error.status));
   }
   const diagnostics = [];
   for (const line of text.split(/\r?\n/)) {
@@ -691,7 +728,7 @@ function compile(compiler, dir) {
     else if (line.trim() !== '' && diagnostics.length > 0)
       diagnostics.at(-1).text += ` ${line.trim()}`;
   }
-  return diagnostics;
+  return { diagnostics, failure, crashed, text };
 }
 
 /**
@@ -715,7 +752,7 @@ function loadLine(flat, entries, problems) {
     ];
     writeFiles(flat, { [file]: `${lines.join('\n')}\n` });
     try {
-      const stdout = execFileSync(process.execPath, [join(flat, file)], {
+      const stdout = execFile(process.execPath, [join(flat, file)], {
         cwd: flat,
         encoding: 'utf8',
         stdio: 'pipe',
@@ -737,7 +774,7 @@ function cliLine(flat, manifests, problems) {
   const cli = manifests.find((manifest) => manifest.name === CLI);
   const bin = join(flat, 'node_modules', CLI, cli.bin.trialkit);
   try {
-    const stdout = execFileSync(process.execPath, [bin, '--version'], {
+    const stdout = execFile(process.execPath, [bin, '--version'], {
       cwd: flat,
       encoding: 'utf8',
       stdio: 'pipe',
@@ -775,7 +812,7 @@ function casegenLine(flat, problems) {
     const file = kind === 'import' ? 'casegen.mjs' : 'casegen.cjs';
     writeFiles(flat, { [file]: source });
     try {
-      const stdout = execFileSync(process.execPath, [join(flat, file)], {
+      const stdout = execFile(process.execPath, [join(flat, file)], {
         cwd: flat,
         encoding: 'utf8',
         stdio: 'pipe',
@@ -801,7 +838,7 @@ function studioBinLine(flat, manifests, problems) {
   const studio = manifests.find((manifest) => manifest.name === '@trialkit/studio');
   const bin = join(flat, 'node_modules', studio.name, studio.bin['trialkit-studio']);
   try {
-    const stdout = execFileSync(process.execPath, [bin, '--help'], {
+    const stdout = execFile(process.execPath, [bin, '--help'], {
       cwd: flat,
       encoding: 'utf8',
       stdio: 'pipe',

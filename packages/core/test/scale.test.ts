@@ -1,69 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
 import { defineEval, runEval } from '../src/index.js';
+import { growth, LIMIT } from './growth.js';
 
 // A large dataset must take time in proportion to its size. Both loops were quadratic: `runEval`
 // took each case with `shift()` (100 000 cases: 13 s), and `it.for` looked for a duplicate name in
 // every test that it had (100 000 rows: 23 s). Each test here runs the same number of cases twice:
-// in many small datasets, and in a few large ones. It compares the CPU time of the two. Work in
-// proportion to the size costs the same either way (a ratio of 1, and a little more with garbage
-// collection). Quadratic work costs as many times more as the large datasets are larger.
-//
-// - CPU time, not wall time. On a busy machine the wall time of the same work grows by any factor
-//   (10 000 cases took 60 s of wall time and 3.5 s of CPU time), and a limit on wall time failed
-//   this file in CI and on busy machines. CPU time has noise too: a core that another thread shares
-//   does less in the same time. So each side gets the least of up to five timings. The least timing
-//   never goes below what the work needs.
-// - Each timing takes 0.3 s of CPU time or more, because the CPU clock steps by 15 ms on Windows.
-// - There is no Vitest time limit (`timeout: 0`). The ratio is the check. A machine that needs more
-//   time for the same work is not a bug.
-
-/** The limit of the ratio. Linear work gives 1 to 1.5, and quadratic work the factor of the sizes. */
-const LIMIT = 2.5;
-const ROUNDS = 5;
-
-/** CPU time of this process (all its threads), in ms. */
-function cpuMs(): number {
-  const { user, system } = process.cpuUsage();
-  return (user + system) / 1000;
-}
-
-/** The CPU time that `work` takes, in ms. */
-async function timed(work: () => Promise<void>): Promise<number> {
-  const started = cpuMs();
-  await work();
-  return cpuMs() - started;
-}
-
-/**
- * The CPU time of `total` cases in runs of `large` cases, as a multiple of the CPU time of the same
- * number of cases in runs of `small` cases. `prepare(size)` builds the dataset of a run of `size`
- * cases and returns the function that does the run, so that only the run is timed. A round times
- * both sides. The ratio is that of the least timings so far, and a ratio under `LIMIT` ends the
- * rounds.
- */
-async function growth(
-  prepare: (size: number) => () => Promise<void>,
-  { small, large, total }: { small: number; large: number; total: number },
-): Promise<number> {
-  const repeat = (size: number) => {
-    const run = prepare(size);
-    return async () => {
-      for (let done = 0; done < total; done += size) await run();
-    };
-  };
-  const [smallRuns, largeRuns] = [repeat(small), repeat(large)];
-  // The first run compiles the code that all later runs use.
-  await largeRuns();
-  let [smallLeast, largeLeast] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
-  let ratio = Number.POSITIVE_INFINITY;
-  for (let round = 0; round < ROUNDS && ratio >= LIMIT; round++) {
-    smallLeast = Math.min(smallLeast, await timed(smallRuns));
-    largeLeast = Math.min(largeLeast, await timed(largeRuns));
-    ratio = largeLeast / smallLeast;
-  }
-  return ratio;
-}
+// in many small datasets, and in a few large ones. It compares the CPU time of the two (see
+// `growth.ts` for the method, and for why the tests have no Vitest time limit).
 
 /** A run of `size` cases that all pass, or that are all skipped. It checks the outcome of each. */
 function runOf(size: number, mark: { skip: string } | undefined) {

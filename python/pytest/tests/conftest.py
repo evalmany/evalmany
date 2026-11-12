@@ -39,12 +39,27 @@ def working_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def pytester(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pytest.Pytester:
-    """`pytester`, with pytest-asyncio blocked in the runs that it makes.
+    """`pytester`, with pytest-asyncio and the cache blocked in the runs that it makes.
 
     pytest-asyncio is a development dependency, and pytest loads it in every session that it
     finds by its entry point. It warns when its settings are not set, and these tests count the
-    warnings of their sessions. The tests for pytest-asyncio ask for it (`-p asyncio`): pytest
-    applies `PYTEST_ADDOPTS` before the arguments of the run, so the argument wins.
+    warnings of their sessions. The tests for pytest-asyncio ask for it (see `test_asyncio.py`).
+
+    The cache plugin writes `.pytest_cache` at the end of a session. When that write fails (on
+    Windows, `[WinError 5] Access is denied`), pytest adds a `PytestCacheWarning`, and an exact
+    warning count is off by one (issue #62). The tests of `--ff` and `--lf` need the cache: they
+    ask for it with `keep_pytest_cache`.
+    """
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-p no:asyncio -p no:cacheprovider")
+    return pytester
+
+
+@pytest.fixture
+def keep_pytest_cache(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lets the runs of the test write and read `.pytest_cache`, as `--ff` and `--lf` need.
+
+    `-p cacheprovider` cannot undo `-p no:cacheprovider`: pytest has loaded the plugin by then, and
+    loading it again fails with "option names already added". So this sets the variable again
+    without that option. It asks for `pytester` first: the variable is set in that fixture.
     """
     monkeypatch.setenv("PYTEST_ADDOPTS", "-p no:asyncio")
-    return pytester

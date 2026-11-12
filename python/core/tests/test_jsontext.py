@@ -137,7 +137,7 @@ class TestJsonProblem:
             (Path("results"), "a PosixPath is not a JSON value"),
             ({1, 2}, "a set is not a JSON value"),
             (b"ab", "a bytes is not a JSON value"),
-            (object(), "a object is not a JSON value"),
+            pytest.param(object(), "a object is not a JSON value", id="object"),
             ([1, [2, {"deep": Reply("hi")}]], "a Reply is not a JSON value"),
             (MappingProxyType({"a": 1}), "a mappingproxy is not a JSON value"),
             ({(1, 2): "a"}, "an object key must be a string, not a tuple"),

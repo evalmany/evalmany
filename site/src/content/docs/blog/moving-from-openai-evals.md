@@ -48,7 +48,7 @@ What changes in meaning:
 - An OpenAI run samples each item once. A trialkit case runs as up to `trials` trials, and `verdict` decides the case from them.
 - An OpenAI run sends its own copy of the prompt (`input_messages`). The trialkit task calls the app, so the eval also tests the request builder and the parser that production uses.
 - A timeout, an HTTP error status, a network failure, a failed judge call or an unreadable judge reply ends a trial in `error`. Pass rates leave `error` trials out. Any other throw is a `fail`, with its message as the reason. `trialkit compare --fail-on-regression` fails when a case that had a verdict now ends in `error`. See [Errors and failures](/trialkit/guide/errors-and-failures/).
-- A judge has its own versioned template, so its verdicts are not comparable with those of a model grader. Calibrate it on outputs that people labeled, and treat its first run as a new baseline (see [`llm-rubric` to `rubricJudge`](/trialkit/migrating/#llm-rubric-to-rubricjudge)).
+- A judge has its own versioned template, so its verdicts are not comparable with those of a model grader. Calibrate it on outputs that people labeled, and treat its first run as a new baseline (see [`llm-rubric` to `rubricJudge`](/trialkit/migrating/#from-promptfoo)).
 
 ## An example
 

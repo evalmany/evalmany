@@ -14,9 +14,9 @@
 // Biome formats each block. `pnpm check:docs` rejects stale blocks.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { formatMarkdown } from './format-markdown.mjs';
 
 export const repoRoot = join(import.meta.dirname, '..');
 
@@ -145,19 +145,6 @@ export function shiftHeadings(text, by) {
     if (marks.length + by > 6)
       throw new RangeError(`the heading "${marks}" cannot move ${by} down`);
     return '#'.repeat(marks.length + by);
-  });
-}
-
-/**
- * `text` as Biome formats the Markdown file `file`. Only this needs Biome, so a caller that runs
- * the report and nothing else (the site) works without it.
- */
-function formatMarkdown(text, file) {
-  const biome = createRequire(import.meta.url).resolve('@biomejs/biome/bin/biome');
-  return execFileSync(process.execPath, [biome, 'format', `--stdin-file-path=${file}`], {
-    cwd: repoRoot,
-    input: text,
-    encoding: 'utf8',
   });
 }
 

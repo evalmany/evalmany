@@ -81,7 +81,10 @@ def redirecting(status: int, location: str) -> Iterator[tuple[str, list[str | No
             """Writes nothing, so that the output of the tests stays clean."""
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    # `shutdown()` waits for one poll of the server: 0.5 s by default, as in `mlflow_fake.py`.
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+    )
     thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_port}", seen
