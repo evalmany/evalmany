@@ -11,9 +11,22 @@ suites.matchers(describeEval, expect, test);
 // `expect.soft`.
 suites.refusals(describeEval, expect, {
   inlineSnapshot: true,
-  fakeTimers: () => runner.useFakeTimers(),
+  // Jest 29.0 cannot replace Node 22's read-only performance object.
+  fakeTimers: () => runner.useFakeTimers({ doNotFake: ['performance'] }),
+  spyTimer: () => runner.spyOn(globalThis, 'setTimeout'),
+  spyRealTimerWithOtherFakes: () => {
+    runner.useFakeTimers({ doNotFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    runner.spyOn(globalThis, 'setTimeout');
+  },
+  spyFakeTimer: () => {
+    runner.useFakeTimers({ doNotFake: ['performance'] });
+    runner.spyOn(globalThis, 'setTimeout');
+  },
+  legacyTimers: () => runner.useFakeTimers({ legacyFakeTimers: true }),
+  realTimers: () => runner.useRealTimers(),
 });
 // The test of fake timers leaves them on: the next test runs on real timers again.
 afterEach(() => {
+  runner.restoreAllMocks();
   runner.useRealTimers();
 });

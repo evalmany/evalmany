@@ -11,8 +11,18 @@ suites.matchers(describeEval, expect, test);
 suites.refusals(describeEval, expect, {
   inlineSnapshot: true,
   fakeTimers: () => vi.useFakeTimers(),
+  spyTimer: () => vi.spyOn(globalThis, 'setTimeout'),
+  spyRealTimerWithOtherFakes: () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    vi.spyOn(globalThis, 'setTimeout');
+  },
+  spyFakeTimer: () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, 'setTimeout');
+  },
 });
 // The test of fake timers leaves them on: the next test runs on real timers again.
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });

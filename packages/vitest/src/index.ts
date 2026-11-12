@@ -1,18 +1,16 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EvalDefinition } from '@trialkit/core';
 import {
   createSuite,
   createTestSuite,
+  createTrialHooks,
   type EvalIt,
   type EvalOptions,
-  type MatcherContext,
-  type RefusedFeature,
   type Suite,
   type SuiteOptions,
   type TestReport,
   type TrialHooks,
 } from '@trialkit/core/adapter';
-import { withDefaultReporters } from '@trialkit/core/node';
+import { createEvalMatchers, withDefaultReporters } from '@trialkit/core/node';
 import { afterAll, describe, expect, test } from 'vitest';
 
 /** The parts of the Vitest test context that the adapter uses. Vitest 4 and 5 have all of them. */
@@ -27,7 +25,6 @@ interface TestContext {
    */
   task: {
     result?: { state?: string; errors?: unknown[] };
-    suite?: { tasks: readonly { name: string; mode: string; type: string }[] };
   };
 }
 
@@ -39,46 +36,13 @@ interface TestContext {
  */
 const NO_TIMEOUT = 0;
 
-interface MatcherThis {
-  isNot?: boolean;
-}
-
-interface MatcherResult {
-  pass: boolean;
-  message(): string;
-}
-
-const activeMatcher = new AsyncLocalStorage<MatcherContext>();
+const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
 
 /**
  * An opt-in async matcher that records a scorer in the running trial. Register it with
  * `expect.extend(evalMatchers)` in the app's test setup, then await `expect(output).toPass(...)`.
  */
-export const evalMatchers = {
-  async toPass(
-    this: MatcherThis,
-    received: unknown,
-    scorer: unknown,
-    expected?: unknown,
-  ): Promise<MatcherResult> {
-    const matcher = matcherForTrial();
-    if (this.isNot) {
-      return matcher.reject(
-        'expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
-      );
-    }
-    await matcher.score(scorer, received, expected);
-    return { pass: true, message: () => 'the scorer passed' };
-  },
-};
-
-function matcherForTrial(): MatcherContext {
-  const matcher = activeMatcher.getStore();
-  if (matcher === undefined) {
-    throw new TypeError('toPass: call it inside a running trial of describeEval');
-  }
-  return matcher;
-}
+export const evalMatchers = sharedMatchers;
 
 /**
  * Options that Vitest 4 and 5 accept. The trial policy owns repeats, so the runner does not
@@ -132,12 +96,13 @@ function declareSuite(suite: Suite): void {
       declareTest(name, async (ctx) => {
         if (!selected) {
           // Vitest resolves `only` and name filters before the first test starts.
+          const parent = ctx.task.suite as NonNullable<typeof ctx.task.suite>;
           suite.select(
-            ctx.task.suite?.tasks
+            parent.tasks
               .filter(
                 (task) => task.type === 'test' && (task.mode === 'run' || task.mode === 'only'),
               )
-              .map((task) => task.name) ?? [name],
+              .map((task) => task.name),
           );
           selected = true;
         }
@@ -160,57 +125,20 @@ async function settle(report: TestReport, ctx: TestContext): Promise<void> {
   if (report.warning !== undefined) await ctx.annotate(report.warning, 'warning');
 }
 
-/**
- * What the test gives to the trials of its case: after each trial, the runner feature that the trial
- * used and that does not combine with trials, or `undefined`. The case then ends in `error` with the
- * reason of the refusal.
- *
- * - A failure of `expect.soft`, which Vitest records on the test instead of throwing. The soft
- *   failures leave the test: Vitest would fail it for them whatever the verdict, and it refuses an
- *   annotation after that.
- * - An expected number of assertions, which Vitest would count over all the trials. The count is
- *   reset, so that the case reports the reason once.
- * - A snapshot assertion: the counters of the snapshot state of the file changed during the trial.
- *   Each trial asserts on a new output, so a snapshot would hold the output of one trial.
- */
+/** What the runner gives the trials of one test-form case. */
 function trialHooks(ctx: TestContext): TrialHooks {
-  let snapshots = snapshotCount();
-  return {
-    withinTrial(matcher, body) {
-      return activeMatcher.run(matcher, body);
-    },
-    afterTrial(): RefusedFeature | undefined {
+  return createTrialHooks({
+    getState: () => expect.getState(),
+    resetAssertions: () =>
+      expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false }),
+    withinTrial,
+    refused() {
+      // Vitest stores soft failures on the test and refuses annotations while it is failed.
       const { result } = ctx.task;
-      if (result?.errors?.length) {
-        result.errors = [];
-        result.state = 'run';
-        return 'expect.soft';
-      }
-      const { expectedAssertionsNumber, isExpectingAssertions } = expect.getState();
-      if (expectedAssertionsNumber !== null || isExpectingAssertions) {
-        expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
-        return 'expect.assertions';
-      }
-      const count = snapshotCount();
-      if (count === snapshots) return undefined;
-      snapshots = count;
-      return 'snapshot';
+      if (!result?.errors?.length) return undefined;
+      result.errors = [];
+      result.state = 'run';
+      return 'expect.soft';
     },
-  };
-}
-
-/**
- * How many snapshot assertions the test file made so far: the sum of the counters of its snapshot
- * state. Each assertion (`toMatchSnapshot`, `toMatchInlineSnapshot`, `toMatchFileSnapshot`, ...)
- * adds one to `added`, `matched`, `unmatched` or `updated`. Vitest keeps each counter as a map
- * whose `valueOf` is its total. 0 when the file has no snapshot state.
- */
-function snapshotCount(): number {
-  const state: unknown = expect.getState().snapshotState;
-  if (typeof state !== 'object' || state === null) return 0;
-  const counters = state as Record<string, unknown>;
-  return ['added', 'matched', 'unmatched', 'updated'].reduce(
-    (sum, key) => sum + (Number(counters[key]) || 0),
-    0,
-  );
+  });
 }

@@ -23,11 +23,9 @@ interface Declared {
   tests: { name: string; fn: () => Promise<void>; timeout: number | undefined; mode?: string }[];
   hooks: { fn: () => Promise<void>; timeout: number | undefined }[];
   state: {
-    currentTestName?: string;
     expectedAssertionsNumber: number | null;
     isExpectingAssertions: boolean;
     snapshotState?: { added: number; matched: number; unmatched: number; updated: number };
-    testPath?: string;
   };
 }
 const declared = vi.hoisted<Declared>(() => ({
@@ -86,29 +84,20 @@ afterEach(async () => {
   await rm(workDir, { recursive: true, force: true });
 });
 
-interface MatcherIdentity {
-  currentTestName: string;
-  testPath: string;
-}
-
 /** Runs the test: what it threw. The test is run as often as the caller wants, as Jest retries. */
 async function execute(name: string): Promise<unknown> {
   const test = declared.tests.find((candidate) => candidate.name === name);
   if (test === undefined) throw new Error(`no test "${name}"`);
-  return executeDeclared(test, { currentTestName: name, testPath: '/suite.test.ts' });
+  return executeDeclared(test);
 }
 
-async function executeAt(index: number, identity: MatcherIdentity): Promise<unknown> {
+async function executeAt(index: number): Promise<unknown> {
   const test = declared.tests[index];
   if (test === undefined) throw new Error(`no declared test at index ${index}`);
-  return executeDeclared(test, identity);
+  return executeDeclared(test);
 }
 
-async function executeDeclared(
-  test: Declared['tests'][number],
-  identity: MatcherIdentity,
-): Promise<unknown> {
-  Object.assign(declared.state, identity);
+async function executeDeclared(test: Declared['tests'][number]): Promise<unknown> {
   return test.fn().then(
     () => undefined,
     (thrown: unknown) => thrown,
@@ -211,6 +200,44 @@ describe('declaration', () => {
       { labels: { source: 'test' } },
     );
     expect(declared.tests.map(({ name }) => name)).toEqual(['a']);
+  });
+});
+
+describe('Jest selection', () => {
+  it.each([
+    ['a configured name pattern', { testNamePattern: /passes$/, hasFocusedTests: false }],
+    ['a focused test', { testNamePattern: null, hasFocusedTests: true }],
+  ])('does not look ahead with %s', async (_name, state) => {
+    const symbol = Symbol('JEST_STATE_SYMBOL');
+    Object.defineProperty(globalThis, symbol, { value: state, configurable: true });
+    try {
+      evalSuite(outcomes, { concurrency: 2, reporters: [] });
+      expect(await execute('passes')).toBeUndefined();
+      expect(taskCalls).toEqual(['right']);
+    } finally {
+      Reflect.deleteProperty(globalThis, symbol);
+    }
+  });
+
+  it('does not look ahead when Jest selection state is unavailable', async () => {
+    evalSuite(outcomes, { concurrency: 2, reporters: [] });
+    expect(await execute('passes')).toBeUndefined();
+    expect(taskCalls).toEqual(['right']);
+  });
+
+  it('looks ahead when Jest reports no selection', async () => {
+    const symbol = Symbol('JEST_STATE_SYMBOL');
+    Object.defineProperty(globalThis, symbol, {
+      value: { testNamePattern: null, hasFocusedTests: false },
+      configurable: true,
+    });
+    try {
+      evalSuite(outcomes, { concurrency: 2, reporters: [] });
+      expect(await execute('passes')).toBeUndefined();
+      expect(taskCalls).toEqual(['right', 'wrong']);
+    } finally {
+      Reflect.deleteProperty(globalThis, symbol);
+    }
   });
 });
 
@@ -491,7 +518,7 @@ describe('evalMatchers', () => {
     );
   });
 
-  it('keeps concurrent same-titled tests in separate files on their own trials', async () => {
+  it('keeps concurrent describeEval blocks on their own trials', async () => {
     const firstReady = Promise.withResolvers<void>();
     const secondReady = Promise.withResolvers<void>();
     const releaseFirst = Promise.withResolvers<void>();
@@ -529,17 +556,12 @@ describe('evalMatchers', () => {
       },
     );
 
-    const first = executeAt(0, { currentTestName: 'shared > same', testPath: '/first.test.ts' });
+    const first = executeAt(0);
     await firstReady.promise;
-    const second = executeAt(1, { currentTestName: 'shared > same', testPath: '/second.test.ts' });
+    const second = executeAt(1);
     await secondReady.promise;
-    Object.assign(declared.state, { currentTestName: 'shared > same', testPath: '/first.test.ts' });
     releaseFirst.resolve();
     expect(await first).toBeUndefined();
-    Object.assign(declared.state, {
-      currentTestName: 'shared > same',
-      testPath: '/second.test.ts',
-    });
     releaseSecond.resolve();
     expect(await second).toBeUndefined();
     expect(scored).toEqual(['first', 'second']);

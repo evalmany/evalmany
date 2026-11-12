@@ -1,19 +1,17 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterAll, describe, expect, test } from '@jest/globals';
 import type { EvalDefinition } from '@trialkit/core';
 import {
   createSuite,
   createTestSuite,
+  createTrialHooks,
   type EvalIt,
   type EvalOptions,
-  type MatcherContext,
-  type RefusedFeature,
   type Suite,
   type SuiteOptions,
   type TestReport,
   type TrialHooks,
 } from '@trialkit/core/adapter';
-import { withDefaultReporters } from '@trialkit/core/node';
+import { createEvalMatchers, withDefaultReporters } from '@trialkit/core/node';
 
 /**
  * Jest's default `testTimeout` is 5 s, and `0` means that default. A case runs up to
@@ -23,46 +21,13 @@ import { withDefaultReporters } from '@trialkit/core/node';
  */
 const NO_TIMEOUT = 2 ** 31 - 1;
 
-interface MatcherThis {
-  isNot?: boolean;
-}
-
-interface MatcherResult {
-  pass: boolean;
-  message(): string;
-}
-
-const activeMatcher = new AsyncLocalStorage<MatcherContext>();
+const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
 
 /**
  * An opt-in async matcher that records a scorer in the running trial. Register it with
  * `expect.extend(evalMatchers)` in the app's test setup, then await `expect(output).toPass(...)`.
  */
-export const evalMatchers = {
-  async toPass(
-    this: MatcherThis,
-    received: unknown,
-    scorer: unknown,
-    expected?: unknown,
-  ): Promise<MatcherResult> {
-    const matcher = matcherForTrial();
-    if (this.isNot) {
-      return matcher.reject(
-        'expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
-      );
-    }
-    await matcher.score(scorer, received, expected);
-    return { pass: true, message: () => 'the scorer passed' };
-  },
-};
-
-function matcherForTrial(): MatcherContext {
-  const matcher = activeMatcher.getStore();
-  if (matcher === undefined) {
-    throw new TypeError('toPass: call it inside a running trial of describeEval');
-  }
-  return matcher;
-}
+export const evalMatchers = sharedMatchers;
 
 /**
  * Declares a Jest suite for an eval in the test form: each test that `it` declares is one case,
@@ -106,14 +71,9 @@ function declareSuite(suite: Suite): void {
         name,
         async () => {
           if (!selected) {
-            // Jest has no public selected-test list. Do not look ahead under a name filter.
-            const { testNamePattern } = expect.getState() as { testNamePattern?: unknown };
-            const filtered =
-              testNamePattern != null ||
-              process.argv.some(
-                (arg) => arg.startsWith('-t') || arg.startsWith('--testNamePattern'),
-              );
-            suite.select(filtered ? [name] : suite.tests.map((entry) => entry.name));
+            // Jest's circus state carries CLI and config patterns in both the main process and
+            // workers. When that state is unavailable, do not risk starting excluded cases.
+            suite.select(jestSelectionActive() ? [name] : suite.tests.map((entry) => entry.name));
             selected = true;
           }
           settle(await run(undefined, trialHooks()), testName);
@@ -123,6 +83,17 @@ function declareSuite(suite: Suite): void {
     }
     afterAll(() => suite.close(), NO_TIMEOUT);
   });
+}
+
+/** Jest's circus state has a local symbol, not a Symbol.for key or an expect state field. */
+function jestSelectionActive(): boolean {
+  const symbol = Object.getOwnPropertySymbols(globalThis).find(
+    (entry) => entry.description === 'JEST_STATE_SYMBOL',
+  );
+  const state: unknown = symbol === undefined ? undefined : Reflect.get(globalThis, symbol);
+  if (typeof state !== 'object' || state === null) return true;
+  const { testNamePattern, hasFocusedTests } = state as Record<string, unknown>;
+  return testNamePattern !== null || hasFocusedTests !== false;
 }
 
 /**
@@ -152,51 +123,14 @@ function settle(report: TestReport, testName: string): void {
   else if (report.warning !== undefined) say('warn', testName, report.warning);
 }
 
-/**
- * What the test gives to the trials of its case: after each trial, the runner feature that the trial
- * used and that does not combine with trials, or `undefined`. The case then ends in `error` with the
- * reason of the refusal.
- *
- * - An expected number of assertions, which Jest would count over all the trials of the test. The
- *   count is reset, so that the case reports the reason once.
- * - A snapshot assertion: the counters of the snapshot state of the file changed during the trial.
- *   Each trial asserts on a new output, so a snapshot would hold the output of one trial.
- */
+/** What the runner gives the trials of one test-form case. */
 function trialHooks(): TrialHooks {
-  let snapshots = snapshotCount();
-  return {
-    withinTrial(matcher, body) {
-      return activeMatcher.run(matcher, body);
-    },
-    afterTrial(): RefusedFeature | undefined {
-      const { expectedAssertionsNumber, isExpectingAssertions } = expect.getState();
-      if (expectedAssertionsNumber != null || isExpectingAssertions) {
-        expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
-        return 'expect.assertions';
-      }
-      const count = snapshotCount();
-      if (count === snapshots) return undefined;
-      snapshots = count;
-      return 'snapshot';
-    },
-  };
-}
-
-/**
- * How many snapshot assertions the test file made so far: the sum of the counters of its snapshot
- * state. Each assertion (`toMatchSnapshot`, `toMatchInlineSnapshot`, ...) adds one to `added`,
- * `matched`, `unmatched` or `updated`. 0 when the file has no snapshot state.
- */
-function snapshotCount(): number {
-  // jest-snapshot adds `snapshotState` to the state of `expect`; the types of `expect` lack it.
-  const matcherState: object = expect.getState();
-  const state = 'snapshotState' in matcherState ? matcherState.snapshotState : undefined;
-  if (typeof state !== 'object' || state === null) return 0;
-  const counters = state as Record<string, unknown>;
-  return ['added', 'matched', 'unmatched', 'updated'].reduce(
-    (sum, key) => sum + (Number(counters[key]) || 0),
-    0,
-  );
+  return createTrialHooks({
+    getState: () => expect.getState(),
+    resetAssertions: () =>
+      expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false }),
+    withinTrial,
+  });
 }
 
 function say(level: 'info' | 'warn', testName: string, text: string): void {

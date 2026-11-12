@@ -6,6 +6,7 @@
 // in `afterAll`, not a suite. The report has the format that scripts/contract.mjs describes.
 const { writeFileSync } = require('node:fs');
 const { basename } = require('node:path');
+const { causesOf } = require('../shared.cjs');
 
 const STATES = { passed: 'passed', failed: 'failed' };
 
@@ -73,21 +74,9 @@ function errorOf(detail, formatted) {
     name,
     message: detail.message,
     stack: detail.stack ?? formatted,
-    causes: causesOf(detail.cause),
+    causes: causesOf(detail.cause, 'Error'),
     trialkit: detail.trialkit,
   };
-}
-
-/**
- * The causes of an error, as `<name>: <message>`, the nearest first. A copy has no name that the
- * class gave: that is `Error`.
- */
-function causesOf(cause) {
-  const causes = [];
-  for (let next = cause; next && causes.length < 5; next = next.cause) {
-    causes.push(`${next.name ?? 'Error'}: ${next.message}`);
-  }
-  return causes;
 }
 
 /** The error without its stack frames. */

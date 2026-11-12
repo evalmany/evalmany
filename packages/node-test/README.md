@@ -30,27 +30,7 @@ describeEval('classify', { task: classify, trials: 3, verdict: 'majority' }, (it
 
 `describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test. Shared validation, marks, and policy are in the [Vitest reference](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval); outcomes and closing rules are in [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters). The eval name and equal labels must be unique per file; invalid or unknown options, empty cases, and async declarations throw.
 
-| Option           | Default                  | Meaning                                           |
-| ---------------- | ------------------------ | ------------------------------------------------- |
-| `task`           | Required                 | Task called by `run`; test form only.             |
-| `trials`         | `1`                      | Maximum counted trials; integer >= 1.             |
-| `verdict`        | `'all'`                  | `'all'`, `'majority'`, or `{ atLeast: n }`.       |
-| `earlyStop`      | `true`                   | Stop once the verdict is decided.                 |
-| `errorRetries`   | `0`                      | Extra attempts on errors.                         |
-| `checks`         | None                     | Set checks; test form only.                       |
-| `name`           | Eval name                | Suite display name.                               |
-| `reporters`      | JSONL in `eval-results/` | Replaces the default; `[]` disables it.           |
-| `trialTimeoutMs` | `120000`                 | Per-trial limit, 1–2147483647 ms.                 |
-| `runTimeoutMs`   | Off                      | Whole-run limit, 1–2147483647 ms.                 |
-| `maxErrors`      | Off                      | Positive error-trial limit.                       |
-| `labels`         | `{}`                     | String run labels.                                |
-| `config`         | None                     | Recorded JSON configuration and hash.             |
-| `partialChecks`  | `'skip'`                 | Partial-check outcome: `'skip'` or `'fail'`.      |
-| `tokenBudget`    | No budget                | Positive cap on reported input and output tokens. |
-| `filter`         | All cases                | Predicate; nonmatches skip.                       |
-| `concurrency`    | `1`                      | `evalSuite` only; integer >= 1 or `Infinity`.     |
-
-For `evalSuite`, `task`, trial policy and `checks` belong to the definition; its other options are `SuiteOptions`.
+The [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) applies to node:test. `evalSuite` takes its task, trial policy and checks from the definition.
 
 ## node:test behavior
 

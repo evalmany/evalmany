@@ -9,6 +9,21 @@
  */
 const counts = (text, ...warnings) => [`trials: ${text}`, ...warnings];
 
+/** Derives event trial counts from the same test annotation, including retried errors. */
+function caseEvents(table, suite, outcomes) {
+  return Object.fromEntries(
+    Object.entries(outcomes).map(([name, outcome]) => {
+      const annotation = table[`${suite} > ${name}`]?.annotations?.[0];
+      const match =
+        typeof annotation === 'string' &&
+        /^trials: (\d+)\/(\d+) trials passed(?:, (\d+) errors?)?$/.exec(annotation);
+      if (!match) throw new Error(`missing trial counts for ${suite} > ${name}`);
+      const [, passes, counted, errors = '0'] = match;
+      return [name, `${outcome} ${passes}/${Number(counted) + Number(errors)}`];
+    }),
+  );
+}
+
 // An error case, whose task threw. The test fails with a short infrastructure error: one line, the
 // reason once, then the task's stack, whose first frame in user code is the task (`at`), and the
 // error that the task's error names as its cause. No runner can read a brand from it (`trialkit`).
@@ -92,6 +107,14 @@ const CORE_CHECKS = [
  * no annotations) are left out.
  */
 export const tests = {
+  'form lifecycle > hook-first': {
+    state: 'passed',
+    annotations: counts('3/3 trials passed'),
+  },
+  'form lifecycle > hook-second': {
+    state: 'passed',
+    annotations: counts('3/3 trials passed'),
+  },
   'concurrency > overlap-first': { state: 'passed', annotations: counts('2/2 trials passed') },
   'concurrency > overlap-second': { state: 'passed', annotations: counts('2/2 trials passed') },
   'concurrency > overlap-third': { state: 'passed', annotations: counts('2/2 trials passed') },
@@ -430,108 +453,164 @@ const refusals = {
       'snapshots do not work in an eval test: each trial asserts on a new output, and the first one that the runner writes becomes the truth; assert on the parts of the output that must hold',
   },
 };
-const FAKE_TIMERS =
-  'fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
 
 /** Opt-in scoring matchers exist in Vitest and Jest, not node:test. */
-export const matcherTables = {
-  tests: {
-    // An ordinary test exercises refusal outside a trial; the adapter does not set its options.
-    'matcher outside trial': { state: 'passed', runnerOptions: false },
-    'matcher timeout isolation > late continuation': {
-      state: 'passed',
-      annotations: counts('1/1 trials passed, 1 error'),
-    },
-    'form matchers > negated score': {
-      state: 'failed',
-      annotations: counts('0/0 trials passed, 1 error'),
-      errors: [
-        {
-          name: 'TypeError',
-          message:
-            '0/0 trials passed, 1 error, needs 1; TypeError: expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
-          at: 'definitions.ts',
-        },
-      ],
-    },
-    'form matchers > passing score': { state: 'passed', annotations: counts('1/1 trials passed') },
-    'form matchers > expected value': { state: 'passed', annotations: counts('1/1 trials passed') },
-    'form matchers > failing score': {
-      state: 'failed',
-      annotations: counts('0/1 trials passed'),
-      errors: [
-        {
-          name: 'Error',
-          message: '0/1 trials passed, needs 1; exact: expected right, got wrong',
-          at: 'definitions.ts',
-        },
-      ],
-    },
-    'form matchers > infrastructure': {
-      state: 'failed',
-      annotations: counts('0/0 trials passed, 1 error'),
-      errors: [
-        {
-          name: 'InfrastructureError',
-          message: /^0\/0 trials passed, 1 error, needs 1; .*model unavailable/,
-          at: 'definitions.ts',
-        },
-      ],
-    },
+const matcherTests = {
+  'form timer spy > call-through': { state: 'passed', annotations: counts('2/2 trials passed') },
+  'form mixed timer spy > real timeout': {
+    state: 'passed',
+    annotations: counts('2/2 trials passed'),
   },
-  events: {
-    'form matchers': {
-      cases: {
-        'passing score': 'pass 1/1',
-        'failing score': 'fail 0/1',
-        'expected value': 'pass 1/1',
-        infrastructure: 'error 0/1',
-        'negated score': 'error 0/1',
+  // An ordinary test exercises refusal outside a trial; the adapter does not set its options.
+  'matcher outside trial': { state: 'passed', runnerOptions: false },
+  'matcher timeout isolation > late continuation': {
+    state: 'passed',
+    annotations: counts('1/1 trials passed, 1 error'),
+  },
+  'form matchers > negated score': {
+    state: 'failed',
+    annotations: counts('0/0 trials passed, 1 error'),
+    errors: [
+      {
+        name: 'TypeError',
+        message:
+          '0/0 trials passed, 1 error, needs 1; TypeError: expect(...).not.toPass() does not work in an eval test; toPass records a score that must pass',
+        at: 'definitions.ts',
       },
+    ],
+  },
+  'form matchers > passing score': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'form matchers > expected value': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'form matchers > failing score': {
+    state: 'failed',
+    annotations: counts('0/1 trials passed'),
+    errors: [
+      {
+        name: 'Error',
+        message: '0/1 trials passed, needs 1; exact: expected right, got wrong',
+        at: 'definitions.ts',
+      },
+    ],
+  },
+  'form matchers > infrastructure': {
+    state: 'failed',
+    annotations: counts('0/0 trials passed, 1 error'),
+    errors: [
+      {
+        name: 'InfrastructureError',
+        message: /^0\/0 trials passed, 1 error, needs 1; .*model unavailable/,
+        at: 'definitions.ts',
+      },
+    ],
+  },
+};
+
+export const matcherTables = {
+  tests: matcherTests,
+  events: {
+    'form timer spy': {
+      cases: caseEvents(matcherTests, 'form timer spy', { 'call-through': 'pass' }),
+      checks: {},
+    },
+    'form mixed timer spy': {
+      cases: caseEvents(matcherTests, 'form mixed timer spy', { 'real timeout': 'pass' }),
+      checks: {},
+    },
+    'form matchers': {
+      cases: caseEvents(matcherTests, 'form matchers', {
+        'passing score': 'pass',
+        'failing score': 'fail',
+        'expected value': 'pass',
+        infrastructure: 'error',
+        'negated score': 'error',
+      }),
       checks: {},
     },
     'matcher timeout isolation': {
-      cases: { 'late continuation': 'pass 1/2' },
+      cases: caseEvents(matcherTests, 'matcher timeout isolation', { 'late continuation': 'pass' }),
       checks: {},
     },
   },
 };
 
-/** The tests and the events of `form refusals` and `form fake timers`, for the runner's features. */
+// Jest legacy timers have no clock marker. This case restores real timers in its second trial;
+// applications must not use legacy timers because trial timeouts cannot detect them reliably.
+const legacyTimerTests = {
+  'form legacy timers > legacy timer detection': {
+    state: 'passed',
+    annotations: counts('2/2 trials passed'),
+  },
+};
+export const legacyTimerTables = {
+  tests: legacyTimerTests,
+  events: {
+    'form legacy timers': {
+      cases: caseEvents(legacyTimerTests, 'form legacy timers', {
+        'legacy timer detection': 'pass',
+      }),
+      checks: {},
+    },
+  },
+};
+
+/** Expected refusal tests and events, including fake timers hidden by a spy. */
 export function refusalTables(features) {
   const chosen = features.flatMap((feature) => refusals[feature] ?? []);
   const fakeTimers = features.includes('fake timers');
-  return {
-    tests: {
-      ...Object.fromEntries(
-        chosen.map(({ test, reason }) => [
-          `form refusals > ${test}`,
-          coreError(
-            counts('0/0 trials passed, 1 error'),
-            `0/0 trials passed, 1 error, needs 1; TypeError: ${reason}`,
-            'definitions.ts',
-            'TypeError',
-          ),
-        ]),
-      ),
-      ...(fakeTimers && {
-        'form fake timers > fake timers': coreError(
-          counts('1/1 trials passed, 1 error'),
-          `1/1 trials passed, 1 error, needs 2; TypeError: ${FAKE_TIMERS}`,
+  const fakeTimerSpy = features.includes('fake timer spy');
+  const records = {
+    ...Object.fromEntries(
+      chosen.map(({ test, reason }) => [
+        `form refusals > ${test}`,
+        coreError(
+          counts('0/0 trials passed, 1 error'),
+          `0/0 trials passed, 1 error, needs 1; TypeError: ${reason}`,
           'definitions.ts',
           'TypeError',
         ),
-      }),
-    },
+      ]),
+    ),
+    ...(fakeTimers && {
+      'form fake timers > fake timers': coreError(
+        counts('1/1 trials passed, 1 error'),
+        /^1\/1 trials passed, 1 error, needs 2; TypeError: fake timers do not work in an eval test:/,
+        'definitions.ts',
+        'TypeError',
+      ),
+    }),
+    ...(fakeTimerSpy && {
+      'form fake timer spy > fake timer spy': coreError(
+        counts('1/1 trials passed, 1 error'),
+        /^1\/1 trials passed, 1 error, needs 2; TypeError: fake timers do not work in an eval test:/,
+        'definitions.ts',
+        'TypeError',
+      ),
+    }),
+  };
+  return {
+    tests: records,
     events: {
       ...(chosen.length > 0 && {
         'form refusals': {
-          cases: Object.fromEntries(chosen.map(({ test }) => [test, 'error 0/1'])),
+          cases: caseEvents(
+            records,
+            'form refusals',
+            Object.fromEntries(chosen.map(({ test }) => [test, 'error'])),
+          ),
           checks: {},
         },
       }),
       ...(fakeTimers && {
-        'form fake timers': { cases: { 'fake timers': 'error 1/2' }, checks: {} },
+        'form fake timers': {
+          cases: caseEvents(records, 'form fake timers', { 'fake timers': 'error' }),
+          checks: {},
+        },
+      }),
+      ...(fakeTimerSpy && {
+        'form fake timer spy': {
+          cases: caseEvents(records, 'form fake timer spy', { 'fake timer spy': 'error' }),
+          checks: {},
+        },
       }),
     },
   };
@@ -573,121 +652,168 @@ const runConfig = {
  * there are any. `policy` is its policy: an eval is checked for it only when its entry lists it.
  * Every run ends with RunCompleted.
  */
-const outcomeCases = {
-  passes: 'pass 2/2',
-  fails: 'fail 0/2',
-  flaky: 'pass 2/3',
-  errors: 'error 0/1',
-  invariant: 'fail 0/2',
-  'known-bug': 'xfail 0/2',
-  'fixed-bug': 'xpass 2/2',
-  'not-ready': 'skip 0/0',
-  'no-account': 'skip 0/0',
+const outcomeKinds = {
+  passes: 'pass',
+  fails: 'fail',
+  flaky: 'pass',
+  errors: 'error',
+  invariant: 'fail',
+  'known-bug': 'xfail',
+  'fixed-bug': 'xpass',
+  'not-ready': 'skip',
+  'no-account': 'skip',
 };
 const outcomeChecks = { 'core cases pass': 'fail', 'stable cases pass': 'pass' };
 
 export const events = {
+  'form lifecycle': {
+    cases: caseEvents(tests, 'form lifecycle', { 'hook-first': 'pass', 'hook-second': 'pass' }),
+    checks: {},
+  },
   concurrency: {
     peak: 2,
-    cases: {
-      'overlap-first': 'pass 2/2',
-      'overlap-second': 'pass 2/2',
-      'overlap-third': 'pass 2/2',
-    },
+    cases: caseEvents(tests, 'concurrency', {
+      'overlap-first': 'pass',
+      'overlap-second': 'pass',
+      'overlap-third': 'pass',
+    }),
     checks: { 'dataset order': 'pass' },
   },
   'run guard': {
     stoppedBy: 'runTimeout',
-    cases: { 'guard-hangs': 'error 0/1', 'guard-not-started': 'skip 0/0' },
+    cases: caseEvents(tests, 'run guard', { 'guard-hangs': 'error', 'guard-not-started': 'skip' }),
     checks: {},
   },
   'error guard': {
     stoppedBy: 'maxErrors',
-    cases: { 'guard-errors': 'error 0/1', 'guard-not-started': 'skip 0/0' },
+    cases: caseEvents(tests, 'error guard', {
+      'guard-errors': 'error',
+      'guard-not-started': 'skip',
+    }),
     checks: {},
   },
-  outcomes: { cases: outcomeCases, checks: outcomeChecks },
+  outcomes: { cases: caseEvents(tests, 'outcomes', outcomeKinds), checks: outcomeChecks },
   'passing checks': {
-    cases: { first: 'pass 1/1', second: 'pass 1/1' },
+    cases: caseEvents(tests, 'passing checks', { first: 'pass', second: 'pass' }),
     checks: { 'all cases pass': 'pass' },
   },
   'partial checks': {
-    cases: { ran: 'pass 1/1', 'no-account': 'skip 0/0', 'not-ready': 'skip 0/0' },
+    cases: caseEvents(tests, 'partial checks', {
+      ran: 'pass',
+      'no-account': 'skip',
+      'not-ready': 'skip',
+    }),
     checks: { 'all cases pass': 'skip: partial: 1 of 2 cases ran', 'ran cases pass': 'pass' },
   },
   'run options': {
     labels: { source: 'contract' },
     ...runConfig,
-    cases: { kept: 'pass 1/1', dropped: 'skip 0/0' },
+    cases: caseEvents(tests, 'run options', { kept: 'pass', dropped: 'skip' }),
     checks: { 'all cases pass': 'fail' },
   },
-  errors: { cases: { broken: 'error 0/1' }, checks: {} },
-  'reporter errors': { cases: { first: 'pass 1/1' }, checks: { 'all cases pass': 'pass' } },
-  'test timeout': { cases: { slow: 'pass 1/1' }, checks: {} },
-  'slow close': { cases: { first: 'pass 1/1' }, checks: {} },
-  'trial timeout': { cases: { hangs: 'error 0/1' }, checks: {} },
-  'empty dataset': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
-  'invalid definition': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
-  'false skip mark': { cases: { 'declaring the suite throws': 'pass 1/1' }, checks: {} },
-  'all skipped': { cases: { first: 'skip 0/0', second: 'skip 0/0' }, checks: {} },
-  'token budget': {
-    stoppedBy: 'tokenBudget',
-    cases: { first: 'pass 1/1', second: 'skip 0/0' },
+  errors: { cases: caseEvents(tests, 'errors', { broken: 'error' }), checks: {} },
+  'reporter errors': {
+    cases: caseEvents(tests, 'reporter errors', { first: 'pass' }),
+    checks: { 'all cases pass': 'pass' },
+  },
+  'test timeout': { cases: caseEvents(tests, 'test timeout', { slow: 'pass' }), checks: {} },
+  'slow close': { cases: caseEvents(tests, 'slow close', { first: 'pass' }), checks: {} },
+  'trial timeout': { cases: caseEvents(tests, 'trial timeout', { hangs: 'error' }), checks: {} },
+  'empty dataset': {
+    cases: caseEvents(tests, 'empty dataset', { 'declaring the suite throws': 'pass' }),
     checks: {},
   },
-  'foreign realm': { cases: { object: 'pass 1/1' }, checks: {} },
+  'invalid definition': {
+    cases: caseEvents(tests, 'invalid definition', { 'declaring the suite throws': 'pass' }),
+    checks: {},
+  },
+  'false skip mark': {
+    cases: caseEvents(tests, 'false skip mark', { 'declaring the suite throws': 'pass' }),
+    checks: {},
+  },
+  'all skipped': {
+    cases: caseEvents(tests, 'all skipped', { first: 'skip', second: 'skip' }),
+    checks: {},
+  },
+  'token budget': {
+    stoppedBy: 'tokenBudget',
+    cases: caseEvents(tests, 'token budget', { first: 'pass', second: 'skip' }),
+    checks: {},
+  },
+  'foreign realm': { cases: caseEvents(tests, 'foreign realm', { object: 'pass' }), checks: {} },
   // The runs of the suites with no `reporters` option, which are in eval-results/. The suite with
   // `reporters: []` has none.
-  'default reporter': { cases: { first: 'pass 1/1' }, checks: {} },
-  'form default reporter': { cases: { first: 'pass 1/1' }, checks: {} },
+  'default reporter': {
+    cases: caseEvents(tests, 'default reporter', { first: 'pass' }),
+    checks: {},
+  },
+  'form default reporter': {
+    cases: caseEvents(tests, 'form default reporter', { first: 'pass' }),
+    checks: {},
+  },
   // The test form writes the same events as the definition form, and one more failing case.
   'form outcomes': {
-    cases: { ...outcomeCases, 'custom matcher': 'fail 0/2' },
+    cases: caseEvents(tests, 'form outcomes', { ...outcomeKinds, 'custom matcher': 'fail' }),
     checks: outcomeChecks,
   },
   'form rows': {
-    cases: { 'row right': 'pass 1/1', 'row wrong': 'fail 0/1' },
+    cases: caseEvents(tests, 'form rows', { 'row right': 'pass', 'row wrong': 'fail' }),
     checks: { 'all cases pass': 'fail' },
   },
   'form checks': {
     labels: { source: 'contract' },
     ...runConfig,
-    cases: { ran: 'pass 1/1', 'no-account': 'skip 0/0', 'not-ready': 'skip 0/0' },
+    cases: caseEvents(tests, 'form checks', {
+      ran: 'pass',
+      'no-account': 'skip',
+      'not-ready': 'skip',
+    }),
     checks: { 'all cases pass': 'skip: partial: 1 of 2 cases ran', 'ran cases pass': 'pass' },
   },
   'form errors': {
-    cases: {
-      'another input': 'error 1/2',
-      'unawaited score': 'error 0/1',
-      'unawaited run': 'error 0/1',
-    },
+    cases: caseEvents(tests, 'form errors', {
+      'another input': 'error',
+      'unawaited score': 'error',
+      'unawaited run': 'error',
+    }),
     checks: {},
   },
   // The policy of each block, and the trials that its cases ran before the policy decided them.
   'form policy strict': {
     policy: { trials: 20, verdict: { atLeast: 16 }, earlyStop: true, errorRetries: 0 },
-    cases: { 'all right': 'pass 16/16', 'all wrong': 'fail 0/5', 'fifteen right': 'fail 15/20' },
+    cases: caseEvents(tests, 'form policy strict', {
+      'all right': 'pass',
+      'all wrong': 'fail',
+      'fifteen right': 'fail',
+    }),
     checks: {},
   },
   'form policy majority': {
     policy: { trials: 3, verdict: 'majority', earlyStop: true, errorRetries: 0 },
-    cases: { 'all right': 'pass 2/2', 'all wrong': 'fail 0/2', 'fifteen right': 'pass 2/2' },
+    cases: caseEvents(tests, 'form policy majority', {
+      'all right': 'pass',
+      'all wrong': 'fail',
+      'fifteen right': 'pass',
+    }),
     checks: {},
   },
   // The 3rd trial of a case skips after the 2nd decided its verdict, and the verdict stays.
   'form skip after verdict': {
     policy: { trials: 3, verdict: 'majority', earlyStop: false, errorRetries: 0 },
-    cases: {
-      'passes then skips': 'pass 2/2',
-      'fails then skips': 'fail 0/2',
-      'skips while open': 'skip 1/1',
-    },
+    cases: caseEvents(tests, 'form skip after verdict', {
+      'passes then skips': 'pass',
+      'fails then skips': 'fail',
+      'skips while open': 'skip',
+    }),
     checks: {},
   },
-  'form marks': { cases: { 'declaring the test throws': 'pass 1/1' }, checks: {} },
+  'form marks': {
+    cases: caseEvents(tests, 'form marks', { 'declaring the test throws': 'pass' }),
+    checks: {},
+  },
   'form duplicate': {
     labels: { model: 'm', prompt: 'p' },
-    cases: { 'duplicate suite throws': 'pass 1/1' },
+    cases: caseEvents(tests, 'form duplicate', { 'duplicate suite throws': 'pass' }),
     checks: {},
   },
 };
@@ -705,21 +831,62 @@ export const recordedByDefault = ['default reporter', 'form default reporter'];
  * the run, so the check over all cases is partial, and the closing hook passes: no case skipped
  * while it ran.
  */
+const focusedTests = {
+  'form only > focused': { state: 'passed', annotations: counts('1/1 trials passed') },
+  'form only > other': { state: 'skipped' },
+  'form only > skipped': { state: 'skipped' },
+  'form only > set checks': { state: 'skipped' },
+};
 export const focused = {
-  tests: {
-    'form only > focused': { state: 'passed', annotations: counts('1/1 trials passed') },
-    'form only > other': { state: 'skipped' },
-    'form only > skipped': { state: 'skipped' },
-    'form only > set checks': { state: 'skipped' },
-  },
+  tests: focusedTests,
   suiteErrors: {},
   events: {
     'form only': {
-      cases: { focused: 'pass 1/1' },
+      cases: caseEvents(focusedTests, 'form only', { focused: 'pass' }),
       checks: { 'all cases pass': 'skip: partial: 1 of 3 cases ran' },
     },
   },
 };
+
+// The only facts needed for a set-check-only run: each check's full case count.
+const emptyCheckSizes = {
+  concurrency: { 'dataset order': 3 },
+  outcomes: { 'core cases pass': 3, 'stable cases pass': 2 },
+  'passing checks': { 'all cases pass': 2 },
+  'partial checks': { 'all cases pass': 2, 'ran cases pass': 1 },
+  'reporter errors': { 'all cases pass': 1 },
+  'form outcomes': { 'core cases pass': 3, 'stable cases pass': 2 },
+  'form rows': { 'all cases pass': 2 },
+  'form checks': { 'all cases pass': 2, 'ran cases pass': 1 },
+};
+
+const emptyCheckEvents = Object.fromEntries(
+  Object.entries(emptyCheckSizes).map(([suite, checks]) => [
+    suite,
+    {
+      ...(suite === 'form checks' && { labels: { source: 'contract' }, ...runConfig }),
+      cases: {},
+      checks: Object.fromEntries(
+        Object.entries(checks).map(([name, size]) => [
+          name,
+          `skip: partial: 0 of ${size} cases ran`,
+        ]),
+      ),
+    },
+  ]),
+);
+
+const emptyCheckTests = Object.fromEntries(
+  Object.entries(emptyCheckEvents).map(([suite, { checks }]) => [
+    `${suite} > set checks`,
+    {
+      state: 'skipped',
+      note: Object.entries(checks)
+        .map(([name, reason]) => `- ${name}: ${reason.replace('skip: ', 'skip — ')}`)
+        .join('; '),
+    },
+  ]),
+);
 
 /**
  * Runs with a name filter (the pattern is a regular expression on the test name and its suite).
@@ -735,7 +902,7 @@ export const nameFilters = [
     events: {
       concurrency: {
         peak: 1,
-        cases: { 'overlap-first': 'pass 2/2' },
+        cases: { 'overlap-first': events.concurrency.cases['overlap-first'] },
         checks: { 'dataset order': 'skip: partial: 1 of 3 cases ran' },
       },
     },
@@ -749,14 +916,14 @@ export const nameFilters = [
     suiteErrors: {},
     events: {
       outcomes: {
-        cases: { flaky: 'pass 2/3' },
+        cases: { flaky: events.outcomes.cases.flaky },
         checks: {
           'core cases pass': 'skip: partial: 1 of 3 cases ran',
           'stable cases pass': 'skip: partial: 1 of 2 cases ran',
         },
       },
       'form outcomes': {
-        cases: { flaky: 'pass 2/3' },
+        cases: { flaky: events['form outcomes'].cases.flaky },
         checks: {
           'core cases pass': 'skip: partial: 1 of 3 cases ran',
           'stable cases pass': 'skip: partial: 1 of 2 cases ran',
@@ -787,7 +954,9 @@ export const nameFilters = [
       ['outcomes', 'form outcomes'].map((suite) => [
         suite,
         {
-          cases: { passes: 'pass 2/2', fails: 'fail 0/2', flaky: 'pass 2/3' },
+          cases: Object.fromEntries(
+            ['passes', 'fails', 'flaky'].map((name) => [name, events[suite].cases[name]]),
+          ),
           checks: { 'core cases pass': 'fail', 'stable cases pass': 'pass' },
         },
       ]),
@@ -797,95 +966,22 @@ export const nameFilters = [
   {
     pattern: 'set checks',
     tests: {
-      'concurrency > set checks': {
-        state: 'skipped',
-        note: '- dataset order: skip — partial: 0 of 3 cases ran',
-      },
-      'outcomes > set checks': {
-        state: 'skipped',
-        note: '- core cases pass: skip — partial: 0 of 3 cases ran; - stable cases pass: skip — partial: 0 of 2 cases ran',
-      },
-      'passing checks > set checks': {
-        state: 'skipped',
-        note: '- all cases pass: skip — partial: 0 of 2 cases ran',
-      },
-      'partial checks > set checks': {
-        state: 'skipped',
-        note: '- all cases pass: skip — partial: 0 of 2 cases ran; - ran cases pass: skip — partial: 0 of 1 cases ran',
-      },
+      ...emptyCheckTests,
       'run options > set checks': checksFailed(
         '1 of 1 set checks failed\n✗ all cases pass: fail — partial: 0 of 2 cases ran',
       ),
-      'reporter errors > set checks': {
-        state: 'skipped',
-        note: '- all cases pass: skip — partial: 0 of 1 cases ran',
-      },
-      'form outcomes > set checks': {
-        state: 'skipped',
-        note: '- core cases pass: skip — partial: 0 of 3 cases ran; - stable cases pass: skip — partial: 0 of 2 cases ran',
-      },
-      'form rows > set checks': {
-        state: 'skipped',
-        note: '- all cases pass: skip — partial: 0 of 2 cases ran',
-      },
-      'form checks > set checks': {
-        state: 'skipped',
-        note: '- all cases pass: skip — partial: 0 of 2 cases ran; - ran cases pass: skip — partial: 0 of 1 cases ran',
-      },
     },
     // The token budget suite has no `set checks` test, so no test of it runs, and its hook passes.
     // No case ran in any suite, so none of them fails for the lack of a verdict: the person who
     // chose only `set checks` knows that no case ran.
     suiteErrors: reporterErrors,
     events: {
-      concurrency: { cases: {}, checks: { 'dataset order': 'skip: partial: 0 of 3 cases ran' } },
-      outcomes: {
-        cases: {},
-        checks: {
-          'core cases pass': 'skip: partial: 0 of 3 cases ran',
-          'stable cases pass': 'skip: partial: 0 of 2 cases ran',
-        },
-      },
-      'passing checks': {
-        cases: {},
-        checks: { 'all cases pass': 'skip: partial: 0 of 2 cases ran' },
-      },
-      'partial checks': {
-        cases: {},
-        checks: {
-          'all cases pass': 'skip: partial: 0 of 2 cases ran',
-          'ran cases pass': 'skip: partial: 0 of 1 cases ran',
-        },
-      },
+      ...emptyCheckEvents,
       'run options': {
         labels: { source: 'contract' },
         ...runConfig,
         cases: {},
         checks: { 'all cases pass': 'fail' },
-      },
-      'reporter errors': {
-        cases: {},
-        checks: { 'all cases pass': 'skip: partial: 0 of 1 cases ran' },
-      },
-      'form outcomes': {
-        cases: {},
-        checks: {
-          'core cases pass': 'skip: partial: 0 of 3 cases ran',
-          'stable cases pass': 'skip: partial: 0 of 2 cases ran',
-        },
-      },
-      'form rows': {
-        cases: {},
-        checks: { 'all cases pass': 'skip: partial: 0 of 2 cases ran' },
-      },
-      'form checks': {
-        labels: { source: 'contract' },
-        ...runConfig,
-        cases: {},
-        checks: {
-          'all cases pass': 'skip: partial: 0 of 2 cases ran',
-          'ran cases pass': 'skip: partial: 0 of 1 cases ran',
-        },
       },
     },
   },
@@ -909,6 +1005,7 @@ export const nameFilters = [
  * - `only`: the harness can run a test file with a focused test (`it.only`) apart from the other
  *   files, and the contract suite has a run for it (`focused`): the runner runs the focused test
  *   and leaves out the other tests of that file (`filteredTests` tells how it reports them).
+ * - `legacyTimers`: the runner has the legacy fake timers whose detection limit is tested.
  * - `refusals`: the runner features that do not combine with trials, which the runner has and the
  *   adapter refuses (`refusalTables`). `expect.soft` is Vitest's alone. Vitest and Jest have
  *   `expect.assertions`, inline snapshots and fake timers, and node:test has none of them: its
@@ -923,7 +1020,7 @@ export const capabilities = {
     abort: true,
     only: true,
     matchers: true,
-    refusals: ['expect.soft', 'expect.assertions', 'snapshot', 'fake timers'],
+    refusals: ['expect.soft', 'expect.assertions', 'snapshot', 'fake timers', 'fake timer spy'],
   },
   'node-test': {
     runtimeSkip: true,
@@ -943,6 +1040,7 @@ export const capabilities = {
     abort: false,
     only: true,
     matchers: true,
-    refusals: ['expect.assertions', 'snapshot', 'fake timers'],
+    legacyTimers: true,
+    refusals: ['expect.assertions', 'snapshot', 'fake timers', 'fake timer spy'],
   },
 };

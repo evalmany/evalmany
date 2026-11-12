@@ -7,6 +7,9 @@
 // In the abort run, the task prints a line that asks for the cancel of the run (a test cannot
 // cancel a Vitest run), and the reporter cancels it, as Ctrl+C does.
 import { writeFileSync } from 'node:fs';
+import shared from '../shared.cjs';
+
+const { causesOf } = shared;
 
 /** The line that the test file of the abort run prints (abort/abort.eval.ts). */
 const CANCEL_REQUEST = 'trialkit-contract: cancel the run';
@@ -59,13 +62,4 @@ function record(test) {
     annotations: test.annotations().map(({ type, message }) => `${type}: ${message}`),
     options: { concurrent: Boolean(concurrent), shuffle: Boolean(shuffle), retry, repeats },
   };
-}
-
-/** The causes of an error, as `<name>: <message>`, the nearest first. */
-function causesOf(cause) {
-  const causes = [];
-  for (let next = cause; next && causes.length < 5; next = next.cause) {
-    causes.push(`${next.name}: ${next.message}`);
-  }
-  return causes;
 }

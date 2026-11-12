@@ -42,6 +42,7 @@ from trialkit.core.adapter import CHECKS_TEST
 
 # The key of the problems of a pytest-xdist worker in `config.workeroutput`.
 _WORKER_PROBLEMS = "trialkit_problems"
+_WORKER_DIST = "trialkit_dist"
 # The name of the property of a test that has the trial counts of its case: `2/3 trials passed`.
 _TRIALS = "trials"
 
@@ -116,13 +117,23 @@ class _BindCases:
 def pytest_configure(config: pytest.Config) -> None:
     form.register_markers(config)
     # A pytest-xdist worker has `workerinput`, set before this hook runs.
-    config.stash[REGISTRY] = Registry(worker=hasattr(config, "workerinput"))
+    workerinput = getattr(config, "workerinput", None)
+    config.stash[REGISTRY] = Registry(
+        worker=workerinput is not None,
+        grouped_files=workerinput is not None and workerinput.get(_WORKER_DIST) == "loadfile",
+    )
     config.pluginmanager.register(_BindCases(), "trialkit-cases")
     # The wrapper that keeps `set checks` last must register after the plugins that reorder the
     # tests (`--ff`, `--lf` and `--nf` register in the `pytest_configure` of cacheprovider, which
     # runs before this one). Of two wrappers with one priority the later one is the outer one, and
     # the outer wrapper finishes last.
     config.pluginmanager.register(_KeepSetChecksLast(), "trialkit-order")
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    """Tells a worker whether xdist sends all tests of a file to one worker."""
+    node.workerinput[_WORKER_DIST] = node.config.getoption("dist")
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)

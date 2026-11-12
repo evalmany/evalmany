@@ -1,6 +1,8 @@
 // How scripts/contract.mjs runs the Vitest workspaces (the format of a harness is described there).
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import shared from '../shared.cjs';
+
+const { version, shard } = shared;
 
 const reporter = join(import.meta.dirname, 'reporter.mjs');
 const seed = Math.floor(Math.random() * 1_000_000);
@@ -22,12 +24,11 @@ export default {
   name: 'vitest',
   workspaces: ['vitest-4.1.12', 'vitest-5.0.3', 'vitest-5'],
   packages: ['core', 'vitest'],
-  version: (dir) =>
-    JSON.parse(readFileSync(join(dir, 'node_modules/vitest/package.json'), 'utf8')).version,
+  version: (dir) => version(dir, 'vitest'),
   command,
   nameFilter: (pattern) => ['-t', pattern],
   // Vitest shards by test file, so each eval runs in one shard, and each test in exactly one.
-  shard: (index, count) => [`--shard=${index}/${count}`],
+  shard,
   // Shuffled, concurrent and with runner retries, which the adapter turns off for its tests. And in
   // a vm context (`vmThreads`): there, what `fetch().json()` returns is an object of another realm.
   extraRuns: [

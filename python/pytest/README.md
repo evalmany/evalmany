@@ -221,7 +221,7 @@ Each eval has its own asyncio loop, closed at session end. Async tests need no a
 
 ## pytest-xdist
 
-Each worker has its own run and file. Use `--dist loadfile` so a module's eval and its set checks stay together; `--dist loadscope` is also safe for a class eval. A split eval with partial set checks fails the session. The controller reports worker closing errors.
+Each worker has its own run and file. Use `--dist loadfile` so a module's eval and its set checks stay together and definition-form look-ahead can use `concurrency`. Other xdist distributions run each worker's cases sequentially: a worker cannot know which cases xdist assigned elsewhere. `--dist loadscope` also keeps a class eval together. A split eval with partial set checks fails the session. The controller reports worker closing errors.
 
 ## pytest-timeout
 

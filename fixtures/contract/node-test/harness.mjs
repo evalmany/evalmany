@@ -1,5 +1,8 @@
 // How scripts/contract.mjs runs the node:test workspace (the format of a harness is described
 // there). node:test is part of Node.js, so the workspace runs on the Node.js that runs the script.
+// The files must stay in the workspace for node:test to resolve its injected adapter. Their shared
+// definitions resolve core from packages/core/dist, while the adapter resolves its injected copy.
+// This deliberately exercises two copies; Vitest and Jest dedupe core through their configs.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

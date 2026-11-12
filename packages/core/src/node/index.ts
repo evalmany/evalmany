@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import type { Reporter } from '../events.js';
 
 export { readCases } from './cases.js';
+export { createEvalMatchers } from './matchers.js';
 
 export {
   type FileRuns,

@@ -68,6 +68,8 @@ class Declaration:
     location: tuple[str, int]
     # Makes the suite of one session. Its argument is a reporter, which gets the events last.
     make_suite: Callable[[Reporter], Suite | EvalSuite]
+    # xdist may assign only part of this suite to a worker, so it must not look ahead.
+    make_worker_suite: Callable[[Reporter], Suite | EvalSuite] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -202,12 +204,16 @@ class SuiteRun:
         *,
         selected: Collection[str] | None = None,
         worker: bool = False,
+        grouped_files: bool = False,
     ) -> None:
         self._declaration = declaration
         self._selected = None if selected is None else frozenset(selected)
         self._worker = worker
         self._outcomes = _Outcomes()
-        self._suite = declaration.make_suite(self._outcomes)
+        factory = declaration.make_suite
+        if worker and not grouped_files and declaration.make_worker_suite is not None:
+            factory = declaration.make_worker_suite
+        self._suite = factory(self._outcomes)
         tests: tuple[EvalTest | SuiteTest, ...]
         if isinstance(self._suite, EvalSuite):
             checks = () if self._suite.checks is None else (self._suite.checks,)
@@ -313,10 +319,11 @@ class Registry:
     `worker` is true when the session is a worker of pytest-xdist.
     """
 
-    def __init__(self, *, worker: bool) -> None:
+    def __init__(self, *, worker: bool, grouped_files: bool = False) -> None:
         self.runs: dict[Declaration, SuiteRun] = {}
         self.problems: list[str] = []
         self._worker = worker
+        self._grouped_files = grouped_files
         self._selected: dict[Declaration, list[str]] = {}
 
     def select(self, items: Iterable[pytest.Item]) -> None:
@@ -332,7 +339,10 @@ class Registry:
         run = self.runs.get(declaration)
         if run is None:
             run = self.runs[declaration] = SuiteRun(
-                declaration, selected=self._selected.get(declaration), worker=self._worker
+                declaration,
+                selected=self._selected.get(declaration),
+                worker=self._worker,
+                grouped_files=self._grouped_files,
             )
         return run
 

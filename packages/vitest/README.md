@@ -34,7 +34,7 @@ Exports: `describeEval`, `evalSuite`, `evalMatchers`. Both forms declare one tes
 
 ## Options of `describeEval`
 
-`describeEval(name, options, declare)` uses `name` as eval name and dataset id. `options` is `EvalOptions` from `@trialkit/core/adapter`.
+`describeEval(name, options, declare)` uses `name` as eval name and dataset id. Its `options` is `EvalOptions` from `@trialkit/core/adapter`. The table also lists `evalSuite` options; its task, trial policy and checks come from the definition.
 
 | Option           | Default                       | Meaning                                                                                                                                             |
 | ---------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,6 +54,7 @@ Exports: `describeEval`, `evalSuite`, `evalMatchers`. Both forms declare one tes
 | `partialChecks`  | `'skip'`                      | Outcome for partial checks: `'skip'` or `'fail'`.                                                                                                   |
 | `tokenBudget`    | No budget                     | Positive input-plus-output token limit, counting usage reported to `ctx.addUsage`.                                                                  |
 | `filter`         | All cases                     | Predicate; nonmatching cases skip with `filtered out`.                                                                                              |
+| `concurrency`    | `1`                           | `evalSuite` only; cases that run at once, a positive integer or `Infinity`.                                                                         |
 
 Invalid options, unknown keys, duplicate eval name and value-equal labels in one file, no tests, `it.for([])`, and async declaration callbacks throw at declaration. Label key order, display name, and config do not distinguish duplicates; load data before declaring.
 
@@ -122,13 +123,13 @@ The `afterAll` hook fails the suite for reporter errors, early stop, no verdict 
 
 ## Runner features that do not combine with trials
 
-| Feature                                                                        | Rule                                                                               |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| A failed `expect.soft`, `expect.assertions`, `expect.hasAssertions`, snapshots | Refused; the case ends in `error`.                                                 |
-| Fake timers                                                                    | Refused; use `vi.useRealTimers()` so the trial timeout works.                      |
-| `beforeEach`, `afterEach`, `test.extend`                                       | Run once per test; trials share fixture state. Create per-trial state in the body. |
-| Retries, repeats, runner timeout                                               | Disabled; trial policy and `trialTimeoutMs` control attempts and time.             |
-| `it.concurrent`, `it.fails`                                                    | Not provided; use `xfail` and separate files for parallel blocks.                  |
+| Feature                                                                        | Rule                                                                                                                    |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| A failed `expect.soft`, `expect.assertions`, `expect.hasAssertions`, snapshots | Refused; the case ends in `error`.                                                                                      |
+| Fake timers                                                                    | Clock-marked fake timers are refused; use `vi.useRealTimers()`. A call-through spy on the real `setTimeout` is allowed. |
+| `beforeEach`, `afterEach`, `test.extend`                                       | Run once per test; trials share fixture state. Create per-trial state in the body.                                      |
+| Retries, repeats, runner timeout                                               | Disabled; trial policy and `trialTimeoutMs` control attempts and time.                                                  |
+| `it.concurrent`, `it.fails`                                                    | Not provided; use `xfail` and separate files for parallel blocks.                                                       |
 
 ## In Vitest
 

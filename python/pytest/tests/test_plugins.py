@@ -76,6 +76,62 @@ def test_xdist_with_one_file_for_each_worker_runs_each_eval_once(pytester: pytes
     assert len(read_runs(pytester)) == 1
 
 
+@pytest.mark.parametrize("with_checks", [False, True])
+def test_xdist_never_runs_cases_assigned_to_another_worker(
+    pytester: pytest.Pytester, *, with_checks: bool
+) -> None:
+    pytest.importorskip("xdist")
+    checks = 'checks=[rate("all pass").at_least(1)]' if with_checks else ""
+    write_module(
+        pytester,
+        f"""
+        definition = define(*(case(str(i)) for i in range(8)), {checks})
+        test_eval = eval_suite(definition, concurrency=4, reporters=[RECORD])
+        """,
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", timeout=120)
+
+    assert result.ret == (pytest.ExitCode.TESTS_FAILED if with_checks else pytest.ExitCode.OK)
+    starts = [
+        event["caseId"] for run in read_runs(pytester) for event in run.of_type("TrialStarted")
+    ]
+    assert sorted(starts) == [str(i) for i in range(8)]
+
+
+def test_xdist_loadfile_keeps_definition_concurrency(pytester: pytest.Pytester) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        """
+        active = peak = 0
+
+        async def overlapping(text, ctx):
+            global active, peak
+            active += 1
+            peak = max(peak, active)
+            ctx.metric("peak", peak)
+            await asyncio.sleep(0)
+            active -= 1
+            return text
+
+        definition = EvalDefinition(
+            name="overlap", dataset=Dataset(cases=[case(str(i)) for i in range(8)]),
+            task=overlapping, scorers=[exact],
+        )
+        test_eval = eval_suite(definition, concurrency=4, reporters=[RECORD])
+        """,
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", "--dist", "loadfile", timeout=120)
+
+    result.assert_outcomes(passed=8)
+    (run,) = read_runs(pytester)
+    trials = run.of_type("TrialCompleted")
+    assert len(trials) == 8
+    assert max(event["metrics"]["peak"] for event in trials) > 1
+
+
 def test_xdist_with_one_file_for_each_worker_and_a_selection_passes(
     pytester: pytest.Pytester,
 ) -> None:

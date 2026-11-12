@@ -348,7 +348,14 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
     hides that the function is `async def`) ends the trial in `error`: nothing would await it.
     """
     function = binding.function
-    arguments = {name: item.funcargs[name] for name in item._fixtureinfo.argnames}
+    arguments = {
+        parameter.name: item.funcargs[parameter.name]
+        for parameter in inspect.signature(function).parameters.values()
+        if parameter.kind
+        in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+        and parameter.default is inspect.Parameter.empty
+        and parameter.name in item.funcargs
+    }
     if binding.is_async:
 
         async def run_async(context: EvalTestContext) -> None:

@@ -353,6 +353,9 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `Suite`                                                             | `name`, ordered `tests`, `select(names)`, and `close()`. `close()` rejects for reporter errors, incomplete runs, unchecked failures, or partial checks caused by running skips.   |
 | `SuiteTest`                                                         | Case id or `set checks`, optional `mode: 'only' \| 'skip'`, and one-shot `run(signal?, hooks?)`.                                                                                  |
 | `TestReport`                                                        | `{ status: 'pass'; warning? }`, `{ status: 'skip'; message }`, or `{ status: 'fail'; error }`, optionally with case outcome, trial-count text and bounded logs for a failed case. |
+| `createTrialHooks(options)`                                         | Builds shared assertion-count and snapshot checks; accepts runner state, assertion reset, optional trial binding and runner-specific refusal.                                     |
+
+For `createTrialHooks`, `getState()` returns the runner's `expectedAssertionsNumber`, `isExpectingAssertions` and `snapshotState`; `resetAssertions()` clears assertion-count expectations. Optional `withinTrial` binds the matcher to a trial, and optional `refused()` checks runner-specific features first. Both optional hooks default to absent.
 
 | Case or check outcome | Runner action                                                                                              |
 | --------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -388,5 +391,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `MatcherContext`        | Adapter matcher bridge: `score` follows the same pipeline; `reject` creates a misuse error.                    |
 | `TrialHooks`            | Optional `withinTrial(matcher, body)` and `afterTrial()`; no hooks means core invokes the body directly.       |
 | `RefusedFeature`        | `'expect.soft' \| 'expect.assertions' \| 'snapshot'`; return one from `afterTrial` to end the case in `error`. |
+
+`createEvalMatchers()` from `@trialkit/core/node` creates an opt-in `toPass` matcher and its `withinTrial` hook. Call it once per adapter copy so concurrent and timed-out trials keep separate matcher contexts.
 
 The Python twin is `trialkit.core.adapter`; its runner-specific integration is documented in [pytest-trialkit](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md).

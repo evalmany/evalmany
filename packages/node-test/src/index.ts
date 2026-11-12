@@ -65,7 +65,7 @@ function declareSuite(suite: Suite): void {
           // node:test has no public selected-test list. A CLI name filter disables look-ahead.
           const nameFilter = (arg: string) =>
             arg.startsWith('--test-name-pattern') || arg.startsWith('--test-skip-pattern');
-          const filtered = process.execArgv.some(nameFilter) || process.argv.some(nameFilter);
+          const filtered = process.execArgv.some(nameFilter);
           suite.select(filtered ? [name] : suite.tests.map((entry) => entry.name));
           selected = true;
         }

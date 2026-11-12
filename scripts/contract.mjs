@@ -47,17 +47,19 @@
 // eval-results/ in the workspace instead, with the default reporter of the adapters: the driver
 // reads that directory too, and deletes it before and after each invocation. Each file must have
 // the name that jsonlFile gives to the file of a run.
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
+import { join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { inspect, isDeepStrictEqual } from 'node:util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import {
   capabilities,
   events,
   focused,
+  legacyTimerTables,
   matcherTables,
   nameFilters,
   recordedByDefault,
@@ -78,53 +80,144 @@ const harnesses = [vitest, nodeTest, jest];
 const INVOCATION_TIMEOUT_MS = 600_000;
 /** Where the default reporter of the adapters writes, in the working directory of the runner. */
 const RESULTS_DIR = 'eval-results';
+/** Workspaces have separate results directories; invocations within one workspace remain serial. */
+const WORKSPACE_CONCURRENCY = 2;
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
 const schema = JSON.parse(readFileSync(join(root, 'spec/schemas/events.schema.json'), 'utf8'));
 const validateEvent = ajv.compile(schema);
 
-const only = process.argv.slice(2);
-const names = harnesses.flatMap(({ name, workspaces }) => [name, ...workspaces]);
-const unknown = only.filter((name) => !names.includes(name));
-if (unknown.length > 0) {
-  throw new Error(`Unknown runner or workspace ${json(unknown)}; choose from ${names.join(', ')}`);
-}
-const selected = (...candidates) => only.length === 0 || candidates.some((c) => only.includes(c));
-
-console.log(`Contract suite: ${Object.keys(tests).length} tests`);
-for (const harness of harnesses.filter(({ name }) => selected(name))) {
-  for (const { name, detail } of harness.extraRuns) {
-    if (detail) console.log(`${harness.name} ${name}: ${detail}`);
+async function main(only) {
+  const names = harnesses.flatMap(({ name, workspaces }) => [name, ...workspaces]);
+  const unknown = only.filter((name) => !names.includes(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `Unknown runner or workspace ${json(unknown)}; choose from ${names.join(', ')}`,
+    );
   }
-}
-let failed = false;
-for (const harness of harnesses) {
-  const runs = runsOf(harness);
-  for (const workspace of harness.workspaces.filter((w) => selected(harness.name, w))) {
-    const dir = join(root, 'fixtures', workspace);
-    const stale = staleCopies(dir, harness.packages);
-    const results =
-      stale.length > 0
-        ? []
-        : runs.map((run) => ({ run, ...(run.check?.(dir) ?? check(dir, harness, run)) }));
-    const marks = results.map(({ run, problems, sizes }) => {
-      const split = sizes.length > 1 ? ` ${sizes.join('+')}` : '';
-      return `${problems.length ? '✗' : '✓'} ${run.name}${split}`;
+  const selected = (...candidates) => only.length === 0 || candidates.some((c) => only.includes(c));
+  const jobs = harnesses.flatMap((harness) =>
+    harness.workspaces
+      .filter((workspace) => selected(harness.name, workspace))
+      .map((workspace) => ({ harness, workspace, dir: join(root, 'fixtures', workspace) })),
+  );
+  const release = acquireWorkspaceLocks(jobs.map(({ dir }) => dir));
+  try {
+    console.log(`Contract suite: ${Object.keys(tests).length} tests`);
+    for (const harness of harnesses.filter(({ name }) => selected(name))) {
+      for (const { name, detail } of harness.extraRuns) {
+        if (detail) console.log(`${harness.name} ${name}: ${detail}`);
+      }
+    }
+    const completed = await runWorkspaces(jobs, WORKSPACE_CONCURRENCY, async (job) => {
+      try {
+        return await checkWorkspace(job);
+      } catch (error) {
+        return {
+          line: `${job.workspace.padEnd(11)} ${job.harness.name}`,
+          problems: [formatFailure(error)],
+        };
+      }
     });
-    const runner = `${harness.name} ${harness.version(dir)}`;
-    console.log(`${workspace.padEnd(11)} ${runner.padEnd(18)} ${marks.join('  ')}`);
-    const allProblems = [
-      ...stale,
-      ...results.flatMap((r) =>
-        r.problems.map((p) => `${r.run.name}${r.run.detail ? ` (${r.run.detail})` : ''}: ${p}`),
-      ),
-    ];
-    for (const problem of allProblems) console.log(`  ✗ ${problem}`);
-    failed ||= allProblems.length > 0;
+    for (const { line, problems } of completed) {
+      console.log(line);
+      for (const problem of problems) console.log(`  ✗ ${problem}`);
+    }
+    process.exitCode = completed.some(({ problems }) => problems.length > 0) ? 1 : 0;
+  } finally {
+    release();
   }
 }
-process.exitCode = failed ? 1 : 0;
+
+/** Takes all selected workspace locks before starting any runner, or releases them on failure. */
+export function acquireWorkspaceLocks(dirs) {
+  const acquired = [];
+  const release = () => {
+    for (const path of acquired.splice(0)) rmSync(path, { recursive: true, force: true });
+  };
+  try {
+    for (const dir of dirs) {
+      const path = join(dir, '.contract-lock');
+      try {
+        mkdirSync(path);
+      } catch (error) {
+        if (error.code === 'EEXIST') {
+          throw new Error(
+            `another contract run uses ${relative(root, dir)}; if no run is active, remove ${path}`,
+          );
+        }
+        throw error;
+      }
+      acquired.push(path);
+    }
+  } catch (error) {
+    release();
+    throw error;
+  }
+  return release;
+}
+
+/** Runs at most `limit` workspaces at once and returns their results in the original order. */
+export async function runWorkspaces(items, limit, run) {
+  let next = 0;
+  const results = new Array(items.length);
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index]);
+    }
+  });
+  // Wait for every worker before releasing workspace locks, including after one worker throws.
+  const settled = await Promise.allSettled(workers);
+  const failed = settled.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return results;
+}
+
+async function checkWorkspace({ harness, workspace, dir }) {
+  const stale = staleCopies(dir, harness.packages);
+  if (stale.length > 0) {
+    return { line: `${workspace.padEnd(11)} ${harness.name}`, problems: stale };
+  }
+  const runner = `${harness.name} ${harness.version(dir)}`;
+  const results = [];
+  for (const run of runsOf(harness)) {
+    results.push(await checkRun(dir, harness, run));
+  }
+  const marks = results.map(({ run, problems, sizes }) => {
+    const split = sizes.length > 1 ? ` ${sizes.join('+')}` : '';
+    return `${problems.length ? '✗' : '✓'} ${run.name}${split}`;
+  });
+  return {
+    line: `${workspace.padEnd(11)} ${runner.padEnd(18)} ${marks.join('  ')}`,
+    problems: results.flatMap((result) =>
+      result.problems.map(
+        (problem) =>
+          `${result.run.name}${result.run.detail ? ` (${result.run.detail})` : ''}: ${problem}`,
+      ),
+    ),
+  };
+}
+
+async function checkRun(dir, harness, run) {
+  try {
+    return { run, ...(await (run.check?.(dir) ?? check(dir, harness, run))) };
+  } catch (cause) {
+    throw new Error(`contract run "${run.name}" failed`, { cause });
+  }
+}
+
+function formatFailure(error) {
+  return error instanceof Error ? inspect(error, { depth: 10 }) : String(error);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}
 
 /** Each run is one or more invocations of the runner; the union of their results must match. */
 function runsOf(harness) {
@@ -141,6 +234,7 @@ function runsOf(harness) {
       ...events,
       ...refusalTables(can.refusals).events,
       ...(can.matchers && matcherTables.events),
+      ...(can.legacyTimers && legacyTimerTables.events),
     },
   };
   return [
@@ -153,6 +247,9 @@ function runsOf(harness) {
       ...all,
     })),
     ...(can.abort ? [{ name: 'abort', check: (dir) => checkAbort(dir, harness) }] : []),
+    ...(harness.workerFilter
+      ? [{ name: 'worker -t', check: (dir) => checkWorkerFilter(dir, harness) }]
+      : []),
     ...(can.only ? [focusedRun(harness, can)] : []),
     // Each eval is in one test file, so it runs in one shard, and each test in exactly one.
     { name: 'sharded', invocations: [harness.shard(1, 2), harness.shard(2, 2)], ...all },
@@ -168,6 +265,7 @@ function expectedTests(can) {
     ...tests,
     ...refusalTables(can.refusals).tests,
     ...(can.matchers && matcherTables.tests),
+    ...(can.legacyTimers && legacyTimerTables.tests),
   };
   return Object.fromEntries(
     Object.entries(own).map(([name, test]) => [name, forRunner(can, test)]),
@@ -230,8 +328,11 @@ function nameFilterRun(harness, can, filter) {
  * Runs the runner once per invocation of the run, and compares the union of the results with the
  * expected results. Returns the differences, and the number of tests of each invocation.
  */
-function check(dir, harness, run) {
-  const results = run.invocations.map((args) => runSuite(dir, harness, args, run.command));
+async function check(dir, harness, run) {
+  const results = [];
+  for (const args of run.invocations) {
+    results.push(await runSuite(dir, harness, args, run.command));
+  }
   const failures = results.flatMap((result) => result.failure ?? []);
   if (failures.length > 0) return { problems: failures, sizes: [] };
   const records = results.flatMap((result) => result.records);
@@ -250,17 +351,15 @@ function check(dir, harness, run) {
  * Runs the runner once in the workspace: the reporter's tests, errors and printed lines, and the
  * trialkit runs. `command` builds the arguments of the run, as `harness.command` does.
  */
-function runSuite(dir, harness, args, command = harness.command) {
+async function runSuite(dir, harness, args, command = harness.command) {
   const out = mkdtempSync(join(tmpdir(), 'trialkit-contract-'));
   const results = join(dir, RESULTS_DIR);
   rmSync(results, { recursive: true, force: true });
   try {
     const report = join(out, 'report.json');
     const eventsDir = join(out, 'events');
-    const run = spawnSync(process.execPath, command(dir, args), {
+    const run = await launch(command(dir, args), {
       cwd: dir,
-      encoding: 'utf8',
-      timeout: INVOCATION_TIMEOUT_MS,
       env: {
         ...process.env,
         TRIALKIT_CONTRACT_REPORT: report,
@@ -268,7 +367,7 @@ function runSuite(dir, harness, args, command = harness.command) {
       },
     });
     const output = `${run.stdout}${run.stderr}`;
-    if (run.error?.code === 'ETIMEDOUT') {
+    if (run.timedOut) {
       const seconds = INVOCATION_TIMEOUT_MS / 1000;
       return {
         failure: `${harness.name} ${args.join(' ')} did not finish in ${seconds} s\n${output}`,
@@ -281,11 +380,84 @@ function runSuite(dir, harness, args, command = harness.command) {
       errors,
       output: printed = [],
     } = JSON.parse(readFileSync(report, 'utf8'));
-    return { records, errors, printed, ...collectEvents(eventsDir, results) };
+    return {
+      records,
+      errors,
+      printed,
+      exitCode: run.exitCode,
+      signal: run.signal,
+      output,
+      ...collectEvents(eventsDir, results),
+    };
   } finally {
     rmSync(out, { recursive: true, force: true });
     rmSync(results, { recursive: true, force: true });
   }
+}
+
+/** Runs one child with a bounded lifetime and captures its output for failures. */
+async function launch(args, options) {
+  const child = spawn(process.execPath, args, options);
+  let stdout = '';
+  let stderr = '';
+  let error;
+  let timedOut = false;
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', (data) => {
+    stdout += data;
+  });
+  child.stderr.on('data', (data) => {
+    stderr += data;
+  });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    child.kill('SIGKILL');
+  }, INVOCATION_TIMEOUT_MS);
+  const [exitCode, signal] = await new Promise((done) => {
+    child.on('error', (failure) => {
+      error = failure;
+    });
+    child.on('close', (code, stoppedBy) => done([code, stoppedBy]));
+  });
+  clearTimeout(timer);
+  return { stdout, stderr, error, timedOut, exitCode, signal };
+}
+
+/** The worker reporter may lose error details, but its test states and exit status still matter. */
+async function checkWorkerFilter(dir, harness, run = runSuite) {
+  const filter = nameFilters.find(({ pattern }) => pattern === 'overlap-first$');
+  if (filter === undefined) throw new Error('expected.mjs has no overlap-first name filter');
+  const result = await run(
+    dir,
+    harness,
+    harness.nameFilter(filter.pattern),
+    harness.workerFilter.command,
+  );
+  if (result.failure) return { problems: [result.failure], sizes: [] };
+  const can = capabilities[harness.name];
+  const expected = nameFilterRun(harness, can, filter).tests;
+  const states = Object.fromEntries(
+    Object.entries(expected).map(([name, { state }]) => [name, { state }]),
+  );
+  const records = result.records.map(({ name, state }) => ({
+    name,
+    state,
+    errors: [],
+    annotations: [],
+  }));
+  const problems = [
+    ...result.eventProblems,
+    ...compareEvents(result.events, filter.events),
+    ...compareSuiteErrors(result.errors, filter.suiteErrors, can),
+    ...compareTests(records, states),
+  ];
+  if (result.exitCode !== 0 || result.signal !== null) {
+    problems.push(
+      `worker exited with ${result.signal ?? `status ${result.exitCode}`}\n${result.output ?? ''}`,
+    );
+  }
+  return { problems, sizes: [] };
 }
 
 /**
@@ -297,8 +469,8 @@ function runSuite(dir, harness, args, command = harness.command) {
  *   also abort it. The task prints one line to say which;
  * - the run still ended, with a record that matches the event schema.
  */
-function checkAbort(dir, harness) {
-  const result = runSuite(dir, harness, [], harness.abort.command);
+async function checkAbort(dir, harness) {
+  const result = await runSuite(dir, harness, [], harness.abort.command);
   if (result.failure) return { problems: [result.failure], sizes: [] };
   const problems = [...result.eventProblems];
   // The line that the task prints, in definitions.ts.
@@ -552,14 +724,14 @@ function compareEvents(actual, expected) {
 
 /** The fixtures install copies of the packages, and `pnpm build` refreshes them. */
 function staleCopies(dir, packages) {
-  return packages.flatMap((name) =>
-    isDeepStrictEqual(
-      files(join(root, 'packages', name, 'dist')),
-      files(join(dir, 'node_modules/@trialkit', name, 'dist')),
-    )
+  return packages.flatMap((name) => {
+    const copy = files(join(dir, 'node_modules/@trialkit', name, 'dist'));
+    if (copy === undefined) return [`node_modules/@trialkit/${name} is missing: run pnpm install`];
+    const built = files(join(root, 'packages', name, 'dist'));
+    return isDeepStrictEqual(built, copy)
       ? []
-      : [`node_modules/@trialkit/${name} is not the build in packages/${name}: run pnpm build`],
-  );
+      : [`node_modules/@trialkit/${name} is not the build in packages/${name}: run pnpm build`];
+  });
 }
 
 /** The content of each file in the directory, by relative path. */
@@ -577,3 +749,18 @@ function files(dir) {
 function json(value) {
   return JSON.stringify(value, (_key, item) => (item instanceof RegExp ? String(item) : item));
 }
+
+export {
+  checkRun,
+  checkWorkerFilter,
+  compareEvents,
+  compareSuiteErrors,
+  compareTests,
+  errorRecord,
+  expectedTests,
+  firstUserFile,
+  formatFailure,
+  matches,
+  parseEvent,
+  staleCopies,
+};

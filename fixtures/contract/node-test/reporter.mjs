@@ -4,6 +4,9 @@
 // the lines that the tests printed. The report has the format that scripts/contract.mjs describes.
 // node:test leaves out the tests that a name pattern drops.
 import { writeFileSync } from 'node:fs';
+import shared from '../shared.cjs';
+
+const { causesOf } = shared;
 
 export default async function* reporter(source) {
   const collector = new Collector();
@@ -84,13 +87,4 @@ function original(failure) {
     causes: causesOf(error.cause),
     trialkit: error.trialkit,
   };
-}
-
-/** The causes of an error, as `<name>: <message>`, the nearest first. */
-function causesOf(cause) {
-  const causes = [];
-  for (let next = cause; next && causes.length < 5; next = next.cause) {
-    causes.push(`${next.name}: ${next.message}`);
-  }
-  return causes;
 }

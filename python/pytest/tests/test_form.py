@@ -10,13 +10,16 @@ from __future__ import annotations
 import inspect
 import textwrap
 import xml.etree.ElementTree as ET
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
+from pytest_trialkit.form import body_of
+from pytest_trialkit.runs import Binding
 from python.pytest.tests.support import read_run, read_runs, verbose
 from trialkit.core import AtLeast
-from trialkit.core.adapter import eval_settings
+from trialkit.core.adapter import EvalTestContext, eval_settings
 from trialkit.core.util import canonical_json, sha256_hex
 from trialkit.pytest import describe_eval, eval_case
 
@@ -213,6 +216,47 @@ def test_trials_run_the_body_again_with_the_same_fixture_values_and_show_their_c
         ("trials", "3/3 trials passed"),
     ]
     assert len(read_run(pytester).of_type("TrialStarted")) == 6
+
+
+def test_only_required_function_arguments_receive_fixtures(pytester: pytest.Pytester) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("arguments", task=classify, reporters=[RECORD])
+
+        @pytest.fixture(autouse=True)
+        def optional():
+            return "fixture value"
+
+        @pytest.fixture
+        def dependent(optional):
+            return optional
+
+        @pytest.mark.parametrize("case", ["first", "second"])
+        def test_arguments(run, dependent, case, optional="default"):
+            assert dependent == "fixture value"
+            assert optional == "default"
+            assert case in ("first", "second")
+            assert run("I was charged twice.") == "billing"
+        """,
+    )
+
+    result.assert_outcomes(passed=2)
+    assert len(read_run(pytester).of_type("TrialStarted")) == 2
+
+
+def test_body_reads_public_fixture_values_without_private_fixture_info() -> None:
+    seen: list[tuple[str, str]] = []
+
+    def test_case(required: str, optional: str = "default") -> None:
+        seen.append((required, optional))
+
+    item = cast(
+        "pytest.Function", SimpleNamespace(funcargs={"required": "fixture", "optional": "autouse"})
+    )
+    binding = cast("Binding", SimpleNamespace(function=test_case, is_async=False))
+    body_of(item, binding)(cast("EvalTestContext", object()))
+    assert seen == [("fixture", "default")]
 
 
 def test_the_counts_of_a_case_tell_passes_failures_and_errors_apart_also_when_two_are_equal(

@@ -784,12 +784,56 @@ function formDuplicate(describeEval: DescribeEval, expect: Expect): void {
   }
 }
 
+/**
+ * Runner hooks surround cases, not trials. Both cases run three bodies with the same setup, and
+ * each case gets its own setup. A dedicated test file keeps this hook out of other evals.
+ */
+function formLifecycle(
+  describeEval: DescribeEval,
+  expect: Expect,
+  beforeEach: (hook: () => void) => unknown,
+): void {
+  let setups = 0;
+  let previous = 0;
+  let fixture = { calls: 0 };
+  beforeEach(() => {
+    setups++;
+    fixture = { calls: 0 };
+  });
+  describeEval('form lifecycle', { task, trials: 3, reporters }, (it) => {
+    const body = (): EvalTestBody<Script, string> => {
+      let caseSetup = 0;
+      return async ({ run, trial }) => {
+        if (trial === 1) {
+          strictEqual(setups, previous + 1);
+          caseSetup = setups;
+          previous = setups;
+        }
+        strictEqual(setups, caseSetup);
+        strictEqual(++fixture.calls, trial);
+        expect(await run(['right'])).toBe('right');
+      };
+    };
+    it('hook-first', body());
+    it('hook-second', body());
+  });
+}
+
 /** What a runner gives to the evals of its refused features, besides its `expect`. */
 export interface RunnerFeatures {
   /** The runner's `expect(actual)` has `toMatchInlineSnapshot`. */
   inlineSnapshot?: boolean;
   /** Installs the runner's fake timers. The test file uses real timers again after each test. */
   fakeTimers?: () => void;
+  /** Installs a call-through spy on setTimeout; the test file restores it after the case. */
+  spyTimer?: () => void;
+  /** Spies on the real timeout while other timer APIs use a fake clock. */
+  spyRealTimerWithOtherFakes?: () => void;
+  /** Installs fake timers and then a call-through spy on the fake setTimeout. */
+  spyFakeTimer?: () => void;
+  /** Jest's legacy timers lack the marker of the modern fake clock. */
+  legacyTimers?: () => void;
+  realTimers?: () => void;
 }
 
 /**
@@ -808,7 +852,15 @@ export type RunnerExpect = Expect & {
 function formRefusals(
   describeEval: DescribeEval,
   expect: RunnerExpect,
-  { inlineSnapshot, fakeTimers }: RunnerFeatures,
+  {
+    inlineSnapshot,
+    fakeTimers,
+    spyTimer,
+    spyRealTimerWithOtherFakes,
+    spyFakeTimer,
+    legacyTimers,
+    realTimers,
+  }: RunnerFeatures,
 ): void {
   describeEval('form refusals', { task, reporters }, (it) => {
     // A soft failure does not end the trial, and Vitest fails the test whatever the verdict.
@@ -841,6 +893,39 @@ function formRefusals(
       it('fake timers', async ({ run, trial }) => {
         expect(await run(['right'])).toBe('right');
         if (trial === 1) fakeTimers();
+      });
+    });
+  }
+  if (spyTimer) {
+    describeEval('form timer spy', { task, trials: 2, reporters }, (it) => {
+      it('call-through', async ({ run, trial }) => {
+        expect(await run(['right'])).toBe('right');
+        if (trial === 1) spyTimer();
+      });
+    });
+  }
+  if (spyRealTimerWithOtherFakes) {
+    describeEval('form mixed timer spy', { task, trials: 2, reporters }, (it) => {
+      it('real timeout', async ({ run, trial }) => {
+        expect(await run(['right'])).toBe('right');
+        if (trial === 1) spyRealTimerWithOtherFakes();
+      });
+    });
+  }
+  if (spyFakeTimer) {
+    describeEval('form fake timer spy', { task, trials: 2, reporters }, (it) => {
+      it('fake timer spy', async ({ run, trial }) => {
+        expect(await run(['right'])).toBe('right');
+        if (trial === 1) spyFakeTimer();
+      });
+    });
+  }
+  if (legacyTimers && realTimers) {
+    describeEval('form legacy timers', { task, trials: 2, reporters }, (it) => {
+      it('legacy timer detection', async ({ run, trial }) => {
+        if (trial === 2) realTimers();
+        expect(await run(['right'])).toBe('right');
+        if (trial === 1) legacyTimers();
       });
     });
   }
@@ -923,6 +1008,14 @@ export const suites = {
     describeEval('form default reporter', { task }, (it) => {
       it('first', rightAnswer(expect, ['right']));
     });
+  },
+
+  lifecycle(
+    describeEval: DescribeEval,
+    expect: Expect,
+    beforeEach: (hook: () => void) => unknown,
+  ): void {
+    formLifecycle(describeEval, expect, beforeEach);
   },
 
   matchers(describeEval: DescribeEval, expect: Expect, test: OrdinaryTest): void {

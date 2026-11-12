@@ -253,6 +253,9 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
     def make_suite(outcomes: Reporter) -> Suite:
         return build(reporters=[*recording, outcomes])
 
+    def make_worker_suite(outcomes: Reporter) -> Suite:
+        return build(concurrency=1, reporters=[*recording, outcomes])
+
     declaration = Declaration(
         name=names.name,
         eval_name=definition.name,
@@ -260,6 +263,7 @@ def eval_suite(  # noqa: PLR0913 - the options of the suite: one keyword for eac
         cases=tuple(case.id for case in definition.dataset.cases if case.skip is None),
         location=(caller.f_code.co_filename, caller.f_lineno),
         make_suite=make_suite,
+        make_worker_suite=make_worker_suite,
     )
 
     def run_test(trialkit_test: str, pytestconfig: pytest.Config) -> None:

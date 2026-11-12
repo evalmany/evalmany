@@ -409,18 +409,64 @@ export function thrownScore<I, O, E>(scorer: Scorer<I, O, E>, error: unknown): S
   };
 }
 
+// A Jest spy does not expose the clock of its wrapped function. Other methods installed by the same
+// fake clock expose it, including the list of methods that clock replaced.
+const CLOCK_SOURCES = [
+  'clearTimeout',
+  'setInterval',
+  'clearInterval',
+  'setImmediate',
+  'clearImmediate',
+  'Date',
+  'performance',
+] as const;
+
 /**
- * True when `setTimeout` is a fake of a test runner: the fake timers of Vitest and of Jest, which
- * @sinonjs/fake-timers makes and marks with their `clock`, and the legacy fake timers of Jest, which
- * are mock functions. Never throws.
+ * Detects clock-marked fake timers, also through a Jest call-through spy when another method exposes
+ * that clock. A mock marker alone is not enough: the spy may wrap a real timer. Legacy timers and a
+ * fake timer whose clock is hidden on every installed method cannot be reliably detected. Never throws.
  */
 function fakeTimers(): boolean {
   try {
-    const { clock, _isMockFunction } = globalThis.setTimeout as unknown as Record<string, unknown>;
-    return (typeof clock === 'object' && clock !== null) || _isMockFunction === true;
+    const timer = globalThis.setTimeout;
+    if (hasClock(timer)) return true;
+    if (!('_isMockFunction' in timer) || timer._isMockFunction !== true) return false;
+    const getImplementation =
+      'getMockImplementation' in timer ? timer.getMockImplementation : undefined;
+    const implementation =
+      typeof getImplementation === 'function' ? getImplementation.call(timer) : undefined;
+    return anotherClockFakesTimeout(implementation);
   } catch {
     return false;
   }
+}
+
+function hasClock(value: object): boolean {
+  const clock = 'clock' in value ? value.clock : undefined;
+  return typeof clock === 'object' && clock !== null;
+}
+
+function anotherClockFakesTimeout(implementation: unknown): boolean {
+  // Timer globals are runtime-dependent (for example, browsers need not have setImmediate).
+  const globals = globalThis as unknown as Record<string, unknown>;
+  for (const name of CLOCK_SOURCES) {
+    if (clockFakesTimeout(globals[name], implementation)) return true;
+  }
+  return false;
+}
+
+function clockFakesTimeout(source: unknown, implementation: unknown): boolean {
+  if ((typeof source !== 'object' || source === null) && typeof source !== 'function') return false;
+  if (!('clock' in source)) return false;
+  const otherClock = source.clock;
+  if (typeof otherClock !== 'object' || otherClock === null || !('methods' in otherClock))
+    return false;
+  const original = '_setTimeout' in otherClock ? otherClock._setTimeout : undefined;
+  return (
+    Array.isArray(otherClock.methods) &&
+    otherClock.methods.includes('setTimeout') &&
+    implementation !== original
+  );
 }
 
 /**

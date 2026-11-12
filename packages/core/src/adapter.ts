@@ -6,7 +6,14 @@ import { canonicalCases } from './hash.js';
 import { requiredPasses, resolveConcurrency } from './policy.js';
 import { callerFrames, caseReport, type TestReport } from './report.js';
 import { startDefinitionRun } from './run.js';
-import { buildSuite, CHECKS_TEST, type Suite, type SuiteOptions } from './suite.js';
+import {
+  buildSuite,
+  CHECKS_TEST,
+  type RefusedFeature,
+  type Suite,
+  type SuiteOptions,
+  type TrialHooks,
+} from './suite.js';
 import type { EvalDefinition } from './types.js';
 import { rejectUnknownOptions, requireText, validate } from './validate.js';
 
@@ -27,6 +34,51 @@ export {
   type EvalTestContext,
 } from './test-form.js';
 export type { TestReport };
+
+/**
+ * Builds the assertion-count and snapshot checks shared by expect-style runner adapters.
+ * `refused` checks runner-specific features first, and `withinTrial` binds matcher calls to a
+ * trial. Each case gets its own hooks and snapshot baseline.
+ */
+export function createTrialHooks(options: {
+  getState(): {
+    expectedAssertionsNumber?: number | null;
+    isExpectingAssertions?: boolean;
+    snapshotState?: unknown;
+  };
+  resetAssertions(): void;
+  withinTrial?: NonNullable<TrialHooks['withinTrial']>;
+  refused?: () => RefusedFeature | undefined;
+}): TrialHooks {
+  let snapshots = snapshotCount(options.getState().snapshotState);
+  return {
+    ...(options.withinTrial && { withinTrial: options.withinTrial }),
+    afterTrial() {
+      const refused = options.refused?.();
+      if (refused !== undefined) return refused;
+      const state = options.getState();
+      if (state.expectedAssertionsNumber != null || state.isExpectingAssertions) {
+        options.resetAssertions();
+        return 'expect.assertions';
+      }
+      const count = snapshotCount(state.snapshotState);
+      if (count === snapshots) return undefined;
+      snapshots = count;
+      return 'snapshot';
+    },
+  };
+}
+
+const SNAPSHOT_COUNTERS = ['added', 'matched', 'unmatched', 'updated'] as const;
+
+/** Vitest and Jest count each snapshot assertion in one of these four counters. */
+function snapshotCount(state: unknown): number {
+  if (typeof state !== 'object' || state === null) return 0;
+  const counters = state as Record<string, unknown>;
+  let count = 0;
+  for (const key of SNAPSHOT_COUNTERS) count += Number(counters[key]) || 0;
+  return count;
+}
 
 /**
  * Prepares the tests of an eval for a runner: validates, starts the run when the first test runs,

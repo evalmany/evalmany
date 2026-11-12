@@ -11,6 +11,7 @@ import {
   startRun,
   tag,
 } from '../src/index.js';
+import { refusedForFakeTimers } from '../src/trial.js';
 import { memoryReporter } from './helpers.js';
 
 let createSuite: typeof adapter.createSuite;
@@ -159,8 +160,12 @@ function partialLine(count: string, names: string): string {
 }
 
 describe('@trialkit/core/adapter', () => {
-  it('exports createSuite and createTestSuite and nothing else at run time', () => {
-    expect(Object.keys(adapter).sort()).toEqual(['createSuite', 'createTestSuite']);
+  it('exports the runner-neutral suite and hook helpers', () => {
+    expect(Object.keys(adapter).sort()).toEqual([
+      'createSuite',
+      'createTestSuite',
+      'createTrialHooks',
+    ]);
   });
 });
 
@@ -1089,6 +1094,72 @@ describe('createSuite: mistakes in the use of trialkit', () => {
     expect(isInfrastructureError((await execute(createSuite(outcomes), 'errors')).error)).toBe(
       true,
     );
+  });
+
+  it('allows a call-through setTimeout spy because the timer remains real', async () => {
+    const suite = createSuite(passing);
+    const spy = vi.spyOn(globalThis, 'setTimeout');
+    let executed: Executed;
+    try {
+      executed = await execute(suite, 'first');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(executed.error).toBeUndefined();
+    expect(executed.report?.status).toBe('pass');
+    await suite.close();
+  });
+
+  it('refuses fake setTimeout wrapped by a Vitest spy', () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      expect(refusedForFakeTimers(1)?.stopped.outcome).toBe('error');
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses a spy-like wrapper when another method exposes the fake timeout clock', () => {
+    vi.useFakeTimers();
+    const fake = globalThis.setTimeout;
+    const spy = vi.fn((...args: Parameters<typeof setTimeout>) =>
+      Reflect.apply(fake, globalThis, args),
+    );
+    // The timer mock does not expose Node's unused __promisify__ member.
+    globalThis.setTimeout = spy as unknown as typeof setTimeout;
+    try {
+      expect('clock' in globalThis.setTimeout).toBe(false);
+      expect(refusedForFakeTimers(1)?.stopped.outcome).toBe('error');
+    } finally {
+      globalThis.setTimeout = fake;
+      vi.useRealTimers();
+    }
+  });
+
+  it('allows a mock that directly uses the real timeout even if other methods are fake', () => {
+    const real = globalThis.setTimeout;
+    vi.useFakeTimers();
+    const fake = globalThis.setTimeout;
+    globalThis.setTimeout = vi.fn(real) as typeof setTimeout;
+    try {
+      expect(refusedForFakeTimers(1)).toBeUndefined();
+    } finally {
+      globalThis.setTimeout = fake;
+      vi.useRealTimers();
+    }
+  });
+
+  it('allows a real setTimeout spy when another clock method is fake', () => {
+    vi.useFakeTimers({ toFake: ['clearTimeout'] });
+    const spy = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      expect(refusedForFakeTimers(1)).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('refuses fake timers in its trials: they would stop the time limit of each trial', async () => {

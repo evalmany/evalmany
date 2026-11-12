@@ -1,12 +1,9 @@
-import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   defineEval,
   isInfrastructureError,
-  type Reporter,
-  type RunStarted,
   rate,
   type Scorer,
   type TrialContext,
@@ -233,42 +230,6 @@ describe('what a test does', () => {
   });
 });
 
-describe('closing hook', () => {
-  it('ends the run that the first test started, so the reporters see it complete', async () => {
-    const events: string[] = [];
-    const reporter: Reporter = { onEvent: ({ type }) => void events.push(type) };
-    evalSuite(outcomes, { reporters: [reporter] });
-    expect(events).toEqual([]);
-    await execute('passes');
-    await declared.hooks[0]?.fn();
-    expect(events[0]).toBe('RunStarted');
-    expect(events.at(-1)).toBe('RunCompleted');
-  });
-
-  it('fails the hook, and not a test, when a reporter failed', async () => {
-    const failing: Reporter = {
-      onEvent: ({ type }) => {
-        if (type === 'RunStarted') throw new Error('disk full');
-      },
-    };
-    evalSuite(outcomes, { reporters: [failing] });
-    expect((await execute('passes')).error).toBeUndefined();
-    await expect(declared.hooks[0]?.fn()).rejects.toThrow('reporter error: Error: disk full');
-  });
-
-  it('fails the hook, and not a test, when the token budget stopped the run', async () => {
-    evalSuite(outcomes, { tokenBudget: 10 });
-    expect((await execute('passes')).error).toBeUndefined();
-    // The budget is used up: this case skips, so its test does not fail.
-    expect(await execute('fails')).toEqual({
-      error: undefined,
-      skipped: ['token budget of 10 reached'],
-      diagnostics: ['0/0 trials passed'],
-    });
-    await expect(declared.hooks[0]?.fn()).rejects.toThrow('run stopped early by tokenBudget');
-  });
-});
-
 describe('describeEval', () => {
   it('declares one test for each it, with only and skip as test options, and shows the trial counts', async () => {
     describeEval(
@@ -292,77 +253,5 @@ describe('describeEval', () => {
       skipped: [],
       diagnostics: ['2/2 trials passed'],
     });
-  });
-});
-
-describe('the default reporter', () => {
-  const single = defineEval({
-    name: 'single',
-    dataset: { id: 'single', cases: [{ id: 'a', input: 'right' as Step }] },
-    task,
-    scorers: [exact],
-  });
-  const upper = async (text: string) => text.toUpperCase();
-
-  /** Runs every declared test with a fake context, then every closing hook, as node:test does. */
-  async function runAll(): Promise<void> {
-    const t = { signal: new AbortController().signal, skip: () => {}, diagnostic: () => {} };
-    for (const test of declared.tests) await test.fn(t);
-    for (const hook of declared.hooks) await hook.fn();
-  }
-
-  /** Each file in eval-results/ of the working directory, with the run id of its RunStarted. */
-  async function recorded(): Promise<{ file: string; runId: string }[]> {
-    const files = existsSync('eval-results') ? (await readdir('eval-results')).sort() : [];
-    return Promise.all(
-      files.map(async (file) => {
-        const [first = ''] = (await readFile(join('eval-results', file), 'utf8')).split('\n');
-        return { file, runId: (JSON.parse(first) as RunStarted).runId };
-      }),
-    );
-  }
-
-  it('writes the run of an evalSuite with no reporters to eval-results/<eval name>.<run id>.jsonl', async () => {
-    evalSuite(single);
-    await runAll();
-    const runs = await recorded();
-    expect(runs.map(({ file, runId }) => file === `single.${runId}.jsonl`)).toEqual([true]);
-  });
-
-  it('writes the run of a describeEval with no reporters there too', async () => {
-    describeEval('upper', { task: upper }, (evalIt) => {
-      evalIt('a', async ({ run }) => {
-        if ((await run('a')) !== 'A') throw new Error('not upper case');
-      });
-    });
-    await runAll();
-    const runs = await recorded();
-    expect(runs.map(({ file, runId }) => file === `upper.${runId}.jsonl`)).toEqual([true]);
-  });
-
-  it('writes one file for each run: two suites of one eval write two files', async () => {
-    evalSuite(single, { name: 'single [model a]', labels: { model: 'a' } });
-    evalSuite(single, { name: 'single [model b]', labels: { model: 'b' } });
-    await runAll();
-    const runs = await recorded();
-    expect(runs.map(({ file, runId }) => file === `single.${runId}.jsonl`)).toEqual([true, true]);
-    expect(runs[0]?.runId).not.toBe(runs[1]?.runId);
-  });
-
-  it('writes nothing with reporters: [], and only to the reporters that the options name', async () => {
-    const types: string[] = [];
-    evalSuite(single, { reporters: [] });
-    describeEval(
-      'upper',
-      { task: upper, reporters: [{ onEvent: ({ type }) => void types.push(type) }] },
-      (evalIt) => {
-        evalIt('a', async ({ run }) => {
-          await run('a');
-        });
-      },
-    );
-    await runAll();
-    expect(existsSync('eval-results')).toBe(false);
-    expect([types[0], types.at(-1)]).toEqual(['RunStarted', 'RunCompleted']);
   });
 });
