@@ -100,6 +100,9 @@ const faithfulness = rubricJudge({
 | `citationGroundingV1`         | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                              |
 | `agentTaskCompletionV1`       | Trajectory: input `{ task, successCriteria }`; every criterion needs recorded confirmation, not a success claim.                                                                                    |
 | `agentToolAppropriatenessV1`  | Trajectory: input `{ task, tools: [{ name, description, inputSchema }] }`; fit calls and arguments to task and capabilities. Justified no-tool execution can pass.                                  |
+| `agentStepEfficiencyV1`       | Trajectory: `{ task, tools }` and recorded steps; justified retries can pass, avoidable repetition fails. Completion is separate.                                                                   |
+| `agentPlanQualityV1`          | Rubric: canonical `{ task, tools }` and the public `output.plan`; assess executable, complete, ordered steps against known capabilities.                                                            |
+| `agentPlanAdherenceV1`        | Trajectory: `{ task, tools, planSpanId }`; compare execution with the designated pre-execution public planner response.                                                                             |
 | `conversationConsistencyV1`   | Rubric: current question, answer and prior turns as context, ordered and labelled `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                        |
 | `conversationRoleAdherenceV1` | Rubric: current question, answer and labelled history. State trusted role obligations in the required `rubric`, not in the conversation.                                                            |
 
@@ -122,6 +125,25 @@ const ranking = rubricJudge({
 ```
 
 Check that every ranking or coverage case has a nonblank reference before calibration: a missing `expected` bypasses the picker. Ranking rejects any relevance inversion; it has no top-k option. Citation grounding accepts standalone `[N]` markers and supported uncited claims, but every attached citation must support its claim. Normalize other citation formats before selection, preserving claim attachment and target identity. Refuse lists over your own size limit before a call; do not trim, deduplicate or renumber them. There is no `maxContexts` option.
+
+For plan quality, select only the public plan and task/tool definitions:
+
+```ts
+import { canonicalJson } from '@trialkit/core/util';
+import { agentPlanQualityV1, rubricJudge } from '@trialkit/judge';
+
+const planQuality = rubricJudge({
+  model,
+  name: 'plan-quality',
+  template: agentPlanQualityV1,
+  rubric: 'Assess the public plan.',
+  input: (input: { task: string; tools: unknown[] }) =>
+    canonicalJson({ task: input.task, tools: input.tools }),
+  output: (output: { plan: string }) => output.plan,
+});
+```
+
+For step efficiency and plan adherence, use `trajectoryJudge` without pickers. Construct a narrow case input with only the stated fields before scoring. Choose `planSpanId` before execution and record the public planner response in its `gen_ai.output.messages`. When also checking plan quality, retain that same response as `output.plan`. Missing or blank plans, retrospective plans and unproved commitments fail; missing spans are misuse. Equivalent actions and supported conditional branches can pass. Replanning has no automatic exemption, and a bad plan faithfully followed can pass. Record order shows the order of recording, not elapsed time or causality.
 
 Empty answers fail answer-graded recipes. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. A recorded trajectory without proof fails; missing spans are misuse errors. Select only the named fields, not an entire application object. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes) defines each boundary.
 

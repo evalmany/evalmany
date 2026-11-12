@@ -21,12 +21,16 @@ from trialkit.core.util import (
     error_message,
     is_plain_object,
     sha256_hex,
+    validate_spans,
 )
 from trialkit.judge import (
     LabeledOutput,
     ModelClient,
     ModelReply,
     ModelRequest,
+    agent_plan_adherence_v1,
+    agent_plan_quality_v1,
+    agent_step_efficiency_v1,
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
     calibrate,
@@ -59,6 +63,9 @@ TEMPLATES = (
     citation_grounding_v1,
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
+    agent_step_efficiency_v1,
+    agent_plan_quality_v1,
+    agent_plan_adherence_v1,
     conversation_consistency_v1,
     conversation_role_adherence_v1,
 )
@@ -87,6 +94,32 @@ def _reference_answer(value: object) -> str | None:
     return reference if isinstance(reference, str) else None
 
 
+_PROCESS_RECIPES = {"agent-step-efficiency", "agent-plan-quality", "agent-plan-adherence"}
+_TRAJECTORY_RECIPES = {
+    "agent-task-completion",
+    "agent-tool-appropriateness",
+    "agent-step-efficiency",
+    "agent-plan-adherence",
+}
+_ECMA_WHITESPACE = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+
+
+def _process_input(recipe_id: str, value: Mapping[str, Any]) -> dict[str, Any]:
+    selected = {
+        "task": value["task"],
+        "tools": [
+            {key: tool[key] for key in ("name", "description", "inputSchema")}
+            for tool in value["tools"]
+        ],
+    }
+    if recipe_id == "agent-plan-adherence":
+        selected["planSpanId"] = value["planSpanId"]
+    return selected
+
+
 def recipe_judge(
     fixture: Mapping[str, Any], model: ModelClient, settings: Mapping[str, Any]
 ) -> Scorer[Any, Any, Any]:
@@ -99,8 +132,14 @@ def recipe_judge(
         "template": template,
         "temperature": settings.get("temperature"),
     }
-    if fixture["id"].startswith("agent-"):
+    if fixture["id"] in _TRAJECTORY_RECIPES:
         return trajectory_judge(**options)
+    if fixture["id"] == "agent-plan-quality":
+        return rubric_judge(
+            **options,
+            input=lambda value: canonical_json(_process_input(fixture["id"], value)),
+            output=lambda value: value["plan"],
+        )
     options["input"] = lambda value: value["question"]
     if fixture["id"] == "rag-context-sufficiency":
         return classifier_judge(
@@ -131,8 +170,8 @@ def recipe_judge(
 
 def read_fixtures() -> list[LoadedRecipe]:
     files = sorted(FIXTURE_DIRECTORY.glob("*.json"))
-    if len(files) != 12:
-        raise ValueError("Expected all twelve metric recipe fixtures")
+    if len(files) != 15:
+        raise ValueError("Expected all fifteen metric recipe fixtures")
     loaded: list[LoadedRecipe] = []
     for file in files:
         content = file.read_bytes()
@@ -175,10 +214,13 @@ def snapshot_of(
     return {"model": model.id, "settings": dict(settings), "recipes": recipes}
 
 
-def _labeled(row: Mapping[str, Any]) -> LabeledOutput:
+def _labeled(row: Mapping[str, Any], recipe_id: str) -> LabeledOutput:
     case = row["evalCase"]
+    selected = (
+        _process_input(recipe_id, case["input"]) if recipe_id in _PROCESS_RECIPES else case["input"]
+    )
     return LabeledOutput(
-        EvalCase(case["id"], case["input"], case.get("expected")),
+        EvalCase(case["id"], selected, case.get("expected")),
         row["output"],
         row["label"],
         spans=row.get("spans"),
@@ -188,9 +230,7 @@ def _labeled(row: Mapping[str, Any]) -> LabeledOutput:
 async def _calibrate_recipe(
     fixture: Mapping[str, Any], model: ModelClient, settings: Mapping[str, Any], split: str
 ) -> dict[str, Any]:
-    labeled = [_labeled(row) for row in fixture["cases"] if row["split"] == split]
-    if len(labeled) != 6:
-        raise ValueError(f"{fixture['id']}: expected six {split} cases")
+    labeled = [_labeled(row, fixture["id"]) for row in fixture["cases"] if row["split"] == split]
     reply_models: set[str] = set()
 
     async def generate(request: ModelRequest) -> ModelReply:
@@ -208,40 +248,107 @@ async def _calibrate_recipe(
     }
 
 
+def _valid_tool(tool: object) -> bool:
+    if not is_plain_object(tool):
+        return False
+    name = tool.get("name")
+    return (
+        isinstance(name, str)
+        and bool(name.strip(_ECMA_WHITESPACE))
+        and isinstance(tool.get("description"), str)
+        and is_plain_object(tool.get("inputSchema"))
+    )
+
+
+def _validate_process_case(recipe_id: str, row: Mapping[str, Any]) -> None:
+    case = row["evalCase"]
+    data = case["input"]
+    if not is_plain_object(data):
+        raise ValueError(f"{recipe_id}: {case['id']} needs a task and tool definitions")
+    task, tools = data.get("task"), data.get("tools")
+    if (
+        not isinstance(task, str)
+        or not task.strip(_ECMA_WHITESPACE)
+        or not isinstance(tools, list)
+        or not all(_valid_tool(tool) for tool in tools)
+    ):
+        raise ValueError(f"{recipe_id}: {case['id']} needs a task and tool definitions")
+    plan_id = data.get("planSpanId")
+    if recipe_id == "agent-plan-adherence" and (
+        not isinstance(plan_id, str) or not plan_id.strip(_ECMA_WHITESPACE)
+    ):
+        raise ValueError(f"{recipe_id}: {case['id']} needs a non-blank planSpanId")
+    result = row.get("output")
+    if not is_plain_object(result) or (
+        recipe_id == "agent-plan-quality" and not isinstance(result.get("plan"), str)
+    ):
+        raise ValueError(f"{recipe_id}: {case['id']} needs an output with a public plan")
+    spans = row.get("spans")
+    if spans is None:
+        spans = []
+    if not isinstance(spans, list) or (recipe_id != "agent-plan-quality" and not spans):
+        raise ValueError(f"{recipe_id}: {case['id']} needs recorded spans")
+    evidence = {
+        "input": _process_input(recipe_id, data),
+        "output": result["plan"] if recipe_id == "agent-plan-quality" else None,
+        "spans": spans,
+    }
+    size = len(canonical_json(evidence).encode("utf-8"))
+    if size > _MAX_CONTEXT_BYTES:
+        raise ValueError(
+            f"{recipe_id}: {case['id']} evidence has {size} UTF-8 bytes "
+            f"(limit {_MAX_CONTEXT_BYTES})"
+        )
+    try:
+        validate_spans(spans)
+    except TypeError as error:
+        raise ValueError(
+            f"{recipe_id}: {case['id']} invalid recorded spans: {error_message(error)}"
+        ) from error
+
+
+def _validate_retrieval_case(recipe_id: str, row: Mapping[str, Any]) -> None:
+    if recipe_id in {"rag-context-ranking", "rag-reference-coverage"}:
+        reference = _reference_answer(row["evalCase"].get("expected"))
+        if reference is None or not reference.strip(_ECMA_WHITESPACE):
+            raise ValueError(
+                f"{recipe_id}: {row['evalCase']['id']} needs a non-blank expected.referenceAnswer"
+            )
+    if recipe_id == "context-alignment":
+        contexts = row["evalCase"]["input"].get("idealContexts")
+    elif recipe_id in {
+        "rag-context-relevance",
+        "rag-context-ranking",
+        "rag-reference-coverage",
+        "citation-grounding",
+    }:
+        contexts = row["output"].get("retrievedContexts")
+    else:
+        return
+    if contexts is not None:
+        size = len(_numbered(contexts).encode("utf-8"))
+        if size > _MAX_CONTEXT_BYTES:
+            raise ValueError(
+                f"{recipe_id}: {row['evalCase']['id']} numbered contexts have "
+                f"{size} UTF-8 bytes (limit {_MAX_CONTEXT_BYTES})"
+            )
+
+
 def _validate_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
-    if len(fixtures) != 12:
-        raise ValueError("Expected all twelve metric recipe fixtures")
+    if len(fixtures) != 15:
+        raise ValueError("Expected all fifteen metric recipe fixtures")
     for item in fixtures:
         fixture = item["fixture"]
+        for split in ("development", "holdout"):
+            if sum(row["split"] == split for row in fixture["cases"]) != 6:
+                raise ValueError(f"{fixture['id']}: expected six {split} cases")
+        if len(fixture["cases"]) != 12:
+            raise ValueError(f"{fixture['id']}: expected twelve cases")
         for row in fixture["cases"]:
-            if fixture["id"] in {"rag-context-ranking", "rag-reference-coverage"}:
-                reference = _reference_answer(row["evalCase"].get("expected"))
-                if reference is None or not reference.strip(
-                    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
-                    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-                ):
-                    raise ValueError(
-                        f"{fixture['id']}: {row['evalCase']['id']} needs a non-blank "
-                        "expected.referenceAnswer"
-                    )
-            if fixture["id"] == "context-alignment":
-                contexts = row["evalCase"]["input"].get("idealContexts")
-            elif fixture["id"] in {
-                "rag-context-relevance",
-                "rag-context-ranking",
-                "rag-reference-coverage",
-                "citation-grounding",
-            }:
-                contexts = row["output"].get("retrievedContexts")
+            if fixture["id"] in _PROCESS_RECIPES:
+                _validate_process_case(fixture["id"], row)
             else:
-                continue
-            if contexts is not None:
-                size = len(_numbered(contexts).encode("utf-8"))
-                if size > _MAX_CONTEXT_BYTES:
-                    raise ValueError(
-                        f"{fixture['id']}: {row['evalCase']['id']} numbered contexts have "
-                        f"{size} UTF-8 bytes (limit {_MAX_CONTEXT_BYTES})"
-                    )
+                _validate_retrieval_case(fixture["id"], row)
 
 
 async def calibrate_recipes(

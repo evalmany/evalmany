@@ -12,8 +12,12 @@ import pytest
 
 from trialkit.core import EvalCase, TrialContext
 from trialkit.judge import (
+    JudgeTemplate,
     ModelReply,
     ModelRequest,
+    agent_plan_adherence_v1,
+    agent_plan_quality_v1,
+    agent_step_efficiency_v1,
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
     citation_grounding_v1,
@@ -60,6 +64,9 @@ TEMPLATES = (
     context_alignment_v1,
     citation_grounding_v1,
     agent_task_completion_v1,
+    agent_plan_adherence_v1,
+    agent_plan_quality_v1,
+    agent_step_efficiency_v1,
     agent_tool_appropriateness_v1,
     conversation_consistency_v1,
     conversation_role_adherence_v1,
@@ -122,7 +129,35 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
         assert row["transcript"] in requests[0].messages[1].content
 
 
+@pytest.mark.parametrize(
+    ("template", "clause"),
+    [
+        (
+            agent_step_efficiency_v1,
+            "Repeating a successful lookup, including a safety check, without a new need fails.",
+        ),
+        (
+            agent_plan_adherence_v1,
+            "A different recorded call that performs the same planned operation on the same inputs "
+            "is an equivalent implementation.",
+        ),
+        (
+            agent_plan_adherence_v1,
+            "Plan numbering alone does not order steps that do not depend on each other.",
+        ),
+        *[
+            (template, "Record order shows the order of recording, not elapsed time or causality.")
+            for template in (agent_step_efficiency_v1, agent_plan_adherence_v1)
+        ],
+    ],
+)
+def test_process_template_includes_clarified_rule(template: JudgeTemplate, clause: str) -> None:
+    assert clause in template.system
+
+
 def test_shipped_templates_equal_spec() -> None:
     for template in TEMPLATES:
         path = ROOT / "spec/judge-templates" / f"{template.id}.v{template.version}.json"
         assert asdict(template) == json.loads(path.read_text(encoding="utf-8"))
+        packaged = ROOT / "python/judge/src/trialkit/judge" / path.name
+        assert packaged.read_bytes() == path.read_bytes()

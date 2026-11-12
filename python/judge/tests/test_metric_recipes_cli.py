@@ -135,6 +135,223 @@ def run_calibration(directory: Path, module_path: Path) -> subprocess.CompletedP
 
 
 @pytest.mark.parametrize(
+    ("recipe_id", "change"),
+    [
+        ("agent-step-efficiency", 'row["evalCase"]["input"]["task"] = 3'),
+        ("agent-step-efficiency", 'row["evalCase"]["input"]["tools"] = "not an array"'),
+        (
+            "agent-step-efficiency",
+            'row["evalCase"]["input"]["tools"] = '
+            '[{"name": "x", "description": "x", "inputSchema": None}]',
+        ),
+        ("agent-step-efficiency", 'row["spans"] = []'),
+        ("agent-step-efficiency", 'row["spans"] = None'),
+        ("agent-step-efficiency", 'row["spans"][0]["status"] = "invalid"'),
+        ("agent-step-efficiency", 'row["spans"][0]["attributes"] = None'),
+        ("agent-plan-adherence", 'row["spans"].append(row["spans"][0])'),
+        ("agent-plan-quality", 'del row["output"]["plan"]'),
+        ("agent-plan-quality", 'row["output"]["plan"] = 42'),
+        ("agent-plan-quality", 'row["spans"] = {}'),
+        ("agent-plan-adherence", 'del row["evalCase"]["input"]["planSpanId"]'),
+        ("agent-plan-adherence", 'row["evalCase"]["input"]["planSpanId"] = "  "'),
+        ("agent-plan-adherence", 'row["evalCase"]["input"]["planSpanId"] = "\\ufeff"'),
+        ("agent-plan-adherence", 'row["spans"] = []'),
+        ("agent-plan-adherence", 'row["spans"] = None'),
+    ],
+)
+def test_process_preflight_refuses_malformed_holdout_before_freeze_or_calls(
+    tmp_path: Path, recipe_id: str, change: str
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        'row = next(item for item in fixture["cases"] if item["split"] == "holdout")\n' + change,
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert recipe_id in report["error"]
+    assert not report["completed"]
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+def test_preflight_checks_both_split_counts_before_freeze_or_calls(tmp_path: Path) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "agent-plan-quality",
+        'next(item for item in fixture["cases"] if item["split"] == "holdout")["split"] = '
+        '"development"',
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize(
+    "recipe_id", ["agent-step-efficiency", "agent-plan-quality", "agent-plan-adherence"]
+)
+@pytest.mark.parametrize("extra", [0, 1])
+def test_process_evidence_byte_boundary_never_trims(
+    tmp_path: Path, recipe_id: str, extra: int
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        """
+global _expected_task
+row = next(item for item in fixture["cases"] if item["split"] == "development")
+data = row["evalCase"]["input"]
+data["task"] = ""
+selected = {"task": data["task"], "tools": data["tools"]}
+if fixture["id"] == "agent-plan-adherence":
+    selected["planSpanId"] = data["planSpanId"]
+envelope = {
+    "input": selected,
+    "output": row["output"]["plan"] if fixture["id"] == "agent-plan-quality" else None,
+    "spans": row.get("spans", []),
+}
+budget = 65536 - len(
+    _json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+)
+"""
+        + f'_expected_task = "é" * (budget // 2) + "x" * (budget % 2 + {extra})\n'
+        + 'data["task"] = _expected_task',
+    )
+    source = module_path.read_text(encoding="utf-8")
+    module_path.write_text(
+        source
+        + f"""
+_checked = False
+def checked_generate(request):
+    global _checked
+    if not _checked and request.json_schema["name"] == {recipe_id!r}:
+        _checked = True
+        if _expected_task not in request.messages[1].content:
+            raise RuntimeError("Evidence was trimmed")
+    return generate(request)
+model = from_function("fake:cli", checked_generate)
+""",
+        encoding="utf-8",
+    )
+    result = run_calibration(tmp_path, module_path)
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    if extra == 0:
+        assert result.returncode == 0, result.stderr
+        assert report["complete"]
+    else:
+        assert result.returncode != 0
+        assert "65537" in report["error"]
+        assert not (tmp_path / "freeze.json").exists()
+        assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize("recipe_id", ["agent-step-efficiency", "agent-plan-adherence"])
+def test_process_limit_counts_raw_span_attributes(tmp_path: Path, recipe_id: str) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        'next(item for item in fixture["cases"] if item["split"] == "holdout")'
+        '["spans"][0]["attributes"]["private"] = "é" * 32768',
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+def test_process_limit_counts_the_selected_public_plan(tmp_path: Path) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "agent-plan-quality",
+        'next(item for item in fixture["cases"] if item["split"] == "holdout")'
+        '["output"]["plan"] = "é" * 32768',
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize(
+    "recipe_id", ["agent-step-efficiency", "agent-plan-quality", "agent-plan-adherence"]
+)
+def test_process_evidence_excludes_annotations_and_unselected_fields(
+    tmp_path: Path, recipe_id: str
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        'row = fixture["cases"][0]\n'
+        'row["rationale"] = "é" * 32768\n'
+        'row["evalCase"]["input"]["private"] = "PRIVATE INPUT MUST NOT BE SENT"\n'
+        'for tool in row["evalCase"]["input"]["tools"]:\n'
+        '    tool["private"] = "PRIVATE TOOL MUST NOT BE SENT"\n'
+        'row["output"]["private"] = "PRIVATE OUTPUT MUST NOT BE SENT"',
+    )
+    source = module_path.read_text(encoding="utf-8")
+    module_path.write_text(
+        source
+        + f"""
+def checked_generate(request):
+    if request.json_schema["name"] == {recipe_id!r} and "PRIVATE " in request.messages[1].content:
+        raise RuntimeError("Unselected field was sent")
+    return generate(request)
+model = from_function("fake:cli", checked_generate)
+""",
+        encoding="utf-8",
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode == 0, result.stderr
+    assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["complete"]
+
+
+def test_null_plan_quality_spans_are_absent_in_both_splits(tmp_path: Path) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "agent-plan-quality",
+        'fixture["cases"][0]["spans"] = None\n'
+        'next(item for item in fixture["cases"] if item["split"] == "holdout")["spans"] = None',
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode == 0, result.stderr
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["complete"]
+    quality = next(item for item in report["reports"] if item["id"] == "agent-plan-quality")
+    assert quality["n"] == 6
+    assert not quality["errors"]
+    assert (tmp_path / "freeze.json").exists()
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 90
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        'fixture["cases"][0]["evalCase"]["input"]["planSpanId"] = "not-in-the-trajectory"',
+        'fixture["cases"][0]["spans"][0]["attributes"]["gen_ai.output.messages"] = []',
+    ],
+)
+def test_absent_public_plan_evidence_remains_judgeable(tmp_path: Path, change: str) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "agent-plan-adherence",
+        change,
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode == 0, result.stderr
+    assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["complete"]
+
+
+@pytest.mark.parametrize(
     ("recipe_id", "field"),
     [
         ("rag-context-relevance", 'row["output"]["retrievedContexts"]'),
@@ -200,7 +417,7 @@ model = from_function("fake:cli", checked_generate)
     if extra == 0:
         assert result.returncode == 0, result.stderr
         assert report["complete"]
-        assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 72
+        assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 90
     else:
         assert result.returncode != 0
         assert "65537" in report["error"]
@@ -248,8 +465,8 @@ def test_supplied_dataclass_model_imports_and_writes_a_complete_report(tmp_path:
     assert result.returncode == 0, result.stderr
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert report["complete"]
-    assert len(report["reports"]) == 12
-    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 72
+    assert len(report["reports"]) == 15
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 90
 
 
 @pytest.mark.parametrize("kind", ["file", "directory"])
@@ -283,7 +500,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
     assert result.returncode != 0
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert "Calibration is incomplete" in report["error"]
-    assert len(report["completed"]) == 12
+    assert len(report["completed"]) == 15
     frozen = json.loads((tmp_path / "freeze.json").read_text(encoding="utf-8"))
     assert report["split"] == "development"
     assert report["model"] == frozen["model"] == "fake:cli"
@@ -296,7 +513,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
         }
     )
     assert report["recipes"] == frozen["recipes"]
-    assert len(report["recipes"]) == 12
+    assert len(report["recipes"]) == 15
     for recipe in report["recipes"]:
         assert recipe["template"] == f"{recipe['id']}@1"
         assert recipe["fixtureRevision"] == "1"

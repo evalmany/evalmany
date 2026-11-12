@@ -1470,75 +1470,85 @@
       "stepEfficiency": {
         "feature": "Step efficiency",
         "group": "Agents",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts the task from a recorded trace and judges which execution steps were unnecessary or redundant",
+          "value": "Python and TypeScript: a trace-only metric. It extracts the task from the trace, then scores how well the execution steps align with that task. It penalizes any action that was not strictly required, and its FAQ lists duplicates, retries and detours. You cannot run it on a standalone test case. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-step-efficiency",
           "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-11",
           "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `toolPolicy` can cap the number of tool calls with `maxCalls` and reject repeated identical calls with `allowRepeated: false`. Neither judges whether a step was needed",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "value": "`agentStepEfficiencyV1` (`agent_step_efficiency_v1`) is a recipe for `trajectoryJudge`. The case input is a narrow `{ task, tools }` object. The judge reads the recorded spans in record order, not the task output. Record order shows the order of recording, not elapsed time or causality. Every recorded substantive step must be justified by the task and by the evidence available when it was taken. Repeating a successful lookup, including a safety check, without a new need fails. A retry that the record justifies, such as a retry after a failed call, can pass, where the DeepEval FAQ lists retries among the penalized actions. A necessary verification or safety check can pass too, and so can a model-only run. Copied message history and a call that a model message only describes are not extra executed actions. Opaque evidence that does not show whether a step was justified fails. A wrong final answer can still pass, because completion is a separate check. A run with no recorded spans is an `error`. The verdict is pass or fail, not a score. You supply the task; DeepEval extracts it from the trace. `toolPolicy` stays the deterministic check for a call cap or an identical repeat. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#scorers",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#score-the-session"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-step-efficiency.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-step-efficiency.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/scorers/README.md, python/scorers/README.md and docs/guide.md; documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "planAdherence": {
         "feature": "Plan adherence",
         "group": "Agents",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts the task and the plan from a recorded trace, taking the plan from the thinking or reasoning of the agent, and scores how well the execution follows the plan. It scores 1 when it finds no plan",
+          "value": "Python and TypeScript: a trace-only metric. It extracts the task and the plan from the trace, taking the plan from the thinking or reasoning of the agent, and scores how well the execution steps follow the plan. When it finds no plan, it passes with a score of 1. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-plan-adherence",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/plan_adherence/plan_adherence.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-11",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `trajectoryJudge` can grade recorded spans against a rubric that states the plan to follow",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`agentPlanAdherenceV1` (`agent_plan_adherence_v1`) is a recipe for `trajectoryJudge`. The case input is a narrow `{ task, tools, planSpanId }` object. You choose `planSpanId` before the run and record the actual public planner response in that span's `gen_ai.output.messages`, so the plan is one fixed text. The judge reads the recorded spans, never hidden reasoning. Every applicable commitment and dependency of the plan needs recorded proof, and a material unplanned action fails. An equivalent implementation can pass, meaning a different recorded call that performs the same planned operation on the same inputs. An ordering that the plan does not constrain can pass: plan numbering alone does not order steps that do not depend on each other. A conditional branch that the plan allows and the record supports can pass. Replanning has no automatic exemption. A bad plan that the run follows faithfully can pass, and a tool failure alone does not necessarily break adherence. A missing designated span, a blank plan and a plan that comes after the actions fail. DeepEval passes with a score of 1 when it finds no plan. A run with no recorded spans is an `error`. Record order shows the order of recording, not elapsed time or causality. The verdict is pass or fail, not a score. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-plan-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "planQuality": {
         "feature": "Plan quality",
         "group": "Agents",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts the task and the plan from a recorded trace and judges whether the plan is logical, complete and efficient. It scores 1 when it finds no plan",
+          "value": "Python and TypeScript: a trace-only metric. It extracts the task and the plan from the trace, taking the plan from the thinking or reasoning of the agent, and scores how well the plan fits the task. The catalog describes the property as a plan that is logical, complete and efficient. When it finds no plan, it passes with a score of 1. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-plan-quality",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://deepeval.com/docs/metrics-introduction",
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/plan_quality/plan_quality.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"
+          ],
+          "retrieved": "2026-11-11",
+          "method": "Read the cited documentation page, the metrics catalog, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `trajectoryJudge` can grade a plan that your app records in spans, against a rubric that you write",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`agentPlanQualityV1` (`agent_plan_quality_v1`) is a recipe for `rubricJudge`. The input picker renders the canonical JSON `{ task, tools }`, and the output picker selects the public plan from `output.plan`. The judge reads no execution results and no hidden reasoning, and it does not infer a plan from later actions. The plan must be actionable and possible with the listed tools, cover the task and its prerequisites, be in a logical order and have no unnecessary step. A concise one-step plan can pass. A blank or vague plan, a missing prerequisite, an impossible capability and a dependency inversion fail. The judge assesses the plan as written, without hindsight from the outcome. A blank plan fails, and a missing `output.plan` is a caller error. A missing plan does not pass by default. DeepEval scores 1 when it finds no plan. The verdict is pass or fail, not a score. Your task returns the public plan as `output.plan`; DeepEval extracts a plan from thinking or reasoning. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-quality.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/agent-plan-quality.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes); documented behavior, not a live run",
+          "retrieved": "2026-11-11",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1833,7 +1843,7 @@
         "feature": "Goal accuracy",
         "group": "Conversations",
         "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
         "tool": {
           "value": "Python and TypeScript: extracts the goal and the steps of each interaction of a conversation, using action evidence when the turns have it, and averages a goal score and a plan score",
           "source": "https://deepeval.com/docs/metrics-goal-accuracy",
@@ -1843,15 +1853,18 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `agentTaskCompletionV1` checks every supplied success criterion against the recorded spans of one trial. It does not score plan quality or plan adherence",
+          "value": "No ready-made recipe. `agentTaskCompletionV1` checks every supplied success criterion against the recorded spans of one trial. `agentPlanQualityV1` and `agentPlanAdherenceV1` grade the plan and the execution of one trial, each with its own verdict. Nothing grades the user goals across the turns of a conversation, and trialkit has no composite that averages a goal score and a plan score",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
             "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-quality.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-adherence.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#metric-recipes"
           ],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-11",
           "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
           "verified": true
         }
@@ -1860,7 +1873,7 @@
         "feature": "Tool use over a conversation",
         "group": "Conversations",
         "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/49",
+        "plan": "https://github.com/lzehrung/trialkit/issues/50",
         "tool": {
           "value": "Python and TypeScript: takes the lower of a tool-selection score and an argument-correctness score across the interactions of a conversation. Needs turns with tools called, and the available tools",
           "source": "https://deepeval.com/docs/metrics-tool-use",

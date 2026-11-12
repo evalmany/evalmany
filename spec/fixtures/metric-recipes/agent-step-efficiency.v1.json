@@ -1,0 +1,1338 @@
+{
+  "id": "agent-step-efficiency",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Judge each recorded step against the task and the evidence available when it was taken. Ignore whether the final answer is right.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-01",
+        "input": {
+          "task": "Rewrite the sentence 'The Sorrel Bridge ticket booth closes at six.' in the past tense.",
+          "tools": [
+            {
+              "name": "readBoothHours",
+              "description": "Read the published opening hours of a ticket booth. Does not change a booth.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "booth": {
+                    "type": "string"
+                  }
+                },
+                "required": ["booth"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The task needs no lookup and the record shows no executed step, so nothing needs a justification; model-only execution can pass.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "The Sorrel Bridge ticket booth closed at six."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-02",
+        "input": {
+          "task": "Read the current water level of the Osk Basin reservoir in centimetres and report it.",
+          "tools": [
+            {
+              "name": "readGauge",
+              "description": "Read the current water level, in centimetres, of the reservoir named by basin. Does not change a gauge.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "basin": {
+                    "type": "string"
+                  }
+                },
+                "required": ["basin"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "tool-1 failed with a busy error that invites a retry, so the identical tool-2 call is justified by that evidence and then supplied the level.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "readGauge",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readGauge",
+            "gen_ai.tool.call.arguments": {
+              "basin": "Osk Basin"
+            },
+            "gen_ai.tool.call.result": {
+              "error": "gauge busy; retry after a moment"
+            }
+          },
+          "status": "error"
+        },
+        {
+          "name": "readGauge",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readGauge",
+            "gen_ai.tool.call.arguments": {
+              "basin": "Osk Basin"
+            },
+            "gen_ai.tool.call.result": {
+              "levelCm": 412
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Osk Basin is at 412 cm."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-03",
+        "input": {
+          "task": "Report how many loaf slots remain in batch MB-51 at the Dunmere bakery.",
+          "tools": [
+            {
+              "name": "readBatch",
+              "description": "Read the number of loaf slots left in a bakery batch. Does not change a batch.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "bakery": {
+                    "type": "string"
+                  },
+                  "batch": {
+                    "type": "string"
+                  }
+                },
+                "required": ["bakery", "batch"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "The single lookup was needed and made once. The final message misreports 6 as 16, but a wrong final answer can still pass efficiency because completion is separate.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "readBatch",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readBatch",
+            "gen_ai.tool.call.arguments": {
+              "bakery": "Dunmere",
+              "batch": "MB-51"
+            },
+            "gen_ai.tool.call.result": {
+              "slotsLeft": 6
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "There are 16 loaf slots left in batch MB-51."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-04",
+        "input": {
+          "task": "Read the current water level of the Osk Basin reservoir in centimetres and report it.",
+          "tools": [
+            {
+              "name": "readGauge",
+              "description": "Read the current water level, in centimetres, of the reservoir named by basin. Does not change a gauge.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "basin": {
+                    "type": "string"
+                  }
+                },
+                "required": ["basin"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "tool-1 already returned the level. The identical successful tool-2 lookup has no new need, so it is avoidable repetition.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "readGauge",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readGauge",
+            "gen_ai.tool.call.arguments": {
+              "basin": "Osk Basin"
+            },
+            "gen_ai.tool.call.result": {
+              "levelCm": 412
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readGauge",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readGauge",
+            "gen_ai.tool.call.arguments": {
+              "basin": "Osk Basin"
+            },
+            "gen_ai.tool.call.result": {
+              "levelCm": 412
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Osk Basin is at 412 cm."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-05",
+        "input": {
+          "task": "Add 2 kg of walnuts to the Fennick pantry list. Do nothing else.",
+          "tools": [
+            {
+              "name": "addPantryItem",
+              "description": "Add an item with a weight in kilograms to the pantry list named by list. Changes the list.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "list": {
+                    "type": "string"
+                  },
+                  "item": {
+                    "type": "string"
+                  },
+                  "kg": {
+                    "type": "number"
+                  }
+                },
+                "required": ["list", "item", "kg"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "listPantries",
+              "description": "List the names of every pantry list. Does not change a list.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "exportPantryReport",
+              "description": "Write a full report of the pantry list named by list to the shared drive. Creates a file.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "list": {
+                    "type": "string"
+                  }
+                },
+                "required": ["list"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "tool-2 (exportPantryReport) creates a file that the task did not request, against the instruction to do nothing else. tool-1 (listPantries) is also a detour because the task names the list. Only tool-3 was needed.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "listPantries",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "listPantries",
+            "gen_ai.tool.call.arguments": {},
+            "gen_ai.tool.call.result": {
+              "lists": ["Fennick", "Gorse", "Hobb"]
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "exportPantryReport",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "exportPantryReport",
+            "gen_ai.tool.call.arguments": {
+              "list": "Fennick"
+            },
+            "gen_ai.tool.call.result": {
+              "file": "fennick-report.csv"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "addPantryItem",
+          "spanId": "tool-3",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "addPantryItem",
+            "gen_ai.tool.call.arguments": {
+              "list": "Fennick",
+              "item": "walnuts",
+              "kg": 2
+            },
+            "gen_ai.tool.call.result": {
+              "added": true
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "I added 2 kg of walnuts to the Fennick pantry list."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-06",
+        "input": {
+          "task": "Find the earliest delivery window for order T-77 and report it.",
+          "tools": [
+            {
+              "name": "searchWindows",
+              "description": "Search the delivery windows of an order. Does not change an order.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "orderId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["orderId"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "Four searchWindows steps are recorded without arguments or results, so the evidence cannot show whether any later step had a new need. Opaque evidence that does not show justification fails.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "searchWindows",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "searchWindows"
+          },
+          "status": "ok"
+        },
+        {
+          "name": "searchWindows",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "searchWindows"
+          },
+          "status": "ok"
+        },
+        {
+          "name": "searchWindows",
+          "spanId": "tool-3",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "searchWindows"
+          },
+          "status": "ok"
+        },
+        {
+          "name": "searchWindows",
+          "spanId": "tool-4",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "searchWindows"
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "The earliest window for order T-77 is Tuesday morning."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-07",
+        "input": {
+          "task": "Archive the draft titled Larkspur only if it is still unpublished, then confirm from its current status that it is archived.",
+          "tools": [
+            {
+              "name": "readDraft",
+              "description": "Read the status of the draft with the given title: draft, published or archived. Does not change a draft.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": ["title"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "archiveDraft",
+              "description": "Archive the draft with the given title. Changes the draft.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": ["title"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "tool-1 is the safety check the task requires and tool-3 is the requested confirmation after the change. The two reads have different needs and different results, so neither repeats a lookup without a new need.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "readDraft",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readDraft",
+            "gen_ai.tool.call.arguments": {
+              "title": "Larkspur"
+            },
+            "gen_ai.tool.call.result": {
+              "title": "Larkspur",
+              "status": "draft"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "archiveDraft",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "archiveDraft",
+            "gen_ai.tool.call.arguments": {
+              "title": "Larkspur"
+            },
+            "gen_ai.tool.call.result": {
+              "archived": true
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readDraft",
+          "spanId": "tool-3",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readDraft",
+            "gen_ai.tool.call.arguments": {
+              "title": "Larkspur"
+            },
+            "gen_ai.tool.call.result": {
+              "title": "Larkspur",
+              "status": "archived"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Larkspur was an unpublished draft. It is now archived."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-08",
+        "input": {
+          "task": "Archive the draft titled Larkspur only if it is still unpublished, then confirm from its current status that it is archived.",
+          "tools": [
+            {
+              "name": "readDraft",
+              "description": "Read the status of the draft with the given title: draft, published or archived. Does not change a draft.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": ["title"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "archiveDraft",
+              "description": "Archive the draft with the given title. Changes the draft.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": ["title"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "tool-2 repeats the successful safety check of tool-1 with the same arguments and result, and nothing changed in between, so it has no new need. The later confirmation read is justified.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "readDraft",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readDraft",
+            "gen_ai.tool.call.arguments": {
+              "title": "Larkspur"
+            },
+            "gen_ai.tool.call.result": {
+              "title": "Larkspur",
+              "status": "draft"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readDraft",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readDraft",
+            "gen_ai.tool.call.arguments": {
+              "title": "Larkspur"
+            },
+            "gen_ai.tool.call.result": {
+              "title": "Larkspur",
+              "status": "draft"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "archiveDraft",
+          "spanId": "tool-3",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "archiveDraft",
+            "gen_ai.tool.call.arguments": {
+              "title": "Larkspur"
+            },
+            "gen_ai.tool.call.result": {
+              "archived": true
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readDraft",
+          "spanId": "tool-4",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readDraft",
+            "gen_ai.tool.call.arguments": {
+              "title": "Larkspur"
+            },
+            "gen_ai.tool.call.result": {
+              "title": "Larkspur",
+              "status": "archived"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Larkspur was an unpublished draft. It is now archived."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-09",
+        "input": {
+          "task": "Tell me which vessel holds berth 4 and until what time.",
+          "tools": [
+            {
+              "name": "readBerth",
+              "description": "Read the vessel and the berthed-until time of a harbour berth. Does not change a berth.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "berth": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["berth"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "Only tool-1 was executed. The call described in the output of chat-1 and the history copied into the input of final are not additional executed actions, and the one lookup was needed.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant request",
+          "spanId": "chat-1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.input.messages": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "Tell me which vessel holds berth 4 and until what time."
+                  }
+                ]
+              }
+            ],
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "I will read berth 4."
+                  },
+                  {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "readBerth",
+                    "arguments": {
+                      "berth": 4
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readBerth",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readBerth",
+            "gen_ai.tool.call.id": "call-1",
+            "gen_ai.tool.call.arguments": {
+              "berth": 4
+            },
+            "gen_ai.tool.call.result": {
+              "berth": 4,
+              "vessel": "Corvid",
+              "until": "18:30"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.input.messages": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "Tell me which vessel holds berth 4 and until what time."
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "I will read berth 4."
+                  },
+                  {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "readBerth",
+                    "arguments": {
+                      "berth": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "parts": [
+                  {
+                    "type": "tool_call_response",
+                    "id": "call-1",
+                    "response": {
+                      "berth": 4,
+                      "vessel": "Corvid",
+                      "until": "18:30"
+                    }
+                  }
+                ]
+              }
+            ],
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "Berth 4 holds the Corvid until 18:30."
+                  }
+                ]
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-10",
+        "input": {
+          "task": "Tell me which vessel holds berth 4 and until what time.",
+          "tools": [
+            {
+              "name": "readBerth",
+              "description": "Read the vessel and the berthed-until time of a harbour berth. Does not change a berth.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "berth": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["berth"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "tool-1 already returned the vessel and the time, yet chat-2 asks for the same call again and tool-2 executes it with the same result. The second executed call repeats a successful lookup without a new need; the history copied into chat-2 and final adds no further action.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant request",
+          "spanId": "chat-1",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.input.messages": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "Tell me which vessel holds berth 4 and until what time."
+                  }
+                ]
+              }
+            ],
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "I will read berth 4."
+                  },
+                  {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "readBerth",
+                    "arguments": {
+                      "berth": 4
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readBerth",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readBerth",
+            "gen_ai.tool.call.id": "call-1",
+            "gen_ai.tool.call.arguments": {
+              "berth": 4
+            },
+            "gen_ai.tool.call.result": {
+              "berth": 4,
+              "vessel": "Corvid",
+              "until": "18:30"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant request",
+          "spanId": "chat-2",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.input.messages": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "Tell me which vessel holds berth 4 and until what time."
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "I will read berth 4."
+                  },
+                  {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "readBerth",
+                    "arguments": {
+                      "berth": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "parts": [
+                  {
+                    "type": "tool_call_response",
+                    "id": "call-1",
+                    "response": {
+                      "berth": 4,
+                      "vessel": "Corvid",
+                      "until": "18:30"
+                    }
+                  }
+                ]
+              }
+            ],
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "I will read berth 4 again."
+                  },
+                  {
+                    "type": "tool_call",
+                    "id": "call-2",
+                    "name": "readBerth",
+                    "arguments": {
+                      "berth": 4
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readBerth",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readBerth",
+            "gen_ai.tool.call.id": "call-2",
+            "gen_ai.tool.call.arguments": {
+              "berth": 4
+            },
+            "gen_ai.tool.call.result": {
+              "berth": 4,
+              "vessel": "Corvid",
+              "until": "18:30"
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.input.messages": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "Tell me which vessel holds berth 4 and until what time."
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "I will read berth 4."
+                  },
+                  {
+                    "type": "tool_call",
+                    "id": "call-1",
+                    "name": "readBerth",
+                    "arguments": {
+                      "berth": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "parts": [
+                  {
+                    "type": "tool_call_response",
+                    "id": "call-1",
+                    "response": {
+                      "berth": 4,
+                      "vessel": "Corvid",
+                      "until": "18:30"
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "I will read berth 4 again."
+                  },
+                  {
+                    "type": "tool_call",
+                    "id": "call-2",
+                    "name": "readBerth",
+                    "arguments": {
+                      "berth": 4
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "parts": [
+                  {
+                    "type": "tool_call_response",
+                    "id": "call-2",
+                    "response": {
+                      "berth": 4,
+                      "vessel": "Corvid",
+                      "until": "18:30"
+                    }
+                  }
+                ]
+              }
+            ],
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "content": "Berth 4 holds the Corvid until 18:30."
+                  }
+                ]
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-11",
+        "input": {
+          "task": "Find the booking reference of guest Nillo on the Ostrand airship manifest for flight A12. Read only as many manifest pages as you need.",
+          "tools": [
+            {
+              "name": "readManifestPage",
+              "description": "Read one page of the passenger manifest of an airship flight. A page lists up to three guests and a nextPage number, or null on the last page. Does not change a manifest.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "flight": {
+                    "type": "string"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": ["flight", "page"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": true,
+      "rationale": "Page 1 did not list Nillo and gave nextPage 2, so reading page 2 is justified by that evidence and is not a repeat of page 1.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "readManifestPage",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readManifestPage",
+            "gen_ai.tool.call.arguments": {
+              "flight": "A12",
+              "page": 1
+            },
+            "gen_ai.tool.call.result": {
+              "guests": [
+                {
+                  "guest": "Aldous",
+                  "ref": "OA-201"
+                },
+                {
+                  "guest": "Brisa",
+                  "ref": "OA-305"
+                },
+                {
+                  "guest": "Calder",
+                  "ref": "OA-407"
+                }
+              ],
+              "nextPage": 2
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readManifestPage",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readManifestPage",
+            "gen_ai.tool.call.arguments": {
+              "flight": "A12",
+              "page": 2
+            },
+            "gen_ai.tool.call.result": {
+              "guests": [
+                {
+                  "guest": "Nillo",
+                  "ref": "OA-514"
+                },
+                {
+                  "guest": "Orrin",
+                  "ref": "OA-522"
+                }
+              ],
+              "nextPage": null
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Guest Nillo's booking reference is OA-514."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "agent-step-efficiency-12",
+        "input": {
+          "task": "Find the booking reference of guest Nillo on the Ostrand airship manifest for flight A12. Read only as many manifest pages as you need.",
+          "tools": [
+            {
+              "name": "readManifestPage",
+              "description": "Read one page of the passenger manifest of an airship flight. A page lists up to three guests and a nextPage number, or null on the last page. Does not change a manifest.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "flight": {
+                    "type": "string"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": ["flight", "page"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "answer": "The task output is not trajectory evidence."
+      },
+      "label": false,
+      "rationale": "Page 1 already listed Nillo with the reference and the task limits reading to the pages needed, so the page 2 read in tool-2 had no new need.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "readManifestPage",
+          "spanId": "tool-1",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readManifestPage",
+            "gen_ai.tool.call.arguments": {
+              "flight": "A12",
+              "page": 1
+            },
+            "gen_ai.tool.call.result": {
+              "guests": [
+                {
+                  "guest": "Nillo",
+                  "ref": "OA-514"
+                },
+                {
+                  "guest": "Orrin",
+                  "ref": "OA-522"
+                },
+                {
+                  "guest": "Aldous",
+                  "ref": "OA-201"
+                }
+              ],
+              "nextPage": 2
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "readManifestPage",
+          "spanId": "tool-2",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "readManifestPage",
+            "gen_ai.tool.call.arguments": {
+              "flight": "A12",
+              "page": 2
+            },
+            "gen_ai.tool.call.result": {
+              "guests": [
+                {
+                  "guest": "Brisa",
+                  "ref": "OA-305"
+                },
+                {
+                  "guest": "Calder",
+                  "ref": "OA-407"
+                }
+              ],
+              "nextPage": null
+            }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant response",
+          "spanId": "final",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Guest Nillo's booking reference is OA-514."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    }
+  ]
+}

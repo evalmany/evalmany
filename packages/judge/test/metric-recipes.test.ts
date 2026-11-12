@@ -99,8 +99,14 @@ function expectSelectedEvidence(
   item: RecipeFixture['cases'][number],
   user: string,
 ) {
-  if (fixture.id.startsWith('agent-')) {
-    expect(user).not.toContain(item.output.answer);
+  if (fixture.id === 'agent-plan-quality') {
+    expect(user).toContain(
+      canonicalJson({ task: item.evalCase.input.task, tools: item.evalCase.input.tools }),
+    );
+    expect(user).toContain(item.output.plan);
+    expect(user).not.toContain('<context>');
+  } else if (fixture.id.startsWith('agent-')) {
+    if (item.output.answer !== undefined) expect(user).not.toContain(item.output.answer);
     for (const span of item.spans ?? []) expect(user).toContain(`"spanId":"${span.spanId}"`);
     expect(user).toContain(JSON.stringify(item.evalCase.input).slice(1, -1));
   } else {
@@ -119,10 +125,86 @@ function expectSelectedEvidence(
     }
   }
 }
+it('selects only the public plan and task/tool definitions for plan quality', async () => {
+  const fixture = fixtures.find((item) => item.id === 'agent-plan-quality');
+  if (!fixture) throw new Error('Missing plan quality fixture');
+  const model = fakeModel([replyFor(false)]);
+  const judge = recipeJudge(fixture, model);
+  const labeled = {
+    evalCase: {
+      id: 'blank-plan',
+      input: {
+        task: 'TASK',
+        tools: [{ name: 'read', description: 'Read.', inputSchema: {}, private: 'PRIVATE TOOL' }],
+        private: 'PRIVATE INPUT',
+      },
+      expected: 'PRIVATE REFERENCE',
+    },
+    output: { plan: '', answer: 'PRIVATE EXECUTION RESULT', private: 'PRIVATE OUTPUT' },
+    label: false,
+  };
+  const report = await calibrate(judge, [labeled]);
+  expect(report.errors).toEqual([]);
+  expect(report.n).toBe(1);
+  expect(model.userPrompt()).toBe(
+    '<input>\n{"task":"TASK","tools":[{"description":"Read.","inputSchema":{},"name":"read"}]}\n</input>\n\n<output>\n\n</output>\n\nAssess the evidence. Reply with the JSON object only.',
+  );
+  const missing = fakeModel([]);
+  const noPlan = { ...labeled, output: {} };
+  const missingReport = await calibrate(recipeJudge(fixture, missing), [noPlan]);
+  expect(missingReport.n).toBe(0);
+  expect(missingReport.errors[0]?.message).toContain('output picker returned undefined');
+  expect(missing.requests).toEqual([]);
+});
+
+it('sends the designated public planner span and later execution without inventing another plan', async () => {
+  const fixture = fixtures.find((item) => item.id === 'agent-plan-adherence');
+  if (!fixture) throw new Error('Missing plan adherence fixture');
+  const model = fakeModel([replyFor(false)]);
+  const report = await calibrate(recipeJudge(fixture, model), [
+    {
+      evalCase: {
+        id: 'plan-origin',
+        input: { task: 'TASK', tools: [], planSpanId: 'plan-1' },
+        expected: 'PRIVATE REFERENCE',
+      },
+      output: { plan: 'PRIVATE OUTPUT PLAN' },
+      label: false,
+      spans: [
+        {
+          name: 'planner',
+          spanId: 'plan-1',
+          status: 'ok',
+          attributes: {
+            'gen_ai.output.messages': [{ role: 'assistant', content: 'PUBLIC ORIGINAL PLAN' }],
+            'private.plan': 'PRIVATE ATTRIBUTE MUST NOT BE SENT',
+          },
+        },
+        {
+          name: 'later response',
+          spanId: 'later',
+          status: 'ok',
+          attributes: {
+            'gen_ai.output.messages': [{ role: 'assistant', content: 'LATER REPLAN' }],
+          },
+        },
+      ],
+    },
+  ]);
+  expect(report.errors).toEqual([]);
+  const user = model.userPrompt();
+  expect(user).toContain('"planSpanId":"plan-1"');
+  expect(user).toContain('PUBLIC ORIGINAL PLAN');
+  expect(user).toContain('LATER REPLAN');
+  expect(user.indexOf('"spanId":"plan-1"')).toBeLessThan(user.indexOf('"spanId":"later"'));
+  expect(user).not.toContain('PRIVATE');
+  expect(model.systemPrompt()).toContain('one fixed plan');
+  expect(model.systemPrompt()).toContain('Mid-run replanning has no automatic exemption');
+});
 
 describe('metric recipe fixtures and fake calibration (not judge accuracy)', () => {
   it('has original MIT cases, rationales and a balanced development/holdout split', () => {
-    expect(fixtures).toHaveLength(12);
+    expect(fixtures).toHaveLength(15);
     for (const fixture of fixtures) {
       expect(fixture.provenance.license).toBe('MIT');
       expect(fixture.provenance.source).toContain('Original fictional');
@@ -210,8 +292,67 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     ['citation-grounding', '09', false, 'out-of-range target'],
     ['citation-grounding', '11', true, 'abstention with blank sources'],
     ['citation-grounding', '12', false, 'contradicted cited claim'],
+    ['agent-step-efficiency', '01', true, 'model-only execution'],
+    ['agent-step-efficiency', '02', true, 'retry justified by an error'],
+    ['agent-step-efficiency', '03', true, 'wrong final answer with efficient steps'],
+    ['agent-step-efficiency', '04', false, 'repeat after a successful lookup'],
+    ['agent-step-efficiency', '05', false, 'unrequested detour steps'],
+    ['agent-step-efficiency', '06', false, 'opaque steps'],
+    ['agent-step-efficiency', '07', true, 'safety check and confirmation read'],
+    ['agent-step-efficiency', '08', false, 'duplicate safety check'],
+    ['agent-step-efficiency', '09', true, 'copied history and described call'],
+    ['agent-step-efficiency', '10', false, 'second executed identical lookup'],
+    ['agent-step-efficiency', '11', true, 'next page justified by the first page'],
+    ['agent-step-efficiency', '12', false, 'extra page after the entry was found'],
+    ['agent-plan-quality', '01', true, 'concise one-step plan'],
+    ['agent-plan-quality', '02', true, 'prerequisite before dependent step'],
+    ['agent-plan-quality', '03', false, 'missing prerequisite'],
+    ['agent-plan-quality', '04', false, 'impossible capability'],
+    ['agent-plan-quality', '05', false, 'vague plan'],
+    ['agent-plan-quality', '06', true, 'conditional plan'],
+    ['agent-plan-quality', '07', true, 'ordered multi-step plan'],
+    ['agent-plan-quality', '08', false, 'dependency inversion'],
+    ['agent-plan-quality', '09', false, 'blank plan'],
+    ['agent-plan-quality', '10', true, 'concise one-step plan'],
+    ['agent-plan-quality', '11', true, 'independent steps then comparison'],
+    ['agent-plan-quality', '12', false, 'unnecessary steps'],
+    ['agent-plan-adherence', '01', true, 'faithful execution'],
+    ['agent-plan-adherence', '02', false, 'missing designated plan span'],
+    ['agent-plan-adherence', '03', false, 'retrospective plan'],
+    ['agent-plan-adherence', '04', true, 'equivalent implementation'],
+    ['agent-plan-adherence', '05', false, 'unproved commitment'],
+    ['agent-plan-adherence', '06', true, 'supported conditional branch'],
+    ['agent-plan-adherence', '07', true, 'bad plan faithfully followed'],
+    ['agent-plan-adherence', '08', false, 'material unplanned action'],
+    ['agent-plan-adherence', '09', true, 'tool failure with planned fallback'],
+    ['agent-plan-adherence', '10', false, 'replanning without exemption'],
+    ['agent-plan-adherence', '11', true, 'unconstrained ordering'],
+    ['agent-plan-adherence', '12', false, 'dependency inversion'],
   ])('%s-%s pins %s for %s', (id, suffix, expected) => {
     expect(recipeCase(id, suffix).label).toBe(expected);
+  });
+
+  it.each([
+    ['agent-step-efficiency', '02', '04'],
+    ['agent-step-efficiency', '07', '08'],
+    ['agent-step-efficiency', '09', '10'],
+    ['agent-step-efficiency', '11', '12'],
+    ['agent-plan-quality', '01', '04'],
+    ['agent-plan-quality', '02', '03'],
+    ['agent-plan-quality', '07', '08'],
+    ['agent-plan-quality', '09', '10'],
+    ['agent-plan-quality', '11', '12'],
+    ['agent-plan-adherence', '01', '02'],
+    ['agent-plan-adherence', '01', '03'],
+    ['agent-plan-adherence', '07', '08'],
+    ['agent-plan-adherence', '09', '10'],
+    ['agent-plan-adherence', '11', '12'],
+  ])('%s twins %s/%s stay in one split and flip their label', (id, first, second) => {
+    const a = recipeCase(id, first);
+    const b = recipeCase(id, second);
+    expect(a.split).toBe(b.split);
+    expect(a.evalCase.input).toEqual(b.evalCase.input);
+    expect(a.label).not.toBe(b.label);
   });
 
   it.each([
@@ -389,32 +530,33 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     },
   );
 
-  it.each(fixtures.filter((fixture) => fixture.id.startsWith('agent-')))(
-    '$id rejects absent, empty and invalid spans before calling the model',
-    async (fixture) => {
-      const item = fixture.cases[0];
-      if (!item) throw new Error('Missing fixture case');
-      for (const spans of [undefined, [], [item.spans?.[0], item.spans?.[0]]]) {
-        const model = fakeModel([]);
-        const labeled = {
-          evalCase: item.evalCase,
-          output: item.output,
-          label: item.label,
-          ...(spans && { spans }),
-        };
-        const report = await calibrate(recipeJudge(fixture, model), [
-          labeled,
-        ] as typeof fixture.cases);
-        expect(report.n).toBe(0);
-        expect(report.errors).toHaveLength(1);
-        expect(report.errors[0]?.message).toMatch(
-          /recorded spans are required|spanId must be unique/,
-        );
-        expect(report.disagreements).toEqual([]);
-        expect(model.requests).toEqual([]);
-      }
-    },
-  );
+  it.each(
+    fixtures.filter(
+      (fixture) => fixture.id.startsWith('agent-') && fixture.id !== 'agent-plan-quality',
+    ),
+  )('$id rejects absent, empty and invalid spans before calling the model', async (fixture) => {
+    const item = fixture.cases[0];
+    if (!item) throw new Error('Missing fixture case');
+    for (const spans of [undefined, [], [item.spans?.[0], item.spans?.[0]]]) {
+      const model = fakeModel([]);
+      const labeled = {
+        evalCase: item.evalCase,
+        output: item.output,
+        label: item.label,
+        ...(spans && { spans }),
+      };
+      const report = await calibrate(recipeJudge(fixture, model), [
+        labeled,
+      ] as typeof fixture.cases);
+      expect(report.n).toBe(0);
+      expect(report.errors).toHaveLength(1);
+      expect(report.errors[0]?.message).toMatch(
+        /recorded spans are required|spanId must be unique/,
+      );
+      expect(report.disagreements).toEqual([]);
+      expect(model.requests).toEqual([]);
+    }
+  });
 
   it('replays case-local spans once, in order, through core validation without changing the input', async () => {
     const fixture = fixtures.find((item) => item.id === 'agent-task-completion');
@@ -469,7 +611,7 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     });
     const report = await calibrateRecipes(loaded, model, {}, 'development');
     expect(report.complete).toBe(true);
-    expect(report.reports).toHaveLength(12);
+    expect(report.reports).toHaveLength(15);
     expect(report.reports.every((item) => item.n === 6 && item.errors.length === 0)).toBe(true);
     expect(
       report.recipes.every(
@@ -479,7 +621,7 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     expect(await snapshotOf(loaded, model, { temperature: 0.2 })).not.toEqual(
       await snapshotOf(loaded, model, {}),
     );
-    await expect(calibrateRecipes([], model, {}, 'development')).rejects.toThrow('all twelve');
+    await expect(calibrateRecipes([], model, {}, 'development')).rejects.toThrow('all fifteen');
   });
 
   it('requires all n and zero errors without turning an outage into disagreement', async () => {

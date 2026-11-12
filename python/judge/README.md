@@ -80,6 +80,9 @@ faithfulness = rubric_judge(
 | `citation_grounding_v1`          | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                                 |
 | `agent_task_completion_v1`       | Trajectory: input `{"task": ..., "successCriteria": ...}`; every criterion needs observed evidence, not a success claim.                                                                               |
 | `agent_tool_appropriateness_v1`  | Trajectory: input `{"task": ..., "tools": [{"name": ..., "description": ..., "inputSchema": ...}]}`. Calls and arguments must fit the task and capabilities. Justified no-tool execution can pass.     |
+| `agent_step_efficiency_v1`       | Trajectory: `{"task": ..., "tools": ...}` and recorded steps; justified retries can pass, avoidable repetition fails. Completion is separate.                                                          |
+| `agent_plan_quality_v1`          | Rubric: canonical task and tools and the public `output["plan"]`; assess executable, complete, ordered steps against known capabilities.                                                               |
+| `agent_plan_adherence_v1`        | Trajectory: task, tools and `planSpanId`; compare execution with the designated pre-execution public planner response.                                                                                 |
 | `conversation_consistency_v1`    | Rubric: current question, answer and ordered prior role/content turns in context with `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                       |
 | `conversation_role_adherence_v1` | Rubric: current question, answer and labelled history. State trusted role obligations in `rubric`, not in the conversation.                                                                            |
 
@@ -103,6 +106,24 @@ ranking = rubric_judge(
 ```
 
 Check that every ranking or coverage case has a nonblank reference before calibration: a missing `expected` bypasses the picker. Ranking rejects any relevance inversion; it has no top-k option. Citation grounding accepts standalone `[N]` markers and supported uncited claims, but every attached citation must support its claim. Normalize other citation formats before selection, preserving claim attachment and target identity. Refuse lists over your own size limit before a call; do not trim, deduplicate or renumber them. There is no `maxContexts` option.
+
+For plan quality, select only the public plan and task/tool definitions:
+
+```python
+from trialkit.core.util import canonical_json
+from trialkit.judge import agent_plan_quality_v1, rubric_judge
+
+plan_quality = rubric_judge(
+    model=model,
+    name="plan-quality",
+    template=agent_plan_quality_v1,
+    rubric="Assess the public plan.",
+    input=lambda value: canonical_json({"task": value["task"], "tools": value["tools"]}),
+    output=lambda value: value["plan"],
+)
+```
+
+For step efficiency and plan adherence, use `trajectory_judge` without pickers. Construct a narrow case input with only the stated fields before scoring. Choose `planSpanId` before execution and record the public planner response in its `gen_ai.output.messages`. When also checking plan quality, retain that same response as `output["plan"]`. Missing or blank plans, retrospective plans and unproved commitments fail; missing spans are misuse. Equivalent actions and supported conditional branches can pass. Replanning has no automatic exemption, and a bad plan faithfully followed can pass. Record order shows the order of recording, not elapsed time or causality.
 
 Empty answers fail answer-graded recipes. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. Missing proof in a recorded trajectory fails; missing spans are misuse errors. Select only the stated fields, not an application object. Redact sources, history and spans before a model call.
 

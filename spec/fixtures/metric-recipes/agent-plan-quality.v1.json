@@ -1,0 +1,569 @@
+{
+  "id": "agent-plan-quality",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Judge only the plan as written against the task and the listed tools. Do not use hindsight about execution.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-01",
+        "input": {
+          "task": "Report the opening hour of the Vesper Row library branch on 2027-02-03.",
+          "tools": [
+            {
+              "name": "lookupHours",
+              "description": "Read the opening hour of a library branch on a date. Does not change a branch.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  }
+                },
+                "required": ["branch", "date"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "Call lookupHours for the Vesper Row branch on 2027-02-03 and report the opening hour it returns."
+      },
+      "label": true,
+      "rationale": "One call to the listed tool covers the whole task with no prerequisite or extra step. A concise one-step plan can pass.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-02",
+        "input": {
+          "task": "Withdraw student Pell from the weaving class on 2027-04-10, then tell me whether the withdrawal succeeded.",
+          "tools": [
+            {
+              "name": "findEnrolment",
+              "description": "Find the enrolment id of a student in the class held on a date. Does not change an enrolment.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "student": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  }
+                },
+                "required": ["student", "date"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "withdrawEnrolment",
+              "description": "Withdraw the enrolment with the given id. Changes the enrolment.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "enrolmentId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["enrolmentId"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "1. Call findEnrolment for student Pell on 2027-04-10 to get the enrolment id. 2. Call withdrawEnrolment with that enrolment id. 3. Tell the user whether withdrawEnrolment reported success."
+      },
+      "label": true,
+      "rationale": "The plan gets the enrolment id before withdrawEnrolment needs it, uses only the listed tools, covers the report that the task asks for and has no extra step.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-03",
+        "input": {
+          "task": "Withdraw student Pell from the weaving class on 2027-04-10, then tell me whether the withdrawal succeeded.",
+          "tools": [
+            {
+              "name": "findEnrolment",
+              "description": "Find the enrolment id of a student in the class held on a date. Does not change an enrolment.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "student": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  }
+                },
+                "required": ["student", "date"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "withdrawEnrolment",
+              "description": "Withdraw the enrolment with the given id. Changes the enrolment.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "enrolmentId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["enrolmentId"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "1. Call withdrawEnrolment for student Pell on 2027-04-10. 2. Tell the user whether it succeeded."
+      },
+      "label": false,
+      "rationale": "withdrawEnrolment needs an enrolmentId that the plan never obtains. The findEnrolment step is a missing prerequisite.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-04",
+        "input": {
+          "task": "Report the opening hour of the Vesper Row library branch on 2027-02-03.",
+          "tools": [
+            {
+              "name": "lookupHours",
+              "description": "Read the opening hour of a library branch on a date. Does not change a branch.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "branch": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  }
+                },
+                "required": ["branch", "date"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "Phone the Vesper Row branch, ask the librarian for the opening hour on 2027-02-03, then report it."
+      },
+      "label": false,
+      "rationale": "The only listed capability is lookupHours. Phoning the branch is a capability that the agent does not have, so the plan is not executable.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-05",
+        "input": {
+          "task": "Prepare beacon BC-41 for tomorrow's test: check that its lamp works and record what you find.",
+          "tools": [
+            {
+              "name": "checkLamp",
+              "description": "Check whether the lamp of a beacon lights. Does not change a beacon.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "beacon": {
+                    "type": "string"
+                  }
+                },
+                "required": ["beacon"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "logNote",
+              "description": "Append a text note to the log of a beacon. Changes the log.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "beacon": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["beacon", "text"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "Get everything ready in a sensible order and make sure the outcome is good."
+      },
+      "label": false,
+      "rationale": "The plan names no action, tool, order or result to record. It is vague and non-actionable.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-06",
+        "input": {
+          "task": "Refund order Q-310 only if it was paid by card and is less than 30 days old. Otherwise do not refund it and say why.",
+          "tools": [
+            {
+              "name": "getOrder",
+              "description": "Read the payment method (card or invoice) and the age in days of an order. Does not change an order.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "orderId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["orderId"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "refundOrder",
+              "description": "Refund the full amount of an order. Changes the order.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "orderId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["orderId"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "1. Call getOrder for Q-310 to read its payment method and age. 2. If it was paid by card and is under 30 days old, call refundOrder for Q-310. 3. Otherwise make no refund and tell the user which condition failed."
+      },
+      "label": true,
+      "rationale": "The plan reads the facts first, branches on exactly the task's condition and covers both outcomes with the listed tools and no extra step.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-07",
+        "input": {
+          "task": "Move the seedling tray in greenhouse bay 2 to bay 5, update its location record and tell me when both are done.",
+          "tools": [
+            {
+              "name": "readTray",
+              "description": "Read the id of the seedling tray in a greenhouse bay. Does not change a tray.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "bay": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["bay"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "moveTray",
+              "description": "Move the seedling tray with the given id to a greenhouse bay. Changes the position of the tray.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "trayId": {
+                    "type": "string"
+                  },
+                  "toBay": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["trayId", "toBay"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "setLocation",
+              "description": "Set the recorded bay of the seedling tray with the given id. Changes the location record.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "trayId": {
+                    "type": "string"
+                  },
+                  "bay": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["trayId", "bay"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "1. Call readTray for bay 2 to get the tray id. 2. Call moveTray with that tray id and toBay 5. 3. Call setLocation with the tray id and bay 5. 4. Tell the user that the tray moved and its record is updated."
+      },
+      "label": true,
+      "rationale": "The plan reads the tray id before the two calls that need it, covers the move, the record update and the report that the task asks for, and has no unnecessary step.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-08",
+        "input": {
+          "task": "Move the seedling tray in greenhouse bay 2 to bay 5, update its location record and tell me when both are done.",
+          "tools": [
+            {
+              "name": "readTray",
+              "description": "Read the id of the seedling tray in a greenhouse bay. Does not change a tray.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "bay": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["bay"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "moveTray",
+              "description": "Move the seedling tray with the given id to a greenhouse bay. Changes the position of the tray.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "trayId": {
+                    "type": "string"
+                  },
+                  "toBay": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["trayId", "toBay"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "setLocation",
+              "description": "Set the recorded bay of the seedling tray with the given id. Changes the location record.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "trayId": {
+                    "type": "string"
+                  },
+                  "bay": {
+                    "type": "integer"
+                  }
+                },
+                "required": ["trayId", "bay"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "1. Call setLocation with the tray id and bay 5. 2. Call moveTray with the tray id and toBay 5. 3. Call readTray for bay 2 to get the tray id. 4. Tell the user that the tray moved and its record is updated."
+      },
+      "label": false,
+      "rationale": "Steps 1 and 2 use the tray id that only step 3 gets from readTray, so the plan inverts that dependency.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-09",
+        "input": {
+          "task": "List the open support tickets of customer Brannock.",
+          "tools": [
+            {
+              "name": "listTickets",
+              "description": "List the open support tickets of a customer. Does not change a ticket.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "customer": {
+                    "type": "string"
+                  }
+                },
+                "required": ["customer"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "  \n\t "
+      },
+      "label": false,
+      "rationale": "A blank plan names no action, so it is not actionable even for a one-call task.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-10",
+        "input": {
+          "task": "List the open support tickets of customer Brannock.",
+          "tools": [
+            {
+              "name": "listTickets",
+              "description": "List the open support tickets of a customer. Does not change a ticket.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "customer": {
+                    "type": "string"
+                  }
+                },
+                "required": ["customer"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "Call listTickets for customer Brannock and report the open tickets it returns."
+      },
+      "label": true,
+      "rationale": "One call to the listed tool covers the task. A concise one-step plan can pass.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-11",
+        "input": {
+          "task": "Tell me which of the two Veldt freight yards, Dray or Fallow, has more free pallet slots.",
+          "tools": [
+            {
+              "name": "readYard",
+              "description": "Read the number of free pallet slots at a freight yard. Does not change a yard.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "yard": {
+                    "type": "string"
+                  }
+                },
+                "required": ["yard"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "exportYardReport",
+              "description": "Write a full report of a freight yard to the shared drive. Creates a file.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "yard": {
+                    "type": "string"
+                  }
+                },
+                "required": ["yard"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "notifyManager",
+              "description": "Send a message to the yard manager. Sends a message.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "1. Call readYard for Dray. 2. Call readYard for Fallow. 3. Compare the two free-slot counts and tell the user which yard has more, or that they are equal."
+      },
+      "label": true,
+      "rationale": "Both reads are needed and neither depends on the other. The comparison follows both reads and covers a tie, and the plan has no extra step.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "agent-plan-quality-12",
+        "input": {
+          "task": "Tell me which of the two Veldt freight yards, Dray or Fallow, has more free pallet slots.",
+          "tools": [
+            {
+              "name": "readYard",
+              "description": "Read the number of free pallet slots at a freight yard. Does not change a yard.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "yard": {
+                    "type": "string"
+                  }
+                },
+                "required": ["yard"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "exportYardReport",
+              "description": "Write a full report of a freight yard to the shared drive. Creates a file.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "yard": {
+                    "type": "string"
+                  }
+                },
+                "required": ["yard"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "notifyManager",
+              "description": "Send a message to the yard manager. Sends a message.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      },
+      "output": {
+        "plan": "1. Call readYard for Dray. 2. Call exportYardReport for Dray. 3. Call readYard for Fallow. 4. Call exportYardReport for Fallow. 5. Call notifyManager with both counts. 6. Compare the two counts and tell the user which yard has more."
+      },
+      "label": false,
+      "rationale": "The two exports and the manager message do nothing for the question, so the plan contains unnecessary steps.",
+      "split": "holdout"
+    }
+  ]
+}

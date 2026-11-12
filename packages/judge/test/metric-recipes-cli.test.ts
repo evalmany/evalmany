@@ -101,6 +101,229 @@ function runCalibration(directory: string, modulePath: string) {
 
 describe('person-run metric CLI with a local fake model only', () => {
   it.each([
+    ['agent-step-efficiency', 'row.evalCase.input.task = 3'],
+    ['agent-step-efficiency', "row.evalCase.input.tools = 'not an array'"],
+    [
+      'agent-step-efficiency',
+      "row.evalCase.input.tools = [{ name: 'x', description: 'x', inputSchema: null }]",
+    ],
+    ['agent-step-efficiency', 'row.spans = []'],
+    ['agent-step-efficiency', 'row.spans = null'],
+    ['agent-step-efficiency', "row.spans[0].status = 'invalid'"],
+    ['agent-step-efficiency', 'row.spans[0].attributes = null'],
+    ['agent-plan-adherence', 'row.spans.push(row.spans[0])'],
+    ['agent-plan-quality', 'delete row.output.plan'],
+    ['agent-plan-quality', 'row.output.plan = 42'],
+    ['agent-plan-quality', 'row.spans = {}'],
+    ['agent-plan-adherence', 'delete row.evalCase.input.planSpanId'],
+    ['agent-plan-adherence', "row.evalCase.input.planSpanId = '  '"],
+    ['agent-plan-adherence', "row.evalCase.input.planSpanId = '\\ufeff'"],
+    ['agent-plan-adherence', 'row.spans = []'],
+    ['agent-plan-adherence', 'row.spans = null'],
+  ])('%s preflights malformed holdout evidence before freeze or calls', async (id, change) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        id,
+        `const row = fixture.cases.find((item) => item.split === 'holdout'); ${change};`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(result.status).not.toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.error).toContain(id);
+      expect(report.completed).toEqual([]);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('preflights both split counts before freezing or making development calls', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        'agent-plan-quality',
+        "fixture.cases.find((item) => item.split === 'holdout').split = 'development';",
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.status).not.toBe(0);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['agent-step-efficiency', 'agent-plan-quality', 'agent-plan-adherence'])(
+    '%s applies the evidence byte boundary without trimming',
+    async (id) => {
+      for (const extra of [0, 1]) {
+        const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+        try {
+          const modulePath = await writeFakeModel(directory);
+          await overrideFixture(
+            modulePath,
+            id,
+            `
+const row = fixture.cases.find((item) => item.split === 'development');
+const input = row.evalCase.input;
+input.task = '';
+const selected = { task: input.task, tools: input.tools };
+if (fixture.id === 'agent-plan-adherence') selected.planSpanId = input.planSpanId;
+const envelope = { input: selected, output: fixture.id === 'agent-plan-quality' ? row.output.plan : null, spans: row.spans ?? [] };
+const budget = 65536 - Buffer.byteLength(JSON.stringify(envelope));
+input.task = 'é'.repeat(Math.floor(budget / 2)) + 'x'.repeat(budget % 2 + ${extra});
+const generate = model.generate;
+let checked = false;
+model.generate = async (request) => {
+  if (!checked && request.jsonSchema.name === fixture.id) {
+    checked = true;
+    if (!request.messages[1].content.includes(input.task)) throw new Error('Evidence was trimmed');
+  }
+  return generate(request);
+};`,
+          );
+          const result = runCalibration(directory, modulePath);
+          const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+          if (extra === 0) {
+            expect(result.status, result.stderr).toBe(0);
+            expect(report.complete).toBe(true);
+          } else {
+            expect(result.status).not.toBe(0);
+            expect(report.error).toContain('65537');
+            expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+            expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+          }
+        } finally {
+          await rm(directory, { recursive: true, force: true });
+        }
+      }
+    },
+  );
+
+  it.each(['agent-step-efficiency', 'agent-plan-adherence'])(
+    '%s counts raw span attributes before selection',
+    async (id) => {
+      const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+      try {
+        const modulePath = await writeFakeModel(directory);
+        await overrideFixture(
+          modulePath,
+          id,
+          "fixture.cases.find((item) => item.split === 'holdout').spans[0].attributes.private = 'é'.repeat(32768);",
+        );
+        const result = runCalibration(directory, modulePath);
+        expect(result.status).not.toBe(0);
+        expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+        expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('counts the selected public plan in the evidence limit', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        'agent-plan-quality',
+        "fixture.cases.find((item) => item.split === 'holdout').output.plan = 'é'.repeat(32768);",
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.status).not.toBe(0);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['agent-step-efficiency', 'agent-plan-quality', 'agent-plan-adherence'])(
+    '%s excludes annotations and unselected fields from evidence and prompts',
+    async (id) => {
+      const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+      try {
+        const modulePath = await writeFakeModel(directory);
+        await overrideFixture(
+          modulePath,
+          id,
+          `
+const row = fixture.cases[0];
+row.rationale = 'é'.repeat(32768);
+row.evalCase.input.private = 'PRIVATE INPUT MUST NOT BE SENT';
+for (const tool of row.evalCase.input.tools) tool.private = 'PRIVATE TOOL MUST NOT BE SENT';
+row.output.private = 'PRIVATE OUTPUT MUST NOT BE SENT';
+const generate = model.generate;
+model.generate = async (request) => {
+  if (request.jsonSchema.name === fixture.id && request.messages[1].content.includes('PRIVATE '))
+    throw new Error('Unselected field was sent');
+  return generate(request);
+};`,
+        );
+        const result = runCalibration(directory, modulePath);
+        expect(result.status, result.stderr).toBe(0);
+        const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+        expect(report.complete).toBe(true);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('treats null plan-quality spans as absent in both splits', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        'agent-plan-quality',
+        "fixture.cases[0].spans = null; fixture.cases.find((item) => item.split === 'holdout').spans = null;",
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.status, result.stderr).toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.complete).toBe(true);
+      expect(
+        report.reports.find((item: { id: string }) => item.id === 'agent-plan-quality'),
+      ).toMatchObject({
+        n: 6,
+        errors: [],
+      });
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(true);
+      expect(
+        (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
+      ).toHaveLength(90);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    "fixture.cases[0].evalCase.input.planSpanId = 'not-in-the-trajectory';",
+    "fixture.cases[0].spans[0].attributes['gen_ai.output.messages'] = [];",
+  ])('treats absent public plan evidence as a judgeable negative, not misuse', async (change) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(modulePath, 'agent-plan-adherence', change);
+      const result = runCalibration(directory, modulePath);
+      expect(result.status, result.stderr).toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.complete).toBe(true);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
     ['rag-context-relevance', 'row.output.retrievedContexts'],
     ['rag-context-ranking', 'row.output.retrievedContexts'],
     ['rag-reference-coverage', 'row.output.retrievedContexts'],
@@ -161,7 +384,7 @@ model.generate = async (request) => {
         expect(report.complete).toBe(true);
         expect(
           (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-        ).toHaveLength(72);
+        ).toHaveLength(90);
       } else {
         expect(result.status).not.toBe(0);
         expect(report.error).toContain('65537');
@@ -258,10 +481,10 @@ model.generate = async (request) => {
         bad: null,
         '\u{1d11e}': 'named',
       });
-      expect(report.reports).toHaveLength(12);
+      expect(report.reports).toHaveLength(15);
       expect(
         (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-      ).toHaveLength(72);
+      ).toHaveLength(90);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -290,12 +513,12 @@ model.generate = async (request) => {
       expect(result.status).not.toBe(0);
       const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
       expect(report.error).toContain('Calibration is incomplete');
-      expect(report.completed).toHaveLength(12);
+      expect(report.completed).toHaveLength(15);
       const frozen = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
       expect(report).toMatchObject({ ...frozen, split: 'development' });
       expect(report.model).toBe('fake:cli');
       expect(report.settings).toEqual({ temperature: 0.2, providerSetting: 'fictional' });
-      expect(report.recipes).toHaveLength(12);
+      expect(report.recipes).toHaveLength(15);
       for (const recipe of report.recipes) {
         expect(recipe).toMatchObject({
           template: `${recipe.id}@1`,

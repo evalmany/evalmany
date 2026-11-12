@@ -7,6 +7,9 @@ from ._judge import classifier_judge, rubric_judge, trajectory_judge
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest, from_function, openai_model
 from ._templates import (
     JudgeTemplate,
+    agent_plan_adherence_v1,
+    agent_plan_quality_v1,
+    agent_step_efficiency_v1,
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
     citation_grounding_v1,
@@ -38,6 +41,9 @@ __all__ = [
     "ModelReply",
     "ModelRequest",
     "Scorer",
+    "agent_plan_adherence_v1",
+    "agent_plan_quality_v1",
+    "agent_step_efficiency_v1",
     "agent_task_completion_v1",
     "agent_tool_appropriateness_v1",
     "calibrate",

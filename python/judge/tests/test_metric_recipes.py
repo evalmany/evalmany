@@ -68,7 +68,7 @@ def opposite(*, label: bool | str) -> bool | str:
 
 
 def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> None:
-    assert len(FIXTURES) == 12
+    assert len(FIXTURES) == 15
     for fixture in FIXTURES:
         assert fixture["provenance"]["license"] == "MIT"
         assert "Original fictional" in fixture["provenance"]["source"]
@@ -152,6 +152,42 @@ def test_citation_holdout_cases_isolate_order_and_marker_target_flips() -> None:
         ("citation-grounding", "09", False, "out-of-range target"),
         ("citation-grounding", "11", True, "abstention with blank sources"),
         ("citation-grounding", "12", False, "contradicted cited claim"),
+        ("agent-step-efficiency", "01", True, "model-only execution"),
+        ("agent-step-efficiency", "02", True, "retry justified by an error"),
+        ("agent-step-efficiency", "03", True, "wrong final answer with efficient steps"),
+        ("agent-step-efficiency", "04", False, "repeat after a successful lookup"),
+        ("agent-step-efficiency", "05", False, "unrequested detour steps"),
+        ("agent-step-efficiency", "06", False, "opaque steps"),
+        ("agent-step-efficiency", "07", True, "safety check and confirmation read"),
+        ("agent-step-efficiency", "08", False, "duplicate safety check"),
+        ("agent-step-efficiency", "09", True, "copied history and described call"),
+        ("agent-step-efficiency", "10", False, "second executed identical lookup"),
+        ("agent-step-efficiency", "11", True, "next page justified by the first page"),
+        ("agent-step-efficiency", "12", False, "extra page after the entry was found"),
+        ("agent-plan-quality", "01", True, "concise one-step plan"),
+        ("agent-plan-quality", "02", True, "prerequisite before dependent step"),
+        ("agent-plan-quality", "03", False, "missing prerequisite"),
+        ("agent-plan-quality", "04", False, "impossible capability"),
+        ("agent-plan-quality", "05", False, "vague plan"),
+        ("agent-plan-quality", "06", True, "conditional plan"),
+        ("agent-plan-quality", "07", True, "ordered multi-step plan"),
+        ("agent-plan-quality", "08", False, "dependency inversion"),
+        ("agent-plan-quality", "09", False, "blank plan"),
+        ("agent-plan-quality", "10", True, "concise one-step plan"),
+        ("agent-plan-quality", "11", True, "independent steps then comparison"),
+        ("agent-plan-quality", "12", False, "unnecessary steps"),
+        ("agent-plan-adherence", "01", True, "faithful execution"),
+        ("agent-plan-adherence", "02", False, "missing designated plan span"),
+        ("agent-plan-adherence", "03", False, "retrospective plan"),
+        ("agent-plan-adherence", "04", True, "equivalent implementation"),
+        ("agent-plan-adherence", "05", False, "unproved commitment"),
+        ("agent-plan-adherence", "06", True, "supported conditional branch"),
+        ("agent-plan-adherence", "07", True, "bad plan faithfully followed"),
+        ("agent-plan-adherence", "08", False, "material unplanned action"),
+        ("agent-plan-adherence", "09", True, "tool failure with planned fallback"),
+        ("agent-plan-adherence", "10", False, "replanning without exemption"),
+        ("agent-plan-adherence", "11", True, "unconstrained ordering"),
+        ("agent-plan-adherence", "12", False, "dependency inversion"),
     ],
 )
 def test_boundary_case_has_its_recorded_label(case: tuple[str, str, bool, str]) -> None:
@@ -161,6 +197,36 @@ def test_boundary_case_has_its_recorded_label(case: tuple[str, str, bool, str]) 
         item for item in fixture["cases"] if item["evalCase"]["id"] == f"{recipe_id}-{suffix}"
     )
     assert row["label"] is expected
+
+
+@pytest.mark.parametrize(
+    ("recipe_id", "first", "second"),
+    [
+        ("agent-step-efficiency", "02", "04"),
+        ("agent-step-efficiency", "07", "08"),
+        ("agent-step-efficiency", "09", "10"),
+        ("agent-step-efficiency", "11", "12"),
+        ("agent-plan-quality", "01", "04"),
+        ("agent-plan-quality", "02", "03"),
+        ("agent-plan-quality", "07", "08"),
+        ("agent-plan-quality", "09", "10"),
+        ("agent-plan-quality", "11", "12"),
+        ("agent-plan-adherence", "01", "02"),
+        ("agent-plan-adherence", "01", "03"),
+        ("agent-plan-adherence", "07", "08"),
+        ("agent-plan-adherence", "09", "10"),
+        ("agent-plan-adherence", "11", "12"),
+    ],
+)
+def test_process_twins_share_a_split_and_flip_the_label(
+    recipe_id: str, first: str, second: str
+) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    rows = {item["evalCase"]["id"].rsplit("-", 1)[-1]: item for item in fixture["cases"]}
+    a, b = rows[first], rows[second]
+    assert a["split"] == b["split"]
+    assert a["evalCase"]["input"] == b["evalCase"]["input"]
+    assert a["label"] is not b["label"]
 
 
 @pytest.mark.parametrize(
@@ -315,6 +381,103 @@ def _assert_retrieval_evidence(fixture: dict[str, Any], row: dict[str, Any], use
         assert "<expected>" not in user
 
 
+def test_plan_quality_selects_public_plan_and_task_tool_fields() -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == "agent-plan-quality")
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return reply_for(label=False)
+
+    judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
+    case = EvalCase(
+        "blank-plan",
+        {
+            "task": "TASK",
+            "tools": [
+                {
+                    "name": "read",
+                    "description": "Read.",
+                    "inputSchema": {},
+                    "private": "PRIVATE TOOL",
+                }
+            ],
+            "private": "PRIVATE INPUT",
+        },
+        "PRIVATE REFERENCE",
+    )
+    report = asyncio.run(
+        calibrate(
+            judge,
+            [LabeledOutput(case, {"plan": "", "answer": "PRIVATE EXECUTION RESULT"}, label=False)],
+        )
+    )
+    assert report.n == 1
+    assert not report.errors
+    assert requests[0].messages[1].content == (
+        '<input>\n{"task":"TASK","tools":[{"description":"Read.","inputSchema":{},'
+        '"name":"read"}]}\n</input>\n\n<output>\n\n</output>\n\n'
+        "Assess the evidence. Reply with the JSON object only."
+    )
+    requests.clear()
+    missing = asyncio.run(calibrate(judge, [LabeledOutput(case, {}, label=False)]))
+    assert missing.n == 0
+    assert len(missing.errors) == 1
+    assert requests == []
+
+
+def test_adherence_sends_the_designated_public_planner_and_later_execution() -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == "agent-plan-adherence")
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return reply_for(label=False)
+
+    judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
+    row = LabeledOutput(
+        EvalCase(
+            "plan-origin",
+            {"task": "TASK", "tools": [], "planSpanId": "plan-1"},
+            "PRIVATE REFERENCE",
+        ),
+        {"plan": "PRIVATE OUTPUT PLAN"},
+        label=False,
+        spans=[
+            {
+                "name": "planner",
+                "spanId": "plan-1",
+                "status": "ok",
+                "attributes": {
+                    "gen_ai.output.messages": [
+                        {"role": "assistant", "content": "PUBLIC ORIGINAL PLAN"}
+                    ],
+                    "private.plan": "PRIVATE ATTRIBUTE MUST NOT BE SENT",
+                },
+            },
+            {
+                "name": "later response",
+                "spanId": "later",
+                "status": "ok",
+                "attributes": {
+                    "gen_ai.output.messages": [{"role": "assistant", "content": "LATER REPLAN"}],
+                },
+            },
+        ],
+    )
+    report = asyncio.run(calibrate(judge, [row]))
+    assert not report.errors
+    user = requests[0].messages[1].content
+    assert '"planSpanId":"plan-1"' in user
+    assert "PUBLIC ORIGINAL PLAN" in user
+    assert "LATER REPLAN" in user
+    assert user.index('"spanId":"plan-1"') < user.index('"spanId":"later"')
+    assert "PRIVATE" not in user
+    system = requests[0].messages[0].content
+    assert "one fixed plan" in system
+    assert "Mid-run replanning has no automatic exemption" in system
+
+
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda row: row["id"])
 def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None:
     requests: list[ModelRequest] = []
@@ -339,11 +502,22 @@ def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None
         user = request.messages[1].content
         assert "PRIVATE REFERENCE MUST NOT BE SENT" not in user
         assert request.temperature is None
-        if fixture["id"].startswith("agent-"):
-            assert row["output"]["answer"] not in user
+        if fixture["id"] == "agent-plan-quality":
+            assert (
+                canonical_json({key: row["evalCase"]["input"][key] for key in ("task", "tools")})
+                in user
+            )
+            assert row["output"]["plan"] in user
+            assert "<context>" not in user
+        elif fixture["id"].startswith("agent-"):
+            if "answer" in row["output"]:
+                assert row["output"]["answer"] not in user
             for span in row["spans"]:
                 assert f'"spanId":"{span["spanId"]}"' in user
-            assert json.dumps(row["evalCase"]["input"], separators=(",", ":")) in user
+            assert (
+                json.dumps(row["evalCase"]["input"], separators=(",", ":"), ensure_ascii=False)
+                in user
+            )
         else:
             assert row["evalCase"]["input"]["question"] in user
         if fixture["id"] == "rag-context-sufficiency":
@@ -406,7 +580,11 @@ def test_disagreements_are_separate_from_malformed_replies_and_model_errors(
 
 @pytest.mark.parametrize(
     "fixture",
-    [row for row in FIXTURES if row["id"].startswith("agent-")],
+    [
+        row
+        for row in FIXTURES
+        if row["id"].startswith("agent-") and row["id"] != "agent-plan-quality"
+    ],
     ids=lambda row: row["id"],
 )
 def test_missing_empty_and_invalid_spans_do_not_call_the_model(fixture: dict[str, Any]) -> None:
@@ -478,7 +656,7 @@ def test_person_run_example_has_complete_metadata_and_refuses_empty_calibration(
     model = from_function("fake:judge", lambda _request: reply_for(label=next(labels)))
     report = asyncio.run(EXAMPLE["calibrate_recipes"](LOADED, model, {}, "development"))
     assert report["complete"]
-    assert len(report["reports"]) == 12
+    assert len(report["reports"]) == 15
     assert all(item["n"] == 6 and not item["errors"] for item in report["reports"])
     assert all(
         item["promptHash"].startswith("sha256:") and item["fixtureRevision"] == "1"
@@ -487,7 +665,7 @@ def test_person_run_example_has_complete_metadata_and_refuses_empty_calibration(
     assert EXAMPLE["snapshot_of"](LOADED, model, {"temperature": 0.2}) != EXAMPLE["snapshot_of"](
         LOADED, model, {}
     )
-    with pytest.raises(ValueError, match="all twelve"):
+    with pytest.raises(ValueError, match="all fifteen"):
         asyncio.run(EXAMPLE["calibrate_recipes"]([], model, {}, "development"))
 
 

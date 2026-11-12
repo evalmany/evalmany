@@ -89,6 +89,28 @@ describe('the templates in the package', () => {
     expect(trajectoryV1.user).not.toContain('{{context}}');
   });
 
+  it.each([
+    {
+      template: shipped.agentStepEfficiencyV1,
+      clause: 'Repeating a successful lookup, including a safety check, without a new need fails.',
+    },
+    {
+      template: shipped.agentPlanAdherenceV1,
+      clause:
+        'A different recorded call that performs the same planned operation on the same inputs is an equivalent implementation.',
+    },
+    {
+      template: shipped.agentPlanAdherenceV1,
+      clause: 'Plan numbering alone does not order steps that do not depend on each other.',
+    },
+    ...[shipped.agentStepEfficiencyV1, shipped.agentPlanAdherenceV1].map((item) => ({
+      template: item,
+      clause: 'Record order shows the order of recording, not elapsed time or causality.',
+    })),
+  ])('$template.id includes its clarified process rule', ({ template: item, clause }) => {
+    expect(item.system).toContain(clause);
+  });
+
   it('ask for the reason before the verdict', () => {
     for (const [t, verdict] of [
       [rubricV1, 'pass'],

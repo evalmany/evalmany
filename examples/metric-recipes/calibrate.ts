@@ -12,8 +12,12 @@ import {
   errorMessage,
   isPlainObject,
   sha256Hex,
+  validateSpans,
 } from '@trialkit/core/util';
 import {
+  agentPlanAdherenceV1,
+  agentPlanQualityV1,
+  agentStepEfficiencyV1,
   agentTaskCompletionV1,
   agentToolAppropriatenessV1,
   type CalibrationReport,
@@ -44,12 +48,16 @@ interface RecipeInput {
   question?: string;
   history?: Turn[];
   idealContexts?: string[];
+  task?: string | undefined;
+  tools?: { name: string; description: string; inputSchema: Record<string, unknown> }[] | undefined;
+  planSpanId?: string | undefined;
 }
 
 interface RecipeOutput {
   answer?: string;
   sources?: string;
   retrievedContexts?: string[];
+  plan?: string;
 }
 
 export interface RecipeFixture {
@@ -116,6 +124,21 @@ function referenceAnswer(value: unknown): string | undefined {
   const { referenceAnswer: reference } = value;
   return typeof reference === 'string' ? reference : undefined;
 }
+
+function processInput(id: string, input: RecipeInput): RecipeInput {
+  const selected: RecipeInput = {
+    task: input.task,
+    tools: input.tools?.map(({ name, description, inputSchema }) => ({
+      name,
+      description,
+      inputSchema,
+    })),
+  };
+  if (id === 'agent-plan-adherence') selected.planSpanId = input.planSpanId;
+  return selected;
+}
+
+const PROCESS_RECIPES = ['agent-step-efficiency', 'agent-plan-quality', 'agent-plan-adherence'];
 export interface LoadedRecipe {
   fixture: RecipeFixture;
   fixtureHash: string;
@@ -190,6 +213,23 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
         ...common,
         template: agentToolAppropriatenessV1,
       });
+    case 'agent-step-efficiency':
+      return trajectoryJudge<RecipeInput, RecipeOutput>({
+        ...common,
+        template: agentStepEfficiencyV1,
+      });
+    case 'agent-plan-adherence':
+      return trajectoryJudge<RecipeInput, RecipeOutput>({
+        ...common,
+        template: agentPlanAdherenceV1,
+      });
+    case 'agent-plan-quality':
+      return rubricJudge({
+        ...common,
+        template: agentPlanQualityV1,
+        input: (input: RecipeInput) => canonicalJson(processInput(fixture.id, input)),
+        output: (output: RecipeOutput) => output.plan,
+      });
     case 'conversation-consistency':
       return rubricJudge({
         ...answer,
@@ -209,7 +249,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
 
 export async function readFixtures() {
   const files = (await readdir(fixtureDirectory)).filter((file) => file.endsWith('.json')).sort();
-  if (files.length !== 12) throw new Error('Expected all twelve metric recipe fixtures');
+  if (files.length !== 15) throw new Error('Expected all fifteen metric recipe fixtures');
   return Promise.all(
     files.map(async (file) => {
       const bytes = await readFile(new URL(file, fixtureDirectory));
@@ -233,6 +273,9 @@ function templateOf(id: string): JudgeTemplate {
     citationGroundingV1,
     agentTaskCompletionV1,
     agentToolAppropriatenessV1,
+    agentStepEfficiencyV1,
+    agentPlanQualityV1,
+    agentPlanAdherenceV1,
     conversationConsistencyV1,
     conversationRoleAdherenceV1,
   ];
@@ -289,11 +332,88 @@ function selectedContexts(id: string, item: RecipeFixture['cases'][number]): str
   }
 }
 
+function validateProcessInput(id: string, item: RecipeFixture['cases'][number]): void {
+  const input = item.evalCase.input;
+  if (!isPlainObject(input)) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs a task and tool definitions`);
+  }
+  const { task, tools, planSpanId } = input;
+  const invalidTool = (tool: unknown) => {
+    if (!isPlainObject(tool)) return true;
+    const { name, description, inputSchema } = tool;
+    return (
+      typeof name !== 'string' ||
+      name.trim() === '' ||
+      typeof description !== 'string' ||
+      !isPlainObject(inputSchema)
+    );
+  };
+  if (
+    typeof task !== 'string' ||
+    task.trim() === '' ||
+    !Array.isArray(tools) ||
+    tools.some(invalidTool)
+  ) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs a task and tool definitions`);
+  }
+  if (
+    id === 'agent-plan-adherence' &&
+    (typeof planSpanId !== 'string' || planSpanId.trim() === '')
+  ) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs a non-blank planSpanId`);
+  }
+}
+
+function validateProcessCase(
+  id: string,
+  item: RecipeFixture['cases'][number],
+  encoder: TextEncoder,
+): void {
+  validateProcessInput(id, item);
+  const output = item.output;
+  if (!isPlainObject(output)) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs an output object`);
+  }
+  const { plan } = output;
+  if (id === 'agent-plan-quality' && typeof plan !== 'string') {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs an output with a public plan`);
+  }
+  const spans = item.spans ?? [];
+  if (!Array.isArray(spans) || (id !== 'agent-plan-quality' && spans.length === 0)) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs recorded spans`);
+  }
+  const evidence = {
+    input: processInput(id, item.evalCase.input),
+    output: id === 'agent-plan-quality' ? plan : null,
+    spans,
+  };
+  const bytes = encoder.encode(canonicalJson(evidence)).byteLength;
+  if (bytes > MAX_CONTEXT_BYTES) {
+    throw new RangeError(
+      `${id}: ${item.evalCase.id} evidence has ${bytes} UTF-8 bytes (limit ${MAX_CONTEXT_BYTES})`,
+    );
+  }
+  try {
+    validateSpans(spans);
+  } catch (error) {
+    throw new TypeError(
+      `${id}: ${item.evalCase.id} invalid recorded spans: ${errorMessage(error)}`,
+      {
+        cause: error,
+      },
+    );
+  }
+}
+
 function validateFixtureCase(
   id: string,
   item: RecipeFixture['cases'][number],
   encoder: TextEncoder,
 ): void {
+  if (PROCESS_RECIPES.includes(id)) {
+    validateProcessCase(id, item, encoder);
+    return;
+  }
   if (id === 'rag-context-ranking' || id === 'rag-reference-coverage') {
     const reference = referenceAnswer(item.evalCase.expected);
     if (reference === undefined || reference.trim().length === 0) {
@@ -311,9 +431,15 @@ function validateFixtureCase(
 }
 
 function validateFixtures(fixtures: readonly LoadedRecipe[]): void {
-  if (fixtures.length !== 12) throw new Error('Expected all twelve metric recipe fixtures');
+  if (fixtures.length !== 15) throw new Error('Expected all fifteen metric recipe fixtures');
   const encoder = new TextEncoder();
   for (const { fixture } of fixtures) {
+    for (const split of ['development', 'holdout']) {
+      if (fixture.cases.filter((item) => item.split === split).length !== 6) {
+        throw new Error(`${fixture.id}: expected six ${split} cases`);
+      }
+    }
+    if (fixture.cases.length !== 12) throw new Error(`${fixture.id}: expected twelve cases`);
     for (const item of fixture.cases) validateFixtureCase(fixture.id, item, encoder);
   }
 }
@@ -329,8 +455,16 @@ export async function calibrateRecipes(
   validateFixtures(fixtures);
   const snapshot = await snapshotOf(fixtures, model, settings);
   for (const { fixture } of fixtures) {
-    const labeled = fixture.cases.filter((item) => item.split === split);
-    if (labeled.length !== 6) throw new Error(`${fixture.id}: expected six ${split} cases`);
+    const labeled = fixture.cases
+      .filter((item) => item.split === split)
+      .map((item) =>
+        PROCESS_RECIPES.includes(fixture.id)
+          ? {
+              ...item,
+              evalCase: { ...item.evalCase, input: processInput(fixture.id, item.evalCase.input) },
+            }
+          : item,
+      );
     const replyModels = new Set<string>();
     const observed: ModelClient = {
       id: model.id,
