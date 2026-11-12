@@ -7,7 +7,14 @@ import { misuse } from './marks.js';
 
 export { describeValue } from './describe.js';
 export { isPlainObject } from './json.js';
-export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry } from './logs.js';
+export {
+  formatLogs,
+  isLogEntry,
+  LOG_ATTACHMENT,
+  type LogEntry,
+  MAX_LOG_BYTES,
+  MAX_LOGS,
+} from './logs.js';
 export { validateSpans } from './spans.js';
 
 /**

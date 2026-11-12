@@ -185,6 +185,8 @@ def run_tags(event: RunStarted) -> list[Entry]:
         {"key": "trialkit.run_id", "value": event["runId"]},
         {"key": "trialkit.dataset.hash", "value": event["dataset"]["hash"]},
     ]
+    if (config_hash := event.get("configHash")) is not None:
+        tags.append({"key": "trialkit.config_hash", "value": config_hash})
     for key, value in event["labels"].items():
         label = key_segment(key, _LABEL_ROOM, taken)
         tags.append({"key": f"trialkit.label.{label}", "value": value})
@@ -270,6 +272,9 @@ def run_metrics(cases: Sequence[CaseResult], event: RunCompleted) -> list[Metric
         *_counts("checks", summary["checks"]),
         ("tokens.input", usage.get("inputTokens")),
         ("tokens.output", usage.get("outputTokens")),
+        ("tokens.cached", usage.get("cachedInputTokens")),
+        ("tokens.reasoning", usage.get("reasoningTokens")),
+        ("cost", usage.get("cost")),
         *_rates("", cases),
     ]
     for tag, group in _group_by_tag(cases):

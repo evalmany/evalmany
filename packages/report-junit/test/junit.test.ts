@@ -114,7 +114,7 @@ describe('junitFile', () => {
       'set checks &gt; failing',
     ]);
     expect(xml).toContain(`<property name="dataset.hash" value="${result.datasetHash}"/>`);
-    expect(xml).toContain('<property name="model" value="fake:model"/>');
+    expect(xml).toContain('<property name="label.model" value="fake:model"/>');
     expect(xml.endsWith('</testsuites>\n')).toBe(true);
   });
 
@@ -343,6 +343,114 @@ const runCompleted = (durationMs: number) =>
   });
 
 describe('junitFile: the events of a run', () => {
+  it('does not create an invalid empty XML file if the run never completes', async () => {
+    const dir = await tempDir();
+    const reporter = junitFile({ dir });
+    await reporter.onEvent(runStarted());
+    await reporter.onEvent(caseCompleted('one'));
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('marks a stopped run as a failure and records its run facts', async () => {
+    const dir = await tempDir();
+    const reporter = junitFile({ dir });
+    await reporter.onEvent(
+      event({
+        type: 'RunStarted',
+        evalName: 'limited',
+        dataset: { id: 'd', hash: 'sha256:0', size: 1 },
+        library: { name: '@trialkit/core', version: '0.0.0' },
+        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        labels: {},
+        configHash: 'sha256:abc',
+      }),
+    );
+    await reporter.onEvent(caseCompleted('one', 'skip'));
+    await reporter.onEvent(
+      event({
+        type: 'RunCompleted',
+        summary: {
+          cases: { pass: 0, fail: 0, error: 0, skip: 1, xfail: 0, xpass: 0 },
+          checks: { pass: 0, fail: 0, error: 0, skip: 0 },
+          ok: false,
+          stoppedBy: 'tokenBudget',
+          durationMs: 1,
+        },
+      }),
+    );
+    const xml = await onlyFile(dir);
+    expect(xml).toMatch(/<testsuite [^>]*failures="1"/);
+    expect(xml).toContain('<property name="trialkit.ok" value="false"/>');
+    expect(xml).toContain('<property name="trialkit.stopped_by" value="tokenBudget"/>');
+    expect(xml).toContain('<property name="trialkit.run_id" value="r1"/>');
+    expect(xml).toContain('<property name="trialkit.config_hash" value="sha256:abc"/>');
+    expect(testcase(xml, 'run')).toContain('<failure');
+  });
+
+  it('gives the run verdict a distinct identity when a case is named run', async () => {
+    const dir = await tempDir();
+    const reporter = junitFile({ dir });
+    await reporter.onEvent(runStarted());
+    await reporter.onEvent(caseCompleted('run'));
+    const completed = runCompleted(1);
+    if (completed.type !== 'RunCompleted') throw new Error('completion missing');
+    await reporter.onEvent({
+      ...completed,
+      summary: { ...completed.summary, ok: false, stoppedBy: 'tokenBudget' },
+    });
+    const xml = await onlyFile(dir);
+    const classes = [...xml.matchAll(/<testcase classname="([^"]*)" name="run"/g)].map(
+      (match) => match[1],
+    );
+    expect(classes).toHaveLength(2);
+    expect(new Set(classes).size).toBe(2);
+  });
+
+  it('keeps labels separate from reporter-owned properties', async () => {
+    const dir = await tempDir();
+    const reporter = junitFile({ dir });
+    const started = runStarted();
+    if (started.type !== 'RunStarted') throw new Error('start missing');
+    await reporter.onEvent({
+      ...started,
+      labels: {
+        'trialkit.ok': 'label-ok',
+        'trialkit.run_id': 'label-id',
+        'dataset.hash': 'label-dataset',
+        'label.trialkit.ok': 'nested-label',
+      },
+    });
+    await reporter.onEvent(runCompleted(1));
+    const xml = await onlyFile(dir);
+    const names = [...xml.matchAll(/<property name="([^"]*)"/g)].map((match) => match[1]);
+    expect(new Set(names).size).toBe(names.length);
+    expect(xml).toContain('<property name="trialkit.ok" value="true"/>');
+    expect(xml).toContain('<property name="label.trialkit.ok" value="label-ok"/>');
+    expect(xml).toContain('<property name="label.trialkit.run_id" value="label-id"/>');
+    expect(xml).toContain('<property name="label.dataset.hash" value="label-dataset"/>');
+    expect(xml).toContain('<property name="label.label.trialkit.ok" value="nested-label"/>');
+  });
+
+  it.each([
+    ['pass', undefined],
+    ['fail', 'failure'],
+    ['error', 'error'],
+    ['skip', 'skipped'],
+  ] as const)('maps a %s set check to the right XML element', async (outcome, element) => {
+    const dir = await tempDir();
+    const reporter = junitFile({ dir });
+    for (const item of [
+      runStarted(),
+      event({ type: 'CheckCompleted', name: 'check', outcome }),
+      runCompleted(1),
+    ]) {
+      await reporter.onEvent(item);
+    }
+    const xml = testcase(await onlyFile(dir), 'set checks &gt; check');
+    if (element) expect(xml).toContain(`<${element}`);
+    else expect(xml).not.toMatch(/<failure|<error|<skipped/);
+  });
+
   // The README says: `time` is the sum of the trial durations of a case, in seconds with three
   // decimals, and the suite has the time of the run summary. A set check has no time.
   it('writes the time of a case as the sum of its trial durations, and the time of the suite from the summary', async () => {

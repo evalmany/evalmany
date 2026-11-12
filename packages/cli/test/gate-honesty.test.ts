@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { TrialkitEvent } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/cli.js';
 import {
@@ -141,6 +142,144 @@ describe('gate honesty', () => {
     const output = await cli('compare', base, head, '--fail-on-regression');
     expect(output.code).toBe(1);
     expect(output.stderr).toContain('removed (guard)');
+  });
+
+  it.each(['skip', 'xfail', 'xpass'] as const)(
+    'fails the CLI gate when a protected case becomes %s',
+    async (outcome) => {
+      const base = await history(`lost-base-${outcome}`, [
+        passing('a'),
+        passing('guard', ['regression']),
+      ]);
+      const head = await history(`lost-head-${outcome}`, [
+        passing('a'),
+        { ...passing('guard'), outcome },
+      ]);
+      const result = await cli('compare', base, head, '--fail-on-regression');
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain('guard');
+    },
+  );
+
+  it('fails an incomplete head series even when another series compares', async () => {
+    const baseHealthy = await history('multi-base-ok', [passing('a')]);
+    const headHealthy = await history('multi-head-ok', [passing('a')]);
+    const baseBroken = await history('multi-base-broken', [passing('a')]);
+    const headBroken = await history('multi-head-broken', [passing('a')]);
+    const renamed = async (path: string, incomplete = false) => {
+      const events = (await readFile(path, 'utf8')).split('\n').map((line) => JSON.parse(line));
+      events[0].evalName = 'broken';
+      return (incomplete ? events.slice(0, -1) : events)
+        .map((event) => JSON.stringify(event))
+        .join('\n');
+    };
+    const base = join(dir, 'multi-base.jsonl');
+    const head = join(dir, 'multi-head.jsonl');
+    await writeFile(base, `${await readFile(baseHealthy, 'utf8')}\n${await renamed(baseBroken)}`);
+    await writeFile(
+      head,
+      `${await readFile(headHealthy, 'utf8')}\n${await renamed(headBroken, true)}`,
+    );
+    const result = await cli('compare', base, head, '--fail-on-regression');
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('broken');
+    expect(result.stderr).toContain('no run in head completed');
+    expect(result.stdout).toContain('1 uncompared series failed the gate');
+    expect(result.stdout).not.toContain('1 eval compared; no regression.');
+    const first = await cli('compare', join(dir, 'absent-base'), head, '--allow-missing-base');
+    expect(first.code).toBe(1);
+    expect(first.stderr).not.toContain('lets the command exit with code 0');
+    expect(first.stderr).toContain('no run in head completed');
+    const stoppedFile = join(dir, 'first-stopped.jsonl');
+    const stoppedEvents = (await readFile(headHealthy, 'utf8'))
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    stoppedEvents.at(-1).summary.stoppedBy = 'signal';
+    await writeFile(stoppedFile, stoppedEvents.map((event) => JSON.stringify(event)).join('\n'));
+    const stoppedFirst = await cli(
+      'compare',
+      join(dir, 'absent-base'),
+      stoppedFile,
+      '--allow-missing-base',
+    );
+    expect(stoppedFirst.code).toBe(1);
+    expect(stoppedFirst.stderr).toContain('signal');
+  });
+  it('fails a partial head-only series even with an allowed missing base', async () => {
+    const head = await history('partial-head-only', [passing('a')], 4);
+    const recorded = await run(head);
+    const comparison = compareRuns([], [recorded], { gateFlips: 'none', gateRate: false });
+    expect(comparison.regressed).toBe(true);
+    expect(comparison.notCompared[0]?.headPartial).toEqual({ ran: 1, size: 4 });
+    expect(renderComparison(comparison)).toContain('1 of 4 cases ran in head');
+    for (const flags of [[], ['--fail-on-regression']]) {
+      const result = await cli(
+        'compare',
+        join(dir, 'missing-base'),
+        head,
+        '--allow-missing-base',
+        ...flags,
+      );
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain('1 of 4 cases ran in head');
+      expect(result.stderr).not.toContain('lets the command exit with code 0');
+    }
+    const complete = await history('complete-head-only', [passing('a')]);
+    expect(compareRuns([], [await run(complete)]).regressed).toBe(false);
+    const base = await history('partial-paired-base', [passing('a')]);
+    const headEvents = (await readFile(head, 'utf8')).split('\n').map((line) => JSON.parse(line));
+    headEvents[0].evalName = 'unmatched';
+    const mixedHead = join(dir, 'partial-mixed-head.jsonl');
+    await writeFile(
+      mixedHead,
+      `${await readFile(complete, 'utf8')}\n${headEvents.map((event) => JSON.stringify(event)).join('\n')}`,
+    );
+    const mixed = await cli('compare', base, mixedHead, '--fail-on-regression', '--no-gate-rate');
+    expect(mixed.code).toBe(1);
+    expect(mixed.stderr).toContain('unmatched');
+    expect(mixed.stderr).toContain('1 of 4 cases ran in head');
+  });
+
+  it('fails a deleted set check and a stopped head without a comparable verdict', async () => {
+    const base = await history('checks-base', [passing('a')]);
+    const head = await history('checks-head', [passing('a')]);
+    const rewrite = async (path: string, update: (events: TrialkitEvent[]) => void) => {
+      const events = (await readFile(path, 'utf8')).split('\n').map((line) => JSON.parse(line));
+      update(events);
+      await writeFile(path, events.map((event) => JSON.stringify(event)).join('\n'));
+    };
+    await rewrite(base, (events) => {
+      const first = events[0];
+      if (!first) throw new Error('run missing');
+      events.splice(events.length - 1, 0, {
+        schemaVersion: first.schemaVersion,
+        runId: first.runId,
+        time: first.time,
+        type: 'CheckCompleted',
+        name: 'guard',
+        outcome: 'pass',
+      });
+    });
+    const removed = await cli('compare', base, head, '--fail-on-regression');
+    expect(removed.code).toBe(1);
+    expect(removed.stderr).toContain('guard');
+    await rewrite(base, (events) => {
+      const result = events.find((event) => event.type === 'CaseCompleted');
+      if (result?.type !== 'CaseCompleted') throw new Error('case missing');
+      result.outcome = 'error';
+    });
+    await rewrite(head, (events) => {
+      const result = events.find((event) => event.type === 'CaseCompleted');
+      const completion = events.find((event) => event.type === 'RunCompleted');
+      if (result?.type !== 'CaseCompleted' || completion?.type !== 'RunCompleted')
+        throw new Error('run incomplete');
+      result.outcome = 'skip';
+      completion.summary.stoppedBy = 'maxErrors';
+    });
+    expect((await cli('compare', base, head)).code).toBe(1);
+    const stopped = await cli('compare', base, head, '--fail-on-regression');
+    expect(stopped.code).toBe(1);
+    expect(stopped.stderr).toContain('maxErrors');
   });
 
   it('fails one of four cases ran even without stoppedBy and with the other gate rules off', async () => {

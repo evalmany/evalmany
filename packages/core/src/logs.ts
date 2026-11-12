@@ -4,8 +4,8 @@ import { misuse } from './marks.js';
 
 export const LOG_ATTACHMENT = 'trialkit.log.v1';
 const MAX_ENTRY_BYTES = 8192;
-const MAX_LOG_BYTES = 262_144;
-const MAX_LOGS = 1000;
+export const MAX_LOG_BYTES = 262_144;
+export const MAX_LOGS = 1000;
 
 export interface LogEntry {
   sequence: number;

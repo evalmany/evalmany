@@ -8,14 +8,14 @@ import type {
 } from '@trialkit/core';
 import type { ReadEvent } from '@trialkit/core/node';
 import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
-import type {
-  CaseRecord,
-  CheckRecord,
-  JudgeField,
-  JudgeFields,
-  RunPolicy,
-  StoppedBy,
-  TrialScore,
+import {
+  type CaseRecord,
+  type CheckRecord,
+  JUDGE_FIELDS,
+  type JudgeFields,
+  type RunPolicy,
+  type StoppedBy,
+  type TrialScore,
 } from './types.js';
 
 const CASE_OUTCOMES: readonly unknown[] = [
@@ -49,16 +49,6 @@ export interface StartedEvent {
   /** `configHash`, when the run has one. */
   configHash?: string;
 }
-
-/** The fields of `data.judge` that decide whether two judges compare (spec/judge-templates). */
-export const JUDGE_FIELDS: readonly JudgeField[] = ['template', 'model', 'promptHash'];
-
-/** What the reports call each of them. */
-export const JUDGE_NAMES: Record<JudgeField, string> = {
-  template: 'template',
-  model: 'model',
-  promptHash: 'prompt hash',
-};
 
 export interface TrialEvent {
   type: 'TrialCompleted';

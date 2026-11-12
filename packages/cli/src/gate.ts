@@ -8,6 +8,7 @@ import type {
   FlipKind,
   GateRule,
   HistoryRun,
+  NotCompared,
   PassRates,
   Regression,
 } from './types.js';
@@ -18,6 +19,21 @@ const DEFAULT_FLIPS = ['regression'];
 /** Unknown cost fails an enabled limit; equality is allowed. */
 export function failsCostLimit(cost: HistoryRun['cost'], limit: number | undefined): boolean {
   return limit !== undefined && (cost == null || cost > limit);
+}
+
+/** Gate reasons for a series that has no paired completed runs. */
+export function unpairedRegression({
+  head,
+  headStoppedBy,
+  headPartial,
+  cost,
+}: NotCompared): boolean {
+  return (
+    head === 'incomplete' ||
+    headStoppedBy !== undefined ||
+    headPartial !== undefined ||
+    cost !== undefined
+  );
 }
 
 /**
@@ -97,18 +113,40 @@ function covers(flips: GateRule['flips'], base: CaseRecord, head: CaseRecord): b
   return [...base.tags, ...head.tags].some((tag) => flips.includes(tag));
 }
 
-/** The gated cases that had a verdict in base and have no result in head. */
+/** A changed recorded input is not comparable; a missing hash gives no proof of a change. */
+export function inputDiffers(base: CaseRecord, head: CaseRecord): boolean {
+  return (
+    base.inputHash !== undefined &&
+    head.inputHash !== undefined &&
+    base.inputHash !== head.inputHash
+  );
+}
+
+/** Gated base verdicts absent in head or replaced by skip, xfail or xpass for the same input. */
 export function removedCases(base: HistoryRun, head: HistoryRun, { flips }: GateRule): string[] {
-  const present = new Set(head.cases.map(({ caseId }) => caseId));
+  const present = new Map(head.cases.map((record) => [record.caseId, record]));
   return base.cases
-    .filter(
-      (record) =>
-        (record.outcome === 'pass' || record.outcome === 'fail') &&
-        !present.has(record.caseId) &&
-        covers(flips, record, record),
-    )
+    .filter((record) => {
+      if (record.outcome !== 'pass' && record.outcome !== 'fail') return false;
+      const after = present.get(record.caseId);
+      if (after && inputDiffers(record, after)) return false;
+      if (!covers(flips, record, after ?? record)) return false;
+      return (
+        !after || after.outcome === 'skip' || after.outcome === 'xfail' || after.outcome === 'xpass'
+      );
+    })
     .map(({ caseId }) => caseId)
     .sort(compareNames);
+}
+
+/** Set checks with a base verdict which are absent or no longer have a head verdict. */
+export function lostChecks(base: HistoryRun, head: HistoryRun): string[] {
+  const present = new Map(head.checks.map((check) => [check.name, check]));
+  return base.checks.flatMap((check) => {
+    if (check.outcome !== 'pass' && check.outcome !== 'fail') return [];
+    const after = present.get(check.name);
+    return !after || after.outcome === 'skip' || after.outcome === 'error' ? [check.name] : [];
+  });
 }
 
 /** A completed run can still lack cases, for example after a runner name filter. */
@@ -130,13 +168,19 @@ export function regressionOf(
   head: HistoryRun,
   { rate, maxCost }: GateRule,
   removed: string[] = [],
+  missingChecks: string[] = [],
 ): Regression | null {
   const cases = flips.filter(({ kind }) => kind === 'regression').map(({ caseId }) => caseId);
   const errored = flips
     .filter(({ base, head: after }) => endedInError(base, after))
     .map(({ caseId }) => caseId)
     .sort(compareNames);
-  const checks = checkFlips.filter(({ kind }) => kind === 'regression').map(({ name }) => name);
+  const checks = [
+    ...new Set([
+      ...checkFlips.filter(({ kind }) => kind === 'regression').map(({ name }) => name),
+      ...missingChecks,
+    ]),
+  ].sort(compareNames);
   const trialPassRate = rate && trialRateFell(rates);
   const stoppedEarly = head.stoppedBy !== undefined;
   const partial = partialRun(head);

@@ -96,12 +96,13 @@ export function millis(time: string): number {
   return Number.isNaN(ms) ? Date.now() : ms;
 }
 
-export function runTags({ evalName, runId, dataset, labels }: RunStarted): Entry[] {
+export function runTags({ evalName, runId, dataset, labels, configHash }: RunStarted): Entry[] {
   const taken = new Set<string>();
   return [
     { key: 'trialkit.eval', value: evalName },
     { key: 'trialkit.run_id', value: runId },
     { key: 'trialkit.dataset.hash', value: dataset.hash },
+    ...(configHash === undefined ? [] : [{ key: 'trialkit.config_hash', value: configHash }]),
     ...Object.entries(labels).map(([key, value]) => ({
       key: `trialkit.label.${keySegment(key, LABEL_ROOM, taken)}`,
       value,
@@ -184,6 +185,9 @@ export function runMetrics(
     ...counts('checks', summary.checks),
     ['tokens.input', usage.inputTokens],
     ['tokens.output', usage.outputTokens],
+    ['tokens.cached', usage.cachedInputTokens],
+    ['tokens.reasoning', usage.reasoningTokens],
+    ['cost', usage.cost],
     ...rates('', cases),
     ...groupByTag(cases).flatMap(([tag, group]) => rates(`tag.${tag}.`, group)),
   ];

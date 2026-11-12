@@ -338,6 +338,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | `validateSpans(value)`                            | Validate a span list and return immutable snapshots, or throw a misuse error.                                                 |
 | `LOG_ATTACHMENT`, `LogEntry`, `isLogEntry(value)` | The v1 log attachment name, payload type and payload validator.                                                               |
 | `formatLogs(attachments)`                         | Format valid log attachments as bounded diagnostic lines.                                                                     |
+| `MAX_LOGS`, `MAX_LOG_BYTES`                       | Maximum per-trial log entries and their combined JSON payload bytes: 1,000 and 262,144 UTF-8 bytes.                           |
 
 ## Runner adapters
 

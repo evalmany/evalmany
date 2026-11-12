@@ -1,6 +1,7 @@
 import { shortHashes } from './format.js';
 import { type Html, html } from './markup.js';
 import { clipped, valueText } from './run-cases.js';
+import type { TraceBudget } from './trace.js';
 import type { HistoryRun } from './types.js';
 
 /**
@@ -9,10 +10,10 @@ import type { HistoryRun } from './types.js';
  * fill the page. A run that recorded a hash and no config shows the hash alone. A run that recorded
  * neither has nothing to show.
  */
-export function configDetails({
-  config,
-  configHash,
-}: Pick<HistoryRun, 'config' | 'configHash'>): Html {
+export function configDetails(
+  { config, configHash }: Pick<HistoryRun, 'config' | 'configHash'>,
+  budget?: TraceBudget,
+): Html {
   const hash =
     configHash !== undefined && html`<code title="${configHash}">${shortHashes(configHash)}</code>`;
   if (config === undefined) {
@@ -24,7 +25,7 @@ export function configDetails({
 ${
   fields.length === 0
     ? html`<p class="muted">The config has no field.</p>`
-    : html`<dl class="fields">${fields.map(([name, value]) => html`<dt><code>${name}</code></dt><dd class="io">${clipped(valueText(value))}</dd>`)}</dl>`
+    : html`<dl class="fields">${fields.map(([name, value]) => html`<dt><code>${name}</code></dt><dd class="io">${clipped(valueText(value), budget)}</dd>`)}</dl>`
 }
 </details>`;
 }

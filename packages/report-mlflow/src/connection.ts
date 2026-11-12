@@ -99,5 +99,5 @@ function checkHost(host: unknown, who: string): string {
   if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.search || url.hash) {
     throw new TypeError(problem);
   }
-  return host.replace(/\/+$/, '');
+  return host.trim().replace(/\/+$/, '');
 }

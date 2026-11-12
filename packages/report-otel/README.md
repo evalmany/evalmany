@@ -38,7 +38,7 @@ An invalid tracer or non-boolean `genAi` throws `TypeError` at creation.
 
 | Span                            | Parent         | Attributes                                                                                                                                                                    |
 | ------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `trialkit.run <eval name>`      | Active context | `trialkit.eval`, `trialkit.run_id`, `trialkit.dataset.hash`, `trialkit.label.<key>`, `trialkit.ok`, optional `trialkit.stopped_by`.                                           |
+| `trialkit.run <eval name>`      | Active context | `trialkit.eval`, `trialkit.run_id`, `trialkit.dataset.hash`, `trialkit.label.<key>`, `trialkit.ok`, optional `trialkit.stopped_by` and `trialkit.config_hash`.                |
 | `trialkit.case <case id>`       | Run            | `trialkit.case_id`, `trialkit.outcome`.                                                                                                                                       |
 | `trialkit.trial <case id> #<n>` | Case           | `trialkit.case_id`, `trialkit.trial`, `trialkit.outcome`, `trialkit.score.<name>.value` / `.pass`, optional `trialkit.tokens.input` / `.output` and `trialkit.task_trace_id`. |
 
@@ -47,6 +47,8 @@ Event times set span start and end. `CheckCompleted` adds `trialkit.check` on th
 Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial span at the recorded offset. Its attributes are `trialkit.log.sequence`, `trialkit.log.message` and optional JSON text `trialkit.log.data`. Logs before a skip remain on the trial span. No OpenTelemetry logging provider is needed.
 
 Recorded `TrialCompleted.spans` become trial descendants using recorded parent ids. Missing parents attach to the trial; parents start first and children end first. Offsets are milliseconds from trial start with nanosecond precision: absent start uses trial start, absent end uses the later of trial completion and start, and end before start is clamped. Primitive attributes and homogeneous primitive arrays remain attributes; objects, mixed arrays, and `null` become JSON text. Captured messages and tool data can be sensitive.
+
+Not built: config contents, run-level usage and cost, cached and reasoning tokens, and trial metrics. Keep JSONL for these facts.
 
 ## Send to Datadog LLM Observability
 

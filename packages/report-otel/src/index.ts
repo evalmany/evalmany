@@ -295,6 +295,7 @@ function runAttributes(event: RunStarted): Record<string, Attribute> {
     'trialkit.run_id': event.runId,
     'trialkit.dataset.hash': event.dataset.hash,
   };
+  if (event.configHash !== undefined) attributes['trialkit.config_hash'] = event.configHash;
   for (const [key, value] of Object.entries(event.labels)) {
     attributes[`trialkit.label.${key}`] = value;
   }

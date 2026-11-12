@@ -1,4 +1,3 @@
-import type { FileHandle } from 'node:fs/promises';
 import type { Reporter } from '@trialkit/core';
 import { type RunFileOptions, runFileOpener } from '@trialkit/core/node';
 import { isLogEntry, LOG_ATTACHMENT } from '@trialkit/core/util';
@@ -10,17 +9,15 @@ import { junitXml, type RunRecord, trialRecord } from './report.js';
  */
 export function junitFile(options: RunFileOptions): Reporter {
   const openFile = runFileOpener(options, 'junitFile', 'xml');
-  const runs = new Map<string, RunRecord & { file: FileHandle }>();
+  const runs = new Map<string, RunRecord>();
 
   // No close(): a shared reporter gets close() from each run. Each run's file closes on its own
   // RunCompleted, or on the write error that disables the reporter for that run.
   return {
     async onEvent(event) {
       if (event.type === 'RunStarted') {
-        const file = await openFile(event);
         runs.set(event.runId, {
           started: event,
-          file,
           trials: new Map(),
           logs: new Map(),
           cases: [],
@@ -54,10 +51,11 @@ export function junitFile(options: RunFileOptions): Reporter {
           return;
         case 'RunCompleted': {
           runs.delete(event.runId);
+          const file = await openFile(run.started);
           try {
-            await run.file.writeFile(junitXml(run, event), 'utf8');
+            await file.writeFile(junitXml(run, event), 'utf8');
           } finally {
-            await run.file.close();
+            await file.close();
           }
           return;
         }

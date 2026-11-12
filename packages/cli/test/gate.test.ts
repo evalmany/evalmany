@@ -301,22 +301,23 @@ describe('the regression rule', () => {
       ['d', 'change', 'pass', 'skip'],
       ['e', 'change', 'fail', 'error'],
     ]);
-    // A check that only one run has is no flip. The case f07 only flipped.
+    // A check that only one run has is not a flip, but a lost base verdict gates.
     expect(result?.regression).toEqual({
       cases: [],
       errored: [],
-      checks: ['a', 'b'],
+      checks: ['a', 'b', 'd', 'e', 'only in base'],
       trialPassRate: false,
       stoppedEarly: false,
     });
 
-    // Nothing but an improvement and other changes is not a regression.
+    // An improvement does not excuse the loss of another check's verdict.
     const better = compareRuns(
       [{ ...baseRun, checks: [check('c', 'fail'), check('d', 'pass')] }],
       [{ ...headRun, checks: [check('c', 'pass'), check('d', 'skip')] }],
     );
     expect(better.evals[0]?.checkFlips.map(({ kind }) => kind)).toEqual(['improvement', 'change']);
-    expect(better.regressed).toBe(false);
+    expect(better.regressed).toBe(true);
+    expect(better.evals[0]?.regression?.checks).toEqual(['d']);
   });
 
   it('puts the covered flips first, then the flips, the improvements and other changes', () => {
@@ -345,6 +346,78 @@ describe('the regression rule', () => {
     expect(result?.regression?.cases).toEqual(['f05', 'f10']);
     // f10 is also a case that ended in error, whatever its tag.
     expect(result?.regression?.errored).toEqual(['f01', 'f10']);
+  });
+
+  it.each(['skip', 'xfail', 'xpass'] as const)(
+    'fails when a protected case loses its verdict to %s',
+    (outcome) => {
+      const before = editCases(runOf(base, 'tagged'), {
+        t07: { outcome: 'pass', tags: ['regression'] },
+      });
+      const after = editCases(runOf(head, 'tagged'), { t07: { outcome, tags: [] } });
+      const result = compareRuns([before], [after]);
+      expect(result.regressed).toBe(true);
+      expect(result.evals[0]?.regression?.removed).toEqual(['t07']);
+      expect(compareRuns([before], [after], { gateFlips: 'none' }).regressed).toBe(false);
+    },
+  );
+  it('honors a tag added in head but does not gate on a different input', () => {
+    const before = editCases(runOf(base, 'tagged'), {
+      t07: { outcome: 'pass', tags: [], inputHash: 'before' },
+    });
+    const after = editCases(runOf(head, 'tagged'), {
+      t07: { outcome: 'skip', tags: ['regression'], inputHash: 'before' },
+    });
+    expect(compareRuns([before], [after]).evals[0]?.regression?.removed).toEqual(['t07']);
+    const changed = editCases(after, { t07: { inputHash: 'after' } });
+    const result = compareRuns([before], [changed]);
+    expect(result.regressed).toBe(false);
+    expect(result.evals[0]?.cases.inputChanged).toContain('t07');
+  });
+
+  it('fails a check that loses its verdict, and lists checks present on only one side', () => {
+    const before = {
+      ...runOf(base, 'flaky'),
+      checks: [check('deleted', 'pass'), check('skipped', 'fail')],
+    };
+    const after = {
+      ...runOf(head, 'flaky'),
+      checks: [check('skipped', 'skip'), check('added', 'pass')],
+    };
+    const result = compareRuns([before], [after], { gateRate: false });
+    expect(result.evals[0]?.regression?.checks).toEqual(['deleted', 'skipped']);
+    expect(renderComparison(result)).toContain('deleted');
+    expect(renderComparison(result)).toContain('added');
+  });
+
+  it('fails a stopped head before deciding that no case can be compared', () => {
+    const before = editCases(
+      runOf(base, 'flaky'),
+      Object.fromEntries(
+        runOf(base, 'flaky').cases.map(({ caseId }) => [caseId, { outcome: 'error' }]),
+      ),
+    );
+    const after = {
+      ...editCases(
+        runOf(head, 'flaky'),
+        Object.fromEntries(
+          runOf(head, 'flaky').cases.map(({ caseId }) => [caseId, { outcome: 'skip' }]),
+        ),
+      ),
+      stoppedBy: 'maxErrors',
+    };
+    const result = compareRuns([before], [after], { gateFlips: 'none' });
+    expect(result.regressed).toBe(true);
+    expect(result.evals[0]?.regression?.stoppedEarly).toBe(true);
+  });
+
+  it('fails an incomplete head series and a head-only series above the cost limit', () => {
+    const before = runOf(base, 'flaky');
+    const after = runOf(head, 'flaky');
+    const incomplete = compareRuns([before], [{ ...after, completed: false }]);
+    expect(incomplete.regressed).toBe(true);
+    const expensive = compareRuns([], [{ ...after, cost: 2 }], { maxCost: 1 });
+    expect(expensive.regressed).toBe(true);
   });
 
   it('still fails a head run that stopped early, whatever the options', () => {

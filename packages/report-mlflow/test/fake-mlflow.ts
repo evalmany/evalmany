@@ -63,6 +63,8 @@ export interface FakeOptions {
   prefix?: string;
   /** The token that the server needs. Default: the server needs none. */
   token?: string;
+  /** Whether the server truncates overlong tag and param values. Default: true. */
+  truncateLongValues?: boolean;
   /**
    * The registered models, which a prompt is too. A version gets its number from its place in the
    * list, from 1. `aliases` maps an alias to the number of a version. Default: none.
@@ -97,7 +99,16 @@ const HTTP_STATUS: Record<string, number> = {
   ENDPOINT_NOT_FOUND: 404,
 };
 
-const LIMITS = { metrics: 1000, params: 100, tags: 100, total: 1000, bytes: 1e6, key: 250 };
+const LIMITS = {
+  metrics: 1000,
+  params: 100,
+  tags: 100,
+  total: 1000,
+  bytes: 1e6,
+  key: 250,
+  paramValue: 6000,
+  tagValue: 8000,
+};
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
 
 type Json = Record<string, unknown>;
@@ -188,9 +199,9 @@ function handle(server: FakeMlflow, options: FakeOptions, call: Call): unknown {
     case 'POST /api/2.0/mlflow/experiments/create':
       return createExperiment(server, body);
     case 'POST /api/2.0/mlflow/runs/create':
-      return createRun(server, body);
+      return createRun(server, body, options.truncateLongValues ?? true);
     case 'POST /api/2.0/mlflow/runs/log-batch':
-      return logBatch(server, body);
+      return logBatch(server, body, options.truncateLongValues ?? true);
     case 'POST /api/2.0/mlflow/runs/update':
       return updateRun(server, body);
     case 'GET /api/2.0/mlflow/model-versions/get':
@@ -235,7 +246,7 @@ function createExperiment(server: FakeMlflow, { name }: Json) {
   return { experiment_id: id };
 }
 
-function createRun(server: FakeMlflow, body: Json) {
+function createRun(server: FakeMlflow, body: Json, truncate: boolean) {
   const { experiment_id, run_name, start_time } = body;
   const experiment = server.experiments.get(String(experiment_id));
   if (!experiment) {
@@ -263,14 +274,14 @@ function createRun(server: FakeMlflow, body: Json) {
     throw new Refusal('INVALID_PARAMETER_VALUE', `A run starts with at most ${LIMITS.tags} tags`);
   }
   for (const [index, tag] of tags.entries()) {
-    const { key, value } = entry(tag, `tags[${index}]`);
+    const { key, value } = entry(tag, `tags[${index}]`, LIMITS.tagValue, truncate);
     run.tags.set(key, value);
   }
   server.runs.push(run);
   return { run: { info: { run_id: run.id, experiment_id: run.experimentId, status: run.status } } };
 }
 
-function logBatch(server: FakeMlflow, body: Json) {
+function logBatch(server: FakeMlflow, body: Json, truncate: boolean) {
   const { run_id } = body;
   const run = findRun(server, run_id);
   const metrics = array(body, 'metrics');
@@ -294,8 +305,12 @@ function logBatch(server: FakeMlflow, body: Json) {
   }
   // Check everything first: the real server too refuses a bad batch.
   const metricEntries = metrics.map((metric, index) => checkedMetric(metric, `metrics[${index}]`));
-  const paramEntries = params.map((param, index) => entry(param, `params[${index}]`));
-  const tagEntries = tags.map((tag, index) => entry(tag, `tags[${index}]`));
+  const paramEntries = params.map((param, index) =>
+    entry(param, `params[${index}]`, LIMITS.paramValue, truncate),
+  );
+  const tagEntries = tags.map((tag, index) =>
+    entry(tag, `tags[${index}]`, LIMITS.tagValue, truncate),
+  );
   // `_validate_param_keys_unique` in `mlflow/utils/validation.py`, called by `log_batch` of the SQL store.
   const paramKeys = new Set<string>();
   for (const { key } of paramEntries) {
@@ -495,11 +510,11 @@ function checkMetadataAndTimes(assessment: Json, traceId: string): void {
   }
   for (const field of ['create_time', 'last_update_time']) {
     const time = assessment[field];
-    if (time !== undefined && !(typeof time === 'string' && TIME.test(time))) {
+    if (time != null && !(typeof time === 'string' && TIME.test(time))) {
       throw new Refusal('INVALID_PARAMETER_VALUE', `${field} is no RFC 3339 time: ${time}`);
     }
   }
-  if (trace_id !== undefined && trace_id !== traceId) {
+  if (trace_id != null && trace_id !== traceId) {
     throw new Refusal('INVALID_PARAMETER_VALUE', 'The trace id of the body and of the path differ');
   }
 }
@@ -512,7 +527,7 @@ function findRun(server: FakeMlflow, id: unknown): FakeRun {
 
 function array(body: Json, name: string): unknown[] {
   const value = body[name];
-  if (value === undefined) return [];
+  if (value == null) return [];
   if (Array.isArray(value)) return value;
   throw new Refusal('INVALID_PARAMETER_VALUE', `${name} is not a list`);
 }
@@ -522,7 +537,12 @@ function object(value: unknown, path: string): Json {
   throw new Refusal('INVALID_PARAMETER_VALUE', `${path} is missing or is not an object`);
 }
 
-function entry(value: unknown, path: string): { key: string; value: string } {
+function entry(
+  value: unknown,
+  path: string,
+  limit: number,
+  truncate: boolean,
+): { key: string; value: string } {
   const { key, value: text } = object(value, path);
   if (typeof key !== 'string')
     throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.key is no text`);
@@ -530,7 +550,10 @@ function entry(value: unknown, path: string): { key: string; value: string } {
   if (typeof text !== 'string') {
     throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.value is no text`);
   }
-  return { key, value: text };
+  const chars = Array.from(text);
+  if (chars.length > limit && !truncate)
+    throw new Refusal('INVALID_PARAMETER_VALUE', `${path}.value exceeds ${limit} characters`);
+  return { key, value: chars.length > limit ? chars.slice(0, limit).join('') : text };
 }
 
 function checkedMetric(value: unknown, path: string) {
@@ -558,7 +581,11 @@ function checkKey(key: string, path: string): void {
     segments.some((segment, i) => segment === '' && i > 0) ||
     segments.includes('.') ||
     segments.includes('..');
-  if (key.length > LIMITS.key || !/^[\p{L}\p{N}_/.\- :]*$/u.test(key) || resolvesElsewhere) {
+  if (
+    Array.from(key).length > LIMITS.key ||
+    !/^[\p{L}\p{N}_/.\- :]*$/u.test(key) ||
+    resolvesElsewhere
+  ) {
     throw new Refusal(
       'INVALID_PARAMETER_VALUE',
       `Invalid value ${JSON.stringify(key)} for ${path}`,

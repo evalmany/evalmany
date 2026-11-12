@@ -1,28 +1,34 @@
 import type { CaseOutcome, Span } from '@trialkit/core';
 import { type ReadEvent, type ReadProblem, type ReadRun, readRuns } from '@trialkit/core/node';
-import { isLogEntry, LOG_ATTACHMENT, type LogEntry, validateSpans } from '@trialkit/core/util';
+import {
+  isLogEntry,
+  LOG_ATTACHMENT,
+  type LogEntry,
+  MAX_LOG_BYTES,
+  validateSpans,
+} from '@trialkit/core/util';
 import {
   type CompletedEvent,
   type DecodedEvent,
   decodeEvent,
   decodeRunAttachment,
   InvalidEvent,
-  JUDGE_FIELDS,
   RUN_ATTACHMENT,
   type StartedEvent,
   type TrialEvent,
 } from './decode.js';
 import { estimates } from './rates.js';
-import type {
-  CaseRecord,
-  CheckRecord,
-  History,
-  HistoryRun,
-  HistorySummary,
-  ScorerRecord,
-  TrialRecord,
-  TrialScore,
-  Trials,
+import {
+  type CaseRecord,
+  type CheckRecord,
+  type History,
+  type HistoryRun,
+  type HistorySummary,
+  JUDGE_FIELDS,
+  type ScorerRecord,
+  type TrialRecord,
+  type TrialScore,
+  type Trials,
 } from './types.js';
 import { compareNames, sum } from './util.js';
 
@@ -67,7 +73,9 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
     warnings.push(...fileWarnings(file, problems));
     for (const run of read) {
       warnings.push(
-        ...evidenceWarnings(run).map((warning) => `${file}: run ${run.runId}: ${warning}; skipped`),
+        ...evidenceWarnings(run).map(
+          (warning) => `${file}: run ${run.runId}: ${warning}; spans omitted`,
+        ),
       );
       runs.push(readRun(run, file));
     }
@@ -205,11 +213,7 @@ function logEvidence(run: ReadRun): { groups: LogGroup[]; warnings: string[] } {
       bytes: 0,
     };
     const bytes = encoder.encode(JSON.stringify(value)).byteLength;
-    if (
-      group.sequences.has(value.sequence) ||
-      group.logs.length >= 1000 ||
-      group.bytes + bytes > 262_144
-    ) {
+    if (group.sequences.has(value.sequence) || group.bytes + bytes > MAX_LOG_BYTES) {
       invalid++;
       continue;
     }
@@ -444,10 +448,12 @@ function runUsage(
     !builder.missingScorerCost
   )
     scorerCost = builder.scorerCost;
-  const cost = recorded ? (recorded.cost ?? null) : builder.cost;
+  let cost: number | null = null;
+  if (recorded) cost = recorded.cost ?? null;
+  else if (completeCost) cost = builder.cost;
   return {
     tokens: runTokens(builder, completeTrials),
-    cost: completeCost ? cost : null,
+    cost,
     scorerTokens,
     scorerCost,
   };
@@ -465,9 +471,9 @@ function runTokens(builder: RunBuilder, completeTrials: boolean): HistoryRun['to
   const raw = hasRecorded ? recorded : builder.tokens;
   if (!raw) return null;
   const tokens: NonNullable<HistoryRun['tokens']> = { input: raw.input, output: raw.output };
-  if (completeTrials && !builder.missingCached && raw.cached !== undefined)
+  if ((hasRecorded || (completeTrials && !builder.missingCached)) && raw.cached !== undefined)
     tokens.cached = raw.cached;
-  if (completeTrials && !builder.missingReasoning && raw.reasoning !== undefined)
+  if ((hasRecorded || (completeTrials && !builder.missingReasoning)) && raw.reasoning !== undefined)
     tokens.reasoning = raw.reasoning;
   return tokens;
 }

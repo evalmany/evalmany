@@ -23,6 +23,8 @@ describe('@trialkit/core/util', () => {
   it('exports the documented helpers and nothing else', () => {
     expect(Object.keys(util).sort()).toEqual([
       'LOG_ATTACHMENT',
+      'MAX_LOGS',
+      'MAX_LOG_BYTES',
       'canonicalJson',
       'describeValue',
       'errorMessage',

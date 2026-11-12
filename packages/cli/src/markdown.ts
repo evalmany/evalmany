@@ -11,6 +11,7 @@ import {
 } from './format.js';
 import { seriesEarlyStopWarning } from './rates.js';
 import {
+  bounded,
   escapeMarkdown,
   type MarkdownTraceBudget,
   markdownTraceBudget,
@@ -43,9 +44,21 @@ export function renderMarkdown(summary: HistorySummary, trials?: Trials): string
   const lines = ['## trialkit report', '', overviewText(summary).join(' '), ''];
   const budget = markdownTraceBudget();
   if (summary.evals.length === 0) lines.push('No runs to report.', '');
+  lines.push(...tableLines(summary, lines));
   for (const evalSummary of summary.evals) {
-    lines.push(...evalLines(evalSummary, summary.mark));
+    if (summary.evals.length > 1)
+      lines.push(`#### Details: ${escapeMarkdown(evalSummary.name)}`, '');
+    lines.push(...evalDetails(evalSummary));
+  }
+  budget.remaining = Math.max(
+    0,
+    budget.remaining - encoder.encode(`${lines.join('\n')}\n`).byteLength,
+  );
+  for (const evalSummary of summary.evals) {
     lines.push(...traceLines(evalSummary, trials, budget));
+  }
+  if (budget.omittedSources > 0) {
+    lines.push(`${budget.omittedSources} source line(s) omitted; see source JSONL.`, '');
   }
   if (budget.omittedSpans > 0 || budget.omittedLogs > 0) {
     lines.push(
@@ -54,6 +67,53 @@ export function renderMarkdown(summary: HistorySummary, trials?: Trials): string
     );
   }
   return boundedReport(lines);
+}
+
+/** Give every eval a share when the tables alone would exceed the report limit. */
+function tableLines(summary: HistorySummary, prefix: readonly string[]): string[] {
+  const tables = summary.evals.map((evalSummary) => evalLines(evalSummary, summary.mark));
+  const available = Math.max(
+    0,
+    64 * 1024 - encoder.encode(`${prefix.join('\n')}\n`).byteLength - 256,
+  );
+  const sizes = tables.map((table) => encoder.encode(`${table.join('\n')}\n`).byteLength);
+  if (sizes.reduce((sum, size) => sum + size, 0) <= available) {
+    return tables.flat();
+  }
+  const lines: string[] = [];
+  let remaining = available;
+  for (const [index, table] of tables.entries()) {
+    const share = Math.floor(remaining / (tables.length - index));
+    const selected = selectTableLines(table, share, sizes[index] ?? 0);
+    lines.push(...selected);
+    remaining -= encoder.encode(`${selected.join('\n')}\n`).byteLength;
+  }
+  return lines;
+}
+
+/** Keep as many complete table lines as fit within this eval's share. */
+function selectTableLines(table: readonly string[], share: number, totalSize: number): string[] {
+  const selected: string[] = [];
+  let used = 0;
+  const reserve = totalSize > share ? 80 : 0;
+  let shortened = false;
+  for (const [lineIndex, original] of table.entries()) {
+    let line = original;
+    if (lineIndex === 0 && encoder.encode(`${line}\n`).byteLength > share - 320) {
+      const part = bounded(line, Math.max(4, Math.min(1024, share - 320)));
+      line = `${part.text}…`;
+      shortened = true;
+    }
+    const size = encoder.encode(`${line}\n`).byteLength;
+    if (used + size > share - reserve) break;
+    selected.push(line);
+    used += size;
+  }
+  if (selected.length < table.length) {
+    selected.push(`${table.length - selected.length} table line(s) omitted; see source JSONL.`, '');
+  }
+  if (shortened) selected.push('Part of the eval name omitted; see source JSONL.', '');
+  return selected;
 }
 
 function boundedReport(lines: string[]): string {
@@ -81,8 +141,12 @@ function traceLines(
     for (const run of runs) {
       const source = `Source JSONL for run ${escapeMarkdown(run.runId)}: ${escapeMarkdown(run.file.split(sep).join('/'))}`;
       const sourceBytes = encoder.encode(`${source}\n\n`).byteLength;
-      lines.push(source, '');
-      budget.remaining = Math.max(0, budget.remaining - sourceBytes);
+      if (sourceBytes + 128 <= budget.remaining) {
+        lines.push(source, '');
+        budget.remaining -= sourceBytes;
+      } else {
+        budget.omittedSources++;
+      }
       for (const [caseId, records] of trials?.get(run.runId) ?? []) {
         for (const trial of records) {
           appendTrialTrace(lines, run.runId, caseId, trial, budget);
@@ -146,6 +210,11 @@ function evalLines({ name, series }: EvalSummary, mark: readonly string[]): stri
     ]),
     ...series.map((s, index) => seriesRow(s, mark, changeColumn([changes[index] || '–']))),
     '',
+  ];
+}
+
+function evalDetails({ series }: EvalSummary): string[] {
+  return [
     `_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ${BLOCKS.charAt(0)} 0% to ${BLOCKS.charAt(BLOCKS.length - 1)} 100%, so rows compare._`,
     '',
     ...series.flatMap(({ name: seriesName, runs }) => {
@@ -313,7 +382,7 @@ function incompleteLines(series: readonly SeriesSummary[]): string[] {
       .filter((run) => !run.completed)
       .map(
         (run) =>
-          `- ${escapeMarkdown(name)}: run \`${run.runId}\`, started ${timeText(run.time)} UTC, ${run.cases.length} of ${plural(run.dataset.size, 'case')} completed`,
+          `- ${escapeMarkdown(name)}: run ${escapeMarkdown(run.runId)}, started ${timeText(run.time)} UTC, ${run.cases.length} of ${plural(run.dataset.size, 'case')} completed`,
       ),
   );
   if (items.length === 0) return [];

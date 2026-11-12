@@ -395,7 +395,7 @@ describe('trialkit compare', () => {
       expect(gated.stderr).toContain(`trialkit: regression in 1 eval:\n${line}`);
     }
     expect((await compare('--fail-on-regression')).stderr).toContain(
-      `trialkit: regression in 2 evals:\n${reasons.classify}${reasons.extract}`,
+      `trialkit: regression in 3 evals:\n${reasons.classify}${reasons.extract}- broken · m: no run in head completed\n`,
     );
     const stable = await compare('--eval', 'stable', '--fail-on-regression');
     expect(stable.code).toBe(0);
@@ -522,7 +522,7 @@ describe('trialkit compare', () => {
       '- stable · m: no run in head completed',
       '- triage · m: no run in base',
     ];
-    const message = `trialkit: nothing was compared: no eval has a completed run in both ${base} and ${head} with a case that passed or failed in both runs:\n${lines.join('\n')}\n`;
+    const message = 'trialkit: regression in 1 eval:\n- stable · m: no run in head completed\n';
     for (const flags of [[], ['--fail-on-regression']]) {
       const { code, stdout, stderr } = await cli('compare', base, head, ...flags);
       expect(code).toBe(1);
@@ -535,7 +535,7 @@ describe('trialkit compare', () => {
     }
     const json = await cli('compare', base, head, '--format=json');
     expect(json.code).toBe(1);
-    expect(JSON.parse(json.stdout)).toMatchObject({ evals: [], regressed: false });
+    expect(JSON.parse(json.stdout)).toMatchObject({ evals: [], regressed: true });
     const out = join(dir, 'renamed-out', 'comparison.txt');
     const written = await cli('compare', base, head, '--out', out);
     expect(written).toMatchObject({ code: 1, stdout: '' });
@@ -1058,6 +1058,8 @@ describe('trialkit compare --allow-missing-base', () => {
       'compare',
       missing,
       scenario.head,
+      '--eval',
+      'classify',
       '--allow-missing-base',
       '--fail-on-regression',
       '--format=markdown',
@@ -1087,6 +1089,8 @@ describe('trialkit compare --allow-missing-base', () => {
         'compare',
         path,
         scenario.head,
+        '--eval',
+        'classify',
         '--allow-missing-base',
         '--format=json',
       );
@@ -1170,7 +1174,7 @@ describe('trialkit compare --allow-missing-base', () => {
       '--fail-on-regression',
     );
     expect(regressed.code).toBe(1);
-    expect(regressed.stderr).toContain('trialkit: regression in 2 evals:');
+    expect(regressed.stderr).toContain('trialkit: regression in 3 evals:');
     expect(regressed.stderr).not.toContain('notice');
     // Nothing compared, with a base that has runs: still exit 1.
     const same = await cli('compare', renamed.base, renamed.head, '--allow-missing-base');

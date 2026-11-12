@@ -156,6 +156,46 @@ function childrenOf(spans: readonly ReadableSpan[], parent: ReadableSpan): Reada
 }
 
 describe('otelReporter', () => {
+  it.each(['pass', 'fail', 'error', 'skip', 'xfail', 'xpass'])(
+    'records the %s case outcome',
+    async (outcome) => {
+      const { reporter, finished } = setup();
+      await emit(reporter, [
+        runStarted('r1', 0, 'qa'),
+        caseStarted('r1', 1, 'c1'),
+        caseCompleted('r1', 2, 'c1', outcome),
+        runCompleted('r1', 3, false),
+      ]);
+      expect(named(await finished(), 'trialkit.case c1').attributes['trialkit.outcome']).toBe(
+        outcome,
+      );
+    },
+  );
+
+  it.each(['pass', 'fail', 'error', 'skip'])('records the %s check outcome', async (outcome) => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      runStarted('r1', 0, 'qa'),
+      ev('r1', 1, { type: 'CheckCompleted', name: 'check', outcome }),
+      runCompleted('r1', 2, false),
+    ]);
+    expect(named(await finished(), 'trialkit.run qa').events[0]?.attributes).toMatchObject({
+      'trialkit.check.name': 'check',
+      'trialkit.check.outcome': outcome,
+    });
+  });
+
+  it('records the config hash on the run span when supplied', async () => {
+    const { reporter, finished } = setup();
+    await emit(reporter, [
+      { ...runStarted('r1', 0, 'qa'), configHash: 'sha256:abc' } as TrialkitEvent,
+      runCompleted('r1', 1, true),
+    ]);
+    expect(named(await finished(), 'trialkit.run qa').attributes['trialkit.config_hash']).toBe(
+      'sha256:abc',
+    );
+  });
+
   it('nests run, case and trial spans, with event times and attributes', async () => {
     const { reporter, finished } = setup();
     await emit(reporter, [

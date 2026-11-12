@@ -47,7 +47,7 @@ trialkit report eval-history --format markdown --out summary.md
 
 A report groups runs by eval and series, shows pass-rate trends, score and consistency distributions, usage and cost totals, recorded metric means, changes, the latest run, and recorded spans and logs when available. Markdown shows usage as one table per eval, without columns that are unknown for every series; HTML also lists each run. A shown unknown value is `unknown`, not zero. It warns and skips unusable lines or evidence; incomplete runs are shown but do not contribute to trends, distributions, or flips.
 
-HTML uses static disclosure controls for each trace and log list. Values show a 300-character preview and at most 4 KiB when expanded. Trace and log fragments use at most 256 KiB per trial and 10 MiB per report. Markdown shows at most 20 spans and 20 logs per trial, 300 characters per value and 64 KiB per report. Each run names its unchanged source JSONL; Markdown uses forward slashes in paths. HTML and Markdown validate selected-run logs and warn about malformed logs and sequence gaps; JSON reads the summary only. Capture is opt-in; redact before recording. A collapsed value is not redacted.
+HTML previews recorded values at 300 characters and includes at most 4 KiB per value. Trace and log fragments use at most 256 KiB per trial; evidence shares a 10 MiB report budget. If the complete HTML would exceed 10 MiB, it is replaced by a notice to filter the history and consult the source JSONL. Markdown puts eval tables before details and evidence, shows at most 20 spans and 20 logs per trial, and is capped at 64 KiB. It omits table rows, shortens very long eval names, and omits source lines and evidence when they do not fit. HTML and Markdown validate selected-run logs and warn about malformed logs and sequence gaps; JSON reads the summary only. Capture is opt-in; redact before recording. A collapsed value is not redacted.
 
 | Option              | Default                                             | Meaning                                                                                                       |
 | ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -81,7 +81,7 @@ Each side is a JSON Lines file or a directory of them. For every eval and `--by`
 | `--eval <name>`         | All evals     | Keep one eval.                                                                                                            |
 | `--format <format>`     | `text`        | `text`, `markdown`, or `json`.                                                                                            |
 | `--out <file>`          | stdout        | Output file, or `-` for stdout.                                                                                           |
-| `--fail-on-regression`  | Off           | Exit 1 when a compared eval meets the regression rule below.                                                              |
+| `--fail-on-regression`  | Off           | Exit 1 when a series meets the regression rule below.                                                                     |
 | `--gate-flips <tags>`   | `regression`  | Repeatable, comma-separated case tags for the flip gate; `all` and `none` stand alone.                                    |
 | `--no-gate-rate`        | Off           | Disable the trial-pass-rate condition in the regression rule.                                                             |
 | `--max-cost <usd>`      | No cost gate  | Finite non-negative USD limit for the latest completed head run; unknown cost fails it.                                   |
@@ -95,18 +95,17 @@ Exit code 0 means the comparison was written and, with `--fail-on-regression`, n
 
 ### The regression rule
 
-A compared eval regresses when any applicable condition is true:
+A series fails the gate when any applicable condition is true:
 
 1. A case covered by `--gate-flips` changes from `pass` to `fail` or `error`; a tag on either side covers it.
-2. A covered case that was `pass` or `fail` in base has no head result.
-3. A case that was `pass` or `fail` in base ends in `error` in head, regardless of tags.
-4. A shared set check changes from `pass` to `fail` or `error`.
+2. A covered base `pass` or `fail` has no head result or becomes `skip`, `xfail` or `xpass`. A case with a different recorded input hash is not compared or gated.
+3. A base `pass` or `fail` ends in head `error`, regardless of tags.
+4. A set check changes from `pass` to `fail` or `error`, or a base `pass` or `fail` check is absent, skipped or errored in head. Checks present on only one side are listed.
 5. Unless `--no-gate-rate` is set, the 95% interval of the overall trial-pass-rate change is wholly below 0.
-6. The head run has `stoppedBy`.
-7. The head run has fewer case results than its recorded dataset size.
-8. With `--max-cost`, the latest completed head run exceeds the limit or has unknown cost.
+6. The head has `stoppedBy`, has fewer case results than its recorded dataset size, or has runs but none completed.
+7. With `--max-cost`, the latest completed head run exceeds the limit or has unknown cost.
 
-`--max-cost` also checks a head-only series or an allowed missing base, and fails with code 1 even without `--fail-on-regression`. Other `pass` to `fail` changes are listed as flips but do not gate the command. A series that exists on one side only is `notCompared`; it does not fail by itself, but the command exits 1 with no compared series unless `--allow-missing-base` allowed a missing base.
+`--max-cost` also checks a head-only series or an allowed missing base, and fails with code 1 even without `--fail-on-regression`. Other `pass` to `fail` changes are listed as flips but do not gate the command. A series absent on one side is `notCompared`; it does not fail by itself, but the command exits 1 with no compared series unless `--allow-missing-base` allowed a missing base. A stopped, incomplete, or partial head still fails when no case can be compared, including a head-only series.
 
 ## Library API
 
@@ -121,6 +120,6 @@ The package root exports these functions:
 | `compareRuns(base, head, options?)`       | Builds a comparison. `CompareOptions`: `by` (`['model']`), `gateFlips` (`['regression']`), `gateRate` (`true`), and `maxCost` (off).        |
 | `renderComparison(comparison, format?)`   | Renders `text` (default) or `markdown`; serialize the returned models with `JSON.stringify` for JSON.                                       |
 
-`compareRuns` validates gate options and rejects an ambiguous series. It does not select configs; filter the `HistoryRun[]` first. `Comparison` has `by`, resolved `gate`, `evals`, `notCompared`, and `regressed`; a compared eval exposes runs, differences, rates, tags, flips, checks, optional usage and metrics changes, and `regression`.
+`compareRuns` validates gate options and rejects an ambiguous series. It does not select configs; filter the `HistoryRun[]` first. `Comparison` has `by`, resolved `gate`, `evals`, `notCompared`, and `regressed`. A compared eval exposes runs, differences, rates, tags, flips, checks, optional usage and metric changes, and `regression`. A `notCompared` series can carry a failed `cost` limit, `headStoppedBy`, or `headPartial`; `regressed` includes these and incomplete head series.
 
 Exported types: `RunPolicy`, `StoppedBy`, `RateEstimate`, `CaseRecord`, `CheckRecord`, `JudgeField`, `JudgeFields`, `TrialScore`, `TrialRecord`, `Trials`, `ScorerRecord`, `HistoryRun`, `History`, `SummaryOptions`, `HistorySummary`, `EvalSummary`, `SeriesSummary`, `SeriesRun`, `PolicyChange`, `LabelChange`, `HistogramBin`, `ScoreDistribution`, `Flips`, `Flip`, `SideState`, `CompareOptions`, `GateRule`, `RunRef`, `DifferenceKind`, `Difference`, `RateChange`, `PassRates`, `TagRates`, `FlipKind`, `CaseFlip`, `CheckFlip`, `Regression`, `EvalComparison`, `NotCompared`, and `Comparison`.

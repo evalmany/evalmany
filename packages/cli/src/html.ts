@@ -86,6 +86,9 @@ ${(budget.omittedSpans > 0 || budget.omittedLogs > 0) && html`<p>${budget.omitte
 </body>
 </html>
 `;
+  if (new TextEncoder().encode(page.text).byteLength > 10 * 1024 * 1024) {
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>trialkit report</title></head><body><h1>trialkit report</h1><p>Report exceeds 10 MiB and was omitted; use --last or --eval and see source JSONL.</p></body></html>\n';
+  }
   return page.text;
 }
 
@@ -164,7 +167,7 @@ function runPages(
         anchor !== undefined &&
         html`<section class="run-page" id="${anchor}">
 <p><a href="#eval-${evalIndex}">← Back to the report</a></p>
-${runHeader(evalName, item, run)}
+${runHeader(evalName, item, run, budget)}
 <h3>Cases</h3>
 ${caseList(run.cases, trials.get(run.runId), budget)}
 </section>`
@@ -174,7 +177,12 @@ ${caseList(run.cases, trials.get(run.runId), budget)}
 }
 
 /** What the page says about the run: eval, series, start, id, outcomes, flags, labels and config. */
-function runHeader(evalName: string, { series, colorIndex }: ChartSeries, run: SeriesRun): Html {
+function runHeader(
+  evalName: string,
+  { series, colorIndex }: ChartSeries,
+  run: SeriesRun,
+  budget: TraceBudget,
+): Html {
   const labels = Object.entries(run.labels);
   const flags = notes(run);
   return html`<h2>${evalName}</h2>
@@ -184,7 +192,7 @@ function runHeader(evalName: string, { series, colorIndex }: ChartSeries, run: S
 <p>${outcomes(run)}</p>
 ${flags.text !== '' && html`<p>${flags}</p>`}
 <p class="muted">${labels.length === 0 ? 'No labels.' : html`Labels: ${labels.map(([name, value], i) => html`${i > 0 && ' '}<code>${name}=${value}</code>`)}`}</p>
-${configDetails(run)}`;
+${configDetails(run, budget)}`;
 }
 
 /** The series' line key and name, kept on one line. */

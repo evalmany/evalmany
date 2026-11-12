@@ -158,6 +158,54 @@ describe('usage reports and cost gate', () => {
     expect(run?.cost).toBeNull();
     expect(run?.scorerCost).toBeNull();
   });
+  it('uses complete run summary usage when a trial skips after reporting usage', async () => {
+    const base = await history('summary-base', [0.01, 0.01], 1);
+    const file = await history('summary-skip', [0.01, 0.01], 1);
+    const lines = (await readFile(file, 'utf8')).split('\n').map((line) => JSON.parse(line));
+    const kept = lines.filter((line) => !(line.type === 'TrialCompleted' && line.caseId === 'c1'));
+    const skipped = kept.find((line) => line.type === 'CaseCompleted' && line.caseId === 'c1');
+    Object.assign(skipped, { outcome: 'skip', passes: 0 });
+    kept.at(-1).summary.usage = {
+      inputTokens: 200,
+      outputTokens: 40,
+      cachedInputTokens: 80,
+      reasoningTokens: 10,
+      cost: 0.02,
+    };
+    await writeFile(file, kept.map((line) => JSON.stringify(line)).join('\n'));
+    const [run] = (await readHistory([file])).runs;
+    expect(run?.cost).toBe(0.02);
+    expect(run?.tokens).toEqual({ input: 200, output: 40, cached: 80, reasoning: 10 });
+    expect((await cli('compare', base, file, '--max-cost', '1')).code).toBe(0);
+  });
+
+  it('prints an over-budget compared series once on stderr', async () => {
+    const base = await history('once-base', [0.01], 1);
+    const head = await history('once-head', [0.02], 1);
+    const result = await cli('compare', base, head, '--max-cost', '0.01', '--fail-on-regression');
+    expect(result.code).toBe(1);
+    expect(result.stderr.match(/head cost/g)).toHaveLength(1);
+  });
+
+  it('uses the same natural order for metrics in reports and comparisons', async () => {
+    const file = await history('metric-order', [0.01], 1);
+    const [source] = (await readHistory([file])).runs;
+    if (!source) throw new Error('run not found');
+    const metrics = { Latency: [1], cost: [2], m10: [3], m2: [4] };
+    const before = { ...source, runId: 'metric-before', metrics };
+    const after = { ...source, runId: 'metric-after', metrics };
+    const report = renderReport(summarizeHistory([after]), 'markdown');
+    const comparison = compareRuns([before], [after]);
+    expect(Object.keys(comparison.evals[0]?.metrics ?? {})).toEqual([
+      'cost',
+      'Latency',
+      'm2',
+      'm10',
+    ]);
+    const positions = ['cost:', 'Latency:', 'm2:', 'm10:'].map((name) => report.indexOf(name));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
 
   it('treats absent prototype-like metric names as unknown', () => {
     const head = Object.fromEntries([

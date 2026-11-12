@@ -67,6 +67,8 @@ The default transport follows `urllib` proxy settings, creates one connection pe
 
 The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md) defines the shared MLflow tags, params, metrics, names and assessments. Python emits the same requests for the same events. In particular, errors and skipped or expected-failure cases do not enter pass rates; zero-denominator rates are omitted. The reporter does not log expected values, which events do not contain. User-derived keys are sanitized and shortened to MLflow's 250-character limit, with stable suffixes to distinguish colliding label and scorer names. Log batches respect the 1,000-metric, 100-param, 100-tag and 1,000-total limits.
 
+The reporter sends values unchanged. MLflow limits param values to 6,000 characters and tag values to 8,000; depending on server settings and version, it truncates a longer value or rejects the whole batch. Not built: config contents and trial metrics. Keep JSON Lines for these facts.
+
 ## Traces
 
 The application creates and exports its own MLflow trace. Set `ctx.trace_id` to its string id and return a scorer reason to add a rationale. The reporter sends assessments after the run ends; flush the tracing exporter before the task returns, or upload the JSON Lines file after the trace arrives. A trial without a trace id still counts in metrics but has no assessment. Error trials receive an error assessment, not a failing score. Unity Catalog trace ids beginning `trace:/` are not supported.

@@ -34,6 +34,17 @@ function tiny(name = 'tiny'): EvalDefinition<string, string, string> {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+it('trims whitespace around the MLflow host before sending requests', async () => {
+  const server = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+  const reporter = mlflowReporter({
+    host: ` \n${host}/ \t`,
+    experimentId: '7',
+    fetch: server.fetch,
+  });
+  const { result } = await runWith(reporter, tiny());
+  expect(result.reporterErrors).toEqual([]);
+  expect(server.runs).toHaveLength(1);
+});
 
 describe('the experiment', () => {
   it('is used by its id, with no call to look it up', async () => {

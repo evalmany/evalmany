@@ -126,6 +126,55 @@ useFixtures('trialkit-pages-', async (made) => {
 });
 
 const summary = (options = {}) => summarizeHistory(history.runs, { by: ['model'], ...options });
+it('bounds recorded input and output in the HTML report', () => {
+  const original = history.runs[0];
+  if (!original) throw new Error('missing run');
+  const firstCase = original.cases[0];
+  if (!firstCase) throw new Error('missing case');
+  const cases = Array.from({ length: 32 }, (_, index) => ({
+    ...firstCase,
+    caseId: `large-${index}`,
+  }));
+  const run = { ...original, cases };
+  const trials: Trials = new Map([
+    [
+      run.runId,
+      new Map(
+        cases.map(({ caseId }) => [
+          caseId,
+          [
+            {
+              trial: 1,
+              outcome: 'pass' as const,
+              scores: [],
+              run: { input: 'i'.repeat(400_000), output: 'o'.repeat(400_000) },
+            },
+          ],
+        ]),
+      ),
+    ],
+  ]);
+  const page = renderReport(summarizeHistory([run]), 'html', trials);
+  expect(new TextEncoder().encode(page).byteLength).toBeLessThanOrEqual(10 * 1024 * 1024);
+  expect(page).toContain('<article class="case">');
+  expect(page).toContain('<h4><code>large-0</code>');
+  expect(page).toContain('<dt>Input</dt><dd class="io"><details class="clip">');
+  expect(page).toContain('<dt>Output</dt><dd class="io"><details class="clip">');
+  expect(page).toContain('i'.repeat(300));
+  expect(page).toContain('o'.repeat(300));
+  expect(page).toContain('see source JSONL');
+  expect(page).toContain('</html>');
+});
+
+it('replaces an oversized HTML summary with a bounded notice', () => {
+  const original = history.runs[0];
+  if (!original) throw new Error('missing run');
+  const run = { ...original, evalName: 'e'.repeat(6_000_000) };
+  const page = renderReport(summarizeHistory([run]), 'html');
+  expect(new TextEncoder().encode(page).byteLength).toBeLessThanOrEqual(10 * 1024 * 1024);
+  expect(page).toContain('Report exceeds 10 MiB');
+  expect(page).toContain('source JSONL');
+});
 
 describe('readTrials', () => {
   it('reads each trial of a case: outcome, scores with reasons and judge, and the call of the task', async () => {
@@ -647,11 +696,11 @@ describe('long texts', () => {
 
   it('cuts at a character, not in the middle of a surrogate pair', () => {
     const before = listOf(`${'a'.repeat(LIMIT - 1)}😀${'b'.repeat(50)}`);
-    // The cut would fall between the two halves of the emoji: the start ends one character earlier.
-    expect(clipped(before).preview).toBe(`${'a'.repeat(LIMIT - 1)}…`);
+    // The preview counts Unicode characters, including the whole emoji.
+    expect(clipped(before).preview).toBe(`${'a'.repeat(LIMIT - 1)}😀…`);
 
     const whole = listOf(`${'a'.repeat(LIMIT - 2)}😀${'b'.repeat(50)}`);
-    expect(clipped(whole).preview).toBe(`${'a'.repeat(LIMIT - 2)}😀…`);
+    expect(clipped(whole).preview).toBe(`${'a'.repeat(LIMIT - 2)}😀b…`);
     // The start never ends in half of a pair.
     expect(clipped(before).preview).not.toMatch(/[\ud800-\udbff]…/);
   });

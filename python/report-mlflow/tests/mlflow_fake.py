@@ -41,6 +41,8 @@ MAX_TAGS = 100
 MAX_TOTAL = 1000
 MAX_BYTES = 1_000_000
 MAX_KEY = 250
+MAX_PARAM_VALUE = 6000
+MAX_TAG_VALUE = 8000
 
 _TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)")
 # `_VALID_PARAM_AND_METRIC_NAMES` in `mlflow/utils/validation.py`.
@@ -148,6 +150,7 @@ class FakeMlflow:
       trace exists.
     - `prefix`: a path in front of `/api`, for a server behind a proxy. Default: none.
     - `token`: the token that the server needs. Default: the server needs none.
+    - `truncate_long_values`: truncate values beyond MLflow's limits. Default: true.
     - `intercept`: sees each call first. A reply that it returns replaces the answer of the server.
     """
 
@@ -159,6 +162,7 @@ class FakeMlflow:
         traces: Iterable[str] | None = None,
         prefix: str = "",
         token: str | None = None,
+        truncate_long_values: bool = True,
         intercept: Intercept | None = None,
     ) -> None:
         self.calls: list[Call] = []
@@ -183,6 +187,7 @@ class FakeMlflow:
         self._traces = None if traces is None else set(traces)
         self._prefix = prefix
         self._token = token
+        self._truncate_long_values = truncate_long_values
         self._intercept = intercept
         # Requests of runs that go on at the same time come from several threads.
         self._lock = threading.RLock()
@@ -295,7 +300,9 @@ class FakeMlflow:
         if len(tags) > MAX_TAGS:
             raise Refusal("INVALID_PARAMETER_VALUE", f"A run starts with at most {MAX_TAGS} tags")
         for index, tag in enumerate(tags):
-            key, value = _entry(tag, f"tags[{index}]")
+            key, value = _entry(
+                tag, f"tags[{index}]", MAX_TAG_VALUE, truncate=self._truncate_long_values
+            )
             run.tags[key] = value
         self.runs.append(run)
         return {"run": {"info": {"run_id": run.id, "experiment_id": run.experiment_id}}}
@@ -320,8 +327,14 @@ class FakeMlflow:
                 )
         # Check everything first: the real server too refuses a bad batch.
         metric_entries = [_metric(metric, f"metrics[{i}]") for i, metric in enumerate(metrics)]
-        param_entries = [_entry(param, f"params[{i}]") for i, param in enumerate(params)]
-        tag_entries = [_entry(tag, f"tags[{i}]") for i, tag in enumerate(tags)]
+        param_entries = [
+            _entry(param, f"params[{i}]", MAX_PARAM_VALUE, truncate=self._truncate_long_values)
+            for i, param in enumerate(params)
+        ]
+        tag_entries = [
+            _entry(tag, f"tags[{i}]", MAX_TAG_VALUE, truncate=self._truncate_long_values)
+            for i, tag in enumerate(tags)
+        ]
         # `_validate_param_keys_unique` in `mlflow/utils/validation.py`.
         keys: set[str] = set()
         for key, _ in param_entries:
@@ -507,7 +520,8 @@ def _check_feedback(feedback: Json) -> None:
 
 
 def _check_metadata_and_times(assessment: Json, trace_id: str) -> None:
-    for key, value in _object(assessment.get("metadata", {}), "metadata").items():
+    metadata = assessment.get("metadata")
+    for key, value in _object({} if metadata is None else metadata, "metadata").items():
         if not isinstance(value, str):
             raise Refusal("INVALID_PARAMETER_VALUE", f"The metadata {key} is not a string")
     for name in ("create_time", "last_update_time"):
@@ -532,7 +546,7 @@ def _object(value: object, path: str) -> Json:
     raise Refusal("INVALID_PARAMETER_VALUE", f"{path} is missing or is not an object")
 
 
-def _entry(value: object, path: str) -> tuple[str, str]:
+def _entry(value: object, path: str, limit: int, *, truncate: bool) -> tuple[str, str]:
     entry = _object(value, path)
     key, text = entry.get("key"), entry.get("value")
     if not isinstance(key, str):
@@ -540,7 +554,9 @@ def _entry(value: object, path: str) -> tuple[str, str]:
     _check_key(key, f"{path}.key")
     if not isinstance(text, str):
         raise Refusal("INVALID_PARAMETER_VALUE", f"{path}.value is no text")
-    return key, text
+    if len(text) > limit and not truncate:
+        raise Refusal("INVALID_PARAMETER_VALUE", f"{path}.value exceeds {limit} characters")
+    return key, text[:limit]
 
 
 def _metric(value: object, path: str) -> Json:

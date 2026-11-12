@@ -102,6 +102,28 @@ def metrics_of(cases: list[CaseResult], event: RunCompleted | None = None) -> di
 ASTRAL = "\U0001d49c"
 
 
+def test_config_hash_and_extended_usage_are_exported() -> None:
+    tags = run_tags(started(config={"prompt": "private"}, configHash="sha256:abc"))
+    assert {"key": "trialkit.config_hash", "value": "sha256:abc"} in tags
+    values = metrics_of(
+        [],
+        completed(
+            usage={
+                "inputTokens": 100,
+                "outputTokens": 10,
+                "cachedInputTokens": 20,
+                "reasoningTokens": 3,
+                "cost": 0.25,
+            }
+        ),
+    )
+    assert {key: values[key] for key in ("tokens.cached", "tokens.reasoning", "cost")} == {
+        "tokens.cached": 20,
+        "tokens.reasoning": 3,
+        "cost": 0.25,
+    }
+
+
 class TestSafeKey:
     @pytest.mark.parametrize(
         ("text", "key"),

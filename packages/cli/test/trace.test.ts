@@ -77,12 +77,14 @@ describe('trace evidence', () => {
     run.evalName = '<'.repeat(100_000);
     const markdown = renderReport(summarizeHistory(history.runs), 'markdown');
     expect(new TextEncoder().encode(markdown).byteLength).toBeLessThanOrEqual(64 * 1024);
-    expect(markdown).toContain('report line(s) omitted; see source JSONL');
+    expect(markdown).toContain('| Series |');
+    expect(markdown).toContain('Part of the eval name omitted; see source JSONL.');
   });
 
   it('warns and omits invalid graphs and logs, and preserves logs before interruption', async () => {
     const history = await readHistory([path]);
     expect(history.warnings.join('\n')).toContain('invalid spans');
+    expect(history.warnings.join('\n')).toContain('spans omitted');
     const summary = summarizeHistory(history.runs);
     const warnings: string[] = [];
     const trials = await readTrials(summary, (warning) => warnings.push(warning));

@@ -34,7 +34,7 @@ await runEval(definition, { reporters: [junitFile({ dir: 'reports' })] });
 
 ## Output
 
-A `<testsuite>` is named for the eval, has summary counts and start `timestamp`, and contains properties for `dataset.hash` and run labels. Each case is a `<testcase>` with eval `classname` and case-id `name`; checks use `set checks > <check name>`.
+A `<testsuite>` is named for the eval, has summary counts and start `timestamp`, and contains properties for `dataset.hash`, `trialkit.run_id`, `trialkit.ok`, optional `trialkit.stopped_by`, optional `trialkit.config_hash`, and each run label as `label.<key>`. Each case is a `<testcase>` with eval `classname` and case-id `name`; checks use `set checks > <check name>`. A stopped run adds a failing `run` testcase with classname `<eval name> [run verdict]`, distinct from every case and check. A non-passing run with no failing or errored case or check also adds one.
 
 | Outcome                         | Element                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
@@ -48,3 +48,5 @@ A `<testsuite>` is named for the eval, has summary counts and start `timestamp`,
 Case time is the sum of trial durations, in seconds to three decimals; checks have no time. XML text and attributes are escaped, and XML 1.0-forbidden characters are removed.
 
 Each case with recorded logs has bounded, escaped per-trial log text in `<system-out>`, including passing and skipped cases. Keep JSONL for the full evidence.
+
+Not built: config contents, run usage and cost, and trial metrics. Keep JSONL for these facts. No XML file is created until the run completes.

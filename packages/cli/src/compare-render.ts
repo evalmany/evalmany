@@ -11,6 +11,7 @@ import {
   signedPoints,
   timeText,
 } from './format.js';
+import { unpairedRegression } from './gate.js';
 import { earlyStopWarning, trialRateFell } from './rates.js';
 import type {
   CaseFlip,
@@ -51,24 +52,32 @@ export function renderComparison(
 function comparisonBlocks({ by, gate, evals, notCompared }: Comparison): Block[] {
   return [
     { type: 'heading', level: 1, text: 'trialkit compare' },
-    { type: 'paragraph', text: summaryText(evals, by) },
+    { type: 'paragraph', text: summaryText(evals, notCompared, by) },
     ...evals.flatMap((comparison) => evalBlocks(comparison, gate)),
     ...notComparedBlocks(notCompared),
   ];
 }
 
 /** One paragraph: how many evals were compared and regressed, how the runs were paired, and how to read the changes. */
-function summaryText(evals: readonly EvalComparison[], by: readonly string[]): string {
+function summaryText(
+  evals: readonly EvalComparison[],
+  notCompared: readonly NotCompared[],
+  by: readonly string[],
+): string {
   const pairing =
     by.length === 0
       ? 'Runs are paired by eval name.'
       : `Runs are paired by eval name and by ${byText(by)}.`;
+  const failures = notCompared.filter(unpairedRegression).length;
+  const extra = failures > 0 ? ` ${plural(failures, 'uncompared series')} failed the gate.` : '';
   if (evals.length === 0) {
-    return `Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs. ${pairing}`;
+    return `Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.${extra} ${pairing}`;
   }
   const regressed = evals.filter(({ regression }) => regression).length;
-  const verdict = regressed === 0 ? 'no regression' : `${regressed} with a regression`;
-  return `${plural(evals.length, 'eval')} compared; ${verdict}. ${pairing} A change is head minus base, in percentage points (pp), with its 95% interval.`;
+  const verdict =
+    regressed === 0 ? 'none with a compared regression' : `${regressed} with a regression`;
+  const shownVerdict = regressed === 0 && failures === 0 ? 'no regression' : verdict;
+  return `${plural(evals.length, 'eval')} compared; ${shownVerdict}.${extra} ${pairing} A change is head minus base, in percentage points (pp), with its 95% interval.`;
 }
 
 function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
@@ -92,6 +101,7 @@ function evalBlocks(comparison: EvalComparison, gate: GateRule): Block[] {
     ...casesBlocks(cases),
     ...flipBlocks(flips, trialRateFell(comparison.rates)),
     ...checkFlipBlocks(checkFlips),
+    ...checkSidesBlocks(comparison.checksOnlyBase, comparison.checksOnlyHead),
     ...rateBlocks(comparison),
     ...valueBlocks('Usage', comparison.usage),
     ...valueBlocks('Trial metric means', comparison.metrics),
@@ -129,12 +139,16 @@ function verdictText(comparison: EvalComparison, gate: GateRule): string {
  * (95% CI -80.8 to -45.5)`. Empty for an eval that did not regress.
  */
 export function regressionText(
-  { regression, rates, head }: EvalComparison,
+  { regression, rates, head, cases: caseSet, checkFlips }: EvalComparison,
   { flips }: GateRule,
 ): string {
   if (!regression) return '';
   const { change } = rates.trials;
   const { cases, errored, checks, removed = [], partial } = regression;
+  const changedChecks = checks.filter((name) =>
+    checkFlips.some((check) => check.name === name && check.kind === 'regression'),
+  );
+  const missingChecks = checks.filter((name) => !changedChecks.includes(name));
   const worse = 'changed from pass to fail or error';
   // A rule that covers some tags names them. `all` covers every case, so it needs no words.
   const tagged = typeof flips === 'string' ? '' : `tagged ${flips.join(' or ')} `;
@@ -145,12 +159,11 @@ export function regressionText(
     ...(errored.length > 0
       ? [`${plural(errored.length, 'case')} ended in error in head (${idsText(errored)})`]
       : []),
-    ...(removed.length > 0
-      ? [`${plural(removed.length, 'case')} ${tagged}removed (${idsText(removed)})`]
+    ...coverageReasons(removed, caseSet.onlyBase, tagged),
+    ...(changedChecks.length > 0
+      ? [`${plural(changedChecks.length, 'set check')} ${worse} (${idsText(changedChecks)})`]
       : []),
-    ...(checks.length > 0
-      ? [`${plural(checks.length, 'set check')} ${worse} (${idsText(checks)})`]
-      : []),
+    ...lostCheckReasons(missingChecks),
     ...(regression.trialPassRate && change
       ? [
           `the trial pass rate changed by ${signedPoints(change.difference)} pp (95% CI ${signedPoints(change.low)} to ${signedPoints(change.high)})`,
@@ -169,6 +182,30 @@ export function regressionText(
       : []),
   ];
   return reasons.join('; ');
+}
+function coverageReasons(
+  removed: readonly string[],
+  onlyBase: readonly string[],
+  tagged: string,
+): string[] {
+  const absent = removed.filter((id) => onlyBase.includes(id));
+  const lost = removed.filter((id) => !onlyBase.includes(id));
+  const reasons: string[] = [];
+  if (absent.length)
+    reasons.push(`${plural(absent.length, 'case')} ${tagged}removed (${idsText(absent)})`);
+  if (lost.length) {
+    const possessive = lost.length === 1 ? 'its' : 'their';
+    reasons.push(
+      `${plural(lost.length, 'case')} ${tagged}lost ${possessive} verdict (${idsText(lost)})`,
+    );
+  }
+  return reasons;
+}
+
+function lostCheckReasons(checks: readonly string[]): string[] {
+  if (checks.length === 0) return [];
+  const possessive = checks.length === 1 ? 'its' : 'their';
+  return [`${plural(checks.length, 'set check')} lost ${possessive} verdict (${idsText(checks)})`];
 }
 
 /** `Base: run 3f2a…, started 2026-10-30 10:00 UTC, the latest completed of 3 runs, stopped early (tokenBudget)` */
@@ -283,6 +320,16 @@ function checkFlipBlocks(flips: readonly CheckFlip[]): Block[] {
     },
   ];
 }
+function checkSidesBlocks(onlyBase: string[] = [], onlyHead: string[] = []): Block[] {
+  return [
+    ...(onlyBase.length
+      ? [{ type: 'paragraph' as const, text: `Set checks in base only: ${idsText(onlyBase)}.` }]
+      : []),
+    ...(onlyHead.length
+      ? [{ type: 'paragraph' as const, text: `Set checks in head only: ${idsText(onlyHead)}.` }]
+      : []),
+  ];
+}
 
 function rateBlocks({ cases, rates, tags, base, head }: EvalComparison): Block[] {
   const counted = cases.compared - cases.uncounted.length;
@@ -345,7 +392,18 @@ function notComparedBlocks(notCompared: readonly NotCompared[]): Block[] {
  * changed: a, b)`, `errors: no case passed or failed in both runs (in both runs: a, b)`. An eval
  * with `by` labels gets its values: `triage · gpt-5.2`.
  */
-export function notComparedText({ name, key, base, head, cases }: NotCompared): string {
+export function notComparedText({
+  name,
+  key,
+  base,
+  head,
+  headStoppedBy,
+  headPartial,
+  cases,
+  checksOnlyBase,
+  checksOnlyHead,
+  cost,
+}: NotCompared): string {
   const sides = [
     ['base', base],
     ['head', head],
@@ -354,7 +412,20 @@ export function notComparedText({ name, key, base, head, cases }: NotCompared): 
     if (state === 'none') return [`no run in ${side}`];
     return state === 'incomplete' ? [`no run in ${side} completed`] : [];
   });
-  return `${evalText(name, key)}: ${[...problems, ...(cases ? [noCaseText(cases)] : [])].join('; ')}`;
+  if (headStoppedBy !== undefined) problems.push(`head run stopped early (${headStoppedBy})`);
+  if (headPartial) problems.push(`${headPartial.ran} of ${headPartial.size} cases ran in head`);
+  const checks = [
+    ...(checksOnlyBase?.length ? [`set checks only in base: ${idsText(checksOnlyBase)}`] : []),
+    ...(checksOnlyHead?.length ? [`set checks only in head: ${idsText(checksOnlyHead)}`] : []),
+  ];
+  const costText: string[] = [];
+  if (cost?.actual === null) {
+    const source = cost.runId ? `run ${cost.runId}` : 'no completed run';
+    costText.push(`head cost is unknown (${source})`);
+  } else if (cost) {
+    costText.push(`head cost ${numberText(cost.actual)} USD exceeds ${numberText(cost.limit)} USD`);
+  }
+  return `${evalText(name, key)}: ${[...problems, ...(cases ? [noCaseText(cases)] : []), ...checks, ...costText].join('; ')}`;
 }
 
 function noCaseText({

@@ -1,4 +1,5 @@
 import type { HistoryRun } from './types.js';
+import { compareNames } from './util.js';
 
 export function numberText(value: number): string {
   return String(Number(value.toPrecision(10)));
@@ -81,7 +82,7 @@ export function metricMeans(runs: readonly HistoryRun[]): Record<string, number>
   }
   return Object.fromEntries(
     [...values]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => compareNames(a, b))
       .filter(([, samples]) => samples.length > 0)
       .map(([name, samples]) => [
         name,
@@ -99,7 +100,7 @@ export function metricText(runs: readonly HistoryRun[]): string {
 
 /** Head minus base, retaining unknown values rather than substituting zero. */
 export function changes(base: Record<string, number | null>, head: Record<string, number | null>) {
-  const names = [...new Set([...Object.keys(base), ...Object.keys(head)])].sort();
+  const names = [...new Set([...Object.keys(base), ...Object.keys(head)])].sort(compareNames);
   return Object.fromEntries(
     names.map((name) => {
       const before = Object.hasOwn(base, name) ? (base[name] ?? null) : null;

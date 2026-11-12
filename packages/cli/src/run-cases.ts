@@ -1,11 +1,16 @@
-import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { caseText, plural, shortHashes } from './format.js';
 import { type Html, html } from './markup.js';
-import { type TraceBudget, traceBudget, traceHtml } from './trace.js';
-import type { CaseRecord, TrialRecord, TrialScore } from './types.js';
+import { bounded, preview, type TraceBudget, traceBudget, traceHtml } from './trace.js';
+import {
+  type CaseRecord,
+  JUDGE_FIELDS,
+  JUDGE_NAMES,
+  type TrialRecord,
+  type TrialScore,
+} from './types.js';
 import { compareNames } from './util.js';
 
-/** A text with more characters than this shows its start, and the whole text behind a click. */
+/** A text with more characters than this shows its start behind a click. */
 const PREVIEW_CHARS = 300;
 
 /**
@@ -34,7 +39,7 @@ function caseSection(
   return html`<article class="case">
 <h4><code>${record.caseId}</code> <span class="o-${record.outcome}">${caseText(record)}</span></h4>
 ${record.tags.length > 0 && html`<p class="muted">Tags: ${record.tags.map((tag) => html`<code>${tag}</code> `)}</p>`}
-${record.reason !== undefined && html`<div class="muted">${clipped(record.reason)}</div>`}
+${record.reason !== undefined && html`<div class="muted">${clipped(record.reason, budget)}</div>`}
 ${
   trials.length === 0
     ? html`<p class="muted">No trial ran.</p>`
@@ -48,32 +53,35 @@ function trialPanel(record: TrialRecord, budget: TraceBudget): Html {
   return html`<div class="panel">
 <div class="panel-title">Trial ${trial} ${outcome === undefined ? 'No trial completion recorded' : html`<span class="o-${outcome}">${outcome}</span>`}</div>
 <dl class="fields">
-${callFields(run)}
-${scores.length > 0 && html`<dt>Scores</dt><dd><ul class="scores">${scores.map(scoreItem)}</ul></dd>`}
-${error !== undefined && html`<dt>Error</dt><dd class="o-error">${clipped(error)}</dd>`}
+${callFields(run, budget)}
+${scores.length > 0 && html`<dt>Scores</dt><dd><ul class="scores">${scores.map((score) => scoreItem(score, budget))}</ul></dd>`}
+${error !== undefined && html`<dt>Error</dt><dd class="o-error">${clipped(error, budget)}</dd>`}
 </dl>
 ${traceHtml(record, budget)}
 </div>`;
 }
 
 /** The input and the output of the task call. A trial has no output when the task threw. */
-function callFields(run: TrialRecord['run']): Html {
+function callFields(run: TrialRecord['run'], budget: TraceBudget): Html {
   if (!run) return html`<dt>Input and output</dt><dd class="muted">Not recorded.</dd>`;
   const output = Object.hasOwn(run, 'output')
-    ? html`<dd class="io">${clipped(valueText(run.output))}</dd>`
+    ? html`<dd class="io">${clipped(valueText(run.output), budget)}</dd>`
     : html`<dd class="muted">None: the task threw.</dd>`;
-  return html`<dt>Input</dt><dd class="io">${clipped(valueText(run.input))}</dd>
+  return html`<dt>Input</dt><dd class="io">${clipped(valueText(run.input), budget)}</dd>
 <dt>Output</dt>${output}`;
 }
 
-function scoreItem({ name, version, value, pass, reason, judge }: TrialScore): Html {
+function scoreItem(
+  { name, version, value, pass, reason, judge }: TrialScore,
+  budget: TraceBudget,
+): Html {
   const verdict = pass ? 'pass' : 'fail';
   const recorded = JUDGE_FIELDS.flatMap((field) => {
     const text = judge[field];
     return text === undefined ? [] : [{ name: JUDGE_NAMES[field], text }];
   });
   return html`<li><code>${name}@${version}</code> <span class="o-${verdict}">${verdict} ${value.toFixed(2)}</span>
-${reason !== undefined && html`<div class="muted">${clipped(reason)}</div>`}
+${reason !== undefined && html`<div class="muted">${clipped(reason, budget)}</div>`}
 ${
   recorded.length > 0 &&
   html`<div class="muted">Judge: ${recorded.map((field, index) => html`${index > 0 && ' · '}${field.name} <code title="${field.text}">${shortHashes(field.text)}</code>`)}</div>`
@@ -86,22 +94,29 @@ export function valueText(value: unknown): string {
 }
 
 /**
- * A text from the history. A short one shows as it is. A long one shows its start, and a click on
- * it opens the whole text (`details`, so the page needs no script).
+ * A text from the history. A short one shows as it is. A long one shows a bounded preview behind
+ * a click, with a pointer to JSONL when the value was clipped.
  */
-export function clipped(text: string): Html {
+export function clipped(text: string, budget?: TraceBudget): Html {
+  if (budget && budget.remaining < 128) return html`<span>Value omitted; see source JSONL.</span>`;
   if (text === '') return html`<span class="muted">(empty)</span>`;
-  if (text.length <= PREVIEW_CHARS) return html`<div class="text">${text}</div>`;
-  return html`<details class="clip">
-<summary><span class="preview text">${startOf(text, PREVIEW_CHARS)}…</span><span class="more">Show all ${plural(text.length, 'character')}</span><span class="less">Show less</span></summary>
-<div class="text">${text}</div>
-</details>`;
-}
-
-/** The first `limit` characters of the text, without half of a surrogate pair at the end. */
-function startOf(text: string, limit: number): string {
-  const last = text.charCodeAt(limit - 1);
-  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit);
+  const limited = bounded(text, 4096);
+  const part = preview(limited.text, PREVIEW_CHARS);
+  const suffix =
+    limited.omitted > 0 ? ` (${limited.omitted} characters omitted; see source JSONL)` : '';
+  const disclosure = limited.omitted > 0 ? 'preview of' : 'all';
+  const result = part.clipped
+    ? html`<details class="clip">
+<summary><span class="preview text">${part.text}…</span><span class="more">Show ${disclosure} ${plural(text.length, 'character')}</span><span class="less">Show less</span></summary>
+<div class="text">${limited.text}${suffix}</div>
+</details>`
+    : html`<div class="text">${limited.text}${suffix}</div>`;
+  if (budget) {
+    const bytes = new TextEncoder().encode(result.text).byteLength;
+    if (bytes > budget.remaining) return html`<span>Value omitted; see source JSONL.</span>`;
+    budget.remaining -= bytes;
+  }
+  return result;
 }
 
 export const CASES_STYLE = `

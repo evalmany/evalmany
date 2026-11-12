@@ -7,10 +7,9 @@ import { compareRuns } from './compare.js';
 import { idsText, notComparedText, regressionText, renderComparison } from './compare-render.js';
 import { CONFIG, type ConfigSelector, configPath, fieldMatch, matchesConfig } from './config.js';
 import { evalText, plural } from './format.js';
-import { failsCostLimit } from './gate.js';
+import { unpairedRegression } from './gate.js';
 import { readHistory, readTrials } from './history.js';
 import { renderReport } from './report-render.js';
-import { groupSeries } from './series.js';
 import { summarizeHistory } from './summary.js';
 import type {
   CompareOptions,
@@ -20,8 +19,7 @@ import type {
   HistorySummary,
   SummaryOptions,
 } from './types.js';
-import { numberText } from './usage.js';
-import { byStartTime, compareNames, SEPARATOR } from './util.js';
+import { compareNames } from './util.js';
 import { hashValue, showApart } from './value.js';
 import { VERSION } from './version.js';
 
@@ -126,15 +124,15 @@ trialkit compare <base> <head> [options]
   --fail-on-regression   Exit with code 1 when an eval regressed. The output says why. An eval
                          regressed when
                          - a case that --gate-flips covers changed from pass to fail or error,
-                         - a gated case that passed or failed in base is absent in head,
+                         - a gated base pass/fail case is absent or loses its verdict,
                          - a case that passed or failed in base ended in error in head,
-                         - a set check changed from pass to fail or error,
+                         - a set check gets worse or loses its base verdict,
                          - the 95% interval of the change of the trial pass rate is below 0, or
-                         - the head run stopped early or has fewer results than its dataset size.
+                         - the head run stopped, is partial, or never completed.
                          Another case that changed from pass to fail is shown as flipped, and
                          does not fail the gate.
-  --gate-flips <tags>    The cases with one of these tags regress when they change from pass to
-                         fail or error, or are removed. Comma-separated; repeat for more tags.
+  --gate-flips <tags>    The cases with one of these tags regress when they get worse or lose a
+                         base verdict. Comma-separated; repeat for more tags.
                          all: every case. none: no case. Default: regression.
   --no-gate-rate         A fall of the trial pass rate does not make an eval regress.
   --max-cost <usd>       Fail when the head cost exceeds this amount, or a head trial's cost is
@@ -483,17 +481,27 @@ async function compare(args: CompareArgs, io: Io): Promise<number> {
     for (const problem of problems) io.stderr(`trialkit: ${problem}\n`);
     return 1;
   }
-  if (noBase !== undefined) {
-    io.stderr(
-      `trialkit: notice: ${noBase}. Nothing was compared, and --allow-missing-base ${options.maxCost === undefined ? 'lets the command exit with code 0' : 'permits the missing base; the cost gate still applies'}.\n`,
-    );
-  }
   const comparison = compareRuns(baseRuns, headRuns, options);
+  if (noBase !== undefined) missingBaseNotice(noBase, comparison, options, io);
   warnAboutGateTags(options, [...baseRuns, ...headRuns], io);
   const text = format === 'json' ? toJson(comparison) : renderComparison(comparison, format);
   await writeOutput(out, text, io);
-  const costProblems = headCostProblems(headRuns, options);
-  if (costProblems.length > 0) return reportCostProblems(costProblems, comparison, io);
+  const costFailed =
+    comparison.evals.some(({ regression }) => regression?.cost !== undefined) ||
+    comparison.notCompared.some(({ cost }) => cost !== undefined);
+  const compared = comparison.evals.some(({ cases }) => cases.compared > cases.uncounted.length);
+  const stopped =
+    comparison.evals.some(
+      ({ regression }) => regression?.stoppedEarly || regression?.partial !== undefined,
+    ) ||
+    comparison.notCompared.some(
+      ({ head: state, headStoppedBy, headPartial }) =>
+        state === 'incomplete' || headStoppedBy !== undefined || headPartial !== undefined,
+    );
+  if (costFailed || (failOnRegression && comparison.regressed) || (!compared && stopped)) {
+    io.stderr(regressionMessage(comparison));
+    return 1;
+  }
   if (comparison.evals.length === 0 && noBase === undefined) {
     const lines = comparison.notCompared.map((series) => `- ${notComparedText(series)}\n`);
     io.stderr(
@@ -501,45 +509,26 @@ async function compare(args: CompareArgs, io: Io): Promise<number> {
     );
     return 1;
   }
-  if (failOnRegression && comparison.regressed) {
-    io.stderr(regressionMessage(comparison));
-    return 1;
-  }
   return 0;
 }
-
-function reportCostProblems(problems: readonly string[], comparison: Comparison, io: Io): number {
-  if (comparison.regressed) io.stderr(regressionMessage(comparison));
-  for (const problem of problems) io.stderr(`trialkit: ${problem}\n`);
-  return 1;
-}
-
-/** A cost limit also applies to head-only series and to the first run without a base. */
-function headCostProblems(runs: readonly HistoryRun[], options: CompareOptions): string[] {
-  const limit = options.maxCost;
-  if (limit === undefined) return [];
-  const evals = new Map<string, HistoryRun[]>();
-  for (const run of runs) {
-    const candidates = evals.get(run.evalName);
-    if (candidates) candidates.push(run);
-    else evals.set(run.evalName, [run]);
-  }
-  return [...evals]
-    .sort(([a], [b]) => compareNames(a, b))
-    .flatMap(([name, candidates]) =>
-      groupSeries(candidates, (run) => run, options.by ?? ['model'])
-        .sort((a, b) => compareNames(a.key.join(SEPARATOR), b.key.join(SEPARATOR)))
-        .flatMap(({ key, items }) => {
-          const run = items.sort(byStartTime).findLast((candidate) => candidate.completed);
-          if (!run) return [`${evalText(name, key)}: head cost is unknown (no completed run)`];
-          if (!failsCostLimit(run.cost, limit)) return [];
-          if (run.cost == null)
-            return [`${evalText(name, key)}: head cost is unknown (run ${run.runId})`];
-          return [
-            `${evalText(name, key)}: head cost ${numberText(run.cost)} USD exceeds ${numberText(limit)} USD`,
-          ];
-        }),
-    );
+/** Explains which head checks still apply when the base was permitted to be missing. */
+function missingBaseNotice(
+  noBase: string,
+  comparison: Comparison,
+  options: CompareOptions,
+  io: Io,
+): void {
+  const headStopped = comparison.notCompared.some(
+    ({ head: state, headStoppedBy, headPartial }) =>
+      state === 'incomplete' || headStoppedBy !== undefined || headPartial !== undefined,
+  );
+  let effect = 'lets the command exit with code 0';
+  if (headStopped) effect = 'permits the missing base; the head must still complete all cases';
+  else if (options.maxCost !== undefined)
+    effect = 'permits the missing base; the cost gate still applies';
+  io.stderr(
+    `trialkit: notice: ${noBase}. Nothing was compared, and --allow-missing-base ${effect}.\n`,
+  );
 }
 
 /** What `compare` reads from the two paths. */
@@ -629,13 +618,17 @@ function rejectAmbiguousHashes(
 }
 
 /** `trialkit: regression in 2 evals:`, and a line for each of them with its reasons. */
-function regressionMessage({ evals, gate }: Comparison): string {
+function regressionMessage({ evals, gate, notCompared }: Comparison): string {
   const regressed = evals.filter(({ regression }) => regression);
-  const lines = regressed.map(
-    (comparison) =>
-      `- ${evalText(comparison.name, comparison.key)}: ${regressionText(comparison, gate)}\n`,
-  );
-  return `trialkit: regression in ${plural(regressed.length, 'eval')}:\n${lines.join('')}`;
+  const unpaired = notCompared.filter(unpairedRegression);
+  const lines = [
+    ...regressed.map(
+      (comparison) =>
+        `- ${evalText(comparison.name, comparison.key)}: ${regressionText(comparison, gate)}\n`,
+    ),
+    ...unpaired.map((series) => `- ${notComparedText(series)}\n`),
+  ];
+  return `trialkit: regression in ${plural(lines.length, 'eval')}:\n${lines.join('')}`;
 }
 
 /**

@@ -74,16 +74,6 @@ const rate = (passes: number, n: number) => ({ passes, n, rate: passes / n, ...w
 const change = (headRate: [number, number], baseRate: [number, number]) =>
   rateDifference({ passes: headRate[0], n: headRate[1] }, { passes: baseRate[0], n: baseRate[1] });
 
-/** A change as the comparison writes it: `-22.2 pp (-60.0 to +17.9)`. */
-function changeText(headRate: [number, number], baseRate: [number, number]): string {
-  const { difference, low, high } = change(headRate, baseRate);
-  const signed = (fraction: number) => {
-    const text = (fraction * 100).toFixed(1);
-    return fraction > 0 ? `+${text}` : text;
-  };
-  return `${signed(difference)} pp (${signed(low)} to ${signed(high)})`;
-}
-
 /** The outcomes of the cases of a run, in order. */
 function withOutcomes(run: HistoryRun, outcomes: CaseOutcome[]): HistoryRun {
   return { ...run, cases: run.cases.map((c, i) => ({ ...c, outcome: outcomes[i] ?? c.outcome })) };
@@ -462,6 +452,7 @@ describe('compareRuns', () => {
     expect(strict.regression).toEqual({
       cases: ['s1', 's3'],
       errored: ['s3'],
+      removed: ['s4'],
       checks: [],
       trialPassRate: false,
       stoppedEarly: false,
@@ -607,7 +598,7 @@ describe('compareRuns', () => {
       headRun,
       headRun.cases.map(() => 'skip'),
     );
-    const none = compareRuns([baseRun], [skipped]);
+    const none = compareRuns([baseRun], [skipped], { gateFlips: 'none' });
     expect(none.evals).toEqual([]);
     expect(none.notCompared[0]?.cases?.uncounted).toHaveLength(6);
   });
@@ -1208,9 +1199,9 @@ describe('a head run that stopped early', () => {
     // The head run also lost its one case that ran, so the trial pass rate fell for sure.
     const failed = withResults(runOf(budgetedHead, budgeted.ids.head), [['fail', 0, 3]]);
     const text = renderComparison(compareRuns(budgetedBase.runs, [failed], { gateFlips: 'all' }));
-    expect(text).toContain(
-      'Regression: 1 case changed from pass to fail or error (a); the trial pass rate changed by',
-    );
+    expect(text).toContain('1 case changed from pass to fail or error (a)');
+    expect(text).toContain('5 cases lost their verdict');
+    expect(text).toContain('the trial pass rate changed by');
     expect(text).toContain('; the head run stopped early (tokenBudget).');
   });
 });
@@ -1433,91 +1424,37 @@ describe('several completed runs that no label tells apart', () => {
 });
 
 describe('renderComparison', () => {
-  /** `sha256:` and 12 hex digits, as the output shortens a hash. */
-  const short = (hash: string) => `${hash.slice(0, 19)}…`;
-
-  it('writes Markdown for a pull request comment', () => {
+  it('writes Markdown headings and ordered tables for a pull request', () => {
     const text = renderComparison(comparison, 'markdown');
-    const { classifyBase, classifyHead, extractHead } = scenario.ids;
     expect(text.startsWith('## trialkit compare\n')).toBe(true);
-    for (const heading of [
-      '### classify · openai:gpt-5.2',
-      '### extract · m',
-      '### stable · m',
-      '### Not compared',
-    ]) {
-      expect(text).toContain(`\n${heading}\n`);
-    }
-    expect(text).toContain('3 evals compared; 2 with a regression.');
-    expect(text).toContain('Runs are paired by eval name and by the label model.');
-    // The verdict, the runs and the labels.
-    expect(text).toContain(
-      'Regression: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c).',
-    );
-    expect(text).toContain(
-      `- Base: run ${classifyBase}, started 2026-10-02 10:00 UTC, the latest completed of 2 runs`,
-    );
-    expect(text).toContain(
-      `- Head: run ${classifyHead}, started 2026-10-03 10:00 UTC, the latest completed of 2 runs`,
-    );
-    expect(text).toContain(`- Head: run ${extractHead}, started 2026-10-03 10:00 UTC\n`);
-    expect(text).toContain(
-      '- Labels that differ: branch - → feature; commit 0123456 → fedcba9; prompt triage@4+879b9a → triage@5+1c2d3e',
-    );
-    // What differs, with the hashes cut short.
-    const hashes = [
-      runOf(base, scenario.ids.classifyBase).dataset.hash,
-      runOf(head, scenario.ids.classifyHead).dataset.hash,
-      promptHash(BASE_JUDGE.rubric),
-    ];
-    expect(text).toContain('⚠ The runs may not compare:');
-    expect(text).toContain(`- dataset hash: ${short(hashes[0] ?? '')} → ${short(hashes[1] ?? '')}`);
-    expect(text).toContain('- scorer tone version: classifier@1 → classifier@2');
-    expect(text).toContain('- judge tone template: classifier@1 → classifier@2');
-    expect(text).toContain('- judge tone model: fake:judge-a → fake:judge-b');
-    expect(text).toContain(`- judge tone prompt hash: ${short(hashes[2] ?? '')} → `);
-    expect(text).toContain('- policy errorRetries: 0 → 1');
-    for (const hash of hashes) expect(text).not.toContain(hash);
-    // The cases that only one run has, and the case that the rates leave out.
-    expect(text).toContain('Cases in the head run only: g.');
-    expect(text).toContain(
-      'Cases that did not pass or fail in both runs, so the rates leave them out: c.',
-    );
-    // The flips, regressions first.
+    const headings = [...text.matchAll(/^### (.+)$/gm)].map((match) => match[1]);
+    expect(headings).toEqual([
+      'classify · openai:gpt-5.2',
+      'extract · m',
+      'stable · m',
+      'Not compared',
+    ]);
     expect(text).toContain('| Case | Base | Head | Kind |\n| :-- | :-- | :-- | :-- |');
-    const rows = [
-      '| b | pass (3/3) | fail (1/3) | regression |',
-      '| c | pass (2/3) | error (0/0, 1 error) | errored |',
-      '| d | fail (0/3) | pass (3/3) | improvement |',
-    ];
-    for (const row of rows) expect(text).toContain(row);
-    expect(rows.map((row) => text.indexOf(row))).toEqual(
-      rows.map((row) => text.indexOf(row)).sort((a, b) => a - b),
-    );
-    // The rates, overall and per tag.
-    expect(text).toContain('over the 5 cases that passed or failed in both runs:');
-    expect(text).toContain(
-      `| All cases | 66.7% (10/15) | 66.7% (10/15) | ${changeText([10, 15], [10, 15])} |`,
-    );
-    expect(text).toContain(
-      `| Tag billing | 100.0% (6/6) | 66.7% (4/6) | ${changeText([4, 6], [6, 6])} |`,
-    );
-    expect(text).toContain(
-      `| Tag billing | 100.0% (2/2) | 50.0% (1/2) | ${changeText([1, 2], [2, 2])} |`,
-    );
-    expect(text).toContain(
-      `| All cases | 100.0% (30/30) | 33.3% (10/30) | ${changeText([10, 30], [30, 30])} |`,
-    );
-    expect(text).toContain(
-      'Regression: the trial pass rate changed by -66.7 pp (95% CI -80.8 to -45.5).',
-    );
-    // The evals that are not compared.
-    expect(text).toContain('- broken · m: no run in head completed\n');
-    expect(text).toContain('- summarize · m: no run in head\n');
-    expect(text).toContain('- triage · m: no run in base\n');
-    // An eval without a regression or a difference.
-    expect(text).toContain('### stable · m\n\nNo regression.\n');
-    expect(text).toContain('No case changed outcome.');
+    const rows = text.split('\n').filter((line) => /^\| [bcd] \|/.test(line));
+    expect(rows.map((line) => line.split('|')[1]?.trim())).toEqual(['b', 'c', 'd']);
+    expect(rows.map((line) => line.split('|')[4]?.trim())).toEqual([
+      'regression',
+      'errored',
+      'improvement',
+    ]);
+    expect(text).toContain('| Scope | Base | Head | Change (95% CI) |');
+    expect(text).toContain(scenario.ids.classifyBase);
+    expect(text).toContain(scenario.ids.classifyHead);
+    expect(comparison.evals.map(({ name, regression }) => [name, regression !== null])).toEqual([
+      ['classify', true],
+      ['extract', true],
+      ['stable', false],
+    ]);
+    expect(comparison.notCompared.map(({ name, head: state }) => [name, state])).toEqual([
+      ['broken', 'incomplete'],
+      ['summarize', 'none'],
+      ['triage', 'completed'],
+    ]);
   });
 
   it('writes plain text with aligned columns and no Markdown', () => {

@@ -52,6 +52,8 @@ export function trialRecord({
 /** One `testcase`. `kind` is the child element that marks its outcome; `pass` has none. */
 interface TestCase {
   name: string;
+  /** The synthetic run verdict uses a classname distinct from every case and check. */
+  runVerdict?: true;
   /** Milliseconds. Undefined for set checks: their events have no duration. */
   durationMs?: number;
   kind: 'pass' | 'failure' | 'error' | 'skipped';
@@ -70,13 +72,37 @@ export function junitXml(run: RunRecord, completed: RunCompleted): string {
     ),
     ...run.checks.map(checkTestCase),
   ];
+  if (
+    completed.summary.stoppedBy !== undefined ||
+    !(completed.summary.ok || testCases.some(({ kind }) => kind === 'failure' || kind === 'error'))
+  ) {
+    testCases.push({
+      name: 'run',
+      runVerdict: true,
+      kind: 'failure',
+      message:
+        completed.summary.stoppedBy === undefined
+          ? 'run did not pass'
+          : `run stopped early (${completed.summary.stoppedBy})`,
+    });
+  }
   const count = (kind: TestCase['kind']) =>
     String(testCases.filter((testCase) => testCase.kind === kind).length);
-  const { evalName, dataset, labels } = run.started;
+  const { evalName, dataset, labels, runId, configHash } = run.started;
   const properties = [
     `      <property${attributes({ name: 'dataset.hash', value: dataset.hash })}/>`,
+    `      <property${attributes({ name: 'trialkit.run_id', value: runId })}/>`,
+    `      <property${attributes({ name: 'trialkit.ok', value: String(completed.summary.ok) })}/>`,
+    ...(completed.summary.stoppedBy === undefined
+      ? []
+      : [
+          `      <property${attributes({ name: 'trialkit.stopped_by', value: completed.summary.stoppedBy })}/>`,
+        ]),
+    ...(configHash === undefined
+      ? []
+      : [`      <property${attributes({ name: 'trialkit.config_hash', value: configHash })}/>`]),
     ...Object.entries(labels).map(
-      ([name, value]) => `      <property${attributes({ name, value })}/>`,
+      ([name, value]) => `      <property${attributes({ name: `label.${name}`, value })}/>`,
     ),
   ];
   return [
@@ -179,7 +205,7 @@ function describeError(error: ErrorInfo): string {
 
 function renderTestCase(classname: string, testCase: TestCase): string {
   const open = `    <testcase${attributes({
-    classname,
+    classname: testCase.runVerdict ? `${classname} [run verdict]` : classname,
     name: testCase.name,
     time: testCase.durationMs === undefined ? undefined : seconds(testCase.durationMs),
   })}`;

@@ -61,24 +61,26 @@ The reporter ignores trial log attachments. Keep a JSON Lines reporter to retain
 | Start / end      | `RunStarted` / `RunCompleted` time.                                                                                  |
 | Status           | `RUNNING`, then `FINISHED`; `FAILED` when reporting fails before completion. A stopped core run is still `FINISHED`. |
 
-| Kind          | Keys and values                                                                                                                |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Tags at start | `trialkit.eval`, `trialkit.run_id`, `trialkit.dataset.hash`, and `trialkit.label.<key>` for every run label.                   |
-| Tags at end   | `trialkit.ok`; `trialkit.stopped_by` only when core recorded `stoppedBy`.                                                      |
-| Params        | `dataset.id`, `policy.trials`, `policy.verdict`, `policy.earlyStop`, `policy.errorRetries`, `library.name`, `library.version`. |
-| Judge params  | For the first score of each scorer with `data.judge`: `judge.<scorer>.model`, `.template`, and `.promptHash`.                  |
+| Kind          | Keys and values                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tags at start | `trialkit.eval`, `trialkit.run_id`, `trialkit.dataset.hash`, optional `trialkit.config_hash`, and `trialkit.label.<key>` for every run label. |
+| Tags at end   | `trialkit.ok`; `trialkit.stopped_by` only when core recorded `stoppedBy`.                                                                     |
+| Params        | `dataset.id`, `policy.trials`, `policy.verdict`, `policy.earlyStop`, `policy.errorRetries`, `library.name`, `library.version`.                |
+| Judge params  | For the first score of each scorer with `data.judge`: `judge.<scorer>.model`, `.template`, and `.promptHash`.                                 |
 
 All metrics use step 0 and the `RunCompleted` time.
 
-| Metric                                                    | Value                                                             |
-| --------------------------------------------------------- | ----------------------------------------------------------------- |
-| `cases.<outcome>`                                         | Counts for `pass`, `fail`, `error`, `skip`, `xfail`, and `xpass`. |
-| `checks.<outcome>`                                        | Counts for `pass`, `fail`, `error`, and `skip`.                   |
-| `tokens.input`, `tokens.output`                           | Recorded run totals when present.                                 |
-| `cases.pass_rate`, `trials.pass_rate`                     | Pass rates and `.low` / `.high` 95% Wilson bounds.                |
-| `tag.<tag>.cases.pass_rate`, `tag.<tag>.trials.pass_rate` | The same rates and bounds for each case tag.                      |
+| Metric                                                                       | Value                                                             |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `cases.<outcome>`                                                            | Counts for `pass`, `fail`, `error`, `skip`, `xfail`, and `xpass`. |
+| `checks.<outcome>`                                                           | Counts for `pass`, `fail`, `error`, and `skip`.                   |
+| `tokens.input`, `tokens.output`, `tokens.cached`, `tokens.reasoning`, `cost` | Recorded run totals when present; cost is USD.                    |
+| `cases.pass_rate`, `trials.pass_rate`                                        | Pass rates and `.low` / `.high` 95% Wilson bounds.                |
+| `tag.<tag>.cases.pass_rate`, `tag.<tag>.trials.pass_rate`                    | The same rates and bounds for each case tag.                      |
 
 Rates omit `error`, `skip`, `xfail`, and `xpass`; a zero-denominator rate is not logged. User-derived key segments replace every character except Unicode letters or digits, `_`, `-`, `.`, and space with `_` (including `/` and `:`). Keys are at most 250 characters. Colliding label or scorer keys are disambiguated with a stable hash; colliding tag keys share one metric group.
+
+The reporter sends values unchanged. MLflow limits param values to 6,000 characters and tag values to 8,000; depending on server settings and version, it truncates a longer value or rejects the whole batch. Not built: config contents and trial metrics. Keep JSONL for these facts.
 
 A trial with `traceId` sends an assessment per score: its scorer name, `LLM_JUDGE` source for a judge score or `CODE` otherwise, `<name>@<version>`, value, optional rationale, time, and metadata (`mlflow.assessment.sourceRunId`, core run id, case id, trial number, and pass). An error trial with a trace sends `trialkit_error`, `CODE`, no value, and the error name, message, and up to 1000 stack characters. Trials without a trace still count in metrics. The package never starts or registers tracing; set `ctx.traceId` after your application creates a trace.
 

@@ -80,7 +80,7 @@ function utf8Size(char: string): number {
   return point <= 0xffff ? 3 : 4;
 }
 
-function preview(text: string, limit: number): { text: string; clipped: boolean } {
+export function preview(text: string, limit: number): { text: string; clipped: boolean } {
   let end = 0;
   let count = 0;
   for (const char of text) {
@@ -92,7 +92,7 @@ function preview(text: string, limit: number): { text: string; clipped: boolean 
 }
 
 /** Limit escaped value bytes, so markup expansion cannot evade the value limit. */
-function bounded(text: string, maxBytes: number): { text: string; omitted: number } {
+export function bounded(text: string, maxBytes: number): { text: string; omitted: number } {
   let used = 0;
   let end = 0;
   let omitted = 0;
@@ -208,6 +208,7 @@ export interface MarkdownTraceBudget {
   remaining: number;
   omittedSpans: number;
   omittedLogs: number;
+  omittedSources: number;
 }
 
 /** Markdown trace lines, bounded across the report and per trial. */
@@ -260,7 +261,7 @@ function logMarkdownRow(entry: LogEntry): string {
 }
 
 export function markdownTraceBudget(): MarkdownTraceBudget {
-  return { remaining: MARKDOWN_BYTES - 256, omittedSpans: 0, omittedLogs: 0 };
+  return { remaining: MARKDOWN_BYTES - 256, omittedSpans: 0, omittedLogs: 0, omittedSources: 0 };
 }
 
 export const TRACE_STYLE = `

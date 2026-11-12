@@ -104,6 +104,35 @@ describe('millis', () => {
 });
 
 describe('runTags and runParams', () => {
+  it('exports a supplied config hash without exporting the config contents', () => {
+    expect(
+      runTags(started({ config: { prompt: 'private' }, configHash: 'sha256:abc' })),
+    ).toContainEqual({
+      key: 'trialkit.config_hash',
+      value: 'sha256:abc',
+    });
+  });
+
+  it('exports known cached and reasoning tokens and cost from the summary', () => {
+    const metrics = runMetrics(
+      [],
+      completed({
+        usage: {
+          inputTokens: 100,
+          outputTokens: 10,
+          cachedInputTokens: 20,
+          reasoningTokens: 3,
+          cost: 0.25,
+        },
+      }),
+    );
+    expect(Object.fromEntries(metrics.map(({ key, value }) => [key, value]))).toMatchObject({
+      'tokens.cached': 20,
+      'tokens.reasoning': 3,
+      cost: 0.25,
+    });
+  });
+
   it('turn each label into a tag, and refuse no label key', () => {
     const tags = runTags(started({ labels: { model: 'm', 'ci/job': '7' } }));
 

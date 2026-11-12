@@ -36,6 +36,78 @@ function run(runId: string) {
 }
 
 const counts = (bins: readonly { count: number }[]) => bins.map((bin) => bin.count);
+describe('bounded Markdown reports', () => {
+  it('keeps every eval table before source and trace evidence', () => {
+    const template = run(ids.a1);
+    const many = Array.from({ length: 450 }, (_, index) => ({
+      ...template,
+      evalName: 'a-many',
+      runId: `run-${index}`,
+      file: `${'source-path/'.repeat(15)}${index}.jsonl`,
+    }));
+    const summary = summarizeHistory([
+      ...many,
+      { ...template, evalName: 'b-plain', runId: 'b' },
+      { ...template, evalName: 'c-plain', runId: 'c' },
+    ]);
+    const markdown = renderReport(summary, 'markdown');
+    expect(new TextEncoder().encode(markdown).length).toBeLessThanOrEqual(64 * 1024);
+    for (const name of ['a-many', 'b-plain', 'c-plain']) {
+      expect(markdown).toContain(`### ${name}\n`);
+    }
+    expect(markdown.indexOf('### c-plain')).toBeGreaterThan(markdown.indexOf('### b-plain'));
+    expect(markdown.slice(markdown.indexOf('### c-plain'))).toContain('| Series |');
+  });
+  it('reserves table space for later evals when the first has many series', () => {
+    const template = run(ids.a1);
+    const many = Array.from({ length: 700 }, (_, index) => ({
+      ...template,
+      evalName: 'a-wide',
+      runId: `wide-${index}`,
+      labels: { model: `model-${index}`, prompt: 'p' },
+    }));
+    const summary = summarizeHistory([
+      ...many,
+      { ...template, evalName: 'b-later', runId: 'later' },
+    ]);
+    const markdown = renderReport(summary, 'markdown');
+    expect(new TextEncoder().encode(markdown).byteLength).toBeLessThanOrEqual(64 * 1024);
+    expect(markdown).toContain('### b-later\n');
+    expect(markdown.slice(markdown.indexOf('### b-later'))).toContain('| Series |');
+    expect(markdown).toContain('omitted');
+  });
+  it('keeps a table when an eval name alone exceeds its share', () => {
+    const template = run(ids.a1);
+    const summary = summarizeHistory([
+      { ...template, evalName: 'a'.repeat(80_000), runId: 'huge-name' },
+      { ...template, evalName: 'z-later', runId: 'later-name' },
+    ]);
+    const markdown = renderReport(summary, 'markdown');
+    expect(new TextEncoder().encode(markdown).byteLength).toBeLessThanOrEqual(64 * 1024);
+    expect(markdown.match(/^\| Series \|/gm)?.length).toBeGreaterThanOrEqual(2);
+    expect(markdown).toContain('### z-later\n');
+    expect(markdown).toContain('omitted');
+  });
+
+  it('keeps the sole table when its eval name exceeds the report limit', () => {
+    const summary = summarizeHistory([
+      { ...run(ids.a1), evalName: 'a'.repeat(80_000), runId: 'huge-name' },
+    ]);
+    const markdown = renderReport(summary, 'markdown');
+    expect(new TextEncoder().encode(markdown).byteLength).toBeLessThanOrEqual(64 * 1024);
+    expect(markdown).toContain('| Series |');
+    expect(markdown).toContain('omitted');
+  });
+
+  it('escapes an incomplete run id instead of allowing Markdown links', () => {
+    const dangerous = 'id` [link](https://example.invalid)\nnext';
+    const summary = summarizeHistory([{ ...run(ids.b3), runId: dangerous }]);
+    const markdown = renderReport(summary, 'markdown');
+    expect(markdown).not.toContain('` [link](https://example.invalid)');
+    expect(markdown).toContain('\\[link\\]');
+    expect(markdown).not.toContain('\nnext');
+  });
+});
 
 describe('readHistory', () => {
   it('reads each run once, also from nested directories, and skips other files', () => {
@@ -392,7 +464,7 @@ describe('renderReport as Markdown', () => {
     );
     expect(text).toMatch(/\| model-b \| p@1 \| 2 \(\+1 incomplete\) \|.*\| `▇▇` \|/);
     expect(text).toContain('| model-a | b | fail (1/3) | pass (3/3) |');
-    expect(text).toContain(`run \`${ids.b3}\``);
+    expect(text).toContain(`run ${ids.b3}`);
     expect(text).toContain('fixed scale from ▁ 0% to █ 100%');
   });
 

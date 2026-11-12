@@ -1,40 +1,43 @@
 import { rateDifference } from '@trialkit/core';
 import { labelChanges, policyChanges } from './changes.js';
 import { byText, configDifferences } from './config.js';
-import { JUDGE_FIELDS, JUDGE_NAMES } from './decode.js';
 import { plural, policyValueText } from './format.js';
 import {
   caseFlipKind,
   changeKind,
-  endedInError,
   failsCostLimit,
+  inputDiffers,
+  lostChecks,
   partialRun,
   regressionOf,
   removedCases,
   resolveGate,
+  unpairedRegression,
 } from './gate.js';
 import { estimates } from './rates.js';
 import { groupSeries } from './series.js';
-import type {
-  CaseFlip,
-  CaseRecord,
-  CheckFlip,
-  CompareOptions,
-  Comparison,
-  Difference,
-  DifferenceKind,
-  EvalComparison,
-  FlipKind,
-  GateRule,
-  HistoryRun,
-  NotCompared,
-  PassRates,
-  RateChange,
-  RateEstimate,
-  RunRef,
-  ScorerRecord,
-  SideState,
-  TagRates,
+import {
+  type CaseFlip,
+  type CaseRecord,
+  type CheckFlip,
+  type CompareOptions,
+  type Comparison,
+  type Difference,
+  type DifferenceKind,
+  type EvalComparison,
+  type FlipKind,
+  type GateRule,
+  type HistoryRun,
+  JUDGE_FIELDS,
+  JUDGE_NAMES,
+  type NotCompared,
+  type PassRates,
+  type RateChange,
+  type RateEstimate,
+  type RunRef,
+  type ScorerRecord,
+  type SideState,
+  type TagRates,
 } from './types.js';
 import { changes, metricMeans, usageValues } from './usage.js';
 import { byStartTime, compareNames, SEPARATOR } from './util.js';
@@ -117,18 +120,10 @@ const MAX_LISTED_RUNS = 5;
  * between the two runs is listed in `cases.inputChanged`, with no flip and no rate. A run or a case
  * without an input hash compares as before.
  *
- * An eval regressed when a case that `gateFlips` covers (default: the cases tagged `regression`)
- * or a set check changed from pass to fail or error; when a case that passed or failed in the base
- * run ended in `error` in the head run, whatever its tags (an error takes the case out of the
- * pass rates, so no rate shows it); when `gateRate` is on (default) and the 95% interval of the
- * change of the trial pass rate is below 0; when a gated case with a verdict is absent in head;
- * or when head stopped early or has fewer case results than its dataset size. The `regression`
- * of each eval names the reasons. Other pass-to-fail flips are `flipped`, not regressions.
- *
- * A series that cannot be compared is listed in `notCompared`: a side has no completed run of it,
- * or no case can be compared (the two runs have no case in common, every case in common has
- * another input, or no case in common passed or failed in both runs and none ended in `error` after
- * it passed or failed), unless removed gated cases or a partial head already fail the gate.
+ * The `regression` of each compared series names the reasons. A series without a completed run
+ * on a side or a comparable case is listed in `notCompared` unless a gate reason applies. An
+ * incomplete head or a failed head-only cost limit also sets `regressed`. See the regression
+ * rule in the package README for the complete gate conditions.
  *
  * Throws an `Error` that names the runs when a side has several completed runs of a series and no
  * run has a value for any `by` name: nothing tells those runs apart, so the latest run would stand
@@ -156,7 +151,8 @@ export function compareRuns(
     gate,
     evals,
     notCompared,
-    regressed: evals.some(({ regression }) => regression !== null),
+    regressed:
+      evals.some(({ regression }) => regression !== null) || notCompared.some(unpairedRegression),
   };
 }
 
@@ -238,7 +234,17 @@ function compareSeries(
   const baseLatest = latestCompleted(base);
   const headLatest = latestCompleted(head);
   if (!(baseLatest && headLatest)) {
-    return { name, key, base: sideState(base, baseLatest), head: sideState(head, headLatest) };
+    const cost = unpairedCost(head, headLatest, gate.maxCost);
+    const headPartial = headLatest && partialRun(headLatest.run);
+    return {
+      name,
+      key,
+      base: sideState(base, baseLatest),
+      head: sideState(head, headLatest),
+      ...(cost && { cost }),
+      ...(headLatest?.run.stoppedBy !== undefined && { headStoppedBy: headLatest.run.stoppedBy }),
+      ...(headPartial && { headPartial }),
+    };
   }
   if (baseLatest.run.runId === headLatest.run.runId) {
     throw new Error(
@@ -246,17 +252,8 @@ function compareSeries(
     );
   }
   const cases = pairCases(baseLatest.run, headLatest.run);
-  // Rates need verdicts in both runs. Errors, removed gated cases and partial coverage still
-  // fail the gate when there is no rate to compare.
-  const lost = cases.pairs.some(({ base: before, head: after }) => endedInError(before, after));
-  const removed = removedCases(baseLatest.run, headLatest.run, gate);
-  if (
-    cases.counted.length === 0 &&
-    !lost &&
-    removed.length === 0 &&
-    partialRun(headLatest.run) === undefined &&
-    !failsCostLimit(headLatest.run.cost, gate.maxCost)
-  ) {
+  const result = compareEval(name, key, baseLatest, headLatest, cases, gate);
+  if (cases.counted.length === 0 && result.regression === null) {
     const { uncounted, inputChanged, onlyBase, onlyHead } = cases;
     return {
       name,
@@ -264,9 +261,26 @@ function compareSeries(
       base: 'completed',
       head: 'completed',
       cases: { uncounted, inputChanged, onlyBase, onlyHead },
+      ...(result.checksOnlyBase && { checksOnlyBase: result.checksOnlyBase }),
+      ...(result.checksOnlyHead && { checksOnlyHead: result.checksOnlyHead }),
     };
   }
-  return compareEval(name, key, baseLatest, headLatest, cases, gate);
+  return result;
+}
+
+/** An unmatched head still has to satisfy an enabled cost limit. */
+function unpairedCost(
+  head: readonly HistoryRun[],
+  latest: Latest | undefined,
+  limit: number | undefined,
+): NotCompared['cost'] {
+  if (limit === undefined || head.length === 0) return undefined;
+  if (latest && !failsCostLimit(latest.run.cost, limit)) return undefined;
+  return {
+    limit,
+    actual: latest?.run.cost ?? null,
+    ...(latest && { runId: latest.run.runId }),
+  };
 }
 
 function latestCompleted(runs: readonly HistoryRun[]): Latest | undefined {
@@ -314,20 +328,6 @@ function pairCases(base: HistoryRun, head: HistoryRun): CasePairs {
   };
 }
 
-/**
- * True when both runs recorded the hash of the input of the case and the hashes differ. A run that
- * did not record it (an earlier writer, a case that did not start, a test body that never called
- * `run`) gives no proof of a change, so the case compares as before: a body that failed before its
- * `run` call must still show as a regression.
- */
-function inputDiffers(base: CaseRecord, head: CaseRecord): boolean {
-  return (
-    base.inputHash !== undefined &&
-    head.inputHash !== undefined &&
-    base.inputHash !== head.inputHash
-  );
-}
-
 function compareEval(
   name: string,
   key: string[],
@@ -344,6 +344,14 @@ function compareEval(
   const checkFlips = setCheckFlips(base.run, head.run);
   const baseMetrics = metricMeans([base.run]);
   const headMetrics = metricMeans([head.run]);
+  const baseChecks = new Set(base.run.checks.map(({ name: checkName }) => checkName));
+  const headChecks = new Set(head.run.checks.map(({ name: checkName }) => checkName));
+  const checksOnlyBase = [...baseChecks]
+    .filter((checkName) => !headChecks.has(checkName))
+    .sort(compareNames);
+  const checksOnlyHead = [...headChecks]
+    .filter((checkName) => !baseChecks.has(checkName))
+    .sort(compareNames);
   return {
     name,
     key,
@@ -361,6 +369,8 @@ function compareEval(
     tags: tagRates(counted),
     flips,
     checkFlips,
+    ...(checksOnlyBase.length > 0 && { checksOnlyBase }),
+    ...(checksOnlyHead.length > 0 && { checksOnlyHead }),
     regression: regressionOf(
       flips,
       checkFlips,
@@ -368,6 +378,7 @@ function compareEval(
       head.run,
       gate,
       removedCases(base.run, head.run, gate),
+      lostChecks(base.run, head.run),
     ),
   };
 }

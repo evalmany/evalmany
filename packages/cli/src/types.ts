@@ -53,6 +53,13 @@ export interface CheckRecord {
 /** The fields of `data.judge` that decide whether two judges compare. */
 export type JudgeField = 'template' | 'model' | 'promptHash';
 
+export const JUDGE_FIELDS: readonly JudgeField[] = ['template', 'model', 'promptHash'];
+export const JUDGE_NAMES: Record<JudgeField, string> = {
+  template: 'template',
+  model: 'model',
+  promptHash: 'prompt hash',
+};
+
 /** The values of `data.judge` that a score carries. A field is set only when it is a string. */
 export type JudgeFields = Partial<Record<JudgeField, string>>;
 
@@ -311,7 +318,7 @@ export interface CompareOptions {
   by?: readonly string[];
   /**
    * Which cases fail the gate when they change from `pass` to `fail` or `error`, or had a verdict
-   * in base and are absent in head: cases with one of these tags, `'all'` for every case, or
+   * in base and lose it in head: cases with one of these tags, `'all'` for every case, or
    * `'none'` for no case. A list needs at least one non-empty tag. Any other case that
    * changed from `pass` to `fail` is `flipped`: the comparison lists it, and it does not make the
    * eval regress. A case that ended in `error` makes the eval regress whatever this option says
@@ -431,11 +438,11 @@ export interface Regression {
    * out of the pass rates, so no rate shows it.
    */
   errored: string[];
-  /** Gated cases that had a verdict in base and are absent in head, sorted. Absent when none. */
+  /** Gated base verdicts absent or replaced by skip, xfail or xpass in head, sorted. */
   removed?: string[];
   /** Fewer case results than RunStarted.dataset.size. Absent when every case has a result. */
   partial?: { ran: number; size: number };
-  /** The names of the set checks that changed from pass to fail or error, sorted. */
+  /** Set checks that regressed or lost a base verdict, sorted. */
   checks: string[];
   /** True when `gateRate` is on and the 95% interval of the change of the overall trial pass rate is below 0. */
   trialPassRate: boolean;
@@ -487,6 +494,9 @@ export interface EvalComparison {
   flips: CaseFlip[];
   /** The set checks in both runs whose outcome differs: regressions first, then improvements, then other changes. Each group is sorted by name. */
   checkFlips: CheckFlip[];
+  /** Set checks present only in base or only in head, when nonempty. */
+  checksOnlyBase?: string[];
+  checksOnlyHead?: string[];
   /** Null when the eval did not regress. */
   regression: Regression | null;
 }
@@ -509,6 +519,14 @@ export interface NotCompared {
    * the cases that only one run has. Each list is sorted.
    */
   cases?: { uncounted: string[]; inputChanged: string[]; onlyBase: string[]; onlyHead: string[] };
+  checksOnlyBase?: string[];
+  checksOnlyHead?: string[];
+  /** Why a completed head stopped early, including a series with no base. */
+  headStoppedBy?: StoppedBy;
+  /** Fewer completed case results than dataset size in a head with no completed base. */
+  headPartial?: { ran: number; size: number };
+  /** A failed head cost limit, including an unknown cost when no head run completed. */
+  cost?: { limit: number; actual: number | null; runId?: string };
 }
 
 export interface Comparison {
@@ -520,6 +538,6 @@ export interface Comparison {
   evals: EvalComparison[];
   /** The other series, sorted in the same way. */
   notCompared: NotCompared[];
-  /** True when an eval regressed. */
+  /** True for an eval regression, incomplete or partial head, stopped head, or failed cost limit. */
   regressed: boolean;
 }
