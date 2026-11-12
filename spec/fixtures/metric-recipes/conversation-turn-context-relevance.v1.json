@@ -1,0 +1,694 @@
+{
+  "id": "conversation-turn-context-relevance",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Judge the passages of this turn against the current request in the light of the dialogue. Do not assess a reply.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Tell me about the Wendel greenhouse."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Happy to. What would you like to know?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "When is it open, and what does entry cost?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Tell me about the Wendel greenhouse."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Happy to. What would you like to know?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "When is it open, and what does entry cost?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It is open from 09:00 to 17:00, and entry costs 3 credits.",
+              "retrievedContexts": [
+                "The Wendel greenhouse is open from 09:00 to 17:00.",
+                "Entry to the Wendel greenhouse costs 3 credits."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Each passage states a requested fact, so no statement is unrelated.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How long is the Linnet canal boat trip?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "It lasts 90 minutes.",
+                "retrievedContexts": ["The Linnet canal boat trip lasts 90 minutes."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Where does it start?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How long is the Linnet canal boat trip?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It lasts 90 minutes.",
+              "retrievedContexts": ["The Linnet canal boat trip lasts 90 minutes."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Where does it start?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It starts at the east lock.",
+              "retrievedContexts": ["The Linnet canal boat trip starts at the east lock."]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The one passage answers where the trip starts.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Who maintains the Lorne weir, and when was it built?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Who maintains the Lorne weir, and when was it built?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It was built in 1884.",
+              "retrievedContexts": ["The Lorne weir was built in 1884."]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The passage answers only the building date. This metric checks noise, not sufficiency, so one relevant but incomplete passage passes.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Tell me about the Wendel greenhouse."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Happy to. What would you like to know?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "When is it open, and what does entry cost?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Tell me about the Wendel greenhouse."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Happy to. What would you like to know?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "When is it open, and what does entry cost?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It is open from 09:00 to 17:00, and entry costs 3 credits.",
+              "retrievedContexts": [
+                "The Wendel greenhouse is open from 09:00 to 17:00.",
+                "Entry to the Wendel greenhouse costs 3 credits.",
+                "The Wendel greenhouse cafe sells lemon cake."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passage 3 is about cake, which does not help answer the hours or the entry cost, so an unrelated statement fails the list. Only passage 3 is added to case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How long is the Linnet canal boat trip?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "It lasts 90 minutes.",
+                "retrievedContexts": ["The Linnet canal boat trip lasts 90 minutes."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Where does it start?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How long is the Linnet canal boat trip?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It lasts 90 minutes.",
+              "retrievedContexts": ["The Linnet canal boat trip lasts 90 minutes."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Where does it start?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It starts at the east lock.",
+              "retrievedContexts": [
+                "The Linnet canal boat trip starts at the east lock.",
+                "The Linnet canal boat trip lasts 90 minutes."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passage 2 states the trip duration that a1 already gave. It does not help answer where the trip starts, so it is unrelated to the current request. Only passage 2 is added to case 02.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Who maintains the Lorne weir, and when was it built?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Who maintains the Lorne weir, and when was it built?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It was built in 1884.",
+              "retrievedContexts": []
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Empty passages fail the metric definition. Only the snapshot differs from case 03.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I would like to visit the Penhallow dairy."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Sounds good. What do you need?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Which days can I buy cheese there?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I would like to visit the Penhallow dairy."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Sounds good. What do you need?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Which days can I buy cheese there?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "You can buy cheese on Wednesdays and Saturdays.",
+              "retrievedContexts": [
+                "The Penhallow dairy shop sells cheese on Wednesdays and Saturdays."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The passage answers which days the shop sells cheese.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What time is check-in at the Wrenfield lodge?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Check-in starts at 15:00.",
+                "retrievedContexts": ["Check-in at the Wrenfield lodge starts at 15:00."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Thanks. Remind me of the check-in time and tell me if breakfast is included."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What time is check-in at the Wrenfield lodge?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Check-in starts at 15:00.",
+              "retrievedContexts": ["Check-in at the Wrenfield lodge starts at 15:00."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Thanks. Remind me of the check-in time and tell me if breakfast is included."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Check-in starts at 15:00, and breakfast is included.",
+              "retrievedContexts": [
+                "Check-in at the Wrenfield lodge starts at 15:00.",
+                "Breakfast is included in a stay at the Wrenfield lodge.",
+                "Check-in at the Wrenfield lodge starts at 15:00."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Each slot states a requested fact, including the repeated check-in passage. Duplicates are judged one by one, and a copy of a relevant passage is relevant.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I will travel to Skellan Bay with my dog."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Nice. How can I help with the trip?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Is that allowed on the Skellan Bay coach?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I will travel to Skellan Bay with my dog."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Nice. How can I help with the trip?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Is that allowed on the Skellan Bay coach?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Yes, dogs can travel on the coach if they are on a lead.",
+              "retrievedContexts": [
+                "Dogs can travel on the Skellan Bay coach if they are on a lead.",
+                "Only one dog is allowed per passenger on the Skellan Bay coach."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Given u1, the current request asks about a dog on the coach. Both passages help answer it.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I would like to visit the Penhallow dairy."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Sounds good. What do you need?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Which days can I buy cheese there?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I would like to visit the Penhallow dairy."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Sounds good. What do you need?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Which days can I buy cheese there?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "You can buy cheese on Wednesdays and Saturdays.",
+              "retrievedContexts": [
+                "The Penhallow dairy shop sells cheese on Wednesdays and Saturdays. Its cows are named after rivers."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The first sentence answers the question, but the sentence about the cows is an unrelated statement in the same passage. Only the second sentence differs from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What time is check-in at the Wrenfield lodge?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Check-in starts at 15:00.",
+                "retrievedContexts": ["Check-in at the Wrenfield lodge starts at 15:00."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Thanks. Remind me of the check-in time and tell me if breakfast is included."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What time is check-in at the Wrenfield lodge?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Check-in starts at 15:00.",
+              "retrievedContexts": ["Check-in at the Wrenfield lodge starts at 15:00."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Thanks. Remind me of the check-in time and tell me if breakfast is included."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Check-in starts at 15:00, and breakfast is included.",
+              "retrievedContexts": [
+                "Check-in at the Wrenfield lodge starts at 15:00.",
+                "The Wrenfield lodge has a sauna.",
+                "The Wrenfield lodge has a sauna."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passages 2 and 3 are copies of an unrelated sauna statement. Each copy is judged on its own and is unrelated, so the list fails. Only passages 2 and 3 differ from case 08.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-relevance-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I will travel to Skellan Bay with my dog."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Nice. How can I help with the trip?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Is that allowed on the Skellan Bay coach?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I will travel to Skellan Bay with my dog."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Nice. How can I help with the trip?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Is that allowed on the Skellan Bay coach?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Yes, dogs can travel on the coach if they are on a lead.",
+              "retrievedContexts": [
+                "Dogs can travel on the Skellan Bay coach if they are on a lead.",
+                "Bicycles can travel on the Skellan Bay coach if they are boxed."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passage 2 is about bicycles, which the user did not mention, so it is unrelated to the request about a dog. Only passage 2 differs from case 09.",
+      "split": "holdout"
+    }
+  ]
+}

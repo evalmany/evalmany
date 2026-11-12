@@ -143,11 +143,167 @@ describe('person-run metric CLI with a local fake model only', () => {
   });
 
   it.each([
+    ['conversation-turn-faithfulness', 'delete target.retrievedContexts'],
+    ['conversation-turn-context-relevance', 'target.retrievedContexts = ["é".repeat(32768)]'],
+    ['conversation-turn-context-ranking', 'delete row.evalCase.expected'],
+    ['conversation-turn-reference-coverage', 'row.evalCase.expected = { turns: {} }'],
+    ['conversation-tool-use', 'delete target.availableTools'],
+    ['conversation-tool-use', 'target.spanIds = []'],
+    ['conversation-tool-use', 'row.spans = []'],
+    ['conversation-tool-use', "row.evalCase.input.targetTurnId = 'missing'"],
+    ['conversation-tool-use', "row.label = 'pass'"],
+  ])('%s preflights each malformed holdout projection', async (id, change) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-turn-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        id,
+        `const row = fixture.cases.find((item) => item.split === 'holdout');
+const target = row.output.conversation.turns.find((turn) => turn.id === row.evalCase.input.targetTurnId);
+${change};`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.status).not.toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.error).toContain(id);
+      expect(report.completed).toEqual([]);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['operation', "attributes['gen_ai.operation.name'] = 'chat'"],
+    ['name', "attributes['gen_ai.tool.name'] = 'different'"],
+    ['arguments', "attributes['gen_ai.tool.call.arguments'] = { invoiceId: 'wrong' }"],
+    ['missing arguments', "delete attributes['gen_ai.tool.call.arguments']"],
+    [
+      'duplicate id',
+      "const duplicate = structuredClone(span); duplicate.spanId = 'conflicting-copy'; duplicate.attributes['gen_ai.tool.call.arguments'] = { invoiceId: 'wrong' }; row.spans.push(duplicate); target.spanIds.push(duplicate.spanId)",
+    ],
+  ])('rejects conflicting tool %s before freeze or calls', async (_field, change) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-turn-conflict-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        'conversation-tool-use',
+        `const row = fixture.cases.find((item) => item.split === 'holdout');
+const target = row.output.conversation.turns.find((turn) => turn.id === row.evalCase.input.targetTurnId);
+const span = row.spans.find((item) => item.attributes['gen_ai.tool.call.id'] === target.toolCalls[0].id);
+const attributes = span.attributes;
+${change};`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.status).not.toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.error).toContain('conflicts with its call');
+      expect(report.completed).toEqual([]);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    [
+      'development',
+      'missing non-target span',
+      "row.spans = row.spans.filter((span) => span.spanId !== 't1-call')",
+      'mapped span is missing',
+    ],
+    [
+      'holdout',
+      'missing non-target span',
+      "row.spans = row.spans.filter((span) => span.spanId !== 't1-call')",
+      'mapped span is missing',
+    ],
+    [
+      'development',
+      'missing non-target result mapping',
+      "for (const conversation of [row.evalCase.input.conversation, row.output.conversation]) { const result = conversation.turns.find((turn) => turn.id === 't1'); if (result) delete result.spanIds; }",
+      'tool results need mapped spans',
+    ],
+    [
+      'holdout',
+      'missing non-target result mapping',
+      "for (const conversation of [row.evalCase.input.conversation, row.output.conversation]) { const result = conversation.turns.find((turn) => turn.id === 't1'); if (result) delete result.spanIds; }",
+      'tool results need mapped spans',
+    ],
+    [
+      'development',
+      'missing non-target future decision mapping',
+      "delete row.output.conversation.turns.findLast((turn) => turn.role === 'assistant').spanIds",
+      'decision needs mapped spans',
+    ],
+    [
+      'holdout',
+      'missing non-target future decision mapping',
+      "delete row.output.conversation.turns.findLast((turn) => turn.role === 'assistant').spanIds",
+      'decision needs mapped spans',
+    ],
+    [
+      'holdout',
+      'conflicting non-target call',
+      "row.spans.find((span) => span.spanId === 't1-call').attributes['gen_ai.tool.name'] = 'different'",
+      'conflicts with its call',
+    ],
+  ])('rejects %s %s before freeze or calls', async (split, _description, change, problem) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-turn-mapping-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        'conversation-tool-use',
+        `const row = fixture.cases.find((item) => item.split === ${JSON.stringify(split)});
+${change};`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.status).not.toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.error).toContain(problem);
+      expect(report.completed).toEqual([]);
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    'conversation-goal-accuracy',
+    'conversation-turn-faithfulness',
+    'conversation-turn-context-ranking',
+    'conversation-turn-reference-coverage',
+    'conversation-turn-context-relevance',
+    'conversation-tool-use',
+  ])('%s rejects an oversized projected request before freeze or calls', async (id) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-request-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(modulePath, id, "fixture.rubric = 'é'.repeat(32768);");
+      const result = runCalibration(directory, modulePath);
+      expect(result.status).not.toBe(0);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      expect(report.error).toContain('projected request');
+      expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+      expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
     'conversation-knowledge-retention',
     'conversation-role-adherence-all',
     'conversation-turn-relevance',
     'conversation-completeness',
     'conversation-topic-adherence',
+    'conversation-goal-accuracy',
   ])('%s checks holdout transcripts and seed prefix before freezing', async (id) => {
     for (const change of [
       'delete row.output.conversation',
@@ -181,6 +337,7 @@ describe('person-run metric CLI with a local fake model only', () => {
     'conversation-turn-relevance',
     'conversation-completeness',
     'conversation-topic-adherence',
+    'conversation-goal-accuracy',
   ])('%s enforces selected conversation byte boundary without trimming', async (id) => {
     for (const extra of [0, 1]) {
       const directory = await mkdtemp(join(tmpdir(), 'trialkit-conversation-cli-'));
@@ -196,7 +353,7 @@ const assistant = { id: 'a', role: 'assistant', content: '' };
 row.evalCase.input.conversation = { turns: [user] };
 row.output.conversation = { turns: [user, assistant] };
 const envelope = { output: { turns: [{ ...user, number: 1 }, { ...assistant, number: 2 }] } };
-const budget = 65536 - Buffer.byteLength(JSON.stringify(envelope));
+const budget = 65536 - Buffer.byteLength(JSON.stringify(envelope)) - (${extra} === 0 ? 4096 : 0);
 assistant.content = 'é'.repeat(Math.floor(budget / 2)) + 'x'.repeat(budget % 2 + ${extra});
 const generate = model.generate;
 let checked = false;
@@ -288,7 +445,7 @@ input.task = '';
 const selected = { task: input.task, tools: input.tools };
 if (fixture.id === 'agent-plan-adherence') selected.planSpanId = input.planSpanId;
 const envelope = { input: selected, output: fixture.id === 'agent-plan-quality' ? row.output.plan : null, spans: row.spans ?? [] };
-const budget = 65536 - Buffer.byteLength(JSON.stringify(envelope));
+const budget = 65536 - Buffer.byteLength(JSON.stringify(envelope)) - (${extra} === 0 ? 4096 : 0);
 input.task = 'é'.repeat(Math.floor(budget / 2)) + 'x'.repeat(budget % 2 + ${extra});
 const generate = model.generate;
 let checked = false;
@@ -411,7 +568,7 @@ model.generate = async (request) => {
       expect(existsSync(join(directory, 'freeze.json'))).toBe(true);
       expect(
         (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-      ).toHaveLength(120);
+      ).toHaveLength(156);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -464,48 +621,52 @@ model.generate = async (request) => {
     }
   });
 
-  it.each([0, 1])('accepts exactly 65536 bytes and refuses %i byte over', async (extra) => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
-    try {
-      const modulePath = await writeFakeModel(directory);
-      await overrideFixture(
-        modulePath,
-        'rag-context-ranking',
-        `
+  it.each([0, 1])(
+    'accepts fitting context and refuses %i byte over the evidence limit',
+    async (extra) => {
+      const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+      try {
+        const modulePath = await writeFakeModel(directory);
+        await overrideFixture(
+          modulePath,
+          'rag-context-ranking',
+          `
 const row = fixture.cases.find((item) => item.split === 'development');
-const budget = 65536 - Buffer.byteLength(JSON.stringify([{ id: 1, text: '' }]));
+const budget = 65536 - Buffer.byteLength(JSON.stringify([{ id: 1, text: '' }])) - (${extra} === 0 ? 4096 : 0);
 const text = 'é'.repeat(Math.floor(budget / 2)) + 'x'.repeat((budget % 2) + ${extra});
 row.output.retrievedContexts = [text];
 const generate = model.generate;
 let checked = false;
 model.generate = async (request) => {
-  if (!checked && request.jsonSchema.name === 'rag-context-ranking') {
+  if (!checked && request.jsonSchema.name === 'rag-context-ranking' &&
+      request.messages[1].content.includes(row.evalCase.input.question)) {
     checked = true;
     if (!request.messages[1].content.includes(text)) throw new Error('Context was trimmed');
   }
   return generate(request);
 };
 `,
-      );
-      const result = runCalibration(directory, modulePath);
-      expect(result.error).toBeUndefined();
-      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
-      if (extra === 0) {
-        expect(result.status, result.stderr).toBe(0);
-        expect(report.complete).toBe(true);
-        expect(
-          (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-        ).toHaveLength(120);
-      } else {
-        expect(result.status).not.toBe(0);
-        expect(report.error).toContain('65537');
-        expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
-        expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+        );
+        const result = runCalibration(directory, modulePath);
+        expect(result.error).toBeUndefined();
+        const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+        if (extra === 0) {
+          expect(result.status, result.stderr).toBe(0);
+          expect(report.complete).toBe(true);
+          expect(
+            (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
+          ).toHaveLength(156);
+        } else {
+          expect(result.status).not.toBe(0);
+          expect(report.error).toContain('65537');
+          expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+          expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+        }
+      } finally {
+        await rm(directory, { recursive: true, force: true });
       }
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
   it('ignores an oversized unselected retrieved list for context alignment', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
@@ -592,10 +753,21 @@ model.generate = async (request) => {
         bad: null,
         '\u{1d11e}': 'named',
       });
-      expect(report.reports).toHaveLength(20);
+      expect(report.reports).toHaveLength(26);
+      const coverage = report.reports.find(
+        (item: { id: string }) => item.id === 'conversation-tool-use',
+      ).coverage;
+      expect(coverage).toMatchObject({ expected: 6, scored: 6 });
+      expect(coverage.targets).toHaveLength(6);
+      expect(coverage.targets[0]).toMatchObject({
+        parentCaseId: 'conversation-tool-use-01',
+        turnId: 'a3',
+        caseId: 'conversation-tool-use-01::a3',
+        verdict: true,
+      });
       expect(
         (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-      ).toHaveLength(120);
+      ).toHaveLength(156);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -624,15 +796,22 @@ model.generate = async (request) => {
       expect(result.status).not.toBe(0);
       const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
       expect(report.error).toContain('Calibration is incomplete');
-      expect(report.completed).toHaveLength(20);
+      expect(report.completed).toHaveLength(26);
       const frozen = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
       expect(report).toMatchObject({ ...frozen, split: 'development' });
       expect(report.model).toBe('fake:cli');
       expect(report.settings).toEqual({ temperature: 0.2, providerSetting: 'fictional' });
-      expect(report.recipes).toHaveLength(20);
+      expect(report.recipes).toHaveLength(26);
+      const applications: Record<string, string> = {
+        'conversation-turn-faithfulness': 'rag-faithfulness',
+        'conversation-turn-context-ranking': 'rag-context-ranking',
+        'conversation-turn-reference-coverage': 'rag-reference-coverage',
+        'conversation-turn-context-relevance': 'rag-context-relevance',
+        'conversation-tool-use': 'agent-tool-appropriateness',
+      };
       for (const recipe of report.recipes) {
         expect(recipe).toMatchObject({
-          template: `${recipe.id}@1`,
+          template: `${applications[recipe.id] ?? recipe.id}@1`,
           templateHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
           promptHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
           fixtureRevision: '1',

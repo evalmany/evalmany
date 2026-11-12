@@ -178,6 +178,144 @@ def test_process_preflight_refuses_malformed_holdout_before_freeze_or_calls(
 
 
 @pytest.mark.parametrize(
+    ("recipe_id", "change"),
+    [
+        ("conversation-turn-faithfulness", 'del target["retrievedContexts"]'),
+        ("conversation-turn-context-relevance", 'target["retrievedContexts"] = ["é" * 32768]'),
+        ("conversation-turn-context-ranking", 'del row["evalCase"]["expected"]'),
+        ("conversation-turn-reference-coverage", 'row["evalCase"]["expected"] = {"turns": {}}'),
+        ("conversation-tool-use", 'del target["availableTools"]'),
+        ("conversation-tool-use", 'target["spanIds"] = []'),
+        ("conversation-tool-use", 'row["spans"] = []'),
+        ("conversation-tool-use", 'row["evalCase"]["input"]["targetTurnId"] = "missing"'),
+        ("conversation-tool-use", 'row["label"] = "pass"'),
+    ],
+)
+def test_turn_holdout_projection_preflight(tmp_path: Path, recipe_id: str, change: str) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        recipe_id,
+        'row = next(item for item in fixture["cases"] if item["split"] == "holdout")\n'
+        'target = next(turn for turn in row["output"]["conversation"]["turns"] '
+        'if turn["id"] == row["evalCase"]["input"]["targetTurnId"])\n' + change,
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert recipe_id in report["error"]
+    assert not report["completed"]
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        'attributes["gen_ai.operation.name"] = "chat"',
+        'attributes["gen_ai.tool.name"] = "different"',
+        'attributes["gen_ai.tool.call.arguments"] = {"invoiceId": "wrong"}',
+        'del attributes["gen_ai.tool.call.arguments"]',
+        "duplicate = _json.loads(_json.dumps(span))\n"
+        'duplicate["spanId"] = "conflicting-copy"\n'
+        'duplicate["attributes"]["gen_ai.tool.call.arguments"] = {"invoiceId": "wrong"}\n'
+        'row["spans"].append(duplicate)\n'
+        'target["spanIds"].append(duplicate["spanId"])',
+    ],
+    ids=["operation", "name", "arguments", "missing-arguments", "duplicate-id"],
+)
+def test_conflicting_tool_span_is_refused_before_calls(tmp_path: Path, change: str) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "conversation-tool-use",
+        'row = next(item for item in fixture["cases"] if item["split"] == "holdout")\n'
+        'target = next(turn for turn in row["output"]["conversation"]["turns"] '
+        'if turn["id"] == row["evalCase"]["input"]["targetTurnId"])\n'
+        'span = next(item for item in row["spans"] if '
+        'item["attributes"].get("gen_ai.tool.call.id") == target["toolCalls"][0]["id"])\n'
+        'attributes = span["attributes"]\n' + change,
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert "conflicts with its call" in report["error"]
+    assert not report["completed"]
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize("split", ["development", "holdout"])
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        (
+            'row["spans"] = [span for span in row["spans"] if span["spanId"] != "t1-call"]',
+            "mapped span is missing",
+        ),
+        (
+            'for conversation in (row["evalCase"]["input"]["conversation"], '
+            'row["output"]["conversation"]):\n'
+            '    for turn in conversation["turns"]:\n'
+            '        if turn["id"] == "t1":\n'
+            '            turn.pop("spanIds", None)',
+            "tool results need mapped spans",
+        ),
+        (
+            'next(turn for turn in reversed(row["output"]["conversation"]["turns"]) '
+            'if turn["role"] == "assistant").pop("spanIds")',
+            "decision needs mapped spans",
+        ),
+        (
+            'next(span for span in row["spans"] if span["spanId"] == "t1-call")'
+            '["attributes"]["gen_ai.tool.name"] = "different"',
+            "conflicts with its call",
+        ),
+    ],
+)
+def test_non_target_span_mapping_is_preflighted_before_calls(
+    tmp_path: Path, split: str, change: str, problem: str
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(
+        module_path,
+        "conversation-tool-use",
+        f'row = next(item for item in fixture["cases"] if item["split"] == {split!r})\n' + change,
+    )
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert problem in report["error"]
+    assert not report["completed"]
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize(
+    "recipe_id",
+    [
+        "conversation-goal-accuracy",
+        "conversation-turn-faithfulness",
+        "conversation-turn-context-ranking",
+        "conversation-turn-reference-coverage",
+        "conversation-turn-context-relevance",
+        "conversation-tool-use",
+    ],
+)
+def test_oversized_projected_request_is_refused_before_freeze(
+    tmp_path: Path, recipe_id: str
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    override_fixture(module_path, recipe_id, 'fixture["rubric"] = "é" * 32768')
+    result = run_calibration(tmp_path, module_path)
+    assert result.returncode != 0
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert "projected request" in report["error"]
+    assert not (tmp_path / "freeze.json").exists()
+    assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize(
     "recipe_id",
     [
         "conversation-knowledge-retention",
@@ -185,6 +323,7 @@ def test_process_preflight_refuses_malformed_holdout_before_freeze_or_calls(
         "conversation-turn-relevance",
         "conversation-completeness",
         "conversation-topic-adherence",
+        "conversation-goal-accuracy",
     ],
 )
 @pytest.mark.parametrize(
@@ -221,6 +360,7 @@ def test_conversation_preflight_checks_holdout_before_freeze(
         "conversation-turn-relevance",
         "conversation-completeness",
         "conversation-topic-adherence",
+        "conversation-goal-accuracy",
     ],
 )
 @pytest.mark.parametrize("extra", [0, 1])
@@ -242,6 +382,7 @@ envelope = {"output": {"turns": [{**user, "number": 1}, {**assistant, "number": 
 encoded = _json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 budget = 65536 - len(encoded)
 """
+        + f"budget -= {4096 if extra == 0 else 0}\n"
         + f'_expected_conversation = "é" * (budget // 2) + "x" * (budget % 2 + {extra})\n'
         + 'assistant["content"] = _expected_conversation',
     )
@@ -349,6 +490,7 @@ budget = 65536 - len(
     _json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 )
 """
+        + f"budget -= {4096 if extra == 0 else 0}\n"
         + f'_expected_task = "é" * (budget // 2) + "x" * (budget % 2 + {extra})\n'
         + 'data["task"] = _expected_task',
     )
@@ -459,7 +601,7 @@ def test_null_plan_quality_spans_are_absent_in_both_splits(tmp_path: Path) -> No
     assert quality["n"] == 6
     assert not quality["errors"]
     assert (tmp_path / "freeze.json").exists()
-    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 120
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 156
 
 
 @pytest.mark.parametrize(
@@ -520,9 +662,10 @@ def test_context_byte_boundary_preserves_text_or_refuses_before_calls(
     override_fixture(
         module_path,
         "rag-context-ranking",
-        "global _expected_text\n"
+        "global _expected_text, _expected_question\n"
         'row = next(item for item in fixture["cases"] if item["split"] == "development")\n'
-        'budget = 65536 - len(b\'[{"id":1,"text":""}]\')\n'
+        '_expected_question = row["evalCase"]["input"]["question"]\n'
+        f'budget = 65536 - len(b\'[{{"id":1,"text":""}}]\') - {4096 if extra == 0 else 0}\n'
         f'_expected_text = "é" * (budget // 2) + "x" * (budget % 2 + {extra})\n'
         'row["output"]["retrievedContexts"] = [_expected_text]',
     )
@@ -533,7 +676,8 @@ def test_context_byte_boundary_preserves_text_or_refuses_before_calls(
 _checked = False
 def checked_generate(request):
     global _checked
-    if not _checked and request.json_schema["name"] == "rag-context-ranking":
+    if (not _checked and request.json_schema["name"] == "rag-context-ranking"
+            and _expected_question in request.messages[1].content):
         _checked = True
         if _expected_text not in request.messages[1].content:
             raise RuntimeError("Context was trimmed")
@@ -548,7 +692,7 @@ model = from_function("fake:cli", checked_generate)
         assert result.returncode == 0, result.stderr
         assert report["complete"]
         assert (
-            len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 120
+            len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 156
         )
     else:
         assert result.returncode != 0
@@ -597,8 +741,19 @@ def test_supplied_dataclass_model_imports_and_writes_a_complete_report(tmp_path:
     assert result.returncode == 0, result.stderr
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert report["complete"]
-    assert len(report["reports"]) == 20
-    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 120
+    assert len(report["reports"]) == 26
+    coverage = next(item for item in report["reports"] if item["id"] == "conversation-tool-use")[
+        "coverage"
+    ]
+    assert coverage["expected"] == coverage["scored"] == 6
+    assert len(coverage["targets"]) == 6
+    assert coverage["targets"][0] == {
+        "parentCaseId": "conversation-tool-use-01",
+        "turnId": "a3",
+        "caseId": "conversation-tool-use-01::a3",
+        "verdict": True,
+    }
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 156
 
 
 @pytest.mark.parametrize("kind", ["file", "directory"])
@@ -632,7 +787,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
     assert result.returncode != 0
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert "Calibration is incomplete" in report["error"]
-    assert len(report["completed"]) == 20
+    assert len(report["completed"]) == 26
     frozen = json.loads((tmp_path / "freeze.json").read_text(encoding="utf-8"))
     assert report["split"] == "development"
     assert report["model"] == frozen["model"] == "fake:cli"
@@ -645,9 +800,16 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
         }
     )
     assert report["recipes"] == frozen["recipes"]
-    assert len(report["recipes"]) == 20
+    assert len(report["recipes"]) == 26
+    templates = {
+        "conversation-turn-faithfulness": "rag-faithfulness",
+        "conversation-turn-context-ranking": "rag-context-ranking",
+        "conversation-turn-reference-coverage": "rag-reference-coverage",
+        "conversation-turn-context-relevance": "rag-context-relevance",
+        "conversation-tool-use": "agent-tool-appropriateness",
+    }
     for recipe in report["recipes"]:
-        assert recipe["template"] == f"{recipe['id']}@1"
+        assert recipe["template"] == f"{templates.get(recipe['id'], recipe['id'])}@1"
         assert recipe["fixtureRevision"] == "1"
         for field in ("templateHash", "promptHash", "fixtureHash"):
             assert recipe[field].startswith("sha256:")

@@ -154,6 +154,24 @@ describe('the templates in the package', () => {
       ],
     ],
     [
+      shipped.conversationGoalAccuracyV1,
+      [
+        'every active user goal must be achieved',
+        'success assertion or promise alone cannot prove',
+        'Missing outcome proof fails',
+        'successful result can recover an earlier tool error',
+        'topic change does not cancel',
+        'explicit correction replaces',
+        'explicit cancellation removes',
+        'executing the cancelled action afterward fails',
+        'acknowledgement and observed cessation',
+        'A refused goal is not achieved, even when the refusal is justified and ends the conversation',
+        'unless the user then explicitly cancels it',
+        'conversational completeness is separate',
+        'Do not infer an unrecorded action',
+      ],
+    ],
+    [
       shipped.conversationTopicAdherenceV1,
       [
         'answer permitted-topic requests and decline off-topic requests',

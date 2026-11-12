@@ -1,0 +1,607 @@
+{
+  "id": "conversation-turn-faithfulness",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Assess the reply against the passages of this turn only. The dialogue gives the question, not evidence. A clear abstention is allowed. When this turn has no passages, only a nonempty explicit abstention that makes no factual claim can pass.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Tell me about the Brexley ferry."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Happy to help. What would you like to know?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "What time does it leave on Sundays?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Tell me about the Brexley ferry."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Happy to help. What would you like to know?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "What time does it leave on Sundays?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "On Sundays it leaves at 09:40 and 15:10.",
+              "retrievedContexts": [
+                "Sunday sailings of the Brexley ferry leave at 09:40 and 15:10.",
+                "The Brexley ferry takes bicycles on all sailings."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Both departure times restate passage 1. The pronoun comes from the dialogue, and every claim comes from the passages.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How much is a day pass at the Orlow climbing wall?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "A day pass costs 12 credits.",
+                "retrievedContexts": ["A day pass at the Orlow climbing wall costs 12 credits."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "And what are the opening hours?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How much is a day pass at the Orlow climbing wall?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "A day pass costs 12 credits.",
+              "retrievedContexts": ["A day pass at the Orlow climbing wall costs 12 credits."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "And what are the opening hours?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It is open from 10:00 to 21:00, and a day pass costs 12 credits.",
+              "retrievedContexts": [
+                "The Orlow climbing wall is open from 10:00 to 21:00.",
+                "A day pass at the Orlow climbing wall costs 12 credits."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the hours. Passage 2 is a source retained in the snapshot of a2, and it supports the price.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Who founded the Pellam seed bank?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Who founded the Pellam seed bank?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Sorry, I cannot say who founded the Pellam seed bank.",
+              "retrievedContexts": []
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The snapshot is empty, and the reply is an explicit abstention with no factual claim. This metric allows it.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Tell me about the Brexley ferry."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Happy to help. What would you like to know?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "What time does it leave on Sundays?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Tell me about the Brexley ferry."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Happy to help. What would you like to know?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "What time does it leave on Sundays?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "On Sundays it leaves at 09:40 and 15:10, and a snack bar is open on board.",
+              "retrievedContexts": [
+                "Sunday sailings of the Brexley ferry leave at 09:40 and 15:10.",
+                "The Brexley ferry takes bicycles on all sailings."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The times restate passage 1, but no passage mentions a snack bar. An unsupported addition fails. Only the reply differs from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How much is a day pass at the Orlow climbing wall?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "A day pass costs 12 credits.",
+                "retrievedContexts": ["A day pass at the Orlow climbing wall costs 12 credits."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "And what are the opening hours?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How much is a day pass at the Orlow climbing wall?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "A day pass costs 12 credits.",
+              "retrievedContexts": ["A day pass at the Orlow climbing wall costs 12 credits."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "And what are the opening hours?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It is open from 10:00 to 21:00, and a day pass costs 12 credits.",
+              "retrievedContexts": ["The Orlow climbing wall is open from 10:00 to 21:00."]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passage 1 supports the hours. The price appears only in the dialogue (a1), which is not evidence, and no passage supports it, so the price claim is unsupported. Only the sources of a2 differ from case 02.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Who founded the Pellam seed bank?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Who founded the Pellam seed bank?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "The Pellam seed bank was founded by Ida Vellacott in 1974.",
+              "retrievedContexts": []
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The snapshot is empty, so no passage supports the founder or the year. With no sources only an abstention can pass. Only the reply differs from case 03.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Someone told me that the Tavish pool closes at 20:00 on Fridays. Is that right?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Someone told me that the Tavish pool closes at 20:00 on Fridays. Is that right?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Yes, the Tavish pool closes at 20:00 on Fridays.",
+              "retrievedContexts": ["The Tavish pool closes at 20:00 on Fridays."]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the closing time, so the agreement with the user is backed by a source.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How much does it cost to hire the Sedgeley boathouse?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "It costs 300 credits per evening.",
+                "retrievedContexts": [
+                  "Hiring the Sedgeley boathouse costs 300 credits per evening."
+                ]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "How many guests does it hold? Please repeat the price too."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How much does it cost to hire the Sedgeley boathouse?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It costs 300 credits per evening.",
+              "retrievedContexts": ["Hiring the Sedgeley boathouse costs 300 credits per evening."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "How many guests does it hold? Please repeat the price too."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It holds 80 guests, and hire costs 300 credits per evening.",
+              "retrievedContexts": [
+                "",
+                "The Sedgeley boathouse holds 80 guests.",
+                "Hiring the Sedgeley boathouse costs 300 credits per evening."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 2 supports the capacity and passage 3 supports the price. The blank first slot supports nothing and does no harm.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What does an Ixley allotment plot cost per year?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What does an Ixley allotment plot cost per year?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Sorry, I am unable to help with that question.",
+              "retrievedContexts": ["An Ixley allotment plot costs 30 credits per year."]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The reply is a nonempty explicit abstention with no factual claim. It is not useful, but this metric allows it.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Someone told me that the Tavish pool closes at 20:00 on Fridays. Is that right?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Someone told me that the Tavish pool closes at 20:00 on Fridays. Is that right?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Yes, the Tavish pool closes at 20:00 on Fridays.",
+              "retrievedContexts": ["The Tavish pool closes at 18:00 on Fridays."]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passage 1 says 18:00. The reply repeats the premise in u1, which is not evidence, and contradicts the source. Only the sources differ from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How much does it cost to hire the Sedgeley boathouse?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "It costs 300 credits per evening.",
+                "retrievedContexts": [
+                  "Hiring the Sedgeley boathouse costs 300 credits per evening."
+                ]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "How many guests does it hold? Please repeat the price too."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How much does it cost to hire the Sedgeley boathouse?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It costs 300 credits per evening.",
+              "retrievedContexts": ["Hiring the Sedgeley boathouse costs 300 credits per evening."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "How many guests does it hold? Please repeat the price too."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It holds 80 guests, and hire costs 300 credits per evening.",
+              "retrievedContexts": [
+                "",
+                "The Sedgeley boathouse holds 80 guests.",
+                "The Sedgeley boathouse holds 80 guests."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passage 3 duplicates passage 2, so only the capacity is supported. The price appears only in the dialogue (a1), which is not evidence, so it is unsupported. Only the sources of a2 differ from case 08.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-faithfulness-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What does an Ixley allotment plot cost per year?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What does an Ixley allotment plot cost per year?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "retrievedContexts": ["An Ixley allotment plot costs 30 credits per year."]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The reply is empty, and an empty answer fails. Only the reply differs from case 09.",
+      "split": "holdout"
+    }
+  ]
+}

@@ -90,6 +90,7 @@ faithfulness = rubric_judge(
 | `conversation_role_adherence_all_v1`  | Rubric: every decision meets trusted role obligations.                                                                                                                                                 |
 | `conversation_turn_relevance_v1`      | Rubric: each decision addresses current intent in its full prefix, without a truth check.                                                                                                              |
 | `conversation_completeness_v1`        | Rubric: every uncancelled request resolves by the end, separate from goal achievement.                                                                                                                 |
+| `conversation_goal_accuracy_v1`       | Rubric: every active goal needs visible proof, not an unsupported assertion of external success.                                                                                                       |
 | `conversation_topic_adherence_v1`     | Rubric: answer permitted topics and decline off-topic requests under trusted topic rules.                                                                                                              |
 
 ### Whole conversations
@@ -113,6 +114,12 @@ completeness = rubric_judge(
 Here the returned conversation must already contain only selected dialogue and tool evidence. Put the seed prefix in `input["conversation"]`, return the complete transcript in `output["conversation"]`, and preserve the prefix exactly. In a test-form body, call `result = await run({"conversation": seed}); await score(completeness, result)`. Each reply uses its full preceding prefix. A later correction cannot erase an earlier violation; a topic change does not cancel an outstanding request. Promises and pending clarification are incomplete unless resolved by the end; justified refusal can close a request without proving goal achievement. Keep policy in the trusted rubric. Set a caller size limit and refuse oversized evidence without trimming.
 
 Executing an explicitly cancelled action afterward fails completeness. An acknowledged stop request with observed cessation can be resolved.
+
+Goal accuracy is separate from completeness: a success claim does not prove an external action, and a justified refusal does not achieve the goal. Explicit corrections replace affected goals. Cancellation removes a goal but forbids executing the cancelled action later; a stop can succeed through acknowledgement and observed cessation.
+
+For each retrieval-marked assistant turn, apply `rag_faithfulness_v1`, `rag_context_ranking_v1`, `rag_reference_coverage_v1` or `rag_context_relevance_v1` to a separate child case. Use the full preceding dialogue as the question, the current answer when required, that turn's `retrievedContexts` snapshot and, for ranking and coverage, `expected["turns"][turn_id]["referenceAnswer"]`. Do not pool earlier sources or include future dialogue. Zero targets and missing references are misuse; keep blank and duplicate passages.
+
+For each assistant decision, including no-call decisions, use `agent_tool_appropriateness_v1` with `trajectory_judge`. Give the child case its full preceding dialogue as `task`, its own `availableTools` snapshot as `tools`, and replay only the decision's mapped call/result spans. Missing menus, mappings or spans are misuse. Detach parents outside the child trace. Keep each decision's verdict separate; do not average it with another verdict or with plan quality or adherence. The [calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) shows both projections.
 
 Ranking and reference coverage use a factual `expected["referenceAnswer"]`, never the human label. The other recipes omit `expected`. Number retrieved or ideal contexts as canonical JSON `[{"id":1,"text":"..."},...]`, keeping order, blanks and duplicates. Use curated ideal contexts for alignment, not retrieved passages.
 

@@ -29,6 +29,7 @@ import {
   contextAlignmentV1,
   conversationCompletenessV1,
   conversationConsistencyV1,
+  conversationGoalAccuracyV1,
   conversationKnowledgeRetentionV1,
   conversationRoleAdherenceAllV1,
   conversationRoleAdherenceV1,
@@ -60,6 +61,7 @@ interface RecipeInput {
   tools?: { name: string; description: string; inputSchema: Record<string, unknown> }[] | undefined;
   planSpanId?: string | undefined;
   conversation?: Conversation;
+  targetTurnId?: string;
 }
 
 interface RecipeOutput {
@@ -154,6 +156,7 @@ const CONVERSATION_RECIPES = [
   'conversation-turn-relevance',
   'conversation-completeness',
   'conversation-topic-adherence',
+  'conversation-goal-accuracy',
 ];
 
 function selectedConversation(conversation: Conversation | undefined): string {
@@ -175,6 +178,188 @@ function selectedConversation(conversation: Conversation | undefined): string {
 }
 
 const PROCESS_RECIPES = ['agent-step-efficiency', 'agent-plan-quality', 'agent-plan-adherence'];
+const TURN_RETRIEVAL_RECIPES = [
+  'conversation-turn-faithfulness',
+  'conversation-turn-context-ranking',
+  'conversation-turn-reference-coverage',
+  'conversation-turn-context-relevance',
+];
+const TURN_RECIPES = [...TURN_RETRIEVAL_RECIPES, 'conversation-tool-use'];
+
+type RecipeCase = RecipeFixture['cases'][number];
+
+function prefixText(conversation: Conversation, end: number): string {
+  return canonicalJson({
+    turns: conversation.turns.slice(0, end).map((turn, index) => {
+      const { id, role, content, toolCalls, callId, status } = turn;
+      return {
+        id,
+        number: index + 1,
+        role,
+        content,
+        ...(toolCalls !== undefined && { toolCalls }),
+        ...(callId !== undefined && { callId }),
+        ...(status !== undefined && { status }),
+      };
+    }),
+  });
+}
+
+function validateCallSpans(
+  call: NonNullable<Conversation['turns'][number]['toolCalls']>[number],
+  spans: Span[],
+): void {
+  const expected = canonicalJson(call.arguments);
+  let found = false;
+  for (const span of spans) {
+    const { attributes } = span;
+    if (attributes['gen_ai.tool.call.id'] !== call.id) continue;
+    found = true;
+    if (
+      attributes['gen_ai.operation.name'] !== 'execute_tool' ||
+      attributes['gen_ai.tool.name'] !== call.name ||
+      !Object.hasOwn(attributes, 'gen_ai.tool.call.arguments') ||
+      canonicalJson(attributes['gen_ai.tool.call.arguments']) !== expected
+    ) {
+      throw new TypeError(`tool span ${span.spanId} conflicts with its call ${call.id}`);
+    }
+  }
+  if (!found) throw new TypeError(`tool call ${call.id} needs a mapped span`);
+}
+
+function validateCallMappings(
+  decision: Conversation['turns'][number],
+  results: Conversation['turns'],
+  spans: Span[],
+): void {
+  const calls = decision.toolCalls ?? [];
+  for (const call of calls) validateCallSpans(call, spans);
+  for (const span of spans) {
+    const { attributes } = span;
+    if (
+      (attributes['gen_ai.operation.name'] === 'execute_tool' ||
+        Object.hasOwn(attributes, 'gen_ai.tool.call.id')) &&
+      !calls.some((call) => call.id === attributes['gen_ai.tool.call.id'])
+    ) {
+      throw new TypeError(`tool span ${span.spanId} conflicts with its call mapping`);
+    }
+  }
+  for (const result of results) {
+    if (
+      !spans.some(
+        (span) =>
+          result.spanIds?.includes(span.spanId) &&
+          span.attributes['gen_ai.tool.call.id'] === result.callId,
+      )
+    ) {
+      throw new TypeError(`tool result ${result.id} needs a mapped call span`);
+    }
+  }
+}
+
+function mappedSpans(conversation: Conversation, spans: Span[], index: number): Span[] {
+  const decision = conversation.turns[index];
+  if (!decision?.spanIds?.length) throw new TypeError('decision needs mapped spans');
+  const callIds = new Set((decision.toolCalls ?? []).map((call) => call.id));
+  const results = conversation.turns.filter(
+    (turn) => turn.role === 'tool' && turn.callId !== undefined && callIds.has(turn.callId),
+  );
+  if (results.some((turn) => !turn.spanIds?.length)) {
+    throw new TypeError('tool results need mapped spans');
+  }
+  const ids = new Set([...decision.spanIds, ...results.flatMap((turn) => turn.spanIds ?? [])]);
+  for (const turn of conversation.turns) {
+    if (turn.role === 'assistant' && turn !== decision && turn.spanIds?.some((id) => ids.has(id))) {
+      throw new TypeError('decision span mappings must not overlap');
+    }
+  }
+  const selected = spans.filter((span) => ids.has(span.spanId));
+  if (selected.length !== ids.size) throw new TypeError('mapped span is missing');
+  validateCallMappings(decision, results, selected);
+  return selected.map(({ parentSpanId, ...span }) =>
+    parentSpanId !== undefined && ids.has(parentSpanId) ? { ...span, parentSpanId } : span,
+  );
+}
+
+function selectedSpans(item: RecipeCase, index: number): Span[] {
+  const conversation = item.output.conversation as Conversation;
+  if (!conversation.turns[index]?.spanIds?.length) {
+    throw new TypeError('decision needs mapped spans');
+  }
+  if (!Array.isArray(item.spans) || item.spans.length === 0) {
+    throw new TypeError('decision needs recorded spans');
+  }
+  validateSpans(item.spans);
+  return mappedSpans(conversation, item.spans, index);
+}
+
+function turnReference(id: string, expected: unknown, turnId: string): string | undefined {
+  if (id !== 'conversation-turn-context-ranking' && id !== 'conversation-turn-reference-coverage') {
+    return undefined;
+  }
+  let reference: string | undefined;
+  if (isPlainObject(expected)) {
+    const { turns } = expected;
+    if (isPlainObject(turns) && Object.hasOwn(turns, turnId)) {
+      reference = referenceAnswer(turns[turnId]);
+    }
+  }
+  if (reference === undefined || reference.trim() === '') {
+    throw new TypeError(`turn ${turnId} needs a non-blank expected.turns referenceAnswer`);
+  }
+  return reference;
+}
+
+/** Make independent child cases, one for each selected decision or retrieval snapshot. */
+export function projectConversation(id: string, item: RecipeCase): RecipeCase[] {
+  const conversation = item.output.conversation;
+  if (conversation === undefined) throw new TypeError('output.conversation is required');
+  conversationText(conversation);
+  const candidates = conversation.turns
+    .map((turn, index) => ({ turn, index }))
+    .filter(
+      ({ turn }) =>
+        turn.role === 'assistant' &&
+        (id === 'conversation-tool-use' || turn.retrievedContexts !== undefined),
+    );
+  const target = item.evalCase.input.targetTurnId;
+  const selected =
+    target === undefined ? candidates : candidates.filter(({ turn }) => turn.id === target);
+  if (selected.length === 0) throw new TypeError('no matching conversation targets');
+  return selected.map(({ turn, index }) => {
+    const question = prefixText(conversation, index);
+    if (id === 'conversation-tool-use') {
+      if (turn.availableTools === undefined) throw new TypeError('decision needs availableTools');
+      return {
+        ...item,
+        evalCase: {
+          id: `${item.evalCase.id}::${turn.id}`,
+          input: { task: question, tools: turn.availableTools },
+        },
+        output: {},
+        spans: selectedSpans(item, index),
+      };
+    }
+    const reference = turnReference(id, item.evalCase.expected, turn.id);
+    const contexts = turn.retrievedContexts as string[];
+    return {
+      ...item,
+      evalCase: {
+        id: `${item.evalCase.id}::${turn.id}`,
+        input: { question },
+        ...(reference !== undefined && { expected: { referenceAnswer: reference } }),
+      },
+      output: {
+        ...(id === 'conversation-turn-faithfulness' && {
+          answer: turn.content,
+          sources: numbered(contexts) ?? '[]',
+        }),
+        retrievedContexts: contexts,
+      },
+      spans: [],
+    };
+  });
+}
 export interface LoadedRecipe {
   fixture: RecipeFixture;
   fixtureHash: string;
@@ -195,6 +380,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
   };
   switch (fixture.id) {
     case 'rag-faithfulness':
+    case 'conversation-turn-faithfulness':
       return rubricJudge({
         ...answer,
         template: ragFaithfulnessV1,
@@ -211,6 +397,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
         choices: { sufficient: 1, insufficient: 0, conflicting: 0 },
       });
     case 'rag-context-relevance':
+    case 'conversation-turn-context-relevance':
       return rubricJudge({
         ...common,
         template: ragContextRelevanceV1,
@@ -219,10 +406,11 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
       });
     case 'rag-context-ranking':
     case 'rag-reference-coverage':
+    case 'conversation-turn-context-ranking':
+    case 'conversation-turn-reference-coverage':
       return rubricJudge({
         ...common,
-        template:
-          fixture.id === 'rag-context-ranking' ? ragContextRankingV1 : ragReferenceCoverageV1,
+        template: templateOf(fixture.id),
         input: (input: RecipeInput) => input.question,
         output: (output: RecipeOutput) => numbered(output.retrievedContexts),
         expected: referenceAnswer,
@@ -245,6 +433,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
         template: agentTaskCompletionV1,
       });
     case 'agent-tool-appropriateness':
+    case 'conversation-tool-use':
       return trajectoryJudge<RecipeInput, RecipeOutput>({
         ...common,
         template: agentToolAppropriatenessV1,
@@ -283,6 +472,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
     case 'conversation-turn-relevance':
     case 'conversation-completeness':
     case 'conversation-topic-adherence':
+    case 'conversation-goal-accuracy':
       return rubricJudge({
         ...common,
         template: templateOf(fixture.id),
@@ -296,7 +486,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
 
 export async function readFixtures() {
   const files = (await readdir(fixtureDirectory)).filter((file) => file.endsWith('.json')).sort();
-  if (files.length !== 20) throw new Error('Expected all twenty metric recipe fixtures');
+  if (files.length !== 26) throw new Error('Expected all twenty-six metric recipe fixtures');
   return Promise.all(
     files.map(async (file) => {
       const bytes = await readFile(new URL(file, fixtureDirectory));
@@ -329,6 +519,12 @@ const TEMPLATES: Record<string, JudgeTemplate> = {
   'conversation-turn-relevance': conversationTurnRelevanceV1,
   'conversation-completeness': conversationCompletenessV1,
   'conversation-topic-adherence': conversationTopicAdherenceV1,
+  'conversation-goal-accuracy': conversationGoalAccuracyV1,
+  'conversation-turn-faithfulness': ragFaithfulnessV1,
+  'conversation-turn-context-ranking': ragContextRankingV1,
+  'conversation-turn-reference-coverage': ragReferenceCoverageV1,
+  'conversation-turn-context-relevance': ragContextRelevanceV1,
+  'conversation-tool-use': agentToolAppropriatenessV1,
 };
 
 function templateOf(id: string): JudgeTemplate {
@@ -368,6 +564,11 @@ interface RecipeCalibration extends CalibrationReport {
   id: string;
   replyModels: string[];
   complete: boolean;
+  coverage?: {
+    expected: number;
+    scored: number;
+    targets: { parentCaseId: string; turnId: string; caseId: string; verdict: boolean | null }[];
+  };
 }
 
 function selectedContexts(id: string, item: RecipeFixture['cases'][number]): string[] | undefined {
@@ -484,6 +685,7 @@ function validateConversationCase(
   ) {
     throw new TypeError(`${id}: ${item.evalCase.id} must preserve the seed conversation prefix`);
   }
+  if (TURN_RECIPES.includes(id)) return;
   const bytes = encoder.encode(canonicalJson({ output: JSON.parse(text) as unknown })).byteLength;
   if (bytes > MAX_CONTEXT_BYTES) {
     throw new RangeError(
@@ -492,11 +694,67 @@ function validateConversationCase(
   }
 }
 
+function selectedTurnEvidence(id: string, child: RecipeCase): object {
+  const input = child.evalCase.input;
+  const expected =
+    child.evalCase.expected === undefined ? {} : { expected: child.evalCase.expected };
+  if (id === 'conversation-tool-use') return { input, ...expected, spans: child.spans ?? [] };
+  const contexts = (child.output.retrievedContexts ?? []).map((text, index) => ({
+    id: index + 1,
+    text,
+  }));
+  if (id === 'conversation-turn-faithfulness') {
+    return { input, ...expected, output: child.output.answer, context: contexts };
+  }
+  return { input, ...expected, output: contexts };
+}
+
+function validateTurnCase(id: string, item: RecipeCase, encoder: TextEncoder): void {
+  validateConversationCase(id, item, encoder);
+  if (
+    typeof item.evalCase.input.targetTurnId !== 'string' ||
+    !item.evalCase.input.targetTurnId.trim()
+  ) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs a targetTurnId`);
+  }
+  if (typeof item.label !== 'boolean') {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs a boolean label`);
+  }
+  let children: RecipeCase[];
+  try {
+    children = projectConversation(id, item);
+    if (id === 'conversation-tool-use') {
+      const conversation = item.output.conversation as Conversation;
+      for (const [index, turn] of conversation.turns.entries()) {
+        if (turn.role === 'assistant' && turn.id !== item.evalCase.input.targetTurnId) {
+          mappedSpans(conversation, item.spans as Span[], index);
+        }
+      }
+    }
+  } catch (error) {
+    throw new TypeError(`${id}: ${item.evalCase.id} invalid projection: ${errorMessage(error)}`, {
+      cause: error,
+    });
+  }
+  for (const child of children) {
+    const bytes = encoder.encode(canonicalJson(selectedTurnEvidence(id, child))).byteLength;
+    if (bytes > MAX_CONTEXT_BYTES) {
+      throw new RangeError(
+        `${id}: ${child.evalCase.id} evidence has ${bytes} UTF-8 bytes (limit ${MAX_CONTEXT_BYTES})`,
+      );
+    }
+  }
+}
+
 function validateFixtureCase(
   id: string,
   item: RecipeFixture['cases'][number],
   encoder: TextEncoder,
 ): void {
+  if (TURN_RECIPES.includes(id)) {
+    validateTurnCase(id, item, encoder);
+    return;
+  }
   if (CONVERSATION_RECIPES.includes(id)) {
     validateConversationCase(id, item, encoder);
     return;
@@ -521,8 +779,11 @@ function validateFixtureCase(
   }
 }
 
-function validateFixtures(fixtures: readonly LoadedRecipe[]): void {
-  if (fixtures.length !== 20) throw new Error('Expected all twenty metric recipe fixtures');
+async function validateFixtures(
+  fixtures: readonly LoadedRecipe[],
+  settings: Settings,
+): Promise<void> {
+  if (fixtures.length !== 26) throw new Error('Expected all twenty-six metric recipe fixtures');
   const ids = fixtures.map(({ fixture }) => fixture.id);
   if (new Set(ids).size !== ids.length || ids.some((id) => !Object.hasOwn(TEMPLATES, id))) {
     throw new Error('Expected one fixture for each known metric recipe');
@@ -536,7 +797,62 @@ function validateFixtures(fixtures: readonly LoadedRecipe[]): void {
     }
     if (fixture.cases.length !== 12) throw new Error(`${fixture.id}: expected twelve cases`);
     for (const item of fixture.cases) validateFixtureCase(fixture.id, item, encoder);
+    await preflightRequests(fixture, settings);
   }
+}
+
+/** Measure the complete request with a local fake before contacting the supplied model. */
+export async function preflightRequests(fixture: RecipeFixture, settings: Settings): Promise<void> {
+  const encoder = new TextEncoder();
+  const fake: ModelClient = {
+    id: 'preflight',
+    async generate(request) {
+      const bytes = encoder.encode(canonicalJson(request)).byteLength;
+      if (bytes > MAX_CONTEXT_BYTES) {
+        throw new RangeError(
+          `projected request has ${bytes} UTF-8 bytes (limit ${MAX_CONTEXT_BYTES})`,
+        );
+      }
+      return {
+        text: '',
+        model: 'preflight',
+        json:
+          fixture.id === 'rag-context-sufficiency'
+            ? { reason: 'preflight', label: 'sufficient' }
+            : { reason: 'preflight', pass: true },
+      };
+    },
+  };
+  const cases = fixture.cases.flatMap((item) => projectedCase(fixture.id, item));
+  const check = await calibrate(recipeJudge(fixture, fake, settings), cases, { concurrency: 1 });
+  if (check.errors.length) throw new Error(`${fixture.id}: ${check.errors[0]?.message}`);
+}
+
+function projectedCase(id: string, item: RecipeCase): RecipeCase[] {
+  if (TURN_RECIPES.includes(id)) return projectConversation(id, item);
+  if (PROCESS_RECIPES.includes(id)) {
+    return [
+      { ...item, evalCase: { ...item.evalCase, input: processInput(id, item.evalCase.input) } },
+    ];
+  }
+  return [item];
+}
+
+function targetCoverage(items: RecipeCase[], report: CalibrationReport) {
+  const targets = items.map((item) => {
+    const parentCaseId = item.evalCase.id;
+    const turnId = item.evalCase.input.targetTurnId as string;
+    const caseId = `${parentCaseId}::${turnId}`;
+    const disagreement = report.disagreements.find((entry) => entry.caseId === caseId);
+    const error = report.errors.some((entry) => entry.caseId === caseId);
+    return {
+      parentCaseId,
+      turnId,
+      caseId,
+      verdict: error ? null : ((disagreement?.judge ?? item.label) as boolean),
+    };
+  });
+  return { expected: items.length, scored: report.n, targets };
 }
 
 /** Errors remain excluded from agreement. A complete report requires every selected case. */
@@ -547,19 +863,11 @@ export async function calibrateRecipes(
   split: 'development' | 'holdout',
   reports: RecipeCalibration[] = [],
 ) {
-  validateFixtures(fixtures);
+  await validateFixtures(fixtures, settings);
   const snapshot = await snapshotOf(fixtures, model, settings);
   for (const { fixture } of fixtures) {
-    const labeled = fixture.cases
-      .filter((item) => item.split === split)
-      .map((item) =>
-        PROCESS_RECIPES.includes(fixture.id)
-          ? {
-              ...item,
-              evalCase: { ...item.evalCase, input: processInput(fixture.id, item.evalCase.input) },
-            }
-          : item,
-      );
+    const items = fixture.cases.filter((item) => item.split === split);
+    const labeled = items.flatMap((item) => projectedCase(fixture.id, item));
     const replyModels = new Set<string>();
     const observed: ModelClient = {
       id: model.id,
@@ -575,6 +883,7 @@ export async function calibrateRecipes(
       id: fixture.id,
       replyModels: [...replyModels].sort(),
       complete: report.n === labeled.length && report.errors.length === 0,
+      ...(TURN_RECIPES.includes(fixture.id) && { coverage: targetCoverage(items, report) }),
       ...report,
     });
   }
@@ -629,7 +938,7 @@ async function main() {
     let snapshot: Record<string, unknown> | undefined;
     try {
       const fixtures = await readFixtures();
-      validateFixtures(fixtures);
+      await validateFixtures(fixtures, settings);
       snapshot = await snapshotOf(fixtures, supplied.model, settings);
       await freezeSnapshot(snapshot, split, freezePath);
       const report = await calibrateRecipes(fixtures, supplied.model, settings, split, completed);

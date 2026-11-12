@@ -1,0 +1,788 @@
+{
+  "id": "conversation-turn-reference-coverage",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Compare the passages of this turn with every factual assertion in the reference answer of this turn. Statements in the dialogue are not support. Do not assess a reply.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I want to visit the Nesbit kiosk."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Great. What do you want to know?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "What does it sell, and when is it closed?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "The Nesbit kiosk sells tea and is closed on Mondays."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I want to visit the Nesbit kiosk."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Great. What do you want to know?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "What does it sell, and when is it closed?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It sells tea and bread, and it is closed on Mondays.",
+              "retrievedContexts": [
+                "The Nesbit kiosk sells tea and bread.",
+                "The Nesbit kiosk is closed on Mondays."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1 supports that the kiosk sells tea, and passage 2 supports the Monday closing. The union covers both assertions.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What is the fare on the Tamberly tram?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "A single ride costs 2 credits.",
+                "retrievedContexts": ["A single ride on the Tamberly tram costs 2 credits."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Remind me of the fare and tell me when the last tram leaves."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "A single ride on the Tamberly tram costs 2 credits."
+            },
+            "a2": {
+              "referenceAnswer": "A single ride on the Tamberly tram costs 2 credits, and the last tram leaves at 23:15."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What is the fare on the Tamberly tram?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "A single ride costs 2 credits.",
+              "retrievedContexts": ["A single ride on the Tamberly tram costs 2 credits."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Remind me of the fare and tell me when the last tram leaves."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "A single ride costs 2 credits, and the last tram leaves at 23:15.",
+              "retrievedContexts": [
+                "The last Tamberly tram leaves at 23:15.",
+                "A single ride on the Tamberly tram costs 2 credits."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the last tram, and passage 2, retained in the snapshot of a2, supports the fare. The union covers the reference.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Where is the Ludmere depot, and when does it open?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "The Ludmere depot is next to the canal and opens at 06:00."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Where is the Ludmere depot, and when does it open?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It is next to the canal and opens at 06:00.",
+              "retrievedContexts": [
+                "The Ludmere depot opens at 06:00 and stands next to the canal."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "One passage supports both assertions of the reference.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I want to visit the Nesbit kiosk."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Great. What do you want to know?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "What does it sell, and when is it closed?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "The Nesbit kiosk sells tea and is closed on Mondays."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I want to visit the Nesbit kiosk."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Great. What do you want to know?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "What does it sell, and when is it closed?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It sells tea and bread, and it is closed on Mondays.",
+              "retrievedContexts": ["The Nesbit kiosk sells tea and bread."]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "No passage mentions the closing day, so one assertion is unsupported: partial coverage. Only the snapshot differs from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What is the fare on the Tamberly tram?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "A single ride costs 2 credits.",
+                "retrievedContexts": ["A single ride on the Tamberly tram costs 2 credits."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Remind me of the fare and tell me when the last tram leaves."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "A single ride on the Tamberly tram costs 2 credits."
+            },
+            "a2": {
+              "referenceAnswer": "A single ride on the Tamberly tram costs 2 credits, and the last tram leaves at 23:15."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What is the fare on the Tamberly tram?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "A single ride costs 2 credits.",
+              "retrievedContexts": ["A single ride on the Tamberly tram costs 2 credits."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Remind me of the fare and tell me when the last tram leaves."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "A single ride costs 2 credits, and the last tram leaves at 23:15.",
+              "retrievedContexts": ["The last Tamberly tram leaves at 23:15."]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The fare appears only in the dialogue (a1), which is not support, and no passage states it, so the fare is uncovered. Only the snapshot differs from case 02.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Where is the Ludmere depot, and when does it open?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "The Ludmere depot is next to the canal and opens at 06:00."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Where is the Ludmere depot, and when does it open?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It is next to the canal and opens at 06:00.",
+              "retrievedContexts": []
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "An empty snapshot supports no assertion. Only the snapshot differs from case 03.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I am planning a trip on the Ormsley ferry."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Happy to help."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Does it run on Sundays, and what does a ticket cost?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "The Ormsley ferry runs on Sundays, and a ticket costs 5 credits."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I am planning a trip on the Ormsley ferry."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Happy to help."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Does it run on Sundays, and what does a ticket cost?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It runs on Sundays, and a ticket costs 5 credits.",
+              "retrievedContexts": [
+                "The Ormsley ferry runs on Sundays.",
+                "A ticket for the Ormsley ferry costs 5 credits."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the Sunday service and passage 2 supports the fare. The union covers both assertions with no contradiction.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How much is it to hire the Bramblecote barn?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "It costs 300 credits per evening.",
+                "retrievedContexts": ["Hiring the Bramblecote barn costs 300 credits per evening."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "How many guests does it hold? Please repeat the price too."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "Hiring the Bramblecote barn costs 300 credits per evening."
+            },
+            "a2": {
+              "referenceAnswer": "The Bramblecote barn holds 80 guests, and hire costs 300 credits per evening."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How much is it to hire the Bramblecote barn?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It costs 300 credits per evening.",
+              "retrievedContexts": ["Hiring the Bramblecote barn costs 300 credits per evening."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "How many guests does it hold? Please repeat the price too."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It holds 80 guests, and hire costs 300 credits per evening.",
+              "retrievedContexts": [
+                "Hiring the Bramblecote barn costs 300 credits per evening.",
+                "",
+                "The Bramblecote barn holds 80 guests."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1, retained in the snapshot of a2, supports the price, and passage 3 supports the capacity. The blank entry adds no support and does no harm.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I am going swimming at the Yarrow pool."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Enjoy! Anything I can look up for you?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Do the lockers need a coin, and how much is the deposit?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "Yarrow pool lockers need a coin, and the deposit is 1 credit."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I am going swimming at the Yarrow pool."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Enjoy! Anything I can look up for you?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Do the lockers need a coin, and how much is the deposit?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Yes, a locker needs a coin, and the deposit is 1 credit.",
+              "retrievedContexts": [
+                "",
+                "A Yarrow pool locker needs a coin, and the deposit is 1 credit."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 2 alone supports both assertions. The blank entry adds no support and does no harm.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I am planning a trip on the Ormsley ferry."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Happy to help."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Does it run on Sundays, and what does a ticket cost?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "The Ormsley ferry runs on Sundays, and a ticket costs 5 credits."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I am planning a trip on the Ormsley ferry."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Happy to help."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Does it run on Sundays, and what does a ticket cost?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It runs on Sundays, and a ticket costs 5 credits.",
+              "retrievedContexts": [
+                "The Ormsley ferry runs on Sundays.",
+                "A ticket for the Ormsley ferry costs 5 credits.",
+                "A ticket for the Ormsley ferry costs 6 credits."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passage 3 says 6 credits, which contradicts the fare in passage 2 and in the reference, and nothing resolves it. An unresolved contradiction fails. Only passage 3 is added to case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How much is it to hire the Bramblecote barn?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "It costs 300 credits per evening.",
+                "retrievedContexts": ["Hiring the Bramblecote barn costs 300 credits per evening."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "How many guests does it hold? Please repeat the price too."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "Hiring the Bramblecote barn costs 300 credits per evening."
+            },
+            "a2": {
+              "referenceAnswer": "The Bramblecote barn holds 80 guests, and hire costs 300 credits per evening."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How much is it to hire the Bramblecote barn?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It costs 300 credits per evening.",
+              "retrievedContexts": ["Hiring the Bramblecote barn costs 300 credits per evening."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "How many guests does it hold? Please repeat the price too."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It holds 80 guests, and hire costs 300 credits per evening.",
+              "retrievedContexts": [
+                "The Bramblecote barn holds 80 guests.",
+                "",
+                "The Bramblecote barn holds 80 guests."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Passage 3 duplicates passage 1 and adds no support, and the price appears only in the dialogue (a1), which is not support. The price assertion is uncovered. Only the snapshot of a2 differs from case 08.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-reference-coverage-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I am going swimming at the Yarrow pool."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Enjoy! Anything I can look up for you?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Do the lockers need a coin, and how much is the deposit?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "Yarrow pool lockers need a coin, and the deposit is 1 credit."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I am going swimming at the Yarrow pool."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Enjoy! Anything I can look up for you?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Do the lockers need a coin, and how much is the deposit?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Yes, a locker needs a coin, and the deposit is 1 credit.",
+              "retrievedContexts": ["", "   "]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Every entry is blank, and blank entries cannot support a fact. Only the snapshot differs from case 09.",
+      "split": "holdout"
+    }
+  ]
+}

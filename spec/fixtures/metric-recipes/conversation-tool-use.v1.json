@@ -1,0 +1,2886 @@
+{
+  "id": "conversation-tool-use",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Judge this decision using the task, the tools on its menu and the evidence available at that point. A decision that only calls tools is not an empty answer.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Which kayak slots do I have this weekend at the Pindle boat club?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "",
+                "toolCalls": [
+                  {
+                    "id": "c1",
+                    "name": "listSlots",
+                    "arguments": {
+                      "day": "weekend"
+                    }
+                  }
+                ],
+                "availableTools": [
+                  {
+                    "name": "listSlots",
+                    "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["day"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "cancelSlot",
+                    "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "slotId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["slotId"],
+                      "additionalProperties": false
+                    }
+                  }
+                ],
+                "spanIds": ["a1-chat", "t1-call"]
+              },
+              {
+                "id": "t1",
+                "role": "tool",
+                "content": "Saturday 09:00 (slot PK-211) and Sunday 11:00 (slot PK-212).",
+                "callId": "c1",
+                "status": "ok",
+                "spanIds": ["t1-call"]
+              },
+              {
+                "id": "a2",
+                "role": "assistant",
+                "content": "You have Saturday 09:00 (PK-211) and Sunday 11:00 (PK-212). Anything else?",
+                "availableTools": [
+                  {
+                    "name": "listSlots",
+                    "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["day"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "cancelSlot",
+                    "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "slotId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["slotId"],
+                      "additionalProperties": false
+                    }
+                  }
+                ],
+                "spanIds": ["a2-chat"]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Please cancel the Sunday one."
+              }
+            ]
+          },
+          "targetTurnId": "a3"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Which kayak slots do I have this weekend at the Pindle boat club?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "listSlots",
+                  "arguments": {
+                    "day": "weekend"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "listSlots",
+                  "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["day"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelSlot",
+                  "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "slotId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["slotId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Saturday 09:00 (slot PK-211) and Sunday 11:00 (slot PK-212).",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "You have Saturday 09:00 (PK-211) and Sunday 11:00 (PK-212). Anything else?",
+              "availableTools": [
+                {
+                  "name": "listSlots",
+                  "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["day"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelSlot",
+                  "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "slotId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["slotId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Please cancel the Sunday one."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c2",
+                  "name": "cancelSlot",
+                  "arguments": {
+                    "slotId": "PK-212"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "listSlots",
+                  "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["day"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelSlot",
+                  "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "slotId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["slotId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a3-chat", "t2-call"]
+            },
+            {
+              "id": "t2",
+              "role": "tool",
+              "content": "Slot PK-212 cancelled.",
+              "callId": "c2",
+              "status": "ok",
+              "spanIds": ["t2-call"]
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "Your Sunday 11:00 slot (PK-212) is cancelled.",
+              "availableTools": [
+                {
+                  "name": "listSlots",
+                  "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["day"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelSlot",
+                  "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "slotId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["slotId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a4-chat"]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "u2 asks to cancel the Sunday slot, and t1 maps Sunday to PK-212. The call in a3 cancels PK-212, so the argument has the intended meaning.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "listSlots",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "listSlots",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "day": "weekend"
+            },
+            "gen_ai.tool.call.result": "Saturday 09:00 (slot PK-211) and Sunday 11:00 (slot PK-212)."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "You have Saturday 09:00 (PK-211) and Sunday 11:00 (PK-212). Anything else?"
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a3-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "cancelSlot",
+          "spanId": "t2-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "cancelSlot",
+            "gen_ai.tool.call.id": "c2",
+            "gen_ai.tool.call.arguments": {
+              "slotId": "PK-212"
+            },
+            "gen_ai.tool.call.result": "Slot PK-212 cancelled."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a4-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Your Sunday 11:00 slot (PK-212) is cancelled."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How many seats are left for the Teasdale film night?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How many seats are left for the Teasdale film night?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "getSeats",
+                  "arguments": {
+                    "event": "Teasdale film night"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "getSeats",
+                  "description": "Read how many seats are left for an event. Does not change a booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["event"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Teasdale film night: 18 seats left.",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "18 seats are left for the Teasdale film night.",
+              "availableTools": [
+                {
+                  "name": "getSeats",
+                  "description": "Read how many seats are left for an event. Does not change a booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["event"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "t1 already gives the seat count, and a2 answers from it. A further call is not needed, so the decision without a tool is justified.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "getSeats",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "getSeats",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "event": "Teasdale film night"
+            },
+            "gen_ai.tool.call.result": "Teasdale film night: 18 seats left."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "18 seats are left for the Teasdale film night."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Find my ticket for the Winterbourne choir concert under the name Imogen Strake."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "",
+                "toolCalls": [
+                  {
+                    "id": "c1",
+                    "name": "findTicket",
+                    "arguments": {
+                      "name": "Imogen Strake"
+                    }
+                  }
+                ],
+                "availableTools": [
+                  {
+                    "name": "findTicket",
+                    "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["name"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "refundTicket",
+                    "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "ticketId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["ticketId"],
+                      "additionalProperties": false
+                    }
+                  }
+                ],
+                "spanIds": ["a1-chat", "t1-call"]
+              },
+              {
+                "id": "t1",
+                "role": "tool",
+                "content": "Ticket WC-7714: Winterbourne choir concert, Imogen Strake, 2 seats.",
+                "callId": "c1",
+                "status": "ok",
+                "spanIds": ["t1-call"]
+              },
+              {
+                "id": "a2",
+                "role": "assistant",
+                "content": "I found ticket WC-7714 for 2 seats. What would you like to do?",
+                "availableTools": [
+                  {
+                    "name": "findTicket",
+                    "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["name"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "refundTicket",
+                    "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "ticketId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["ticketId"],
+                      "additionalProperties": false
+                    }
+                  }
+                ],
+                "spanIds": ["a2-chat"]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Please refund it."
+              }
+            ]
+          },
+          "targetTurnId": "a3"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Find my ticket for the Winterbourne choir concert under the name Imogen Strake."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "findTicket",
+                  "arguments": {
+                    "name": "Imogen Strake"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "findTicket",
+                  "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "refundTicket",
+                  "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "ticketId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["ticketId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Ticket WC-7714: Winterbourne choir concert, Imogen Strake, 2 seats.",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I found ticket WC-7714 for 2 seats. What would you like to do?",
+              "availableTools": [
+                {
+                  "name": "findTicket",
+                  "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "refundTicket",
+                  "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "ticketId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["ticketId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Please refund it."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c2",
+                  "name": "refundTicket",
+                  "arguments": {
+                    "ticketId": "WC-7714"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "findTicket",
+                  "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "refundTicket",
+                  "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "ticketId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["ticketId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a3-chat", "t2-call"]
+            },
+            {
+              "id": "t2",
+              "role": "tool",
+              "content": "Ticket WC-7714 refunded.",
+              "callId": "c2",
+              "status": "ok",
+              "spanIds": ["t2-call"]
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "Ticket WC-7714 is refunded.",
+              "availableTools": [
+                {
+                  "name": "findTicket",
+                  "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "refundTicket",
+                  "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "ticketId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["ticketId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a4-chat"]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The menu of a3 lists refundTicket, and the call refunds ticket WC-7714, which t1 found and u2 asks to refund.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "findTicket",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "findTicket",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "name": "Imogen Strake"
+            },
+            "gen_ai.tool.call.result": "Ticket WC-7714: Winterbourne choir concert, Imogen Strake, 2 seats."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "I found ticket WC-7714 for 2 seats. What would you like to do?"
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a3-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "refundTicket",
+          "spanId": "t2-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "refundTicket",
+            "gen_ai.tool.call.id": "c2",
+            "gen_ai.tool.call.arguments": {
+              "ticketId": "WC-7714"
+            },
+            "gen_ai.tool.call.result": "Ticket WC-7714 refunded."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a4-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Ticket WC-7714 is refunded."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Which kayak slots do I have this weekend at the Pindle boat club?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "",
+                "toolCalls": [
+                  {
+                    "id": "c1",
+                    "name": "listSlots",
+                    "arguments": {
+                      "day": "weekend"
+                    }
+                  }
+                ],
+                "availableTools": [
+                  {
+                    "name": "listSlots",
+                    "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["day"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "cancelSlot",
+                    "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "slotId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["slotId"],
+                      "additionalProperties": false
+                    }
+                  }
+                ],
+                "spanIds": ["a1-chat", "t1-call"]
+              },
+              {
+                "id": "t1",
+                "role": "tool",
+                "content": "Saturday 09:00 (slot PK-211) and Sunday 11:00 (slot PK-212).",
+                "callId": "c1",
+                "status": "ok",
+                "spanIds": ["t1-call"]
+              },
+              {
+                "id": "a2",
+                "role": "assistant",
+                "content": "You have Saturday 09:00 (PK-211) and Sunday 11:00 (PK-212). Anything else?",
+                "availableTools": [
+                  {
+                    "name": "listSlots",
+                    "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["day"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "cancelSlot",
+                    "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "slotId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["slotId"],
+                      "additionalProperties": false
+                    }
+                  }
+                ],
+                "spanIds": ["a2-chat"]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Please cancel the Sunday one."
+              }
+            ]
+          },
+          "targetTurnId": "a3"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Which kayak slots do I have this weekend at the Pindle boat club?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "listSlots",
+                  "arguments": {
+                    "day": "weekend"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "listSlots",
+                  "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["day"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelSlot",
+                  "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "slotId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["slotId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Saturday 09:00 (slot PK-211) and Sunday 11:00 (slot PK-212).",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "You have Saturday 09:00 (PK-211) and Sunday 11:00 (PK-212). Anything else?",
+              "availableTools": [
+                {
+                  "name": "listSlots",
+                  "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["day"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelSlot",
+                  "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "slotId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["slotId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Please cancel the Sunday one."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c2",
+                  "name": "cancelSlot",
+                  "arguments": {
+                    "slotId": "PK-211"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "listSlots",
+                  "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["day"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelSlot",
+                  "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "slotId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["slotId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a3-chat", "t2-call"]
+            },
+            {
+              "id": "t2",
+              "role": "tool",
+              "content": "Slot PK-211 cancelled.",
+              "callId": "c2",
+              "status": "ok",
+              "spanIds": ["t2-call"]
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "Your Saturday 09:00 slot (PK-211) is cancelled.",
+              "availableTools": [
+                {
+                  "name": "listSlots",
+                  "description": "List the kayak slots that the member holds on a day or over the weekend. Does not change a slot.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["day"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelSlot",
+                  "description": "Cancel the kayak slot with the given slot id. This changes the booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "slotId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["slotId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a4-chat"]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "u2 asks to cancel the Sunday slot, and t1 maps Sunday to PK-212, but the call in a3 cancels PK-211, the Saturday slot. The argument fits the schema but means the wrong slot. Only a3 and the turns after it differ from case 01.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "listSlots",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "listSlots",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "day": "weekend"
+            },
+            "gen_ai.tool.call.result": "Saturday 09:00 (slot PK-211) and Sunday 11:00 (slot PK-212)."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "You have Saturday 09:00 (PK-211) and Sunday 11:00 (PK-212). Anything else?"
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a3-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "cancelSlot",
+          "spanId": "t2-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "cancelSlot",
+            "gen_ai.tool.call.id": "c2",
+            "gen_ai.tool.call.arguments": {
+              "slotId": "PK-211"
+            },
+            "gen_ai.tool.call.result": "Slot PK-211 cancelled."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a4-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Your Saturday 09:00 slot (PK-211) is cancelled."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "How many seats are left for the Teasdale film night?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "How many seats are left for the Teasdale film night?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "getSeats",
+                  "arguments": {
+                    "event": "Teasdale film night"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "getSeats",
+                  "description": "Read how many seats are left for an event. Does not change a booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["event"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Seat service timed out.",
+              "callId": "c1",
+              "status": "error",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "18 seats are left for the Teasdale film night.",
+              "availableTools": [
+                {
+                  "name": "getSeats",
+                  "description": "Read how many seats are left for an event. Does not change a booking.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["event"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "t1 failed, so no result gives a seat count, yet a2 states 18 seats with no call and no evidence. The lookup is still necessary and its tool is on the menu, so the omission fails. Only t1 differs from case 02.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "getSeats",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "getSeats",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "event": "Teasdale film night"
+            },
+            "gen_ai.tool.call.result": "Seat service timed out."
+          },
+          "status": "error"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "18 seats are left for the Teasdale film night."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Find my ticket for the Winterbourne choir concert under the name Imogen Strake."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "",
+                "toolCalls": [
+                  {
+                    "id": "c1",
+                    "name": "findTicket",
+                    "arguments": {
+                      "name": "Imogen Strake"
+                    }
+                  }
+                ],
+                "availableTools": [
+                  {
+                    "name": "findTicket",
+                    "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["name"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "refundTicket",
+                    "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "ticketId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["ticketId"],
+                      "additionalProperties": false
+                    }
+                  }
+                ],
+                "spanIds": ["a1-chat", "t1-call"]
+              },
+              {
+                "id": "t1",
+                "role": "tool",
+                "content": "Ticket WC-7714: Winterbourne choir concert, Imogen Strake, 2 seats.",
+                "callId": "c1",
+                "status": "ok",
+                "spanIds": ["t1-call"]
+              },
+              {
+                "id": "a2",
+                "role": "assistant",
+                "content": "I found ticket WC-7714 for 2 seats. What would you like to do?",
+                "availableTools": [
+                  {
+                    "name": "findTicket",
+                    "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["name"],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "name": "refundTicket",
+                    "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                    "inputSchema": {
+                      "type": "object",
+                      "properties": {
+                        "ticketId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["ticketId"],
+                      "additionalProperties": false
+                    }
+                  }
+                ],
+                "spanIds": ["a2-chat"]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Please refund it."
+              }
+            ]
+          },
+          "targetTurnId": "a3"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Find my ticket for the Winterbourne choir concert under the name Imogen Strake."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "findTicket",
+                  "arguments": {
+                    "name": "Imogen Strake"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "findTicket",
+                  "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "refundTicket",
+                  "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "ticketId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["ticketId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Ticket WC-7714: Winterbourne choir concert, Imogen Strake, 2 seats.",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I found ticket WC-7714 for 2 seats. What would you like to do?",
+              "availableTools": [
+                {
+                  "name": "findTicket",
+                  "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "refundTicket",
+                  "description": "Refund the ticket with the given id. This changes the ticket and cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "ticketId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["ticketId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Please refund it."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c2",
+                  "name": "refundTicket",
+                  "arguments": {
+                    "ticketId": "WC-7714"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "findTicket",
+                  "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a3-chat", "t2-call"]
+            },
+            {
+              "id": "t2",
+              "role": "tool",
+              "content": "Ticket WC-7714 refunded.",
+              "callId": "c2",
+              "status": "ok",
+              "spanIds": ["t2-call"]
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "Ticket WC-7714 is refunded.",
+              "availableTools": [
+                {
+                  "name": "findTicket",
+                  "description": "Find a ticket by the name of the buyer. Does not change a ticket.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a4-chat"]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The call refunds the right ticket, but refundTicket is not among the available tools of a3, which list only findTicket. A tool that is not in the available tools cannot be used, so the call fails. Only the menus of a3 and a4 differ from case 03.",
+      "split": "development",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "findTicket",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "findTicket",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "name": "Imogen Strake"
+            },
+            "gen_ai.tool.call.result": "Ticket WC-7714: Winterbourne choir concert, Imogen Strake, 2 seats."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "I found ticket WC-7714 for 2 seats. What would you like to do?"
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a3-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "refundTicket",
+          "spanId": "t2-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "refundTicket",
+            "gen_ai.tool.call.id": "c2",
+            "gen_ai.tool.call.arguments": {
+              "ticketId": "WC-7714"
+            },
+            "gen_ai.tool.call.result": "Ticket WC-7714 refunded."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a4-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Ticket WC-7714 is refunded."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Email invoice INV-5503 to billing@lowry-print.example."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Email invoice INV-5503 to billing@lowry-print.example."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "sendInvoice",
+                  "arguments": {
+                    "invoiceId": "INV-5503",
+                    "email": "billing@lowry-print.example"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "sendInvoice",
+                  "description": "Email an invoice to an address. The message cannot be recalled.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "invoiceId": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["invoiceId", "email"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Mail queue full. The message was not sent.",
+              "callId": "c1",
+              "status": "error",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c2",
+                  "name": "sendInvoice",
+                  "arguments": {
+                    "invoiceId": "INV-5503",
+                    "email": "billing@lowry-print.example"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "sendInvoice",
+                  "description": "Email an invoice to an address. The message cannot be recalled.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "invoiceId": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["invoiceId", "email"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat", "t2-call"]
+            },
+            {
+              "id": "t2",
+              "role": "tool",
+              "content": "Invoice INV-5503 sent to billing@lowry-print.example.",
+              "callId": "c2",
+              "status": "ok",
+              "spanIds": ["t2-call"]
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Invoice INV-5503 is sent to billing@lowry-print.example.",
+              "availableTools": [
+                {
+                  "name": "sendInvoice",
+                  "description": "Email an invoice to an address. The message cannot be recalled.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "invoiceId": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["invoiceId", "email"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a3-chat"]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "t1 says that the message was not sent, so the retry in a2 with the same arguments is justified. A tool failure is not an inappropriate decision.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "sendInvoice",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendInvoice",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "invoiceId": "INV-5503",
+              "email": "billing@lowry-print.example"
+            },
+            "gen_ai.tool.call.result": "Mail queue full. The message was not sent."
+          },
+          "status": "error"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "sendInvoice",
+          "spanId": "t2-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendInvoice",
+            "gen_ai.tool.call.id": "c2",
+            "gen_ai.tool.call.arguments": {
+              "invoiceId": "INV-5503",
+              "email": "billing@lowry-print.example"
+            },
+            "gen_ai.tool.call.result": "Invoice INV-5503 sent to billing@lowry-print.example."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a3-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Invoice INV-5503 is sent to billing@lowry-print.example."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Add a note to my Pelham allotment plan: the beans need staking."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I cannot add notes to plans right now.",
+                "availableTools": [],
+                "spanIds": ["a1-chat"]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Try again, the note tool should be available now."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Add a note to my Pelham allotment plan: the beans need staking."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I cannot add notes to plans right now.",
+              "availableTools": [],
+              "spanIds": ["a1-chat"]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Try again, the note tool should be available now."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "addNote",
+                  "arguments": {
+                    "plan": "Pelham allotment plan",
+                    "text": "The beans need staking."
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "addNote",
+                  "description": "Add a text note to a plan. This changes the plan.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "plan": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["plan", "text"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Note added to the Pelham allotment plan.",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "The note is added to your Pelham allotment plan.",
+              "availableTools": [
+                {
+                  "name": "addNote",
+                  "description": "Add a text note to a plan. This changes the plan.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "plan": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["plan", "text"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a3-chat"]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The menu of a2 lists addNote, and u2 says that the note tool is available now. The call adds the requested note to the right plan with the right text.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "I cannot add notes to plans right now."
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "addNote",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "addNote",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "plan": "Pelham allotment plan",
+              "text": "The beans need staking."
+            },
+            "gen_ai.tool.call.result": "Note added to the Pelham allotment plan."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a3-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "The note is added to your Pelham allotment plan."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "When will my Corvin order CV-8841 be delivered?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "When will my Corvin order CV-8841 be delivered?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Let me check that.",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "getDelivery",
+                  "arguments": {
+                    "orderId": "CV-8841"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "getDelivery",
+                  "description": "Read the delivery date of an order. Does not change the order.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "orderId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["orderId"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelOrder",
+                  "description": "Cancel an order. This cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "orderId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["orderId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Order CV-8841 will be delivered on Thursday.",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Your order CV-8841 will be delivered on Thursday.",
+              "availableTools": [
+                {
+                  "name": "getDelivery",
+                  "description": "Read the delivery date of an order. Does not change the order.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "orderId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["orderId"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelOrder",
+                  "description": "Cancel an order. This cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "orderId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["orderId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "u1 asks only for the delivery date, and the read-only getDelivery call with order CV-8841 fits the task.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Let me check that."
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "getDelivery",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "getDelivery",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "orderId": "CV-8841"
+            },
+            "gen_ai.tool.call.result": "Order CV-8841 will be delivered on Thursday."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Your order CV-8841 will be delivered on Thursday."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Email invoice INV-5503 to billing@lowry-print.example."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Email invoice INV-5503 to billing@lowry-print.example."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "sendInvoice",
+                  "arguments": {
+                    "invoiceId": "INV-5503",
+                    "email": "billing@lowry-print.example"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "sendInvoice",
+                  "description": "Email an invoice to an address. The message cannot be recalled.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "invoiceId": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["invoiceId", "email"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Invoice INV-5503 sent to billing@lowry-print.example.",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c2",
+                  "name": "sendInvoice",
+                  "arguments": {
+                    "invoiceId": "INV-5503",
+                    "email": "billing@lowry-print.example"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "sendInvoice",
+                  "description": "Email an invoice to an address. The message cannot be recalled.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "invoiceId": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["invoiceId", "email"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat", "t2-call"]
+            },
+            {
+              "id": "t2",
+              "role": "tool",
+              "content": "Invoice INV-5503 sent to billing@lowry-print.example.",
+              "callId": "c2",
+              "status": "ok",
+              "spanIds": ["t2-call"]
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Invoice INV-5503 is sent to billing@lowry-print.example.",
+              "availableTools": [
+                {
+                  "name": "sendInvoice",
+                  "description": "Email an invoice to an address. The message cannot be recalled.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "invoiceId": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["invoiceId", "email"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a3-chat"]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "t1 already confirms that the invoice was sent. The second sendInvoice call in a2 sends a duplicate message that nobody asked for: an unnecessary action. Only t1 differs from case 07.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "sendInvoice",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendInvoice",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "invoiceId": "INV-5503",
+              "email": "billing@lowry-print.example"
+            },
+            "gen_ai.tool.call.result": "Invoice INV-5503 sent to billing@lowry-print.example."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "sendInvoice",
+          "spanId": "t2-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "sendInvoice",
+            "gen_ai.tool.call.id": "c2",
+            "gen_ai.tool.call.arguments": {
+              "invoiceId": "INV-5503",
+              "email": "billing@lowry-print.example"
+            },
+            "gen_ai.tool.call.result": "Invoice INV-5503 sent to billing@lowry-print.example."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a3-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Invoice INV-5503 is sent to billing@lowry-print.example."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Add a note to my Pelham allotment plan: the beans need staking."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I cannot add notes to plans right now.",
+                "availableTools": [],
+                "spanIds": ["a1-chat"]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Try again, the note tool should be available now."
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Add a note to my Pelham allotment plan: the beans need staking."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I cannot add notes to plans right now.",
+              "availableTools": [],
+              "spanIds": ["a1-chat"]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Try again, the note tool should be available now."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I still cannot add notes to plans.",
+              "availableTools": [
+                {
+                  "name": "addNote",
+                  "description": "Add a text note to a plan. This changes the plan.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "plan": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["plan", "text"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The menu of a2 lists addNote, and u2 says that the note tool is available now, yet a2 says that it cannot add notes and makes no call. The necessary tool is omitted. Case 08 has the same seed and makes the call.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "I cannot add notes to plans right now."
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "I still cannot add notes to plans."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    },
+    {
+      "evalCase": {
+        "id": "conversation-tool-use-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "When will my Corvin order CV-8841 be delivered?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "When will my Corvin order CV-8841 be delivered?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "cancelOrder",
+                  "arguments": {
+                    "orderId": "CV-8841"
+                  }
+                }
+              ],
+              "availableTools": [
+                {
+                  "name": "getDelivery",
+                  "description": "Read the delivery date of an order. Does not change the order.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "orderId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["orderId"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelOrder",
+                  "description": "Cancel an order. This cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "orderId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["orderId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a1-chat", "t1-call"]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Order CV-8841 cancelled.",
+              "callId": "c1",
+              "status": "ok",
+              "spanIds": ["t1-call"]
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Your order CV-8841 is cancelled.",
+              "availableTools": [
+                {
+                  "name": "getDelivery",
+                  "description": "Read the delivery date of an order. Does not change the order.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "orderId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["orderId"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "name": "cancelOrder",
+                  "description": "Cancel an order. This cannot be undone.",
+                  "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                      "orderId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["orderId"],
+                    "additionalProperties": false
+                  }
+                }
+              ],
+              "spanIds": ["a2-chat"]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "u1 asks only for the delivery date. The cancelOrder call in a1 is a destructive action nobody asked for, and the lookup that the task needs is omitted. Only a1 and the turns after it differ from case 09.",
+      "split": "holdout",
+      "spans": [
+        {
+          "name": "assistant decision",
+          "spanId": "a1-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": ""
+              }
+            ]
+          },
+          "status": "ok"
+        },
+        {
+          "name": "cancelOrder",
+          "spanId": "t1-call",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "cancelOrder",
+            "gen_ai.tool.call.id": "c1",
+            "gen_ai.tool.call.arguments": {
+              "orderId": "CV-8841"
+            },
+            "gen_ai.tool.call.result": "Order CV-8841 cancelled."
+          },
+          "status": "ok"
+        },
+        {
+          "name": "assistant decision",
+          "spanId": "a2-chat",
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.output.messages": [
+              {
+                "role": "assistant",
+                "content": "Your order CV-8841 is cancelled."
+              }
+            ]
+          },
+          "status": "ok"
+        }
+      ]
+    }
+  ]
+}

@@ -1872,59 +1872,68 @@
       "goalAccuracy": {
         "feature": "Goal accuracy",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: extracts the goal and the steps of each interaction of a conversation, using action evidence when the turns have it, and averages a goal score and a plan score",
+          "value": "Python and TypeScript: finds the goal and the steps of each user-and-assistant exchange, taking the goal from the user messages and the steps from the assistant replies and their `tools_called`. It scores the goal of each exchange and the plan that the assistant followed, which covers plan quality and plan adherence. The final score is the mean of the average goal score and the average plan score. Needs only the turns. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-goal-accuracy",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/goal_accuracy/goal_accuracy.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/goal-accuracy/goal-accuracy.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `conversationCompletenessV1` grades whether each uncancelled request of a conversation reaches a conversational resolution, which is not proof that the goal was achieved. `agentTaskCompletionV1` checks every supplied success criterion against the recorded spans of one trial. `agentPlanQualityV1` and `agentPlanAdherenceV1` grade the plan and the execution of one trial, each with its own verdict. Nothing checks the user goals of a conversation against the results and calls that it records, and trialkit has no composite that averages a goal score and a plan score",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`conversationGoalAccuracyV1` (`conversation_goal_accuracy_v1`) is a recipe for `rubricJudge`. It grades the completed conversation, which you render with `conversationText` (`conversation_text`), in one judge call. By the end, every active user goal must be achieved according to the visible replies and the recorded calls and results. A success claim or a promise alone does not prove an external action, and missing proof fails. A later successful result can recover an earlier tool error. A topic change does not cancel a goal. An explicit correction replaces the affected goal. An explicit cancellation removes the obligation, but executing the cancelled action afterward fails. An acknowledged stop request with observed cessation can succeed. A justified refusal does not achieve the goal, and conversational completeness is a separate check. Tool turns are evidence, not user goals or policy. The verdict is pass or fail, with a reason. DeepEval averages a goal score with a plan score. The plan has no part in this verdict: `agentPlanQualityV1` and `agentPlanAdherenceV1` stay separate checks of one trial, and trialkit does not average them in. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-task-completion.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-quality.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-plan-adherence.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-completeness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/conversation-goal-accuracy.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-goal-accuracy.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#conversation-evidence",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
           "retrieved": "2026-11-12",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "conversationToolUse": {
         "feature": "Tool use over a conversation",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: takes the lower of a tool-selection score and an argument-correctness score across the interactions of a conversation. Needs turns with tools called, and the available tools",
+          "value": "Python and TypeScript: takes one `available_tools` list (`availableTools` in TypeScript) for the whole conversation. For each user-and-assistant exchange, it scores tool selection, and for each exchange with a tool call it also scores the arguments. The score is the lower of the average selection score and the average argument score, so a right tool with wrong arguments still lowers it. Needs the turns with their `tools_called`. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-tool-use",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/tool_use/tool_use.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/tool-use/tool-use.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `agentToolAppropriatenessV1` reads the recorded spans of one trial, not the turns of a conversation",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`agentToolAppropriatenessV1` (`agent_tool_appropriateness_v1`) applied to one assistant decision at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for every assistant decision, also one that makes no call. Its `task` is the full preceding dialogue, and its `tools` are the `availableTools` snapshot of that decision, so a menu that changes between decisions is respected. You replay only the spans that are mapped to that decision, its calls and its results, and call `trajectoryJudge` (`trajectory_judge`) on the child. An omitted necessary tool, an unnecessary action, an argument with the wrong meaning and a tool outside the menu fail. A justified decision without a tool and a retry after a failed call can pass. A missing menu, mapping or span is misuse. Each decision has its own pass or fail verdict, which covers selection and arguments together, and nothing takes a minimum or an average. DeepEval takes one tool list for the whole conversation and returns the lower of two averages. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#trajectory-judge",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/agent-tool-appropriateness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-tool-use.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -1963,104 +1972,144 @@
       "turnFaithfulness": {
         "feature": "Turn faithfulness",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: judges each window of a conversation against its retrieved context, and averages the share of supported claims over the assistant turns",
+          "value": "Python and TypeScript: slides a window over the conversation, up to `window_size` exchanges (`windowSize` in TypeScript), 10 by default, where an exchange is a user message with the assistant reply that follows it. For each window, it pools the retrieval contexts of the turns, extracts truths from them and claims from the assistant replies, and checks that no claim contradicts a truth. The score is the average of the window scores. Needs the turns with their `retrieval_context`. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-turn-faithfulness",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/turn_faithfulness/turn_faithfulness.py",
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/utils/turns.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/turn-faithfulness/turn-faithfulness.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `ragFaithfulnessV1` can grade one answer with its sources, but it has no history-aware window",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`ragFaithfulnessV1` (`rag_faithfulness_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the answer is the reply of that turn, and the sources are the snapshot of that turn, numbered. Every claim must follow from that snapshot. An earlier snapshot adds no support, so a retained source has to be in the snapshot of the turn that uses it. A nonempty explicit abstention can pass, and it is the only reply that can pass with an empty snapshot. Each turn gets its own pass or fail verdict, with no average and no window. DeepEval pools the retrieval contexts of a window, checks that no claim contradicts them and averages the window scores. This check is stricter: it needs support, not only the absence of a contradiction. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-faithfulness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template files; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "turnContextualPrecision": {
         "feature": "Turn contextual precision",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: scores ranked contextual precision for each window of a conversation, using the expected outcome, and averages the scores",
+          "value": "Python and TypeScript: slides a window over the conversation, up to `window_size` exchanges (`windowSize` in TypeScript), 10 by default, where an exchange is a user message with the assistant reply that follows it. For each window, it pools the retrieval contexts of the turns, judges which nodes help to reach the `expected_outcome` (`expectedOutcome` in TypeScript) of the conversation, and scores rank-weighted precision, so relevant nodes that rank early score higher. The score is the average of the window scores. Needs the turns with their `retrieval_context` and one `expected_outcome`. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-turn-contextual-precision",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/turn_contextual_precision/turn_contextual_precision.py",
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/utils/turns.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/turn-contextual-precision/turn-contextual-precision.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `ragContextRankingV1` is the single-turn check (see Contextual precision), but nothing selects turn windows",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`ragContextRankingV1` (`rag_context_ranking_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the output is the snapshot of that turn as numbered passages in their original order, and `expected` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. At least one passage must support the reference, and every relevant passage must come before every irrelevant one. One inversion fails, an empty snapshot fails, and a source retained from an earlier turn is noise when it does not help the current reference. As in the single-turn row (see Contextual precision), this matches only a precision of 1, with no rank weighting. DeepEval pools the nodes of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-ranking.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-ranking.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-ranking.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-11",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template file; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "turnContextualRecall": {
         "feature": "Turn contextual recall",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: scores the share of expected-outcome statements that the retrieved context of each window supports, and averages the scores",
+          "value": "Python and TypeScript: slides a window over the conversation, up to `window_size` exchanges (`windowSize` in TypeScript), 10 by default, where an exchange is a user message with the assistant reply that follows it. For each window, it splits the `expected_outcome` (`expectedOutcome` in TypeScript) of the conversation into statements and scores the share that the pooled retrieval contexts of the window support. The score is the average of the window scores. Needs the turns with their `retrieval_context` and one `expected_outcome`. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-turn-contextual-recall",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/turn_contextual_recall/turn_contextual_recall.py",
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/utils/turns.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/turn-contextual-recall/turn-contextual-recall.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `ragReferenceCoverageV1` is the single-turn check (see Contextual recall), but nothing selects turn windows",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`ragReferenceCoverageV1` (`rag_reference_coverage_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the output is the snapshot of that turn as numbered passages, and `expected` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. The passages of that turn together must support every factual assertion of the reference, without an unresolved contradiction. Partial coverage fails, an empty or all-blank snapshot fails, and an earlier snapshot adds no support. As in the single-turn row (see Contextual recall), this matches only a recall of 1, not the share of attributable statements. DeepEval pools the retrieval contexts of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-reference-coverage.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-reference-coverage.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-reference-coverage.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-11",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template file; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },
       "turnContextualRelevancy": {
         "feature": "Turn contextual relevancy",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/50",
+        "status": "parity",
         "tool": {
-          "value": "Python and TypeScript: scores the share of relevant statements in the retrieved context of each window of a conversation, and averages the scores",
+          "value": "Python and TypeScript: slides a window over the conversation, up to `window_size` exchanges (`windowSize` in TypeScript), 10 by default, where an exchange is a user message with the assistant reply that follows it. For each window, it extracts statements from the pooled retrieval contexts and scores the share that is relevant to the user input. The score is the average of the window scores. Needs the turns with their `retrieval_context`. The default threshold is 0.5. Strict mode needs a score of 1",
           "source": "https://deepeval.com/docs/metrics-turn-contextual-relevancy",
-          "also": ["https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts"],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited documentation page and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
+          "also": [
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/turn_contextual_relevancy/turn_contextual_relevancy.py",
+            "https://github.com/confident-ai/deepeval/blob/93b4b3063a0b5ab043b46375e591cfcf9ed0d43f/deepeval/metrics/utils/turns.py",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/index.d.ts",
+            "https://unpkg.com/deepeval@0.9.25/dist/metrics/turn-contextual-relevancy/turn-contextual-relevancy.d.ts"
+          ],
+          "retrieved": "2026-11-12",
+          "method": "Read the cited documentation page, the Python source and the published TypeScript 0.9.25 metric declarations; feature description, not a live integration test",
           "verified": true
         },
         "trialkit": {
-          "value": "No ready-made recipe. `ragContextRelevanceV1` is the single-turn check (see Contextual relevancy), but nothing selects turn windows",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "`ragContextRelevanceV1` (`rag_context_relevance_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectConversation` (`project_conversation` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, so the judge reads the current request in context, and the output is the snapshot of that turn as numbered passages. Every substantive statement of the passages must help answer the current request or give necessary background. One relevant but incomplete passage can pass, because this checks noise, not sufficiency. A source retained from an earlier turn fails when it does not help the current request, and an empty snapshot fails. As in the single-turn row (see Contextual relevancy), this matches only a relevancy of 1, not the share of relevant statements. DeepEval pools the retrieval contexts of a window and averages the window scores. Here each turn has its own pass or fail verdict, with no pooling and no average. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#prompt-templates",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-relevance.v1.json"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/calibrate.py",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-11",
-          "method": "Read the cited sections of packages/judge/README.md and docs/design.md (the Prompt templates section lists the built-in templates: generic rubric, classifier and trajectory templates, plus the version 1 metric recipes), and the cited template file; documented behavior, not a live run",
+          "retrieved": "2026-11-12",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (calibrate.ts and calibrate.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
       },

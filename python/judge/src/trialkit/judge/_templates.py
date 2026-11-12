@@ -129,6 +129,7 @@ conversation_knowledge_retention_v1 = _builtin("conversation-knowledge-retention
 conversation_role_adherence_all_v1 = _builtin("conversation-role-adherence-all.v1")
 conversation_turn_relevance_v1 = _builtin("conversation-turn-relevance.v1")
 conversation_completeness_v1 = _builtin("conversation-completeness.v1")
+conversation_goal_accuracy_v1 = _builtin("conversation-goal-accuracy.v1")
 conversation_topic_adherence_v1 = _builtin("conversation-topic-adherence.v1")
 
 

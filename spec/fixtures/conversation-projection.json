@@ -1,0 +1,98 @@
+{
+  "evalCase": {
+    "id": "projection",
+    "input": {
+      "conversation": { "turns": [{ "id": "u1", "role": "user", "content": "Look up parcel P9." }] }
+    },
+    "expected": {
+      "turns": {
+        "a1": { "referenceAnswer": "First reference." },
+        "a2": { "referenceAnswer": "Second reference." }
+      }
+    }
+  },
+  "output": {
+    "conversation": {
+      "turns": [
+        { "id": "u1", "role": "user", "content": "Look up parcel P9." },
+        {
+          "id": "a1",
+          "role": "assistant",
+          "content": "",
+          "retrievedContexts": ["EARLIER_ONLY"],
+          "availableTools": [
+            { "name": "lookup", "description": "Read parcel status.", "inputSchema": {} }
+          ],
+          "toolCalls": [{ "id": "c1", "name": "lookup", "arguments": { "id": "P9" } }],
+          "spanIds": ["dec1", "call1"]
+        },
+        {
+          "id": "t1",
+          "role": "tool",
+          "content": "Delivered.",
+          "callId": "c1",
+          "status": "ok",
+          "spanIds": ["call1"]
+        },
+        { "id": "u2", "role": "user", "content": "What is the latest time?" },
+        {
+          "id": "a2",
+          "role": "assistant",
+          "content": "CURRENT_ANSWER",
+          "retrievedContexts": ["", "CURRENT", "CURRENT"],
+          "availableTools": [],
+          "spanIds": ["dec2"]
+        },
+        { "id": "u3", "role": "user", "content": "FUTURE_PRIVATE" },
+        {
+          "id": "a3",
+          "role": "assistant",
+          "content": "Future reply.",
+          "availableTools": [],
+          "spanIds": ["dec3"]
+        }
+      ]
+    }
+  },
+  "label": true,
+  "rationale": "Synthetic projection contract, not a semantic label.",
+  "split": "development",
+  "spans": [
+    { "name": "outside", "spanId": "outside", "status": "ok", "attributes": {} },
+    {
+      "name": "first decision",
+      "spanId": "dec1",
+      "status": "ok",
+      "attributes": { "gen_ai.operation.name": "chat" }
+    },
+    {
+      "name": "lookup",
+      "spanId": "call1",
+      "parentSpanId": "dec1",
+      "status": "ok",
+      "attributes": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.call.id": "c1",
+        "gen_ai.tool.name": "lookup",
+        "gen_ai.tool.call.arguments": { "id": "P9" },
+        "gen_ai.tool.call.result": "Delivered."
+      }
+    },
+    {
+      "name": "second decision",
+      "spanId": "dec2",
+      "parentSpanId": "outside",
+      "status": "ok",
+      "attributes": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.output.messages": [{ "role": "assistant", "content": "CURRENT_ANSWER" }]
+      }
+    },
+    {
+      "name": "third decision",
+      "spanId": "dec3",
+      "status": "ok",
+      "attributes": { "gen_ai.operation.name": "chat" }
+    }
+  ]
+}

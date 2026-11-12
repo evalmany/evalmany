@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type Conversation,
   conversationCompletenessV1,
+  conversationGoalAccuracyV1,
   conversationText,
   rubricJudge,
 } from '../src/index.js';
@@ -62,40 +63,43 @@ describe('conversation evidence contract', () => {
   );
 });
 
-it('scores the completed transcript from a test-form run', async () => {
-  const seed: Conversation = { turns: [{ id: 'u', role: 'user', content: 'Tell me the time.' }] };
-  const model = fakeModel([{ json: { reason: 'Answered.', pass: true } }]);
-  const judge = rubricJudge({
-    model,
-    rubric: 'Assess closure.',
-    template: conversationCompletenessV1,
-    output: (result: { conversation: Conversation }) => conversationText(result.conversation),
-  });
-  const suite = createTestSuite(
-    'conversation-form',
-    {
-      task: async (input: { conversation: Conversation }) => ({
-        conversation: {
-          turns: [
-            ...input.conversation.turns,
-            { id: 'a', role: 'assistant' as const, content: 'Noon.' },
-          ],
-        },
-      }),
-    },
-    (evalIt) =>
-      evalIt('complete', async ({ run, score }) => {
-        const result = await run({ conversation: seed });
-        await score(judge, result);
-      }),
-  );
-  const test = suite.tests[0];
-  if (test === undefined) throw new Error('Missing test');
-  expect(await test.run()).toMatchObject({ status: 'pass' });
-  await suite.close();
-  expect(model.userPrompt()).toContain('"content":"Tell me the time."');
-  expect(model.userPrompt()).toContain('"content":"Noon."');
-});
+it.each([conversationCompletenessV1, conversationGoalAccuracyV1])(
+  'scores the completed transcript from a test-form run with $id',
+  async (template) => {
+    const seed: Conversation = { turns: [{ id: 'u', role: 'user', content: 'Tell me the time.' }] };
+    const model = fakeModel([{ json: { reason: 'Answered.', pass: true } }]);
+    const judge = rubricJudge({
+      model,
+      rubric: 'Assess closure.',
+      template,
+      output: (result: { conversation: Conversation }) => conversationText(result.conversation),
+    });
+    const suite = createTestSuite(
+      'conversation-form',
+      {
+        task: async (input: { conversation: Conversation }) => ({
+          conversation: {
+            turns: [
+              ...input.conversation.turns,
+              { id: 'a', role: 'assistant' as const, content: 'Noon.' },
+            ],
+          },
+        }),
+      },
+      (evalIt) =>
+        evalIt('complete', async ({ run, score }) => {
+          const result = await run({ conversation: seed });
+          await score(judge, result);
+        }),
+    );
+    const test = suite.tests[0];
+    if (test === undefined) throw new Error('Missing test');
+    expect(await test.run()).toMatchObject({ status: 'pass' });
+    await suite.close();
+    expect(model.userPrompt()).toContain('"content":"Tell me the time."');
+    expect(model.userPrompt()).toContain('"content":"Noon."');
+  },
+);
 
 it('reports invalid conversation JSON as misuse before a model call', async () => {
   const seed: Conversation = { turns: [{ id: 'u', role: 'user', content: 'Look up a time.' }] };

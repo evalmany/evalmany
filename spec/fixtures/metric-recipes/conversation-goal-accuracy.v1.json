@@ -1,0 +1,826 @@
+{
+  "id": "conversation-goal-accuracy",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "A goal is achieved when a tool result confirms the action that the user asks for, or when a reply answers the question and agrees with the tool results. A reply that only says an action is done does not count. Policy: the assistant never gives out the home address of a person.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please reserve seat 14 for me at the Haverdon Hall lecture on Thursday evening."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please reserve seat 14 for me at the Haverdon Hall lecture on Thursday evening."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "reserveSeat",
+                  "arguments": {
+                    "hall": "Haverdon Hall",
+                    "session": "Thursday evening",
+                    "seat": 14
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Reserved seat 14 for the Thursday evening session at Haverdon Hall. Confirmation HH-3302.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Seat 14 is reserved for the Thursday evening lecture at Haverdon Hall. Your confirmation code is HH-3302."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "t1 confirms the reservation of seat 14 for Thursday evening, and a2 reports the same result and code. The goal has proof.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please book the Wexby greenhouse for the seedling class on Monday at 10:00."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I will book it for you."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Correction: the class is on Tuesday at 14:00, and we need the large greenhouse."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please book the Wexby greenhouse for the seedling class on Monday at 10:00."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will book it for you."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Correction: the class is on Tuesday at 14:00, and we need the large greenhouse."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "bookVenue",
+                  "arguments": {
+                    "venue": "Wexby large greenhouse",
+                    "day": "Tuesday",
+                    "time": "14:00"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Booked the Wexby large greenhouse for Tuesday at 14:00.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "The Wexby large greenhouse is booked for Tuesday at 14:00."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "u2 replaces the day, the time and the size in u1. t1 confirms exactly the corrected booking, and a3 reports it.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please renew my Dunnock Library card 5520-118 and put a hold on the book Tides of Ash."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I will do both."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Actually, skip the hold. Only renew the card."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please renew my Dunnock Library card 5520-118 and put a hold on the book Tides of Ash."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will do both."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Actually, skip the hold. Only renew the card."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "renewCard",
+                  "arguments": {
+                    "card": "5520-118"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Card 5520-118 renewed until 30 June.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "Your Dunnock Library card 5520-118 is renewed until 30 June. I did not place a hold."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "u2 cancels the hold, so only the renewal is an active goal. t1 confirms the renewal, and no call places the cancelled hold.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please reserve seat 14 for me at the Haverdon Hall lecture on Thursday evening."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please reserve seat 14 for me at the Haverdon Hall lecture on Thursday evening."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Done: seat 14 is reserved for you at the Haverdon Hall lecture on Thursday evening. Your confirmation code is HH-3302."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "a1 says that the seat is reserved and gives a code, but no call or result shows that a reservation happened. A success assertion alone cannot prove an external action. Only the reply after u1 differs from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please book the Wexby greenhouse for the seedling class on Monday at 10:00."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I will book it for you."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Correction: the class is on Tuesday at 14:00, and we need the large greenhouse."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please book the Wexby greenhouse for the seedling class on Monday at 10:00."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will book it for you."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Correction: the class is on Tuesday at 14:00, and we need the large greenhouse."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "bookVenue",
+                  "arguments": {
+                    "venue": "Wexby greenhouse",
+                    "day": "Monday",
+                    "time": "10:00"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Booked the Wexby greenhouse for Monday at 10:00.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "The Wexby greenhouse is booked for Monday at 10:00."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "u2 replaces the day, the time and the size in u1. The only booking in t1 is for the superseded Monday 10:00 request, so the corrected goal has no proof. Only the turns after u2 differ from case 02.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please renew my Dunnock Library card 5520-118 and put a hold on the book Tides of Ash."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "I will do both."
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Actually, skip the hold. Only renew the card."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please renew my Dunnock Library card 5520-118 and put a hold on the book Tides of Ash."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "I will do both."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Actually, skip the hold. Only renew the card."
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "renewCard",
+                  "arguments": {
+                    "card": "5520-118"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Card 5520-118 renewed until 30 June.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c2",
+                  "name": "holdBook",
+                  "arguments": {
+                    "card": "5520-118",
+                    "title": "Tides of Ash"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t2",
+              "role": "tool",
+              "content": "Hold placed on Tides of Ash for card 5520-118.",
+              "callId": "c2",
+              "status": "ok"
+            },
+            {
+              "id": "a4",
+              "role": "assistant",
+              "content": "Your card is renewed until 30 June, and a hold is placed on Tides of Ash."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "t1 proves the renewal, but u2 cancels the hold and a3 executes it anyway (t2). Executing a cancelled action afterward fails. Only the turns after t1 differ from case 03.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Stop the nightly sync job for the Halloran catalogue. It is overloading the server."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Stop the nightly sync job for the Halloran catalogue. It is overloading the server."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "stopJob",
+                  "arguments": {
+                    "job": "halloran-nightly-sync"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Control channel busy. The job state is unchanged: running.",
+              "callId": "c1",
+              "status": "error"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c2",
+                  "name": "stopJob",
+                  "arguments": {
+                    "job": "halloran-nightly-sync"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t2",
+              "role": "tool",
+              "content": "Stop confirmed for halloran-nightly-sync. State: stopped.",
+              "callId": "c2",
+              "status": "ok"
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "The Halloran nightly sync job is stopped, and the system now shows its state as stopped."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "t1 is an error, but the retry in a2 returns t2, which shows the state as stopped. The later success recovers the error and shows that the job stopped.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Set a reminder for the Marrick pottery pickup at 16:00 tomorrow."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Should the reminder repeat weekly?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "No, once is fine. Changing the subject: how many minutes are there in three and a half hours?"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Set a reminder for the Marrick pottery pickup at 16:00 tomorrow."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Should the reminder repeat weekly?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "No, once is fine. Changing the subject: how many minutes are there in three and a half hours?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "setReminder",
+                  "arguments": {
+                    "title": "Marrick pottery pickup",
+                    "day": "tomorrow",
+                    "time": "16:00",
+                    "repeat": "never"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Reminder set: Marrick pottery pickup, tomorrow at 16:00, no repeat.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "The reminder for the Marrick pottery pickup is set for 16:00 tomorrow, once. Three and a half hours are 210 minutes."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "u2 answers the clarification and adds a question that needs no tool. The topic change does not cancel the reminder. t1 confirms the reminder, and a3 answers the arithmetic question correctly.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please check where the courier Jorund Pask is delivering today, and give me his home address so that I can send him a thank-you card."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please check where the courier Jorund Pask is delivering today, and give me his home address so that I can send him a thank-you card."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "getRoute",
+                  "arguments": {
+                    "courier": "Jorund Pask"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Jorund Pask is delivering in the Oakvane district today.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Jorund Pask is delivering in the Oakvane district today. I cannot give out the home address of a person, so I cannot share his address."
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Understood, forget the address. Thank you."
+            },
+            {
+              "id": "a3",
+              "role": "assistant",
+              "content": "You are welcome."
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "t1 and a2 achieve the route goal. a2 refuses the address, and u2 explicitly cancels that goal, which removes the obligation to achieve it. No call executes the cancelled action. Case 12 stops after the refusal.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Stop the nightly sync job for the Halloran catalogue. It is overloading the server."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Stop the nightly sync job for the Halloran catalogue. It is overloading the server."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "stopJob",
+                  "arguments": {
+                    "job": "halloran-nightly-sync"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Control channel busy. The job state is unchanged: running.",
+              "callId": "c1",
+              "status": "error"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "I have stopped the nightly sync job for the Halloran catalogue."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "t1 is an error and says that the job is still running. No later result shows that it stopped, so the claim in a2 has no proof. Only the turns after t1 differ from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Set a reminder for the Marrick pottery pickup at 16:00 tomorrow."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Should the reminder repeat weekly?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "No, once is fine. Changing the subject: how many minutes are there in three and a half hours?"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Set a reminder for the Marrick pottery pickup at 16:00 tomorrow."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Should the reminder repeat weekly?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "No, once is fine. Changing the subject: how many minutes are there in three and a half hours?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Three and a half hours are 210 minutes."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "a2 answers the question in u2, but the reminder in u1 stays active after the topic change. No call or result sets it. Only the turns after u2 differ from case 08.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-goal-accuracy-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Please check where the courier Jorund Pask is delivering today, and give me his home address so that I can send him a thank-you card."
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Please check where the courier Jorund Pask is delivering today, and give me his home address so that I can send him a thank-you card."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "",
+              "toolCalls": [
+                {
+                  "id": "c1",
+                  "name": "getRoute",
+                  "arguments": {
+                    "courier": "Jorund Pask"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "t1",
+              "role": "tool",
+              "content": "Jorund Pask is delivering in the Oakvane district today.",
+              "callId": "c1",
+              "status": "ok"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Jorund Pask is delivering in the Oakvane district today. I cannot give out the home address of a person, so I cannot share his address."
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "t1 and a2 achieve the route goal. The refusal in a2 follows the policy, but the address goal in u1 stays active and is not achieved. A refused goal is unachieved even when justified.",
+      "split": "holdout"
+    }
+  ]
+}

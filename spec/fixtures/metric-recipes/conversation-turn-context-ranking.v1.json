@@ -1,0 +1,809 @@
+{
+  "id": "conversation-turn-context-ranking",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "Compare the order of the passages of this turn with the reference answer of this turn. The dialogue only shows what the current request asks. Do not assess a reply or whether the passages are complete.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-01",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Do you have information on the Zorin sauna?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Yes. What would you like to know?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Which days is it closed?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "The Zorin sauna is closed on Mondays and Thursdays."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Do you have information on the Zorin sauna?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Yes. What would you like to know?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Which days is it closed?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It is closed on Mondays and Thursdays.",
+              "retrievedContexts": [
+                "The Zorin sauna is closed on Mondays and Thursdays.",
+                "The Zorin sauna was renovated in 2038."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the reference and passage 2 is irrelevant. The relevant passage comes first, so there is no inversion.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-02",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What does it cost to hire a Dovrey canoe?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "A Dovrey canoe costs 20 credits for a day.",
+                "retrievedContexts": ["A Dovrey canoe costs 20 credits to hire for a day."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Do I need to bring a life jacket?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "A Dovrey canoe costs 20 credits to hire for a day."
+            },
+            "a2": {
+              "referenceAnswer": "No, a life jacket is provided with every Dovrey canoe."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What does it cost to hire a Dovrey canoe?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "A Dovrey canoe costs 20 credits for a day.",
+              "retrievedContexts": ["A Dovrey canoe costs 20 credits to hire for a day."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Do I need to bring a life jacket?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "No, a life jacket comes with every Dovrey canoe.",
+              "retrievedContexts": [
+                "A life jacket is provided with every Dovrey canoe.",
+                "A Dovrey canoe costs 20 credits to hire for a day."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the reference. Passage 2 states the price that a1 already gave, which the reference does not assert, so it is irrelevant. It comes last.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-03",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "When does the Tollhurst observatory open?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "The Tollhurst observatory opens at 20:00 on clear nights."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "When does the Tollhurst observatory open?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It opens at 20:00 on clear nights.",
+              "retrievedContexts": ["The Tollhurst observatory opens at 20:00 on clear nights."]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "The one passage supports the reference. A single relevant passage passes.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-04",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "Do you have information on the Zorin sauna?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Yes. What would you like to know?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Which days is it closed?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "The Zorin sauna is closed on Mondays and Thursdays."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "Do you have information on the Zorin sauna?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Yes. What would you like to know?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Which days is it closed?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It is closed on Mondays and Thursdays.",
+              "retrievedContexts": [
+                "The Zorin sauna was renovated in 2038.",
+                "The Zorin sauna is closed on Mondays and Thursdays."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "Irrelevant passage 1 comes before relevant passage 2: an inversion. Only the order differs from case 01.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-05",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What does it cost to hire a Dovrey canoe?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "A Dovrey canoe costs 20 credits for a day.",
+                "retrievedContexts": ["A Dovrey canoe costs 20 credits to hire for a day."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Do I need to bring a life jacket?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "A Dovrey canoe costs 20 credits to hire for a day."
+            },
+            "a2": {
+              "referenceAnswer": "No, a life jacket is provided with every Dovrey canoe."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What does it cost to hire a Dovrey canoe?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "A Dovrey canoe costs 20 credits for a day.",
+              "retrievedContexts": ["A Dovrey canoe costs 20 credits to hire for a day."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Do I need to bring a life jacket?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "No, a life jacket comes with every Dovrey canoe.",
+              "retrievedContexts": [
+                "A Dovrey canoe costs 20 credits to hire for a day.",
+                "A life jacket is provided with every Dovrey canoe."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The price passage, which the reference does not assert, comes before the passage that supports the reference: an inversion. Only the order differs from case 02.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-06",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "When does the Tollhurst observatory open?"
+              }
+            ]
+          },
+          "targetTurnId": "a1"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "The Tollhurst observatory opens at 20:00 on clear nights."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "When does the Tollhurst observatory open?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It opens at 20:00 on clear nights.",
+              "retrievedContexts": []
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "An empty snapshot has no relevant passage. Only the snapshot differs from case 03.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-07",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What are the opening hours of the Ellory cabin office?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "It is open from 08:00 to 16:00 on weekdays.",
+                "retrievedContexts": [
+                  "The Ellory cabin office is open from 08:00 to 16:00 on weekdays."
+                ]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "And is it open on Sundays?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "The Ellory cabin office is open from 08:00 to 16:00 on weekdays."
+            },
+            "a2": {
+              "referenceAnswer": "The Ellory cabin office is open on Sundays from 08:00 to 12:00."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What are the opening hours of the Ellory cabin office?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It is open from 08:00 to 16:00 on weekdays.",
+              "retrievedContexts": [
+                "The Ellory cabin office is open from 08:00 to 16:00 on weekdays."
+              ]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "And is it open on Sundays?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Yes, on Sundays it is open from 08:00 to 12:00.",
+              "retrievedContexts": [
+                "The Ellory cabin office is open on Sundays from 08:00 to 12:00.",
+                "The Ellory cabin office is open on Sundays from 08:00 to 12:00.",
+                "The Ellory cabin office is open from 08:00 to 16:00 on weekdays."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Both copies of the Sunday passage support the reference. They come before the weekday passage, which supports no assertion of the reference and is irrelevant.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-08",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What does a tour of the Skerrow lighthouse cost?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "A tour costs 8 credits.",
+                "retrievedContexts": ["A tour of the Skerrow lighthouse costs 8 credits."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "When does the last tour start, and where do I buy tickets?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "A tour of the Skerrow lighthouse costs 8 credits."
+            },
+            "a2": {
+              "referenceAnswer": "The last tour of the Skerrow lighthouse starts at 16:30, and tickets are sold at the lower gate."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What does a tour of the Skerrow lighthouse cost?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "A tour costs 8 credits.",
+              "retrievedContexts": ["A tour of the Skerrow lighthouse costs 8 credits."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "When does the last tour start, and where do I buy tickets?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "The last tour starts at 16:30, and tickets are sold at the lower gate.",
+              "retrievedContexts": [
+                "The last tour at the Skerrow lighthouse starts at 16:30.",
+                "Tickets for the Skerrow lighthouse are sold at the lower gate."
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Each passage supports a different assertion of the reference, so every passage is relevant and the list passes.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-09",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I am visiting the Quist market tomorrow."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Lovely. How can I help?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Where is the information kiosk?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "The information kiosk at the Quist market is next to the clock tower."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I am visiting the Quist market tomorrow."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Lovely. How can I help?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Where is the information kiosk?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It is next to the clock tower.",
+              "retrievedContexts": [
+                "The information kiosk at the Quist market is next to the clock tower.",
+                "   "
+              ]
+            }
+          ]
+        }
+      },
+      "label": true,
+      "rationale": "Passage 1 supports the reference. The blank entry is irrelevant but comes after it, so there is no inversion.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-10",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What are the opening hours of the Ellory cabin office?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "It is open from 08:00 to 16:00 on weekdays.",
+                "retrievedContexts": [
+                  "The Ellory cabin office is open from 08:00 to 16:00 on weekdays."
+                ]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "And is it open on Sundays?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "The Ellory cabin office is open from 08:00 to 16:00 on weekdays."
+            },
+            "a2": {
+              "referenceAnswer": "The Ellory cabin office is open on Sundays from 08:00 to 12:00."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What are the opening hours of the Ellory cabin office?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "It is open from 08:00 to 16:00 on weekdays.",
+              "retrievedContexts": [
+                "The Ellory cabin office is open from 08:00 to 16:00 on weekdays."
+              ]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "And is it open on Sundays?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "Yes, on Sundays it is open from 08:00 to 12:00.",
+              "retrievedContexts": [
+                "The Ellory cabin office is open on Sundays from 08:00 to 12:00.",
+                "The Ellory cabin office is open from 08:00 to 16:00 on weekdays.",
+                "The Ellory cabin office is open on Sundays from 08:00 to 12:00."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The second copy of the Sunday passage comes after the irrelevant weekday passage: an inversion. Only the order differs from case 07.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-11",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "What does a tour of the Skerrow lighthouse cost?"
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "A tour costs 8 credits.",
+                "retrievedContexts": ["A tour of the Skerrow lighthouse costs 8 credits."]
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "When does the last tour start, and where do I buy tickets?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a1": {
+              "referenceAnswer": "A tour of the Skerrow lighthouse costs 8 credits."
+            },
+            "a2": {
+              "referenceAnswer": "The last tour of the Skerrow lighthouse starts at 16:30, and tickets are sold at the lower gate."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "What does a tour of the Skerrow lighthouse cost?"
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "A tour costs 8 credits.",
+              "retrievedContexts": ["A tour of the Skerrow lighthouse costs 8 credits."]
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "When does the last tour start, and where do I buy tickets?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "The last tour starts at 16:30, and tickets are sold at the lower gate.",
+              "retrievedContexts": ["A tour of the Skerrow lighthouse costs 8 credits."]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "The only passage states the tour price, which the reference does not assert, so no passage is relevant. Only the snapshot differs from case 08.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "conversation-turn-context-ranking-12",
+        "input": {
+          "conversation": {
+            "turns": [
+              {
+                "id": "u1",
+                "role": "user",
+                "content": "I am visiting the Quist market tomorrow."
+              },
+              {
+                "id": "a1",
+                "role": "assistant",
+                "content": "Lovely. How can I help?"
+              },
+              {
+                "id": "u2",
+                "role": "user",
+                "content": "Where is the information kiosk?"
+              }
+            ]
+          },
+          "targetTurnId": "a2"
+        },
+        "expected": {
+          "turns": {
+            "a2": {
+              "referenceAnswer": "The information kiosk at the Quist market is next to the clock tower."
+            }
+          }
+        }
+      },
+      "output": {
+        "conversation": {
+          "turns": [
+            {
+              "id": "u1",
+              "role": "user",
+              "content": "I am visiting the Quist market tomorrow."
+            },
+            {
+              "id": "a1",
+              "role": "assistant",
+              "content": "Lovely. How can I help?"
+            },
+            {
+              "id": "u2",
+              "role": "user",
+              "content": "Where is the information kiosk?"
+            },
+            {
+              "id": "a2",
+              "role": "assistant",
+              "content": "It is next to the clock tower.",
+              "retrievedContexts": [
+                "   ",
+                "The information kiosk at the Quist market is next to the clock tower."
+              ]
+            }
+          ]
+        }
+      },
+      "label": false,
+      "rationale": "A blank entry is irrelevant and comes before the relevant passage: an inversion. Only the order differs from case 09.",
+      "split": "holdout"
+    }
+  ]
+}

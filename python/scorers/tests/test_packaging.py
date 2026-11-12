@@ -63,6 +63,7 @@ ROOT = Path(__file__).resolve().parents[3]
                 "conversation-consistency.v1.json",
                 "conversation-role-adherence.v1.json",
                 "conversation-completeness.v1.json",
+                "conversation-goal-accuracy.v1.json",
                 "conversation-knowledge-retention.v1.json",
                 "conversation-role-adherence-all.v1.json",
                 "conversation-topic-adherence.v1.json",

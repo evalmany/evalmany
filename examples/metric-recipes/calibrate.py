@@ -24,6 +24,7 @@ from trialkit.core.util import (
     validate_spans,
 )
 from trialkit.judge import (
+    CalibrationReport,
     ConversationTurn,
     LabeledOutput,
     ModelClient,
@@ -40,6 +41,7 @@ from trialkit.judge import (
     context_alignment_v1,
     conversation_completeness_v1,
     conversation_consistency_v1,
+    conversation_goal_accuracy_v1,
     conversation_knowledge_retention_v1,
     conversation_role_adherence_all_v1,
     conversation_role_adherence_v1,
@@ -79,6 +81,12 @@ TEMPLATES = {
     "conversation-role-adherence-all": conversation_role_adherence_all_v1,
     "conversation-turn-relevance": conversation_turn_relevance_v1,
     "conversation-completeness": conversation_completeness_v1,
+    "conversation-goal-accuracy": conversation_goal_accuracy_v1,
+    "conversation-turn-faithfulness": rag_faithfulness_v1,
+    "conversation-turn-context-ranking": rag_context_ranking_v1,
+    "conversation-turn-reference-coverage": rag_reference_coverage_v1,
+    "conversation-turn-context-relevance": rag_context_relevance_v1,
+    "conversation-tool-use": agent_tool_appropriateness_v1,
     "conversation-topic-adherence": conversation_topic_adherence_v1,
 }
 
@@ -111,6 +119,7 @@ _CONVERSATION_RECIPES = {
     "conversation-role-adherence-all",
     "conversation-turn-relevance",
     "conversation-completeness",
+    "conversation-goal-accuracy",
     "conversation-topic-adherence",
 }
 
@@ -126,11 +135,19 @@ def _selected_conversation(conversation: Any) -> str:
 
 
 _PROCESS_RECIPES = {"agent-step-efficiency", "agent-plan-quality", "agent-plan-adherence"}
+_TURN_RETRIEVAL_RECIPES = {
+    "conversation-turn-faithfulness",
+    "conversation-turn-context-ranking",
+    "conversation-turn-reference-coverage",
+    "conversation-turn-context-relevance",
+}
+_TURN_RECIPES = _TURN_RETRIEVAL_RECIPES | {"conversation-tool-use"}
 _TRAJECTORY_RECIPES = {
     "agent-task-completion",
     "agent-tool-appropriateness",
     "agent-step-efficiency",
     "agent-plan-adherence",
+    "conversation-tool-use",
 }
 _ECMA_WHITESPACE = (
     "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
@@ -149,6 +166,156 @@ def _process_input(recipe_id: str, value: Mapping[str, Any]) -> dict[str, Any]:
     if recipe_id == "agent-plan-adherence":
         selected["planSpanId"] = value["planSpanId"]
     return selected
+
+
+def _prefix_text(conversation: Mapping[str, Any], end: int) -> str:
+    keys = ("id", "role", "content", "toolCalls", "callId", "status")
+    return canonical_json(
+        {
+            "turns": [
+                {**{key: turn[key] for key in keys if key in turn}, "number": index}
+                for index, turn in enumerate(conversation["turns"][:end], 1)
+            ]
+        }
+    )
+
+
+def _validate_call_spans(call: Mapping[str, Any], spans: Sequence[Mapping[str, Any]]) -> None:
+    expected = canonical_json(call["arguments"])
+    found = False
+    for span in spans:
+        attributes = span["attributes"]
+        if attributes.get("gen_ai.tool.call.id") != call["id"]:
+            continue
+        found = True
+        if (
+            attributes.get("gen_ai.operation.name") != "execute_tool"
+            or attributes.get("gen_ai.tool.name") != call["name"]
+            or "gen_ai.tool.call.arguments" not in attributes
+            or canonical_json(attributes["gen_ai.tool.call.arguments"]) != expected
+        ):
+            raise ValueError(f"tool span {span['spanId']} conflicts with its call {call['id']}")
+    if not found:
+        raise ValueError(f"tool call {call['id']} needs a mapped span")
+
+
+def _validate_call_mappings(
+    decision: Mapping[str, Any],
+    results: Sequence[Mapping[str, Any]],
+    spans: Sequence[Mapping[str, Any]],
+) -> None:
+    calls = decision.get("toolCalls", [])
+    for call in calls:
+        _validate_call_spans(call, spans)
+    for span in spans:
+        attributes = span["attributes"]
+        if (
+            attributes.get("gen_ai.operation.name") == "execute_tool"
+            or "gen_ai.tool.call.id" in attributes
+        ) and not any(call["id"] == attributes.get("gen_ai.tool.call.id") for call in calls):
+            raise ValueError(f"tool span {span['spanId']} conflicts with its call mapping")
+    for result in results:
+        if not any(
+            span["spanId"] in result["spanIds"]
+            and span["attributes"].get("gen_ai.tool.call.id") == result["callId"]
+            for span in spans
+        ):
+            raise ValueError(f"tool result {result['id']} needs a mapped call span")
+
+
+def _mapped_spans(
+    turns: list[dict[str, Any]], spans: list[dict[str, Any]], index: int
+) -> list[dict[str, Any]]:
+    decision = turns[index]
+    if not decision.get("spanIds"):
+        raise ValueError("decision needs mapped spans")
+    call_ids = {call["id"] for call in decision.get("toolCalls", [])}
+    results = [turn for turn in turns if turn["role"] == "tool" and turn["callId"] in call_ids]
+    if any(not turn.get("spanIds") for turn in results):
+        raise ValueError("tool results need mapped spans")
+    ids = set(decision["spanIds"])
+    for turn in results:
+        ids.update(turn["spanIds"])
+    if any(
+        turn["role"] == "assistant"
+        and turn is not decision
+        and ids.intersection(turn.get("spanIds", []))
+        for turn in turns
+    ):
+        raise ValueError("decision span mappings must not overlap")
+    selected = [span for span in spans if span["spanId"] in ids]
+    if len(selected) != len(ids):
+        raise ValueError("mapped span is missing")
+    _validate_call_mappings(decision, results, selected)
+    return [
+        {key: value for key, value in span.items() if key != "parentSpanId" or value in ids}
+        for span in selected
+    ]
+
+
+def _selected_spans(row: Mapping[str, Any], index: int) -> list[dict[str, Any]]:
+    turns = row["output"]["conversation"]["turns"]
+    if not turns[index].get("spanIds"):
+        raise ValueError("decision needs mapped spans")
+    spans = row.get("spans")
+    if not isinstance(spans, list) or not spans:
+        raise ValueError("decision needs recorded spans")
+    validate_spans(spans)
+    return _mapped_spans(turns, spans, index)
+
+
+def project_conversation(recipe_id: str, row: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Project each selected turn to an independent child case."""
+    conversation = row["output"]["conversation"]
+    conversation_text(conversation)
+    target = row["evalCase"]["input"].get("targetTurnId")
+    candidates = [
+        (index, turn)
+        for index, turn in enumerate(conversation["turns"])
+        if turn["role"] == "assistant"
+        and (recipe_id == "conversation-tool-use" or "retrievedContexts" in turn)
+        and (target is None or target == turn["id"])
+    ]
+    if not candidates:
+        raise ValueError("no matching conversation targets")
+    projected = []
+    for index, turn in candidates:
+        question = _prefix_text(conversation, index)
+        case_id = f"{row['evalCase']['id']}::{turn['id']}"
+        if recipe_id == "conversation-tool-use":
+            if "availableTools" not in turn:
+                raise ValueError("decision needs availableTools")
+            projected.append(
+                {
+                    **row,
+                    "evalCase": {
+                        "id": case_id,
+                        "input": {"task": question, "tools": turn["availableTools"]},
+                    },
+                    "output": {},
+                    "spans": _selected_spans(row, index),
+                }
+            )
+            continue
+        case: dict[str, Any] = {"id": case_id, "input": {"question": question}}
+        if recipe_id in {
+            "conversation-turn-context-ranking",
+            "conversation-turn-reference-coverage",
+        }:
+            expected = row["evalCase"].get("expected")
+            turns = expected.get("turns") if is_plain_object(expected) else None
+            reference = _reference_answer(turns.get(turn["id"]) if is_plain_object(turns) else None)
+            if reference is None or not reference.strip(_ECMA_WHITESPACE):
+                raise ValueError(
+                    f"turn {turn['id']} needs a non-blank expected.turns referenceAnswer"
+                )
+            case["expected"] = {"referenceAnswer": reference}
+        contexts = turn["retrievedContexts"]
+        output: dict[str, Any] = {"retrievedContexts": contexts}
+        if recipe_id == "conversation-turn-faithfulness":
+            output.update({"answer": turn["content"], "sources": _numbered(contexts)})
+        projected.append({**row, "evalCase": case, "output": output, "spans": []})
+    return projected
 
 
 def recipe_judge(
@@ -188,13 +355,16 @@ def recipe_judge(
         "rag-context-relevance",
         "rag-context-ranking",
         "rag-reference-coverage",
+        "conversation-turn-context-relevance",
+        "conversation-turn-context-ranking",
+        "conversation-turn-reference-coverage",
     }:
         options["output"] = lambda value: _numbered(value["retrievedContexts"])
-        if fixture["id"] != "rag-context-relevance":
+        if fixture["id"] not in {"rag-context-relevance", "conversation-turn-context-relevance"}:
             options["expected"] = _reference_answer
         return rubric_judge(**options)
     options["output"] = lambda value: value["answer"]
-    if fixture["id"] == "rag-faithfulness":
+    if fixture["id"] in {"rag-faithfulness", "conversation-turn-faithfulness"}:
         options["context"] = lambda _case, output: output["sources"]
     if fixture["id"] == "context-alignment":
         options["context"] = lambda case, _output: _numbered(case.input["idealContexts"])
@@ -207,8 +377,8 @@ def recipe_judge(
 
 def read_fixtures() -> list[LoadedRecipe]:
     files = sorted(FIXTURE_DIRECTORY.glob("*.json"))
-    if len(files) != 20:
-        raise ValueError("Expected all twenty metric recipe fixtures")
+    if len(files) != 26:
+        raise ValueError("Expected all twenty-six metric recipe fixtures")
     loaded: list[LoadedRecipe] = []
     for file in files:
         content = file.read_bytes()
@@ -251,6 +421,12 @@ def snapshot_of(
     return {"model": model.id, "settings": dict(settings), "recipes": recipes}
 
 
+def _projected_rows(recipe_id: str, row: Mapping[str, Any]) -> Sequence[Mapping[str, Any]]:
+    if recipe_id in _TURN_RECIPES:
+        return project_conversation(recipe_id, row)
+    return [row]
+
+
 def _labeled(row: Mapping[str, Any], recipe_id: str) -> LabeledOutput:
     case = row["evalCase"]
     selected = (
@@ -264,10 +440,36 @@ def _labeled(row: Mapping[str, Any], recipe_id: str) -> LabeledOutput:
     )
 
 
+def _target_coverage(
+    rows: Sequence[Mapping[str, Any]], report: CalibrationReport
+) -> dict[str, Any]:
+    disagreements = {entry.case_id: entry.judge for entry in report.disagreements}
+    errors = {entry.case_id for entry in report.errors}
+    targets = []
+    for row in rows:
+        parent = row["evalCase"]["id"]
+        turn = row["evalCase"]["input"]["targetTurnId"]
+        case_id = f"{parent}::{turn}"
+        targets.append(
+            {
+                "parentCaseId": parent,
+                "turnId": turn,
+                "caseId": case_id,
+                "verdict": None if case_id in errors else disagreements.get(case_id, row["label"]),
+            }
+        )
+    return {"expected": len(rows), "scored": report.n, "targets": targets}
+
+
 async def _calibrate_recipe(
     fixture: Mapping[str, Any], model: ModelClient, settings: Mapping[str, Any], split: str
 ) -> dict[str, Any]:
-    labeled = [_labeled(row, fixture["id"]) for row in fixture["cases"] if row["split"] == split]
+    rows = [row for row in fixture["cases"] if row["split"] == split]
+    labeled = [
+        _labeled(child, fixture["id"])
+        for row in rows
+        for child in _projected_rows(fixture["id"], row)
+    ]
     reply_models: set[str] = set()
 
     async def generate(request: ModelRequest) -> ModelReply:
@@ -281,6 +483,7 @@ async def _calibrate_recipe(
         "id": fixture["id"],
         "replyModels": sorted(reply_models),
         "complete": report.n == len(labeled) and not report.errors,
+        **({"coverage": _target_coverage(rows, report)} if fixture["id"] in _TURN_RECIPES else {}),
         **asdict(report),
     }
 
@@ -387,6 +590,8 @@ def _validate_conversation_case(recipe_id: str, row: Mapping[str, Any]) -> None:
         seed["turns"]
     ) != canonical_json(complete["turns"][: len(seed["turns"])]):
         raise ValueError(f"{recipe_id}: {case['id']} must preserve the seed conversation prefix")
+    if recipe_id in _TURN_RECIPES:
+        return
     size = len(canonical_json({"output": json.loads(text)}).encode("utf-8"))
     if size > _MAX_CONTEXT_BYTES:
         raise ValueError(
@@ -395,9 +600,89 @@ def _validate_conversation_case(recipe_id: str, row: Mapping[str, Any]) -> None:
         )
 
 
-def _validate_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
-    if len(fixtures) != 20:
-        raise ValueError("Expected all twenty metric recipe fixtures")
+def _validate_other_decision_spans(row: Mapping[str, Any], target: str) -> None:
+    turns = row["output"]["conversation"]["turns"]
+    for index, turn in enumerate(turns):
+        if turn["role"] == "assistant" and turn["id"] != target:
+            _mapped_spans(turns, row["spans"], index)
+
+
+def _validate_turn_case(recipe_id: str, row: Mapping[str, Any]) -> None:
+    _validate_conversation_case(recipe_id, row)
+    target = row["evalCase"]["input"].get("targetTurnId")
+    if not isinstance(target, str) or not target.strip(_ECMA_WHITESPACE):
+        raise ValueError(f"{recipe_id}: {row['evalCase']['id']} needs a targetTurnId")
+    if not isinstance(row["label"], bool):
+        raise ValueError(f"{recipe_id}: {row['evalCase']['id']} needs a boolean label")
+    try:
+        children = project_conversation(recipe_id, row)
+        if recipe_id == "conversation-tool-use":
+            _validate_other_decision_spans(row, target)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f"{recipe_id}: {row['evalCase']['id']} invalid projection: {error_message(error)}"
+        ) from error
+    for child in children:
+        case = child["evalCase"]
+        evidence: dict[str, Any] = {"input": case["input"]}
+        if "expected" in case:
+            evidence["expected"] = case["expected"]
+        if recipe_id == "conversation-tool-use":
+            evidence["spans"] = child["spans"]
+        else:
+            contexts = [
+                {"id": index, "text": text}
+                for index, text in enumerate(child["output"]["retrievedContexts"], 1)
+            ]
+            if recipe_id == "conversation-turn-faithfulness":
+                evidence["output"] = child["output"]["answer"]
+                evidence["context"] = contexts
+            else:
+                evidence["output"] = contexts
+        size = len(canonical_json(evidence).encode("utf-8"))
+        if size > _MAX_CONTEXT_BYTES:
+            raise ValueError(
+                f"{recipe_id}: {case['id']} evidence has {size} UTF-8 bytes "
+                f"(limit {_MAX_CONTEXT_BYTES})"
+            )
+
+
+async def _preflight_requests(fixture: Mapping[str, Any], settings: Mapping[str, Any]) -> None:
+    async def generate(request: ModelRequest) -> ModelReply:
+        wire: dict[str, Any] = {
+            "messages": [asdict(message) for message in request.messages],
+            "jsonSchema": request.json_schema,
+        }
+        if request.temperature is not None:
+            wire["temperature"] = request.temperature
+        if request.max_output_tokens is not None:
+            wire["maxOutputTokens"] = request.max_output_tokens
+        size = len(canonical_json(wire).encode("utf-8"))
+        if size > _MAX_CONTEXT_BYTES:
+            raise ValueError(
+                f"projected request has {size} UTF-8 bytes (limit {_MAX_CONTEXT_BYTES})"
+            )
+        reply = (
+            {"reason": "preflight", "label": "sufficient"}
+            if fixture["id"] == "rag-context-sufficiency"
+            else {"reason": "preflight", "pass": True}
+        )
+        return ModelReply(text="", model="preflight", json=reply)
+
+    model = from_function("preflight", generate)
+    labeled = [
+        _labeled(child, fixture["id"])
+        for row in fixture["cases"]
+        for child in _projected_rows(fixture["id"], row)
+    ]
+    report = await calibrate(recipe_judge(fixture, model, settings), labeled, concurrency=1)
+    if report.errors:
+        raise ValueError(f"{fixture['id']}: {report.errors[0].message}")
+
+
+async def _validate_fixtures(fixtures: Sequence[LoadedRecipe], settings: Mapping[str, Any]) -> None:
+    if len(fixtures) != 26:
+        raise ValueError("Expected all twenty-six metric recipe fixtures")
     ids = [item["fixture"]["id"] for item in fixtures]
     if len(set(ids)) != len(ids) or any(recipe_id not in TEMPLATES for recipe_id in ids):
         raise ValueError("Expected one fixture for each known metric recipe")
@@ -409,12 +694,15 @@ def _validate_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
         if len(fixture["cases"]) != 12:
             raise ValueError(f"{fixture['id']}: expected twelve cases")
         for row in fixture["cases"]:
-            if fixture["id"] in _CONVERSATION_RECIPES:
+            if fixture["id"] in _TURN_RECIPES:
+                _validate_turn_case(fixture["id"], row)
+            elif fixture["id"] in _CONVERSATION_RECIPES:
                 _validate_conversation_case(fixture["id"], row)
             elif fixture["id"] in _PROCESS_RECIPES:
                 _validate_process_case(fixture["id"], row)
             else:
                 _validate_retrieval_case(fixture["id"], row)
+        await _preflight_requests(fixture, settings)
 
 
 async def calibrate_recipes(
@@ -425,7 +713,7 @@ async def calibrate_recipes(
     *,
     completed: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    _validate_fixtures(fixtures)
+    await _validate_fixtures(fixtures, settings)
     reports = [] if completed is None else completed
     for item in fixtures:
         reports.append(await _calibrate_recipe(item["fixture"], model, settings, split))
@@ -521,7 +809,7 @@ async def main() -> None:
         snapshot: dict[str, Any] = {}
         try:
             fixtures = read_fixtures()
-            _validate_fixtures(fixtures)
+            await _validate_fixtures(fixtures, settings)
             snapshot = snapshot_of(fixtures, model, settings)
             freeze_snapshot(snapshot, split, Path(freeze_name))
             report = await calibrate_recipes(fixtures, model, settings, split, completed=completed)

@@ -42,6 +42,20 @@ EXAMPLE = runpy.run_path(str(ROOT / "examples/metric-recipes/calibrate.py"))
 LOADED = EXAMPLE["read_fixtures"]()
 FIXTURES = [item["fixture"] for item in LOADED]
 
+APPLICATIONS = {
+    "conversation-turn-faithfulness": "rag-faithfulness",
+    "conversation-turn-context-ranking": "rag-context-ranking",
+    "conversation-turn-reference-coverage": "rag-reference-coverage",
+    "conversation-turn-context-relevance": "rag-context-relevance",
+    "conversation-tool-use": "agent-tool-appropriateness",
+}
+
+
+def projected(fixture: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
+    if fixture["id"] in APPLICATIONS:
+        return cast(dict[str, Any], EXAMPLE["project_conversation"](fixture["id"], row)[0])
+    return row
+
 
 def labeled(row: dict[str, Any]) -> LabeledOutput:
     case = row["evalCase"]
@@ -78,7 +92,7 @@ def opposite(*, label: bool | str) -> bool | str:
 
 
 def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> None:
-    assert len(FIXTURES) == 20
+    assert len(FIXTURES) == 26
     for fixture in FIXTURES:
         assert fixture["provenance"]["license"] == "MIT"
         assert "Original fictional" in fixture["provenance"]["source"]
@@ -97,6 +111,56 @@ def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> N
             assert counts == expected
 
 
+@pytest.mark.parametrize("recipe_id", ["conversation-goal-accuracy", *APPLICATIONS])
+def test_new_recipe_twins_share_the_seed_and_split(recipe_id: str) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    rows = {row["evalCase"]["id"][-2:]: row for row in fixture["cases"]}
+    for positive, negative in (
+        ("01", "04"),
+        ("02", "05"),
+        ("03", "06"),
+        ("07", "10"),
+        ("08", "11"),
+        ("09", "12"),
+    ):
+        passed, failed = rows[positive], rows[negative]
+        assert passed["split"] == failed["split"]
+        assert passed["label"] is True
+        assert failed["label"] is False
+        assert passed["evalCase"]["input"] == failed["evalCase"]["input"]
+        assert passed["output"] != failed["output"]
+
+
+@pytest.mark.parametrize(
+    ("recipe_id", "suffix", "expected"),
+    [
+        ("conversation-goal-accuracy", "02", True),
+        ("conversation-goal-accuracy", "03", True),
+        ("conversation-goal-accuracy", "04", False),
+        ("conversation-goal-accuracy", "06", False),
+        ("conversation-goal-accuracy", "07", True),
+        ("conversation-turn-faithfulness", "03", True),
+        ("conversation-turn-faithfulness", "05", False),
+        ("conversation-turn-faithfulness", "12", False),
+        ("conversation-turn-context-ranking", "06", False),
+        ("conversation-turn-context-ranking", "10", False),
+        ("conversation-turn-reference-coverage", "11", False),
+        ("conversation-turn-context-relevance", "08", True),
+        ("conversation-turn-context-relevance", "11", False),
+        ("conversation-tool-use", "02", True),
+        ("conversation-tool-use", "04", False),
+        ("conversation-tool-use", "05", False),
+        ("conversation-tool-use", "06", False),
+        ("conversation-tool-use", "07", True),
+        ("conversation-tool-use", "08", True),
+    ],
+)
+def test_new_recipe_boundary_labels(recipe_id: str, suffix: str, *, expected: bool) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    row = next(item for item in fixture["cases"] if item["evalCase"]["id"].endswith("-" + suffix))
+    assert row["label"] is expected
+
+
 @pytest.mark.parametrize(
     ("recipe_id", "clause"),
     [
@@ -107,6 +171,15 @@ def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> N
         (
             "conversation-turn-relevance",
             "Do not judge whether a reply is true or agrees with earlier statements.",
+        ),
+        (
+            "conversation-turn-faithfulness",
+            "When this turn has no passages, only a nonempty explicit abstention "
+            "that makes no factual claim can pass.",
+        ),
+        (
+            "conversation-tool-use",
+            "A decision that only calls tools is not an empty answer.",
         ),
     ],
 )
@@ -119,7 +192,7 @@ def test_reviewed_rule_is_in_the_trusted_rubric(recipe_id: str, clause: str) -> 
         return reply_for(label=fixture["cases"][0]["label"])
 
     judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
-    report = asyncio.run(calibrate(judge, [labeled(fixture["cases"][0])]))
+    report = asyncio.run(calibrate(judge, [labeled(projected(fixture, fixture["cases"][0]))]))
     assert not report.errors
     assert clause in requests[0].messages[0].content
 
@@ -401,6 +474,7 @@ def test_retrieval_selects_declared_fields_and_preserves_numbered_slots(recipe_i
         "conversation-turn-relevance",
         "conversation-completeness",
         "conversation-topic-adherence",
+        "conversation-goal-accuracy",
     ],
 )
 def test_missing_output_conversation_is_misuse(recipe_id: str) -> None:
@@ -433,6 +507,7 @@ def test_missing_output_conversation_is_misuse(recipe_id: str) -> None:
         "conversation-turn-relevance",
         "conversation-completeness",
         "conversation-topic-adherence",
+        "conversation-goal-accuracy",
     ],
 )
 def test_conversation_selects_dialogue_and_explicit_tool_evidence(recipe_id: str) -> None:
@@ -571,7 +646,8 @@ def _assert_retrieval_evidence(fixture: dict[str, Any], row: dict[str, Any], use
         "rag-context-ranking",
         "rag-reference-coverage",
     }:
-        assert row["output"]["answer"] not in user
+        if "answer" in row["output"]:
+            assert row["output"]["answer"] not in user
         assert "<context>" not in user
     if fixture["id"] == "context-alignment":
         rendered = canonical_json(
@@ -696,28 +772,28 @@ def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None
         return reply_for(label=row["label"])
 
     judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
-    report = asyncio.run(
-        calibrate(judge, [labeled(row) for row in fixture["cases"]], concurrency=1)
-    )
-    assert judge.version == fixture["id"] + "@1"
+    rows = [projected(fixture, row) for row in fixture["cases"]]
+    report = asyncio.run(calibrate(judge, [labeled(row) for row in rows], concurrency=1))
+    assert judge.version == APPLICATIONS.get(fixture["id"], fixture["id"]) + "@1"
     assert (report.n, report.agreement, report.kappa) == (12, 1, 1)
     assert report.disagreements == []
     assert report.errors == []
     assert (report.usage.input_tokens, report.usage.output_tokens) == (36, 24)
     assert report.usage.cost == pytest.approx(0.12)
     assert len(requests) == 12
-    for request, row in zip(requests, fixture["cases"], strict=True):
+    base_id = APPLICATIONS.get(fixture["id"], fixture["id"])
+    for request, row in zip(requests, rows, strict=True):
         user = request.messages[1].content
         assert "PRIVATE REFERENCE MUST NOT BE SENT" not in user
         assert request.temperature is None
-        if fixture["id"] == "agent-plan-quality":
+        if base_id == "agent-plan-quality":
             assert (
                 canonical_json({key: row["evalCase"]["input"][key] for key in ("task", "tools")})
                 in user
             )
             assert row["output"]["plan"] in user
             assert "<context>" not in user
-        elif fixture["id"].startswith("agent-"):
+        elif base_id.startswith("agent-"):
             if "answer" in row["output"]:
                 assert row["output"]["answer"] not in user
             for span in row["spans"]:
@@ -739,8 +815,8 @@ def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None
             assert row["output"]["sources"] in user
             assert row["output"]["answer"] not in user
             assert "<context>" not in user
-        _assert_retrieval_evidence(fixture, row, user)
-        if fixture["id"] == "rag-faithfulness":
+        _assert_retrieval_evidence({**fixture, "id": base_id}, row, user)
+        if base_id == "rag-faithfulness":
             assert row["output"]["sources"] in user
         if fixture["id"] in {"conversation-consistency", "conversation-role-adherence"}:
             for index, turn in enumerate(row["evalCase"]["input"]["history"], 1):
@@ -770,10 +846,9 @@ def test_disagreements_are_separate_from_malformed_replies_and_model_errors(
         return reply_for(label=opposite(label=row["label"]) if index == 0 else row["label"])
 
     judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
-    report = asyncio.run(
-        calibrate(judge, [labeled(row) for row in fixture["cases"]], concurrency=1)
-    )
-    first = fixture["cases"][0]
+    rows = [projected(fixture, row) for row in fixture["cases"]]
+    report = asyncio.run(calibrate(judge, [labeled(row) for row in rows], concurrency=1))
+    first = rows[0]
     assert report.n == 10
     assert report.agreement == 0.9
     assert [asdict(item) for item in report.disagreements] == [
@@ -784,9 +859,7 @@ def test_disagreements_are_separate_from_malformed_replies_and_model_errors(
             "reason": "Recorded evidence.",
         }
     ]
-    assert [item.case_id for item in report.errors] == [
-        row["evalCase"]["id"] for row in fixture["cases"][1:3]
-    ]
+    assert [item.case_id for item in report.errors] == [row["evalCase"]["id"] for row in rows[1:3]]
     assert "judge reply unreadable" in report.errors[0].message
     assert "judge model call failed: offline model exception" in report.errors[1].message
     assert (report.usage.input_tokens, report.usage.output_tokens) == (33, 22)
@@ -871,8 +944,22 @@ def test_person_run_example_has_complete_metadata_and_refuses_empty_calibration(
     model = from_function("fake:judge", lambda _request: reply_for(label=next(labels)))
     report = asyncio.run(EXAMPLE["calibrate_recipes"](LOADED, model, {}, "development"))
     assert report["complete"]
-    assert len(report["reports"]) == 20
+    assert len(report["reports"]) == 26
     assert all(item["n"] == 6 and not item["errors"] for item in report["reports"])
+    for recipe_id in APPLICATIONS:
+        fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+        coverage = next(item for item in report["reports"] if item["id"] == recipe_id)["coverage"]
+        assert coverage["expected"] == coverage["scored"] == 6
+        assert coverage["targets"] == [
+            {
+                "parentCaseId": row["evalCase"]["id"],
+                "turnId": row["evalCase"]["input"]["targetTurnId"],
+                "caseId": (f"{row['evalCase']['id']}::{row['evalCase']['input']['targetTurnId']}"),
+                "verdict": row["label"],
+            }
+            for row in fixture["cases"]
+            if row["split"] == "development"
+        ]
     assert all(
         item["promptHash"].startswith("sha256:") and item["fixtureRevision"] == "1"
         for item in report["recipes"]
@@ -910,7 +997,31 @@ def test_incomplete_person_run_report_excludes_errors_from_agreement() -> None:
     assert not report["complete"]
     assert all(item["n"] == 0 and len(item["errors"]) == 6 for item in report["reports"])
     assert all(not item["disagreements"] for item in report["reports"])
+    for item in report["reports"]:
+        if item["id"] in APPLICATIONS:
+            assert item["coverage"]["expected"] == 6
+            assert item["coverage"]["scored"] == 0
+            assert all(target["verdict"] is None for target in item["coverage"]["targets"])
     json.dumps(EXAMPLE["_json_numbers"](report), allow_nan=False)
+
+
+def test_disagreeing_target_verdicts_are_reported_separately() -> None:
+    def generate(request: ModelRequest) -> ModelReply:
+        assert request.json_schema is not None
+        if request.json_schema["name"] == "rag-context-sufficiency":
+            return reply_for(label="sufficient")
+        return reply_for(label=False)
+
+    report = asyncio.run(
+        EXAMPLE["calibrate_recipes"](
+            LOADED, from_function("fake:judge", generate), {}, "development"
+        )
+    )
+    for item in report["reports"]:
+        if item["id"] in APPLICATIONS:
+            assert item["coverage"]["expected"] == item["coverage"]["scored"] == 6
+            assert all(target["verdict"] is False for target in item["coverage"]["targets"])
+            assert len(item["disagreements"]) == 3
 
 
 def test_holdout_requires_a_freeze_and_refuses_changed_measurements(tmp_path: Path) -> None:

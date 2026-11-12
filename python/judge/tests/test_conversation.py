@@ -16,6 +16,7 @@ from trialkit.judge import (
     ModelReply,
     ModelRequest,
     conversation_completeness_v1,
+    conversation_goal_accuracy_v1,
     conversation_text,
     from_function,
     rubric_judge,
@@ -82,7 +83,8 @@ def test_reject_non_json_values_that_canonical_json_would_transform(argument: An
     assert error_class(caught.value) == "error"
 
 
-def test_score_complete_conversation_from_test_form_run() -> None:
+@pytest.mark.parametrize("template", [conversation_completeness_v1, conversation_goal_accuracy_v1])
+def test_score_complete_conversation_from_test_form_run(template: Any) -> None:
     seed = {"turns": [{"id": "u", "role": "user", "content": "Tell me the time."}]}
     requests: list[ModelRequest] = []
 
@@ -93,7 +95,7 @@ def test_score_complete_conversation_from_test_form_run() -> None:
     judge = rubric_judge(
         model=from_function("fake:test-form", generate),
         rubric="Assess closure.",
-        template=conversation_completeness_v1,
+        template=template,
         output=lambda result: conversation_text(result["conversation"]),
     )
 
