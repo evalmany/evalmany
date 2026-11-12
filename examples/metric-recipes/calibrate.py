@@ -49,6 +49,7 @@ from trialkit.judge import (
     conversation_topic_adherence_v1,
     conversation_turn_relevance_v1,
     from_function,
+    instruction_following_v1,
     rag_answer_relevance_v1,
     rag_context_ranking_v1,
     rag_context_relevance_v1,
@@ -56,6 +57,7 @@ from trialkit.judge import (
     rag_faithfulness_v1,
     rag_reference_coverage_v1,
     rubric_judge,
+    summary_quality_v1,
     trajectory_judge,
 )
 
@@ -88,6 +90,8 @@ TEMPLATES = {
     "conversation-turn-context-relevance": rag_context_relevance_v1,
     "conversation-tool-use": agent_tool_appropriateness_v1,
     "conversation-topic-adherence": conversation_topic_adherence_v1,
+    "summary-quality": summary_quality_v1,
+    "instruction-following": instruction_following_v1,
 }
 
 
@@ -318,6 +322,20 @@ def project_conversation(recipe_id: str, row: Mapping[str, Any]) -> list[dict[st
     return projected
 
 
+def _selected_text_judge(recipe_id: str, options: dict[str, Any]) -> Scorer[Any, Any, Any]:
+    if recipe_id == "agent-plan-quality":
+        options["input"] = lambda value: canonical_json(_process_input(recipe_id, value))
+        options["output"] = lambda value: value["plan"]
+    else:
+        options["input"] = lambda value: value.get("request")
+        if recipe_id == "summary-quality":
+            options["context"] = lambda case, _output: case.input.get("sourceText")
+            options["output"] = lambda value: value.get("summary")
+        else:
+            options["output"] = lambda value: value.get("answer")
+    return rubric_judge(**options)
+
+
 def recipe_judge(
     fixture: Mapping[str, Any], model: ModelClient, settings: Mapping[str, Any]
 ) -> Scorer[Any, Any, Any]:
@@ -338,12 +356,8 @@ def recipe_judge(
             input=lambda _value: "",
             output=lambda value: _selected_conversation(value.get("conversation")),
         )
-    if fixture["id"] == "agent-plan-quality":
-        return rubric_judge(
-            **options,
-            input=lambda value: canonical_json(_process_input(fixture["id"], value)),
-            output=lambda value: value["plan"],
-        )
+    if fixture["id"] in {"summary-quality", "instruction-following", "agent-plan-quality"}:
+        return _selected_text_judge(fixture["id"], options)
     options["input"] = lambda value: value["question"]
     if fixture["id"] == "rag-context-sufficiency":
         return classifier_judge(
@@ -377,8 +391,8 @@ def recipe_judge(
 
 def read_fixtures() -> list[LoadedRecipe]:
     files = sorted(FIXTURE_DIRECTORY.glob("*.json"))
-    if len(files) != 26:
-        raise ValueError("Expected all twenty-six metric recipe fixtures")
+    if len(files) != 28:
+        raise ValueError("Expected all twenty-eight metric recipe fixtures")
     loaded: list[LoadedRecipe] = []
     for file in files:
         content = file.read_bytes()
@@ -647,6 +661,38 @@ def _validate_turn_case(recipe_id: str, row: Mapping[str, Any]) -> None:
             )
 
 
+def _validate_text_recipe(recipe_id: str, row: Mapping[str, Any]) -> None:
+    case = row["evalCase"]
+    data = case["input"]
+    result = row.get("output")
+    if not is_plain_object(data) or not isinstance(data.get("request"), str):
+        raise ValueError(f"{recipe_id}: {case['id']} needs a string request")
+    if not is_plain_object(result):
+        raise ValueError(f"{recipe_id}: {case['id']} needs an output object")
+    request = data["request"]
+    if recipe_id == "summary-quality":
+        source = data.get("sourceText")
+        if (
+            not request.strip(_ECMA_WHITESPACE)
+            or not isinstance(source, str)
+            or not source.strip(_ECMA_WHITESPACE)
+        ):
+            raise ValueError(f"{recipe_id}: {case['id']} needs a non-blank request and sourceText")
+        if not isinstance(result.get("summary"), str):
+            raise ValueError(f"{recipe_id}: {case['id']} needs a string summary")
+        evidence = {"input": request, "context": source, "output": result["summary"]}
+    else:
+        if not isinstance(result.get("answer"), str):
+            raise ValueError(f"{recipe_id}: {case['id']} needs a string answer")
+        evidence = {"input": request, "output": result["answer"]}
+    size = len(canonical_json(evidence).encode("utf-8"))
+    if size > _MAX_CONTEXT_BYTES:
+        raise ValueError(
+            f"{recipe_id}: {case['id']} evidence has {size} UTF-8 bytes "
+            f"(limit {_MAX_CONTEXT_BYTES})"
+        )
+
+
 async def _preflight_requests(fixture: Mapping[str, Any], settings: Mapping[str, Any]) -> None:
     async def generate(request: ModelRequest) -> ModelReply:
         wire: dict[str, Any] = {
@@ -681,8 +727,8 @@ async def _preflight_requests(fixture: Mapping[str, Any], settings: Mapping[str,
 
 
 async def _validate_fixtures(fixtures: Sequence[LoadedRecipe], settings: Mapping[str, Any]) -> None:
-    if len(fixtures) != 26:
-        raise ValueError("Expected all twenty-six metric recipe fixtures")
+    if len(fixtures) != 28:
+        raise ValueError("Expected all twenty-eight metric recipe fixtures")
     ids = [item["fixture"]["id"] for item in fixtures]
     if len(set(ids)) != len(ids) or any(recipe_id not in TEMPLATES for recipe_id in ids):
         raise ValueError("Expected one fixture for each known metric recipe")
@@ -694,6 +740,9 @@ async def _validate_fixtures(fixtures: Sequence[LoadedRecipe], settings: Mapping
         if len(fixture["cases"]) != 12:
             raise ValueError(f"{fixture['id']}: expected twelve cases")
         for row in fixture["cases"]:
+            if fixture["id"] in {"summary-quality", "instruction-following"}:
+                _validate_text_recipe(fixture["id"], row)
+                continue
             if fixture["id"] in _TURN_RECIPES:
                 _validate_turn_case(fixture["id"], row)
             elif fixture["id"] in _CONVERSATION_RECIPES:

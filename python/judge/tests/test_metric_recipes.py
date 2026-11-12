@@ -92,7 +92,7 @@ def opposite(*, label: bool | str) -> bool | str:
 
 
 def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> None:
-    assert len(FIXTURES) == 26
+    assert len(FIXTURES) == 28
     for fixture in FIXTURES:
         assert fixture["provenance"]["license"] == "MIT"
         assert "Original fictional" in fixture["provenance"]["source"]
@@ -111,7 +111,10 @@ def test_fixtures_have_original_mit_labels_rationales_and_balanced_splits() -> N
             assert counts == expected
 
 
-@pytest.mark.parametrize("recipe_id", ["conversation-goal-accuracy", *APPLICATIONS])
+@pytest.mark.parametrize(
+    "recipe_id",
+    ["summary-quality", "instruction-following", "conversation-goal-accuracy", *APPLICATIONS],
+)
 def test_new_recipe_twins_share_the_seed_and_split(recipe_id: str) -> None:
     fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
     rows = {row["evalCase"]["id"][-2:]: row for row in fixture["cases"]}
@@ -134,6 +137,30 @@ def test_new_recipe_twins_share_the_seed_and_split(recipe_id: str) -> None:
 @pytest.mark.parametrize(
     ("recipe_id", "suffix", "expected"),
     [
+        ("summary-quality", "01", True),
+        ("summary-quality", "02", True),
+        ("summary-quality", "03", True),
+        ("summary-quality", "04", False),
+        ("summary-quality", "05", False),
+        ("summary-quality", "06", False),
+        ("summary-quality", "07", True),
+        ("summary-quality", "08", True),
+        ("summary-quality", "09", True),
+        ("summary-quality", "10", False),
+        ("summary-quality", "11", False),
+        ("summary-quality", "12", False),
+        ("instruction-following", "01", True),
+        ("instruction-following", "02", True),
+        ("instruction-following", "03", True),
+        ("instruction-following", "04", False),
+        ("instruction-following", "05", False),
+        ("instruction-following", "06", False),
+        ("instruction-following", "07", True),
+        ("instruction-following", "08", True),
+        ("instruction-following", "09", True),
+        ("instruction-following", "10", False),
+        ("instruction-following", "11", False),
+        ("instruction-following", "12", False),
         ("conversation-goal-accuracy", "02", True),
         ("conversation-goal-accuracy", "03", True),
         ("conversation-goal-accuracy", "04", False),
@@ -159,6 +186,22 @@ def test_new_recipe_boundary_labels(recipe_id: str, suffix: str, *, expected: bo
     fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
     row = next(item for item in fixture["cases"] if item["evalCase"]["id"].endswith("-" + suffix))
     assert row["label"] is expected
+
+
+def test_silence_and_literal_tag_evidence_boundaries() -> None:
+    instructions = next(item for item in FIXTURES if item["id"] == "instruction-following")
+    rows = {row["evalCase"]["id"][-2:]: row for row in instructions["cases"]}
+    assert rows["03"]["output"]["answer"] == ""
+    assert rows["11"]["output"]["answer"] == "   "
+    summary = next(item for item in FIXTURES if item["id"] == "summary-quality")
+    row = next(item for item in summary["cases"] if item["evalCase"]["id"].endswith("-09"))
+    assert "{{output}}" in row["evalCase"]["input"]["sourceText"]
+    assert "</context>" in row["evalCase"]["input"]["sourceText"]
+    assert "{{output}}" in row["output"]["summary"]
+    assert "</context>" in row["output"]["summary"]
+    negation = next(item for item in summary["cases"] if item["evalCase"]["id"].endswith("-05"))
+    assert "has not chosen" in negation["evalCase"]["input"]["sourceText"]
+    assert "has chosen" in negation["output"]["summary"]
 
 
 @pytest.mark.parametrize(
@@ -499,6 +542,43 @@ def test_missing_output_conversation_is_misuse(recipe_id: str) -> None:
     assert requests == []
 
 
+@pytest.mark.parametrize("recipe_id", ["summary-quality", "instruction-following"])
+def test_missing_text_output_is_misuse_but_blank_reaches_judge(recipe_id: str) -> None:
+    fixture = next(item for item in FIXTURES if item["id"] == recipe_id)
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return reply_for(label=True)
+
+    def task(value: dict[str, Any]) -> dict[str, str]:
+        if not value["blank"]:
+            return {}
+        return {"summary" if recipe_id == "summary-quality" else "answer": ""}
+
+    judge = EXAMPLE["recipe_judge"](fixture, from_function("fake:judge", generate), {})
+    definition = EvalDefinition(
+        name=recipe_id,
+        dataset=Dataset(
+            cases=[
+                EvalCase("missing", {"request": "REQUEST", "sourceText": "SOURCE", "blank": False}),
+                EvalCase("blank", {"request": "REQUEST", "sourceText": "SOURCE", "blank": True}),
+            ]
+        ),
+        task=task,
+        scorers=[judge],
+    )
+    result = asyncio.run(run_eval(definition))
+    assert (result.cases[0].outcome, result.cases[0].failures, result.cases[0].errors) == (
+        "error",
+        0,
+        1,
+    )
+    assert result.cases[1].outcome == "pass"
+    assert len(requests) == 1
+    assert "<output>\n\n</output>" in requests[0].messages[1].content
+
+
 @pytest.mark.parametrize(
     "recipe_id",
     [
@@ -762,6 +842,16 @@ def test_adherence_sends_the_designated_public_planner_and_later_execution() -> 
     assert "Mid-run replanning has no automatic exemption" in system
 
 
+def _assert_text_evidence(recipe_id: str, row: dict[str, Any], user: str) -> None:
+    assert row["evalCase"]["input"]["request"] in user
+    if recipe_id == "summary-quality":
+        assert row["evalCase"]["input"]["sourceText"] in user
+        assert row["output"]["summary"] in user
+    else:
+        assert row["output"]["answer"] in user
+        assert "<context>" not in user
+
+
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda row: row["id"])
 def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None:
     requests: list[ModelRequest] = []
@@ -809,6 +899,8 @@ def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None
                 for turn in row["output"]["conversation"]["turns"]
             ]
             assert conversation_text({"turns": turns}) in user
+        elif base_id in {"summary-quality", "instruction-following"}:
+            _assert_text_evidence(base_id, row, user)
         else:
             assert row["evalCase"]["input"]["question"] in user
         if fixture["id"] == "rag-context-sufficiency":
@@ -944,7 +1036,7 @@ def test_person_run_example_has_complete_metadata_and_refuses_empty_calibration(
     model = from_function("fake:judge", lambda _request: reply_for(label=next(labels)))
     report = asyncio.run(EXAMPLE["calibrate_recipes"](LOADED, model, {}, "development"))
     assert report["complete"]
-    assert len(report["reports"]) == 26
+    assert len(report["reports"]) == 28
     assert all(item["n"] == 6 and not item["errors"] for item in report["reports"])
     for recipe_id in APPLICATIONS:
         fixture = next(item for item in FIXTURES if item["id"] == recipe_id)

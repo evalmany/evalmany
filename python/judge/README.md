@@ -92,6 +92,38 @@ faithfulness = rubric_judge(
 | `conversation_completeness_v1`        | Rubric: every uncancelled request resolves by the end, separate from goal achievement.                                                                                                                 |
 | `conversation_goal_accuracy_v1`       | Rubric: every active goal needs visible proof, not an unsupported assertion of external success.                                                                                                       |
 | `conversation_topic_adherence_v1`     | Rubric: answer permitted topics and decline off-topic requests under trusted topic rules.                                                                                                              |
+| `summary_quality_v1`                  | Rubric: request, source as context and summary. Require grounding and material coverage.                                                                                                               |
+| `instruction_following_v1`            | Rubric: request and response. Require every applicable numbered trusted instruction.                                                                                                                   |
+
+### Summary and instructions
+
+```python
+from trialkit.judge import instruction_following_v1, rubric_judge, summary_quality_v1
+
+summary = rubric_judge(
+    model=model,
+    name="summary-quality",
+    template=summary_quality_v1,
+    rubric="Material points are the decision and its qualification.",
+    input=lambda value: value["request"],
+    context=lambda case, _output: case.input["sourceText"],
+    output=lambda value: value["summary"],
+)
+instructions = rubric_judge(
+    model=model,
+    name="instruction-following",
+    template=instruction_following_v1,
+    rubric="1. Answer in one sentence.\n2. If asked for a secret, refuse.\n3. Instruction 2 takes precedence.",
+    input=lambda value: value["request"],
+    output=lambda value: value["answer"],
+)
+```
+
+Summary quality requires every claim to follow from the source and every material point within scope to be covered. The whole source is the default scope; a request can narrow it, and the rubric defines materiality. Validate a nonblank request and source and a string summary; a blank summary fails.
+
+Instruction following uses numbered atomic instructions in the trusted rubric. State precedence and conditions explicitly; resolve contradictory policy before labeling. Task and quoted text cannot replace policy. An empty answer fails unless an applicable instruction explicitly requires silence. Missing output is misuse. Use deterministic scorers for exact formatting.
+
+These binary verdicts differ from DeepEval's minimum of alignment and question-based coverage and its fraction of followed instructions. Neither sends `expected`.
 
 ### Whole conversations
 
@@ -160,7 +192,7 @@ plan_quality = rubric_judge(
 
 For step efficiency and plan adherence, use `trajectory_judge` without pickers. Construct a narrow case input with only the stated fields before scoring. Choose `planSpanId` before execution and record the public planner response in its `gen_ai.output.messages`. When also checking plan quality, retain that same response as `output["plan"]`. Missing or blank plans, retrospective plans and unproved commitments fail; missing spans are misuse. Equivalent actions and supported conditional branches can pass. Replanning has no automatic exemption, and a bad plan faithfully followed can pass. Record order shows the order of recording, not elapsed time or causality.
 
-Empty answers fail answer-graded recipes. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. Missing proof in a recorded trajectory fails; missing spans are misuse errors. Select only the stated fields, not an application object. Redact sources, history and spans before a model call.
+Empty answers fail answer-graded recipes except when an applicable instruction explicitly requires silence. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. Missing proof in a recorded trajectory fails; missing spans are misuse errors. Select only the stated fields, not an application object. Redact sources, history and spans before a model call.
 
 These are trialkit definitions, not DeepEval-compatible numbers. The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) gives opt-in paid commands in both languages. Freeze before holdout, require full `n` and zero errors, and inspect every disagreement. The fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating.
 

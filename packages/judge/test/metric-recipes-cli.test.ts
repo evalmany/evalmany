@@ -120,6 +120,22 @@ describe('person-run metric CLI with a local fake model only', () => {
     ['agent-plan-adherence', "row.evalCase.input.planSpanId = '\\ufeff'"],
     ['agent-plan-adherence', 'row.spans = []'],
     ['agent-plan-adherence', 'row.spans = null'],
+    ['summary-quality', 'delete row.evalCase.input.request'],
+    ['summary-quality', "row.evalCase.input.request = '\\ufeff'"],
+    ['summary-quality', 'delete row.evalCase.input.sourceText'],
+    ['summary-quality', "row.evalCase.input.sourceText = '  '"],
+    ['summary-quality', "row.evalCase.input.sourceText = '\\ufeff'"],
+    ['summary-quality', 'row.evalCase.input.sourceText = 7'],
+    ['summary-quality', 'delete row.output.summary'],
+    ['summary-quality', 'row.output.summary = 42'],
+    ['instruction-following', 'delete row.evalCase.input.request'],
+    ['instruction-following', 'delete row.output.answer'],
+    ['instruction-following', 'row.output.answer = null'],
+    ['summary-quality', "row.evalCase.input.request = 'é'.repeat(32768)"],
+    ['summary-quality', "row.evalCase.input.sourceText = 'é'.repeat(32768)"],
+    ['summary-quality', "row.output.summary = 'é'.repeat(32768)"],
+    ['instruction-following', "row.evalCase.input.request = 'é'.repeat(32768)"],
+    ['instruction-following', "row.output.answer = 'é'.repeat(32768)"],
   ])('%s preflights malformed holdout evidence before freeze or calls', async (id, change) => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
     try {
@@ -137,6 +153,55 @@ describe('person-run metric CLI with a local fake model only', () => {
       expect(report.completed).toEqual([]);
       expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
       expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['summary-quality', -4096],
+    ['summary-quality', 0],
+    ['summary-quality', 1],
+    ['instruction-following', -4096],
+    ['instruction-following', 0],
+    ['instruction-following', 1],
+  ])('%s handles selected evidence at byte offset %i', async (id, delta) => {
+    const directory = await mkdtemp(join(tmpdir(), 'trialkit-text-cli-'));
+    try {
+      const modulePath = await writeFakeModel(directory);
+      await overrideFixture(
+        modulePath,
+        id,
+        `
+const row = fixture.cases.find((item) => item.split === 'development');
+row.evalCase.input = { request: 'REQUEST', sourceText: '' };
+row.output = { summary: 'SUMMARY', answer: '' };
+const evidence = ${id === 'summary-quality' ? "{ input: 'REQUEST', context: '', output: 'SUMMARY' }" : "{ input: 'REQUEST', output: '' }"};
+const baseBytes = Buffer.byteLength(JSON.stringify(evidence));
+const padding = 65536 - baseBytes + ${delta};
+const text = 'é'.repeat(Math.floor(padding / 2)) + 'x'.repeat(padding % 2);
+${id === 'summary-quality' ? 'row.evalCase.input.sourceText = text;' : 'row.output.answer = text;'}
+const generate = model.generate;
+model.generate = async (request) => {
+  if (request.jsonSchema.name === fixture.id && request.messages[1].content.includes('REQUEST') &&
+      !request.messages[1].content.includes(text)) throw new Error('Evidence was trimmed');
+  return generate(request);
+};
+`,
+      );
+      const result = runCalibration(directory, modulePath);
+      expect(result.error).toBeUndefined();
+      expect(existsSync(join(directory, 'report.json')), result.stderr).toBe(true);
+      const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
+      if (delta >= 0) {
+        expect(result.status).not.toBe(0);
+        expect(report.error).toContain(delta === 0 ? 'projected request' : 'evidence has 65537');
+        expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
+        expect(existsSync(join(directory, 'calls.txt'))).toBe(false);
+      } else {
+        expect(result.status, result.stderr).toBe(0);
+        expect(report.complete).toBe(true);
+      }
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -281,6 +346,8 @@ ${change};`,
     'conversation-turn-reference-coverage',
     'conversation-turn-context-relevance',
     'conversation-tool-use',
+    'summary-quality',
+    'instruction-following',
   ])('%s rejects an oversized projected request before freeze or calls', async (id) => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-request-cli-'));
     try {
@@ -568,7 +635,7 @@ model.generate = async (request) => {
       expect(existsSync(join(directory, 'freeze.json'))).toBe(true);
       expect(
         (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-      ).toHaveLength(156);
+      ).toHaveLength(168);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -655,7 +722,7 @@ model.generate = async (request) => {
           expect(report.complete).toBe(true);
           expect(
             (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-          ).toHaveLength(156);
+          ).toHaveLength(168);
         } else {
           expect(result.status).not.toBe(0);
           expect(report.error).toContain('65537');
@@ -753,7 +820,7 @@ model.generate = async (request) => {
         bad: null,
         '\u{1d11e}': 'named',
       });
-      expect(report.reports).toHaveLength(26);
+      expect(report.reports).toHaveLength(28);
       const coverage = report.reports.find(
         (item: { id: string }) => item.id === 'conversation-tool-use',
       ).coverage;
@@ -767,7 +834,7 @@ model.generate = async (request) => {
       });
       expect(
         (await readFile(join(directory, 'calls.txt'), 'utf8')).split('\n').filter(Boolean),
-      ).toHaveLength(156);
+      ).toHaveLength(168);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -796,12 +863,12 @@ model.generate = async (request) => {
       expect(result.status).not.toBe(0);
       const report = JSON.parse(await readFile(join(directory, 'report.json'), 'utf8'));
       expect(report.error).toContain('Calibration is incomplete');
-      expect(report.completed).toHaveLength(26);
+      expect(report.completed).toHaveLength(28);
       const frozen = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
       expect(report).toMatchObject({ ...frozen, split: 'development' });
       expect(report.model).toBe('fake:cli');
       expect(report.settings).toEqual({ temperature: 0.2, providerSetting: 'fictional' });
-      expect(report.recipes).toHaveLength(26);
+      expect(report.recipes).toHaveLength(28);
       const applications: Record<string, string> = {
         'conversation-turn-faithfulness': 'rag-faithfulness',
         'conversation-turn-context-ranking': 'rag-context-ranking',

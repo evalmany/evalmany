@@ -25,6 +25,7 @@ from ._templates import (
     conversation_role_adherence_v1,
     conversation_topic_adherence_v1,
     conversation_turn_relevance_v1,
+    instruction_following_v1,
     load_template,
     rag_answer_relevance_v1,
     rag_context_ranking_v1,
@@ -34,6 +35,7 @@ from ._templates import (
     rag_reference_coverage_v1,
     rubric_v1,
     rubric_v2,
+    summary_quality_v1,
     trajectory_v1,
 )
 
@@ -71,6 +73,7 @@ __all__ = [
     "conversation_topic_adherence_v1",
     "conversation_turn_relevance_v1",
     "from_function",
+    "instruction_following_v1",
     "load_template",
     "openai_model",
     "rag_answer_relevance_v1",
@@ -82,6 +85,7 @@ __all__ = [
     "rubric_judge",
     "rubric_v1",
     "rubric_v2",
+    "summary_quality_v1",
     "trajectory_judge",
     "trajectory_v1",
 ]

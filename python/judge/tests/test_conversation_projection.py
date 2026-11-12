@@ -268,3 +268,76 @@ def test_each_tool_decision_is_a_separate_test_form_child_trial() -> None:
     assert '"spanId":"dec2"' in requests[1].messages[1].content
     assert '"spanId":"call1"' not in requests[1].messages[1].content
     assert '"spanId":"dec2"' not in requests[2].messages[1].content
+
+
+@pytest.mark.parametrize("recipe_id", ["summary-quality", "instruction-following"])
+def test_text_recipe_request_byte_boundary(recipe_id: str) -> None:
+    row: dict[str, Any] = {
+        "evalCase": {"id": "text", "input": {"request": "REQUEST", "sourceText": "SOURCE"}},
+        "output": {"summary": "SUMMARY", "answer": "ANSWER"},
+        "label": True,
+    }
+    fixture: dict[str, Any] = {"id": recipe_id, "rubric": "Assess.", "cases": [row]}
+    requests: list[ModelRequest] = []
+
+    def capture(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return ModelReply(text="", model="fake", json={"reason": "ok", "pass": True})
+
+    judge = EXAMPLE["recipe_judge"](fixture, from_function("fake", capture), {})
+    assert not asyncio.run(
+        calibrate(
+            judge,
+            [LabeledOutput(EvalCase("text", row["evalCase"]["input"]), row["output"], label=True)],
+        )
+    ).errors
+    request = requests[0]
+    wire = {
+        "messages": [asdict(message) for message in request.messages],
+        "jsonSchema": request.json_schema,
+    }
+    padding = 65536 - len(canonical_json(wire).encode("utf-8"))
+    fixture["rubric"] += "é" * (padding // 2) + "x" * (padding % 2)
+    asyncio.run(EXAMPLE["_preflight_requests"](fixture, {}))
+    fixture["rubric"] += "x"
+    with pytest.raises(ValueError, match="projected request has 65537"):
+        asyncio.run(EXAMPLE["_preflight_requests"](fixture, {}))
+
+
+@pytest.mark.parametrize("recipe_id", ["summary-quality", "instruction-following"])
+def test_text_recipe_test_form_selects_only_evidence(recipe_id: str) -> None:
+    requests: list[ModelRequest] = []
+
+    def capture(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        return ModelReply(text="", model="fake", json={"reason": "ok", "pass": True})
+
+    judge = EXAMPLE["recipe_judge"](
+        {"id": recipe_id, "rubric": "1. Assess the selected evidence."},
+        from_function("fake", capture),
+        {},
+    )
+
+    async def task(_value: Any) -> dict[str, str]:
+        return {"summary": "SUMMARY", "answer": "ANSWER", "private": "PRIVATE OUTPUT"}
+
+    async def main() -> None:
+        suite = create_eval_suite(eval_settings(recipe_id, task=task), [(recipe_id, CaseMarks())])
+
+        async def body(test: EvalTestContext) -> None:
+            result = await test.run(
+                {"request": "REQUEST", "sourceText": "SOURCE", "private": "PRIVATE INPUT"}
+            )
+            await test.score(judge, result)
+
+        await suite.cases[0].run(body)
+        await suite.close()
+
+    asyncio.run(main())
+    user = requests[0].messages[1].content
+    assert "REQUEST" in user
+    assert "PRIVATE" not in user
+    assert ("SOURCE" in user) == (recipe_id == "summary-quality")
+    assert ("SUMMARY" in user) == (recipe_id == "summary-quality")
+    assert ("ANSWER" in user) == (recipe_id == "instruction-following")
+    assert "<expected>" not in user

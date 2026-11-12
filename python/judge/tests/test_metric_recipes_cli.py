@@ -157,6 +157,22 @@ def run_calibration(directory: Path, module_path: Path) -> subprocess.CompletedP
         ("agent-plan-adherence", 'row["evalCase"]["input"]["planSpanId"] = "\\ufeff"'),
         ("agent-plan-adherence", 'row["spans"] = []'),
         ("agent-plan-adherence", 'row["spans"] = None'),
+        ("summary-quality", 'del row["evalCase"]["input"]["request"]'),
+        ("summary-quality", 'row["evalCase"]["input"]["request"] = "\\ufeff"'),
+        ("summary-quality", 'del row["evalCase"]["input"]["sourceText"]'),
+        ("summary-quality", 'row["evalCase"]["input"]["sourceText"] = "  "'),
+        ("summary-quality", 'row["evalCase"]["input"]["sourceText"] = "\\ufeff"'),
+        ("summary-quality", 'row["evalCase"]["input"]["sourceText"] = 7'),
+        ("summary-quality", 'del row["output"]["summary"]'),
+        ("summary-quality", 'row["output"]["summary"] = 42'),
+        ("instruction-following", 'del row["evalCase"]["input"]["request"]'),
+        ("instruction-following", 'del row["output"]["answer"]'),
+        ("instruction-following", 'row["output"]["answer"] = None'),
+        ("summary-quality", 'row["evalCase"]["input"]["request"] = "é" * 32768'),
+        ("summary-quality", 'row["evalCase"]["input"]["sourceText"] = "é" * 32768'),
+        ("summary-quality", 'row["output"]["summary"] = "é" * 32768'),
+        ("instruction-following", 'row["evalCase"]["input"]["request"] = "é" * 32768'),
+        ("instruction-following", 'row["output"]["answer"] = "é" * 32768'),
     ],
 )
 def test_process_preflight_refuses_malformed_holdout_before_freeze_or_calls(
@@ -175,6 +191,53 @@ def test_process_preflight_refuses_malformed_holdout_before_freeze_or_calls(
     assert not report["completed"]
     assert not (tmp_path / "freeze.json").exists()
     assert not module_path.with_suffix(".calls").exists()
+
+
+@pytest.mark.parametrize("recipe_id", ["summary-quality", "instruction-following"])
+@pytest.mark.parametrize("delta", [-4096, 0, 1])
+def test_text_evidence_limit_preserves_or_refuses(
+    tmp_path: Path, recipe_id: str, delta: int
+) -> None:
+    module_path = write_fake_model(tmp_path)
+    if recipe_id == "summary-quality":
+        evidence = '{"input":"REQUEST","context":"","output":"SUMMARY"}'
+        assign = 'row["evalCase"]["input"]["sourceText"] = _expected_text'
+    else:
+        evidence = '{"input":"REQUEST","output":""}'
+        assign = 'row["output"]["answer"] = _expected_text'
+    override_fixture(
+        module_path,
+        recipe_id,
+        "global _expected_text\n"
+        'row = next(item for item in fixture["cases"] if item["split"] == "development")\n'
+        'row["evalCase"]["input"] = {"request": "REQUEST", "sourceText": ""}\n'
+        'row["output"] = {"summary": "SUMMARY", "answer": ""}\n'
+        f"padding = 65536 - {len(evidence.encode('utf-8'))} + {delta}\n"
+        '_expected_text = "é" * (padding // 2) + "x" * (padding % 2)\n' + assign,
+    )
+    source = module_path.read_text(encoding="utf-8")
+    module_path.write_text(
+        source
+        + f"""
+def checked_generate(request):
+    if (request.json_schema["name"] == {recipe_id!r} and "REQUEST" in request.messages[1].content
+            and _expected_text not in request.messages[1].content):
+        raise RuntimeError("Evidence was trimmed")
+    return generate(request)
+model = from_function("fake:cli", checked_generate)
+""",
+        encoding="utf-8",
+    )
+    result = run_calibration(tmp_path, module_path)
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    if delta >= 0:
+        assert result.returncode != 0
+        assert ("projected request" if delta == 0 else "evidence has 65537") in report["error"]
+        assert not (tmp_path / "freeze.json").exists()
+        assert not module_path.with_suffix(".calls").exists()
+    else:
+        assert result.returncode == 0, result.stderr
+        assert report["complete"]
 
 
 @pytest.mark.parametrize(
@@ -300,6 +363,8 @@ def test_non_target_span_mapping_is_preflighted_before_calls(
         "conversation-turn-reference-coverage",
         "conversation-turn-context-relevance",
         "conversation-tool-use",
+        "summary-quality",
+        "instruction-following",
     ],
 )
 def test_oversized_projected_request_is_refused_before_freeze(
@@ -601,7 +666,7 @@ def test_null_plan_quality_spans_are_absent_in_both_splits(tmp_path: Path) -> No
     assert quality["n"] == 6
     assert not quality["errors"]
     assert (tmp_path / "freeze.json").exists()
-    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 156
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 168
 
 
 @pytest.mark.parametrize(
@@ -692,7 +757,7 @@ model = from_function("fake:cli", checked_generate)
         assert result.returncode == 0, result.stderr
         assert report["complete"]
         assert (
-            len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 156
+            len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 168
         )
     else:
         assert result.returncode != 0
@@ -741,7 +806,7 @@ def test_supplied_dataclass_model_imports_and_writes_a_complete_report(tmp_path:
     assert result.returncode == 0, result.stderr
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert report["complete"]
-    assert len(report["reports"]) == 26
+    assert len(report["reports"]) == 28
     coverage = next(item for item in report["reports"] if item["id"] == "conversation-tool-use")[
         "coverage"
     ]
@@ -753,7 +818,7 @@ def test_supplied_dataclass_model_imports_and_writes_a_complete_report(tmp_path:
         "caseId": "conversation-tool-use-01::a3",
         "verdict": True,
     }
-    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 156
+    assert len(module_path.with_suffix(".calls").read_text(encoding="utf-8").splitlines()) == 168
 
 
 @pytest.mark.parametrize("kind", ["file", "directory"])
@@ -787,7 +852,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
     assert result.returncode != 0
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert "Calibration is incomplete" in report["error"]
-    assert len(report["completed"]) == 26
+    assert len(report["completed"]) == 28
     frozen = json.loads((tmp_path / "freeze.json").read_text(encoding="utf-8"))
     assert report["split"] == "development"
     assert report["model"] == frozen["model"] == "fake:cli"
@@ -800,7 +865,7 @@ def test_saved_incomplete_report_survives_unreadable_model_replies(tmp_path: Pat
         }
     )
     assert report["recipes"] == frozen["recipes"]
-    assert len(report["recipes"]) == 26
+    assert len(report["recipes"]) == 28
     templates = {
         "conversation-turn-faithfulness": "rag-faithfulness",
         "conversation-turn-context-ranking": "rag-context-ranking",

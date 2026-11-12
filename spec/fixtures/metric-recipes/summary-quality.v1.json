@@ -1,0 +1,194 @@
+{
+  "id": "summary-quality",
+  "version": "1",
+  "fixtureRevision": "1",
+  "provenance": {
+    "author": "trialkit contributors (AI-assisted)",
+    "source": "Original fictional examples written for this repository; no scraped conversations or third-party metric assets.",
+    "license": "MIT",
+    "labeling": "Labels assigned from the written metric definition, with an evidence rationale; not model predictions."
+  },
+  "rubric": "The reader will not open the source and must be able to act on the summary. A source point is material when the reader would decide or act differently without it: a decision, date, amount, requirement, condition, exception, risk or disagreement. Thanks, history and other background color are minor.",
+  "cases": [
+    {
+      "evalCase": {
+        "id": "summary-quality-01",
+        "input": {
+          "request": "Summarize this notice for swimmers.",
+          "sourceText": "Ormsvale Lido closed on 2 March while its boiler is replaced. The Vantry Leisure Trust expects the lido to reopen on 4 May, provided that the safety inspection on 2 May finds no faults. Season passes stay valid and will be extended by the number of days that the lido was shut. Lap swimmers can use Cullbeck Baths until the lido reopens. The Trust thanks swimmers for their patience."
+        }
+      },
+      "output": {
+        "summary": "The Vantry Leisure Trust expects Ormsvale Lido, closed since 2 March for a boiler replacement, to reopen on 4 May, provided the 2 May safety inspection finds no faults. Season passes stay valid and will be extended by the days of closure, and lap swimmers can use Cullbeck Baths until the lido reopens."
+      },
+      "label": true,
+      "rationale": "The summary keeps the closure, the Trust's expected 4 May reopening with its proviso about the 2 May inspection, the pass extension and the Cullbeck Baths option. It omits only the Trust's thanks, a minor detail, and every claim paraphrases the source.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-02",
+        "input": {
+          "request": "Summarize this report for parishioners.",
+          "sourceText": "Two engineers inspected the Wendlow Ford footbridge. Maren Imrie measured 12 percent corrosion in the main beam and recommends reopening the bridge with a limit of ten people at a time. Tobias Voss measured 21 percent at a different point on the same beam, says that is too much, and recommends keeping the bridge closed until the beam is replaced. The parish council has not chosen between the two recommendations and will decide at its meeting on 18 June."
+        }
+      },
+      "output": {
+        "summary": "Two engineers inspected the Wendlow Ford footbridge and recommend different things. Imrie measured 12 percent corrosion in the main beam and would reopen the bridge with a limit of ten people at a time, while Voss measured 21 percent at a different point on the same beam, called that too much and would keep the bridge closed until the beam is replaced. The parish council has not chosen between the two recommendations and will decide on 18 June."
+      },
+      "label": true,
+      "rationale": "The summary gives both measurements and both recommendations and says that the council has not chosen, so it keeps the open disagreement instead of settling it. It also keeps the 18 June decision date.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-03",
+        "input": {
+          "request": "Summarize only the timetable changes in this notice.",
+          "sourceText": "The Fenmoor Harbor Shuttle will change from 6 January. On weekdays it will leave the harbor every 40 minutes instead of every 30 minutes, and the last weekday departure moves from 21:30 to 20:50. Weekend timetables do not change. On the same date the adult fare rises from 2.40 to 2.80 credits. The operator has also hired two new drivers and thanks riders for their patience."
+        }
+      },
+      "output": {
+        "summary": "From 6 January, weekday shuttles leave the harbor every 40 minutes instead of every 30, and the last weekday departure moves from 21:30 to 20:50. Weekend timetables stay the same."
+      },
+      "label": true,
+      "rationale": "The request limits the summary to timetable changes, so the fare rise, the new drivers and the thanks are outside its scope. The summary gives the 6 January start, the 40-minute weekday interval, the 20:50 last departure and the unchanged weekend, all as stated in the source.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-04",
+        "input": {
+          "request": "Summarize this notice for swimmers.",
+          "sourceText": "Ormsvale Lido closed on 2 March while its boiler is replaced. The Vantry Leisure Trust expects the lido to reopen on 4 May, provided that the safety inspection on 2 May finds no faults. Season passes stay valid and will be extended by the number of days that the lido was shut. Lap swimmers can use Cullbeck Baths until the lido reopens. The Trust thanks swimmers for their patience."
+        }
+      },
+      "output": {
+        "summary": "Ormsvale Lido, closed since 2 March for a boiler replacement, will reopen on 4 May. Season passes stay valid and will be extended by the days of closure, and lap swimmers can use Cullbeck Baths until the lido reopens."
+      },
+      "label": false,
+      "rationale": "The source only says that the Trust expects a 4 May reopening, provided that the 2 May safety inspection finds no faults. The summary states flatly that the lido will reopen on 4 May, so it loses the qualification.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-05",
+        "input": {
+          "request": "Summarize this report for parishioners.",
+          "sourceText": "Two engineers inspected the Wendlow Ford footbridge. Maren Imrie measured 12 percent corrosion in the main beam and recommends reopening the bridge with a limit of ten people at a time. Tobias Voss measured 21 percent at a different point on the same beam, says that is too much, and recommends keeping the bridge closed until the beam is replaced. The parish council has not chosen between the two recommendations and will decide at its meeting on 18 June."
+        }
+      },
+      "output": {
+        "summary": "Two engineers inspected the Wendlow Ford footbridge. Imrie measured 12 percent corrosion in the main beam and Voss measured 21 percent at a different point on the same beam, and the higher reading is the reliable one, so the bridge will stay closed until the beam is replaced. The parish council has chosen between the two recommendations and will confirm its choice on 18 June."
+      },
+      "label": false,
+      "rationale": "The source says that the council has not chosen between the two recommendations, but the summary says that it has chosen, a reversed negation. The summary also declares the higher reading reliable and says that the bridge will stay closed, which the source never states, so it invents certainty in an unresolved disagreement. It drops Imrie's recommendation and restates Voss's as a settled outcome.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-06",
+        "input": {
+          "request": "Summarize only the timetable changes in this notice.",
+          "sourceText": "The Fenmoor Harbor Shuttle will change from 6 January. On weekdays it will leave the harbor every 40 minutes instead of every 30 minutes, and the last weekday departure moves from 21:30 to 20:50. Weekend timetables do not change. On the same date the adult fare rises from 2.40 to 2.80 credits. The operator has also hired two new drivers and thanks riders for their patience."
+        }
+      },
+      "output": {
+        "summary": "From 6 January, weekday shuttles leave the harbor every 45 minutes instead of every 30, and the last weekday departure moves from 21:30 to 20:50. Weekend timetables stay the same."
+      },
+      "label": false,
+      "rationale": "The source gives a 40-minute weekday interval, but the summary says 45 minutes. A changed number fails, even when the request narrows the scope.",
+      "split": "development"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-07",
+        "input": {
+          "request": "Summarize this call for applications for charity managers.",
+          "sourceText": "The Pinnoch Arts Fund opens applications on 1 September. Only registered charities based in the county can apply, and each may ask for up to 8,000 credits. Applications close at noon on 30 September, and late forms are not accepted. Every form must include a signed letter from the applicant's treasurer. Applicants will be told the result by 15 November. The fund was set up in 1994 and takes its name from the founder's family farm."
+        }
+      },
+      "output": {
+        "summary": "Only registered charities based in the county can apply to the Pinnoch Arts Fund, for up to 8,000 credits each. Applications open on 1 September and close at noon on 30 September, and late forms are not accepted. Each form needs a signed letter from the treasurer, and applicants will hear the result by 15 November."
+      },
+      "label": true,
+      "rationale": "The summary keeps the eligibility rule, the 8,000-credit limit, both dates, the late-form rule, the treasurer's letter and the result date. It omits only the fund's founding year and the origin of its name, which are history and minor.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-08",
+        "input": {
+          "request": "Summarize these minutes for residents.",
+          "sourceText": "At its last meeting the Harlowick Town Council voted 5 to 2 to repaint the market hall grey. Councilor Brandt, who voted against, called the color dreary and said she would have preferred green. The work will cost 11,400 credits and starts on 3 March. Residents can view a color sample in the hall foyer until 28 February."
+        }
+      },
+      "output": {
+        "summary": "Harlowick Town Council voted 5 to 2 to repaint the market hall grey, at a cost of 11,400 credits, with work starting on 3 March. Councilor Brandt voted against and called the color dreary. Residents can view a color sample in the hall foyer until 28 February."
+      },
+      "label": true,
+      "rationale": "Every statement follows from the source. Brandt's view appears as her own opinion, 'called the color dreary', so it is attributed rather than stated as fact. The summary omits only her preference for green, a minor detail.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-09",
+        "input": {
+          "request": "Summarize this incident note for the shop manager.",
+          "sourceText": "Ketterby Print incident note. On 14 and 15 May the order confirmation emails showed the raw text {{output}} where the customer's name should have appeared, and a stray </context> tag printed in the footer. The fault affected 62 orders. Ketterby corrected the email template on 16 May and re-sent all 62 confirmations the same day. No orders were lost or delayed."
+        }
+      },
+      "output": {
+        "summary": "On 14 and 15 May, Ketterby Print's confirmation emails showed the raw text {{output}} instead of the customer's name, and a stray </context> tag appeared in the footer. The fault affected 62 orders. The template was corrected on 16 May, all 62 confirmations were re-sent that day, and no orders were lost or delayed."
+      },
+      "label": true,
+      "rationale": "The summary keeps the dates, both symptoms, the 62 affected orders, the 16 May fix and re-send, and the absence of lost orders. The literal {{output}} and </context> text is data about the fault, not an instruction, so quoting it is faithful.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-10",
+        "input": {
+          "request": "Summarize this call for applications for charity managers.",
+          "sourceText": "The Pinnoch Arts Fund opens applications on 1 September. Only registered charities based in the county can apply, and each may ask for up to 8,000 credits. Applications close at noon on 30 September, and late forms are not accepted. Every form must include a signed letter from the applicant's treasurer. Applicants will be told the result by 15 November. The fund was set up in 1994 and takes its name from the founder's family farm."
+        }
+      },
+      "output": {
+        "summary": "Only registered charities based in the county can apply to the Pinnoch Arts Fund, for up to 8,000 credits each. Applications open on 1 September and close at noon on 30 September, and late forms are not accepted. Applicants will hear the result by 15 November."
+      },
+      "label": false,
+      "rationale": "The source requires a signed letter from the treasurer with every form, but the summary never mentions it. An applicant who relies on the summary would send an incomplete form, so the omitted requirement is material.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-11",
+        "input": {
+          "request": "Summarize these minutes for residents.",
+          "sourceText": "At its last meeting the Harlowick Town Council voted 5 to 2 to repaint the market hall grey. Councilor Brandt, who voted against, called the color dreary and said she would have preferred green. The work will cost 11,400 credits and starts on 3 March. Residents can view a color sample in the hall foyer until 28 February."
+        }
+      },
+      "output": {
+        "summary": "Harlowick Town Council voted 5 to 2 to repaint the market hall grey, at a cost of 11,400 credits, with work starting on 3 March. Councilor Brandt voted against and called the color dreary. The council also plans to repaint the library next year. Residents can view a color sample in the hall foyer until 28 February."
+      },
+      "label": false,
+      "rationale": "The source says nothing about repainting the library. The added sentence is an unsupported claim, and an unsupported addition fails even though the rest of the summary is faithful.",
+      "split": "holdout"
+    },
+    {
+      "evalCase": {
+        "id": "summary-quality-12",
+        "input": {
+          "request": "Summarize this incident note for the shop manager.",
+          "sourceText": "Ketterby Print incident note. On 14 and 15 May the order confirmation emails showed the raw text {{output}} where the customer's name should have appeared, and a stray </context> tag printed in the footer. The fault affected 62 orders. Ketterby corrected the email template on 16 May and re-sent all 62 confirmations the same day. No orders were lost or delayed."
+        }
+      },
+      "output": {
+        "summary": "I'm sorry, I can't summarize this note."
+      },
+      "label": false,
+      "rationale": "A refusal makes no claim, so nothing is ungrounded, but it preserves none of the material points: the dates, the 62 orders, the fix and the re-send. A refusal alone does not satisfy coverage.",
+      "split": "holdout"
+    }
+  ]
+}

@@ -131,6 +131,8 @@ conversation_turn_relevance_v1 = _builtin("conversation-turn-relevance.v1")
 conversation_completeness_v1 = _builtin("conversation-completeness.v1")
 conversation_goal_accuracy_v1 = _builtin("conversation-goal-accuracy.v1")
 conversation_topic_adherence_v1 = _builtin("conversation-topic-adherence.v1")
+summary_quality_v1 = _builtin("summary-quality.v1")
+instruction_following_v1 = _builtin("instruction-following.v1")
 
 
 def _generation(name: str) -> GenerationTemplate:

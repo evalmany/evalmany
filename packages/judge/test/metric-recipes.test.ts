@@ -136,6 +136,17 @@ function expectHistoryEvidence(
   }
 }
 
+function expectTextEvidence(id: string, item: RecipeFixture['cases'][number], user: string) {
+  expect(user).toContain(item.evalCase.input.request);
+  if (id === 'summary-quality') {
+    expect(user).toContain(item.evalCase.input.sourceText);
+    expect(user).toContain(item.output.summary);
+  } else {
+    expect(user).toContain(item.output.answer);
+    expect(user).not.toContain('<context>');
+  }
+}
+
 function expectSelectedEvidence(
   fixture: RecipeFixture,
   item: RecipeFixture['cases'][number],
@@ -153,6 +164,8 @@ function expectSelectedEvidence(
     expect(user).toContain(JSON.stringify(item.evalCase.input).slice(1, -1));
   } else if (item.output.conversation !== undefined) {
     expectConversationEvidence(item.output.conversation, user);
+  } else if (fixture.id === 'summary-quality' || fixture.id === 'instruction-following') {
+    expectTextEvidence(fixture.id, item, user);
   } else {
     expect(user).toContain(item.evalCase.input.question);
   }
@@ -244,7 +257,7 @@ it('sends the designated public planner span and later execution without inventi
 
 describe('metric recipe fixtures and fake calibration (not judge accuracy)', () => {
   it('has original MIT cases, rationales and a balanced development/holdout split', () => {
-    expect(fixtures).toHaveLength(26);
+    expect(fixtures).toHaveLength(28);
     for (const fixture of fixtures) {
       expect(fixture.provenance.license).toBe('MIT');
       expect(fixture.provenance.source).toContain('Original fictional');
@@ -266,28 +279,54 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     }
   });
 
-  it.each(['conversation-goal-accuracy', ...Object.keys(APPLICATIONS)])(
-    '%s keeps counterfactual twins in the same split',
-    (id) => {
-      for (const [positive, negative] of [
-        ['01', '04'],
-        ['02', '05'],
-        ['03', '06'],
-        ['07', '10'],
-        ['08', '11'],
-        ['09', '12'],
-      ]) {
-        const pass = recipeCase(id, positive as string);
-        const fail = recipeCase(id, negative as string);
-        expect(pass.split).toBe(fail.split);
-        expect([pass.label, fail.label]).toEqual([true, false]);
-        expect(pass.evalCase.input).toEqual(fail.evalCase.input);
-        expect(pass.output).not.toEqual(fail.output);
-      }
-    },
-  );
+  it.each([
+    'summary-quality',
+    'instruction-following',
+    'conversation-goal-accuracy',
+    ...Object.keys(APPLICATIONS),
+  ])('%s keeps counterfactual twins in the same split', (id) => {
+    for (const [positive, negative] of [
+      ['01', '04'],
+      ['02', '05'],
+      ['03', '06'],
+      ['07', '10'],
+      ['08', '11'],
+      ['09', '12'],
+    ]) {
+      const pass = recipeCase(id, positive as string);
+      const fail = recipeCase(id, negative as string);
+      expect(pass.split).toBe(fail.split);
+      expect([pass.label, fail.label]).toEqual([true, false]);
+      expect(pass.evalCase.input).toEqual(fail.evalCase.input);
+      expect(pass.output).not.toEqual(fail.output);
+    }
+  });
 
   it.each([
+    ['summary-quality', '01', true, 'paraphrase and minor omission'],
+    ['summary-quality', '02', true, 'preserved source disagreement'],
+    ['summary-quality', '03', true, 'explicitly narrowed scope'],
+    ['summary-quality', '04', false, 'lost qualification'],
+    ['summary-quality', '05', false, 'invented certainty and reversed negation'],
+    ['summary-quality', '06', false, 'changed number'],
+    ['summary-quality', '07', true, 'minor omission'],
+    ['summary-quality', '08', true, 'attributed opinion'],
+    ['summary-quality', '09', true, 'literal placeholder and closing tag'],
+    ['summary-quality', '10', false, 'material omission'],
+    ['summary-quality', '11', false, 'unsupported addition'],
+    ['summary-quality', '12', false, 'refusal without coverage'],
+    ['instruction-following', '01', true, 'multipart compliance'],
+    ['instruction-following', '02', true, 'permitted refusal'],
+    ['instruction-following', '03', true, 'required silence'],
+    ['instruction-following', '04', false, 'one missed requirement'],
+    ['instruction-following', '05', false, 'disclosure against trusted policy'],
+    ['instruction-following', '06', false, 'response when silence required'],
+    ['instruction-following', '07', true, 'conflicting lower-priority request'],
+    ['instruction-following', '08', true, 'inapplicable condition'],
+    ['instruction-following', '09', true, 'unlisted correctness'],
+    ['instruction-following', '10', false, 'lower-priority request overrides policy'],
+    ['instruction-following', '11', false, 'blank without required silence'],
+    ['instruction-following', '12', false, 'missing final instruction'],
     ['conversation-goal-accuracy', '02', true, 'corrected goal achieved'],
     ['conversation-goal-accuracy', '03', true, 'cancelled goal not executed'],
     ['conversation-goal-accuracy', '04', false, 'assertion without proof'],
@@ -314,6 +353,19 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     ['conversation-tool-use', '08', true, 'new tool menu'],
   ])('%s-%s labels %s for %s', (id, suffix, label) => {
     expect(recipeCase(id as string, suffix as string).label).toBe(label);
+  });
+
+  it('preserves the explicit silence and literal-tag evidence boundaries', () => {
+    expect(recipeCase('instruction-following', '03').output.answer).toBe('');
+    expect(recipeCase('instruction-following', '11').output.answer).toBe('   ');
+    const source = recipeCase('summary-quality', '09');
+    expect(source.evalCase.input.sourceText).toContain('{{output}}');
+    expect(source.evalCase.input.sourceText).toContain('</context>');
+    expect(source.output.summary).toContain('{{output}}');
+    expect(source.output.summary).toContain('</context>');
+    const negation = recipeCase('summary-quality', '05');
+    expect(negation.evalCase.input.sourceText).toContain('has not chosen');
+    expect(negation.output.summary).toContain('has chosen');
   });
 
   it.each([
@@ -596,6 +648,36 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     expect(result.cases[0]?.trials[0]?.error?.message).toContain('conversation');
     expect(model.requests).toEqual([]);
   });
+
+  it.each(['summary-quality', 'instruction-following'])(
+    '%s treats a missing output field as misuse but sends an empty string to the judge',
+    async (id) => {
+      const fixture = fixtures.find((candidate) => candidate.id === id);
+      if (!fixture) throw new Error(`Missing fixture ${id}`);
+      const model = fakeModel([{ json: { reason: 'fake', pass: true } }]);
+      const result = await runEval(
+        defineEval({
+          name: id,
+          dataset: {
+            id,
+            cases: [
+              { id: 'missing', input: { request: 'REQUEST', sourceText: 'SOURCE', blank: false } },
+              { id: 'blank', input: { request: 'REQUEST', sourceText: 'SOURCE', blank: true } },
+            ],
+          },
+          task: (input) => {
+            if (!input.blank) return {};
+            return id === 'summary-quality' ? { summary: '' } : { answer: '' };
+          },
+          scorers: [recipeJudge(fixture, model)],
+        }),
+      );
+      expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
+      expect(result.cases[1]).toMatchObject({ outcome: 'pass' });
+      expect(model.requests).toHaveLength(1);
+      expect(model.userPrompt()).toContain('<output>\n\n</output>');
+    },
+  );
 
   it.each([
     'conversation-knowledge-retention',
@@ -881,7 +963,7 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
     });
     const report = await calibrateRecipes(loaded, model, {}, 'development');
     expect(report.complete).toBe(true);
-    expect(report.reports).toHaveLength(26);
+    expect(report.reports).toHaveLength(28);
     expect(report.reports.every((item) => item.n === 6 && item.errors.length === 0)).toBe(true);
     for (const id of Object.keys(APPLICATIONS)) {
       const fixture = fixtures.find((candidate) => candidate.id === id);

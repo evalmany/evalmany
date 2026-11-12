@@ -73,6 +73,8 @@ ROOT = Path(__file__).resolve().parents[3]
                 "rag-reference-coverage.v1.json",
                 "context-alignment.v1.json",
                 "citation-grounding.v1.json",
+                "summary-quality.v1.json",
+                "instruction-following.v1.json",
             },
         ),
     ],

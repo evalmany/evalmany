@@ -36,6 +36,7 @@ import {
   conversationText,
   conversationTopicAdherenceV1,
   conversationTurnRelevanceV1,
+  instructionFollowingV1,
   type JudgeTemplate,
   type LabeledOutput,
   ragAnswerRelevanceV1,
@@ -45,6 +46,7 @@ import {
   ragFaithfulnessV1,
   ragReferenceCoverageV1,
   rubricJudge,
+  summaryQualityV1,
   trajectoryJudge,
 } from '@trialkit/judge';
 
@@ -55,6 +57,8 @@ interface Turn {
 
 interface RecipeInput {
   question?: string;
+  request?: string;
+  sourceText?: string;
   history?: Turn[];
   idealContexts?: string[];
   task?: string | undefined;
@@ -69,6 +73,7 @@ interface RecipeOutput {
   sources?: string;
   retrievedContexts?: string[];
   plan?: string;
+  summary?: string;
   conversation?: Conversation;
 }
 
@@ -379,6 +384,21 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
     output: (output: RecipeOutput) => output.answer,
   };
   switch (fixture.id) {
+    case 'summary-quality':
+      return rubricJudge({
+        ...common,
+        template: summaryQualityV1,
+        input: (input: RecipeInput) => input.request,
+        context: (evalCase) => evalCase.input.sourceText,
+        output: (output: RecipeOutput) => output.summary,
+      });
+    case 'instruction-following':
+      return rubricJudge({
+        ...common,
+        template: instructionFollowingV1,
+        input: (input: RecipeInput) => input.request,
+        output: (output: RecipeOutput) => output.answer,
+      });
     case 'rag-faithfulness':
     case 'conversation-turn-faithfulness':
       return rubricJudge({
@@ -486,7 +506,7 @@ export function recipeJudge(fixture: RecipeFixture, model: ModelClient, settings
 
 export async function readFixtures() {
   const files = (await readdir(fixtureDirectory)).filter((file) => file.endsWith('.json')).sort();
-  if (files.length !== 26) throw new Error('Expected all twenty-six metric recipe fixtures');
+  if (files.length !== 28) throw new Error('Expected all twenty-eight metric recipe fixtures');
   return Promise.all(
     files.map(async (file) => {
       const bytes = await readFile(new URL(file, fixtureDirectory));
@@ -525,6 +545,8 @@ const TEMPLATES: Record<string, JudgeTemplate> = {
   'conversation-turn-reference-coverage': ragReferenceCoverageV1,
   'conversation-turn-context-relevance': ragContextRelevanceV1,
   'conversation-tool-use': agentToolAppropriatenessV1,
+  'summary-quality': summaryQualityV1,
+  'instruction-following': instructionFollowingV1,
 };
 
 function templateOf(id: string): JudgeTemplate {
@@ -746,11 +768,52 @@ function validateTurnCase(id: string, item: RecipeCase, encoder: TextEncoder): v
   }
 }
 
+function validateTextRecipe(id: string, item: RecipeCase, encoder: TextEncoder): void {
+  const input = item.evalCase.input;
+  const output = item.output;
+  if (!isPlainObject(input)) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs a string request`);
+  }
+  const { request, sourceText } = input;
+  if (typeof request !== 'string') {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs a string request`);
+  }
+  if (!isPlainObject(output)) {
+    throw new TypeError(`${id}: ${item.evalCase.id} needs an output object`);
+  }
+  const { summary, answer } = output;
+  let evidence: object;
+  if (id === 'summary-quality') {
+    if (!request.trim() || typeof sourceText !== 'string' || !sourceText.trim()) {
+      throw new TypeError(`${id}: ${item.evalCase.id} needs a non-blank request and sourceText`);
+    }
+    if (typeof summary !== 'string') {
+      throw new TypeError(`${id}: ${item.evalCase.id} needs a string summary`);
+    }
+    evidence = { input: request, context: sourceText, output: summary };
+  } else {
+    if (typeof answer !== 'string') {
+      throw new TypeError(`${id}: ${item.evalCase.id} needs a string answer`);
+    }
+    evidence = { input: request, output: answer };
+  }
+  const bytes = encoder.encode(canonicalJson(evidence)).byteLength;
+  if (bytes > MAX_CONTEXT_BYTES) {
+    throw new RangeError(
+      `${id}: ${item.evalCase.id} evidence has ${bytes} UTF-8 bytes (limit ${MAX_CONTEXT_BYTES})`,
+    );
+  }
+}
+
 function validateFixtureCase(
   id: string,
   item: RecipeFixture['cases'][number],
   encoder: TextEncoder,
 ): void {
+  if (id === 'summary-quality' || id === 'instruction-following') {
+    validateTextRecipe(id, item, encoder);
+    return;
+  }
   if (TURN_RECIPES.includes(id)) {
     validateTurnCase(id, item, encoder);
     return;
@@ -783,7 +846,7 @@ async function validateFixtures(
   fixtures: readonly LoadedRecipe[],
   settings: Settings,
 ): Promise<void> {
-  if (fixtures.length !== 26) throw new Error('Expected all twenty-six metric recipe fixtures');
+  if (fixtures.length !== 28) throw new Error('Expected all twenty-eight metric recipe fixtures');
   const ids = fixtures.map(({ fixture }) => fixture.id);
   if (new Set(ids).size !== ids.length || ids.some((id) => !Object.hasOwn(TEMPLATES, id))) {
     throw new Error('Expected one fixture for each known metric recipe');

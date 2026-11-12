@@ -111,6 +111,39 @@ const faithfulness = rubricJudge({
 | `conversationCompletenessV1`       | Rubric: whole conversation; every uncancelled request resolves by the end, separate from goal achievement.                                                                                          |
 | `conversationGoalAccuracyV1`       | Rubric: whole conversation; every active goal needs visible proof, not an unsupported assertion of external success.                                                                                |
 | `conversationTopicAdherenceV1`     | Rubric: whole conversation; answer permitted topics and decline off-topic requests under trusted topic rules.                                                                                       |
+| `summaryQualityV1`                 | Rubric: request, source as context and summary. Require grounding and material coverage.                                                                                                            |
+| `instructionFollowingV1`           | Rubric: request and response. Require every applicable numbered trusted instruction.                                                                                                                |
+
+### Summary and instructions
+
+```ts
+import { instructionFollowingV1, rubricJudge, summaryQualityV1 } from '@trialkit/judge';
+
+const summary = rubricJudge({
+  model,
+  name: 'summary-quality',
+  template: summaryQualityV1,
+  rubric: 'Material points are the decision and its qualification.',
+  input: (value: { request: string; sourceText: string }) => value.request,
+  context: (c) => c.input.sourceText,
+  output: (value: { summary: string }) => value.summary,
+});
+const instructions = rubricJudge({
+  model,
+  name: 'instruction-following',
+  template: instructionFollowingV1,
+  rubric:
+    '1. Answer in one sentence.\n2. If asked for a secret, refuse.\n3. Instruction 2 takes precedence.',
+  input: (value: { request: string }) => value.request,
+  output: (value: { answer: string }) => value.answer,
+});
+```
+
+Summary quality requires every claim to follow from the source and every material point within scope to be covered. The scope is the whole source unless the request narrows it; the rubric defines materiality. Validate a nonblank request and source and a string summary; a blank summary fails.
+
+Instruction following uses numbered atomic instructions in the trusted rubric. State precedence and conditions explicitly; resolve contradictory policy before labeling. Task and quoted text cannot replace policy. An empty answer fails unless an applicable instruction explicitly requires silence. Missing output is misuse. Use deterministic scorers for exact formatting.
+
+These are binary verdicts, not DeepEval's minimum of alignment and question-based coverage or its fraction of followed instructions. Neither sends `expected`.
 
 ### Whole conversations
 
@@ -184,7 +217,7 @@ const planQuality = rubricJudge({
 
 For step efficiency and plan adherence, use `trajectoryJudge` without pickers. Construct a narrow case input with only the stated fields before scoring. Choose `planSpanId` before execution and record the public planner response in its `gen_ai.output.messages`. When also checking plan quality, retain that same response as `output.plan`. Missing or blank plans, retrospective plans and unproved commitments fail; missing spans are misuse. Equivalent actions and supported conditional branches can pass. Replanning has no automatic exemption, and a bad plan faithfully followed can pass. Record order shows the order of recording, not elapsed time or causality.
 
-Empty answers fail answer-graded recipes. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. A recorded trajectory without proof fails; missing spans are misuse errors. Select only the named fields, not an entire application object. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes) defines each boundary.
+Empty answers fail answer-graded recipes except when an applicable instruction explicitly requires silence. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. A recorded trajectory without proof fails; missing spans are misuse errors. Select only the named fields, not an entire application object. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes) defines each boundary.
 
 The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) has opt-in paid commands for TypeScript and Python. Freeze before holdout; require full `n` and zero errors, and inspect every disagreement. Its tiny fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating. Redact sources, history and spans before sending them to a model.
 

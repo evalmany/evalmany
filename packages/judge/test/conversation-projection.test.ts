@@ -229,3 +229,52 @@ it('scores each projected tool decision in a separate test-form child trial', as
   expect(model.requests[1]?.messages[1]?.content).not.toContain('"spanId":"call1"');
   expect(model.requests[2]?.messages[1]?.content).not.toContain('"spanId":"dec2"');
 });
+
+it.each(['summary-quality', 'instruction-following'])(
+  '%s preserves the complete request at the exact byte limit',
+  async (id) => {
+    const item = {
+      evalCase: { id: 'text', input: { request: 'REQUEST', sourceText: 'SOURCE' } },
+      output: { summary: 'SUMMARY', answer: 'ANSWER' },
+      label: true,
+    } as RecipeFixture['cases'][number];
+    const fixture = { id, rubric: 'Assess.', cases: [item] } as RecipeFixture;
+    const model = fakeModel([{ json: { reason: 'ok', pass: true } }]);
+    expect((await calibrate(recipeJudge(fixture, model), [item])).errors).toEqual([]);
+    const size = new TextEncoder().encode(canonicalJson(model.requests[0])).byteLength;
+    const padding = 65536 - size;
+    fixture.rubric += 'é'.repeat(Math.floor(padding / 2)) + 'x'.repeat(padding % 2);
+    await expect(preflightRequests(fixture, {})).resolves.toBeUndefined();
+    fixture.rubric += 'x';
+    await expect(preflightRequests(fixture, {})).rejects.toThrow('projected request has 65537');
+  },
+);
+
+it.each(['summary-quality', 'instruction-following'])(
+  '%s scores selected fields in test form without sending private fields',
+  async (id) => {
+    const model = fakeModel([{ json: { reason: 'ok', pass: true } }]);
+    const fixture = { id, rubric: '1. Assess the selected evidence.' } as RecipeFixture;
+    const judge = recipeJudge(fixture, model);
+    const input = { request: 'REQUEST', sourceText: 'SOURCE', private: 'PRIVATE INPUT' };
+    const suite = createTestSuite(
+      id,
+      { task: () => ({ summary: 'SUMMARY', answer: 'ANSWER', private: 'PRIVATE OUTPUT' }) },
+      (evalIt) =>
+        evalIt(id, async ({ run, score }) => {
+          const result = await run(input);
+          await score(judge, result);
+        }),
+    );
+    const test = suite.tests[0];
+    if (!test) throw new Error('Missing test');
+    expect(await test.run()).toMatchObject({ status: 'pass' });
+    await suite.close();
+    expect(model.userPrompt()).toContain('REQUEST');
+    expect(model.userPrompt()).not.toContain('PRIVATE');
+    expect(model.userPrompt().includes('SOURCE')).toBe(id === 'summary-quality');
+    expect(model.userPrompt().includes('SUMMARY')).toBe(id === 'summary-quality');
+    expect(model.userPrompt().includes('ANSWER')).toBe(id === 'instruction-following');
+    expect(model.userPrompt()).not.toContain('<expected>');
+  },
+);
