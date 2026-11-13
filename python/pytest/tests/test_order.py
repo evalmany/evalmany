@@ -7,16 +7,16 @@ import textwrap
 import pytest
 
 from pytest_trialkit.runs import Declaration, SuiteRun
-from python.pytest.tests.support import declare, joined, read_run, run_module, verbose, write_module
-from trialkit.core import (
-    Dataset,
-    EvalCase,
-    EvalDefinition,
-    ScoreValue,
-    TrialContext,
-    rate,
-    scorer,
+from python.pytest.tests.support import (
+    declare,
+    exact,
+    joined,
+    read_run,
+    run_module,
+    verbose,
+    write_module,
 )
+from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext, rate
 
 # What a plugin for a random order does: it changes the order in `pytest_collection_modifyitems`.
 # This one puts the `set checks` tests first. Python sorts stable, so the other tests keep their
@@ -290,12 +290,6 @@ def test_a_retry_of_a_failed_test_gets_the_first_result_and_runs_nothing(
     assert len(run.of_type("TrialStarted")) == 1
     assert len(run.of_type("CheckCompleted")) == 1
     assert run.case("flaky-case")["outcome"] == "fail"
-
-
-@scorer(name="exact", version="1")
-def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-    passed = output == case.expected
-    return ScoreValue(1.0 if passed else 0.0, passed)
 
 
 def counting_declaration(calls: list[str]) -> Declaration:

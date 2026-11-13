@@ -7,16 +7,16 @@ import {
   capitals,
   eventOf,
   exact,
+  host,
+  LOG,
   metadataOf,
   onlyRun,
   recorder,
   runWith,
 } from './helpers.js';
 
-const host = 'http://mlflow.test';
 const GET_BY_NAME = '/api/2.0/mlflow/experiments/get-by-name';
 const CREATE_EXPERIMENT = '/api/2.0/mlflow/experiments/create';
-const LOG = '/api/2.0/mlflow/runs/log-batch';
 
 /** One case that passes, with a trace. Small, for the tests that are not about the metrics. */
 function tiny(name = 'tiny'): EvalDefinition<string, string, string> {

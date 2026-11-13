@@ -15,31 +15,25 @@ from typing import Any
 
 import pytest
 
-from python.pytest.tests.support import declare, read_runs, run_module, write_module
+from python.pytest.tests.support import (
+    declare,
+    echo,
+    exact,
+    read_runs,
+    run_module,
+    write_module,
+)
 from trialkit.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
     Event,
-    ScoreValue,
-    TrialContext,
     jsonl_file,
     rate,
-    scorer,
     start_run,
 )
 from trialkit.core.adapter import Suite, create_suite
 from trialkit.pytest import eval_suite
-
-
-@scorer(name="exact", version="1")
-def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-    passed = output == case.expected
-    return ScoreValue(1.0 if passed else 0.0, passed)
-
-
-async def echo(text: str, ctx: TrialContext) -> str:
-    return text
 
 
 def define(

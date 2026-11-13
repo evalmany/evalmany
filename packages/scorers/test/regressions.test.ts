@@ -1,13 +1,10 @@
-import { readFileSync } from 'node:fs';
 import type { Scorer } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
 import { editDistance, exact, numeric, schema, setMatch, toolCalls } from '../src/index.js';
-import { caseOf, scoreCase, scoreOf } from './helpers.js';
+import { caseOf, readFixture, scoreCase, scoreOf } from './helpers.js';
 
-const fixture = JSON.parse(
-  readFileSync(new URL('../../../spec/fixtures/scorers.json', import.meta.url), 'utf8'),
-) as {
+const fixture = readFixture<{
   cases: {
     why: string;
     scorer: string;
@@ -25,7 +22,7 @@ const fixture = JSON.parse(
     limit: number;
     message: string;
   }[];
-};
+}>('scorers.json');
 const factories: Record<
   'exact' | 'numeric' | 'setMatch' | 'editDistance',
   (options?: Record<string, unknown>) => Scorer<unknown, unknown, unknown>

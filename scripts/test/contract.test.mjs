@@ -1,8 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   capabilities,
   events,
@@ -28,17 +27,9 @@ import {
   runWorkspaces,
   staleCopies,
 } from '../contract.mjs';
+import { scratchFolders } from './helpers.mjs';
 
-const folders = [];
-afterEach(() => {
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
-
-function scratch() {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-contract-test-'));
-  folders.push(dir);
-  return dir;
-}
+const scratch = scratchFolders();
 
 describe('contract comparisons', () => {
   it('matches nested values and regular expressions without ignoring extra fields', () => {
@@ -101,7 +92,9 @@ describe('contract comparisons', () => {
   });
 
   it('distinguishes missing injected packages from stale builds', () => {
-    expect(staleCopies(scratch(), ['core'])).toEqual([expect.stringContaining('run pnpm install')]);
+    expect(staleCopies(scratch('trialkit-contract-test-'), ['core'])).toEqual([
+      expect.stringContaining('run pnpm install'),
+    ]);
   });
 
   it('shares bounded cause rendering and shard arguments across reporters', () => {
@@ -134,7 +127,7 @@ describe('contract comparisons', () => {
   });
 
   it('rejects a Jest shim whose actual engine is a different version', () => {
-    const root = scratch();
+    const root = scratch('trialkit-contract-test-');
     const install = (parent, name) => {
       const dir = join(parent, 'node_modules', name);
       mkdirSync(dir, { recursive: true });
@@ -228,7 +221,7 @@ describe('workspace execution', () => {
   });
 
   it('locks every selected workspace atomically and rolls back on a conflict', () => {
-    const root = scratch();
+    const root = scratch('trialkit-contract-test-');
     const dirs = ['a', 'b', 'c'].map((name) => join(root, name));
     for (const dir of dirs) mkdirSync(dir);
     const release = acquireWorkspaceLocks(dirs.slice(0, 2));

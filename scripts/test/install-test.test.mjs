@@ -1,7 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { symlinkSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import {
   assertSelfContained,
   cell,
@@ -11,27 +10,12 @@ import {
   noModelSdks,
   packedManifestProblems,
 } from '../install-test.mjs';
+import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // Each check of `install-test.mjs` gets an input that breaks it. A check that stops matching
 // would otherwise show only when a real violation landed.
 
-const folders = [];
-afterEach(() => {
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
-
-function scratch() {
-  const folder = mkdtempSync(join(tmpdir(), 'install-test-'));
-  folders.push(folder);
-  return folder;
-}
-
-function write(dir, files) {
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, name)), { recursive: true });
-    writeFileSync(join(dir, name), text);
-  }
-}
+const scratch = scratchFolders();
 
 describe('a cell of the table of compilers', () => {
   const SETTING = { name: 'node16, CommonJS app' };
@@ -40,8 +24,8 @@ describe('a cell of the table of compilers', () => {
 
   /** The cell for a compiler that is a script: `source` plays the part of `tsc`. */
   function run(source, esmOnly = [], timeoutMs = undefined) {
-    const dir = scratch();
-    write(dir, { 'tsc.mjs': source });
+    const dir = scratch('install-test-');
+    writeFiles(dir, { 'tsc.mjs': source });
     const compiler = { name: 'typescript', label: 'TypeScript 9.9.9', bin: join(dir, 'tsc.mjs') };
     const problems = [];
     const result = cell(compiler, SETTING, dir, esmOnly, problems, timeoutMs);
@@ -207,8 +191,8 @@ describe('the packed manifests', () => {
 
 describe('the report of a packed runner', () => {
   const report = (tests, errors = {}) => {
-    const dir = scratch();
-    write(dir, { 'runner-report.json': JSON.stringify({ tests, errors }) });
+    const dir = scratch('install-test-');
+    writeFiles(dir, { 'runner-report.json': JSON.stringify({ tests, errors }) });
     return join(dir, 'runner-report.json');
   };
   const passed = { name: 'packed pass > case', state: 'passed', errors: [] };
@@ -224,7 +208,7 @@ describe('the report of a packed runner', () => {
   });
 
   it('fails when the runner wrote no report', () => {
-    const missing = join(scratch(), 'runner-report.json');
+    const missing = join(scratch('install-test-'), 'runner-report.json');
 
     expect(() => checkConsumerReport(missing, 'jest', 'pass', 'packed pass', 'output')).toThrow(
       /jest pass eval wrote no runner report:\noutput/,
@@ -272,9 +256,9 @@ describe('the events of a packed runner', () => {
   });
   const completed = (ok = true) => ({ type: 'RunCompleted', summary: { ok } });
   const results = (...runs) => {
-    const dir = scratch();
+    const dir = scratch('install-test-');
     runs.forEach((events, index) => {
-      write(join(dir, 'eval-results'), {
+      writeFiles(join(dir, 'eval-results'), {
         [`run-${index}.jsonl`]: `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
       });
     });
@@ -294,7 +278,7 @@ describe('the events of a packed runner', () => {
   });
 
   it('fail when the runner wrote no results folder, or more than one run', () => {
-    const none = join(scratch(), 'eval-results');
+    const none = join(scratch('install-test-'), 'eval-results');
     const two = results([started, caseDone(), completed()], [started, caseDone(), completed()]);
 
     expect(() => checkConsumerEvents(none, 'vitest', 'pass')).toThrow(
@@ -318,26 +302,29 @@ describe('the events of a packed runner', () => {
 
 describe('a runner-only consumer', () => {
   it('has no model SDK: a copy in node_modules, or an entry of the pnpm store, fails', () => {
-    const clean = scratch();
-    write(clean, { 'node_modules/vitest/package.json': '{}', 'node_modules/.pnpm/vitest@5/x': '' });
+    const clean = scratch('install-test-');
+    writeFiles(clean, {
+      'node_modules/vitest/package.json': '{}',
+      'node_modules/.pnpm/vitest@5/x': '',
+    });
     expect(() => noModelSdks(clean)).not.toThrow();
 
-    const copy = scratch();
-    write(copy, { 'node_modules/openai/package.json': '{}' });
+    const copy = scratch('install-test-');
+    writeFiles(copy, { 'node_modules/openai/package.json': '{}' });
     expect(() => noModelSdks(copy)).toThrow('openai was installed in a runner-only consumer');
 
-    const stored = scratch();
-    write(stored, { 'node_modules/.pnpm/ai@6.0.1/node_modules/ai/package.json': '{}' });
+    const stored = scratch('install-test-');
+    writeFiles(stored, { 'node_modules/.pnpm/ai@6.0.1/node_modules/ai/package.json': '{}' });
     expect(() => noModelSdks(stored)).toThrow('ai@6.0.1 was pulled into a runner-only consumer');
   });
 });
 
 describe('a deployed project', () => {
   it('has no link that leads outside its folder', () => {
-    const outside = scratch();
-    const dir = scratch();
-    write(dir, { 'node_modules/inside/index.js': '' });
-    write(outside, { 'index.js': '' });
+    const outside = scratch('install-test-');
+    const dir = scratch('install-test-');
+    writeFiles(dir, { 'node_modules/inside/index.js': '' });
+    writeFiles(outside, { 'index.js': '' });
     // A junction needs no privilege on Windows; the other systems make a symbolic link.
     symlinkSync(join(dir, 'node_modules', 'inside'), join(dir, 'node_modules', 'near'), 'junction');
     expect(() => assertSelfContained(dir)).not.toThrow();

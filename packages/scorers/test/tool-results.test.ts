@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { defineEval, runEval, type Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { type ToolCall, type ToolCallsOptions, toolCalls } from '../src/index.js';
-import { caseOf, ctx, scoreOf } from './helpers.js';
+import { caseOf, ctx, readFixture, scoreOf } from './helpers.js';
 
 interface ResultCase {
   name: string;
@@ -17,13 +16,11 @@ interface ResultCase {
   outcome?: 'error';
 }
 
-const fixture = JSON.parse(
-  readFileSync(new URL('../../../spec/fixtures/tool-results.json', import.meta.url), 'utf8'),
-) as {
+const fixture = readFixture<{
   version: string;
   cases: ResultCase[];
   invalidOptions: { results: unknown; error: string }[];
-};
+}>('tool-results.json');
 
 const lookup: ToolCall = { name: 'lookup', result: 42 };
 

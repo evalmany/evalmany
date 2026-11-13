@@ -1,13 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { loadCassette, saveCassette } from '../src/node/index.js';
-import { ask, entryOf, json, numberedFetch, startServer } from './helpers.js';
+import { ask, entryOf, json, numberedFetch, startServer, tempFolder } from './helpers.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'trialkit-replay-'));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const dir = tempFolder('trialkit-replay-');
 
 describe('saveCassette and loadCassette', () => {
   it('write a cassette as JSON with two spaces of indent and a line feed at the end, and read it back', () => {

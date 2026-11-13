@@ -17,6 +17,10 @@ import {
   latestMetrics,
 } from './fake-mlflow.js';
 
+/** The address that every test gives the reporter, and the one request that the tests count most. */
+export const host = 'http://mlflow.test';
+export const LOG = '/api/2.0/mlflow/runs/log-batch';
+
 /** A reporter that keeps the events, so that a test knows the ids and the times of a real run. */
 export function recorder(): Reporter & { events: TrialkitEvent[] } {
   const events: TrialkitEvent[] = [];

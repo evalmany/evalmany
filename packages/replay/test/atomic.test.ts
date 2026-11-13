@@ -1,9 +1,9 @@
 import type * as Fs from 'node:fs';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { saveCassette } from '../src/node/index.js';
+import { tempFolder } from './helpers.js';
 
 const fault = vi.hoisted(() => ({ write: false, rename: false, cleanup: false }));
 vi.mock('node:fs', async (original) => {
@@ -28,17 +28,14 @@ vi.mock('node:fs', async (original) => {
   };
 });
 
-const folders: string[] = [];
 afterEach(() => {
   fault.write = false;
   fault.rename = false;
   fault.cleanup = false;
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
 function target(): { folder: string; path: string } {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-atomic-cassette-'));
-  folders.push(folder);
+  const folder = tempFolder('trialkit-atomic-cassette-');
   const path = join(folder, 'cassette.json');
   saveCassette(path, []);
   return { folder, path };

@@ -1,8 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import {
   entriesImportingPeer,
   packedFilesProblems,
@@ -12,30 +11,20 @@ import {
   rules,
   scanImports,
 } from '../verify-packages.mjs';
+import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // Each rule of `verify-packages.mjs` gets a package that breaks it. A rule that stops matching
 // would otherwise show only when a real violation landed.
 
 const REPOSITORY = 'https://github.com/lzehrung/trialkit';
 
-const roots = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
-function write(dir, files) {
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, name)), { recursive: true });
-    writeFileSync(join(dir, name), text);
-  }
-}
+const scratch = scratchFolders();
 
 /** A package that passes every rule, in a new `packages/thing`. Returns its folder and manifest. */
 function validPackage() {
-  const root = mkdtempSync(join(tmpdir(), 'verify-packages-'));
-  roots.push(root);
+  const root = scratch('verify-packages-');
   const dir = join(root, 'packages', 'thing');
-  write(dir, {
+  writeFiles(dir, {
     'README.md': '# @trialkit/thing\n\nSee [the guide](https://example.com/guide).\n',
     'dist/esm/index.js': 'export const a = 1;\n',
     'dist/esm/index.d.ts': 'export declare const a = 1;\n',
@@ -152,7 +141,9 @@ describe('the package rules', () => {
 
   it('find a README that is missing, and a link in it that npm cannot follow', () => {
     const { pkg, dir } = validPackage();
-    write(dir, { 'README.md': '# @trialkit/thing\n\nSee [the design](../../docs/design.md).\n' });
+    writeFiles(dir, {
+      'README.md': '# @trialkit/thing\n\nSee [the design](../../docs/design.md).\n',
+    });
 
     expect(problemsOf(pkg, dir)).toEqual([
       'README.md: link ../../docs/design.md is relative; write the https:// address',
@@ -164,7 +155,7 @@ describe('the package rules', () => {
 
   it('find a module that dist imports and the package does not declare as a peer', () => {
     const { pkg, dir } = validPackage();
-    write(dir, { 'dist/esm/index.js': "import 'left-pad';\nexport const a = 1;\n" });
+    writeFiles(dir, { 'dist/esm/index.js': "import 'left-pad';\nexport const a = 1;\n" });
 
     expect(problemsOf(pkg, dir)).toEqual([
       'dist imports left-pad, which is not a peer (in esm/index.js)',
@@ -173,7 +164,7 @@ describe('the package rules', () => {
 
   it('find a declaration file that references the types of a peer', () => {
     const { pkg, dir } = validPackage();
-    write(dir, {
+    writeFiles(dir, {
       'dist/esm/index.d.ts': "import type { Foo } from 'vitest';\nexport type A = Foo;\n",
     });
 
@@ -252,7 +243,7 @@ describe('the peer ranges', () => {
 describe('the imports of dist', () => {
   it('lists the modules that it imports, with the files, and skips built-ins and relative paths', () => {
     const { dir } = validPackage();
-    write(dir, {
+    writeFiles(dir, {
       'dist/esm/index.js': [
         "import { readFileSync } from 'node:fs';",
         "import path from 'path';",
@@ -276,14 +267,14 @@ describe('the imports of dist', () => {
   it('names the entries that cannot load without a peer, and no entry that imports a trialkit package', () => {
     const { dir, pkg } = validPackage();
 
-    write(dir, { 'dist/esm/index.js': "import '@trialkit/core';\n" });
+    writeFiles(dir, { 'dist/esm/index.js': "import '@trialkit/core';\n" });
     expect(entriesImportingPeer(dir, pkg)).toEqual([]);
 
-    write(dir, { 'dist/esm/index.js': "import 'vitest';\n" });
+    writeFiles(dir, { 'dist/esm/index.js': "import 'vitest';\n" });
     expect(entriesImportingPeer(dir, pkg)).toEqual(['@trialkit/thing']);
 
     // The entry reaches the peer through another file of the package.
-    write(dir, {
+    writeFiles(dir, {
       'dist/esm/index.js': "export * from './inner.js';\n",
       'dist/esm/inner.js': "import 'vitest';\n",
     });
@@ -293,9 +284,8 @@ describe('the imports of dist', () => {
 
 describe('the files of a tarball', () => {
   it('names each file that the package must hold and the tarball lacks', () => {
-    const root = mkdtempSync(join(tmpdir(), 'verify-packed-'));
-    roots.push(root);
-    write(root, { 'package/dist/esm/child.js': '', 'package/package.json': '{}' });
+    const root = scratch('verify-packed-');
+    writeFiles(root, { 'package/dist/esm/child.js': '', 'package/package.json': '{}' });
     execFileSync('tar', ['-czf', 'studio.tgz', 'package'], { cwd: root });
 
     const problems = packedFilesProblems({ name: '@trialkit/studio' }, join(root, 'studio.tgz'));
@@ -307,8 +297,7 @@ describe('the files of a tarball', () => {
   });
 
   it('reports a tarball that it cannot list', () => {
-    const root = mkdtempSync(join(tmpdir(), 'verify-packed-'));
-    roots.push(root);
+    const root = scratch('verify-packed-');
 
     const [problem] = packedFilesProblems({ name: '@trialkit/studio' }, join(root, 'missing.tgz'));
 
@@ -399,9 +388,8 @@ describe('the rules for a Python distribution', () => {
   });
 
   it('find a README that is missing or has a relative link', () => {
-    const root = mkdtempSync(join(tmpdir(), 'verify-python-'));
-    roots.push(root);
-    write(root, { 'README.md': 'See [the design](../../docs/design.md).\n' });
+    const root = scratch('verify-python-');
+    writeFiles(root, { 'README.md': 'See [the design](../../docs/design.md).\n' });
 
     expect(pythonProblems({ dir: root, readme: 'README.md' })).toEqual([
       'README.md: link ../../docs/design.md is relative; write the https:// address',

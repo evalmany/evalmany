@@ -1,4 +1,11 @@
+import { readFileSync } from 'node:fs';
 import type { EvalCase, Scorer, ScoreValue, TrialContext } from '@trialkit/core';
+
+/** The shared fixture `spec/fixtures/<name>`, parsed. The caller states its shape. */
+export function readFixture<T>(name: string): T {
+  const file = new URL(`../../../spec/fixtures/${name}`, import.meta.url);
+  return JSON.parse(readFileSync(file, 'utf8')) as T;
+}
 
 export const ctx: TrialContext = {
   caseId: 'case-1',

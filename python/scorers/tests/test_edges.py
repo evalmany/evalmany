@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import math
 import re
 from typing import Any, Literal, cast
 
 import pytest
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext, run_eval
+from python.scorers.tests.support import context, score_case
+from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
 from trialkit.core.errors import is_misuse
 from trialkit.scorers import (
     edit_distance,
@@ -21,14 +23,6 @@ from trialkit.scorers import (
     set_match,
     tool_calls,
 )
-
-
-def context() -> TrialContext:
-    return TrialContext("c", 1, lambda *_: None)
-
-
-def score(scorer: Any, case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> Any:
-    return scorer.score(case, output, ctx)
 
 
 def test_expected_pickers_validate_early_and_classify_dataset_errors() -> None:
@@ -48,14 +42,16 @@ def test_expected_pickers_validate_early_and_classify_dataset_errors() -> None:
 
 
 def test_picker_options_and_fixed_expected_null() -> None:
-    assert score(exact(expected=None), EvalCase("c", "q"), None, context()).passed
+    assert score_case(exact(expected=None), EvalCase("c", "q"), None, context()).passed
     scorer = exact(
         output=lambda output: output["text"],
         expected=lambda expected: expected["text"],
         ignore_case=True,
         trim=True,
     )
-    assert score(scorer, EvalCase("c", "q", {"text": "hi"}), {"text": " HI "}, context()).passed
+    assert score_case(
+        scorer, EvalCase("c", "q", {"text": "hi"}), {"text": " HI "}, context()
+    ).passed
 
 
 @pytest.mark.parametrize(
@@ -84,38 +80,38 @@ def test_bad_options_fail_at_creation(factory: Any) -> None:
     ("metric", "value"), [("precision", 2 / 3), ("recall", 0.5), ("f1", 4 / 7), ("jaccard", 0.4)]
 )
 def test_set_metrics(metric: Literal["f1", "jaccard", "precision", "recall"], value: float) -> None:
-    result = score(
+    result = score_case(
         set_match(metric=metric),
         EvalCase("c", "q", ["a", "b", "c", "d"]),
         ["a", "b", "x"],
         context(),
     )
     assert result.value == pytest.approx(value)
-    assert score(set_match(metric=metric), EvalCase("c", "q", []), [], context()).value == 1
-    assert score(set_match(metric=metric), EvalCase("c", "q", ["a"]), [], context()).value == 0
+    assert score_case(set_match(metric=metric), EvalCase("c", "q", []), [], context()).value == 1
+    assert score_case(set_match(metric=metric), EvalCase("c", "q", ["a"]), [], context()).value == 0
 
 
 def test_repeated_regex_and_unicode_distance() -> None:
     pattern = re.compile("ab")
     scorer = regex(pattern=pattern)
-    assert all(score(scorer, EvalCase("c", "q"), "xabx", context()).passed for _ in range(3))
-    assert score(
+    assert all(score_case(scorer, EvalCase("c", "q"), "xabx", context()).passed for _ in range(3))
+    assert score_case(
         edit_distance(), EvalCase("c", "q", "naive"), "naïve", context()
     ).value == pytest.approx(0.8)
     with pytest.raises(ValueError, match="10000 code points"):
-        score(edit_distance(), EvalCase("c", "q", ""), "😀" * 10001, context())
+        score_case(edit_distance(), EvalCase("c", "q", ""), "😀" * 10001, context())
 
 
 def test_tool_calls_modes_and_no_fallback_with_non_tool_span() -> None:
     want = [{"name": "a"}, {"name": "b"}]
     actual = [{"name": "noise"}, {"name": "a"}, {"name": "b"}]
-    assert score(
+    assert score_case(
         tool_calls(order="in_order", expected=want), EvalCase("c", "q"), actual, context()
     ).passed
-    assert score(
+    assert score_case(
         tool_calls(order="any", expected=want), EvalCase("c", "q"), actual[::-1], context()
     ).passed
-    assert not score(tool_calls(expected=want), EvalCase("c", "q"), actual, context()).passed
+    assert not score_case(tool_calls(expected=want), EvalCase("c", "q"), actual, context()).passed
     ctx = context()
     ctx.span(
         {
@@ -125,7 +121,7 @@ def test_tool_calls_modes_and_no_fallback_with_non_tool_span() -> None:
             "status": "ok",
         }
     )
-    assert score(tool_calls(expected=[]), EvalCase("c", "q"), actual, ctx).passed
+    assert score_case(tool_calls(expected=[]), EvalCase("c", "q"), actual, ctx).passed
 
 
 def test_async_schema_validator() -> None:
@@ -133,8 +129,11 @@ def test_async_schema_validator() -> None:
         return {"value": value} if value else {"issues": [{"message": "empty"}]}
 
     scorer = schema(schema=validate)
-    result = asyncio.run(score(scorer, EvalCase("c", "q"), "", context()))
+    case: EvalCase[Any, Any] = EvalCase("c", "q")
+    assert inspect.isawaitable(scorer.score(case, "", context()))
+    result = score_case(scorer, case, "", context())
     assert not result.passed
+    assert result.reason is not None
     assert "empty" in result.reason
 
 

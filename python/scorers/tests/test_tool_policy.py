@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import math
-from pathlib import Path
 from typing import Any
 
 import pytest
 
+from python.scorers.tests.support import context, read_fixture
 from trialkit.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
 from trialkit.scorers import tool_policy
 
-ROOT = Path(__file__).resolve().parents[3]
-FIXTURE = json.loads((ROOT / "spec/fixtures/trajectory-policy.json").read_text(encoding="utf-8"))
+FIXTURE = read_fixture("trajectory-policy.json")
 OPTIONS = {"maxCalls": "max_calls", "allowRepeated": "allow_repeated"}
 MODEL: Span = {
     "name": "chat",
@@ -41,7 +39,7 @@ def _lookup(span_id: str) -> Span:
 def test_shared_policy_verdicts(row: dict[str, Any]) -> None:
     judge: Any = tool_policy(**_options(row["options"]))
     assert judge.version == FIXTURE["version"]
-    ctx = TrialContext("case", 1, lambda *_: None)
+    ctx = context("case")
     for span in row.get("spans", []):
         ctx.span(span)
     if "error" in row:
@@ -87,7 +85,7 @@ def test_forbidden_snapshot_and_integral_float_limit() -> None:
     forbidden = ["lookup"]
     judge: Any = tool_policy(name="safe-tools", forbidden=forbidden, max_calls=1.0)
     forbidden.clear()
-    ctx = TrialContext("case", 1, lambda *_: None)
+    ctx = context("case")
     ctx.span(_lookup("tool"))
     result = judge.score(EvalCase("case", "question"), None, ctx)
     assert judge.name == "safe-tools"
@@ -100,7 +98,7 @@ def test_allowed_snapshot_and_tuple() -> None:
     allowed = ["lookup"]
     judge: Any = tool_policy(allowed=allowed)
     allowed[:] = ["delete"]
-    ctx = TrialContext("case", 1, lambda *_: None)
+    ctx = context("case")
     ctx.span(_lookup("tool"))
     result = judge.score(EvalCase("case", "question"), None, ctx)
     assert (result.value, result.passed, result.reason) == (1, True, "allowed 1 tool calls")
@@ -123,7 +121,7 @@ def test_none_allowlist_is_omitted() -> None:
     with pytest.raises(TypeError, match="at least one restriction"):
         tool_policy(allowed=None)
     judge: Any = tool_policy(allowed=None, max_calls=1)
-    ctx = TrialContext("case", 1, lambda *_: None)
+    ctx = context("case")
     ctx.span(_lookup("tool"))
     assert judge.score(EvalCase("case", "question"), None, ctx).passed is True
 

@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { defineEval, runEval, type Span } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { type ToolPolicyOptions, toolPolicy } from '../src/index.js';
-import { caseOf, ctx } from './helpers.js';
+import { caseOf, ctx, readFixture } from './helpers.js';
 
 interface PolicyCase {
   name: string;
@@ -13,13 +12,11 @@ interface PolicyCase {
   error?: string;
 }
 
-const fixture = JSON.parse(
-  readFileSync(new URL('../../../spec/fixtures/trajectory-policy.json', import.meta.url), 'utf8'),
-) as {
+const fixture = readFixture<{
   version: string;
   cases: PolicyCase[];
   invalidOptions: { options: ToolPolicyOptions; error: string; type?: string }[];
-};
+}>('trajectory-policy.json');
 
 const modelSpan: Span = {
   name: 'chat',

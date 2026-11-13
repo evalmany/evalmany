@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import { dataFiles, findLocalPath, localPathProblems } from '../local-paths.mjs';
+import { scratchFolders, writeFiles } from './helpers.mjs';
 
 describe('findLocalPath', () => {
   it.each([
@@ -50,24 +50,11 @@ describe('findLocalPath', () => {
   });
 });
 
-/** A folder for a test, removed after it. */
-function scratch() {
-  const folders = [];
-  afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-  });
-  return (prefix) => {
-    const folder = mkdtempSync(join(tmpdir(), prefix));
-    folders.push(folder);
-    return folder;
-  };
-}
+const scratch = scratchFolders();
 
 describe('localPathProblems', () => {
-  const folder = scratch();
-
   it('names each file that holds a local path, with the line, and no other file', () => {
-    const root = folder('local-paths-');
+    const root = scratch('local-paths-');
     writeFileSync(join(root, 'clean.json'), '{"url":"https://example.com/home/"}\n');
     writeFileSync(join(root, 'stack.jsonl'), '{"a":1}\n{"stack":"at /home/ada/a.js:1:2"}\n');
     writeFileSync(join(root, 'drive.json'), '{\n  "cwd": "E:/git repos/x"\n}\n');
@@ -79,15 +66,10 @@ describe('localPathProblems', () => {
 });
 
 describe('dataFiles', () => {
-  const folder = scratch();
-
-  function write(root, file, text = '{}\n') {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
+  const write = (root, file, text = '{}\n') => writeFiles(root, { [file]: text });
 
   it('lists the tracked and the new JSON and JSON Lines files of examples/ and spec/ only', () => {
-    const root = folder('data-files-');
+    const root = scratch('data-files-');
     execFileSync('git', ['init', '--quiet'], { cwd: root });
     write(root, '.gitignore', 'ignored.json\n');
     write(root, 'spec/kept.json');
@@ -102,7 +84,7 @@ describe('dataFiles', () => {
   });
 
   it('throws when Git lists no such file, so that a check never passes on nothing', () => {
-    const root = folder('data-files-');
+    const root = scratch('data-files-');
     execFileSync('git', ['init', '--quiet'], { cwd: root });
     expect(() => dataFiles(root)).toThrow(/lists no JSON file/);
   });

@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from pytest_trialkit.runs import DECLARATION_ATTRIBUTE, Declaration
-from trialkit.core import EvalDefinition
+from trialkit.core import EvalCase, EvalDefinition, ScoreValue, TrialContext, scorer
 from trialkit.pytest import eval_suite
 
 # The start of each test module that `run_module` writes.
@@ -84,6 +84,18 @@ def define(*cases, name="demo", **fields):
         **fields,
     )
 '''
+
+
+@scorer(name="exact", version="1")
+def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
+    """The scorer for the tests that build an eval in this process: the output equals `expected`."""
+    passed = output == case.expected
+    return ScoreValue(1.0 if passed else 0.0, passed)
+
+
+async def echo(text: str, ctx: TrialContext) -> str:
+    """The task for the tests that build an eval in this process: it answers its input."""
+    return text
 
 
 def joined(*sources: str) -> str:

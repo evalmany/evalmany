@@ -3,21 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import math
 import re
 import sys
-from pathlib import Path
 from typing import Any, Literal
 
 import pytest
 
+from python.scorers.tests.support import context, read_fixture
 from trialkit.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
 from trialkit.core.errors import is_misuse
 from trialkit.scorers import tool_calls
 
-ROOT = Path(__file__).resolve().parents[3]
-FIXTURE = json.loads((ROOT / "spec/fixtures/tool-results.json").read_text(encoding="utf-8"))
+FIXTURE = read_fixture("tool-results.json")
 LOOKUP = {"name": "lookup", "result": 42}
 
 
@@ -28,10 +26,6 @@ def _options(raw: dict[str, Any]) -> dict[str, Any]:
     return options
 
 
-def _context() -> TrialContext:
-    return TrialContext("case", 1, lambda *_: None)
-
-
 def _span(status: Any, result: Any = None, *, present: bool = True) -> Span:
     attributes = {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup"}
     if present:
@@ -40,7 +34,7 @@ def _span(status: Any, result: Any = None, *, present: bool = True) -> Span:
 
 
 def _score(judge: Any, output: Any, expected: Any = None) -> Any:
-    return judge.score(EvalCase("case", "question", expected), output, _context())
+    return judge.score(EvalCase("case", "question", expected), output, context("case"))
 
 
 @pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row["name"])
@@ -48,7 +42,7 @@ def test_shared_result_verdicts(row: dict[str, Any]) -> None:
     options = _options(row["options"])
     judge: Any = tool_calls(**options)
     assert judge.version == FIXTURE["version"]
-    ctx = _context()
+    ctx = context("case")
     for span in row.get("spans", []):
         ctx.span(span)
     case = EvalCase("case", "question", row["expected"])
@@ -116,7 +110,7 @@ def test_result_pickers_and_recorded_precedence() -> None:
         expected=[LOOKUP],
         output=lambda _: pytest.fail("output picker was called"),
     )
-    ctx = _context()
+    ctx = context("case")
     ctx.span(_span("ok", 42))
     assert recorded.score(EvalCase("case", "question"), None, ctx).passed
 

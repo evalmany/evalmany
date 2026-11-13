@@ -2,35 +2,17 @@
 
 from __future__ import annotations
 
-import asyncio
 import importlib
-import inspect
 import re
-from collections.abc import Awaitable
 from typing import Any
 
 import pytest
 
-from trialkit.core import EvalCase, TrialContext
+from python.scorers.tests.support import context, score
 
 
 def make(name: str, **options: Any) -> Any:
     return getattr(importlib.import_module("trialkit.scorers"), name)(**options)
-
-
-def score(scorer: Any, output: Any, expected: Any = None, ctx: TrialContext | None = None) -> Any:
-    result = scorer.score(
-        EvalCase(id="case-1", input="input", expected=expected),
-        output,
-        ctx or TrialContext("case-1", 1, lambda *_: None),
-    )
-    if inspect.isawaitable(result):
-
-        async def resolve(awaitable: Awaitable[Any]) -> Any:
-            return await awaitable
-
-        return asyncio.run(resolve(result))
-    return result
 
 
 @pytest.mark.parametrize(
@@ -100,11 +82,12 @@ def test_schema_validates_issues() -> None:
     )
     result = score(scorer, {})
     assert not result.passed
+    assert result.reason is not None
     assert "age: bad" in result.reason
 
 
 def test_tool_calls_prefer_spans_to_output() -> None:
-    ctx = TrialContext("case-1", 1, lambda *_: None)
+    ctx = context()
     ctx.span(
         {
             "name": "lookup",

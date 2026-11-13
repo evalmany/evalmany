@@ -31,7 +31,7 @@ function clientOn(fetch: typeof globalThis.fetch): OpenAI {
   return new OpenAI({ apiKey: 'replay', baseURL: 'https://replay.invalid/v1', fetch });
 }
 
-function ask(client: OpenAI, ticket: string, signal?: AbortSignal) {
+function askModel(client: OpenAI, ticket: string, signal?: AbortSignal) {
   return client.chat.completions.create(
     { model: 'fake-model', messages: [{ role: 'user', content: ticket }] },
     { signal },
@@ -42,13 +42,13 @@ function ask(client: OpenAI, ticket: string, signal?: AbortSignal) {
 async function recorded(): Promise<Cassette> {
   const cassette: Cassette = [];
   const server = fakeFetch(() => json(completion('billing')));
-  await ask(clientOn(recordingFetch(server, cassette)), RECORDED);
+  await askModel(clientOn(recordingFetch(server, cassette)), RECORDED);
   return cassette;
 }
 
 describe('replayFetch with the openai client', () => {
   it('answers the request that the cassette holds', async () => {
-    const reply = await ask(clientOn(replayFetch(await recorded())), RECORDED);
+    const reply = await askModel(clientOn(replayFetch(await recorded())), RECORDED);
 
     expect(reply.choices[0]?.message.content).toBe('billing');
   });
@@ -56,7 +56,7 @@ describe('replayFetch with the openai client', () => {
   it('makes the client throw an error with the status 404 for a request that it does not hold, and core knows it as infrastructure', async () => {
     const client = clientOn(replayFetch(await recorded(), { hint: HINT }));
 
-    const error = await ask(client, UNRECORDED).catch((thrown: unknown) => thrown);
+    const error = await askModel(client, UNRECORDED).catch((thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(OpenAI.NotFoundError);
     expect(error).toMatchObject({ status: 404 });
@@ -77,7 +77,7 @@ describe('replayFetch with the openai client', () => {
           ],
         },
         task: async (ticket, { signal }) =>
-          (await ask(client, ticket, signal)).choices[0]?.message.content ?? '',
+          (await askModel(client, ticket, signal)).choices[0]?.message.content ?? '',
         scorers: [
           {
             name: 'category',

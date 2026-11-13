@@ -8,15 +8,15 @@ import {
   capitals,
   eventOf,
   exact,
+  host,
   LABELS,
+  LOG,
   onlyRun,
   runSummary,
   runWith,
 } from './helpers.js';
 
-const host = 'http://mlflow.test';
 const CREATE = '/api/2.0/mlflow/runs/create';
-const LOG = '/api/2.0/mlflow/runs/log-batch';
 const UPDATE = '/api/2.0/mlflow/runs/update';
 
 function setup(extra: { runName?: string } = {}) {

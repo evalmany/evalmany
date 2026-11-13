@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { mlflowReporter } from '../src/index.js';
 import { type FakeMlflow, fakeMlflow } from './fake-mlflow.js';
-import { runWith } from './helpers.js';
+import { host, runWith } from './helpers.js';
 
-const host = 'http://mlflow.test';
 const fixture: {
   keyCharacter: string;
   keyLimit: number;

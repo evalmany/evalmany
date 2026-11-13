@@ -1,12 +1,12 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { exact } from '../src/index.js';
-import { scoreOf } from './helpers.js';
+import { readFixture, scoreOf } from './helpers.js';
 
 describe('exact', () => {
-  const trimCases = JSON.parse(
-    readFileSync(new URL('../../../spec/fixtures/scorer-strings.json', import.meta.url), 'utf8'),
-  ) as { why: string; output: string; expected: string; pass: boolean }[];
+  const trimCases =
+    readFixture<{ why: string; output: string; expected: string; pass: boolean }[]>(
+      'scorer-strings.json',
+    );
   it.each(trimCases)('$why', async (row) => {
     expect((await scoreOf(exact({ trim: true }), row.output, row.expected)).pass).toBe(row.pass);
   });

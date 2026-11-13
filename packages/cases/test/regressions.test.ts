@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { tempFolder } from './helpers.js';
 
 const corpus = new URL('../../../spec/fixtures/read-case-files/', import.meta.url);
 
@@ -20,7 +20,7 @@ describe('case-file bytes and module-relative parser lookup', () => {
 
   for (const format of ['esm', 'cjs']) {
     it(`loads installed peers from the built ${format} module with an empty cwd`, () => {
-      const directory = mkdtempSync(join(tmpdir(), 'trialkit-parser-cwd-'));
+      const directory = tempFolder('trialkit-parser-cwd-');
       const yaml = new URL(`../dist/${format}/yaml.js`, import.meta.url).href;
       const toml = new URL(`../dist/${format}/toml.js`, import.meta.url).href;
       const script = `
@@ -41,21 +41,17 @@ describe('case-file bytes and module-relative parser lookup', () => {
           readTomlCases(fileURLToPath(${JSON.stringify(new URL('toml-crlf.toml', corpus).href)}))
         ]));
       `;
-      try {
-        const scriptPath = join(directory, 'read.mjs');
-        writeFileSync(scriptPath, script);
-        const output = execFileSync(process.execPath, [scriptPath], {
-          cwd: directory,
-          encoding: 'utf8',
-        });
-        const rows = JSON.parse(output) as { input: string }[][];
-        expect(rows.map((cases) => cases[0]?.input)).toEqual([
-          'first line\nsecond line\n',
-          'one\ntwo\n',
-        ]);
-      } finally {
-        rmSync(directory, { recursive: true, force: true });
-      }
+      const scriptPath = join(directory, 'read.mjs');
+      writeFileSync(scriptPath, script);
+      const output = execFileSync(process.execPath, [scriptPath], {
+        cwd: directory,
+        encoding: 'utf8',
+      });
+      const rows = JSON.parse(output) as { input: string }[][];
+      expect(rows.map((cases) => cases[0]?.input)).toEqual([
+        'first line\nsecond line\n',
+        'one\ntwo\n',
+      ]);
     });
   }
 });

@@ -17,17 +17,15 @@ import pytest
 
 from pytest_trialkit import runs
 from pytest_trialkit.runs import Declaration, Registry, SuiteRun
-from python.pytest.tests.support import declare
+from python.pytest.tests.support import declare, echo, exact
 from trialkit.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
     InfrastructureError,
-    ScoreValue,
     TrialContext,
     adapter,
     rate,
-    scorer,
 )
 from trialkit.core.adapter import (
     CaseMarks,
@@ -36,16 +34,6 @@ from trialkit.core.adapter import (
     create_eval_suite,
     eval_settings,
 )
-
-
-@scorer(name="exact", version="1")
-def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-    passed = output == case.expected
-    return ScoreValue(1.0 if passed else 0.0, passed)
-
-
-async def echo(text: str, ctx: TrialContext) -> str:
-    return text
 
 
 def skipping(*skipped: str) -> Any:

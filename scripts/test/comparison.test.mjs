@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vitest';
 import {
@@ -10,7 +9,9 @@ import {
   renderComparisonPage,
   updateComparison,
 } from '../comparison.mjs';
+import { scratchFolders } from './helpers.mjs';
 
+const scratch = scratchFolders();
 const data = JSON.parse(
   readFileSync(new URL('../../docs/comparison.json', import.meta.url), 'utf8'),
 );
@@ -69,26 +70,22 @@ test('puts the bold trialkit entry first without dropping other tools', () => {
 });
 
 test('detects stale README blocks and full pages without rewriting either', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-comparison-test-'));
-  try {
-    const readme = join(dir, 'README.md');
-    const page = join(dir, 'comparison.md');
-    const source = `${start}\nold\n${end}\n`;
-    writeFileSync(readme, source);
-    writeFileSync(page, 'old page\n');
-    const problems = comparisonProblems({ data, readme, page });
-    assert.equal(problems.length, 2);
-    assert.ok(problems.some((problem) => problem.includes('README.md')));
-    assert.ok(problems.some((problem) => problem.includes('comparison.md')));
-    assert.equal(readFileSync(readme, 'utf8'), source);
-    writeFileSync(readme, updateComparison(source, data));
-    writeFileSync(page, renderComparisonPage(data));
-    assert.deepEqual(comparisonProblems({ data, readme, page }), []);
-    rmSync(page);
-    assert.equal(comparisonProblems({ data, readme, page }).length, 1);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = scratch('trialkit-comparison-test-');
+  const readme = join(dir, 'README.md');
+  const page = join(dir, 'comparison.md');
+  const source = `${start}\nold\n${end}\n`;
+  writeFileSync(readme, source);
+  writeFileSync(page, 'old page\n');
+  const problems = comparisonProblems({ data, readme, page });
+  assert.equal(problems.length, 2);
+  assert.ok(problems.some((problem) => problem.includes('README.md')));
+  assert.ok(problems.some((problem) => problem.includes('comparison.md')));
+  assert.equal(readFileSync(readme, 'utf8'), source);
+  writeFileSync(readme, updateComparison(source, data));
+  writeFileSync(page, renderComparisonPage(data));
+  assert.deepEqual(comparisonProblems({ data, readme, page }), []);
+  rmSync(page);
+  assert.equal(comparisonProblems({ data, readme, page }).length, 1);
 });
 
 test('rejects absent, duplicate, reversed and incomplete markers', () => {

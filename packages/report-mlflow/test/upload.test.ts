@@ -9,9 +9,7 @@ import { mlflowReporter } from '../src/index.js';
 import * as node from '../src/node/index.js';
 import { uploadJsonl } from '../src/node/index.js';
 import { errorReply, type FakeMlflow, fakeMlflow, latestMetrics } from './fake-mlflow.js';
-import { capitals, eventOf, exact, onlyRun, recorder } from './helpers.js';
-
-const host = 'http://mlflow.test';
+import { capitals, eventOf, exact, host, onlyRun, recorder } from './helpers.js';
 
 let dir: string;
 

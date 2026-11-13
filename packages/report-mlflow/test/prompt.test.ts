@@ -4,9 +4,8 @@ import { canonicalJson } from '@trialkit/core/util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type LoadPromptOptions, loadPrompt, type Prompt } from '../src/index.js';
 import { errorReply, type FakeOptions, fakeMlflow, promptVersion } from './fake-mlflow.js';
-import { eventOf, recorder, runWith } from './helpers.js';
+import { eventOf, host, recorder, runWith } from './helpers.js';
 
-const host = 'http://mlflow.test';
 const BY_VERSION = '/api/2.0/mlflow/model-versions/get';
 const BY_ALIAS = '/api/2.0/mlflow/registered-models/alias';
 

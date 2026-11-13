@@ -1,27 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { nameProblems, siteLinkProblems, topLevelDirectories } from '../check-docs.mjs';
+import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // Each rule of `check-docs.mjs` gets a repository that breaks it. A rule that stops matching
 // would otherwise show only when a real violation landed.
 
-const roots = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const scratch = scratchFolders();
 
 /** A new folder that is a Git repository with these files. Nothing is committed or added. */
 function repository(files) {
-  const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
-  roots.push(root);
+  const root = scratch('check-docs-');
   execFileSync('git', ['init', '--quiet'], { cwd: root });
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, name)), { recursive: true });
-    writeFileSync(join(root, name), text);
-  }
+  writeFiles(root, files);
   return root;
 }
 

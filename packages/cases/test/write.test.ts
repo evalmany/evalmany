@@ -1,15 +1,15 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import type * as FsPromises from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EvalCase } from '@trialkit/core';
 import { readCases } from '@trialkit/core/node';
 import { canonicalJson } from '@trialkit/core/util';
 import fc from 'fast-check';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { writeCases } from '../src/node.js';
 import { readYamlCases } from '../src/yaml.js';
+import { tempFolder } from './helpers.js';
 
 // Vitest does not transform .cts. Built-entry tests exercise the real CJS resolver.
 vi.mock('../src/parser.cjs', async () => {
@@ -46,17 +46,7 @@ interface StyleRow {
 }
 
 const requireFromTest = createRequire(import.meta.url);
-const folders: string[] = [];
-
-function newFolder(): string {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-write-cases-'));
-  folders.push(folder);
-  return folder;
-}
-
-afterAll(() => {
-  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
-});
+const newFolder = () => tempFolder('trialkit-write-cases-');
 
 afterEach(() => {
   vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));

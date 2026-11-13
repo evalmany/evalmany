@@ -95,11 +95,52 @@ const checksFailed = (message) => ({
   errors: [{ name: 'Error', message, at: 'definitions.ts' }],
 });
 
+// The line of a failed check that core writes for `outcomes` and `form outcomes`.
+const CORE_FAIL =
+  '✗ core cases pass: fail — 2/3 cases passed (66.7%, 95% CI 20.8%–93.9%); needs ≥ 100.0%';
+
 const CORE_CHECKS = [
   '1 of 2 set checks failed',
-  '✗ core cases pass: fail — 2/3 cases passed (66.7%, 95% CI 20.8%–93.9%); needs ≥ 100.0%',
+  CORE_FAIL,
   '✓ stable cases pass: pass — 2/2 cases passed (100.0%, 95% CI 34.2%–100.0%); needs ≥ 100.0%',
 ].join('\n');
+
+// The test of the set checks of `run options`, which fails when `ran` of its 2 cases ran.
+const partialFailed = (ran) =>
+  checksFailed(`1 of 1 set checks failed\n✗ all cases pass: fail — partial: ${ran} of 2 cases ran`);
+
+// The tests that the definition form (`outcomes`) and the test form (`form outcomes`) report alike.
+const alikeOutcomes = {
+  passes: { state: 'passed', annotations: counts('2/2 trials passed') },
+  flaky: { state: 'passed', annotations: counts('2/3 trials passed') },
+  errors: taskFailed(2),
+  'known-bug': {
+    state: 'skipped',
+    note: 'xfail: bug 7',
+    annotations: counts('0/2 trials passed'),
+  },
+  'fixed-bug': {
+    state: 'passed',
+    annotations: counts(
+      '2/2 trials passed',
+      'warning: marked xfail (bug 8) but passed; remove the mark',
+    ),
+  },
+  'not-ready': {
+    state: 'skipped',
+    note: 'needs a live model',
+    annotations: counts('0/0 trials passed'),
+  },
+  'no-account': {
+    state: 'skipped',
+    note: 'no test account',
+    annotations: counts('0/0 trials passed'),
+  },
+};
+
+/** The rows of `rows` as the tests of `suite`. */
+const inSuite = (suite, rows) =>
+  Object.fromEntries(Object.entries(rows).map(([name, row]) => [`${suite} > ${name}`, row]));
 
 /**
  * Each test by full name (`<eval name> > <test name>`), as the reporter of the runner records it
@@ -135,7 +176,7 @@ export const tests = {
     note: 'error limit of 1 reached',
     annotations: counts('0/0 trials passed'),
   },
-  'outcomes > passes': { state: 'passed', annotations: counts('2/2 trials passed') },
+  ...inSuite('outcomes', alikeOutcomes),
   'outcomes > fails': {
     state: 'failed',
     annotations: counts('0/2 trials passed'),
@@ -151,8 +192,6 @@ export const tests = {
       },
     ],
   },
-  'outcomes > flaky': { state: 'passed', annotations: counts('2/3 trials passed') },
-  'outcomes > errors': taskFailed(2),
   // The task throws an error that is not about infrastructure: a failure with no score, and the
   // error of the task is the reason of the case. The error of the test has the stack of the throw.
   'outcomes > invariant': {
@@ -169,28 +208,6 @@ export const tests = {
         at: 'definitions.ts',
       },
     ],
-  },
-  'outcomes > known-bug': {
-    state: 'skipped',
-    note: 'xfail: bug 7',
-    annotations: counts('0/2 trials passed'),
-  },
-  'outcomes > fixed-bug': {
-    state: 'passed',
-    annotations: counts(
-      '2/2 trials passed',
-      'warning: marked xfail (bug 8) but passed; remove the mark',
-    ),
-  },
-  'outcomes > not-ready': {
-    state: 'skipped',
-    note: 'needs a live model',
-    annotations: counts('0/0 trials passed'),
-  },
-  'outcomes > no-account': {
-    state: 'skipped',
-    note: 'no test account',
-    annotations: counts('0/0 trials passed'),
   },
   'outcomes > set checks': checksFailed(CORE_CHECKS),
   'passing checks > first': { state: 'passed', annotations: counts('1/1 trials passed') },
@@ -218,9 +235,7 @@ export const tests = {
     note: 'filtered out',
     annotations: counts('0/0 trials passed'),
   },
-  'run options > set checks': checksFailed(
-    '1 of 1 set checks failed\n✗ all cases pass: fail — partial: 1 of 2 cases ran',
-  ),
+  'run options > set checks': partialFailed(1),
   'errors > broken': taskFailed(1),
   // The reporter error fails the suite's closing hook, not a test, also not set checks.
   'reporter errors > first': { state: 'passed', annotations: counts('1/1 trials passed') },
@@ -276,37 +291,13 @@ export const tests = {
 
   // The test form (`describeEval`): the cases of `outcomes`, with the assertion of the body in
   // place of a failed score. The set checks are those of `outcomes`.
-  'form outcomes > passes': { state: 'passed', annotations: counts('2/2 trials passed') },
+  ...inSuite('form outcomes', alikeOutcomes),
   'form outcomes > fails': {
     ...assertionFailed,
     annotations: counts(
       '0/2 trials passed',
       /^logs: trial 1: #1 \+[\d.e-]+ ms contract evidence\ntrial 2: #1 \+[\d.e-]+ ms contract evidence$/,
     ),
-  },
-  'form outcomes > flaky': { state: 'passed', annotations: counts('2/3 trials passed') },
-  'form outcomes > errors': taskFailed(2),
-  'form outcomes > known-bug': {
-    state: 'skipped',
-    note: 'xfail: bug 7',
-    annotations: counts('0/2 trials passed'),
-  },
-  'form outcomes > fixed-bug': {
-    state: 'passed',
-    annotations: counts(
-      '2/2 trials passed',
-      'warning: marked xfail (bug 8) but passed; remove the mark',
-    ),
-  },
-  'form outcomes > not-ready': {
-    state: 'skipped',
-    note: 'needs a live model',
-    annotations: counts('0/0 trials passed'),
-  },
-  'form outcomes > no-account': {
-    state: 'skipped',
-    note: 'no test account',
-    annotations: counts('0/0 trials passed'),
   },
   // `it.skip`: the runner does not run the test. The case has no result, and no check covers it.
   'form outcomes > not started': { state: 'skipped' },
@@ -848,7 +839,8 @@ export const focused = {
   },
 };
 
-// The only facts needed for a set-check-only run: each check's full case count.
+// The full case count of every set check. The set-check-only run uses it, and so do the name-filter
+// runs, through `partialChecks`.
 const emptyCheckSizes = {
   concurrency: { 'dataset order': 3 },
   outcomes: { 'core cases pass': 3, 'stable cases pass': 2 },
@@ -860,18 +852,22 @@ const emptyCheckSizes = {
   'form checks': { 'all cases pass': 2, 'ran cases pass': 1 },
 };
 
+/** The checks of `suite` when `ran` of their cases ran: each is partial over its full count. */
+const partialChecks = (suite, ran) =>
+  Object.fromEntries(
+    Object.entries(emptyCheckSizes[suite]).map(([name, size]) => [
+      name,
+      `skip: partial: ${ran} of ${size} cases ran`,
+    ]),
+  );
+
 const emptyCheckEvents = Object.fromEntries(
-  Object.entries(emptyCheckSizes).map(([suite, checks]) => [
+  Object.keys(emptyCheckSizes).map((suite) => [
     suite,
     {
       ...(suite === 'form checks' && { labels: { source: 'contract' }, ...runConfig }),
       cases: {},
-      checks: Object.fromEntries(
-        Object.entries(checks).map(([name, size]) => [
-          name,
-          `skip: partial: 0 of ${size} cases ran`,
-        ]),
-      ),
+      checks: partialChecks(suite, 0),
     },
   ]),
 );
@@ -903,7 +899,7 @@ export const nameFilters = [
       concurrency: {
         peak: 1,
         cases: { 'overlap-first': events.concurrency.cases['overlap-first'] },
-        checks: { 'dataset order': 'skip: partial: 1 of 3 cases ran' },
+        checks: partialChecks('concurrency', 1),
       },
     },
   },
@@ -917,17 +913,11 @@ export const nameFilters = [
     events: {
       outcomes: {
         cases: { flaky: events.outcomes.cases.flaky },
-        checks: {
-          'core cases pass': 'skip: partial: 1 of 3 cases ran',
-          'stable cases pass': 'skip: partial: 1 of 2 cases ran',
-        },
+        checks: partialChecks('outcomes', 1),
       },
       'form outcomes': {
         cases: { flaky: events['form outcomes'].cases.flaky },
-        checks: {
-          'core cases pass': 'skip: partial: 1 of 3 cases ran',
-          'stable cases pass': 'skip: partial: 1 of 2 cases ran',
-        },
+        checks: partialChecks('form outcomes', 1),
       },
     },
   },
@@ -943,12 +933,7 @@ export const nameFilters = [
       ),
     ),
     suiteErrors: Object.fromEntries(
-      ['outcomes', 'form outcomes'].map((suite) => [
-        suite,
-        [
-          'Error: ✗ core cases pass: fail — 2/3 cases passed (66.7%, 95% CI 20.8%–93.9%); needs ≥ 100.0%',
-        ],
-      ]),
+      ['outcomes', 'form outcomes'].map((suite) => [suite, [`Error: ${CORE_FAIL}`]]),
     ),
     events: Object.fromEntries(
       ['outcomes', 'form outcomes'].map((suite) => [
@@ -957,7 +942,7 @@ export const nameFilters = [
           cases: Object.fromEntries(
             ['passes', 'fails', 'flaky'].map((name) => [name, events[suite].cases[name]]),
           ),
-          checks: { 'core cases pass': 'fail', 'stable cases pass': 'pass' },
+          checks: outcomeChecks,
         },
       ]),
     ),
@@ -967,9 +952,7 @@ export const nameFilters = [
     pattern: 'set checks',
     tests: {
       ...emptyCheckTests,
-      'run options > set checks': checksFailed(
-        '1 of 1 set checks failed\n✗ all cases pass: fail — partial: 0 of 2 cases ran',
-      ),
+      'run options > set checks': partialFailed(0),
     },
     // The token budget suite has no `set checks` test, so no test of it runs, and its hook passes.
     // No case ran in any suite, so none of them fails for the lack of a verdict: the person who

@@ -1,7 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   findBlocks,
   refreshReports,
@@ -10,6 +9,7 @@ import {
   shiftHeadings,
   updateReports,
 } from '../reports.mjs';
+import { scratchFolders } from './helpers.mjs';
 
 const START = '<!-- report:start support-triage -->';
 const END = '<!-- report:end -->';
@@ -202,12 +202,10 @@ describe('updateReports', () => {
 });
 
 describe('refreshReports', () => {
+  const scratch = scratchFolders();
   let root;
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'trialkit-reports-'));
-  });
-  afterEach(() => {
-    rmSync(root, { recursive: true });
+    root = scratch('trialkit-reports-');
   });
 
   const write = (file, text) => writeFileSync(join(root, file), text);

@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { batches, type Entry, LIMITS, type Metric } from '../src/client.js';
 import { mlflowReporter } from '../src/index.js';
 import { fakeMlflow, latestMetrics } from './fake-mlflow.js';
-import { bodyOf, callsTo, exact, onlyRun, politeness, runWith } from './helpers.js';
-
-const LOG = '/api/2.0/mlflow/runs/log-batch';
+import { bodyOf, callsTo, exact, LOG, onlyRun, politeness, runWith } from './helpers.js';
 
 const metric = (i: number): Metric => ({ key: `m${i}`, value: i, timestamp: 1, step: 0 });
 const entry = (kind: string, i: number): Entry => ({ key: `${kind}${i}`, value: String(i) });

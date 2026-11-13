@@ -1,18 +1,14 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { missingPaths, workspaceAliases } from '../typecheck-paths.mjs';
+import { scratchFolders } from './helpers.mjs';
 
-const roots = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const scratch = scratchFolders();
 
 /** A repository with one package that imports `imports` and maps `paths`. */
 function repo({ imports, paths, name = '@trialkit/thing' }) {
-  const root = mkdtempSync(join(tmpdir(), 'typecheck-paths-'));
-  roots.push(root);
+  const root = scratch('typecheck-paths-');
   const dir = join(root, 'packages', 'thing');
   mkdirSync(join(dir, 'src'), { recursive: true });
   mkdirSync(join(root, 'examples'));

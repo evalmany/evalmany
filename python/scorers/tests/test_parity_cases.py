@@ -2,21 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import math
-from pathlib import Path
 from typing import Any, Literal
 
 import pytest
 
-from trialkit.core import EvalCase, TrialContext
+from python.scorers.tests.support import read_fixture, score
 from trialkit.scorers import edit_distance, exact, includes, numeric, set_match, tool_calls
-
-
-def score(factory: Any, output: Any, expected: Any) -> Any:
-    return factory.score(
-        EvalCase("case-1", "input", expected), output, TrialContext("case-1", 1, lambda *_: None)
-    )
 
 
 @pytest.mark.parametrize(
@@ -36,11 +28,7 @@ def test_exact_values(output: Any, expected: Any, *, passed: bool) -> None:
 
 @pytest.mark.parametrize(
     "case",
-    json.loads(
-        (Path(__file__).resolve().parents[3] / "spec/fixtures/scorer-strings.json").read_text(
-            encoding="utf-8"
-        )
-    ),
+    read_fixture("scorer-strings.json"),
     ids=lambda case: case["why"],
 )
 def test_exact_shared_trim_boundaries(case: dict[str, Any]) -> None:
