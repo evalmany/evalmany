@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from recipes import RECIPES
+from recipes import RECIPES, recipe_of
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
@@ -75,7 +75,7 @@ class FakeModel:
         if {mode == "unreadable"}:
             settings["providerSetting"] = {{1}}
         verdict = {{"reason": "Fake CLI evidence.", "pass": True}}
-        if request.json_schema["name"] == "rag-context-sufficiency":
+        if request.json_schema["name"] == "context-sufficiency":
             verdict = {{"reason": "Fake CLI evidence.", "label": "sufficient"}}
         if {mode == "unreadable"}:
             verdict = {{"reason": "Unreadable fake reply.", "pass": "yes"}}
@@ -91,6 +91,7 @@ model = FakeModel()
 
 def override_fixture(module_path: Path, recipe_id: str, change: str) -> None:
     """Makes the module change a fixture as the command reads it, as a person's edit would."""
+    name = f"{recipe_id}.v{recipe_of(recipe_id).template.version}.json"
     module_path.write_text(
         module_path.read_text(encoding="utf-8")
         + f"""
@@ -99,7 +100,7 @@ from pathlib import Path as _Path
 _original_read_bytes = _Path.read_bytes
 def _read_fixture(path):
     content = _original_read_bytes(path)
-    if path.parent.name != "metric-recipes" or path.name != {recipe_id + ".v1.json"!r}:
+    if path.parent.name != "metric-recipes" or path.name != {name!r}:
         return content
     fixture = _json.loads(content)
     {change}
@@ -223,7 +224,7 @@ def test_a_fixture_that_a_person_broke_is_refused_before_a_freeze_or_a_model_cal
     assert result.returncode != 0
     report = report_of(tmp_path)
     assert "summary-quality" in report["error"]
-    assert "input.request must be a nonblank string" in report["error"]
+    assert "evidence.request must be a nonblank string" in report["error"]
     assert report["completed"] == []
     assert_nothing_written(tmp_path, module_path)
 

@@ -78,11 +78,13 @@ async def snapshot_of(
         fixture = item["fixture"]
         requests = await check_fixture(fixture, settings)
         template = recipe_of(fixture["id"]).template
+        # Only the fields that the template has, as the TypeScript package writes them.
+        fields = {key: value for key, value in asdict(template).items() if value is not None}
         recipes.append(
             {
                 "id": fixture["id"],
                 "template": f"{template.id}@{template.version}",
-                "templateHash": _sha256(canonical_json(asdict(template))),
+                "templateHash": _sha256(canonical_json(fields)),
                 "requestsHash": _sha256(canonical_json(requests)),
                 "fixtureHash": item["fixture_hash"],
             }

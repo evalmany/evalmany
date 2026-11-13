@@ -142,6 +142,26 @@ describe('createTestSuite (describeEval) without generic arguments', () => {
     }
   });
 
+  it('takes the output type of the scorer, so that a test can score evidence of its own', async () => {
+    const lengthOf: Scorer<string, { text: string; length: number }, unknown> = {
+      name: 'length',
+      version: '1',
+      score: ({ output }) => ({ value: 1, pass: output.length === output.text.length }),
+    };
+    const suite = createTestSuite('evidence', { task: capital }, (evalIt) => {
+      evalIt('france', async ({ run, score }) => {
+        const output = await run('France');
+        const recorded = await score(lengthOf, { text: output, length: output.length });
+        expectTypeOf(recorded).toEqualTypeOf<Score>();
+        // @ts-expect-error The scorer reads a number as `length`.
+        void (() => score(lengthOf, { text: output, length: output }));
+        // @ts-expect-error The scorer reads an object, and the task returns a string.
+        void (() => score(lengthOf, output));
+      });
+    });
+    for (const test of suite.tests) expect(await test.run()).toMatchObject({ status: 'pass' });
+  });
+
   it('records and projects spans inside the test context without generic arguments', async () => {
     const suite = createTestSuite('agent', { task: capital }, (evalIt) => {
       evalIt('france', async (ctx) => {

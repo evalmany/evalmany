@@ -7,13 +7,28 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from importlib.resources import files
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Generic, Literal, TypedDict, TypeVar
 
 from trialkit.core.util import canonical_json, describe_value
 
+from ._evidence import EVIDENCE_FIELDS
 from ._frozen import freeze
 
+if TYPE_CHECKING:
+    # A type checker reads the default of this type variable, so `Metric(template)` in an app needs
+    # no annotation. Python 3.11 has no defaults for `TypeVar`, and the package has no dependency
+    # on `typing_extensions`: at run time this is a plain type variable, as in `trialkit.core`.
+    from typing_extensions import TypeVar as _TypeVarWithDefault
+
+    EvidenceT = _TypeVarWithDefault("EvidenceT", default=Mapping[str, object])
+else:
+    EvidenceT = TypeVar("EvidenceT")
+
 _PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
+_COMMON_NAMES = ("input", "output", "expected", "rubric", "context")
+# What `data.get` gives for a field that is not there; a message shows it as `undefined`, as in
+# TypeScript.
+_MISSING: Any = object()
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +42,23 @@ class JudgeTemplate:
     schema: Mapping[str, Any]
     requires: Sequence[str] = field(default_factory=list)
     labels: Sequence[str] = field(default_factory=list)
+    # Only a metric template has these: its evidence fields in prompt order, whether its judge
+    # needs a rubric, and for a choice metric the score of each label of `labels`.
+    evidence: Sequence[str] | None = None
+    rubric: Literal["optional", "required"] | None = None
+    choices: Mapping[str, float] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Metric(Generic[EvidenceT]):
+    """A metric template, for `metric_judge`. `Metric(load_template(data))` makes one of your own.
+
+    `EvidenceT` is a `TypedDict` with the evidence fields of the template, so that an editor shows
+    what the metric reads. A type checker does not check an evidence function against it:
+    `metric_judge` checks the fields at run time.
+    """
+
+    template: JudgeTemplate
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,17 +76,7 @@ class GenerationTemplate:
 
 def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
     if isinstance(data, JudgeTemplate):
-        data = {
-            "id": data.id,
-            "version": data.version,
-            "description": data.description,
-            "system": data.system,
-            "user": data.user,
-            "output": data.output,
-            "schema": data.schema,
-            "requires": list(data.requires),
-            "labels": list(data.labels),
-        }
+        data = _as_data(data)
     if not isinstance(data, Mapping):
         raise TypeError(f"judge template must be an object, got {describe_value(data)}")
     output = data.get("output")
@@ -75,17 +97,11 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
             raise TypeError(
                 f'judge template "{key}" must match {pattern}, got {describe_value(fields[key])}'
             )
-    known = {"input", "output", "expected", "rubric", "context"}
-    if output == "choice":
-        known.add("choices")
+    evidence = _evidence(data) if "evidence" in data else None
     for part in ("system", "user"):
-        for placeholder in _PLACEHOLDER.findall(fields[part]):
-            if placeholder not in known:
-                raise TypeError(
-                    f"judge template {fields['id']}@{fields['version']}: "
-                    f'unknown placeholder {{{{{placeholder}}}}} in "{part}"'
-                )
+        _check_placeholders(fields, output, part, evidence)
     requires, labels = _metadata(data, output, (fields["system"], fields["user"]))
+    rubric, choices = _metric_fields(data, output, evidence, labels)
     return JudgeTemplate(
         id=fields["id"],
         version=fields["version"],
@@ -96,7 +112,120 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
         schema=dict(schema),
         requires=freeze(list(requires)),
         labels=freeze(list(labels)),
+        evidence=None if evidence is None else freeze(list(evidence)),
+        rubric=rubric,
+        choices=None if choices is None else freeze(choices),
     )
+
+
+def _as_data(template: JudgeTemplate) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "id": template.id,
+        "version": template.version,
+        "description": template.description,
+        "system": template.system,
+        "user": template.user,
+        "output": template.output,
+        "schema": template.schema,
+        "requires": list(template.requires),
+        "labels": list(template.labels),
+    }
+    if template.evidence is not None:
+        data["evidence"] = list(template.evidence)
+    if template.rubric is not None:
+        data["rubric"] = template.rubric
+    if template.choices is not None:
+        data["choices"] = dict(template.choices)
+    return data
+
+
+def _check_placeholders(
+    fields: Mapping[str, str], output: str, part: str, evidence: tuple[str, ...] | None
+) -> None:
+    """An unknown placeholder is an error; a metric template also needs each one it declares."""
+    known = _known_placeholders(output, part, evidence)
+    names = _PLACEHOLDER.findall(fields[part])
+    template = f"{fields['id']}@{fields['version']}"
+    unknown = next((name for name in names if name not in known), None)
+    if unknown is not None:
+        raise TypeError(
+            f'judge template {template}: unknown placeholder {{{{{unknown}}}}} in "{part}"'
+        )
+    missing = None if evidence is None else next((n for n in known if n not in names), None)
+    if missing is not None:
+        raise TypeError(f'judge template {template}: "{part}" has no {{{{{missing}}}}} placeholder')
+
+
+def _known_placeholders(
+    output: str, part: str, evidence: tuple[str, ...] | None
+) -> tuple[str, ...]:
+    if evidence is None:
+        return (*_COMMON_NAMES, "choices") if output == "choice" else _COMMON_NAMES
+    if part == "user":
+        return evidence
+    return ("rubric", "choices") if output == "choice" else ("rubric",)
+
+
+def _evidence(data: Mapping[str, Any]) -> tuple[str, ...]:
+    fields = _names(data, "evidence")
+    if not fields:
+        raise TypeError('judge template "evidence" must name at least one field')
+    other = next((name for name in fields if name not in EVIDENCE_FIELDS), None)
+    if other is not None:
+        raise TypeError(
+            'judge template "evidence" can only name request, answer, sources or reference, '
+            f"got {describe_value(other)}"
+        )
+    return fields
+
+
+def _metric_fields(
+    data: Mapping[str, Any],
+    output: str,
+    evidence: tuple[str, ...] | None,
+    labels: tuple[str, ...],
+) -> tuple[Literal["optional", "required"] | None, dict[str, float] | None]:
+    """`rubric` and `choices`, which only a metric template (one with `evidence`) has."""
+    misplaced_choices = 'judge template "choices" needs a choice template with "evidence"'
+    if evidence is None:
+        if "rubric" in data:
+            raise TypeError('judge template "rubric" needs a template with "evidence"')
+        if "choices" in data:
+            raise TypeError(misplaced_choices)
+        return None, None
+    rubric = data.get("rubric", _MISSING)
+    if rubric not in ("optional", "required"):
+        raise TypeError(
+            f'judge template "rubric" must be "optional" or "required", got {_shown(rubric)}'
+        )
+    if output == "choice":
+        return rubric, _choices(data.get("choices", _MISSING), labels)
+    if "choices" in data:
+        raise TypeError(misplaced_choices)
+    return rubric, None
+
+
+def _choices(value: object, labels: tuple[str, ...]) -> dict[str, float]:
+    """The scores of the labels of a choice metric template, as a copy."""
+    entries = list(value.items()) if isinstance(value, Mapping) else []
+    if (
+        not entries
+        or [label for label, _ in entries] != list(labels)
+        or not all(_is_score(score) for _, score in entries)
+    ):
+        raise TypeError(
+            'judge template "choices" must map each label of "labels", in order, '
+            f"to a score from 0 to 1, got {_shown(value)}"
+        )
+    return dict(entries)
+
+
+def _is_score(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value <= 1
+
+
+def _shown(value: object) -> str:
+    return "undefined" if value is _MISSING else describe_value(value)
 
 
 def render(
@@ -246,14 +375,6 @@ rubric_v2 = _builtin("rubric.v2")
 classifier_v1 = _builtin("classifier.v1")
 classifier_v2 = _builtin("classifier.v2")
 trajectory_v1 = _builtin("trajectory.v1")
-rag_faithfulness_v1 = _builtin("rag-faithfulness.v1")
-rag_answer_relevance_v1 = _builtin("rag-answer-relevance.v1")
-rag_context_sufficiency_v1 = _builtin("rag-context-sufficiency.v1")
-rag_context_relevance_v1 = _builtin("rag-context-relevance.v1")
-rag_context_ranking_v1 = _builtin("rag-context-ranking.v1")
-rag_reference_coverage_v1 = _builtin("rag-reference-coverage.v1")
-context_alignment_v1 = _builtin("context-alignment.v1")
-citation_grounding_v1 = _builtin("citation-grounding.v1")
 agent_task_completion_v1 = _builtin("agent-task-completion.v1")
 agent_tool_appropriateness_v1 = _builtin("agent-tool-appropriateness.v1")
 agent_step_efficiency_v1 = _builtin("agent-step-efficiency.v1")
@@ -267,5 +388,39 @@ conversation_turn_relevance_v1 = _builtin("conversation-turn-relevance.v1")
 conversation_completeness_v1 = _builtin("conversation-completeness.v1")
 conversation_goal_accuracy_v1 = _builtin("conversation-goal-accuracy.v1")
 conversation_topic_adherence_v1 = _builtin("conversation-topic-adherence.v1")
-summary_quality_v1 = _builtin("summary-quality.v1")
-instruction_following_v1 = _builtin("instruction-following.v1")
+
+
+# The evidence of the built-in metrics, for the type checker (see `Metric`): the fields of the
+# template, in prompt order.
+class _RequestSourcesAnswer(TypedDict):
+    request: str
+    sources: Sequence[str]
+    answer: str
+
+
+class _RequestReferenceSources(TypedDict):
+    request: str
+    reference: str
+    sources: Sequence[str]
+
+
+class _RequestSources(TypedDict):
+    request: str
+    sources: Sequence[str]
+
+
+class _RequestAnswer(TypedDict):
+    request: str
+    answer: str
+
+
+faithfulness_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v2"))
+citation_grounding_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("citation-grounding.v2"))
+context_alignment_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("context-alignment.v2"))
+context_relevance_v2: Metric[_RequestSources] = Metric(_builtin("context-relevance.v2"))
+context_ranking_v2: Metric[_RequestReferenceSources] = Metric(_builtin("context-ranking.v2"))
+reference_coverage_v2: Metric[_RequestReferenceSources] = Metric(_builtin("reference-coverage.v2"))
+context_sufficiency_v2: Metric[_RequestSources] = Metric(_builtin("context-sufficiency.v2"))
+answer_relevance_v2: Metric[_RequestAnswer] = Metric(_builtin("answer-relevance.v2"))
+summary_quality_v2: Metric[_RequestSourcesAnswer] = Metric(_builtin("summary-quality.v2"))
+instruction_following_v2: Metric[_RequestAnswer] = Metric(_builtin("instruction-following.v2"))

@@ -26,107 +26,154 @@ judge = rubric_judge(model=model, rubric="The answer says refunds are possible w
 
 ## Judges
 
-All factory options are keyword-only. `input` and `output` default to the case input and task output as text; non-strings become canonical JSON. `None` or a value that core cannot render is misuse: add an explicit picker. A picker must return a string. `expected=None` sends a string case reference only; a fixed string or a picker of the case's expected value overrides it. Missing or non-string references are `(none)`, unless template metadata requires a nonblank reference. `context(case, output)` is absent by default and requires a template with `{{context}}`, and vice versa. An `expected` option without `{{expected}}` is refused. `temperature=None` sends no temperature; explicit values must be 0–2.
+All factory options are keyword-only, except the `metric` of `metric_judge`. `input` and `output` default to the case input and task output as text; non-strings become canonical JSON. `None` or a value that core cannot render is misuse: add an explicit picker. A picker must return a string. `expected=None` sends a string case reference only; a fixed string or a picker of the case's expected value overrides it. Missing or non-string references are `(none)`, unless template metadata requires a nonblank reference. `context(case, output)` is absent by default and requires a template with `{{context}}`, and vice versa. An `expected` option without `{{expected}}` is refused. `temperature=None` sends no temperature; explicit values must be 0–2.
 
 | Export             | Options and defaults                                                                                                                                                             | Meaning                                                                                                                                                                                                                |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `rubric_judge`     | `model`, `rubric` required; `name="rubric"`, `template=None`, `input=None`, `output=None`, `context=None`, `expected=None`, `temperature=None`                                   | Binary scorer. Uses `rubric_v1`, or `rubric_v2` with context.                                                                                                                                                          |
 | `classifier_judge` | `model`, `rubric`, `choices` required; `name="classifier"`, `template=None`, `input=None`, `output=None`, `context=None`, `expected=None`, `temperature=None`, `pass_label=None` | `choices` maps labels to scores 0–1 in insertion order. Unsigned integer-like labels such as `"1"` are refused. `pass_label` is resolved once per label at creation; a thrown error or non-boolean result is rejected. |
 | `trajectory_judge` | `model`, `rubric` required; `name="trajectory"`, `template=None`, `input=None`, `expected=None`, `temperature=None`                                                              | Grades recorded spans, not the final output. `input` selects what the model sees. Explicit templates need verdict output and no context placeholder.                                                                   |
+| `metric_judge`     | `metric`, `model` required; `evidence=None`, `rubric=None`, `name=None`, `temperature=None`, `pass_label=None`                                                                   | Scorer for one [metric](#metric-judges): binary, or with labels. It has no `template`, `input`, `output`, `context` or `expected` option.                                                                              |
 | `Scorer`           | Re-export from `trialkit.core`                                                                                                                                                   | Protocol of each returned scorer.                                                                                                                                                                                      |
 
-Rubric and trajectory replies must contain exactly `reason` and boolean `pass`; classifier replies must contain exactly `reason` and a known `label`. One surrounding `json` fence is accepted. A structured `ModelReply.json` dict takes precedence over text. Reply and rubric whitespace follows ECMAScript, not `str.strip()`: U+FEFF is whitespace, U+0085 and U+001C–U+001F are not. A classifier refuses a label that core cannot write as JSON, and it asks `pass_label` after every other check. Scores record `model`, `replyModel`, `template`, `promptHash`, `temperature` (`None` when unset), `evidence` and `settingsHash` in `data["judge"]`. `evidence` is `canonical-json`: how a non-string input or output without a picker becomes text. Classifiers also record the choices and `passByLabel` (whether each label passes). The settings hash covers the canonical JSON of `temperature`, `evidence` and, for a classifier, `choices` and `passByLabel`. Runs recorded before `evidence` was recorded are not comparable with later runs: they wrote a non-string input or output as JSON in insertion order, and their settings hash is missing or does not cover `evidence`. Treat the first run after the change as a new baseline. Usage is added through `ctx.add_usage` before parsing.
+Rubric, trajectory and metric replies must contain exactly `reason` and boolean `pass`; classifier and label-metric replies must contain exactly `reason` and a known `label`. One surrounding `json` fence is accepted. A structured `ModelReply.json` dict takes precedence over text. Reply and rubric whitespace follows ECMAScript, not `str.strip()`: U+FEFF is whitespace, U+0085 and U+001C–U+001F are not. A classifier refuses a label that core cannot write as JSON, and it asks `pass_label` after every other check. Scores record `model`, `replyModel`, `template`, `promptHash`, `temperature` (`None` when unset), `evidence` and `settingsHash` in `data["judge"]`. `evidence` is `canonical-json`: how a non-string input or output without a picker becomes text. `metric_judge` records `fields@1`, the name of its [evidence rules](#metric-judges). Classifiers and label metrics also record the choices and `passByLabel` (whether each label passes). The settings hash covers the canonical JSON of `temperature`, `evidence` and, for a classifier or a label metric, `choices` and `passByLabel`. Runs recorded before `evidence` was recorded are not comparable with later runs: they wrote a non-string input or output as JSON in insertion order, and their settings hash is missing or does not cover `evidence`. Treat the first run after the change as a new baseline. Usage is added through `ctx.add_usage` before parsing.
+
+## Metric judges
+
+A metric names one property to grade, such as faithfulness. It fixes the evidence fields, how each field is rendered, and the reply. You give the evidence. You write no prompt slots, no wire format and no filler rubric.
+
+```python
+from trialkit.judge import faithfulness_v2, metric_judge
+
+faithfulness = metric_judge(faithfulness_v2, model=model)
+```
+
+In the test form, the evidence is the output that you give to `score`:
+
+```python
+await score(
+    faithfulness,
+    {"request": question, "answer": reply["text"], "sources": reply["passages"]},
+)
+```
+
+In the definition form, `evidence(case, output)` makes the evidence of each case. This one takes the `reference` from the `expected` of the case:
+
+```python
+from trialkit.judge import context_ranking_v2, metric_judge
+
+ranking = metric_judge(
+    context_ranking_v2,
+    model=model,
+    evidence=lambda case, output: {
+        "request": case.input["question"],
+        "sources": output["passages"],
+        "reference": case.expected["referenceAnswer"],
+    },
+)
+```
+
+A metric with a `reference` calls your function only for a case that has `expected`. A type checker still sees `case.expected` as optional, so in typed code write a `def` with `assert case.expected is not None`.
+
+A metric with labels scores the label of the reply. `pass_label` says which labels pass. Without it, a label passes at a score of at least 0.5.
+
+```python
+from trialkit.judge import context_sufficiency_v2, metric_judge
+
+# Fail only when the sources contradict each other.
+sufficiency = metric_judge(
+    context_sufficiency_v2, model=model, pass_label=lambda label: label != "conflicting"
+)
+```
+
+| Option        | Default       | Meaning                                                                                                                                                                                |
+| ------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metric`      | Required      | A constant from the table below, or `Metric(load_template(data))` for a template of your own. The one positional argument.                                                             |
+| `model`       | Required      | A `ModelClient`.                                                                                                                                                                       |
+| `evidence`    | `None`        | A plain function `(case, output)` that returns a mapping with the fields of the metric. Without it, the task output is that mapping.                                                   |
+| `rubric`      | `None`        | Your constraints for this metric. The prompt shows `(none)` without it. A blank string is refused. A metric can require it: `instruction_following_v2`.                                |
+| `name`        | The metric id | The scorer name. Scorer names in one eval must differ.                                                                                                                                 |
+| `temperature` | `None`        | `None` sends no temperature. A number sets it, from 0 to 2.                                                                                                                            |
+| `pass_label`  | `None`        | For a metric with labels only. A function from a label to a boolean. It runs once for each label when the judge is made, after every other check, and a non-boolean result is refused. |
+
+Each field of the evidence has one rule:
+
+| Field       | Valid value                                           | Rendered as                                                                                                      |
+| ----------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `request`   | A nonblank string                                     | The text, unchanged: what the user asked, or the dialogue before the reply.                                      |
+| `answer`    | A string. An empty or blank answer is valid evidence. | The text, unchanged: the answer, summary or response to grade.                                                   |
+| `sources`   | A list or tuple of strings. An empty list is valid.   | Canonical JSON `[{"id":1,"text":"..."}]` in order. Blank and duplicate entries keep their own positions and IDs. |
+| `reference` | A nonblank string                                     | The text, unchanged: the factual reference answer, not a human label.                                            |
+
+- A metric reads only the fields that it names, in its own order. A key that it does not name is ignored and never sent, so one mapping can serve several metrics.
+- Bad evidence is misuse: a field that is missing or `None`, a value of the wrong kind, a blank `request` or `reference`, a `sources` item that is not a string or that has a lone surrogate, and evidence that is not a mapping. The trial ends in `error` before the model call. The message names the metric, the place, the case and the value, for example `metric_judge: faithfulness@2: evidence.sources must be an array of strings for case c1, got "Pro."`. The first problem in the order of the metric's fields wins. Blank means ECMAScript whitespace: U+FEFF is blank and U+0085 is not.
+- An empty `answer` and an empty `sources` list are valid evidence, and the metric judges them by its own rules. An empty answer fails `faithfulness_v2`.
+- With `evidence`, a case whose `expected` is absent or `None` is misuse when the metric has a `reference` field, and the function is not called. Without `evidence`, the output holds the `reference`.
+- The prompt and the settings are recorded as for the other judges. `evidence` in the settings is `fields@1`. `rubric` is part of the system prompt, so it changes `promptHash`. A model call that fails or an unreadable reply raises `InfrastructureError`.
+- `rubric_judge`, `classifier_judge` and `trajectory_judge` refuse a metric template at creation and name `metric_judge`.
+
+| Constant                   | Evidence, in prompt order         | Passes when                                                                                                                 |
+| -------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `faithfulness_v2`          | `request`, `sources`, `answer`    | Every factual claim in the answer follows from the sources. A nonempty explicit abstention can pass.                        |
+| `citation_grounding_v2`    | `request`, `sources`, `answer`    | Every factual claim follows from the sources, and every standalone `[N]` citation names a source that supports its claim.   |
+| `context_alignment_v2`     | `request`, `sources`, `answer`    | The answer contradicts none of the curated ideal contexts in `sources`. An unsupported addition can pass.                   |
+| `context_relevance_v2`     | `request`, `sources`              | Every substantive statement in the sources helps to answer the request or gives necessary background.                       |
+| `context_ranking_v2`       | `request`, `reference`, `sources` | At least one source supports a relevant fact of the reference, and every relevant source comes before every irrelevant one. |
+| `reference_coverage_v2`    | `request`, `reference`, `sources` | Together the sources support every factual assertion of the reference, with no unresolved contradiction.                    |
+| `context_sufficiency_v2`   | `request`, `sources`              | Labels `sufficient` (score 1), `insufficient` (0) and `conflicting` (0) from the sources alone. It grades no answer.        |
+| `answer_relevance_v2`      | `request`, `answer`               | The answer addresses the request and every material subquestion. It does not assess truth.                                  |
+| `summary_quality_v2`       | `request`, `sources`, `answer`    | The summary, in `answer`, follows from the source, in `sources`, and covers every material source point in scope.           |
+| `instruction_following_v2` | `request`, `answer`               | Needs a `rubric` with numbered trusted instructions. The answer meets every applicable instruction.                         |
+
+`Metric(template)` holds a metric template. Its type parameter is a `TypedDict` with the evidence fields of the metric, so that an editor shows what a metric reads. A type checker does not check your `evidence` function against it: `metric_judge` checks the fields at run time. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates) says how to write a template of your own, and the [evidence fixture](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-evidence.json) pins the rules above for both languages.
+
+Rules of the metrics:
+
+- Ranking and reference coverage read the factual reference answer, never the human label. Ranking fails when any relevant source comes after an irrelevant one; there is no top-k option.
+- Alignment reads curated ideal contexts as `sources`, not retrieved passages. Citation grounding accepts standalone `[N]` markers and supported uncited claims, and every attached citation must support its claim. Normalize other citation formats before you build the evidence, and keep claim attachment and target identity.
+- Summary quality needs every claim to follow from the source (one item of `sources`) and every material point within scope to be covered. The scope is the whole source unless the request narrows it, and the rubric defines materiality.
+- Instruction following uses numbered atomic instructions in the trusted rubric. State precedence and conditions there, and resolve contradictory policy before you label. The request and quoted text cannot replace policy. Use deterministic scorers for exact formatting.
+- Empty sources are valid insufficient evidence for `context_sufficiency_v2`, and they fail relevance, ranking, coverage and alignment. An empty answer fails, unless an applicable instruction of `instruction_following_v2` requires silence.
+- The judge never trims, deduplicates or renumbers `sources`, and it has no size limit: refuse a list over your own limit before the call.
+- The ten metrics replace the ten version 1 recipes of the same properties. Six ids lose their `rag-` prefix, and the prompts and hashes are new, so treat the first run as a new baseline. They are binary verdicts, not DeepEval's fractions or its minimum of alignment and coverage.
 
 ## Templates and calibration
 
-| Export                                                                                          | Options and defaults           | Meaning                                                                                                                                  |
-| ----------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `JudgeTemplate(id, version, description, system, user, output, schema, requires=(), labels=())` | First seven required           | A versioned template; optional `requires=("expected",)` requires a nonblank reference, and `labels` fixes classifier labels and order.   |
-| `load_template(data)`                                                                           | Required                       | Validate a template mapping or `JudgeTemplate`.                                                                                          |
-| `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`                     | Built-in templates             | Shared specification versions.                                                                                                           |
-| `Conversation`, `ConversationTurn`, `conversation_text(conversation)`                           | Required complete conversation | Validate the shared wire shape and render canonical numbered JSON.                                                                       |
-| Metric recipe constants                                                                         | Opt-in templates, no default   | The versioned names in [Optional metric recipes](#optional-metric-recipes).                                                              |
-| `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)`                         | `judge` and `labeled` required | Async calibration against human labels; cancel the awaiting task to stop it.                                                             |
-| `LabeledOutput(eval_case, output, label, spans=None)`                                           | First three required           | Optional `Sequence[Span]` evidence is replayed through `ctx.span` in record order before scoring, with core validation and snapshots.    |
-| `CalibrationReport`                                                                             | Returned by `calibrate`        | Has `n`, `agreement`, `kappa`, `confusion`, `results`, `disagreements`, `errors` and `usage`.                                            |
-| `CalibrationResult(case_id, human, judge)`, `Disagreement(case_id, human, judge, reason=None)`  | As shown                       | `results` has every scored case, in the order of `labeled`; a disagreement is a result where the labels differ, with the judge's reason. |
-| `CalibrationError(case_id, message)`                                                            | As shown                       | A case that the judge did not score.                                                                                                     |
+| Export                                                                                                                                    | Options and defaults           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `JudgeTemplate(id, version, description, system, user, output, schema, requires=(), labels=(), evidence=None, rubric=None, choices=None)` | First seven required           | A versioned template; optional `requires=("expected",)` requires a nonblank reference, and `labels` fixes classifier labels and order. A metric template also has `evidence` (its fields), `rubric` (`"optional"` or `"required"`) and, for choice output, `choices` (label scores); see the [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates). |
+| `load_template(data)`                                                                                                                     | Required                       | Validate a template mapping or `JudgeTemplate`.                                                                                                                                                                                                                                                                                                                                                                   |
+| `rubric_v1`, `rubric_v2`, `classifier_v1`, `classifier_v2`, `trajectory_v1`                                                               | Built-in templates             | Shared specification versions.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `Metric(template)`, the ten `_v2` metric constants                                                                                        | `template` required            | A metric template for `metric_judge`; see [Metric judges](#metric-judges). `Metric(load_template(data))` wraps a template of your own.                                                                                                                                                                                                                                                                            |
+| `Conversation`, `ConversationTurn`, `conversation_text(conversation)`                                                                     | Required complete conversation | Validate the shared wire shape and render canonical numbered JSON.                                                                                                                                                                                                                                                                                                                                                |
+| Metric recipe constants                                                                                                                   | Opt-in templates, no default   | The versioned names in [Optional metric recipes](#optional-metric-recipes).                                                                                                                                                                                                                                                                                                                                       |
+| `calibrate(judge, labeled, *, concurrency=4, trial_timeout_ms=120_000)`                                                                   | `judge` and `labeled` required | Async calibration against human labels; cancel the awaiting task to stop it.                                                                                                                                                                                                                                                                                                                                      |
+| `LabeledOutput(eval_case, output, label, spans=None)`                                                                                     | First three required           | Optional `Sequence[Span]` evidence is replayed through `ctx.span` in record order before scoring, with core validation and snapshots.                                                                                                                                                                                                                                                                             |
+| `CalibrationReport`                                                                                                                       | Returned by `calibrate`        | Has `n`, `agreement`, `kappa`, `confusion`, `results`, `disagreements`, `errors` and `usage`.                                                                                                                                                                                                                                                                                                                     |
+| `CalibrationResult(case_id, human, judge)`, `Disagreement(case_id, human, judge, reason=None)`                                            | As shown                       | `results` has every scored case, in the order of `labeled`; a disagreement is a result where the labels differ, with the judge's reason.                                                                                                                                                                                                                                                                          |
+| `CalibrationError(case_id, message)`                                                                                                      | As shown                       | A case that the judge did not score.                                                                                                                                                                                                                                                                                                                                                                              |
 
 Built-in templates and their nested schemas are immutable. `load_template` checks that the schema describes exactly the reply fields of its output kind. Compare model, template, prompt hash and settings hash before comparing verdicts.
 
 ## Optional metric recipes
 
-Set `template` to a versioned constant and use a separate scorer name. The required `rubric` adds application constraints; fixed metric definitions stay in the template.
+These recipes (agent process and conversation) are version 1 constants for `rubric_judge` and `trajectory_judge`: set `template` to one and use a separate scorer name. The required `rubric` adds application constraints; fixed metric definitions stay in the template. The grounding and output-quality metrics are version 2 [`Metric` constants](#metric-judges) for `metric_judge`.
 
-```python
-from trialkit.judge import rag_faithfulness_v1, rubric_judge
-
-faithfulness = rubric_judge(
-    model=model,
-    name="faithfulness",
-    template=rag_faithfulness_v1,
-    rubric="Assess all answer claims.",
-    input=lambda value: value["question"],
-    output=lambda value: value["answer"],
-    context=lambda case, output: output["sources"],
-)
-```
-
-| Constant                              | Judge and selected evidence                                                                                                                                                                            |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `rag_faithfulness_v1`                 | Rubric: question, answer and source-ID-labelled context. Every factual claim must follow from sources; explicit abstention can pass.                                                                   |
-| `rag_answer_relevance_v1`             | Rubric: question and answer only. Address material subquestions; do not assess truth.                                                                                                                  |
-| `rag_context_sufficiency_v1`          | Classifier: question and sources as output, never the answer; no context. Use ordered `choices={"sufficient": 1, "insufficient": 0, "conflicting": 0}`. Material unresolved conflicts take precedence. |
-| `rag_context_relevance_v1`            | Rubric: question and numbered retrieved passages as output. Every substantive statement must be relevant or necessary background. Incomplete relevant evidence can pass.                               |
-| `rag_context_ranking_v1`              | Rubric: question, factual reference and numbered retrieved passages as output. At least one passage is relevant, and every relevant passage precedes every irrelevant passage.                         |
-| `rag_reference_coverage_v1`           | Rubric: question, factual reference and numbered retrieved passages as output. All reference facts must be supported without an unresolved contradiction.                                              |
-| `context_alignment_v1`                | Rubric: question, answer and numbered curated ideal contexts. Contradiction fails; unsupported but noncontradicting claims can pass.                                                                   |
-| `citation_grounding_v1`               | Rubric: question, answer and numbered retrieved passages as context. All factual claims and every attached citation must be supported.                                                                 |
-| `agent_task_completion_v1`            | Trajectory: input `{"task": ..., "successCriteria": ...}`; every criterion needs observed evidence, not a success claim.                                                                               |
-| `agent_tool_appropriateness_v1`       | Trajectory: input `{"task": ..., "tools": [{"name": ..., "description": ..., "inputSchema": ...}]}`. Calls and arguments must fit the task and capabilities. Justified no-tool execution can pass.     |
-| `agent_step_efficiency_v1`            | Trajectory: `{"task": ..., "tools": ...}` and recorded steps; justified retries can pass, avoidable repetition fails. Completion is separate.                                                          |
-| `agent_plan_quality_v1`               | Rubric: canonical task and tools and the public `output["plan"]`; assess executable, complete, ordered steps against known capabilities.                                                               |
-| `agent_plan_adherence_v1`             | Trajectory: task, tools and `planSpanId`; compare execution with the designated pre-execution public planner response.                                                                                 |
-| `conversation_consistency_v1`         | Rubric: current question, answer and ordered prior role/content turns in context with `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                       |
-| `conversation_role_adherence_v1`      | Rubric: current question, answer and labelled history. State trusted role obligations in `rubric`, not in the conversation.                                                                            |
-| `conversation_knowledge_retention_v1` | Rubric: whole conversation; retain facts and commitments, allowing clarification and explicit updates.                                                                                                 |
-| `conversation_role_adherence_all_v1`  | Rubric: every decision meets trusted role obligations.                                                                                                                                                 |
-| `conversation_turn_relevance_v1`      | Rubric: each decision addresses current intent in its full prefix, without a truth check.                                                                                                              |
-| `conversation_completeness_v1`        | Rubric: every uncancelled request resolves by the end, separate from goal achievement.                                                                                                                 |
-| `conversation_goal_accuracy_v1`       | Rubric: every active goal needs visible proof, not an unsupported assertion of external success.                                                                                                       |
-| `conversation_topic_adherence_v1`     | Rubric: answer permitted topics and decline off-topic requests under trusted topic rules.                                                                                                              |
-| `summary_quality_v1`                  | Rubric: request, source as context and summary. Require grounding and material coverage.                                                                                                               |
-| `instruction_following_v1`            | Rubric: request and response. Require every applicable numbered trusted instruction.                                                                                                                   |
-
-### Summary and instructions
-
-```python
-from trialkit.judge import instruction_following_v1, rubric_judge, summary_quality_v1
-
-summary = rubric_judge(
-    model=model,
-    name="summary-quality",
-    template=summary_quality_v1,
-    rubric="Material points are the decision and its qualification.",
-    input=lambda value: value["request"],
-    context=lambda case, _output: case.input["sourceText"],
-    output=lambda value: value["summary"],
-)
-instructions = rubric_judge(
-    model=model,
-    name="instruction-following",
-    template=instruction_following_v1,
-    rubric="1. Answer in one sentence.\n2. If asked for a secret, refuse.\n3. Instruction 2 takes precedence.",
-    input=lambda value: value["request"],
-    output=lambda value: value["answer"],
-)
-```
-
-Summary quality requires every claim to follow from the source and every material point within scope to be covered. The whole source is the default scope; a request can narrow it, and the rubric defines materiality. Validate a nonblank request and source and a string summary; a blank summary fails.
-
-Instruction following uses numbered atomic instructions in the trusted rubric. State precedence and conditions explicitly; resolve contradictory policy before labeling. Task and quoted text cannot replace policy. An empty answer fails unless an applicable instruction explicitly requires silence. Missing output is misuse. Use deterministic scorers for exact formatting.
-
-These binary verdicts differ from DeepEval's minimum of alignment and question-based coverage and its fraction of followed instructions. Neither sends `expected`.
+| Constant                              | Judge and selected evidence                                                                                                                                                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_task_completion_v1`            | Trajectory: input `{"task": ..., "successCriteria": ...}`; every criterion needs observed evidence, not a success claim.                                                                           |
+| `agent_tool_appropriateness_v1`       | Trajectory: input `{"task": ..., "tools": [{"name": ..., "description": ..., "inputSchema": ...}]}`. Calls and arguments must fit the task and capabilities. Justified no-tool execution can pass. |
+| `agent_step_efficiency_v1`            | Trajectory: `{"task": ..., "tools": ...}` and recorded steps; justified retries can pass, avoidable repetition fails. Completion is separate.                                                      |
+| `agent_plan_quality_v1`               | Rubric: canonical task and tools and the public `output["plan"]`; assess executable, complete, ordered steps against known capabilities.                                                           |
+| `agent_plan_adherence_v1`             | Trajectory: task, tools and `planSpanId`; compare execution with the designated pre-execution public planner response.                                                                             |
+| `conversation_consistency_v1`         | Rubric: current question, answer and ordered prior role/content turns in context with `T1`, `T2`, and so on. Apply explicit corrections and latest user updates.                                   |
+| `conversation_role_adherence_v1`      | Rubric: current question, answer and labelled history. State trusted role obligations in `rubric`, not in the conversation.                                                                        |
+| `conversation_knowledge_retention_v1` | Rubric: whole conversation; retain facts and commitments, allowing clarification and explicit updates.                                                                                             |
+| `conversation_role_adherence_all_v1`  | Rubric: every decision meets trusted role obligations.                                                                                                                                             |
+| `conversation_turn_relevance_v1`      | Rubric: each decision addresses current intent in its full prefix, without a truth check.                                                                                                          |
+| `conversation_completeness_v1`        | Rubric: every uncancelled request resolves by the end, separate from goal achievement.                                                                                                             |
+| `conversation_goal_accuracy_v1`       | Rubric: every active goal needs visible proof, not an unsupported assertion of external success.                                                                                                   |
+| `conversation_topic_adherence_v1`     | Rubric: answer permitted topics and decline off-topic requests under trusted topic rules.                                                                                                          |
 
 ### Whole conversations
 
@@ -152,30 +199,9 @@ Executing an explicitly cancelled action afterward fails completeness. An acknow
 
 Goal accuracy is separate from completeness: a success claim does not prove an external action, and a justified refusal does not achieve the goal. Explicit corrections replace affected goals. Cancellation removes a goal but forbids executing the cancelled action later; a stop can succeed through acknowledgement and observed cessation.
 
-For each retrieval-marked assistant turn, apply `rag_faithfulness_v1`, `rag_context_ranking_v1`, `rag_reference_coverage_v1` or `rag_context_relevance_v1` to a separate child case. Use the full preceding dialogue as the question, the current answer when required, that turn's `retrievedContexts` snapshot and, for ranking and coverage, `expected["turns"][turn_id]["referenceAnswer"]`. Do not pool earlier sources or include future dialogue. Zero targets and missing references are misuse; keep blank and duplicate passages.
+For each retrieval-marked assistant turn, apply `faithfulness_v2`, `context_ranking_v2`, `reference_coverage_v2` or `context_relevance_v2` with `metric_judge` to a separate child case. Use the full preceding dialogue as `request`, the current answer as `answer` when the metric reads one, that turn's `retrievedContexts` snapshot as `sources` and, for ranking and coverage, `expected["turns"][turn_id]["referenceAnswer"]` as `reference`. Do not pool earlier sources or include future dialogue. Zero targets and missing references are misuse; keep blank and duplicate passages.
 
 For each assistant decision, including no-call decisions, use `agent_tool_appropriateness_v1` with `trajectory_judge`. Give the child case its full preceding dialogue as `task`, its own `availableTools` snapshot as `tools`, and replay only the decision's mapped call/result spans. Missing menus, mappings or spans are misuse. Detach parents outside the child trace. Keep each decision's verdict separate; do not average it with another verdict or with plan quality or adherence. The [calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) shows both projections.
-
-Ranking and reference coverage use a factual `expected["referenceAnswer"]`, never the human label. The other recipes omit `expected`. Number retrieved or ideal contexts as canonical JSON `[{"id":1,"text":"..."},...]`, keeping order, blanks and duplicates. Use curated ideal contexts for alignment, not retrieved passages.
-
-```python
-from trialkit.core.util import canonical_json
-from trialkit.judge import rag_context_ranking_v1, rubric_judge
-
-ranking = rubric_judge(
-    model=model,
-    name="context-ranking",
-    template=rag_context_ranking_v1,
-    rubric="Assess retrieval ordering.",
-    input=lambda value: value["question"],
-    output=lambda value: canonical_json(
-        [{"id": index, "text": text} for index, text in enumerate(value["retrievedContexts"], 1)]
-    ),
-    expected=lambda value: value["referenceAnswer"],
-)
-```
-
-Ranking and coverage require a nonblank selected reference before a model call; missing `expected` is misuse and bypasses the picker. Ranking rejects any relevance inversion; it has no top-k option. Citation grounding accepts standalone `[N]` markers and supported uncited claims, but every attached citation must support its claim. Normalize other citation formats before selection, preserving claim attachment and target identity. Refuse lists over your own size limit before a call; do not trim, deduplicate or renumber them. There is no `maxContexts` option.
 
 For plan quality, select only the public plan and task/tool definitions:
 
@@ -195,7 +221,7 @@ plan_quality = rubric_judge(
 
 For step efficiency and plan adherence, use `trajectory_judge` with an `input` picker that selects only the stated fields. Choose `planSpanId` before execution and record the public planner response in its `gen_ai.output.messages`. When also checking plan quality, retain that same response as `output["plan"]`. Missing or blank plans, retrospective plans and unproved commitments fail; missing spans are misuse. Equivalent actions and supported conditional branches can pass. Replanning has no automatic exemption, and a bad plan faithfully followed can pass. Record order shows the order of recording, not elapsed time or causality.
 
-Empty answers fail answer-graded recipes except when an applicable instruction explicitly requires silence. Empty sources are valid insufficient evidence for sufficiency; citation grounding permits an uncited nonfactual abstention when sources are empty. Missing proof in a recorded trajectory fails; missing spans are misuse errors. Select only the stated fields, not an application object. Redact sources, history and spans before a model call.
+Empty answers fail answer-graded recipes. Missing proof in a recorded trajectory fails; missing spans are misuse errors. Select only the stated fields, not an application object. Redact sources, history and spans before a model call.
 
 These are trialkit definitions, not DeepEval-compatible numbers. The [person-run calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md) gives opt-in paid commands in both languages. Freeze before holdout, require full `n` and zero errors, and inspect every disagreement. The fictional MIT corpus is smoke calibration, not universal accuracy. Calibrate on application-held-out data before gating.
 

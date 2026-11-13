@@ -1,13 +1,13 @@
-"""Creation-time validation and immutable settings for judge factories."""
+"""Creation-time validation, immutable settings and shared prompt text for judge factories."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from trialkit.core import EvalCase
-from trialkit.core.util import describe_value, trim_text
+from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._model import ModelClient
 from ._reply import check_temperature, is_model_client
@@ -30,22 +30,39 @@ class Options:
     pass_label: Callable[[str], bool] | None = None
 
 
+def check_rubric(judge: str, rubric: object) -> None:
+    if not isinstance(rubric, str) or not trim_text(rubric):
+        raise TypeError(f"{judge}: rubric must be a non-empty string, got {describe_value(rubric)}")
+
+
+def check_name(judge: str, name: object) -> None:
+    if not isinstance(name, str) or not name:
+        raise TypeError(f"{judge}: name must be a non-empty string, got {describe_value(name)}")
+
+
+def check_model(judge: str, model: object) -> None:
+    if not is_model_client(model):
+        raise TypeError(f"{judge}: model must be a ModelClient")
+
+
+def check_function(judge: str, option: str, value: object) -> None:
+    """A picker or rule that is not `None` must be callable."""
+    if value is not None and not callable(value):
+        raise TypeError(f"{judge}: {option} must be a function, got {describe_value(value)}")
+
+
+def choices_text(labels: Iterable[str]) -> str:
+    """The labels as the system prompt lists them, one for each line."""
+    return "\n".join(f"- {canonical_json(label)}" for label in labels)
+
+
 def check_options(options: Options) -> None:
     name = options.judge
-    if not isinstance(options.rubric, str) or not trim_text(options.rubric):
-        raise TypeError(
-            f"{name}: rubric must be a non-empty string, got {describe_value(options.rubric)}"
-        )
-    if not isinstance(options.name, str) or not options.name:
-        raise TypeError(
-            f"{name}: name must be a non-empty string, got {describe_value(options.name)}"
-        )
-    if not is_model_client(options.model):
-        raise TypeError(f"{name}: model must be a ModelClient")
+    check_rubric(name, options.rubric)
+    check_name(name, options.name)
+    check_model(name, options.model)
     for key in ("input", "output", "context", "pass_label"):
-        value = getattr(options, key)
-        if value is not None and not callable(value):
-            raise TypeError(f"{name}: {key} must be a function, got {describe_value(value)}")
+        check_function(name, key, getattr(options, key))
     if (
         options.expected is not None
         and not isinstance(options.expected, str)
@@ -58,6 +75,8 @@ def check_options(options: Options) -> None:
 def check_contract(options: Options, template: JudgeTemplate) -> None:
     name = options.judge
     version = f"{template.id}@{template.version}"
+    if template.evidence is not None:
+        raise TypeError(f"{name}: template {version} is a metric template, so use metric_judge")
     kind = "verdict" if options.choices is None else "choice"
     if template.output != kind:
         raise TypeError(
@@ -107,16 +126,18 @@ def read_choices(choices: Mapping[str, float]) -> dict[str, float]:
     return scores
 
 
-def resolve_pass_by_label(options: Options) -> dict[str, bool] | None:
+def resolve_pass_by_label(
+    judge: str, choices: Mapping[str, float] | None, pass_label: Callable[[str], bool] | None
+) -> dict[str, bool] | None:
     """Ask `pass_label` about every label once. Without it, a label passes at a score of 0.5."""
-    if options.choices is None:
+    if choices is None:
         return None
     passed: dict[str, bool] = {}
-    for label, score in options.choices.items():
-        value = options.pass_label(label) if options.pass_label is not None else score >= 0.5
+    for label, score in choices.items():
+        value = pass_label(label) if pass_label is not None else score >= 0.5
         if not isinstance(value, bool):
             raise TypeError(
-                "classifier_judge: pass_label must return a boolean for label "
+                f"{judge}: pass_label must return a boolean for label "
                 f"{describe_value(label)}, got {describe_value(value)}"
             )
         passed[label] = value

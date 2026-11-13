@@ -11,7 +11,15 @@ from typing import Any
 
 import pytest
 from calibrate import calibrate_recipes, freeze_snapshot, settings_from, snapshot_of
-from recipes import MAX_REQUEST_BYTES, RECIPES, Recipe, check_fixture, read_fixtures, request_json
+from recipes import (
+    MAX_REQUEST_BYTES,
+    RECIPES,
+    Recipe,
+    check_fixture,
+    read_fixtures,
+    recipe_of,
+    request_json,
+)
 from support import FakeModel, fake_model, read_spec, reply_for
 
 from trialkit.core.util import canonical_json, describe_value
@@ -32,7 +40,7 @@ def pinned_labels(split: str) -> list[list[bool | str]]:
     for item in LOADED:
         fixture = item["fixture"]
         digest = EXPECTED["labels"][fixture["id"]]
-        choices = list(fixture.get("choices", {}))
+        choices = list(recipe_of(fixture["id"]).template.labels)
         row: list[bool | str] = []
         for index, case in enumerate(fixture["cases"]):
             if case["split"] != split:
@@ -70,10 +78,12 @@ def snapshot(fixtures: list[Any], model: FakeModel, settings: dict[str, Any] | N
 
 def test_the_snapshot_has_a_row_for_each_fixture_with_its_three_hashes() -> None:
     shot = snapshot(LOADED, answering())
+    pinned = read_spec("judge-template-hashes.json")["hashes"]
     assert [row["id"] for row in shot["recipes"]] == [recipe.id for recipe in RECIPES]
     for recipe, row, item in zip(RECIPES, shot["recipes"], LOADED, strict=True):
         assert row["template"] == f"{recipe.template.id}@{recipe.template.version}"
         assert row["fixtureHash"] == item["fixture_hash"]
+        assert row["templateHash"] == pinned[f"{recipe.template.id}@{recipe.template.version}"]
         for field in ("templateHash", "requestsHash", "fixtureHash"):
             assert re.fullmatch(r"sha256:[a-f0-9]{64}", row[field])
 
@@ -82,7 +92,7 @@ def test_the_snapshot_has_a_row_for_each_fixture_with_its_three_hashes() -> None
 def test_calibration_sends_the_requests_that_the_snapshot_hashes(recipe: Recipe) -> None:
     fixture = FIXTURES[recipe.id]
     hashed = [canonical_json(wire) for wire in asyncio.run(check_fixture(fixture))]
-    first = next(iter(fixture.get("choices", {})), None)
+    first = next(iter(recipe.template.labels), None)
     sent: list[str] = []
 
     def reply(request: ModelRequest) -> ModelReply:
@@ -101,7 +111,7 @@ def test_calibration_sends_the_requests_that_the_snapshot_hashes(recipe: Recipe)
 
 
 def test_the_snapshot_changes_with_a_rubric_a_selected_field_and_a_temperature() -> None:
-    original = FIXTURES["rag-answer-relevance"]
+    original = FIXTURES["answer-relevance"]
 
     def row(change: Any, settings: dict[str, Any] | None = None) -> dict[str, Any]:
         fixture = deepcopy(original)
@@ -128,9 +138,9 @@ def test_a_holdout_run_refuses_a_change_of_what_the_judge_sends_with_the_same_fi
     freeze_snapshot(shot, "development", file)
     freeze_snapshot(shot, "holdout", file)
     changed = deepcopy(LOADED)
-    case = next(item for item in changed if item["fixture"]["id"] == "rag-answer-relevance")[
-        "fixture"
-    ]["cases"][0]
+    case = next(item for item in changed if item["fixture"]["id"] == "answer-relevance")["fixture"][
+        "cases"
+    ][0]
     case["evalCase"]["input"]["question"] += " Why?"
     with pytest.raises(ValueError, match="do not tune on holdout"):
         freeze_snapshot(snapshot(changed, answering()), "holdout", file)
@@ -338,7 +348,7 @@ def test_an_outage_is_not_a_disagreement_and_the_report_is_not_complete() -> Non
 def test_the_verdict_of_each_target_is_reported_apart_without_averaging_decisions() -> None:
     def reply(request: ModelRequest) -> ModelReply:
         assert request.json_schema is not None
-        if request.json_schema["name"] == "rag-context-sufficiency":
+        if request.json_schema["name"] == "context-sufficiency":
             return reply_for(label="sufficient")
         return reply_for(label=False)
 
@@ -367,7 +377,7 @@ def test_the_report_has_the_shape_that_the_shared_fixture_pins() -> None:
         if position == 1:
             raise RuntimeError("offline model exception")
         human = labels[recipe][position]
-        choices = list(picked[recipe]["fixture"].get("choices", {}))
+        choices = list(recipe_of(picked[recipe]["fixture"]["id"]).template.labels)
         if isinstance(human, bool):
             other: bool | str = not human
         else:

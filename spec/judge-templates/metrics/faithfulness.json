@@ -1,0 +1,9 @@
+{
+  "id": "faithfulness",
+  "version": "2",
+  "description": "Checks whether all factual answer claims follow from the supplied sources. Explicit abstention can pass.",
+  "output": "verdict",
+  "evidence": ["request", "sources", "answer"],
+  "rubric": "optional",
+  "definition": "Every factual claim in the answer must follow from the sources. A paraphrase can pass. An unsupported addition, contradiction, changed number or negation fails. A nonempty explicit abstention with no unsupported claim can pass this metric even when it is not useful. Do not assess answer relevance or whether the sources are true. An empty answer fails."
+}

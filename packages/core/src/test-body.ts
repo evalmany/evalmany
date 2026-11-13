@@ -20,9 +20,11 @@ export interface EvalTestContext<I, O> extends TrialContext {
   run(input: I): Promise<O>;
   /**
    * Runs the scorer in this trial and records its score. Throws an assertion error,
-   * `<scorer name>: <reason>`, when the score does not pass, so the trial fails.
+   * `<scorer name>: <reason>`, when the score does not pass, so the trial fails. `output` is what
+   * the scorer scores: the output of the task, or evidence that the test builds from it, as a
+   * metric judge reads it. Its type is the output type of the scorer.
    */
-  score<E>(scorer: Scorer<I, O, E>, output: O, expected?: E): Promise<Score>;
+  score<S, E>(scorer: Scorer<I, S, E>, output: S, expected?: E): Promise<Score>;
 }
 
 /** The body of a test: one call for each trial. */
@@ -85,7 +87,7 @@ export async function runBody<I, O>(
 /** The `run` and `score` calls of one trial, the scores that they recorded, and their problems. */
 interface BodyCalls<I, O> {
   run(input: I): Promise<O>;
-  score<E>(scorer: Scorer<I, O, E>, output: O, expected?: E): Promise<Score>;
+  score<S, E>(scorer: Scorer<I, S, E>, output: S, expected?: E): Promise<Score>;
   /** The scores that the calls recorded while the trial ran. */
   readonly scores: readonly Score[];
   /**
@@ -150,7 +152,7 @@ function bodyCalls<I, O>(
     return tracked('run', site, frame.call(task, input));
   };
 
-  const score = <E>(scorer: Scorer<I, O, E>, output: O, expected?: E): Promise<Score> => {
+  const score = <S, E>(scorer: Scorer<I, S, E>, output: S, expected?: E): Promise<Score> => {
     // The frames of this call, for the assertion error of a score that does not pass.
     const site = callerFrames(score);
     if (frame.ended) return Promise.reject(new Error('score: the trial has ended'));
@@ -229,7 +231,7 @@ function bodyMatcher<I, O>({ score }: BodyCalls<I, O>): MatcherContext {
   };
   return {
     score: (scorer, output, expected) =>
-      score(scorer as Scorer<I, O, unknown>, output as O, expected),
+      score(scorer as Scorer<I, unknown, unknown>, output, expected),
     reject: rejectMatcher,
   };
 }

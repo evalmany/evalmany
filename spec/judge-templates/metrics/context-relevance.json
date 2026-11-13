@@ -1,0 +1,9 @@
+{
+  "id": "context-relevance",
+  "version": "2",
+  "description": "Checks whether every substantive retrieved statement is relevant to the question or necessary background.",
+  "output": "verdict",
+  "evidence": ["request", "sources"],
+  "rubric": "optional",
+  "definition": "Every substantive statement in the retrieved passages must help answer the question or supply necessary interpretive background. Unrelated material fails. One relevant but incomplete passage can pass; do not require enough evidence to answer the question. Empty or all-blank passages fail. Duplicate passages retain their separate IDs; judge each copy on its own, so a copy of a relevant passage is relevant. Do not assess an answer, retrieval order or outside facts."
+}

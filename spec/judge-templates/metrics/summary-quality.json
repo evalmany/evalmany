@@ -1,0 +1,9 @@
+{
+  "id": "summary-quality",
+  "version": "2",
+  "description": "Checks both source grounding and material coverage of a summary.",
+  "output": "verdict",
+  "evidence": ["request", "sources", "answer"],
+  "rubric": "optional",
+  "definition": "Every claim in the summary must follow from the source, and the summary must preserve every material source point within the stated summary scope. Unless the request states a narrower scope, cover the whole source. Use the application rubric to determine the purpose and materiality. A paraphrase, an attributed opinion or omission of a minor detail can pass. An unsupported addition, changed number or negation, lost qualification or material omission fails. Preserve unresolved disagreement in the source rather than inventing certainty. A refusal alone does not satisfy coverage. Judge fidelity to the source, not external truth; impose no compression ratio or implicit style requirement. A blank summary fails."
+}

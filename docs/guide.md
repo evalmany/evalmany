@@ -137,7 +137,7 @@ The [runner adapter](../packages/vitest/README.md) documents test-form options a
 
 Use the test form when the cases belong in the runner test file.
 
-`run(input)` calls `task` for a trial. `score(scorer, output, expected?)` records a score. TypeScript infers both from `task`; do not add generic arguments. A body can catch a task error when refusal itself is the assertion.
+`run(input)` calls `task` for a trial. `score(scorer, output, expected?)` records a score. TypeScript infers `run` from `task` and `score` from the scorer and its output; do not add generic arguments. The `output` of `score` can be evidence that the body builds from the result of `run`, if the scorer reads it. A body can catch a task error when refusal itself is the assertion.
 
 ### The definition form: when a script shares the eval
 
@@ -413,35 +413,42 @@ Use recorded judge replies in CI. The [judge reference](../packages/judge/README
 
 ### Optional metric recipes
 
-Choose a fixed template when code cannot decide entailment, relevance, observed completion or a conversational obligation. Keep each scorer separate; these are trialkit definitions, not DeepEval-compatible numbers.
+Choose a built-in metric when code cannot decide entailment, relevance, observed completion or a conversational obligation. Keep each scorer separate; these are trialkit definitions, not DeepEval-compatible numbers. The ten grounding and output-quality metrics are version 2 constants for `metricJudge`: you give typed evidence, and the metric fixes the prompt. They replace the version 1 recipes (ids without `rag-`), so the first run is a new baseline.
 
 ```ts
-import { ragFaithfulnessV1, rubricJudge } from '@trialkit/judge';
+import { contextRankingV2, faithfulnessV2, metricJudge } from '@trialkit/judge';
 
-const faithfulness = rubricJudge({
+// Test form: the evidence is the second argument of `score`. Python: `metric_judge(faithfulness_v2, model=model)`.
+await score(metricJudge(faithfulnessV2, { model }), {
+  request: question,
+  answer: reply.text,
+  sources: reply.passages,
+});
+
+// Definition form: `evidence` builds the evidence from the case and the output of the task.
+const ranking = metricJudge(contextRankingV2, {
   model,
-  name: 'faithfulness',
-  template: ragFaithfulnessV1,
-  rubric: 'Assess all answer claims.',
-  input: (input: { question: string }) => input.question,
-  output: (output: { answer: string; sources: string }) => output.answer,
-  context: (_case, output) => output.sources,
+  evidence: ({ input, expected }: EvalCase<Question, Reference>, output: Reply) => ({
+    request: input.question,
+    sources: output.passages,
+    reference: expected?.referenceAnswer,
+  }),
 });
 ```
 
-Use `ragAnswerRelevanceV1` for question/answer relevance without a truth check. Use `ragContextSufficiencyV1` with `classifierJudge`, question as input and source text as output, no answer or context picker, and ordered `choices: { sufficient: 1, insufficient: 0, conflicting: 0 }`. Label sources with IDs. Unresolved material conflicts take precedence; an explicit superseding policy can resolve an old conflict.
+`answerRelevanceV2` checks question/answer relevance without a truth check. `contextSufficiencyV2` takes `request` and `sources` and gives one label: `sufficient` (1), `insufficient` (0) or `conflicting` (0). Unresolved material conflicts take precedence; an explicit superseding policy can resolve an old conflict.
 
-For retrieval diagnostics, `ragContextRelevanceV1` checks for noise; `ragContextRankingV1` rejects relevance inversions against a factual reference; `ragReferenceCoverageV1` checks full reference support without unresolved contradiction. They grade passages, not the answer. `contextAlignmentV1` checks the answer for contradictions against curated ideal contexts; unsupported but noncontradicting additions can pass. `citationGroundingV1` checks claim support and every attached citation target; supported uncited claims can pass.
+For retrieval diagnostics, `contextRelevanceV2` checks for noise; `contextRankingV2` rejects relevance inversions against a factual reference; `referenceCoverageV2` checks full reference support without unresolved contradiction. They grade `sources`, not the answer. `contextAlignmentV2` checks the answer for contradictions against curated ideal contexts; unsupported but noncontradicting additions can pass. `citationGroundingV2` checks claim support and every attached citation target; supported uncited claims can pass.
 
-Number ordered context lists as canonical JSON `[{"id":1,"text":"..."},...]`, retaining blanks and duplicates. For ranking and reference coverage, select `expected.referenceAnswer` as a factual reference, not a human label. Check that it is nonblank before calibration; a missing `expected` bypasses its picker. Normalize other citation formats to standalone `[N]` markers while preserving claim attachment and target identity. Refuse an oversized list before a model call; never trim, deduplicate or renumber. The judge has no `maxContexts` option.
+Give each source list as an array of strings: the judge numbers it as canonical JSON `[{"id":1,"text":"..."},...]` and keeps blanks and duplicates. For ranking and reference coverage, give `expected.referenceAnswer` as the factual `reference`, not a human label; a case without `expected` is misuse and bypasses the `evidence` function. Normalize other citation formats to standalone `[N]` markers while preserving claim attachment and target identity. Refuse an oversized list before a model call; the judge never trims, deduplicates or renumbers. There is no `maxContexts` option.
 
 Use `agentTaskCompletionV1` with `trajectoryJudge` and input `{ task, successCriteria }`. Use `agentToolAppropriatenessV1` with input `{ task, tools: [{ name, description, inputSchema }] }`. A completion claim is not a side-effect receipt; absent proof fails. No-tool execution can be appropriate, but missing spans are errors. Calibration items can include `spans`; `calibrate` replays them through `ctx.span` before scoring.
 
 Use `agentStepEfficiencyV1` with a narrow `{ task, tools }` case and recorded spans. It judges justified steps, not task completion. For `agentPlanQualityV1`, use `rubricJudge` with canonical `{ task, tools }` input and select the public plan from `output.plan`; do not send execution results or hidden reasoning. For `agentPlanAdherenceV1`, add `planSpanId` to the narrow case input and record the actual public planner response in that span's `gen_ai.output.messages` before execution. Use the same text for quality and adherence. Missing plans or proof fail; a missing trajectory is misuse. Equivalent actions and supported conditional branches can pass. Replanning has no automatic exemption; faithfully following a bad plan can pass adherence.
 
-Use `summaryQualityV1` (`summary_quality_v1` in Python) with `rubricJudge`: select `input.request`, `input.sourceText` as context and `output.summary`. Require a nonblank request and source and a string summary. The summary must be grounded and cover material points in the request's scope, or the whole source by default. A blank summary or refusal alone fails.
+Use `summaryQualityV2` (`summary_quality_v2` in Python): `request` is `input.request`, `sources` has `input.sourceText` as its one item and `answer` is `output.summary`. Require a nonblank request and source and a string summary. The summary must be grounded and cover material points in the request's scope, or the whole source by default. A blank summary or refusal alone fails.
 
-Use `instructionFollowingV1` (`instruction_following_v1`) for `input.request` and `output.answer`, without context or reference. List atomic instructions and explicit precedence in the trusted rubric; resolve contradictions before labeling. An empty answer fails unless an applicable instruction explicitly requires silence. Missing output is misuse. Prefer deterministic checks for exact formats. These are binary verdicts, not DeepEval's component minimum or instruction fraction.
+Use `instructionFollowingV2` (`instruction_following_v2`) with `request` and `answer` only; its `rubric` is required. List atomic instructions and explicit precedence in the trusted rubric; resolve contradictions before labeling. An empty answer fails unless an applicable instruction explicitly requires silence. Missing output is misuse. Prefer deterministic checks for exact formats. These are binary verdicts, not DeepEval's component minimum or instruction fraction.
 
 For `conversationConsistencyV1` and `conversationRoleAdherenceV1`, select the current question and one answer. Render ordered prior `{ role, content }` turns as context with `T1`, `T2`, and so on. Consistency permits explicit corrections and the latest user update. State role obligations in the trusted `rubric`, not in history. Python exports the matching `snake_case_v1` constants and accepts `template` on `trajectory_judge`.
 

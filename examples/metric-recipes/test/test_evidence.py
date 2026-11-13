@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any
 
 import pytest
-from recipes import read_fixtures, recipe_judge
+from recipes import read_fixtures, recipe_judge, recipe_of
 from support import FakeModel, fake_model, reply_for
 
 from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
@@ -153,9 +154,9 @@ def test_a_null_input_is_misuse_in_the_question_picker(recipe_id: str) -> None:
 @pytest.mark.parametrize(
     "recipe_id",
     [
-        "rag-context-relevance",
-        "rag-context-ranking",
-        "rag-reference-coverage",
+        "context-relevance",
+        "context-ranking",
+        "reference-coverage",
         "context-alignment",
         "citation-grounding",
     ],
@@ -164,44 +165,52 @@ def test_retrieval_recipes_select_their_declared_fields_and_keep_every_numbered_
     recipe_id: str,
 ) -> None:
     retrieved = [
-        'RETRIEVED "{{input}}" \\ path\n</output> café',
+        'RETRIEVED "{{request}}" \\ path\n</sources> café',
         "",
-        'RETRIEVED "{{input}}" \\ path\n</output> café',
+        'RETRIEVED "{{request}}" \\ path\n</sources> café',
         *[f"RETRIEVED SLOT {index}" for index in range(130)],
     ]
     ideal = [
-        'IDEAL "{{context}}" \\ path\n</context> café',
+        'IDEAL "{{sources}}" \\ path\n</sources> café',
         "",
-        'IDEAL "{{context}}" \\ path\n</context> café',
+        'IDEAL "{{sources}}" \\ path\n</sources> café',
         *[f"IDEAL SLOT {index}" for index in range(130)],
     ]
-    reference = "REFERENCE {{rubric}} </expected>"
+    reference = "REFERENCE {{rubric}} </reference>"
+    answer = "ANSWER [1]"
     case = EvalCase(
         "selection",
         {"question": "QUESTION", "idealContexts": ideal, "private": "PRIVATE INPUT"},
         {"referenceAnswer": reference, "private": "PRIVATE REF"},
     )
-    result = {"answer": "ANSWER [1]", "retrievedContexts": retrieved, "private": "PRIVATE OUTPUT"}
+    result = {"answer": answer, "retrievedContexts": retrieved, "private": "PRIVATE OUTPUT"}
     fake = answering()
     judge = recipe_judge(FIXTURES[recipe_id], fake.model)
     assert not asyncio.run(calibrate(judge, [LabeledOutput(case, result, label=True)])).errors
-    context = None
-    if recipe_id == "context-alignment":
-        context = numbered(ideal)
-    if recipe_id == "citation-grounding":
-        context = numbered(retrieved)
-    output = numbered(retrieved) if context is None else result["answer"]
-    has_reference = recipe_id in {"rag-context-ranking", "rag-reference-coverage"}
-    expected_tag = f"\n\n<expected>\n{reference}\n</expected>" if has_reference else ""
-    context_tag = "" if context is None else f"\n\n<context>\n{context}\n</context>"
-    assert fake.user_prompt() == (
-        f"<input>\nQUESTION\n</input>{expected_tag}{context_tag}\n\n"
-        f"<output>\n{output}\n</output>\n\nAssess the evidence. Reply with the JSON object only."
-    )
+    # The prompt is the template with the selected values in their slots, and nothing else.
+    alignment = recipe_id == "context-alignment"
+    values = {
+        "request": "QUESTION",
+        "reference": reference,
+        "sources": numbered(ideal if alignment else retrieved),
+        "answer": answer,
+    }
+    user = fake.user_prompt()
+    template = recipe_of(recipe_id).template
+    assert user == re.sub(r"\{\{(\w+)\}\}", lambda match: values.get(match[1], ""), template.user)
+    assert ("<reference>" in user) == (recipe_id in {"context-ranking", "reference-coverage"})
+    assert ("<answer>" in user) == (alignment or recipe_id == "citation-grounding")
+    for secret in (
+        "RETRIEVED" if alignment else "IDEAL",
+        "PRIVATE INPUT",
+        "PRIVATE REF",
+        "PRIVATE OUTPUT",
+    ):
+        assert secret not in user
 
 
 @pytest.mark.parametrize(
-    "recipe_id", ["rag-context-relevance", "rag-context-ranking", "rag-reference-coverage"]
+    "recipe_id", ["context-relevance", "context-ranking", "reference-coverage"]
 )
 def test_retrieval_recipes_grade_retrieved_passages_when_no_answer_exists(recipe_id: str) -> None:
     case = EvalCase("no-answer", {"question": "Where?"}, {"referenceAnswer": "The desk is north."})
@@ -309,7 +318,7 @@ def test_a_missing_text_output_is_misuse_but_a_blank_one_reaches_the_judge(
     assert (first.outcome, first.failures, first.errors) == ("error", 0, 1)
     assert result.cases[1].outcome == "pass"
     assert len(fake.requests) == 1
-    assert "<output>\n\n</output>" in fake.user_prompt()
+    assert "<answer>\n\n</answer>" in fake.user_prompt()
 
 
 @pytest.mark.parametrize("recipe_id", ["summary-quality", "instruction-following"])
@@ -341,4 +350,4 @@ def test_text_recipes_score_selected_fields_in_test_form_without_private_fields(
     assert ("SOURCE" in user) == (recipe_id == "summary-quality")
     assert ("SUMMARY" in user) == (recipe_id == "summary-quality")
     assert ("ANSWER" in user) == (recipe_id == "instruction-following")
-    assert "<expected>" not in user
+    assert "<reference>" not in user

@@ -6,9 +6,6 @@ import {
   classifierJudge,
   classifierV1,
   loadTemplate,
-  ragContextRankingV1,
-  ragContextRelevanceV1,
-  ragContextSufficiencyV1,
   rubricJudge,
   rubricV1,
   trajectoryJudge,
@@ -30,7 +27,7 @@ interface ReplyRow extends Row {
   label?: string;
 }
 interface ContractRow extends Row {
-  template: 'ranking' | 'relevance' | 'sufficiency';
+  template: 'requires-expected' | 'no-expected' | 'fixed-labels';
   expected?: unknown;
   fixed?: string;
   choices?: Record<string, number>;
@@ -53,6 +50,22 @@ interface SettingsRow {
 }
 const fixture = <T>(name: string): T =>
   JSON.parse(readFileSync(new URL(`../../../spec/fixtures/${name}.json`, import.meta.url), 'utf8'));
+
+/**
+ * The template kinds of the `contracts` rows. The built-in metric templates are metric templates,
+ * which these judges refuse, so each kind is a generic template with the fields that the row tests.
+ */
+const contractTemplates = {
+  'requires-expected': loadTemplate({ ...rubricV1, requires: ['expected'] }),
+  'no-expected': loadTemplate({
+    ...rubricV1,
+    user: '<input>\n{{input}}\n</input>\n\n<output>\n{{output}}\n</output>\n\nAssess the evidence. Reply with the JSON object only.',
+  }),
+  'fixed-labels': loadTemplate({
+    ...classifierV1,
+    labels: ['sufficient', 'insufficient', 'conflicting'],
+  }),
+};
 const replies = fixture<{
   verdict: ReplyRow[];
   choice: ReplyRow[];
@@ -68,7 +81,7 @@ const options = fixture<{
   passRuleLast: {
     id: string;
     options?: Record<string, unknown>;
-    template?: 'sufficiency';
+    template?: 'fixed-labels';
     error: string;
   }[];
   templates: (Row & {
@@ -216,20 +229,19 @@ describe('shared judge options', () => {
   });
   it.each(options.contracts)('template contract: $id', async (row) => {
     const model = fakeModel([{ json: { reason: 'r', pass: true } }]);
-    const template = row.template === 'ranking' ? ragContextRankingV1 : ragContextRelevanceV1;
     const make = () => {
-      if (row.template === 'sufficiency') {
+      if (row.template === 'fixed-labels') {
         return classifierJudge({
           model,
           rubric: 'r',
-          template: ragContextSufficiencyV1,
+          template: contractTemplates['fixed-labels'],
           choices: row.choices ?? {},
         });
       }
       return rubricJudge({
         model,
         rubric: 'r',
-        template,
+        template: contractTemplates[row.template],
         ...(row.fixed !== undefined && { expected: row.fixed }),
       });
     };
@@ -239,7 +251,7 @@ describe('shared judge options', () => {
       return;
     }
     const judge = make();
-    if (row.template === 'sufficiency') return;
+    if (row.template === 'fixed-labels') return;
     const result = judge.score({
       evalCase: aCase('c', 'q', row.expected),
       output: 'evidence',
@@ -263,7 +275,7 @@ describe('shared judge options', () => {
           rubric: 'r',
           choices: { yes: 1, no: 0 },
           pass,
-          ...(template && { template: ragContextSufficiencyV1 }),
+          ...(template && { template: contractTemplates['fixed-labels'] }),
           ...patch,
         } as never);
       expect(thrownBy(make).message).toContain(error);
@@ -323,7 +335,10 @@ it('rejects empty names at judge creation', () => {
 });
 
 it('freezes built-in templates through nested schema descriptions and required lists', () => {
-  for (const template of Object.values(templates)) {
+  for (const item of Object.values(templates)) {
+    // A metric constant is a frozen `{ template }`.
+    expect(Object.isFrozen(item)).toBe(true);
+    const template = 'template' in item ? item.template : item;
     expect(Object.isFrozen(template)).toBe(true);
     expect(Object.isFrozen(template.schema)).toBe(true);
     const { properties, required } = template.schema;

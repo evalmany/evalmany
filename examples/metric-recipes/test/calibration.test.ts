@@ -19,6 +19,7 @@ import {
   type RecipeFixture,
   type RecipeReport,
   readFixtures,
+  recipeOf,
 } from '../recipes.ts';
 import { fakeModel, readSpec, replyFor } from './support.ts';
 
@@ -40,7 +41,7 @@ const bytesOf = (value: unknown) => new TextEncoder().encode(canonicalJson(value
 function pinnedLabels(split: string): (boolean | string)[][] {
   return loaded.map(({ fixture }) => {
     const digest = expected.labels[fixture.id] ?? '';
-    const choices = Object.keys(fixture.choices ?? {});
+    const choices = recipeOf(fixture.id).template.labels ?? [];
     return fixture.cases.flatMap((item, index): (boolean | string)[] => {
       if (item.split !== split) return [];
       const letter = digest.charAt(index);
@@ -64,12 +65,14 @@ function modelFor(split: string) {
 
 describe('the snapshot of a freeze', () => {
   it('has a row for each fixture, with the hashes of its template, requests and bytes', async () => {
+    const { hashes } = readSpec<{ hashes: Record<string, string> }>('judge-template-hashes.json');
     const snapshot = await snapshotOf(loaded, fakeModel([]), {});
     expect(snapshot.recipes.map(({ id }) => id)).toEqual(RECIPES.map(({ id }) => id));
     for (const [index, row] of snapshot.recipes.entries()) {
       const recipe = RECIPES[index];
       expect(row.template).toBe(`${recipe?.template.id}@${recipe?.template.version}`);
       expect(row.fixtureHash).toBe(loaded[index]?.fixtureHash);
+      expect(row.templateHash).toBe(hashes[`${recipe?.template.id}@${recipe?.template.version}`]);
       for (const hash of [row.templateHash, row.requestsHash, row.fixtureHash]) {
         expect(hash).toMatch(/^sha256:[a-f0-9]{64}$/);
       }
@@ -84,7 +87,7 @@ describe('the snapshot of a freeze', () => {
       const sent: string[] = [];
       const model = fakeModel((request) => {
         sent.push(canonicalJson(request));
-        const first = Object.keys(fixture.choices ?? {})[0];
+        const [first] = recipeOf(id).template.labels ?? [];
         return first === undefined
           ? { json: { reason: 'r', pass: true } }
           : { json: { reason: 'r', label: first } };
@@ -98,7 +101,7 @@ describe('the snapshot of a freeze', () => {
   );
 
   it('changes with a rubric, a selected field and a temperature, and not with an unselected field', async () => {
-    const original = loaded.find((item) => item.fixture.id === 'rag-answer-relevance');
+    const original = loaded.find((item) => item.fixture.id === 'answer-relevance');
     if (!original) throw new Error('Missing fixture');
     const hashOf = async (change: (copy: RecipeFixture) => void, settings = {}) => {
       const fixture = structuredClone(original.fixture);
@@ -134,7 +137,7 @@ describe('the snapshot of a freeze', () => {
       await freezeSnapshot(snapshot, 'development', file);
       await freezeSnapshot(snapshot, 'holdout', file);
       const changedSelection = structuredClone(loaded);
-      const changed = changedSelection.find((item) => item.fixture.id === 'rag-answer-relevance');
+      const changed = changedSelection.find((item) => item.fixture.id === 'answer-relevance');
       const first = changed?.fixture.cases[0];
       if (!first) throw new Error('Missing case');
       first.evalCase.input.question = `${first.evalCase.input.question} Why?`;
@@ -357,9 +360,7 @@ describe('calibrating the recipes', () => {
 
   it('reports the verdict of each target apart, without averaging decisions', async () => {
     const model = fakeModel((request) =>
-      request.jsonSchema?.name === 'rag-context-sufficiency'
-        ? replyFor('sufficient')
-        : replyFor(false),
+      request.jsonSchema?.name === 'context-sufficiency' ? replyFor('sufficient') : replyFor(false),
     );
     const snapshot = await snapshotOf(loaded, model, {});
     const report = await calibrateRecipes(loaded, model, snapshot, 'development');
@@ -375,6 +376,7 @@ describe('calibrating the recipes', () => {
     const labels = picked.map(({ fixture }) =>
       fixture.cases.filter((item) => item.split === 'development').map((item) => item.label),
     );
+    const classes = picked.map(({ fixture }) => recipeOf(fixture.id).template.labels ?? []);
     let calls = 0;
     const model = fakeModel(() => {
       const recipe = Math.floor(calls / 6);
@@ -383,7 +385,7 @@ describe('calibrating the recipes', () => {
       if (position === 1) throw new Error('offline model exception');
       const human = labels[recipe]?.[position];
       if (human === undefined) throw new Error('Missing label');
-      const choices = Object.keys(picked[recipe]?.fixture.choices ?? {});
+      const choices = classes[recipe] ?? [];
       const next = choices[(choices.indexOf(String(human)) + 1) % choices.length];
       const other = typeof human === 'boolean' ? !human : next;
       return replyFor(position === 0 ? (other as boolean | string) : human);

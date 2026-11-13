@@ -15,7 +15,7 @@ export interface JudgeTemplate {
   readonly description: string;
   /** The system prompt. Judges hash it, so put the rubric and the labels here. */
   readonly system: string;
-  /** The user prompt. It holds the case input, the output and the reference answer. */
+  /** The user prompt. It holds the evidence of the case: input, output, reference or the fields. */
   readonly user: string;
   readonly output: TemplateOutput;
   /** The JSON Schema of the reply. The judge sends it as the structured-output schema. */
@@ -24,6 +24,33 @@ export interface JudgeTemplate {
   readonly requires?: readonly 'expected'[];
   /** Fixed classifier labels, in prompt order. Default: the caller chooses the labels. */
   readonly labels?: readonly string[];
+  /**
+   * Only a metric template has it: its evidence fields, in prompt order. Its placeholders are then
+   * exactly these fields in `user`, and `{{rubric}}`, and `{{choices}}` for `choice`, in `system`.
+   */
+  readonly evidence?: readonly EvidenceField[];
+  /** Only a metric template has it: whether its judge needs a rubric. */
+  readonly rubric?: 'optional' | 'required';
+  /** Only a `choice` metric template has it: the score of each label of `labels`, in that order. */
+  readonly choices?: Readonly<Record<string, number>>;
+}
+
+/** The evidence fields that a metric template can name (spec/judge-templates/README.md). */
+export const EVIDENCE_FIELDS = ['request', 'answer', 'sources', 'reference'] as const;
+export type EvidenceField = (typeof EVIDENCE_FIELDS)[number];
+
+/** Marks the types of a metric. The compiler reads it: no metric has the property at run time. */
+declare const metricTypes: unique symbol;
+
+/**
+ * A metric template with the types of its evidence and its labels, for example `faithfulnessV2`.
+ * `metricJudge` takes one. To use a template of your own, write `{ template: loadTemplate(data) }`
+ * and give it the type of its evidence: `Metric<{ request: string; answer: string }>`.
+ */
+export interface Metric<Ev, Label extends string = never> {
+  readonly template: JudgeTemplate;
+  /** The judge needs evidence of this type, and a label metric has labels of this type. */
+  readonly [metricTypes]?: (evidence: Ev) => Label;
 }
 
 /**
@@ -61,13 +88,14 @@ const KNOWN_NAMES: Record<TemplateOutput, readonly string[]> = {
  * Checks data (for example a parsed JSON file) and returns it as a template. Throws a TypeError
  * when a field is missing or has the wrong type, or when `system` or `user` has a placeholder
  * that the template kind does not know. Placeholders are `{{input}}`, `{{output}}`,
- * `{{expected}}`, `{{rubric}}` and `{{context}}`, and `{{choices}}` in a `choice` template.
+ * `{{expected}}`, `{{rubric}}` and `{{context}}`, and `{{choices}}` in a `choice` template. A
+ * metric template (one with `evidence`) has exactly its declared placeholders instead.
  */
 export function loadTemplate(data: unknown): JudgeTemplate {
   if (!isPlainObject(data)) {
     throw new TypeError(`judge template must be an object, got ${describeValue(data)}`);
   }
-  const { output, schema, requires = [], labels = [] } = data;
+  const { output, schema, requires = [], labels = [], evidence: declared } = data;
   if (output !== 'verdict' && output !== 'choice') {
     throw new TypeError(
       `judge template "output" must be "verdict" or "choice", got ${describeValue(output)}`,
@@ -77,7 +105,7 @@ export function loadTemplate(data: unknown): JudgeTemplate {
     throw new TypeError(`judge template "schema" must be an object, got ${describeValue(schema)}`);
   }
   checkReplySchema(output, schema);
-  const fields: Omit<JudgeTemplate, 'requires' | 'labels'> = {
+  const fields: Omit<JudgeTemplate, 'requires' | 'labels' | 'evidence' | 'rubric' | 'choices'> = {
     id: stringField(data, 'id', ID),
     version: stringField(data, 'version', VERSION),
     description: stringField(data, 'description'),
@@ -86,11 +114,15 @@ export function loadTemplate(data: unknown): JudgeTemplate {
     output,
     schema,
   };
-  for (const part of ['system', 'user'] as const) checkPlaceholders(fields, part);
+  const evidence = declared === undefined ? undefined : checkEvidence(declared);
+  for (const part of ['system', 'user'] as const) checkPlaceholders(fields, part, evidence);
+  const checkedRequires = checkRequires(fields, requires);
+  const checkedLabels = checkLabels(fields, labels);
   return {
     ...fields,
-    requires: checkRequires(fields, requires),
-    labels: checkLabels(fields, labels),
+    requires: checkedRequires,
+    labels: checkedLabels,
+    ...metricFields(output, data, evidence, checkedLabels),
   };
 }
 
@@ -134,23 +166,47 @@ function stringField(data: Record<string, unknown>, key: string, pattern?: RegEx
   return value;
 }
 
+/**
+ * A placeholder that the part does not know is an error. A metric template also needs each
+ * placeholder that it declares: every evidence field in `user`, and `{{rubric}}`, and `{{choices}}`
+ * for `choice`, in `system`.
+ */
 function checkPlaceholders(
   template: Pick<JudgeTemplate, 'id' | 'version' | 'output' | 'system' | 'user'>,
   part: 'system' | 'user',
+  evidence: readonly EvidenceField[] | undefined,
 ): void {
-  const known = KNOWN_NAMES[template.output];
+  const known = knownPlaceholders(template.output, part, evidence);
   const names = Array.from(template[part].matchAll(PLACEHOLDER), (match) => match[1] ?? '');
   const unknown = names.find((name) => !known.includes(name));
+  const id = `${template.id}@${template.version}`;
   if (unknown !== undefined) {
+    const list = known.map((name) => `{{${name}}}`).join(', ');
     throw new TypeError(
-      `judge template ${template.id}@${template.version}: unknown placeholder {{${unknown}}} in "${part}". ` +
-        `A ${template.output} template knows ${known.map((name) => `{{${name}}}`).join(', ')}`,
+      `judge template ${id}: unknown placeholder {{${unknown}}} in "${part}". ` +
+        (evidence === undefined
+          ? `A ${template.output} template knows ${list}`
+          : `This metric template knows ${list} in "${part}"`),
     );
+  }
+  const missing = evidence === undefined ? undefined : known.find((name) => !names.includes(name));
+  if (missing !== undefined) {
+    throw new TypeError(`judge template ${id}: "${part}" has no {{${missing}}} placeholder`);
   }
 }
 
+function knownPlaceholders(
+  output: TemplateOutput,
+  part: 'system' | 'user',
+  evidence: readonly EvidenceField[] | undefined,
+): readonly string[] {
+  if (evidence === undefined) return KNOWN_NAMES[output];
+  if (part === 'user') return evidence;
+  return output === 'choice' ? ['rubric', 'choices'] : ['rubric'];
+}
+
 /** An array of distinct strings, as a copy. `key` is the field of the template. */
-function stringList(key: 'requires' | 'labels', value: unknown): string[] {
+function stringList(key: 'requires' | 'labels' | 'evidence', value: unknown): string[] {
   if (
     !(Array.isArray(value) && value.every((name): name is string => typeof name === 'string')) ||
     new Set(value).size !== value.length
@@ -160,6 +216,64 @@ function stringList(key: 'requires' | 'labels', value: unknown): string[] {
     );
   }
   return [...value];
+}
+
+function checkEvidence(value: unknown): readonly EvidenceField[] {
+  const fields = stringList('evidence', value);
+  if (fields.length === 0) {
+    throw new TypeError('judge template "evidence" must name at least one field');
+  }
+  const other = fields.find((field) => !(EVIDENCE_FIELDS as readonly string[]).includes(field));
+  if (other !== undefined) {
+    throw new TypeError(
+      `judge template "evidence" can only name request, answer, sources or reference, got ${describeValue(other)}`,
+    );
+  }
+  return fields as EvidenceField[];
+}
+
+/** `rubric` and `choices`, which only a metric template has, and its `evidence`. */
+function metricFields(
+  output: TemplateOutput,
+  data: Record<string, unknown>,
+  evidence: readonly EvidenceField[] | undefined,
+  labels: readonly string[],
+): Pick<JudgeTemplate, 'evidence' | 'rubric' | 'choices'> {
+  const { rubric, choices } = data;
+  const misplacedChoices = 'judge template "choices" needs a choice template with "evidence"';
+  if (evidence === undefined) {
+    if (rubric !== undefined) {
+      throw new TypeError('judge template "rubric" needs a template with "evidence"');
+    }
+    if (choices !== undefined) throw new TypeError(misplacedChoices);
+    return {};
+  }
+  if (rubric !== 'optional' && rubric !== 'required') {
+    throw new TypeError(
+      `judge template "rubric" must be "optional" or "required", got ${describeValue(rubric)}`,
+    );
+  }
+  if (output === 'choice') return { evidence, rubric, choices: checkChoices(choices, labels) };
+  if (choices !== undefined) throw new TypeError(misplacedChoices);
+  return { evidence, rubric };
+}
+
+/** The scores of the labels of a `choice` metric template, as a copy. */
+function checkChoices(choices: unknown, labels: readonly string[]): Record<string, number> {
+  const entries = isPlainObject(choices) ? Object.entries(choices) : [];
+  if (
+    entries.length === 0 ||
+    entries.length !== labels.length ||
+    entries.some(
+      ([label, score], index) =>
+        label !== labels[index] || !(typeof score === 'number' && score >= 0 && score <= 1),
+    )
+  ) {
+    throw new TypeError(
+      `judge template "choices" must map each label of "labels", in order, to a score from 0 to 1, got ${describeValue(choices)}`,
+    );
+  }
+  return Object.fromEntries(entries) as Record<string, number>;
 }
 
 function checkRequires(

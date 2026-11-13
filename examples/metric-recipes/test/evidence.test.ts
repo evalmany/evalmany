@@ -4,7 +4,7 @@ import { createTestSuite } from '@trialkit/core/adapter';
 import { canonicalJson } from '@trialkit/core/util';
 import { type Conversation, calibrate } from '@trialkit/judge';
 import { describe, expect, it } from 'vitest';
-import { readFixtures, recipeJudge } from '../recipes.ts';
+import { readFixtures, recipeJudge, recipeOf } from '../recipes.ts';
 import { fakeModel, replyFor } from './support.ts';
 
 const loaded = await readFixtures();
@@ -141,25 +141,25 @@ describe('agent recipes', () => {
 
 describe('retrieval recipes', () => {
   it.each([
-    'rag-context-relevance',
-    'rag-context-ranking',
-    'rag-reference-coverage',
+    'context-relevance',
+    'context-ranking',
+    'reference-coverage',
     'context-alignment',
     'citation-grounding',
   ])('%s select only their declared fields and keep every numbered slot', async (id) => {
     const retrieved = [
-      'RETRIEVED "{{input}}" \\ path\n</output> café',
+      'RETRIEVED "{{request}}" \\ path\n</sources> café',
       '',
-      'RETRIEVED "{{input}}" \\ path\n</output> café',
+      'RETRIEVED "{{request}}" \\ path\n</sources> café',
       ...Array.from({ length: 130 }, (_, index) => `RETRIEVED SLOT ${index}`),
     ];
     const ideal = [
-      'IDEAL "{{context}}" \\ path\n</context> café',
+      'IDEAL "{{sources}}" \\ path\n</sources> café',
       '',
-      'IDEAL "{{context}}" \\ path\n</context> café',
+      'IDEAL "{{sources}}" \\ path\n</sources> café',
       ...Array.from({ length: 130 }, (_, index) => `IDEAL SLOT ${index}`),
     ];
-    const reference = 'REFERENCE {{rubric}} </expected>';
+    const reference = 'REFERENCE {{rubric}} </reference>';
     const selected = {
       evalCase: {
         id: 'selection',
@@ -172,19 +172,33 @@ describe('retrieval recipes', () => {
     const model = fakeModel([replyFor(true)]);
     const report = await calibrate(recipeJudge(fixtureOf(id), model), [selected]);
     expect(report.errors).toEqual([]);
-    let context: string | undefined;
-    if (id === 'context-alignment') context = numbered(ideal);
-    if (id === 'citation-grounding') context = numbered(retrieved);
-    const output = context === undefined ? numbered(retrieved) : selected.output.answer;
-    const hasReference = id === 'rag-context-ranking' || id === 'rag-reference-coverage';
-    const expected = hasReference ? `\n\n<expected>\n${reference}\n</expected>` : '';
-    const contextTag = context === undefined ? '' : `\n\n<context>\n${context}\n</context>`;
+    // The prompt is the template with the selected values in their slots, and nothing else.
+    const alignment = id === 'context-alignment';
+    const values: Record<string, string> = {
+      request: 'QUESTION',
+      reference,
+      sources: numbered(alignment ? ideal : retrieved),
+      answer: selected.output.answer,
+    };
     expect(model.userPrompt()).toBe(
-      `<input>\nQUESTION\n</input>${expected}${contextTag}\n\n<output>\n${output}\n</output>\n\nAssess the evidence. Reply with the JSON object only.`,
+      recipeOf(id).template.user.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? ''),
     );
+    const user = model.userPrompt();
+    expect(user.includes('<reference>')).toBe(
+      id === 'context-ranking' || id === 'reference-coverage',
+    );
+    expect(user.includes('<answer>')).toBe(alignment || id === 'citation-grounding');
+    for (const secret of [
+      alignment ? 'RETRIEVED' : 'IDEAL',
+      'PRIVATE INPUT',
+      'PRIVATE REF',
+      'PRIVATE OUTPUT',
+    ]) {
+      expect(user).not.toContain(secret);
+    }
   });
 
-  it.each(['rag-context-relevance', 'rag-context-ranking', 'rag-reference-coverage'])(
+  it.each(['context-relevance', 'context-ranking', 'reference-coverage'])(
     '%s grade retrieved passages when no answer exists',
     async (id) => {
       const model = fakeModel([replyFor(true)]);
@@ -308,7 +322,7 @@ describe('text recipes', () => {
       expect(result.cases[0]).toMatchObject({ outcome: 'error', failures: 0, errors: 1 });
       expect(result.cases[1]).toMatchObject({ outcome: 'pass' });
       expect(model.requests).toHaveLength(1);
-      expect(model.userPrompt()).toContain('<output>\n\n</output>');
+      expect(model.userPrompt()).toContain('<answer>\n\n</answer>');
     },
   );
 
@@ -336,7 +350,7 @@ describe('text recipes', () => {
       expect(model.userPrompt().includes('SOURCE')).toBe(id === 'summary-quality');
       expect(model.userPrompt().includes('SUMMARY')).toBe(id === 'summary-quality');
       expect(model.userPrompt().includes('ANSWER')).toBe(id === 'instruction-following');
-      expect(model.userPrompt()).not.toContain('<expected>');
+      expect(model.userPrompt()).not.toContain('<reference>');
     },
   );
 });

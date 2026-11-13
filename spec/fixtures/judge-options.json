@@ -73,53 +73,57 @@
     { "id": "null", "value": null, "error": "add an explicit" }
   ],
   "contracts": [
-    { "id": "required-missing", "template": "ranking", "error": "requires a nonblank expected" },
+    {
+      "id": "required-missing",
+      "template": "requires-expected",
+      "error": "requires a nonblank expected"
+    },
     {
       "id": "required-null",
-      "template": "ranking",
+      "template": "requires-expected",
       "expected": null,
       "error": "requires a nonblank expected"
     },
     {
       "id": "required-object",
-      "template": "ranking",
+      "template": "requires-expected",
       "expected": { "answer": "not selected" },
       "error": "requires a nonblank expected"
     },
     {
       "id": "required-blank",
-      "template": "ranking",
+      "template": "requires-expected",
       "expected": "\ufeff \n",
       "error": "requires a nonblank expected"
     },
-    { "id": "required-string", "template": "ranking", "expected": "reference" },
+    { "id": "required-string", "template": "requires-expected", "expected": "reference" },
     {
       "id": "required-fixed-blank",
-      "template": "ranking",
+      "template": "requires-expected",
       "fixed": " ",
       "creationError": "requires a nonblank expected"
     },
     {
       "id": "unused-reference",
-      "template": "relevance",
+      "template": "no-expected",
       "fixed": "reference",
       "creationError": "has no {{expected}}"
     },
     {
       "id": "fixed-labels",
-      "template": "sufficiency",
+      "template": "fixed-labels",
       "choices": { "yes": 1, "no": 0 },
       "creationError": "requires labels"
     },
     {
       "id": "fixed-label-order",
-      "template": "sufficiency",
+      "template": "fixed-labels",
       "choices": { "insufficient": 0, "sufficient": 1, "conflicting": 0 },
       "creationError": "requires labels"
     },
     {
       "id": "fixed-label-match",
-      "template": "sufficiency",
+      "template": "fixed-labels",
       "choices": { "sufficient": 1, "insufficient": 0, "conflicting": 0 }
     }
   ],
@@ -141,7 +145,7 @@
       "options": { "expected": 7 },
       "error": "expected must be a string or a function"
     },
-    { "id": "fixed-labels", "template": "sufficiency", "error": "requires labels" }
+    { "id": "fixed-labels", "template": "fixed-labels", "error": "requires labels" }
   ],
   "templates": [
     {
@@ -239,6 +243,154 @@
       "base": "verdict",
       "patch": { "schema": { "enum": [] } },
       "error": "judge template \"schema\" must describe exactly { reason: string, pass: boolean }"
+    },
+    {
+      "id": "evidence-type",
+      "base": "verdict",
+      "patch": { "evidence": "request" },
+      "error": "judge template \"evidence\" must be an array of distinct strings, got \"request\""
+    },
+    {
+      "id": "evidence-duplicate",
+      "base": "verdict",
+      "patch": { "evidence": ["request", "request"], "user": "{{request}}" },
+      "error": "judge template \"evidence\" must be an array of distinct strings, got [\"request\",\"request\"]"
+    },
+    {
+      "id": "evidence-empty",
+      "base": "verdict",
+      "patch": { "evidence": [] },
+      "error": "judge template \"evidence\" must name at least one field"
+    },
+    {
+      "id": "evidence-unknown-before-rubric",
+      "base": "verdict",
+      "patch": { "evidence": ["input"], "user": "{{input}}" },
+      "error": "judge template \"evidence\" can only name request, answer, sources or reference, got \"input\""
+    },
+    {
+      "id": "evidence-placeholder-before-rubric",
+      "base": "verdict",
+      "patch": { "evidence": ["request", "answer"], "user": "{{request}}" },
+      "error": "judge template rubric@1: \"user\" has no {{answer}} placeholder"
+    },
+    {
+      "id": "evidence-system-before-user",
+      "base": "verdict",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{answer}}",
+        "system": "Grade."
+      },
+      "error": "judge template rubric@1: \"system\" has no {{rubric}} placeholder"
+    },
+    {
+      "id": "evidence-choices-placeholder",
+      "base": "choice",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "system": "{{rubric}}",
+        "labels": ["yes"],
+        "choices": { "yes": 1 }
+      },
+      "error": "judge template classifier@1: \"system\" has no {{choices}} placeholder"
+    },
+    {
+      "id": "rubric-without-evidence",
+      "base": "verdict",
+      "patch": { "rubric": "optional" },
+      "error": "judge template \"rubric\" needs a template with \"evidence\""
+    },
+    {
+      "id": "rubric-missing",
+      "base": "verdict",
+      "patch": { "evidence": ["request"], "user": "{{request}}" },
+      "error": "judge template \"rubric\" must be \"optional\" or \"required\", got undefined"
+    },
+    {
+      "id": "rubric-value",
+      "base": "verdict",
+      "patch": { "evidence": ["request"], "rubric": "always", "user": "{{request}}" },
+      "error": "judge template \"rubric\" must be \"optional\" or \"required\", got \"always\""
+    },
+    {
+      "id": "choices-without-evidence",
+      "base": "choice",
+      "patch": { "labels": ["yes"], "choices": { "yes": 1 } },
+      "error": "judge template \"choices\" needs a choice template with \"evidence\""
+    },
+    {
+      "id": "choices-in-verdict",
+      "base": "verdict",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "choices": { "yes": 1 }
+      },
+      "error": "judge template \"choices\" needs a choice template with \"evidence\""
+    },
+    {
+      "id": "choices-missing",
+      "base": "choice",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "labels": ["yes", "no"]
+      },
+      "error": "judge template \"choices\" must map each label of \"labels\", in order, to a score from 0 to 1, got undefined"
+    },
+    {
+      "id": "choices-order",
+      "base": "choice",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "labels": ["yes", "no"],
+        "choices": { "no": 0, "yes": 1 }
+      },
+      "error": "judge template \"choices\" must map each label of \"labels\", in order, to a score from 0 to 1, got {\"no\":0,\"yes\":1}"
+    },
+    {
+      "id": "choices-extra-label",
+      "base": "choice",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "labels": ["yes"],
+        "choices": { "yes": 1, "no": 0 }
+      },
+      "error": "judge template \"choices\" must map each label of \"labels\", in order, to a score from 0 to 1, got {\"yes\":1,\"no\":0}"
+    },
+    {
+      "id": "choices-score",
+      "base": "choice",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "labels": ["yes"],
+        "choices": { "yes": 2 }
+      },
+      "error": "judge template \"choices\" must map each label of \"labels\", in order, to a score from 0 to 1, got {\"yes\":2}"
+    },
+    {
+      "id": "choices-boolean-score",
+      "base": "choice",
+      "patch": {
+        "evidence": ["request"],
+        "rubric": "optional",
+        "user": "{{request}}",
+        "labels": ["yes"],
+        "choices": { "yes": true }
+      },
+      "error": "judge template \"choices\" must map each label of \"labels\", in order, to a score from 0 to 1, got {\"yes\":true}"
     }
   ],
   "settings": [

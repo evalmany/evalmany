@@ -475,7 +475,7 @@ A check runs after all cases of its eval. Core decides these outcomes before it 
 A judge is a scorer that asks a `ModelClient` (section 9) to grade an output. An unreadable reply or a failed model call ends the trial in `error`, never in a verdict.
 Built in `@trialkit/judge` and `trialkit-judge`. For options and examples, see the [TypeScript](../packages/judge/README.md) and [Python](../python/judge/README.md) references and the [guide](guide.md#judges-for-free-text-with-a-calibration).
 
-- [Judge scorers](#judge-scorers): the three judges.
+- [Judge scorers](#judge-scorers): the four judges.
 - [Prompt templates](#prompt-templates): prompts as data.
 - [What a judge sends](#what-a-judge-sends): pickers, context and temperature.
 - [Model calls and replies](#model-calls-and-replies): strict replies and errors.
@@ -487,28 +487,30 @@ Built in `@trialkit/judge` and `trialkit-judge`. For options and examples, see t
 
 ### Judge scorers
 
-Each judge is a core `Scorer`, and `reason` always comes from the reply.
+Each judge is a core `Scorer`, and `reason` always comes from the reply. Three judges take your rubric; `metricJudge` asks one fixed, built-in question about typed evidence.
 
-| Judge                                  | Decides                                    | Score                                                                                                       |
-| -------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `rubricJudge` / `rubric_judge`         | Whether the output meets the rubric        | `value` is 1 for a pass, 0 for a fail; `pass` is the `pass` of the reply                                    |
-| `classifierJudge` / `classifier_judge` | Which label of `choices` fits the output   | `value` is the score of the label, from 0 to 1; `pass` is `pass(label)`, by default a score of at least 0.5 |
-| `trajectoryJudge` / `trajectory_judge` | Whether the recorded spans meet the rubric | As the rubric judge                                                                                         |
+| Judge                                  | Decides                                                              | Score                                                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `rubricJudge` / `rubric_judge`         | Whether the output meets the rubric                                  | `value` is 1 for a pass, 0 for a fail; `pass` is the `pass` of the reply                                    |
+| `classifierJudge` / `classifier_judge` | Which label of `choices` fits the output                             | `value` is the score of the label, from 0 to 1; `pass` is `pass(label)`, by default a score of at least 0.5 |
+| `trajectoryJudge` / `trajectory_judge` | Whether the recorded spans meet the rubric                           | As the rubric judge                                                                                         |
+| `metricJudge` / `metric_judge`         | Whether the evidence meets one built-in metric (`faithfulnessV2`, …) | As the rubric judge for a verdict metric; as the classifier for a label metric (`contextSufficiencyV2`)     |
 
 - Use a judge for free text only. For a class, extracted fields or numbers, use deterministic scorers.
 - In the test form (section 6), `await score(judge, output, expected?)` runs a judge. Its pickers see the latest `run` input and the `expected` argument. A judge decides `pass` itself, so there is no threshold argument.
 - Python: `pass_label` is the classifier callback. `calibrate` takes `trial_timeout_ms` and has no `signal`: cancel the awaiting asyncio task.
+- `metricJudge(metric, options)` takes a `Metric`: a template with the types of its evidence fields (`request`, `answer`, `sources`, `reference`) and, for a label metric, of its labels. The metric fixes the evidence, its text in the prompt and the reply, so there is no template, `input`, `output`, `context` or `expected` option. Without `evidence`, the output is the evidence: in the test form, the `output` argument of `score`, whose type is the output type of the scorer and can differ from the output of the task. With it, a function of the case and the output of the task returns the evidence. Its fields are checked before the model call, and a bad field is misuse. `rubric` is an addendum that a metric can require, `pass` (`pass_label`) is for a label metric only, and the other judges refuse a metric template. TypeScript infers the evidence type from the metric: annotate the parameters of `evidence`, because `defineEval` types its scorers before it reads the task. The score records `evidence: "fields@1"`, the rules that make the evidence text, so `settingsHash` covers them. The [template contract](../spec/judge-templates/README.md#metric-templates) and `spec/fixtures/metric-evidence.json` pin the rules in both languages.
 - Classifier labels keep insertion order; canonical unsigned decimal labels are refused in both languages, and so is a label that core cannot write as JSON (for example a lone surrogate). A classifier checks all other options first. Then it resolves the pass callback once per label at creation and rejects a thrown error or non-boolean result.
 
 ### Prompt templates
 
 A prompt is versioned data that both languages load. The [template contract](../spec/judge-templates/README.md) defines every field and rule.
 
-- **Files.** `spec/judge-templates/<id>.v<version>.json`: generic rubric, classifier and trajectory templates, plus the version 1 [metric templates](#metric-recipes).
+- **Files.** `spec/judge-templates/<id>.v<version>.json`: generic rubric, classifier and trajectory templates, the version 1 [metric templates](#metric-recipes), and the version 2 metric templates. The generator assembles a version 2 file from shared text (`parts.json`) and one definition (`metrics/<id>.json`); it never rewrites a released file, and a test fails when the newest version of a metric differs from its assembly, so a changed part needs a new version of each metric that uses it.
 - **Versions.** A released version never changes; new text is a new version. **Why:** a changed prompt changes verdicts, so runs that used the old text must stay comparable.
 - **Copies.** `@trialkit/judge` ships the files as code, because an installed package cannot read `spec/`; `trialkit-judge` ships the JSON in its wheel. In each language, a test fails when a copy differs from `spec/`, and another checks the assembled prompts against `spec/fixtures/judge-prompts/`.
-- **Fields.** `output` is `verdict` (a pass or fail reply) or `choice` (a label reply), and `schema` describes exactly that reply. Optional `requires: ["expected"]` requires a nonblank reference; optional `labels` fixes classifier labels and order. `system` holds the rubric and labels; `user` holds case evidence. Built-in templates are deeply immutable.
-- **Placeholders.** `{{input}}`, `{{output}}`, `{{expected}}`, `{{rubric}}`, `{{context}}` and, in a `choice` template, `{{choices}}`. Rendering is one pass of text replacement, with no logic.
+- **Fields.** `output` is `verdict` (a pass or fail reply) or `choice` (a label reply), and `schema` describes exactly that reply. Optional `requires: ["expected"]` requires a nonblank reference; optional `labels` fixes classifier labels and order. A metric template also declares `evidence` (its fields: `request`, `answer`, `sources`, `reference`), `rubric` (`optional` or `required`) and, for `choice`, `choices` (the score of each label). `system` holds the rubric and labels; `user` holds case evidence. Built-in templates are deeply immutable.
+- **Placeholders.** `{{input}}`, `{{output}}`, `{{expected}}`, `{{rubric}}`, `{{context}}` and, in a `choice` template, `{{choices}}`. A metric template has exactly its declared placeholders instead: one per evidence field in `user`, and `{{rubric}}` (and `{{choices}}`) in `system`. Rendering is one pass of text replacement, with no logic.
 - **Your own template.** `loadTemplate(data)` (`load_template`) checks parsed JSON and returns the template. It throws a `TypeError` for a bad field or an unknown placeholder, and a judge throws for a template whose `output` kind does not fit it.
 - Not built: a template that matches promptfoo's llm-rubric prompt and verdict rules, for teams that leave promptfoo. It waits for the license question (section 14): a template that copies another tool's prompt keeps the source's license notice.
 
@@ -579,7 +581,7 @@ The trajectory judge grades the spans that a trial recorded, not the task's outp
 
 ### Metric recipes
 
-Versioned constants in both judge roots select independent semantic rules, not a composite quality score. The [judge README](../packages/judge/README.md#optional-metric-recipes) lists all TypeScript constants; Python exports the matching `snake_case_v1` names. No recipe is enabled by default. The [template contract](../spec/judge-templates/README.md#optional-metric-recipes) defines their evidence and decisions.
+The ten grounding and output-quality metrics are version 2 [`Metric` constants](../packages/judge/README.md#metric-judges) for `metricJudge` (Python: `snake_case_v2` names for `metric_judge`). The agent-process and conversation recipes are version 1 constants ([judge README](../packages/judge/README.md#optional-metric-recipes)). Each selects an independent semantic rule, not a composite quality score, and none is enabled by default. The [template contract](../spec/judge-templates/README.md#metric-templates) defines their evidence and decisions. Version 2 replaces the version 1 templates of the ten metrics, whose ids lose the `rag-` prefix: the first run of a version 2 metric is a new baseline.
 
 - RAG faithfulness checks source entailment; relevance checks the topic and material subquestions without assessing truth. Context sufficiency grades sources, never the answer: ordered labels are `sufficient` (1), `insufficient` (0), `conflicting` (0), with unresolved material contradictions first. It is not reference-based recall or retrieval ranking precision.
 - Context relevance checks every substantive retrieved statement for relevance or necessary background, without requiring full answerability. Context ranking requires a relevant passage and no irrelevant-before-relevant inversion against the factual reference. Reference coverage requires every reference assertion to be supported without unresolved contradiction. All three grade retrieved passages, not the answer.

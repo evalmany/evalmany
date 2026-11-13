@@ -1,0 +1,9 @@
+{
+  "id": "answer-relevance",
+  "version": "2",
+  "description": "Checks whether an answer addresses the requested topic and all material subquestions. It does not assess truth.",
+  "output": "verdict",
+  "evidence": ["request", "answer"],
+  "rubric": "optional",
+  "definition": "The answer must address the requested topic and every material subquestion without unrelated diversion. A relevant but false answer can pass: do not assess factual truth or faithfulness. An appropriate clarification can pass when the question needs it. An avoidable partial answer or an off-topic answer fails. An empty answer fails."
+}

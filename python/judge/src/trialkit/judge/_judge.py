@@ -1,10 +1,11 @@
-"""Rubric and classifier judges with strict reply parsing."""
+"""The judge engine, and the rubric, classifier and trajectory judges that use it."""
 
 from __future__ import annotations
 
 import asyncio
 import inspect
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from trialkit.core import EvalCase, InfrastructureError, Scorer, ScoreValue, TrialContext, scorer
@@ -16,6 +17,7 @@ from ._judge_options import (
     Options,
     check_contract,
     check_options,
+    choices_text,
     read_choices,
     resolve_pass_by_label,
 )
@@ -146,7 +148,7 @@ def _prompt(
     if options.context is not None:
         values["context"] = _picked(options.judge, "context", options.context(case, raw), case.id)
     if options.choices is not None:
-        values["choices"] = "\n".join(f"- {canonical_json(label)}" for label in options.choices)
+        values["choices"] = choices_text(options.choices)
     return render(template, values)
 
 
@@ -159,47 +161,64 @@ async def _ask(model: ModelClient, request: ModelRequest) -> ModelReply:
         raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
 
 
-def _settings(options: Options, pass_by_label: Mapping[str, bool] | None) -> dict[str, Any]:
-    settings: dict[str, Any] = {"temperature": options.temperature, "evidence": _EVIDENCE}
-    if options.choices is not None:
-        settings["choices"] = dict(options.choices)
-        settings["passByLabel"] = pass_by_label
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Setup:
+    """What a judge gives to `judge_scorer`: the model call and what the score records.
+
+    Judges differ in the checks that they make when they are created and in how they make a
+    prompt: `render` makes the system and user text of one case from the case and the task output.
+    `evidence_rule` names how the evidence text comes about, as `settings` records it.
+    """
+
+    name: str
+    model: ModelClient
+    template: JudgeTemplate
+    temperature: float | None
+    evidence_rule: str
+    choices: Mapping[str, float] | None
+    pass_by_label: Mapping[str, bool] | None
+    render: Callable[[EvalCase[Any, Any], Any], tuple[str, str]]
+
+
+def _settings(setup: Setup) -> dict[str, Any]:
+    settings: dict[str, Any] = {"temperature": setup.temperature, "evidence": setup.evidence_rule}
+    if setup.choices is not None:
+        settings["choices"] = dict(setup.choices)
+        settings["passByLabel"] = setup.pass_by_label
     return freeze(settings)
 
 
-def _make(options: Options) -> Scorer[Any, Any, Any]:
-    template = load_template(options.template)
-    check_options(options)
-    check_contract(options, template)
-    pass_by_label = resolve_pass_by_label(options)
-    settings = _settings(options, pass_by_label)
+def judge_scorer(setup: Setup) -> Scorer[Any, Any, Any]:
+    """The scorer of every judge: make the prompt, ask the model, read the reply strictly."""
+    template = setup.template
+    settings = _settings(setup)
     settings_hash = "sha256:" + sha256_hex(canonical_json(settings))
     version = f"{template.id}@{template.version}"
     last_system: str | None = None
     last_hash = ""
 
-    @scorer(name=options.name, version=version)
+    @scorer(name=setup.name, version=version)
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         nonlocal last_system, last_hash
-        system, user = _prompt(options, template, case, raw)
+        system, user = setup.render(case, raw)
         reply = await _ask(
-            options.model,
+            setup.model,
             ModelRequest(
                 messages=(ModelMessage("system", system), ModelMessage("user", user)),
                 json_schema={"name": template.id, "schema": template.schema},
-                temperature=options.temperature,
+                temperature=setup.temperature,
             ),
         )
         if reply.usage is not None:
             ctx.add_usage(**reply.usage)
-        value, passed, reason, label = _read(reply, options.choices, pass_by_label)
+        value, passed, reason, label = _read(reply, setup.choices, setup.pass_by_label)
         if system != last_system:
             last_hash = "sha256:" + sha256_hex(system)
             last_system = system
         data: dict[str, Any] = {
             "judge": {
                 **settings,
-                "model": options.model.id,
+                "model": setup.model.id,
                 "replyModel": reply.model,
                 "template": version,
                 "promptHash": last_hash,
@@ -211,6 +230,24 @@ def _make(options: Options) -> Scorer[Any, Any, Any]:
         return ScoreValue(value, passed, reason, data)
 
     return evaluate
+
+
+def _make(options: Options) -> Scorer[Any, Any, Any]:
+    template = load_template(options.template)
+    check_options(options)
+    check_contract(options, template)
+    return judge_scorer(
+        Setup(
+            name=options.name,
+            model=options.model,
+            template=template,
+            temperature=options.temperature,
+            evidence_rule=_EVIDENCE,
+            choices=options.choices,
+            pass_by_label=resolve_pass_by_label(options.judge, options.choices, options.pass_label),
+            render=lambda case, raw: _prompt(options, template, case, raw),
+        )
+    )
 
 
 def rubric_judge(  # noqa: PLR0913 - documented options

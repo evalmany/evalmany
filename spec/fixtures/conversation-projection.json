@@ -160,7 +160,6 @@
         },
         "output": {
           "answer": "",
-          "sources": "[{\"id\":1,\"text\":\"EARLIER_ONLY\"}]",
           "retrievedContexts": ["EARLIER_ONLY"]
         },
         "spans": []
@@ -174,7 +173,6 @@
         },
         "output": {
           "answer": "CURRENT_ANSWER",
-          "sources": "[{\"id\":1,\"text\":\"\"},{\"id\":2,\"text\":\"CURRENT\"},{\"id\":3,\"text\":\"CURRENT\"}]",
           "retrievedContexts": ["", "CURRENT", "CURRENT"]
         },
         "spans": []

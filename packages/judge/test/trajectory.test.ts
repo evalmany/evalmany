@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineEval, isInfrastructureError, runEval, type Span } from '@trialkit/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
-  ragContextSufficiencyV1,
+  classifierV1,
   rubricV2,
   type TrajectoryJudgeOptions,
   trajectoryJudge,
@@ -99,9 +99,7 @@ describe('trajectoryJudge', () => {
 
   it('checks its template when it is made, and defaults an explicit undefined one', () => {
     const common = { model: fakeModel([]), rubric: 'Assess recorded evidence.' };
-    expect(() => trajectoryJudge({ ...common, template: ragContextSufficiencyV1 })).toThrow(
-      'needs "verdict"',
-    );
+    expect(() => trajectoryJudge({ ...common, template: classifierV1 })).toThrow('needs "verdict"');
     expect(() => trajectoryJudge({ ...common, template: rubricV2 })).toThrow(
       'Use a verdict template without {{context}}',
     );

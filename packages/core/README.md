@@ -387,7 +387,7 @@ For `createTrialHooks`, `getState()` returns the runner's `expectedAssertionsNum
 | `tokenBudget`        | No budget | Input-plus-output token cap.                                                                           |
 | `filter`             | All cases | Case predicate.                                                                                        |
 
-`EvalOptions<I, O>` powers `createTestSuite`: it is `SuiteOptions` without `concurrency`, plus required `task`, optional `checks` (default none), and the `TrialPolicy` fields with their defaults above. `CaseMarks` has optional `tags`, `metadata`, `skip`, and `xfail`, all defaulting to absent. `EvalTestBody<I, O>` receives `EvalTestContext<I, O>`, which is a `TrialContext` plus `run(input)` and `score(scorer, output, expected?)`. Both promises must be awaited.
+`EvalOptions<I, O>` powers `createTestSuite`: it is `SuiteOptions` without `concurrency`, plus required `task`, optional `checks` (default none), and the `TrialPolicy` fields with their defaults above. `CaseMarks` has optional `tags`, `metadata`, `skip`, and `xfail`, all defaulting to absent. `EvalTestBody<I, O>` receives `EvalTestContext<I, O>`, which is a `TrialContext` plus `run(input)` and `score(scorer, output, expected?)`. `score` takes the output type of its scorer, so a body can score evidence that it builds from the result of `run`. Both promises must be awaited.
 
 In TypeScript, `run(input)` starts the task at the call. In Python, `run(input)` returns a coroutine and starts the task when awaited. Both require awaiting the result.
 

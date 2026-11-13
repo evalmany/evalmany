@@ -1,19 +1,22 @@
-import type { EvalCase, ModelClient, ModelReply, ModelRequest, Scorer } from '@trialkit/core';
+import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
   isPlainObject,
   misuseError,
-  sha256Hex,
   trimText,
 } from '@trialkit/core/util';
 import {
-  isModelClient,
-  modelCallFailed,
-  parseChoice,
-  parseVerdict,
-  temperatureOption,
-} from './reply.js';
+  checkFunction,
+  checkModel,
+  checkName,
+  choicesText,
+  type ResolvedClassifier,
+  resolvePassByLabel,
+  rubricText,
+  runJudge,
+} from './engine.js';
+import { temperatureOption } from './reply.js';
 import {
   checkLabel,
   hasPlaceholder,
@@ -28,7 +31,6 @@ import { trajectoryText } from './trajectory.js';
 
 /** What the prompt shows when a case has no reference answer. */
 const NO_EXPECTED = '(none)';
-const PASS_THRESHOLD = 0.5;
 /**
  * How the text of a non-string input or output comes about when the judge has no picker for it.
  * The judge records it in its settings, so that a change of the rule shows in `settingsHash`.
@@ -49,7 +51,8 @@ export interface JudgeOptions<I, O, E> {
   /**
    * Default: `rubric.v1` for a rubric judge, `classifier.v1` for a classifier; with a `context`
    * option, `rubric.v2` or `classifier.v2`. A template must have the placeholder `{{context}}`
-   * exactly when you set `context`, else the judge throws when it is made.
+   * exactly when you set `context`, else the judge throws when it is made. It throws for a metric
+   * template too (one with `evidence`): use `metricJudge`.
    */
   template?: JudgeTemplate;
   /**
@@ -102,24 +105,10 @@ export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
   pass?: (label: string) => boolean;
 }
 
-/** What a judge takes from a reply. */
-interface Reading {
-  value: number;
-  pass: boolean;
-  reason: string;
-  label?: string;
-}
-
 /** The labels of a classifier with their scores, and the rule that tells which labels pass. */
 interface ClassifierSetup {
   scores: ReadonlyMap<string, number>;
   pass: ((label: string) => boolean) | undefined;
-}
-
-/** A classifier after its `pass` rule ran once for each label. */
-interface ResolvedClassifier {
-  scores: ReadonlyMap<string, number>;
-  passByLabel: Readonly<Record<string, boolean>>;
 }
 
 interface Setup {
@@ -198,7 +187,7 @@ export function classifierJudge<I = unknown, O = unknown, E = unknown>(
     classifier: { scores, pass: options.pass },
     vars: {
       rubric: rubricText('classifierJudge', options.rubric),
-      choices: Array.from(scores.keys(), (label) => `- ${JSON.stringify(label)}`).join('\n'),
+      choices: choicesText(scores),
     },
   });
 }
@@ -262,27 +251,14 @@ function referenceFrom<I, O, E>(
       : textFrom(judge, 'expected', expected(evalCase.expected), evalCase.id);
 }
 
-/** Throws a TypeError when the option is set and is not a function. */
-function checkFunction(judge: string, option: string, value: unknown): void {
-  if (value !== undefined && typeof value !== 'function') {
-    throw new TypeError(`${judge}: ${option} must be a function, got ${describeValue(value)}`);
-  }
-}
-
 /**
  * Checks the types of the options, so that a bad option throws when the judge is made. `pass` is
  * the rule of a classifier; another judge has none.
  */
 function checkOptions<I, O, E>(judge: string, options: JudgeOptions<I, O, E>, pass: unknown): void {
   const { name, model, input, output, expected, context } = options;
-  if (name !== undefined && (typeof name !== 'string' || name === '')) {
-    throw new TypeError(`${judge}: name must be a non-empty string, got ${describeValue(name)}`);
-  }
-  if (!isModelClient(model)) {
-    throw new TypeError(
-      `${judge}: model must be a ModelClient (an id and a generate function), got ${describeValue(model)}`,
-    );
-  }
+  checkName(judge, name);
+  checkModel(judge, model);
   checkFunction(judge, 'input', input);
   checkFunction(judge, 'output', output);
   checkFunction(judge, 'context', context);
@@ -304,36 +280,19 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
   checkFixedLabels(judge, template, classifier?.scores);
   const reference = referenceFrom(judge, options);
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
-  const resolved = classifier && {
+  const resolved: ResolvedClassifier | undefined = classifier && {
     scores: classifier.scores,
-    passByLabel: resolvePassByLabel(classifier.scores, classifier.pass),
+    passByLabel: resolvePassByLabel(judge, classifier.scores, classifier.pass),
   };
-  const settings = {
-    temperature: temperature ?? null,
-    evidence: EVIDENCE,
-    ...(resolved && {
-      choices: Object.freeze(Object.fromEntries(resolved.scores)),
-      passByLabel: resolved.passByLabel,
-    }),
-  };
-  const settingsText = canonicalJson(settings);
-  let settingsHash: Promise<string> | undefined;
   const templateName = `${template.id}@${template.version}`;
-  // A judge grades many cases with the same system prompt, so one slot is enough. The slot holds
-  // the promise, so calls that overlap share one digest; a different prompt replaces the slot.
-  let lastSystem: string | undefined;
-  let lastHash: Promise<string> | undefined;
-  const hashOf = (system: string): Promise<string> => {
-    if (system === lastSystem && lastHash !== undefined) return lastHash;
-    const hash = sha256Hex(system).then((hex) => `sha256:${hex}`);
-    lastSystem = system;
-    lastHash = hash;
-    return hash;
-  };
-  return {
+  return runJudge({
     name,
-    version: templateName,
-    async score({ evalCase, output: result, ctx }) {
+    template,
+    model,
+    temperature,
+    evidenceRule: EVIDENCE,
+    classifier: resolved,
+    render(evalCase, result) {
       const expected = reference(evalCase);
       if (
         template.requires?.includes('expected') &&
@@ -343,7 +302,7 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
           `${judge}: template ${templateName} requires a nonblank expected reference for case ${evalCase.id}`,
         );
       }
-      const prompt = renderTemplate(template, {
+      return renderTemplate(template, {
         ...vars,
         input: input
           ? textFrom(judge, 'input', input(evalCase.input), evalCase.id)
@@ -356,64 +315,8 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup): Sco
           context: textFrom(judge, 'context', context(evalCase, result), evalCase.id),
         }),
       });
-      const reply = await askModel(
-        model,
-        {
-          messages: [
-            { role: 'system', content: prompt.system },
-            { role: 'user', content: prompt.user },
-          ],
-          jsonSchema: { name: template.id, schema: template.schema },
-          ...(temperature !== undefined && { temperature }),
-        },
-        ctx.signal,
-      );
-      // Count the tokens first: an unreadable reply cost them too.
-      if (reply.usage) ctx.addUsage(reply.usage);
-      const { label, ...score } = readReply(reply, resolved);
-      settingsHash ??= sha256Hex(settingsText).then((hex) => `sha256:${hex}`);
-      return {
-        ...score,
-        data: {
-          judge: {
-            model: model.id,
-            replyModel: reply.model,
-            template: templateName,
-            promptHash: await hashOf(prompt.system),
-            ...settings,
-            settingsHash: await settingsHash,
-          },
-          ...(label !== undefined && { label }),
-        },
-      };
     },
-  };
-}
-
-/**
- * A verdict from a `{ reason, pass }` reply, or, for a classifier, a label with its score from a
- * `{ reason, label }` reply. Throws when the reply is unreadable.
- */
-function readReply(reply: ModelReply, classifier: ResolvedClassifier | undefined): Reading {
-  if (classifier === undefined) {
-    const { reason, pass } = parseVerdict(reply);
-    return { value: pass ? 1 : 0, pass, reason };
-  }
-  const { reason, label, value } = parseChoice(reply, classifier.scores);
-  return { value, pass: classifier.passByLabel[label] as boolean, reason, label };
-}
-
-/** Calls the model. Whatever the call throws is wrapped, so that the trial ends in `error`. */
-async function askModel(
-  model: ModelClient,
-  request: ModelRequest,
-  signal: AbortSignal,
-): Promise<ModelReply> {
-  try {
-    return await model.generate(request, signal);
-  } catch (error) {
-    throw modelCallFailed('judge', error);
-  }
+  });
 }
 
 /**
@@ -438,28 +341,27 @@ function checkContextPlaceholder(judge: string, template: JudgeTemplate, context
   }
 }
 
-/** Loads the template again, so that a template object that someone wrote by hand gets checked. */
+/**
+ * Loads the template again, so that a template object that someone wrote by hand gets checked. A
+ * metric template is for `metricJudge`: its prompts have the fields of its evidence, which none of
+ * these judges fills.
+ */
 function templateFor(
   judge: string,
   template: JudgeTemplate,
   output: TemplateOutput,
 ): JudgeTemplate {
   const loaded = loadTemplate(template);
+  const id = `${loaded.id}@${loaded.version}`;
+  if (loaded.evidence !== undefined) {
+    throw new TypeError(`${judge}: template ${id} is a metric template, so use metricJudge`);
+  }
   if (loaded.output !== output) {
     throw new TypeError(
-      `${judge}: template ${loaded.id}@${loaded.version} has output "${loaded.output}", but ${judge} needs "${output}"`,
+      `${judge}: template ${id} has output "${loaded.output}", but ${judge} needs "${output}"`,
     );
   }
   return loaded;
-}
-
-function rubricText(judge: string, rubric: unknown): string {
-  if (typeof rubric !== 'string' || trimText(rubric) === '') {
-    throw new TypeError(
-      `${judge}: rubric must be a non-empty string, got ${describeValue(rubric)}`,
-    );
-  }
-  return rubric;
 }
 
 /** A Map, so a label such as `constructor` is never a property of Object.prototype. */
@@ -515,22 +417,4 @@ function checkFixedLabels(
       `${judge}: template ${template.id}@${template.version} requires labels ${describeValue(fixed)} in that order`,
     );
   }
-}
-
-/** Asks the `pass` rule about every label once. Without a rule, a label passes at a score of 0.5. */
-function resolvePassByLabel(
-  scores: ReadonlyMap<string, number>,
-  pass: ((label: string) => boolean) | undefined,
-): Readonly<Record<string, boolean>> {
-  const passed: Record<string, boolean> = Object.create(null);
-  for (const [label, score] of scores) {
-    const value = pass === undefined ? score >= PASS_THRESHOLD : pass(label);
-    if (typeof value !== 'boolean') {
-      throw new TypeError(
-        `classifierJudge: pass must return a boolean for label ${describeValue(label)}, got ${describeValue(value)}`,
-      );
-    }
-    passed[label] = value;
-  }
-  return Object.freeze(passed);
 }

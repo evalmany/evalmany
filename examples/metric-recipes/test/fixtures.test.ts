@@ -39,7 +39,8 @@ describe('the recipe table', () => {
     const files = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url));
     const generic = ['rubric', 'classifier', 'trajectory'];
     const templates = files
-      .filter((file) => file.endsWith('.json'))
+      // parts.json is the shared text of the metric templates, not a template.
+      .filter((file) => file.endsWith('.json') && file !== 'parts.json')
       .map((file) => file.replace(/\.v\d+\.json$/, ''))
       .filter((id) => !generic.includes(id));
     const direct = RECIPES.filter(({ project }) => project === undefined);
@@ -59,7 +60,7 @@ describe('the recipe table', () => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-fixtures-'));
     try {
       const url = pathToFileURL(`${directory}/`);
-      await expect(readFixtures(url)).rejects.toThrow(/ENOENT.*\.v1\.json/);
+      await expect(readFixtures(url)).rejects.toThrow(/ENOENT.*\.v\d+\.json/);
       await writeFile(join(directory, 'made-up.v1.json'), '{}');
       await expect(readFixtures(url)).rejects.toThrow(
         'No recipe for the fixture files made-up.v1.json',
@@ -73,11 +74,11 @@ describe('the recipe table', () => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-fixtures-'));
     try {
       await cp(specDirectory, directory, { recursive: true });
-      const file = join(directory, 'rag-faithfulness.v1.json');
+      const file = join(directory, 'faithfulness.v2.json');
       const fixture = JSON.parse(await readFile(file, 'utf8')) as RecipeFixture;
       await writeFile(file, JSON.stringify({ ...fixture, id: 'made-up' }));
       await expect(readFixtures(pathToFileURL(`${directory}/`))).rejects.toThrow(
-        'rag-faithfulness.v1.json: the id is "made-up"',
+        'faithfulness.v2.json: the id is "made-up"',
       );
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -86,17 +87,13 @@ describe('the recipe table', () => {
 
   it('refuses a recipe id that the table does not have', () => {
     expect(() => recipeOf('made-up')).toThrow('Unknown recipe id: "made-up"');
-    const fixture = { ...fixtureOf('rag-faithfulness'), id: 'made-up' };
+    const fixture = { ...fixtureOf('faithfulness'), id: 'made-up' };
     expect(() => recipeJudge(fixture, fakeModel([]))).toThrow('Unknown recipe id: "made-up"');
   });
 
-  it('refuses a classifier fixture without choices', async () => {
-    const { choices, ...fixture } = fixtureOf('rag-context-sufficiency');
-    expect(choices).toBeDefined();
-    expect(() => recipeJudge(fixture, fakeModel([]))).toThrow(
-      'rag-context-sufficiency: the fixture needs choices',
-    );
-    await expect(checkFixture(fixture)).rejects.toThrow(/^rag-context-sufficiency: /);
+  it.each(RECIPES)('$id makes a judge that grades with the template of its recipe', (recipe) => {
+    const judge = recipeJudge(fixtureOf(recipe.id), fakeModel([]));
+    expect(judge.version).toBe(`${recipe.template.id}@${recipe.template.version}`);
   });
 });
 
@@ -106,15 +103,17 @@ describe('the fixtures', () => {
     ({ fixture }) => {
       expect(fixture.cases).toHaveLength(12);
       expect(new Set(fixture.cases.map(({ evalCase }) => evalCase.id)).size).toBe(12);
+      const labels = recipeOf(fixture.id).template.labels ?? [];
       for (const split of ['development', 'holdout']) {
         const cases = fixture.cases.filter((item) => item.split === split);
         expect(cases).toHaveLength(6);
         expect(cases.every((item) => item.rationale.length > 0)).toBe(true);
         const counts = new Map<boolean | string, number>();
         for (const item of cases) counts.set(item.label, (counts.get(item.label) ?? 0) + 1);
-        const balanced = fixture.choices
-          ? { sufficient: 2, insufficient: 2, conflicting: 2 }
-          : { true: 3, false: 3 };
+        const balanced =
+          labels.length > 0
+            ? Object.fromEntries(labels.map((label) => [label, 2]))
+            : { true: 3, false: 3 };
         expect(Object.fromEntries(counts)).toEqual(balanced);
       }
     },
@@ -158,9 +157,9 @@ describe('the fixtures', () => {
     ['01', '02', '03'],
     ['07', '08', '09'],
   ])('ranking cases %s, %s and %s isolate order and target flips', (baseId, orderId, targetId) => {
-    const base = recipeCase('rag-context-ranking', baseId);
-    const order = recipeCase('rag-context-ranking', orderId);
-    const target = recipeCase('rag-context-ranking', targetId);
+    const base = recipeCase('context-ranking', baseId);
+    const order = recipeCase('context-ranking', orderId);
+    const target = recipeCase('context-ranking', targetId);
     expect([base.label, order.label, target.label]).toEqual([true, false, false]);
     expect([order.split, target.split]).toEqual([base.split, base.split]);
     expect(order.evalCase.input).toEqual(base.evalCase.input);

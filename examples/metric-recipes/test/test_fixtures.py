@@ -45,7 +45,10 @@ def test_the_table_has_a_recipe_for_each_metric_template_and_five_turn_applicati
     templates = sorted(
         recipe_id
         for recipe_id in (
-            re.sub(r"\.v\d+\.json$", "", file.name) for file in TEMPLATE_FILES.glob("*.json")
+            re.sub(r"\.v\d+\.json$", "", file.name)
+            for file in TEMPLATE_FILES.glob("*.json")
+            # parts.json is the shared text of the metric templates, not a template.
+            if file.name != "parts.json"
         )
         if recipe_id not in generic
     )
@@ -64,7 +67,7 @@ def test_there_is_one_fixture_for_each_recipe_in_the_order_of_the_table() -> Non
 def test_a_fixture_file_that_no_recipe_uses_and_a_missing_fixture_are_refused(
     tmp_path: Path,
 ) -> None:
-    with pytest.raises(FileNotFoundError, match=r"\.v1\.json"):
+    with pytest.raises(FileNotFoundError, match=r"\.v\d+\.json"):
         read_fixtures(tmp_path)
     (tmp_path / "made-up.v1.json").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match=r"No recipe for the fixture files made-up\.v1\.json"):
@@ -73,10 +76,10 @@ def test_a_fixture_file_that_no_recipe_uses_and_a_missing_fixture_are_refused(
 
 def test_a_fixture_file_whose_id_is_not_the_id_of_its_recipe_is_refused(tmp_path: Path) -> None:
     shutil.copytree(FIXTURE_DIRECTORY, tmp_path, dirs_exist_ok=True)
-    file = tmp_path / "rag-faithfulness.v1.json"
+    file = tmp_path / "faithfulness.v2.json"
     fixture = json.loads(file.read_text(encoding="utf-8"))
     file.write_text(json.dumps({**fixture, "id": "made-up"}), encoding="utf-8")
-    with pytest.raises(ValueError, match=r'^rag-faithfulness\.v1\.json: the id is "made-up"$'):
+    with pytest.raises(ValueError, match=r'^faithfulness\.v2\.json: the id is "made-up"$'):
         read_fixtures(tmp_path)
 
 
@@ -85,17 +88,14 @@ def test_a_recipe_id_that_the_table_does_not_have_is_refused() -> None:
     with pytest.raises(TypeError, match=r'^Unknown recipe id: "made-up"$'):
         recipe_of("made-up")
     with pytest.raises(TypeError, match=r'^Unknown recipe id: "made-up"$'):
-        recipe_judge({**fixture_of("rag-faithfulness"), "id": "made-up"}, model)
+        recipe_judge({**fixture_of("faithfulness"), "id": "made-up"}, model)
 
 
-def test_a_classifier_fixture_without_choices_is_refused() -> None:
-    model = fake_model(lambda _request: reply_for(label="sufficient")).model
-    original = fixture_of("rag-context-sufficiency")
-    fixture = {key: value for key, value in original.items() if key != "choices"}
-    with pytest.raises(TypeError, match=r"^rag-context-sufficiency: the fixture needs choices$"):
-        recipe_judge(fixture, model)
-    with pytest.raises(ValueError, match=r"^rag-context-sufficiency: "):
-        asyncio.run(check_fixture(fixture))
+@pytest.mark.parametrize("recipe", RECIPES, ids=lambda recipe: recipe.id)
+def test_a_recipe_makes_a_judge_that_grades_with_its_template(recipe: Recipe) -> None:
+    model = fake_model(lambda _request: reply_for(label=True)).model
+    judge = recipe_judge(fixture_of(recipe.id), model)
+    assert judge.version == f"{recipe.template.id}@{recipe.template.version}"
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda fixture: fixture["id"])
@@ -104,15 +104,12 @@ def test_a_fixture_has_twelve_unique_cases_six_in_each_split_with_balanced_label
 ) -> None:
     assert len(fixture["cases"]) == 12
     assert len({row["evalCase"]["id"] for row in fixture["cases"]}) == 12
+    labels = recipe_of(fixture["id"]).template.labels
+    balanced = dict.fromkeys(labels, 2) if labels else {True: 3, False: 3}
     for split in ("development", "holdout"):
         rows = [row for row in fixture["cases"] if row["split"] == split]
         assert len(rows) == 6
         assert all(row["rationale"] for row in rows)
-        balanced = (
-            {"sufficient": 2, "insufficient": 2, "conflicting": 2}
-            if "choices" in fixture
-            else {True: 3, False: 3}
-        )
         assert Counter(row["label"] for row in rows) == balanced
 
 
@@ -156,7 +153,7 @@ def test_ranking_cases_isolate_order_and_target_flips(
     base_id: str, order_id: str, target_id: str
 ) -> None:
     base, order, target = (
-        case_of("rag-context-ranking", key) for key in (base_id, order_id, target_id)
+        case_of("context-ranking", key) for key in (base_id, order_id, target_id)
     )
     assert [base["label"], order["label"], target["label"]] == [True, False, False]
     assert order["split"] == target["split"] == base["split"]

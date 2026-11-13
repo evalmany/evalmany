@@ -11,6 +11,10 @@ import {
   type TrialContext,
   type TrialPolicy,
 } from '@trialkit/core';
+import { isPlainObject } from '@trialkit/core/util';
+import { metricJudge } from '../src/index.js';
+import type { JudgeTemplate, Metric } from '../src/template.js';
+import * as shipped from '../src/templates.js';
 
 /** A reply as a test writes it: the text alone, or some parts of a `ModelReply`. */
 export type Reply = string | Partial<ModelReply>;
@@ -156,4 +160,35 @@ export function evalOf(
     scorers,
     ...policy,
   });
+}
+
+/** Every built-in template: a constant of `src/templates.ts`, a metric through its `template`. */
+export function shippedTemplates(): JudgeTemplate[] {
+  return Object.values(shipped).map((item) => ('template' in item ? item.template : item));
+}
+
+/** The built-in metrics: each constant of `src/templates.ts` that is a `{ template }`. */
+export function shippedMetrics(): Metric<never, string>[] {
+  return Object.values(shipped).flatMap((item) => ('template' in item ? [item] : []));
+}
+
+/**
+ * `metricJudge` as a caller from JavaScript sees it: any metric, any options and any evidence. The
+ * run-time checks must refuse what the types refuse.
+ */
+export const looseMetricJudge = metricJudge as unknown as (
+  metric: unknown,
+  options: object,
+) => Scorer<unknown, unknown, unknown>;
+
+/** `data.judge` of a judge score: what the judge recorded about itself. */
+export function judgeData({ data }: ScoreValue): Record<string, unknown> {
+  if (isPlainObject(data) && isPlainObject(data['judge'])) return data['judge'];
+  throw new Error('the score has no data.judge');
+}
+
+/** `data.label` of a classifier score. */
+export function labelOf({ data }: ScoreValue): unknown {
+  if (isPlainObject(data) && Object.hasOwn(data, 'label')) return data['label'];
+  throw new Error('the score has no data.label');
 }

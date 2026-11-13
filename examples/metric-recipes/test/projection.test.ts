@@ -61,7 +61,7 @@ describe('projection', () => {
     if (!target) throw new Error('Missing target');
     target.retrievedContexts = [];
     const [child] = project('conversation-turn-faithfulness', empty);
-    expect(child?.output.sources).toBe('[]');
+    expect(child?.output.retrievedContexts).toEqual([]);
     const unmarked = structuredClone(source);
     for (const turn of unmarked.output.conversation?.turns ?? []) delete turn.retrievedContexts;
     expect(() => project('conversation-turn-faithfulness', unmarked)).toThrow('no matching');

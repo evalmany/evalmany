@@ -60,7 +60,7 @@ def test_an_empty_retrieval_is_a_target_but_no_retrieval_target_is_misuse() -> N
     row = deepcopy(SOURCE)
     row["evalCase"]["input"]["targetTurnId"] = "a2"
     row["output"]["conversation"]["turns"][4]["retrievedContexts"] = []
-    assert project("conversation-turn-faithfulness", row)[0]["output"]["sources"] == "[]"
+    assert project("conversation-turn-faithfulness", row)[0]["output"]["retrievedContexts"] == []
     row = deepcopy(SOURCE)
     for turn in row["output"]["conversation"]["turns"]:
         turn.pop("retrievedContexts", None)

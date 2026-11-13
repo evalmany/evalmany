@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -30,12 +31,11 @@ from trialkit.judge import (
     ModelRequest,
     _templates,
     classifier_judge,
+    classifier_v1,
     from_function,
     load_template,
-    rag_context_ranking_v1,
-    rag_context_relevance_v1,
-    rag_context_sufficiency_v1,
     rubric_judge,
+    rubric_v1,
     trajectory_judge,
 )
 from trialkit.judge._judge import _read
@@ -44,6 +44,21 @@ from trialkit.judge._model import _reply
 ROOT = Path(__file__).resolve().parents[3]
 REPLIES = json.loads((ROOT / "spec/fixtures/judge-replies.json").read_text(encoding="utf-8"))
 OPTIONS = json.loads((ROOT / "spec/fixtures/judge-options.json").read_text(encoding="utf-8"))
+# The template kinds of the `contracts` rows. The built-in metric templates are metric templates,
+# which these judges refuse, so each kind is a generic template with the fields that its row tests.
+CONTRACT_TEMPLATES = {
+    "requires-expected": load_template(replace(rubric_v1, requires=["expected"])),
+    "no-expected": load_template(
+        replace(
+            rubric_v1,
+            user="<input>\n{{input}}\n</input>\n\n<output>\n{{output}}\n</output>\n\n"
+            "Assess the evidence. Reply with the JSON object only.",
+        )
+    ),
+    "fixed-labels": load_template(
+        replace(classifier_v1, labels=["sufficient", "insufficient", "conflicting"])
+    ),
+}
 
 
 def _model(*, label: str | None = None) -> tuple[ModelClient, list[ModelRequest]]:
@@ -175,13 +190,11 @@ def test_shared_template_contracts(row: dict[str, Any]) -> None:
     if "fixed" in row:
         options["expected"] = row["fixed"]
     make: Callable[..., Scorer[Any, Any, Any]]
-    if row["template"] == "sufficiency":
-        options.update(template=rag_context_sufficiency_v1, choices=row["choices"])
+    options["template"] = CONTRACT_TEMPLATES[row["template"]]
+    if row["template"] == "fixed-labels":
+        options["choices"] = row["choices"]
         make = classifier_judge
     else:
-        options["template"] = (
-            rag_context_ranking_v1 if row["template"] == "ranking" else rag_context_relevance_v1
-        )
         make = rubric_judge
     if "creationError" in row:
         with pytest.raises((TypeError, ValueError)) as caught:
@@ -190,7 +203,7 @@ def test_shared_template_contracts(row: dict[str, Any]) -> None:
         assert not requests
         return
     judge = make(**options)
-    if row["template"] == "sufficiency":
+    if row["template"] == "fixed-labels":
         return
     if "error" in row:
         with pytest.raises(TypeError) as caught:
@@ -219,7 +232,7 @@ def test_shared_pass_rule_runs_last(row: dict[str, Any]) -> None:
         **row.get("options", {}),
     }
     if "template" in row:
-        options["template"] = rag_context_sufficiency_v1
+        options["template"] = CONTRACT_TEMPLATES["fixed-labels"]
     with pytest.raises((TypeError, ValueError)) as caught:
         classifier_judge(**options)
     assert row["error"] in str(caught.value)
@@ -307,7 +320,8 @@ def test_empty_name_fails_at_creation() -> None:
 
 
 def test_builtin_templates_are_deeply_frozen_but_copyable() -> None:
-    for template in vars(_templates).values():
+    for value in vars(_templates).values():
+        template = value.template if isinstance(value, _templates.Metric) else value
         if not isinstance(template, _templates.JudgeTemplate):
             continue
         with pytest.raises(TypeError):
@@ -316,7 +330,8 @@ def test_builtin_templates_are_deeply_frozen_but_copyable() -> None:
             template.schema["required"].append("extra")
         assert copy.deepcopy(template).schema == template.schema
         path = ROOT / "spec/judge-templates" / f"{template.id}.v{template.version}.json"
-        assert canonical_json(asdict(template)) == canonical_json(
+        fields = {key: value for key, value in asdict(template).items() if value is not None}
+        assert canonical_json(fields) == canonical_json(
             json.loads(path.read_text(encoding="utf-8"))
         )
 
@@ -405,6 +420,27 @@ def test_shared_template_metadata(row: dict[str, Any]) -> None:
     with pytest.raises(TypeError) as caught:
         load_template(data)
     assert str(caught.value) == row["error"]
+
+
+@pytest.mark.parametrize(
+    ("part", "text", "name"),
+    [
+        ("user", "{{request}} {{input}}", "{{input}}"),
+        ("user", "{{request}} {{rubric}}", "{{rubric}}"),
+        ("system", "{{rubric}} {{request}}", "{{request}}"),
+        ("system", "{{rubric}} {{choices}}", "{{choices}}"),
+    ],
+)
+def test_metric_template_knows_only_its_declared_placeholders(
+    part: str, text: str, name: str
+) -> None:
+    metric = replace(
+        _templates.rubric_v1, evidence=("request",), rubric="optional", user="{{request}}"
+    )
+    assert list(load_template(metric).evidence or ()) == ["request"]
+    changed = replace(metric, system=text) if part == "system" else replace(metric, user=text)
+    with pytest.raises(TypeError, match=re.escape(f'unknown placeholder {name} in "{part}"') + "$"):
+        load_template(changed)
 
 
 def test_custom_template_metadata_drives_contracts() -> None:

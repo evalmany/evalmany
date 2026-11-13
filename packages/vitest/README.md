@@ -74,7 +74,7 @@ Each block has its own policy, run, and report series. Use a separately named bl
 A new context is passed on each trial, with `caseId`, `trial`, `signal`, `traceId`, `attach`, `log`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run`, and `score`.
 
 - `await run(input)` calls the task and records a `run` attachment. Input must be JSON; the first call sets the case input, which must stay the same across trials. An unawaited or unsettled call makes the trial an error even if the body also fails.
-- `await score(scorer, output, expected?)` records a score and throws on failure. An unawaited or unsettled call is an error.
+- `await score(scorer, output, expected?)` records a score and throws on failure. `output` has the output type of the scorer: the output of the task, or evidence that the body builds from it (for example the object that `metricJudge` reads). An unawaited or unsettled call is an error.
 
 ### Optional `toPass` matcher
 

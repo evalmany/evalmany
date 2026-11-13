@@ -1224,14 +1224,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragAnswerRelevanceV1` (`rag_answer_relevance_v1` in Python) is a recipe for `rubricJudge`. It takes the question and the answer, with no context. The answer must address the requested topic and every material subquestion, and an appropriate clarification can pass. It does not assess truth, so a relevant but false answer can pass. The verdict is pass or fail, not a share of relevant statements. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`answerRelevanceV2` (`answer_relevance_v2` in Python) is a metric for `metricJudge`. It takes the `request` and the `answer`, with no sources. The answer must address the requested topic and every material subquestion, and an appropriate clarification can pass. It does not assess truth, so a relevant but false answer can pass. The verdict is pass or fail, not a share of relevant statements. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-answer-relevance.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-answer-relevance.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/answer-relevance.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/answer-relevance.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1249,14 +1250,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragFaithfulnessV1` (`rag_faithfulness_v1`) is a recipe for `rubricJudge`. It takes the question, the answer and source-ID-labelled context. Every factual claim must follow from the sources: a paraphrase can pass, and an unsupported addition, contradiction, changed number or negation fails. A nonempty explicit abstention can pass. This is stricter than the non-contradiction test of DeepEval, and the verdict is pass or fail. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`faithfulnessV2` (`faithfulness_v2`) is a metric for `metricJudge`. It takes the `request`, the `answer` and the `sources`, which the judge numbers. Every factual claim must follow from the sources: a paraphrase can pass, and an unsupported addition, contradiction, changed number or negation fails. A nonempty explicit abstention can pass. This is stricter than the non-contradiction test of DeepEval, and the verdict is pass or fail. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-faithfulness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/faithfulness.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/faithfulness.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1278,14 +1280,15 @@
           "verified": false
         },
         "trialkit": {
-          "value": "`ragContextSufficiencyV1` (`rag_context_sufficiency_v1`) is a recipe for `classifierJudge`. It takes the question and the source-ID-labelled sources as the output, never the answer, and needs no reference answer. Use the ordered `choices` `{ sufficient: 1, insufficient: 0, conflicting: 0 }`. `insufficient` includes empty, irrelevant or partial sources. `conflicting` means an unresolved material contradiction, which takes precedence over missing evidence, and an explicit superseding policy resolves an older conflict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`contextSufficiencyV2` (`context_sufficiency_v2`) is a label metric for `metricJudge`. It takes the `request` and the `sources`, which the judge numbers, never the answer, and needs no reference answer. Its template fixes the ordered labels and scores `{ sufficient: 1, insufficient: 0, conflicting: 0 }`. `insufficient` includes empty, irrelevant or partial sources. `conflicting` means an unresolved material contradiction, which takes precedence over missing evidence, and an explicit superseding policy resolves an older conflict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-sufficiency.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-context-sufficiency.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-sufficiency.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/context-sufficiency.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-09",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1306,14 +1309,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragContextRelevanceV1` (`rag_context_relevance_v1`) is a recipe for `rubricJudge`. It takes the question as the input and the numbered retrieved passages as the output. It does not take the answer. Every substantive statement in the passages must help answer the question or give necessary background. Unrelated material fails. One relevant but incomplete passage can pass, because the check is for noise, not for enough evidence. Empty or all-blank passages fail. One judge call returns a pass or fail verdict with a reason. There is no statement extraction and no share. DeepEval passes at a share of 0.5 by default. Its strict mode needs a score of 1, but only over the statements that its LLM extracts, so irrelevant material that it does not extract can pass. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`contextRelevanceV2` (`context_relevance_v2`) is a metric for `metricJudge`. It takes the `request` and the retrieved passages as `sources`. It does not take the answer. Every substantive statement in the passages must help answer the question or give necessary background. Unrelated material fails. One relevant but incomplete passage can pass, because the check is for noise, not for enough evidence. Empty or all-blank passages fail. One judge call returns a pass or fail verdict with a reason. There is no statement extraction and no share. DeepEval passes at a share of 0.5 by default. Its strict mode needs a score of 1, but only over the statements that its LLM extracts, so irrelevant material that it does not extract can pass. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-relevance.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-context-relevance.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-relevance.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/context-relevance.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1334,14 +1338,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragContextRankingV1` (`rag_context_ranking_v1`) is a recipe for `rubricJudge`. It takes the question as the input, the factual reference answer as `expected` (never the human label) and the numbered retrieved passages in their original order as the output. A passage is relevant when it supports a question-relevant fact of the reference answer. The verdict passes only when at least one passage is relevant and every relevant passage comes before every irrelevant one. One inversion fails, at any position. An empty list or a list with no relevant passage fails. A relevant duplicate below an irrelevant passage is an inversion. This matches the DeepEval score of 1, which strict mode needs, and nothing between 0 and 1: there is no rank weighting, no partial credit and no top-k option. Each passage keeps its own slot, where DeepEval can group nodes that share a source. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`contextRankingV2` (`context_ranking_v2`) is a metric for `metricJudge`. It takes the `request`, the factual reference answer as `reference` (never the human label) and the retrieved passages in their original order as `sources`. A passage is relevant when it supports a question-relevant fact of the reference answer. The verdict passes only when at least one passage is relevant and every relevant passage comes before every irrelevant one. One inversion fails, at any position. An empty list or a list with no relevant passage fails. A relevant duplicate below an irrelevant passage is an inversion. This matches the DeepEval score of 1, which strict mode needs, and nothing between 0 and 1: there is no rank weighting, no partial credit and no top-k option. Each passage keeps its own slot, where DeepEval can group nodes that share a source. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-ranking.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-context-ranking.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-ranking.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/context-ranking.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1359,14 +1364,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragReferenceCoverageV1` (`rag_reference_coverage_v1`) is a recipe for `rubricJudge`. It takes the question as the input, the factual reference answer as `expected` (never the human label) and the numbered retrieved passages as the output. It does not take the answer. The passages together must support every factual assertion of the reference answer, without an unresolved contradiction about that assertion. Partial coverage fails. One passage passes only if it supports every assertion. Empty or all-blank passages fail, and blank or duplicate entries add no support. The verdict is pass or fail. This matches the DeepEval score of 1, which strict mode needs, not the share of attributable statements. The rule about an unresolved contradiction is an addition: the DeepEval page asks only whether each statement can be attributed. The check covers a reference answer. `ragContextSufficiencyV1` is the separate check that needs no reference. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`referenceCoverageV2` (`reference_coverage_v2`) is a metric for `metricJudge`. It takes the `request`, the factual reference answer as `reference` (never the human label) and the retrieved passages as `sources`. It does not take the answer. The passages together must support every factual assertion of the reference answer, without an unresolved contradiction about that assertion. Partial coverage fails. One passage passes only if it supports every assertion. Empty or all-blank passages fail, and blank or duplicate entries add no support. The verdict is pass or fail. This matches the DeepEval score of 1, which strict mode needs, not the share of attributable statements. The rule about an unresolved contradiction is an addition: the DeepEval page asks only whether each statement can be attributed. The check covers a reference answer. `contextSufficiencyV2` is the separate check that needs no reference. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-reference-coverage.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/rag-reference-coverage.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/reference-coverage.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/reference-coverage.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1384,14 +1390,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`contextAlignmentV1` (`context_alignment_v1`) is a recipe for `rubricJudge`. It takes the question as the input, the answer as the output and the numbered curated ideal contexts as `context`, not retrieved passages. It needs no `expected`. The answer must not contradict any context: a changed fact, number or negation fails. Unsupported but noncontradicting additions can pass, and so can a nonempty nonfactual abstention. The check is for contradiction, not entailment. An empty answer fails, and so do empty or all-blank contexts. One verdict covers all contexts. This matches the DeepEval score of 1, which strict mode needs, not the share of aligned contexts. `ragFaithfulnessV1` is stricter: it fails an unsupported claim, and it reads retrieved sources, not ideal contexts. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`contextAlignmentV2` (`context_alignment_v2`) is a metric for `metricJudge`. It takes the `request`, the `answer` and the curated ideal contexts as `sources`, not retrieved passages. It needs no reference. The answer must not contradict any source: a changed fact, number or negation fails. Unsupported but noncontradicting additions can pass, and so can a nonempty nonfactual abstention. The check is for contradiction, not entailment. An empty answer fails, and so do empty or all-blank contexts. One verdict covers all contexts. This matches the DeepEval score of 1, which strict mode needs, not the share of aligned contexts. `faithfulnessV2` is stricter: it fails an unsupported claim, and it reads retrieved sources, not ideal contexts. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-alignment.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/context-alignment.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-alignment.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/context-alignment.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1409,14 +1416,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`citationGroundingV1` (`citation_grounding_v1`) is a recipe for `rubricJudge`. It takes the question as the input, the answer with its citation markers as the output and the numbered retrieved passages as `context`. It needs no `expected`. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You number the passages as canonical JSON and normalize other citation formats to this dialect before you select the answer, because the recipe has no citation parser. Like DeepEval, it returns a pass or fail verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#optional-metric-recipes",
+          "value": "`citationGroundingV2` (`citation_grounding_v2`) is a metric for `metricJudge`. It takes the `request`, the `answer` with its citation markers and the retrieved passages as `sources`. It needs no reference. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You normalize other citation formats to this dialect before you build the evidence, because the metric has no citation parser; the judge numbers the passages as canonical JSON. Like DeepEval, it returns a pass or fail verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/citation-grounding.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/citation-grounding.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#optional-metric-recipes"
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/citation-grounding.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/citation-grounding.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges"
           ],
-          "retrieved": "2026-11-11",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -1993,7 +2001,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragFaithfulnessV1` (`rag_faithfulness_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the answer is the reply of that turn, and the sources are the snapshot of that turn, numbered. Every claim must follow from that snapshot. An earlier snapshot adds no support, so a retained source has to be in the snapshot of the turn that uses it. A nonempty explicit abstention can pass, and it is the only reply that can pass with an empty snapshot. Each turn gets its own pass or fail verdict, with no average and no window. DeepEval pools the retrieval contexts of a window, checks that no claim contradicts them and averages the window scores. This check is stricter: it needs support, not only the absence of a contradiction. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`faithfulnessV2` (`faithfulness_v2`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `answer` is the reply of that turn, and the `sources` are the snapshot of that turn. Every claim must follow from that snapshot. An earlier snapshot adds no support, so a retained source has to be in the snapshot of the turn that uses it. A nonempty explicit abstention can pass, and it is the only reply that can pass with an empty snapshot. Each turn gets its own pass or fail verdict, with no average and no window. DeepEval pools the retrieval contexts of a window, checks that no claim contradicts them and averages the window scores. This check is stricter: it needs support, not only the absence of a contradiction. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
@@ -2002,11 +2010,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-faithfulness.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-faithfulness.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/faithfulness.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-faithfulness.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -2029,7 +2037,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragContextRankingV1` (`rag_context_ranking_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the output is the snapshot of that turn as numbered passages in their original order, and `expected` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. At least one passage must support the reference, and every relevant passage must come before every irrelevant one. One inversion fails, an empty snapshot fails, and a source retained from an earlier turn is noise when it does not help the current reference. As in the single-turn row (see Contextual precision), this matches only a precision of 1, with no rank weighting. DeepEval pools the nodes of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`contextRankingV2` (`context_ranking_v2`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `sources` are the snapshot of that turn in their original order, and the `reference` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. At least one passage must support the reference, and every relevant passage must come before every irrelevant one. One inversion fails, an empty snapshot fails, and a source retained from an earlier turn is noise when it does not help the current reference. As in the single-turn row (see Contextual precision), this matches only a precision of 1, with no rank weighting. DeepEval pools the nodes of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
@@ -2038,11 +2046,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-ranking.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-ranking.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-ranking.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-ranking.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -2065,7 +2073,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragReferenceCoverageV1` (`rag_reference_coverage_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, the output is the snapshot of that turn as numbered passages, and `expected` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. The passages of that turn together must support every factual assertion of the reference, without an unresolved contradiction. Partial coverage fails, an empty or all-blank snapshot fails, and an earlier snapshot adds no support. As in the single-turn row (see Contextual recall), this matches only a recall of 1, not the share of attributable statements. DeepEval pools the retrieval contexts of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`referenceCoverageV2` (`reference_coverage_v2`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, the `sources` are the snapshot of that turn, and the `reference` is the nonblank factual reference of that turn, `expected.turns[turnId].referenceAnswer`. The passages of that turn together must support every factual assertion of the reference, without an unresolved contradiction. Partial coverage fails, an empty or all-blank snapshot fails, and an earlier snapshot adds no support. As in the single-turn row (see Contextual recall), this matches only a recall of 1, not the share of attributable statements. DeepEval pools the retrieval contexts of a window, uses one `expected_outcome` for the whole conversation and averages the window scores. Here each turn has its own reference and its own pass or fail verdict, with no pooling and no average. Zero retrieval turns or a missing reference is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
@@ -2074,11 +2082,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-reference-coverage.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-reference-coverage.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/reference-coverage.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-reference-coverage.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -2101,7 +2109,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`ragContextRelevanceV1` (`rag_context_relevance_v1`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `rubricJudge` (`rubric_judge`) on it. The question is the full preceding dialogue, so the judge reads the current request in context, and the output is the snapshot of that turn as numbered passages. Every substantive statement of the passages must help answer the current request or give necessary background. One relevant but incomplete passage can pass, because this checks noise, not sufficiency. A source retained from an earlier turn fails when it does not help the current request, and an empty snapshot fails. As in the single-turn row (see Contextual relevancy), DeepEval's strict mode needs a relevancy of 1 only over the statements that its LLM extracts. DeepEval pools the retrieval contexts of a window and averages the window scores. Here each turn has its own pass or fail verdict, with no pooling and no average. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "value": "`contextRelevanceV2` (`context_relevance_v2`) applied to one turn at a time. This is a documented application, not a new template or function. The READMEs and the guide describe it, and the calibration example projects it in `projectedCases` (`projected_cases` in Python). You build a child case for each assistant turn that has `retrievedContexts`, and call `metricJudge` (`metric_judge`) on it. The `request` is the full preceding dialogue, so the judge reads the current request in context, and the `sources` are the snapshot of that turn. Every substantive statement of the passages must help answer the current request or give necessary background. One relevant but incomplete passage can pass, because this checks noise, not sufficiency. A source retained from an earlier turn fails when it does not help the current request, and an empty snapshot fails. As in the single-turn row (see Contextual relevancy), DeepEval's strict mode needs a relevancy of 1 only over the statements that its LLM extracts. DeepEval pools the retrieval contexts of a window and averages the window scores. Here each turn has its own pass or fail verdict, with no pooling and no average. Zero retrieval turns is misuse. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#whole-conversations",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#whole-conversations",
@@ -2110,11 +2118,11 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/recipes.py",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-projection.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/rag-context-relevance.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-relevance.v1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-relevance.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/conversation-turn-context-relevance.v2.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md and spec/judge-templates/README.md, the README and the projection code of the calibration example (recipes.ts and recipes.py), and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -2285,18 +2293,18 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`summaryQualityV1` (`summary_quality_v1`) is a recipe for `rubricJudge`. You select `input` (the request), `context` (the source text) and `output` (the summary). The required `rubric` states the purpose of the summary and what makes a source point material. One judge call returns one pass or fail verdict, and it needs both requirements: every claim must follow from the source, and the summary must keep every material point within its scope. The scope is the whole source, unless the request names a narrower one. A paraphrase, an attributed opinion and the omission of a minor detail can pass. An unsupported addition, a changed number or negation, a lost qualification and a material omission fail. The summary must keep an unresolved disagreement of the source. A refusal alone fails coverage, and a blank summary fails. You check that the request and the source are nonblank and that the summary is a string, as the calibration example does. The judge checks fidelity to the source, not outside truth, and it sets no length ratio. There are no component scores and no assessment questions: you pin coverage with the rubric, which defines what is material, and with the request, which can narrow the scope. DeepEval takes the lower of an alignment score and a question-based coverage score. Its strict mode sets the threshold to 1, but coverage still counts only the assessment questions, so a material point that none of them asks about can pass. This rule needs every material point within the scope. `ragFaithfulnessV1` checks grounding alone and lets an abstention pass, so it is not a summary check. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#summary-and-instructions",
+          "value": "`summaryQualityV2` (`summary_quality_v2`) is a metric for `metricJudge`. You give the `request`, the source text as the one item of `sources` and the summary as the `answer`. The required `rubric` states the purpose of the summary and what makes a source point material. One judge call returns one pass or fail verdict, and it needs both requirements: every claim must follow from the source, and the summary must keep every material point within its scope. The scope is the whole source, unless the request names a narrower one. A paraphrase, an attributed opinion and the omission of a minor detail can pass. An unsupported addition, a changed number or negation, a lost qualification and a material omission fail. The summary must keep an unresolved disagreement of the source. A refusal alone fails coverage, and a blank summary fails. You check that the request and the source are nonblank and that the summary is a string, as the calibration example does. The judge checks fidelity to the source, not outside truth, and it sets no length ratio. There are no component scores and no assessment questions: you pin coverage with the rubric, which defines what is material, and with the request, which can narrow the scope. DeepEval takes the lower of an alignment score and a question-based coverage score. Its strict mode sets the threshold to 1, but coverage still counts only the assessment questions, so a material point that none of them asks about can pass. This rule needs every material point within the scope. `faithfulnessV2` checks grounding alone and lets an abstention pass, so it is not a summary check. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#summary-and-instructions",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/summary-quality.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/summary-quality.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/summary-quality.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/summary-quality.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#optional-metric-recipes",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md, spec/judge-templates/README.md and examples/metric-recipes/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }
@@ -2319,18 +2327,18 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`instructionFollowingV1` (`instruction_following_v1`) is a recipe for `rubricJudge`. You select `input` (the request) and `output` (the answer), with no context and no reference. The instructions are numbered, atomic lines in the trusted `rubric`, so they belong to the judge, not to the case. The rubric also states the precedence, for example that the lower number wins and that a request ranks below every numbered instruction, and the conditions under which an instruction applies. The response must satisfy every applicable instruction, and one judge call returns one pass or fail verdict, not a share of instructions. The task gives context for whether a condition holds, but it cannot replace a trusted instruction, and an instruction that the task quotes never becomes policy. A permitted refusal can pass, and a requirement that the rubric does not list is ignored. An empty or blank answer fails, unless an applicable instruction explicitly requires silence, and missing output is misuse. You resolve contradictory instructions in the rubric yourself, because nothing checks them for conflicts. Use a deterministic scorer for an exact format. DeepEval classifies each instruction of a list as followed or not, with no precedence or condition on its page, and returns the share followed. Its strict mode needs every listed instruction to be followed. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#summary-and-instructions",
+          "value": "`instructionFollowingV2` (`instruction_following_v2`) is a metric for `metricJudge`. You give the `request` and the `answer`, with no sources and no reference. The instructions are numbered, atomic lines in the trusted `rubric`, so they belong to the judge, not to the case. The rubric also states the precedence, for example that the lower number wins and that a request ranks below every numbered instruction, and the conditions under which an instruction applies. The response must satisfy every applicable instruction, and one judge call returns one pass or fail verdict, not a share of instructions. The task gives context for whether a condition holds, but it cannot replace a trusted instruction, and an instruction that the task quotes never becomes policy. A permitted refusal can pass, and a requirement that the rubric does not list is ignored. An empty or blank answer fails, unless an applicable instruction explicitly requires silence, and missing output is misuse. You resolve contradictory instructions in the rubric yourself, because nothing checks them for conflicts. Use a deterministic scorer for an exact format. DeepEval classifies each instruction of a list as followed or not, with no precedence or condition on its page, and returns the share followed. Its strict mode needs every listed instruction to be followed. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#summary-and-instructions",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/instruction-following.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/instruction-following.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#optional-metric-recipes",
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/instruction-following.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/instruction-following.v2.json",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#metric-templates",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#metric-recipe-calibration",
             "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#optional-metric-recipes",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md"
           ],
-          "retrieved": "2026-11-12",
+          "retrieved": "2026-11-13",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/README.md, spec/judge-templates/README.md and examples/metric-recipes/README.md, and the cited template and fixture files; documented behavior, not a live run",
           "verified": true
         }

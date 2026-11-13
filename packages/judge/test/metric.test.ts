@@ -1,0 +1,681 @@
+import {
+  defineEval,
+  type EvalCase,
+  isInfrastructureError,
+  runEval,
+  type Scorer,
+} from '@trialkit/core';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  calibrate,
+  classifierJudge,
+  contextRankingV2,
+  contextSufficiencyV2,
+  faithfulnessV2,
+  instructionFollowingV2,
+  loadTemplate,
+  metricJudge,
+  rubricJudge,
+  rubricV1,
+  trajectoryJudge,
+} from '../src/index.js';
+import type { EvidenceField, Metric } from '../src/template.js';
+import {
+  aCase,
+  choiceText,
+  fakeContext,
+  fakeModel,
+  judgeData,
+  labelOf,
+  looseMetricJudge,
+  promptHashOf,
+  rejection,
+  shippedMetrics,
+  verdictText,
+} from './helpers.js';
+
+const grounded = {
+  request: 'Which plan includes phone support?',
+  answer: 'The Pro plan includes phone support [1].',
+  sources: ['Pro includes phone support.'],
+};
+
+/** What `make` throws. Fails when it does not throw an `Error`. */
+function thrownBy(make: () => unknown): Error {
+  try {
+    make();
+  } catch (error) {
+    if (error instanceof Error) return error;
+    throw new Error(`threw a value that is not an Error: ${String(error)}`);
+  }
+  throw new Error('nothing was thrown');
+}
+
+describe('the score of a verdict metric', () => {
+  it('has the name and the version of the template, and the reason of the model', async () => {
+    const model = fakeModel([verdictText(true, 'Cites [1].')]);
+    const judge = metricJudge(faithfulnessV2, { model });
+    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@2']);
+    const score = await judge.score({
+      evalCase: aCase('c', 'input'),
+      output: grounded,
+      ctx: fakeContext(),
+    });
+    expect(score).toMatchObject({ value: 1, pass: true, reason: 'Cites [1].' });
+    expect(metricJudge(faithfulnessV2, { model, name: 'grounded' }).name).toBe('grounded');
+  });
+
+  it('is 0 for a fail', async () => {
+    const judge = metricJudge(faithfulnessV2, { model: fakeModel([verdictText(false)]) });
+    const score = await judge.score({
+      evalCase: aCase('c', 'input'),
+      output: grounded,
+      ctx: fakeContext(),
+    });
+    expect(score).toMatchObject({ value: 0, pass: false });
+  });
+
+  it('reads the fields of any object, also an instance of a class', async () => {
+    class Grounded {
+      request = grounded.request;
+      answer = grounded.answer;
+      sources = grounded.sources;
+    }
+    const model = fakeModel([verdictText(true)]);
+    await metricJudge(faithfulnessV2, { model }).score({
+      evalCase: aCase('c', 'input'),
+      output: new Grounded(),
+      ctx: fakeContext(),
+    });
+    expect(model.userPrompt()).toContain(`<answer>\n${grounded.answer}\n</answer>`);
+  });
+
+  it('records the judge, as the other judges do, and the rule that made the evidence text', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const judge = metricJudge(faithfulnessV2, { model });
+    const score = await judge.score({
+      evalCase: aCase('c', 'input'),
+      output: grounded,
+      ctx: fakeContext(),
+    });
+    expect(judgeData(score)).toEqual({
+      model: 'fake:judge',
+      replyModel: 'fake-model-1',
+      template: 'faithfulness@2',
+      promptHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      temperature: null,
+      evidence: 'fields@1',
+      settingsHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+    });
+    expect(score.data).not.toHaveProperty('label');
+  });
+
+  it('sends the reply schema of the template and no temperature unless the option is set', async () => {
+    const model = fakeModel([verdictText(true), verdictText(true), verdictText(true)]);
+    const ctx = fakeContext();
+    const evalCase = aCase('c', 'input');
+    await metricJudge(faithfulnessV2, { model }).score({ evalCase, output: grounded, ctx });
+    await metricJudge(faithfulnessV2, { model, temperature: 0 }).score({
+      evalCase,
+      output: grounded,
+      ctx,
+    });
+    const hot = await metricJudge(faithfulnessV2, { model, temperature: 2 }).score({
+      evalCase,
+      output: grounded,
+      ctx,
+    });
+    const [unset, zero, two] = model.requests;
+    expect(unset?.jsonSchema).toEqual({
+      name: 'faithfulness',
+      schema: faithfulnessV2.template.schema,
+    });
+    expect(unset).not.toHaveProperty('temperature');
+    expect(zero?.temperature).toBe(0);
+    expect(two?.temperature).toBe(2);
+    expect(judgeData(hot)['temperature']).toBe(2);
+  });
+
+  it('adds the token usage of the reply to the trial, also when the reply is unreadable', async () => {
+    const usage = { inputTokens: 30, outputTokens: 4 };
+    const judge = metricJudge(faithfulnessV2, {
+      model: fakeModel([
+        { text: verdictText(true), usage },
+        { text: 'not json', usage },
+      ]),
+    });
+    const ctx = fakeContext();
+    const args = { evalCase: aCase('c', 'input'), output: grounded, ctx };
+    await judge.score(args);
+    await rejection(Promise.resolve(judge.score(args)));
+    expect(ctx.usage).toEqual([usage, usage]);
+  });
+
+  it('gives each case its own prompt and the same system prompt hash', async () => {
+    const model = fakeModel([verdictText(true), verdictText(true)]);
+    const judge = metricJudge(faithfulnessV2, { model, rubric: 'Treat dates as claims.' });
+    const first = await judge.score({
+      evalCase: aCase('a', 'input'),
+      output: grounded,
+      ctx: fakeContext(),
+    });
+    const second = await judge.score({
+      evalCase: aCase('b', 'input'),
+      output: { ...grounded, request: 'Which plan costs 20 euros?' },
+      ctx: fakeContext(),
+    });
+    expect(promptHashOf(first)).toBe(promptHashOf(second));
+    expect(model.requests[0]?.messages[1]?.content).not.toBe(
+      model.requests[1]?.messages[1]?.content,
+    );
+    expect(model.requests[0]?.messages[0]?.content).toContain('Treat dates as claims.');
+  });
+});
+
+describe('the score of a label metric', () => {
+  const sufficient = { request: 'Which plan includes phone support?', sources: ['Pro: phone.'] };
+  const score = (judge: Scorer<unknown, unknown, unknown>) =>
+    judge.score({ evalCase: aCase('c', 'input'), output: sufficient, ctx: fakeContext() });
+
+  it('is the score of the label, and passes at 0.5 or more by default', async () => {
+    const labels = ['sufficient', 'insufficient', 'conflicting'];
+    const model = fakeModel(labels.map((label) => choiceText(label)));
+    const judge = metricJudge(contextSufficiencyV2, { model });
+    expect([judge.name, judge.version]).toEqual(['context-sufficiency', 'context-sufficiency@2']);
+    const scores = [];
+    for (const _label of labels) scores.push(await score(judge));
+    expect(scores.map(({ value, pass }) => [value, pass])).toEqual([
+      [1, true],
+      [0, false],
+      [0, false],
+    ]);
+    expect(scores.map(labelOf)).toEqual(labels);
+  });
+
+  it('records the choices and which label passes', async () => {
+    const model = fakeModel([choiceText('insufficient')]);
+    const judge = metricJudge(contextSufficiencyV2, { model });
+    expect(judgeData(await score(judge))).toMatchObject({
+      template: 'context-sufficiency@2',
+      choices: { sufficient: 1, insufficient: 0, conflicting: 0 },
+      passByLabel: { sufficient: true, insufficient: false, conflicting: false },
+    });
+    expect(model.systemPrompt()).toContain(
+      'Allowed labels, in order:\n- "sufficient"\n- "insufficient"\n- "conflicting"\n',
+    );
+  });
+
+  it('takes the rule of `pass`, asked once for each label in order when the judge is made', async () => {
+    const pass = vi.fn((label: string) => label !== 'conflicting');
+    const model = fakeModel([choiceText('insufficient')]);
+    const judge = metricJudge(contextSufficiencyV2, { model, pass });
+    expect(pass.mock.calls.flat()).toEqual(['sufficient', 'insufficient', 'conflicting']);
+    const scored = await score(judge);
+    expect(scored).toMatchObject({ value: 0, pass: true });
+    expect(judgeData(scored)['passByLabel']).toEqual({
+      sufficient: true,
+      insufficient: true,
+      conflicting: false,
+    });
+    expect(pass).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses a label that the template does not have, as an error', async () => {
+    const model = fakeModel([choiceText('unknown')]);
+    const error = await rejection(
+      Promise.resolve(score(metricJudge(contextSufficiencyV2, { model }))),
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toContain(
+      '"label" must be one of "sufficient", "insufficient", "conflicting"',
+    );
+  });
+});
+
+describe('what ends the trial in error', () => {
+  it('is a reply that is not the JSON of the template, and a model call that fails', async () => {
+    const replies = [
+      { text: '{"reason":"r","pass":"yes"}' },
+      { text: '{"reason":"r","pass":true,"extra":1}' },
+    ];
+    const judge = metricJudge(faithfulnessV2, { model: fakeModel(replies) });
+    for (const _reply of replies) {
+      const error = await rejection(
+        Promise.resolve(
+          judge.score({ evalCase: aCase('c', 'input'), output: grounded, ctx: fakeContext() }),
+        ),
+      );
+      expect(isInfrastructureError(error)).toBe(true);
+      expect(error.message).toContain('judge reply unreadable');
+    }
+    const down = metricJudge(faithfulnessV2, {
+      model: fakeModel(() => {
+        throw new Error('HTTP 502');
+      }),
+    });
+    const error = await rejection(
+      Promise.resolve(
+        down.score({ evalCase: aCase('c', 'input'), output: grounded, ctx: fakeContext() }),
+      ),
+    );
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(error.message).toBe('judge model call failed: HTTP 502');
+  });
+});
+
+describe('creation', () => {
+  const model = fakeModel([]);
+  const sufficiency = contextSufficiencyV2;
+
+  // The message of each refusal, with the class of the error. No refusal asks the model.
+  it.each([
+    [
+      'a metric that is a template',
+      rubricV1,
+      'metric must be a Metric (for example faithfulnessV2), got {',
+    ],
+    ['no metric', undefined, 'metric must be a Metric (for example faithfulnessV2), got undefined'],
+    [
+      'a metric that is a string',
+      'faithfulness',
+      'metric must be a Metric (for example faithfulnessV2), got "faithfulness"',
+    ],
+    [
+      'a template that declares no evidence',
+      { template: rubricV1 },
+      'template rubric@1 is not a metric template: it declares no evidence',
+    ],
+    [
+      'a template that has a placeholder that it does not declare',
+      { template: { ...faithfulnessV2.template, user: '{{request}} {{input}}' } },
+      'unknown placeholder {{input}} in "user"',
+    ],
+  ])('refuses %s', (_name, metric, message) => {
+    const error = thrownBy(() => looseMetricJudge(metric, { model }));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toContain(message);
+    expect(
+      error.message.startsWith('judge template') || error.message.startsWith('metricJudge'),
+    ).toBe(true);
+    expect(model.requests).toEqual([]);
+  });
+
+  it.each([
+    [{ name: '' }, TypeError, 'metricJudge: name must be a non-empty string, got ""'],
+    [{ name: 5 }, TypeError, 'metricJudge: name must be a non-empty string, got 5'],
+    [{ name: null }, TypeError, 'metricJudge: name must be a non-empty string, got null'],
+    [
+      { model: undefined },
+      TypeError,
+      'metricJudge: model must be a ModelClient (an id and a generate function), got undefined',
+    ],
+    [
+      { model: { id: 'x' } },
+      TypeError,
+      'metricJudge: model must be a ModelClient (an id and a generate function), got {"id":"x"}',
+    ],
+    [
+      { temperature: -0.1 },
+      RangeError,
+      'metricJudge: temperature must be a number from 0 to 2, got -0.1',
+    ],
+    [
+      { temperature: 2.5 },
+      RangeError,
+      'metricJudge: temperature must be a number from 0 to 2, got 2.5',
+    ],
+    [
+      { temperature: Number.NaN },
+      RangeError,
+      'metricJudge: temperature must be a number from 0 to 2, got NaN',
+    ],
+    [
+      { temperature: null },
+      RangeError,
+      'metricJudge: temperature must be a number from 0 to 2, got null',
+    ],
+    [
+      { temperature: '1' },
+      RangeError,
+      'metricJudge: temperature must be a number from 0 to 2, got "1"',
+    ],
+    [{ evidence: 'request' }, TypeError, 'metricJudge: evidence must be a function, got "request"'],
+    [{ evidence: null }, TypeError, 'metricJudge: evidence must be a function, got null'],
+    [{ rubric: 5 }, TypeError, 'metricJudge: rubric must be a non-empty string, got 5'],
+    [{ pass: 'sufficient' }, TypeError, 'metricJudge: pass must be a function, got "sufficient"'],
+    [{ pass: null }, TypeError, 'metricJudge: pass must be a function, got null'],
+    [
+      { pass: () => 1 },
+      TypeError,
+      'metricJudge: pass must return a boolean for label "sufficient", got 1',
+    ],
+  ])('refuses the options %j', (options, errorClass, message) => {
+    const error = thrownBy(() =>
+      looseMetricJudge(sufficiency, { model, evidence: undefined, ...options }),
+    );
+    expect(error).toBeInstanceOf(errorClass);
+    expect(error.message).toBe(message);
+    expect(model.requests).toEqual([]);
+  });
+
+  it('refuses a pass rule for a metric that has no labels', () => {
+    const pass = vi.fn(() => true);
+    const error = thrownBy(() => looseMetricJudge(faithfulnessV2, { model, pass }));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(
+      'metricJudge: template faithfulness@2 has no labels, so the pass option has no effect',
+    );
+    expect(pass).not.toHaveBeenCalled();
+  });
+
+  it('passes on what a pass rule throws', () => {
+    const rule = () => {
+      throw new Error('pass rule broke');
+    };
+    expect(() => metricJudge(sufficiency, { model, pass: rule })).toThrow('pass rule broke');
+  });
+
+  it('asks the pass rule last, after every check that needs none of it', () => {
+    const pass = vi.fn(() => true);
+    const error = thrownBy(() => looseMetricJudge(sufficiency, { model, pass, rubric: ' ' }));
+    expect(error.message).toBe('metricJudge: rubric must be a non-empty string, got " "');
+    expect(pass).not.toHaveBeenCalled();
+  });
+
+  it('takes an explicit undefined, and a null rubric, as an option that is not given', async () => {
+    const judges = [
+      looseMetricJudge(faithfulnessV2, {
+        model: fakeModel([verdictText(true)]),
+        name: undefined,
+        rubric: undefined,
+        temperature: undefined,
+        pass: undefined,
+        evidence: undefined,
+      }),
+      looseMetricJudge(faithfulnessV2, { model: fakeModel([verdictText(true)]), rubric: null }),
+    ];
+    for (const judge of judges) {
+      expect(judge.name).toBe('faithfulness');
+      await judge.score({ evalCase: aCase('c', 'input'), output: grounded, ctx: fakeContext() });
+    }
+    const label = looseMetricJudge(sufficiency, { model, pass: undefined });
+    expect(label.name).toBe('context-sufficiency');
+    const required = thrownBy(() =>
+      looseMetricJudge(instructionFollowingV2, { model, rubric: null }),
+    );
+    expect(required.message).toBe('metricJudge: instruction-following@2 requires a rubric');
+  });
+
+  it('checks a template that someone wrote by hand', async () => {
+    const mine: Metric<{ request: string; sources: readonly string[]; answer: string }> = {
+      template: loadTemplate({
+        ...faithfulnessV2.template,
+        id: 'my-faithfulness',
+        version: '1',
+        system: faithfulnessV2.template.system.replace('faithfulness', 'my faithfulness'),
+      }),
+    };
+    const asked = fakeModel([verdictText(true)]);
+    const judge = metricJudge(mine, { model: asked });
+    expect([judge.name, judge.version]).toEqual(['my-faithfulness', 'my-faithfulness@1']);
+    await judge.score({ evalCase: aCase('c', 'input'), output: grounded, ctx: fakeContext() });
+    expect(asked.systemPrompt()).toContain('my faithfulness');
+  });
+});
+
+describe('the evidence picker', () => {
+  interface Question {
+    question: string;
+  }
+  interface Reference {
+    referenceAnswer: string;
+  }
+  interface Reply {
+    text: string;
+    passages: string[];
+  }
+  const phone: EvalCase<Question, Reference> = {
+    id: 'phone',
+    input: { question: 'Which plan includes phone support?' },
+    expected: { referenceAnswer: 'The Pro plan.' },
+  };
+  const reply: Reply = { text: 'The Pro plan [1].', passages: ['Pro includes phone support.'] };
+
+  it('gets the case and the output of the task, and its object is the evidence', async () => {
+    const pick = vi.fn(({ input }: EvalCase<Question, Reference>, output: Reply) => ({
+      request: input.question,
+      answer: output.text,
+      sources: output.passages,
+    }));
+    const model = fakeModel([verdictText(true)]);
+    const judge = metricJudge(faithfulnessV2, { model, evidence: pick });
+    await judge.score({ evalCase: phone, output: reply, ctx: fakeContext() });
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(pick.mock.calls[0]).toEqual([phone, reply]);
+    expect(model.userPrompt()).toBe(
+      '<request>\nWhich plan includes phone support?\n</request>\n\n' +
+        '<sources>\n[{"id":1,"text":"Pro includes phone support."}]\n</sources>\n\n' +
+        '<answer>\nThe Pro plan [1].\n</answer>\n\nAssess the evidence. Reply with the JSON object only.',
+    );
+  });
+
+  it('sends no other key of what it returns', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const judge = metricJudge(faithfulnessV2, {
+      model,
+      evidence: ({ input }: EvalCase<Question, Reference>, output: Reply) => ({
+        request: input.question,
+        answer: output.text,
+        sources: output.passages,
+        customerEmail: 'ada@example.com',
+      }),
+    });
+    await judge.score({ evalCase: phone, output: reply, ctx: fakeContext() });
+    expect(model.systemPrompt() + model.userPrompt()).not.toContain('ada@example.com');
+  });
+
+  it('reads the reference from the expected value of the case', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const judge = metricJudge(contextRankingV2, {
+      model,
+      evidence: ({ input, expected }: EvalCase<Question, Reference>, output: Reply) => ({
+        request: input.question,
+        sources: output.passages,
+        reference: expected?.referenceAnswer,
+      }),
+    });
+    await judge.score({ evalCase: phone, output: reply, ctx: fakeContext() });
+    expect(model.userPrompt()).toContain('<reference>\nThe Pro plan.\n</reference>');
+  });
+
+  it('is called for a case without `expected` when the metric needs no reference', async () => {
+    const pick = vi.fn(() => grounded);
+    const model = fakeModel([verdictText(true)]);
+    const judge = metricJudge(faithfulnessV2, { model, evidence: pick });
+    await judge.score({ evalCase: aCase('c', 'input'), output: reply, ctx: fakeContext() });
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(model.requests).toHaveLength(1);
+  });
+
+  it('is a quality fail when it throws, as for the other judges', async () => {
+    const model = fakeModel([verdictText(true)]);
+    const judge = metricJudge(faithfulnessV2, {
+      model,
+      evidence: () => {
+        throw new Error('the reply has no passages');
+      },
+    });
+    const result = await runEval({
+      name: 'picker',
+      dataset: { cases: [aCase('c', 'input')] },
+      task: () => 'output',
+      scorers: [judge],
+    });
+    expect(result.cases[0]).toMatchObject({ outcome: 'fail' });
+    expect(result.cases[0]?.trials[0]?.scores[0]?.reason).toBe('the reply has no passages');
+    expect(model.requests).toEqual([]);
+  });
+});
+
+describe('in an eval', () => {
+  interface Question {
+    question: string;
+  }
+  interface Reply {
+    text: string;
+    passages: string[];
+  }
+
+  it('scores each case, and a case with bad evidence ends in error while the others run', async () => {
+    const model = fakeModel((request) => {
+      const user = request.messages[1]?.content ?? '';
+      return verdictText(user.includes('[1]'));
+    });
+    const definition = defineEval({
+      name: 'rag',
+      dataset: {
+        id: 'rag',
+        cases: [
+          { id: 'cited', input: { question: 'Which plan includes phone support?' } },
+          { id: 'uncited', input: { question: 'Which plan includes email support?' } },
+          { id: 'broken', input: { question: 'Which plan is free?' } },
+        ],
+      },
+      task: async (input: Question): Promise<Reply> => ({
+        text: input.question.includes('phone') ? 'The Pro plan [1].' : 'The Basic plan.',
+        passages: input.question.includes('free') ? [] : ['Pro includes phone support.'],
+      }),
+      scorers: [
+        metricJudge(faithfulnessV2, {
+          model,
+          evidence: ({ input }: EvalCase<Question>, output: Reply) => ({
+            request: input.question.includes('free') ? '' : input.question,
+            answer: output.text,
+            sources: output.passages,
+          }),
+        }),
+      ],
+    });
+    const result = await runEval(definition);
+    expect(result.cases.map(({ caseId, outcome }) => [caseId, outcome])).toEqual([
+      ['cited', 'pass'],
+      ['uncited', 'fail'],
+      ['broken', 'error'],
+    ]);
+    expect(result.cases[2]?.reason).toContain(
+      'metricJudge: faithfulness@2: evidence.request must be a nonblank string for case broken, got ""',
+    );
+    expect(model.requests).toHaveLength(2);
+  });
+});
+
+describe('every built-in metric', () => {
+  const samples: Record<EvidenceField, unknown> = {
+    request: 'Which plan includes phone support?',
+    answer: 'The Pro plan includes phone support [1].',
+    sources: ['Pro includes phone support.', 'Basic has email support only.'],
+    reference: 'The Pro plan includes phone support.',
+  };
+
+  it('has the metrics of the grounding and the output-quality families', () => {
+    expect(shippedMetrics().map(({ template }) => template.id)).toEqual([
+      'answer-relevance',
+      'citation-grounding',
+      'context-alignment',
+      'context-ranking',
+      'context-relevance',
+      'context-sufficiency',
+      'faithfulness',
+      'instruction-following',
+      'reference-coverage',
+      'summary-quality',
+    ]);
+  });
+
+  it.each(shippedMetrics().map((metric) => [metric.template.id, metric] as const))(
+    '%s shows its fields in the order of the template, and nothing else',
+    async (_id, metric) => {
+      const { template } = metric;
+      const fields = template.evidence ?? [];
+      const [label] = Object.keys(template.choices ?? {});
+      const model = fakeModel([label === undefined ? verdictText(true) : choiceText(label)]);
+      const judge = looseMetricJudge(metric, { model, rubric: 'Judge it kindly.' });
+      expect(judge.version).toBe(`${template.id}@2`);
+      const evidence = Object.fromEntries(fields.map((field) => [field, samples[field]]));
+      await judge.score({ evalCase: aCase('c', 'input'), output: evidence, ctx: fakeContext() });
+      const tags = Array.from(model.userPrompt().matchAll(/^<(\w+)>$/gm), (match) => match[1]);
+      expect(tags).toEqual(fields);
+      expect(model.systemPrompt()).toContain('Application rubric');
+      expect(model.systemPrompt()).toContain('Judge it kindly.');
+      expect(model.systemPrompt() + model.userPrompt()).not.toContain('{{');
+    },
+  );
+
+  it('needs a rubric only where the metric requires one', () => {
+    const model = fakeModel([]);
+    const refused = (metric: Metric<never, string>) => {
+      try {
+        looseMetricJudge(metric, { model });
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    expect(
+      shippedMetrics()
+        .filter(refused)
+        .map(({ template }) => template.id),
+    ).toEqual(['instruction-following']);
+  });
+});
+
+describe('the other judges', () => {
+  const model = fakeModel([]);
+
+  it.each([
+    [
+      'rubricJudge',
+      () => rubricJudge({ model, rubric: 'r', template: faithfulnessV2.template }),
+      'rubricJudge: template faithfulness@2 is a metric template, so use metricJudge',
+    ],
+    [
+      'classifierJudge',
+      () =>
+        classifierJudge({
+          model,
+          rubric: 'r',
+          template: contextSufficiencyV2.template,
+          choices: { sufficient: 1, insufficient: 0, conflicting: 0 },
+        }),
+      'classifierJudge: template context-sufficiency@2 is a metric template, so use metricJudge',
+    ],
+    [
+      'trajectoryJudge',
+      () => trajectoryJudge({ model, rubric: 'r', template: faithfulnessV2.template }),
+      'trajectoryJudge: template faithfulness@2 is a metric template, so use metricJudge',
+    ],
+  ])('%s refuses a metric template when it is made', (_name, make, message) => {
+    const error = thrownBy(make);
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toBe(message);
+    expect(model.requests).toEqual([]);
+  });
+});
+
+describe('calibration', () => {
+  it('takes a metric judge, whose output is the evidence', async () => {
+    const model = fakeModel((request) =>
+      verdictText(request.messages[1]?.content.includes('[1]') ?? false),
+    );
+    const judge = metricJudge(faithfulnessV2, { model });
+    const report = await calibrate(judge, [
+      { evalCase: aCase('cited', 'input'), output: grounded, label: true },
+      {
+        evalCase: aCase('uncited', 'input'),
+        output: { ...grounded, answer: 'The Basic plan.' },
+        label: false,
+      },
+    ]);
+    expect(report).toMatchObject({ n: 2, agreement: 1, errors: [] });
+  });
+});

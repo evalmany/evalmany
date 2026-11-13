@@ -3,7 +3,7 @@
 // calibrate.ts is the command that uses it, and the tests import it.
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
-import type { ModelClient, ModelRequest, Span } from '@trialkit/core';
+import type { EvalCase, ModelClient, ModelRequest, Span } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -19,13 +19,16 @@ import {
   agentStepEfficiencyV1,
   agentTaskCompletionV1,
   agentToolAppropriatenessV1,
+  answerRelevanceV2,
   type CalibrationReport,
   type Conversation,
   type ConversationTurn,
   calibrate,
-  citationGroundingV1,
-  classifierJudge,
-  contextAlignmentV1,
+  citationGroundingV2,
+  contextAlignmentV2,
+  contextRankingV2,
+  contextRelevanceV2,
+  contextSufficiencyV2,
   conversationCompletenessV1,
   conversationConsistencyV1,
   conversationGoalAccuracyV1,
@@ -35,18 +38,15 @@ import {
   conversationText,
   conversationTopicAdherenceV1,
   conversationTurnRelevanceV1,
-  instructionFollowingV1,
+  faithfulnessV2,
+  instructionFollowingV2,
   type JudgeTemplate,
   type LabeledOutput,
-  ragAnswerRelevanceV1,
-  ragContextRankingV1,
-  ragContextRelevanceV1,
-  ragContextSufficiencyV1,
-  ragFaithfulnessV1,
-  ragReferenceCoverageV1,
+  metricJudge,
+  referenceCoverageV2,
   rubricJudge,
   type Scorer,
-  summaryQualityV1,
+  summaryQualityV2,
   trajectoryJudge,
 } from '@trialkit/judge';
 
@@ -81,7 +81,6 @@ interface RecipeInput {
 
 interface RecipeOutput {
   answer?: string;
-  sources?: string;
   retrievedContexts?: string[];
   plan?: string;
   summary?: string;
@@ -91,7 +90,6 @@ interface RecipeOutput {
 export interface RecipeFixture {
   id: string;
   rubric: string;
-  choices?: Record<string, number>;
   cases: RecipeCase[];
 }
 
@@ -107,6 +105,7 @@ export interface LoadedRecipe {
 }
 
 type Judge = Scorer<RecipeInput, RecipeOutput>;
+type Case = EvalCase<RecipeInput>;
 
 /** What every judge of a recipe is made with. */
 interface Common {
@@ -138,14 +137,6 @@ const filled = (value: unknown): value is string =>
 function filledText(value: unknown, name: string): string {
   if (!filled(value)) throw misuseError(`${name} must be a nonblank string`);
   return value;
-}
-
-function numbered(passages: readonly string[]): string;
-function numbered(passages: readonly string[] | undefined): string | undefined;
-function numbered(passages: readonly string[] | undefined): string | undefined {
-  return passages === undefined
-    ? undefined
-    : canonicalJson(passages.map((text, index) => ({ id: index + 1, text })));
 }
 
 function referenceAnswer(value: unknown): string | undefined {
@@ -230,55 +221,88 @@ function selectedConversation(conversation: Conversation | undefined): string {
 
 // --- The judges --------------------------------------------------------------------------------
 
-// A null input has no question (the type does not admit it, but a dataset can hold it); the
-// judge then refuses the missing value as misuse.
-const question = (input: RecipeInput) => (input as RecipeInput | null)?.question;
-const answer = (output: RecipeOutput) => output.answer;
-const retrieved = (output: RecipeOutput) => numbered(output.retrievedContexts);
+// A null input has no fields (the type does not admit it, but a dataset can hold it); the judge
+// then refuses the missing value as misuse.
+const fieldsOf = (input: RecipeInput): RecipeInput => (input as RecipeInput | null) ?? {};
+const question = (input: RecipeInput) => fieldsOf(input).question;
+
+/** What a metric judge takes from a recipe. It takes no template: the metric is the template. */
+const metricOptions = ({ model, name, rubric, temperature }: Common) => ({
+  model,
+  name,
+  rubric,
+  ...(temperature !== undefined && { temperature }),
+});
 
 const faithfulness = (common: Common): Judge =>
-  rubricJudge({
-    ...common,
-    input: question,
-    output: answer,
-    context: (_case, output) => output.sources,
+  metricJudge(faithfulnessV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => ({
+      request: question(input),
+      sources: output.retrievedContexts,
+      answer: output.answer,
+    }),
   });
 
 const answerRelevance = (common: Common): Judge =>
-  rubricJudge({ ...common, input: question, output: answer });
-
-const sufficiency = (common: Common, fixture: RecipeFixture): Judge => {
-  const { choices } = fixture;
-  if (choices === undefined) throw new TypeError(`${fixture.id}: the fixture needs choices`);
-  return classifierJudge({
-    ...common,
-    input: question,
-    output: (output: RecipeOutput) => output.sources,
-    choices,
+  metricJudge(answerRelevanceV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => ({
+      request: question(input),
+      answer: output.answer,
+    }),
   });
-};
+
+const sufficiency = (common: Common): Judge =>
+  metricJudge(contextSufficiencyV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => ({
+      request: question(input),
+      sources: output.retrievedContexts,
+    }),
+  });
 
 const contextRelevance = (common: Common): Judge =>
-  rubricJudge({ ...common, input: question, output: retrieved });
+  metricJudge(contextRelevanceV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => ({
+      request: question(input),
+      sources: output.retrievedContexts,
+    }),
+  });
 
 /** Ranking and coverage grade the retrieved passages against a factual reference answer. */
-const againstReference = (common: Common): Judge =>
-  rubricJudge({ ...common, input: question, output: retrieved, expected: referenceAnswer });
+const againstReference =
+  (metric: typeof contextRankingV2 | typeof referenceCoverageV2) =>
+  (common: Common): Judge =>
+    metricJudge(metric, {
+      ...metricOptions(common),
+      evidence: ({ input, expected }: Case, output: RecipeOutput) => ({
+        request: question(input),
+        reference: referenceAnswer(expected),
+        sources: output.retrievedContexts,
+      }),
+    });
 
+/** Alignment grades the answer against curated ideal contexts, not against retrieved passages. */
 const alignment = (common: Common): Judge =>
-  rubricJudge({
-    ...common,
-    input: question,
-    output: answer,
-    context: (evalCase) => numbered(evalCase.input.idealContexts),
+  metricJudge(contextAlignmentV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => ({
+      request: question(input),
+      sources: fieldsOf(input).idealContexts,
+      answer: output.answer,
+    }),
   });
 
 const citations = (common: Common): Judge =>
-  rubricJudge({
-    ...common,
-    input: question,
-    output: answer,
-    context: (_case, output) => numbered(output.retrievedContexts),
+  metricJudge(citationGroundingV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => ({
+      request: question(input),
+      sources: output.retrievedContexts,
+      answer: output.answer,
+    }),
   });
 
 const trajectory =
@@ -297,7 +321,7 @@ const withHistory = (common: Common): Judge =>
   rubricJudge({
     ...common,
     input: question,
-    output: answer,
+    output: (output: RecipeOutput) => output.answer,
     context: (evalCase) => historyText(evalCase.input),
   });
 
@@ -309,18 +333,26 @@ const wholeConversation = (common: Common): Judge =>
   });
 
 const summary = (common: Common): Judge =>
-  rubricJudge({
-    ...common,
-    input: (input: RecipeInput) => filledText(input.request, 'input.request'),
-    context: (evalCase) => filledText(evalCase.input.sourceText, 'input.sourceText'),
-    output: (output: RecipeOutput) => output.summary,
+  metricJudge(summaryQualityV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => {
+      const { request, sourceText } = fieldsOf(input);
+      // The source is one text. A blank one is misuse here: the recipe cannot grade against nothing.
+      return {
+        request,
+        sources: [filledText(sourceText, 'input.sourceText')],
+        answer: output.summary,
+      };
+    },
   });
 
 const instructions = (common: Common): Judge =>
-  rubricJudge({
-    ...common,
-    input: (input: RecipeInput) => input.request,
-    output: answer,
+  metricJudge(instructionFollowingV2, {
+    ...metricOptions(common),
+    evidence: ({ input }: Case, output: RecipeOutput) => ({
+      request: fieldsOf(input).request,
+      answer: output.answer,
+    }),
   });
 
 // --- Turn recipes: one child case for each graded decision -------------------------------------
@@ -463,7 +495,7 @@ function retrievalTurns(options: { answer?: true; reference?: true }) {
           ...(reference !== undefined && { expected: { referenceAnswer: reference } }),
         },
         output: {
-          ...(options.answer && { answer: turn.content, sources: numbered(contexts) }),
+          ...(options.answer && { answer: turn.content }),
           retrievedContexts: contexts,
         },
         spans: [],
@@ -558,14 +590,22 @@ const turnRecipe = (
 ): Recipe => ({ id, template, judge, project, check: turnTarget });
 
 export const RECIPES: readonly Recipe[] = [
-  { id: 'rag-faithfulness', template: ragFaithfulnessV1, judge: faithfulness },
-  { id: 'rag-answer-relevance', template: ragAnswerRelevanceV1, judge: answerRelevance },
-  { id: 'rag-context-sufficiency', template: ragContextSufficiencyV1, judge: sufficiency },
-  { id: 'rag-context-relevance', template: ragContextRelevanceV1, judge: contextRelevance },
-  { id: 'rag-context-ranking', template: ragContextRankingV1, judge: againstReference },
-  { id: 'rag-reference-coverage', template: ragReferenceCoverageV1, judge: againstReference },
-  { id: 'context-alignment', template: contextAlignmentV1, judge: alignment },
-  { id: 'citation-grounding', template: citationGroundingV1, judge: citations },
+  { id: 'faithfulness', template: faithfulnessV2.template, judge: faithfulness },
+  { id: 'answer-relevance', template: answerRelevanceV2.template, judge: answerRelevance },
+  { id: 'context-sufficiency', template: contextSufficiencyV2.template, judge: sufficiency },
+  { id: 'context-relevance', template: contextRelevanceV2.template, judge: contextRelevance },
+  {
+    id: 'context-ranking',
+    template: contextRankingV2.template,
+    judge: againstReference(contextRankingV2),
+  },
+  {
+    id: 'reference-coverage',
+    template: referenceCoverageV2.template,
+    judge: againstReference(referenceCoverageV2),
+  },
+  { id: 'context-alignment', template: contextAlignmentV2.template, judge: alignment },
+  { id: 'citation-grounding', template: citationGroundingV2.template, judge: citations },
   agentRecipe('agent-task-completion', agentTaskCompletionV1, ['task', 'successCriteria']),
   agentRecipe('agent-tool-appropriateness', agentToolAppropriatenessV1, ['task', 'tools']),
   agentRecipe('agent-step-efficiency', agentStepEfficiencyV1, ['task', 'tools']),
@@ -581,25 +621,25 @@ export const RECIPES: readonly Recipe[] = [
   conversationRecipe('conversation-topic-adherence', conversationTopicAdherenceV1),
   turnRecipe(
     'conversation-turn-faithfulness',
-    ragFaithfulnessV1,
+    faithfulnessV2.template,
     faithfulness,
     retrievalTurns({ answer: true }),
   ),
   turnRecipe(
     'conversation-turn-context-ranking',
-    ragContextRankingV1,
-    againstReference,
+    contextRankingV2.template,
+    againstReference(contextRankingV2),
     retrievalTurns({ reference: true }),
   ),
   turnRecipe(
     'conversation-turn-reference-coverage',
-    ragReferenceCoverageV1,
-    againstReference,
+    referenceCoverageV2.template,
+    againstReference(referenceCoverageV2),
     retrievalTurns({ reference: true }),
   ),
   turnRecipe(
     'conversation-turn-context-relevance',
-    ragContextRelevanceV1,
+    contextRelevanceV2.template,
     contextRelevance,
     retrievalTurns({}),
   ),
@@ -610,8 +650,8 @@ export const RECIPES: readonly Recipe[] = [
     project: toolDecisions,
     check: toolMappings,
   },
-  { id: 'summary-quality', template: summaryQualityV1, judge: summary },
-  { id: 'instruction-following', template: instructionFollowingV1, judge: instructions },
+  { id: 'summary-quality', template: summaryQualityV2.template, judge: summary },
+  { id: 'instruction-following', template: instructionFollowingV2.template, judge: instructions },
 ];
 
 export function recipeOf(id: string): Recipe {
@@ -688,13 +728,13 @@ function checkSpans({ spans }: RecipeCase): void {
   }
 }
 
-function checkLabel(recipe: Recipe, fixture: RecipeFixture, item: RecipeCase): void {
+function checkLabel(recipe: Recipe, item: RecipeCase): void {
   const { label } = item;
   if (recipe.template.output === 'verdict') {
     if (typeof label !== 'boolean') throw new TypeError('needs a boolean label');
     return;
   }
-  const labels = Object.keys(fixture.choices ?? {});
+  const labels = recipe.template.labels ?? [];
   if (!(typeof label === 'string' && labels.includes(label))) {
     throw new TypeError(`needs a label from ${describeValue(labels)}, got ${describeValue(label)}`);
   }
@@ -728,7 +768,7 @@ export async function checkFixture(
     inCase(recipe, item, '', () => {
       checkInput(item);
       checkSpans(item);
-      checkLabel(recipe, fixture, item);
+      checkLabel(recipe, item);
       recipe.check?.(item);
     });
     return inCase(recipe, item, 'invalid projection: ', () => projectedCases(recipe, item));
@@ -744,9 +784,10 @@ async function dryRun(
 ): Promise<ModelRequest[]> {
   const requests: ModelRequest[] = [];
   // A reply that the template accepts.
+  const [label] = recipe.template.labels ?? [];
   const json =
     recipe.template.output === 'choice'
-      ? { reason: 'dry run', label: Object.keys(fixture.choices ?? {})[0] }
+      ? { reason: 'dry run', label }
       : { reason: 'dry run', pass: true };
   const model: ModelClient = {
     id: 'dry-run',

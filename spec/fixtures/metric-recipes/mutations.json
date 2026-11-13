@@ -4,8 +4,8 @@
     {
       "why": "an input that is null",
       "recipes": [
-        "rag-faithfulness",
-        "rag-context-sufficiency",
+        "faithfulness",
+        "context-sufficiency",
         "context-alignment",
         "agent-task-completion",
         "agent-plan-quality",
@@ -28,8 +28,8 @@
     {
       "why": "an input that is an array",
       "recipes": [
-        "rag-faithfulness",
-        "rag-context-sufficiency",
+        "faithfulness",
+        "context-sufficiency",
         "context-alignment",
         "agent-task-completion",
         "agent-plan-quality",
@@ -413,7 +413,7 @@
           "delete": true
         }
       ],
-      "error": "input.request must be a nonblank string"
+      "error": "evidence.request must be a nonblank string"
     },
     {
       "why": "a request that is blank for ECMAScript",
@@ -425,7 +425,7 @@
           "set": "﻿"
         }
       ],
-      "error": "input.request must be a nonblank string"
+      "error": "evidence.request must be a nonblank string"
     },
     {
       "why": "a missing source text",
@@ -485,7 +485,7 @@
           "delete": true
         }
       ],
-      "error": "output picker"
+      "error": "evidence.answer must be a string"
     },
     {
       "why": "a summary that is not a string",
@@ -497,7 +497,7 @@
           "set": 42
         }
       ],
-      "error": "output picker"
+      "error": "evidence.answer must be a string"
     },
     {
       "why": "a missing request of an instruction",
@@ -509,7 +509,7 @@
           "delete": true
         }
       ],
-      "error": "input picker"
+      "error": "evidence.request must be a nonblank string"
     },
     {
       "why": "a missing answer",
@@ -521,7 +521,7 @@
           "delete": true
         }
       ],
-      "error": "output picker"
+      "error": "evidence.answer must be a string"
     },
     {
       "why": "a null answer",
@@ -533,7 +533,7 @@
           "set": null
         }
       ],
-      "error": "output picker"
+      "error": "evidence.answer must be a string"
     },
     {
       "why": "a request of 65,536 bytes",
@@ -648,7 +648,7 @@
     },
     {
       "why": "a boolean label for a classifier",
-      "recipes": ["rag-context-sufficiency"],
+      "recipes": ["context-sufficiency"],
       "split": "holdout",
       "edits": [
         {
@@ -660,7 +660,7 @@
     },
     {
       "why": "a label that the classifier does not have",
-      "recipes": ["rag-context-sufficiency"],
+      "recipes": ["context-sufficiency"],
       "split": "holdout",
       "edits": [
         {
@@ -672,7 +672,7 @@
     },
     {
       "why": "a text label for a verdict recipe",
-      "recipes": ["rag-faithfulness", "agent-step-efficiency", "conversation-completeness"],
+      "recipes": ["faithfulness", "agent-step-efficiency", "conversation-completeness"],
       "split": "holdout",
       "edits": [
         {
@@ -684,7 +684,7 @@
     },
     {
       "why": "a missing question",
-      "recipes": ["rag-faithfulness", "rag-answer-relevance", "rag-context-sufficiency"],
+      "recipes": ["faithfulness", "answer-relevance", "context-sufficiency"],
       "split": "holdout",
       "edits": [
         {
@@ -692,11 +692,11 @@
           "delete": true
         }
       ],
-      "error": "input picker"
+      "error": "evidence.request must be a nonblank string"
     },
     {
       "why": "a missing reference",
-      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "recipes": ["context-ranking", "reference-coverage"],
       "split": "development",
       "index": 5,
       "edits": [
@@ -705,11 +705,11 @@
           "delete": true
         }
       ],
-      "error": "expected reference"
+      "error": "evidence.reference needs an expected value"
     },
     {
       "why": "a null reference",
-      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "recipes": ["context-ranking", "reference-coverage"],
       "split": "development",
       "index": 5,
       "edits": [
@@ -718,11 +718,11 @@
           "set": null
         }
       ],
-      "error": "expected reference"
+      "error": "evidence.reference needs an expected value"
     },
     {
       "why": "a reference without the answer",
-      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "recipes": ["context-ranking", "reference-coverage"],
       "split": "development",
       "index": 5,
       "edits": [
@@ -731,11 +731,11 @@
           "set": {}
         }
       ],
-      "error": "expected picker"
+      "error": "evidence.reference must be a nonblank string"
     },
     {
       "why": "an empty reference",
-      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "recipes": ["context-ranking", "reference-coverage"],
       "split": "development",
       "index": 5,
       "edits": [
@@ -746,11 +746,11 @@
           }
         }
       ],
-      "error": "expected reference"
+      "error": "evidence.reference must be a nonblank string"
     },
     {
       "why": "a reference that is blank for ECMAScript",
-      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "recipes": ["context-ranking", "reference-coverage"],
       "split": "development",
       "index": 5,
       "edits": [
@@ -761,11 +761,11 @@
           }
         }
       ],
-      "error": "expected reference"
+      "error": "evidence.reference must be a nonblank string"
     },
     {
       "why": "a reference that is not a string",
-      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "recipes": ["context-ranking", "reference-coverage"],
       "split": "development",
       "index": 5,
       "edits": [
@@ -776,11 +776,11 @@
           }
         }
       ],
-      "error": "expected picker"
+      "error": "evidence.reference must be a nonblank string"
     },
     {
       "why": "a bad reference in the holdout split is refused during development too",
-      "recipes": ["rag-context-ranking", "rag-reference-coverage"],
+      "recipes": ["context-ranking", "reference-coverage"],
       "split": "holdout",
       "edits": [
         {
@@ -788,14 +788,14 @@
           "set": "  "
         }
       ],
-      "error": "expected reference"
+      "error": "evidence.reference must be a nonblank string"
     },
     {
       "why": "retrieved passages of 65,536 bytes",
       "recipes": [
-        "rag-context-relevance",
-        "rag-context-ranking",
-        "rag-reference-coverage",
+        "context-relevance",
+        "context-ranking",
+        "reference-coverage",
         "citation-grounding"
       ],
       "split": "holdout",

@@ -29,6 +29,7 @@ from trialkit.judge import (
     ConversationTurn,
     JudgeTemplate,
     LabeledOutput,
+    Metric,
     ModelClient,
     ModelReply,
     ModelRequest,
@@ -37,10 +38,13 @@ from trialkit.judge import (
     agent_step_efficiency_v1,
     agent_task_completion_v1,
     agent_tool_appropriateness_v1,
+    answer_relevance_v2,
     calibrate,
-    citation_grounding_v1,
-    classifier_judge,
-    context_alignment_v1,
+    citation_grounding_v2,
+    context_alignment_v2,
+    context_ranking_v2,
+    context_relevance_v2,
+    context_sufficiency_v2,
     conversation_completeness_v1,
     conversation_consistency_v1,
     conversation_goal_accuracy_v1,
@@ -50,16 +54,13 @@ from trialkit.judge import (
     conversation_text,
     conversation_topic_adherence_v1,
     conversation_turn_relevance_v1,
+    faithfulness_v2,
     from_function,
-    instruction_following_v1,
-    rag_answer_relevance_v1,
-    rag_context_ranking_v1,
-    rag_context_relevance_v1,
-    rag_context_sufficiency_v1,
-    rag_faithfulness_v1,
-    rag_reference_coverage_v1,
+    instruction_following_v2,
+    metric_judge,
+    reference_coverage_v2,
     rubric_judge,
-    summary_quality_v1,
+    summary_quality_v2,
     trajectory_judge,
 )
 
@@ -105,12 +106,6 @@ def _filled_text(value: object, name: str) -> str:
     if not isinstance(value, str) or trim_text(value) == "":
         raise misuse(TypeError(f"{name} must be a nonblank string"))
     return value
-
-
-def _numbered(passages: Sequence[str] | None) -> str | None:
-    if passages is None:
-        return None
-    return canonical_json([{"id": index, "text": text} for index, text in enumerate(passages, 1)])
 
 
 def _reference_answer(value: object) -> str | None:
@@ -191,68 +186,108 @@ def _selected_conversation(conversation: Any) -> str:
 # --- The judges ---------------------------------------------------------------------------------
 
 
+def _field(value: Any, name: str) -> Any:
+    # A non-object input has no fields; the judge then refuses the missing value as misuse.
+    return value.get(name) if is_plain_object(value) else None
+
+
 def _question(value: Any) -> Any:
-    # A non-object input has no question; the judge then refuses the missing value as misuse.
-    return value.get("question") if is_plain_object(value) else None
+    return _field(value, "question")
 
 
 def _answer(value: Any) -> Any:
     return value.get("answer")
 
 
-def _retrieved(value: Any) -> str | None:
-    return _numbered(value.get("retrievedContexts"))
+def _metric_options(common: Common) -> dict[str, Any]:
+    """What a metric judge takes from a recipe. It takes no template: the metric is the template."""
+    return {key: common[key] for key in ("model", "name", "rubric", "temperature")}
 
 
 def _faithfulness(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(
-        **common,
-        input=_question,
-        output=_answer,
-        context=lambda _case, output: output.get("sources"),
+    return metric_judge(
+        faithfulness_v2,
+        **_metric_options(common),
+        evidence=lambda case, output: {
+            "request": _question(case.input),
+            "sources": output.get("retrievedContexts"),
+            "answer": output.get("answer"),
+        },
     )
 
 
 def _answer_relevance(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(**common, input=_question, output=_answer)
+    return metric_judge(
+        answer_relevance_v2,
+        **_metric_options(common),
+        evidence=lambda case, output: {
+            "request": _question(case.input),
+            "answer": output.get("answer"),
+        },
+    )
 
 
-def _sufficiency(common: Common, fixture: Fixture) -> Judge:
-    choices = fixture.get("choices")
-    if choices is None:
-        raise TypeError(f"{fixture['id']}: the fixture needs choices")
-    return classifier_judge(
-        **common,
-        input=_question,
-        output=lambda output: output.get("sources"),
-        choices=choices,
+def _sufficiency(common: Common, _fixture: Fixture) -> Judge:
+    return metric_judge(
+        context_sufficiency_v2,
+        **_metric_options(common),
+        evidence=lambda case, output: {
+            "request": _question(case.input),
+            "sources": output.get("retrievedContexts"),
+        },
     )
 
 
 def _context_relevance(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(**common, input=_question, output=_retrieved)
+    return metric_judge(
+        context_relevance_v2,
+        **_metric_options(common),
+        evidence=lambda case, output: {
+            "request": _question(case.input),
+            "sources": output.get("retrievedContexts"),
+        },
+    )
 
 
-def _against_reference(common: Common, _fixture: Fixture) -> Judge:
+def _against_reference(metric: Metric[Any]) -> Callable[[Common, Fixture], Judge]:
     """Ranking and coverage grade the retrieved passages against a factual reference answer."""
-    return rubric_judge(**common, input=_question, output=_retrieved, expected=_reference_answer)
+
+    def judge(common: Common, _fixture: Fixture) -> Judge:
+        return metric_judge(
+            metric,
+            **_metric_options(common),
+            evidence=lambda case, output: {
+                "request": _question(case.input),
+                "reference": _reference_answer(case.expected),
+                "sources": output.get("retrievedContexts"),
+            },
+        )
+
+    return judge
 
 
 def _alignment(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(
-        **common,
-        input=_question,
-        output=_answer,
-        context=lambda case, _output: _numbered(case.input.get("idealContexts")),
+    """Alignment grades the answer against curated ideal contexts, not retrieved passages."""
+    return metric_judge(
+        context_alignment_v2,
+        **_metric_options(common),
+        evidence=lambda case, output: {
+            "request": _question(case.input),
+            "sources": _field(case.input, "idealContexts"),
+            "answer": output.get("answer"),
+        },
     )
 
 
 def _citations(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(
-        **common,
-        input=_question,
-        output=_answer,
-        context=lambda _case, output: _numbered(output.get("retrievedContexts")),
+    return metric_judge(
+        citation_grounding_v2,
+        **_metric_options(common),
+        evidence=lambda case, output: {
+            "request": _question(case.input),
+            "sources": output.get("retrievedContexts"),
+            "answer": output.get("answer"),
+        },
     )
 
 
@@ -284,18 +319,27 @@ def _whole_conversation(common: Common, _fixture: Fixture) -> Judge:
 
 
 def _summary(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(
-        **common,
-        input=lambda value: _filled_text(value.get("request"), "input.request"),
-        context=lambda case, _output: _filled_text(
-            case.input.get("sourceText"), "input.sourceText"
-        ),
-        output=lambda output: output.get("summary"),
-    )
+    def evidence(case: EvalCase[Any, Any], output: Any) -> dict[str, Any]:
+        # The source is one text. A blank one is misuse: the recipe cannot grade against nothing.
+        source = _filled_text(_field(case.input, "sourceText"), "input.sourceText")
+        return {
+            "request": _field(case.input, "request"),
+            "sources": [source],
+            "answer": output.get("summary"),
+        }
+
+    return metric_judge(summary_quality_v2, **_metric_options(common), evidence=evidence)
 
 
 def _instructions(common: Common, _fixture: Fixture) -> Judge:
-    return rubric_judge(**common, input=lambda value: value.get("request"), output=_answer)
+    return metric_judge(
+        instruction_following_v2,
+        **_metric_options(common),
+        evidence=lambda case, output: {
+            "request": _field(case.input, "request"),
+            "answer": output.get("answer"),
+        },
+    )
 
 
 # --- Turn recipes: one child case for each graded decision --------------------------------------
@@ -437,7 +481,7 @@ def _retrieval_turns(
                 case["expected"] = {"referenceAnswer": expected}
             output: dict[str, Any] = {"retrievedContexts": contexts}
             if answer:
-                output.update({"answer": turn["content"], "sources": _numbered(contexts)})
+                output["answer"] = turn["content"]
             children.append({**row, "evalCase": case, "output": output, "spans": []})
         return children
 
@@ -516,14 +560,18 @@ def _turns(
 
 
 RECIPES: tuple[Recipe, ...] = (
-    Recipe("rag-faithfulness", rag_faithfulness_v1, _faithfulness),
-    Recipe("rag-answer-relevance", rag_answer_relevance_v1, _answer_relevance),
-    Recipe("rag-context-sufficiency", rag_context_sufficiency_v1, _sufficiency),
-    Recipe("rag-context-relevance", rag_context_relevance_v1, _context_relevance),
-    Recipe("rag-context-ranking", rag_context_ranking_v1, _against_reference),
-    Recipe("rag-reference-coverage", rag_reference_coverage_v1, _against_reference),
-    Recipe("context-alignment", context_alignment_v1, _alignment),
-    Recipe("citation-grounding", citation_grounding_v1, _citations),
+    Recipe("faithfulness", faithfulness_v2.template, _faithfulness),
+    Recipe("answer-relevance", answer_relevance_v2.template, _answer_relevance),
+    Recipe("context-sufficiency", context_sufficiency_v2.template, _sufficiency),
+    Recipe("context-relevance", context_relevance_v2.template, _context_relevance),
+    Recipe("context-ranking", context_ranking_v2.template, _against_reference(context_ranking_v2)),
+    Recipe(
+        "reference-coverage",
+        reference_coverage_v2.template,
+        _against_reference(reference_coverage_v2),
+    ),
+    Recipe("context-alignment", context_alignment_v2.template, _alignment),
+    Recipe("citation-grounding", citation_grounding_v2.template, _citations),
     _agent("agent-task-completion", agent_task_completion_v1, "task", "successCriteria"),
     _agent("agent-tool-appropriateness", agent_tool_appropriateness_v1, "task", "tools"),
     _agent("agent-step-efficiency", agent_step_efficiency_v1, "task", "tools"),
@@ -539,25 +587,25 @@ RECIPES: tuple[Recipe, ...] = (
     _conversation("conversation-topic-adherence", conversation_topic_adherence_v1),
     _turns(
         "conversation-turn-faithfulness",
-        rag_faithfulness_v1,
+        faithfulness_v2.template,
         _faithfulness,
         _retrieval_turns(answer=True),
     ),
     _turns(
         "conversation-turn-context-ranking",
-        rag_context_ranking_v1,
-        _against_reference,
+        context_ranking_v2.template,
+        _against_reference(context_ranking_v2),
         _retrieval_turns(reference=True),
     ),
     _turns(
         "conversation-turn-reference-coverage",
-        rag_reference_coverage_v1,
-        _against_reference,
+        reference_coverage_v2.template,
+        _against_reference(reference_coverage_v2),
         _retrieval_turns(reference=True),
     ),
     _turns(
         "conversation-turn-context-relevance",
-        rag_context_relevance_v1,
+        context_relevance_v2.template,
         _context_relevance,
         _retrieval_turns(),
     ),
@@ -568,8 +616,8 @@ RECIPES: tuple[Recipe, ...] = (
         project=_tool_decisions,
         check=_tool_mappings,
     ),
-    Recipe("summary-quality", summary_quality_v1, _summary),
-    Recipe("instruction-following", instruction_following_v1, _instructions),
+    Recipe("summary-quality", summary_quality_v2.template, _summary),
+    Recipe("instruction-following", instruction_following_v2.template, _instructions),
 )
 
 
@@ -652,13 +700,13 @@ def _check_spans(row: Row) -> None:
         raise TypeError("spans must be an array")
 
 
-def _check_label(recipe: Recipe, fixture: Fixture, row: Row) -> None:
+def _check_label(recipe: Recipe, row: Row) -> None:
     label = row["label"]
     if recipe.template.output == "verdict":
         if not isinstance(label, bool):
             raise TypeError("needs a boolean label")
         return
-    labels = list(fixture.get("choices", {}))
+    labels = list(recipe.template.labels)
     if not isinstance(label, str) or label not in labels:
         raise TypeError(f"needs a label from {describe_value(labels)}, got {describe_value(label)}")
 
@@ -702,7 +750,7 @@ async def check_fixture(
         with _in_case(recipe, row):
             _check_input(row)
             _check_spans(row)
-            _check_label(recipe, fixture, row)
+            _check_label(recipe, row)
             if recipe.check is not None:
                 recipe.check(row)
         with _in_case(recipe, row, "invalid projection: "):
@@ -717,9 +765,9 @@ async def _dry_run(
     settings: Mapping[str, Any] | None,
 ) -> list[dict[str, Any]]:
     wires: list[dict[str, Any]] = []
-    choices = list(fixture.get("choices", {}))
+    labels = list(recipe.template.labels)
     json_reply = (
-        {"reason": "dry run", "label": choices[0] if choices else None}
+        {"reason": "dry run", "label": labels[0] if labels else None}
         if recipe.template.output == "choice"
         else {"reason": "dry run", "pass": True}
     )

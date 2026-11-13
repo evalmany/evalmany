@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { RECIPES } from '../recipes.ts';
+import { RECIPES, recipeOf } from '../recipes.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const script = fileURLToPath(new URL('../calibrate.ts', import.meta.url));
@@ -66,7 +66,7 @@ ${reservation}
     // Mutating the module's object must not change the validated metadata.
     if (${mode === 'unreadable'}) settings.providerSetting = new Set([1]);
     let json = { reason: 'Fake CLI evidence.', pass: true };
-    if (request.jsonSchema.name === 'rag-context-sufficiency')
+    if (request.jsonSchema.name === 'context-sufficiency')
       json = { reason: 'Fake CLI evidence.', label: 'sufficient' };
     if (${mode === 'unreadable'}) json = { reason: 'Unreadable fake reply.', pass: 'yes' };
     return { text: '', model: 'fake-reply', json };
@@ -79,6 +79,7 @@ ${reservation}
 
 /** Makes the module change a fixture as the command reads it, as a person's edit of the file would. */
 async function overrideFixture(modulePath: string, id: string, change: string) {
+  const file = `${id}.v${recipeOf(id).template.version}.json`;
   const source = await readFile(modulePath, 'utf8');
   await writeFile(
     modulePath,
@@ -88,7 +89,7 @@ import { syncBuiltinESMExports } from 'node:module';
 const originalReadFile = fsPromises.readFile;
 fsPromises.readFile = async (path, ...options) => {
   const bytes = await originalReadFile(path, ...options);
-  if (!String(path).endsWith(${JSON.stringify(`/metric-recipes/${id}.v1.json`)})) return bytes;
+  if (!String(path).endsWith(${JSON.stringify(`/metric-recipes/${file}`)})) return bytes;
   const fixture = JSON.parse(bytes.toString());
   ${change}
   return Buffer.from(JSON.stringify(fixture));
@@ -218,7 +219,7 @@ describe('the person-run command with a fake model module', () => {
       expect(result.status).not.toBe(0);
       const report = await reportOf(directory);
       expect(report.error).toContain('summary-quality');
-      expect(report.error).toContain('input.request must be a nonblank string');
+      expect(report.error).toContain('evidence.request must be a nonblank string');
       expect(report.completed).toEqual([]);
       await expectNothingWritten(directory);
     });
