@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { canonicalJson } from '@trialkit/core/util';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { main } from '../src/cli.js';
 import {
   compareRuns,
   type History,
@@ -14,7 +13,7 @@ import {
 } from '../src/index.js';
 import { withClock } from './compare-history.js';
 import { configHashOf, shortHashOf } from './config-history.js';
-import { useFixtures } from './fixtures.js';
+import { cli, useFixtures } from './helpers.js';
 import { record } from './history.js';
 
 const PASS = ['pass', 'pass', 'pass'] as const;
@@ -512,20 +511,6 @@ describe('compareRuns: a series is paired with the series of the same value only
 });
 
 describe('trialkit report and compare: every format shows the names that tell series apart', () => {
-  /** Runs `main` and keeps what it writes. */
-  async function cli(...argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-    const output = { stdout: '', stderr: '' };
-    const code = await main(argv, {
-      stdout: (text) => {
-        output.stdout += text;
-      },
-      stderr: (text) => {
-        output.stderr += text;
-      },
-    });
-    return { code, ...output };
-  }
-
   const ENTITIES: Record<string, string> = { quot: '"', amp: '&', lt: '<', gt: '>', '#39': "'" };
   const unescapeHtml = (text: string) =>
     text.replace(/&(quot|amp|lt|gt|#39);/g, (_match, entity: string) => ENTITIES[entity] ?? entity);

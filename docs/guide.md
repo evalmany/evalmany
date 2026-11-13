@@ -701,17 +701,17 @@ The output of `trialkit report examples/support-triage/history-sample --by model
 
 ##### support-triage
 
-| Series                                                    | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
-| :-------------------------------------------------------- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
-| openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:39 |
-| openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:41 |
-| openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1   |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:42 |
-| openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:39 |
-| openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:41 |
-| openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 |    2 |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 | 2026-10-31 14:42 |
-| openrouter:z-ai/glm-5.3-flash · triage@1+b590cb           |    2 |      87.5% (64.0–96.5%) |       87.5% (75.3–94.1%) | `▇▇`  |            0 | 2026-10-31 14:39 |
-| openrouter:z-ai/glm-5.3-flash · triage@2+1721e6           |    2 |      93.8% (71.7–98.9%) |       91.7% (80.4–96.7%) | `█▇`  |            0 | 2026-10-31 14:41 |
-| openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1           |    2 |    100.0% (80.6–100.0%) |       97.9% (89.1–99.6%) | `██`  |            0 | 2026-10-31 14:42 |
+| Series                                                    | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-------------------------------------------------------- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
+| openrouter:anthropic/claude-haiku-5.5 · triage@1+b590cb   |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.3 s | 2026-10-31 14:39 |
+| openrouter:anthropic/claude-haiku-5.5 · triage@2+1721e6   |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.4 s | 2026-10-31 14:41 |
+| openrouter:anthropic/claude-haiku-5.5 · triage@3+6de1a1   |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.4 s | 2026-10-31 14:42 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@1+b590cb |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.2 s | 2026-10-31 14:39 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@2+1721e6 |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |      1.2 s | 2026-10-31 14:41 |
+| openrouter:deepseek/deepseek-v4.1-flash · triage@3+6de1a1 |    2 | 16 pass         |    100.0% (80.6–100.0%) |     100.0% (92.6–100.0%) | `██`  |            0 |     980 ms | 2026-10-31 14:42 |
+| openrouter:z-ai/glm-5.3-flash · triage@1+b590cb           |    2 | 14 pass, 2 fail |      87.5% (64.0–96.5%) |       87.5% (75.3–94.1%) | `▇▇`  |            0 |      1.7 s | 2026-10-31 14:39 |
+| openrouter:z-ai/glm-5.3-flash · triage@2+1721e6           |    2 | 15 pass, 1 fail |      93.8% (71.7–98.9%) |       91.7% (80.4–96.7%) | `█▇`  |            0 |      1.9 s | 2026-10-31 14:41 |
+| openrouter:z-ai/glm-5.3-flash · triage@3+6de1a1           |    2 | 16 pass         |    100.0% (80.6–100.0%) |       97.9% (89.1–99.6%) | `██`  |            0 |      1.8 s | 2026-10-31 14:42 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
@@ -779,10 +779,10 @@ The output of `trialkit report examples/compare-models/history/compare-classify 
 
 ##### compare-classify
 
-| Series                     | prompt | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
-| :------------------------- | :----- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
-| inclusionai/ling-3.0-flash | -      |    2 |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 | 2026-11-02 03:29 |
-| z-ai/glm-5.3-flash         | -      |    2 |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 | 2026-11-02 03:29 |
+| Series                     | prompt | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :------------------------- | :----- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
+| inclusionai/ling-3.0-flash | -      |    2 | 12 pass         |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 |      5.1 s | 2026-11-02 03:29 |
+| z-ai/glm-5.3-flash         | -      |    2 | 11 pass, 1 fail |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 |      2.7 s | 2026-11-02 03:29 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
@@ -815,10 +815,10 @@ The output of `trialkit report examples/compare-models/history/routing --by mode
 
 ##### routing
 
-| Series              | prompt | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
-| :------------------ | :----- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
-| typesafe/jev-router | -      |    2 |      90.0% (59.6–98.2%) |       90.0% (74.4–96.5%) | `▇▇`  |            0 | 2026-11-02 04:42 |
-| z-ai/glm-5.3-flash  | -      |    2 |    100.0% (72.2–100.0%) |       93.3% (78.7–98.2%) | `██`  |            0 | 2026-11-02 04:42 |
+| Series              | prompt | Runs | Cases          | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :------------------ | :----- | ---: | :------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
+| typesafe/jev-router | -      |    2 | 9 pass, 1 fail |      90.0% (59.6–98.2%) |       90.0% (74.4–96.5%) | `▇▇`  |            0 |      2.3 s | 2026-11-02 04:42 |
+| z-ai/glm-5.3-flash  | -      |    2 | 10 pass        |    100.0% (72.2–100.0%) |       93.3% (78.7–98.2%) | `██`  |            0 |      1.6 s | 2026-11-02 04:42 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
@@ -851,10 +851,10 @@ The output of `trialkit report examples/config-from-db/history --by config,confi
 
 ##### ticket-category
 
-| Series                            | prompt | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
-| :-------------------------------- | :----- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
-| sha256:3224dc6fbb33… · candidate  | -      |    2 |      71.4% (35.9–91.8%) |       71.4% (50.0–86.2%) | `▆▆`  |            0 | 2026-11-02 05:03 |
-| sha256:e45aace9b6d9… · production | -      |    2 |    100.0% (64.6–100.0%) |       95.2% (77.3–99.2%) | `██`  |            0 | 2026-11-02 05:03 |
+| Series                            | prompt | Runs | Cases          | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-------------------------------- | :----- | ---: | :------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
+| sha256:3224dc6fbb33… · candidate  | -      |    2 | 5 pass, 2 fail |      71.4% (35.9–91.8%) |       71.4% (50.0–86.2%) | `▆▆`  |            0 |     447 ms | 2026-11-02 05:03 |
+| sha256:e45aace9b6d9… · production | -      |    2 | 7 pass         |    100.0% (64.6–100.0%) |       95.2% (77.3–99.2%) | `██`  |            0 |     648 ms | 2026-11-02 05:03 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 

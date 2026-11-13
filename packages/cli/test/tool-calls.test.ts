@@ -2,9 +2,9 @@ import { join } from 'node:path';
 import { defineEval, runEval } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { describe, expect, it } from 'vitest';
-import { main } from '../src/cli.js';
 import { readHistory, readTrials, renderReport, summarizeHistory } from '../src/index.js';
-import { useFixtures } from './fixtures.js';
+import { summaryRuns } from '../src/model/summary.js';
+import { cli, useFixtures } from './helpers.js';
 
 const longResult = `${'x'.repeat(350)}<script>alert('bad')</script>`;
 let historyDir: string;
@@ -68,7 +68,7 @@ describe('trialkit report traces', () => {
   it('reads the full span forest and logs, and renders escaped HTML per trial', async () => {
     const { runs } = await readHistory([historyDir]);
     const summary = summarizeHistory(runs);
-    const trials = await readTrials(summary);
+    const trials = await readTrials(summaryRuns(summary));
     const record = trials.get(runs[0]?.runId ?? '')?.get('case')?.[0];
     expect(record?.spans?.map((span) => span.spanId)).toEqual(['model', 'first', 'second']);
     expect(record?.logs?.map((log) => [log.sequence, log.message, log.data])).toEqual([
@@ -88,16 +88,7 @@ describe('trialkit report traces', () => {
   });
 
   it('loads trial details for the Markdown command and escapes recorded content', async () => {
-    let stdout = '';
-    let stderr = '';
-    const code = await main(['report', historyDir, '--format', 'markdown'], {
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    });
+    const { code, stdout, stderr } = await cli('report', historyDir, '--format', 'markdown');
     expect(code).toBe(0);
     expect(stderr).toBe('');
     expect(stdout).toContain('**Trace and logs** in run ');
@@ -111,7 +102,7 @@ describe('trialkit report traces', () => {
   it('shows not-recorded evidence for histories without spans or logs', async () => {
     const { runs } = await readHistory([plainDir]);
     const summary = summarizeHistory(runs);
-    const trials = await readTrials(summary);
+    const trials = await readTrials(summaryRuns(summary));
     const record = trials.get(runs[0]?.runId ?? '')?.get('case')?.[0];
     expect(record?.spans).toBeUndefined();
     expect(record?.logs).toBeUndefined();

@@ -3107,7 +3107,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#reports-and-history",
             "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#trialcontext",
             "https://github.com/lzehrung/trialkit/blob/main/spec/README.md#trial-logs",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/cli/src/trace.ts",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/cli/src/render/trace.ts",
             "https://github.com/lzehrung/trialkit/blob/main/packages/core/src/logs.ts"
           ],
           "retrieved": "2026-11-09",

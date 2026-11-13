@@ -1,5 +1,5 @@
+import { label, SEPARATOR } from '../util.js';
 import { CONFIG, type Configured, configPath, configValue } from './config.js';
-import { label, SEPARATOR } from './util.js';
 import { fieldValue, hashValue, labelValue, type Value } from './value.js';
 
 /** The items (runs) of one series, and what the reports show for its values. */

@@ -1,0 +1,90 @@
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll } from 'vitest';
+import { main } from '../src/cli.js';
+import type { Comparison, EvalComparison, History, HistoryRun } from '../src/index.js';
+
+/**
+ * The limit of a hook that builds a fixture. Vitest stops a hook after 10 s. A fixture is up to 50
+ * runs of `runEval` that write files one after the other, because the fake clock is global. That
+ * takes about 1 s, and more than 10 s on a CI core that other jobs share. The limit ends a hang; it
+ * does not bound the work.
+ */
+export const FIXTURE_LIMIT_MS = 120_000;
+
+/**
+ * Makes a temporary directory before the tests of a file, calls `build` with it, and removes it
+ * after them. A hook that times out leaves `build` running, so the removal waits for it: a file
+ * that is still being written would fail the removal with ENOTEMPTY and hide the timeout.
+ */
+export function useFixtures(prefix: string, build: (dir: string) => Promise<void>): void {
+  let dir: string | undefined;
+  let building: Promise<void> | undefined;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), prefix));
+    building = build(dir);
+    await building;
+  }, FIXTURE_LIMIT_MS);
+  afterAll(async () => {
+    // The hook has reported a failure of `build` already.
+    await building?.catch(() => undefined);
+    if (dir !== undefined) await rm(dir, { recursive: true, force: true });
+  }, FIXTURE_LIMIT_MS);
+}
+
+/** Makes a temporary directory, calls `use` with it, and removes it when `use` settles. */
+export async function withTempDir<T>(prefix: string, use: (dir: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  try {
+    return await use(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Runs `main` with the arguments and keeps what it writes. */
+export async function cli(
+  ...argv: string[]
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const output = { stdout: '', stderr: '' };
+  const code = await main(argv, {
+    stdout: (text) => {
+      output.stdout += text;
+    },
+    stderr: (text) => {
+      output.stderr += text;
+    },
+  });
+  return { code, ...output };
+}
+
+/** The built bin, which a test of a real process runs. It throws when `pnpm build` did not run. */
+export function builtBin(): string {
+  const bin = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
+  if (!existsSync(bin)) throw new Error(`${bin} is missing: run "pnpm build" first`);
+  return bin;
+}
+
+/** The run of the history with this id. */
+export function runOf(history: History, runId: string): HistoryRun {
+  const found = history.runs.find((run) => run.runId === runId);
+  if (!found) throw new Error(`run ${runId} was not read`);
+  return found;
+}
+
+/** The run of the history of this eval: the first one, when it has several. */
+export function runOfEval(history: History, evalName: string): HistoryRun {
+  const found = history.runs.find((run) => run.evalName === evalName);
+  if (!found) throw new Error(`no run of ${evalName}`);
+  return found;
+}
+
+/** The compared series of this eval in the comparison: the first one, when it has several. */
+export function evalOf(name: string, comparison: Comparison): EvalComparison {
+  const found = comparison.evals.find((compared) => compared.name === name);
+  if (!found) throw new Error(`eval ${name} was not compared`);
+  return found;
+}

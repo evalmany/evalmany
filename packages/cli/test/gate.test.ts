@@ -14,7 +14,7 @@ import {
   renderComparison,
 } from '../src/index.js';
 import { writeGate } from './compare-history.js';
-import { useFixtures } from './fixtures.js';
+import { runOfEval, useFixtures } from './helpers.js';
 import { COMPLETED_SUMMARY } from './history.js';
 
 let dir: string;
@@ -27,12 +27,6 @@ useFixtures('trialkit-gate-', async (made) => {
   base = await readHistory([gate.base]);
   head = await readHistory([gate.head]);
 });
-
-function runOf(history: History, evalName: string): HistoryRun {
-  const found = history.runs.find((run) => run.evalName === evalName);
-  if (!found) throw new Error(`no run of ${evalName}`);
-  return found;
-}
 
 /** The comparison of one eval of the scenario, with the given options. */
 function compared(evalName: string, options?: CompareOptions): EvalComparison {
@@ -98,7 +92,7 @@ describe('the regression rule', () => {
     // of the same prompt differ only by chance. The strict rule fails when any case flips: in about
     // 42% of the comparisons. The default rule fails when the rate falls for sure: in about 2.5%.
     const random = seeded(7);
-    const template = runOf(base, 'flaky');
+    const template = runOfEval(base, 'flaky');
     let runNumber = 0;
     const simulate = (): HistoryRun => ({
       ...template,
@@ -128,7 +122,7 @@ describe('the regression rule', () => {
     // base run must have passed it (87%), so about 11.5% end in a regression. The interval rule
     // fails in about 2%: 4000 comparisons with this generator gave 12% and 2%.
     const random = seeded(11);
-    const template = runOf(base, 'flaky');
+    const template = runOfEval(base, 'flaky');
     const covered = new Set(template.cases.slice(0, 5).map(({ caseId }) => caseId));
     const mustPass = rate({ name: 'must pass', where: ({ id }) => covered.has(id) }).atLeast(1);
     let runNumber = 0;
@@ -220,8 +214,8 @@ describe('the regression rule', () => {
   });
 
   it('covers a case that has the tag in the base run, or in the head run', () => {
-    const baseRun = runOf(base, 'tagged');
-    const headRun = runOf(head, 'tagged');
+    const baseRun = runOfEval(base, 'tagged');
+    const headRun = runOfEval(head, 'tagged');
     const untag = (run: HistoryRun) => editCases(run, { t07: { tags: [] } });
     const regressed = (from: HistoryRun, to: HistoryRun) =>
       compareRuns([from], [to]).evals[0]?.regression;
@@ -263,7 +257,7 @@ describe('the regression rule', () => {
 
   it('lists the set checks that changed outcome, regressions first, and fails for a worse check', () => {
     const baseRun = {
-      ...runOf(base, 'flaky'),
+      ...runOfEval(base, 'flaky'),
       checks: [
         check('a', 'pass'),
         check('b', 'pass'),
@@ -275,7 +269,7 @@ describe('the regression rule', () => {
       ],
     };
     const headRun = {
-      ...runOf(head, 'flaky'),
+      ...runOfEval(head, 'flaky'),
       checks: [
         check('e', 'error'),
         check('d', 'skip'),
@@ -321,13 +315,13 @@ describe('the regression rule', () => {
   });
 
   it('puts the covered flips first, then the flips, the improvements and other changes', () => {
-    const baseRun = editCases(runOf(base, 'flaky'), {
+    const baseRun = editCases(runOfEval(base, 'flaky'), {
       f02: { outcome: 'fail' },
       f03: { outcome: 'xfail' },
       f05: { tags: ['regression'] },
       f10: { tags: ['regression'] },
     });
-    const headRun = editCases(runOf(head, 'flaky'), {
+    const headRun = editCases(runOfEval(head, 'flaky'), {
       f01: { outcome: 'error' },
       f02: { outcome: 'pass' },
       f03: { outcome: 'pass' },
@@ -351,10 +345,10 @@ describe('the regression rule', () => {
   it.each(['skip', 'xfail', 'xpass'] as const)(
     'fails when a protected case loses its verdict to %s',
     (outcome) => {
-      const before = editCases(runOf(base, 'tagged'), {
+      const before = editCases(runOfEval(base, 'tagged'), {
         t07: { outcome: 'pass', tags: ['regression'] },
       });
-      const after = editCases(runOf(head, 'tagged'), { t07: { outcome, tags: [] } });
+      const after = editCases(runOfEval(head, 'tagged'), { t07: { outcome, tags: [] } });
       const result = compareRuns([before], [after]);
       expect(result.regressed).toBe(true);
       expect(result.evals[0]?.regression?.removed).toEqual(['t07']);
@@ -362,10 +356,10 @@ describe('the regression rule', () => {
     },
   );
   it('honors a tag added in head but does not gate on a different input', () => {
-    const before = editCases(runOf(base, 'tagged'), {
+    const before = editCases(runOfEval(base, 'tagged'), {
       t07: { outcome: 'pass', tags: [], inputHash: 'before' },
     });
-    const after = editCases(runOf(head, 'tagged'), {
+    const after = editCases(runOfEval(head, 'tagged'), {
       t07: { outcome: 'skip', tags: ['regression'], inputHash: 'before' },
     });
     expect(compareRuns([before], [after]).evals[0]?.regression?.removed).toEqual(['t07']);
@@ -377,11 +371,11 @@ describe('the regression rule', () => {
 
   it('fails a check that loses its verdict, and lists checks present on only one side', () => {
     const before = {
-      ...runOf(base, 'flaky'),
+      ...runOfEval(base, 'flaky'),
       checks: [check('deleted', 'pass'), check('skipped', 'fail')],
     };
     const after = {
-      ...runOf(head, 'flaky'),
+      ...runOfEval(head, 'flaky'),
       checks: [check('skipped', 'skip'), check('added', 'pass')],
     };
     const result = compareRuns([before], [after], { gateRate: false });
@@ -392,16 +386,16 @@ describe('the regression rule', () => {
 
   it('fails a stopped head before deciding that no case can be compared', () => {
     const before = editCases(
-      runOf(base, 'flaky'),
+      runOfEval(base, 'flaky'),
       Object.fromEntries(
-        runOf(base, 'flaky').cases.map(({ caseId }) => [caseId, { outcome: 'error' }]),
+        runOfEval(base, 'flaky').cases.map(({ caseId }) => [caseId, { outcome: 'error' }]),
       ),
     );
     const after = {
       ...editCases(
-        runOf(head, 'flaky'),
+        runOfEval(head, 'flaky'),
         Object.fromEntries(
-          runOf(head, 'flaky').cases.map(({ caseId }) => [caseId, { outcome: 'skip' }]),
+          runOfEval(head, 'flaky').cases.map(({ caseId }) => [caseId, { outcome: 'skip' }]),
         ),
       ),
       stoppedBy: 'maxErrors',
@@ -412,8 +406,8 @@ describe('the regression rule', () => {
   });
 
   it('fails an incomplete head series and a head-only series above the cost limit', () => {
-    const before = runOf(base, 'flaky');
-    const after = runOf(head, 'flaky');
+    const before = runOfEval(base, 'flaky');
+    const after = runOfEval(head, 'flaky');
     const incomplete = compareRuns([before], [{ ...after, completed: false }]);
     expect(incomplete.regressed).toBe(true);
     const expensive = compareRuns([], [{ ...after, cost: 2 }], { maxCost: 1 });
@@ -421,8 +415,8 @@ describe('the regression rule', () => {
   });
 
   it('still fails a head run that stopped early, whatever the options', () => {
-    const stopped = { ...runOf(head, 'flaky'), stoppedBy: 'signal' };
-    const result = compareRuns([runOf(base, 'flaky')], [stopped], {
+    const stopped = { ...runOfEval(head, 'flaky'), stoppedBy: 'signal' };
+    const result = compareRuns([runOfEval(base, 'flaky')], [stopped], {
       gateFlips: 'none',
       gateRate: false,
     });
@@ -527,15 +521,15 @@ describe('the options of the rule', () => {
 
 describe('set checks in a history', () => {
   it('reads each CheckCompleted event of a run, in order', () => {
-    const [first, second] = runOf(base, 'checked').checks;
+    const [first, second] = runOfEval(base, 'checked').checks;
     expect(first).toMatchObject({ name: 'no billing failures', outcome: 'pass' });
     expect(first?.reason).toContain('4/4 cases passed');
     expect(second).toMatchObject({ name: 'overall', outcome: 'pass' });
-    expect(runOf(head, 'checked').checks.map(({ name, outcome }) => [name, outcome])).toEqual([
+    expect(runOfEval(head, 'checked').checks.map(({ name, outcome }) => [name, outcome])).toEqual([
       ['no billing failures', 'fail'],
       ['overall', 'pass'],
     ]);
-    expect(runOf(base, 'flaky').checks).toEqual([]);
+    expect(runOfEval(base, 'flaky').checks).toEqual([]);
   });
 
   it('skips a CheckCompleted event that has an invalid name, outcome or reason, with a warning', async () => {

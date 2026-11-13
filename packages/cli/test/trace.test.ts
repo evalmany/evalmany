@@ -5,10 +5,10 @@ import { defineEval, runEval, type Span } from '@trialkit/core';
 import * as coreNode from '@trialkit/core/node';
 import { jsonlFile } from '@trialkit/core/node';
 import { describe, expect, it, vi } from 'vitest';
-import { main } from '../src/cli.js';
 import { readHistory, readTrials, renderReport, summarizeHistory } from '../src/index.js';
-import { markdownTraceBudget, traceBudget, traceHtml, traceMarkdown } from '../src/trace.js';
-import { useFixtures } from './fixtures.js';
+import { summaryRuns } from '../src/model/summary.js';
+import { markdownTraceBudget, traceBudget, traceHtml, traceMarkdown } from '../src/render/trace.js';
+import { cli, useFixtures } from './helpers.js';
 
 let path: string;
 useFixtures('trialkit-trace-', async (dir) => {
@@ -63,7 +63,7 @@ describe('trace evidence', () => {
     const history = await readHistory([fixture]);
     expect(history.warnings).toEqual([]);
     const summary = summarizeHistory(history.runs, { by: ['language'] });
-    const trials = await readTrials(summary);
+    const trials = await readTrials(summaryRuns(summary));
     expect(trials.get('ts-trace')?.get('case')?.[0]?.logs?.[0]?.message).toBe('TypeScript ☃');
     expect(trials.get('py-trace')?.get('case')?.[0]?.logs?.[0]?.message).toBe('Python ☃');
     expect(trials.get('ts-trace')?.get('case')?.[0]?.spans?.[0]?.name).toBe('tool');
@@ -87,7 +87,7 @@ describe('trace evidence', () => {
     expect(history.warnings.join('\n')).toContain('spans omitted');
     const summary = summarizeHistory(history.runs);
     const warnings: string[] = [];
-    const trials = await readTrials(summary, (warning) => warnings.push(warning));
+    const trials = await readTrials(summaryRuns(summary), (warning) => warnings.push(warning));
     expect(warnings.join('\n')).toContain('2 malformed or over-limit');
     const run = history.runs[0];
     const cases = trials.get(run?.runId ?? '');
@@ -132,7 +132,7 @@ describe('trace evidence', () => {
       expect(scans[0]?.every((run) => run.attachments === 0)).toBe(true);
       const summary = summarizeHistory(history.runs.filter((run) => run.runId === 'ts-trace'));
       const warnings: string[] = [];
-      await readTrials(summary, (warning) => warnings.push(warning));
+      await readTrials(summaryRuns(summary), (warning) => warnings.push(warning));
       expect(problems[1]).toEqual([]);
       expect(scans[1]).toEqual([{ runId: 'ts-trace', attachments: 1 }]);
       expect(warnings).toEqual([]);
@@ -146,17 +146,8 @@ describe('trace evidence', () => {
       new URL('../../../spec/fixtures/trace-mixed.jsonl', import.meta.url),
     );
     const spy = vi.spyOn(coreNode, 'readRuns');
-    let stdout = '';
-    let stderr = '';
     try {
-      const code = await main(['report', fixture, '--format', 'json'], {
-        stdout: (text) => {
-          stdout += text;
-        },
-        stderr: (text) => {
-          stderr += text;
-        },
-      });
+      const { code, stdout, stderr } = await cli('report', fixture, '--format', 'json');
       expect(code).toBe(0);
       expect(stderr).toBe('');
       expect(JSON.parse(stdout).evals).toHaveLength(1);
@@ -193,7 +184,7 @@ describe('trace evidence', () => {
     await writeFile(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
     const history = await readHistory([file]);
     const warnings: string[] = [];
-    const trials = await readTrials(summarizeHistory(history.runs), (warning) =>
+    const trials = await readTrials(summaryRuns(summarizeHistory(history.runs)), (warning) =>
       warnings.push(warning),
     );
     expect(warnings).toHaveLength(2);
@@ -212,13 +203,14 @@ describe('trace evidence', () => {
         ?.get('case')?.[0]
         ?.logs?.map((log) => log.sequence),
     ).toEqual([1, 3]);
-    let stderr = '';
-    const code = await main(['report', file, '--eval', 'trace-mixed', '--format', 'markdown'], {
-      stdout: () => {},
-      stderr: (text) => {
-        stderr += text;
-      },
-    });
+    const { code, stderr } = await cli(
+      'report',
+      file,
+      '--eval',
+      'trace-mixed',
+      '--format',
+      'markdown',
+    );
     expect(code).toBe(0);
     expect(stderr).toContain('ts-trace');
     expect(stderr).not.toContain('py-trace');
@@ -263,13 +255,9 @@ describe('trace evidence', () => {
     const history = await readHistory([file]);
     expect(history.warnings.join('\n')).toContain('invalid spans');
     const summary = summarizeHistory(history.runs, { by: ['language'] });
-    const trials = await readTrials(summary);
+    const trials = await readTrials(summaryRuns(summary));
     expect(trials.get('ts-trace')?.get('case')?.[0]?.spans).toBeUndefined();
-    for (const evalSummary of summary.evals) {
-      for (const series of evalSummary.series) {
-        for (const run of series.runs) run.file = join('records', 'unsafe<&>.jsonl');
-      }
-    }
+    for (const run of summaryRuns(summary)) run.file = join('records', 'unsafe<&>.jsonl');
     expect(renderReport(summary, 'markdown')).toContain('records/unsafe\\<\\&\\>.jsonl');
     for (const format of ['html', 'markdown'] as const) {
       const report = renderReport(summary, format, trials);

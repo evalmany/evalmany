@@ -1,0 +1,29 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+/** Where `main` writes. */
+export interface Io {
+  stdout(text: string): void;
+  stderr(text: string): void;
+}
+
+/** Writes a warning about the input, such as an invalid line, to stderr. */
+export function warn(io: Io, warning: string): void {
+  io.stderr(`trialkit: warning: ${warning}\n`);
+}
+
+/** The JSON output of a command: indented, with a newline at the end. */
+export function toJson(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+/** Writes the output to stdout for `-`, else to the file, after it made the directory of the file. */
+export async function writeOutput(out: string, text: string, io: Io): Promise<void> {
+  if (out === '-') {
+    io.stdout(text);
+    return;
+  }
+  await mkdir(dirname(out), { recursive: true });
+  await writeFile(out, text);
+  io.stderr(`trialkit: wrote ${out}\n`);
+}

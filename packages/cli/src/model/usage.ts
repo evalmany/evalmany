@@ -1,5 +1,5 @@
-import type { HistoryRun } from './types.js';
-import { compareNames } from './util.js';
+import type { HistoryRun } from '../read/types.js';
+import { compareNames } from '../util.js';
 
 export function numberText(value: number): string {
   return String(Number(value.toPrecision(10)));
@@ -66,10 +66,6 @@ export function seriesUsage(
   };
 }
 
-export function seriesUsageText(runs: readonly HistoryRun[]): string {
-  return usageText(seriesUsage(runs));
-}
-
 /** Mean of each named metric across all trials that recorded that metric. */
 export function metricMeans(runs: readonly HistoryRun[]): Record<string, number> {
   const values = new Map<string, number[]>();
@@ -89,13 +85,6 @@ export function metricMeans(runs: readonly HistoryRun[]): Record<string, number>
         samples.reduce((sum, value) => sum + value, 0) / samples.length,
       ]),
   );
-}
-
-export function metricText(runs: readonly HistoryRun[]): string {
-  const metrics = Object.entries(metricMeans(runs));
-  return metrics.length
-    ? metrics.map(([name, value]) => `${name}: ${numberText(value)}`).join('; ')
-    : 'none';
 }
 
 /** Head minus base, retaining unknown values rather than substituting zero. */

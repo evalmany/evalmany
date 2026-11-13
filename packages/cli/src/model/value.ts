@@ -1,7 +1,7 @@
 import { canonicalJson } from '@trialkit/core/util';
-import { SHORT_HASH, shortHash, shortHashes } from './format.js';
+import { SHORT_HASH, shortHash, shortHashes } from '../format.js';
+import { MISSING, SEPARATOR } from '../util.js';
 import type { Difference, DifferenceKind } from './types.js';
-import { MISSING, SEPARATOR } from './util.js';
 
 /** A config value with more characters than this, or with a line break, shows as its short hash. */
 const MAX_SHOWN = 40;

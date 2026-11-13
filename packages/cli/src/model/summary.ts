@@ -1,18 +1,18 @@
 import { describeValue } from '@trialkit/core/util';
+import type { HistoryRun } from '../read/types.js';
+import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
 import { groupSeries } from './series.js';
 import type {
   Flip,
   Flips,
   HistogramBin,
-  HistoryRun,
   HistorySummary,
   ScoreDistribution,
   SeriesRun,
   SeriesSummary,
   SummaryOptions,
 } from './types.js';
-import { byStartTime, compareNames, SEPARATOR } from './util.js';
 
 /** The options with their defaults. */
 interface Settings {
@@ -27,6 +27,11 @@ const CONSISTENCY_LABELS = ['0%', '(0, 25%]', '(25%, 50%]', '(50%, 75%]', '(75%,
 const SCORE_BINS = 10;
 // Score values such as 0.1 + 0.7 (0.7999…) belong in the bin of the decimal value that they stand for.
 const BIN_EPSILON = 1e-9;
+
+/** The runs of the series of a summary, in the order of the report: by eval, by series, oldest first. */
+export function summaryRuns({ evals }: HistorySummary): SeriesRun[] {
+  return evals.flatMap(({ series }) => series.flatMap(({ runs }) => runs));
+}
 
 /**
  * Groups the runs by eval and series, orders each series by start time, and selects the window

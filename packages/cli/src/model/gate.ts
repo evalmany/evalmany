@@ -1,18 +1,17 @@
 import { describeValue } from '@trialkit/core/util';
-import { trialRateFell } from './rates.js';
+import type { CaseRecord, HistoryRun } from '../read/types.js';
+import { compareNames } from '../util.js';
 import type {
   CaseFlip,
-  CaseRecord,
   CheckFlip,
   CompareOptions,
+  Comparison,
   FlipKind,
   GateRule,
-  HistoryRun,
   NotCompared,
   PassRates,
   Regression,
 } from './types.js';
-import { compareNames } from './util.js';
 
 const DEFAULT_FLIPS = ['regression'];
 
@@ -21,19 +20,48 @@ export function failsCostLimit(cost: HistoryRun['cost'], limit: number | undefin
   return limit !== undefined && (cost == null || cost > limit);
 }
 
+/**
+ * True when the head run of a series that was not compared did not run all its cases: no head run
+ * completed, the head run stopped early, or it has fewer case results than its dataset.
+ */
+export function headStopped({ head, headStoppedBy, headPartial }: NotCompared): boolean {
+  return head === 'incomplete' || headStoppedBy !== undefined || headPartial !== undefined;
+}
+
 /** Gate reasons for a series that has no paired completed runs. */
-export function unpairedRegression({
-  head,
-  headStoppedBy,
-  headPartial,
-  cost,
-}: NotCompared): boolean {
-  return (
-    head === 'incomplete' ||
-    headStoppedBy !== undefined ||
-    headPartial !== undefined ||
-    cost !== undefined
-  );
+export function unpairedRegression(series: NotCompared): boolean {
+  return headStopped(series) || series.cost !== undefined;
+}
+
+/**
+ * Why `trialkit compare` exits with code 1 after it wrote the comparison, or undefined.
+ * `regression`: a cost limit failed; with `failOnRegression`, an eval regressed; or a head run did
+ * not run all its cases and no case was compared. `nothing compared`: no series was compared, and
+ * the base was not allowed to be missing.
+ */
+export function gateFailure(
+  { evals, notCompared, regressed }: Comparison,
+  { failOnRegression, missingBase }: { failOnRegression: boolean; missingBase: boolean },
+): 'regression' | 'nothing compared' | undefined {
+  const costFailed =
+    evals.some(({ regression }) => regression?.cost !== undefined) ||
+    notCompared.some(({ cost }) => cost !== undefined);
+  const compared = evals.some(({ cases }) => cases.compared > cases.uncounted.length);
+  const stopped =
+    evals.some(({ regression }) => regression?.stoppedEarly || regression?.partial !== undefined) ||
+    notCompared.some(headStopped);
+  if (costFailed || (failOnRegression && regressed) || (!compared && stopped)) return 'regression';
+  if (evals.length === 0 && !missingBase) return 'nothing compared';
+  return undefined;
+}
+
+/**
+ * True when the whole 95% interval of the change of the overall trial pass rate is below 0, so the
+ * rate fell. False when the interval includes 0, and when a side has no counted trial. The gate
+ * and the output both use this test, so that they agree.
+ */
+export function trialRateFell({ trials }: PassRates): boolean {
+  return trials.change !== null && trials.change.high < 0;
 }
 
 /**

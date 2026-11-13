@@ -1,39 +1,34 @@
-import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type CaseOutcome, rateDifference, runEval, type Scorer, wilson } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { type CaseOutcome, rateDifference, wilson } from '@trialkit/core';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { notComparedText } from '../src/compare-render.js';
 import {
   type CaseRecord,
   type CompareOptions,
   type Comparison,
   compareRuns,
-  type EvalComparison,
   type History,
   type HistoryRun,
   readHistory,
   renderComparison,
   type ScorerRecord,
 } from '../src/index.js';
+import { notComparedText } from '../src/render/comparison.js';
 import {
   BASE_JUDGE,
   type BudgetedIds,
   HEAD_JUDGE,
   type MatrixIds,
+  NO_JUDGE,
   promptHash,
   type Scenario,
   type Sides,
-  withClock,
   writeBudgeted,
   writeEdited,
   writeMatrix,
   writeRenamed,
   writeScenario,
 } from './compare-history.js';
-import { FIXTURE_LIMIT_MS, useFixtures } from './fixtures.js';
-import { COMPLETED_SUMMARY, record } from './history.js';
+import { evalOf, FIXTURE_LIMIT_MS, runOf, runOfEval, useFixtures } from './helpers.js';
 
 let dir: string;
 let scenario: Scenario;
@@ -54,18 +49,6 @@ useFixtures('trialkit-compare-', async (made) => {
   budgetedBase = await readHistory([budgeted.base]);
   budgetedHead = await readHistory([budgeted.head]);
 });
-
-function evalOf(name: string, from: Comparison = comparison): EvalComparison {
-  const found = from.evals.find((e) => e.name === name);
-  if (!found) throw new Error(`eval ${name} was not compared`);
-  return found;
-}
-
-function runOf(history: History, runId: string): HistoryRun {
-  const found = history.runs.find((r) => r.runId === runId);
-  if (!found) throw new Error(`run ${runId} was not read`);
-  return found;
-}
 
 /** A pass rate with its Wilson interval, as the comparison holds it. */
 const rate = (passes: number, n: number) => ({ passes, n, rate: passes / n, ...wilson(passes, n) });
@@ -94,259 +77,6 @@ function withResults(
   };
 }
 
-/** Writes a run that has no case, with the given `summary` in its `RunCompleted` event. */
-async function writeRun(file: string, runId: string, summary: unknown): Promise<void> {
-  const event = { schemaVersion: 1, runId, time: '2026-10-01T00:00:00.000Z' };
-  const lines = [
-    {
-      ...event,
-      type: 'RunStarted',
-      evalName: 'e',
-      dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 0 },
-      library: { name: '@trialkit/core', version: '0.0.0' },
-      policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
-      labels: {},
-    },
-    { ...event, type: 'RunCompleted', summary },
-  ];
-  await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
-}
-
-const NO_JUDGE = { template: [], model: [], promptHash: [] };
-
-describe('readHistory', () => {
-  it('reads the tags of each case from CaseStarted', () => {
-    const classify = runOf(base, scenario.ids.classifyBase);
-    expect(classify.cases.map(({ caseId, tags }) => [caseId, tags])).toEqual([
-      ['a', ['billing']],
-      ['b', ['billing', 'regression']],
-      ['c', ['billing', 'refund']],
-      ['d', ['refund']],
-      ['e', ['general']],
-      ['f', ['general']],
-    ]);
-    expect(runOf(base, scenario.ids.stableBase).cases.map((c) => c.tags)).toEqual([[], [], [], []]);
-  });
-
-  it('reads the versions of each scorer, and the judge fields of its scores', () => {
-    expect(runOf(base, scenario.ids.classifyBase).scorers).toEqual([
-      { name: 'exact', versions: ['1'], judge: NO_JUDGE },
-      {
-        name: 'tone',
-        versions: ['classifier@1'],
-        judge: {
-          template: ['classifier@1'],
-          model: ['fake:judge-a'],
-          promptHash: [promptHash(BASE_JUDGE.rubric)],
-        },
-      },
-    ]);
-  });
-
-  it('reads the hash of the input of each case; a case that did not start has none', () => {
-    // The hash of the canonical JSON of the input, which `record` sets to the id of the case.
-    const hashOf = (input: string) =>
-      `sha256:${createHash('sha256').update(JSON.stringify(input), 'utf8').digest('hex')}`;
-    expect(runOf(base, scenario.ids.classifyBase).cases.map((c) => c.inputHash)).toEqual(
-      ['a', 'b', 'c', 'd', 'e', 'f'].map(hashOf),
-    );
-    // The token budget stopped the head run of `budgeted` after its first case: the five cases
-    // that it skipped never started.
-    const stopped = runOf(budgetedHead, budgeted.ids.head);
-    expect(stopped.cases.map(({ outcome, inputHash }) => [outcome, inputHash])).toEqual([
-      ['pass', hashOf('a')],
-      ...Array.from({ length: 5 }, () => ['skip', undefined]),
-    ]);
-  });
-
-  it('skips a CaseCompleted event with an invalid inputHash, with a warning', async () => {
-    const file = join(dir, 'invalid-input-hash.jsonl');
-    const event = { schemaVersion: 1, runId: 'r3', time: '2026-10-01T00:00:00.000Z' };
-    const completed = (caseId: string, inputHash: unknown) => ({
-      ...event,
-      type: 'CaseCompleted',
-      caseId,
-      outcome: 'pass',
-      passes: 1,
-      failures: 0,
-      errors: 0,
-      inputHash,
-    });
-    const lines = [
-      {
-        ...event,
-        type: 'RunStarted',
-        evalName: 'e',
-        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 3 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
-        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
-        labels: {},
-      },
-      completed('number', 5),
-      completed('empty', ''),
-      completed('good', 'sha256:abc'),
-      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
-    ];
-    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
-    const { runs, warnings } = await readHistory([file]);
-    expect(warnings).toEqual([
-      `${file}: line 2: CaseCompleted: invalid inputHash; skipped`,
-      `${file}: line 3: CaseCompleted: invalid inputHash; skipped`,
-    ]);
-    expect(runs[0]?.cases).toEqual([
-      {
-        caseId: 'good',
-        outcome: 'pass',
-        passes: 1,
-        failures: 0,
-        errors: 0,
-        tags: [],
-        inputHash: 'sha256:abc',
-      },
-    ]);
-  });
-
-  it('ignores score data that is not a judge record, and gives a skipped case no tags', async () => {
-    const scorer = (name: string, data: unknown): Scorer<string, string, unknown> => ({
-      name,
-      version: '1',
-      score: () => ({ value: 1, pass: true, data }),
-    });
-    const odd = join(dir, 'odd');
-    await runEval(
-      {
-        name: 'odd',
-        dataset: {
-          id: 'odd',
-          cases: [
-            { id: 'tagged', input: 'x', tags: ['t1', 't2'] },
-            { id: 'skipped', input: 'x', tags: ['t3'], skip: 'not now' },
-          ],
-        },
-        scorers: [
-          scorer('plain', 'a string'),
-          scorer('numbers', { judge: { template: 5, model: 'm', promptHash: null } }),
-          scorer('text', { judge: 'x' }),
-          scorer('none', undefined),
-        ],
-        task: async (input: string) => input,
-      },
-      { reporters: [jsonlFile({ dir: odd })] },
-    );
-    const [run] = (await readHistory([odd])).runs;
-    expect(run?.cases.map((c) => [c.caseId, c.outcome, c.tags])).toEqual([
-      ['tagged', 'pass', ['t1', 't2']],
-      ['skipped', 'skip', []],
-    ]);
-    expect(run?.scorers).toEqual([
-      { name: 'none', versions: ['1'], judge: NO_JUDGE },
-      { name: 'numbers', versions: ['1'], judge: { ...NO_JUDGE, model: ['m'] } },
-      { name: 'plain', versions: ['1'], judge: NO_JUDGE },
-      { name: 'text', versions: ['1'], judge: NO_JUDGE },
-    ]);
-  });
-
-  it('skips a CaseStarted event without valid tags, with a warning, and keeps the case', async () => {
-    const file = join(dir, 'invalid-tags.jsonl');
-    const event = { schemaVersion: 1, runId: 'r1', time: '2026-10-01T00:00:00.000Z' };
-    const lines = [
-      {
-        ...event,
-        type: 'RunStarted',
-        evalName: 'e',
-        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 1 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
-        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
-        labels: {},
-      },
-      { ...event, type: 'CaseStarted', caseId: 'a', tags: 'billing' },
-      {
-        ...event,
-        type: 'CaseCompleted',
-        caseId: 'a',
-        outcome: 'pass',
-        passes: 1,
-        failures: 0,
-        errors: 0,
-      },
-      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
-    ];
-    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
-    const { runs, warnings } = await readHistory([file]);
-    expect(warnings).toEqual([`${file}: line 2: CaseStarted: invalid tags; skipped`]);
-    expect(runs[0]?.cases).toEqual([
-      { caseId: 'a', outcome: 'pass', passes: 1, failures: 0, errors: 0, tags: [] },
-    ]);
-  });
-
-  it('skips a run whose RunStarted event has invalid fields, and says why', async () => {
-    const file = join(dir, 'invalid-start.jsonl');
-    const event = { schemaVersion: 1, runId: 'r2', time: '2026-10-01T00:00:00.000Z' };
-    const lines = [
-      {
-        ...event,
-        type: 'RunStarted',
-        evalName: 'e',
-        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: -1 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
-        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
-        labels: {},
-      },
-      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
-    ];
-    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
-    const { runs, warnings } = await readHistory([file]);
-    expect(runs).toEqual([]);
-    expect(warnings).toEqual([
-      `${file}: line 1: RunStarted: invalid dataset.size; skipped`,
-      `${file}: run r2 has no RunStarted event; skipped`,
-    ]);
-  });
-
-  it('reads ok and stoppedBy from RunCompleted; a run that did not complete has neither', () => {
-    // The token budget stopped the head run of `budgeted` after its first case.
-    const stopped = runOf(budgetedHead, budgeted.ids.head);
-    expect(stopped).toMatchObject({ completed: true, ok: false, stoppedBy: 'tokenBudget' });
-    expect(stopped.outcomes).toMatchObject({ pass: 1, skip: 5 });
-    const full = runOf(budgetedBase, budgeted.ids.base);
-    expect(full).toMatchObject({ completed: true, ok: true });
-    expect(full).not.toHaveProperty('stoppedBy');
-    // A run that failed a case is complete, but not ok.
-    expect(runOf(base, scenario.ids.classifyBase)).toMatchObject({ completed: true, ok: false });
-    const cutOff = runOf(head, scenario.ids.classifyCutOff);
-    expect(cutOff).toMatchObject({ completed: false, ok: null });
-    expect(cutOff).not.toHaveProperty('stoppedBy');
-  });
-
-  it('reads any stoppedBy reason, and skips a RunCompleted event without a valid summary', async () => {
-    for (const reason of ['signal', 'error', 'quota']) {
-      const file = join(dir, `stopped-${reason}.jsonl`);
-      await writeRun(file, `r-${reason}`, { ...COMPLETED_SUMMARY, ok: false, stoppedBy: reason });
-      // A reason a newer writer adds ('quota') is read, not rejected.
-      expect((await readHistory([file])).runs[0]).toMatchObject({
-        completed: true,
-        ok: false,
-        stoppedBy: reason,
-      });
-    }
-
-    const invalid = [
-      ['no-ok', {}, 'invalid summary.ok'],
-      ['ok-text', { ...COMPLETED_SUMMARY, ok: 'yes' }, 'invalid summary.ok'],
-      ['stopped-by', { ...COMPLETED_SUMMARY, stoppedBy: '' }, 'invalid summary.stoppedBy'],
-      ['summary-text', 'done', 'invalid summary: not an object'],
-    ] as const;
-    for (const [name, summary, problem] of invalid) {
-      const file = join(dir, `${name}.jsonl`);
-      await writeRun(file, `bad-${name}`, summary);
-      const { runs, warnings } = await readHistory([file]);
-      // The reader leaves the event out, so the run did not complete.
-      expect(warnings).toEqual([`${file}: line 2: RunCompleted: ${problem}; skipped`]);
-      expect(runs[0]).toMatchObject({ completed: false, ok: null });
-    }
-  });
-});
-
 describe('compareRuns', () => {
   it('compares the evals that both sides have, and lists the others', () => {
     expect(comparison.by).toEqual(['model']);
@@ -371,7 +101,7 @@ describe('compareRuns', () => {
   });
 
   it('takes the latest completed run of each side, and counts the runs of the eval', () => {
-    const { base: baseRef, head: headRef } = evalOf('classify');
+    const { base: baseRef, head: headRef } = evalOf('classify', comparison);
     // Base also has an older run. Head also has a later run that did not complete.
     expect(baseRef).toEqual({
       runId: scenario.ids.classifyBase,
@@ -382,7 +112,7 @@ describe('compareRuns', () => {
       runs: 2,
     });
     expect(headRef).toMatchObject({ runId: scenario.ids.classifyHead, runs: 2 });
-    expect(evalOf('stable').base.runs).toBe(1);
+    expect(evalOf('stable', comparison).base.runs).toBe(1);
   });
 
   it('does not depend on the order of the runs; runs that start together order by id', () => {
@@ -395,7 +125,7 @@ describe('compareRuns', () => {
   });
 
   it('lists the cases that changed outcome, regressions first', () => {
-    const { flips, regression } = evalOf('classify');
+    const { flips, regression } = evalOf('classify', comparison);
     // Case b has the tag `regression`. Case c has no tag that the rule covers, but it ended in error.
     expect(flips.map((f) => [f.caseId, f.kind, f.base.outcome, f.head.outcome])).toEqual([
       ['b', 'regression', 'pass', 'fail'],
@@ -471,7 +201,7 @@ describe('compareRuns', () => {
   });
 
   it('computes the pass rates over the cases that passed or failed in both runs', () => {
-    const { rates, cases } = evalOf('classify');
+    const { rates, cases } = evalOf('classify', comparison);
     // Case g is only in head. Case c errored in head, so it has no verdict there: no rate counts it.
     expect(cases).toEqual({
       compared: 6,
@@ -542,7 +272,7 @@ describe('compareRuns', () => {
   });
 
   it('computes the pass rates per tag from the tags of CaseStarted', () => {
-    const tags = Object.fromEntries(evalOf('classify').tags.map((t) => [t.tag, t]));
+    const tags = Object.fromEntries(evalOf('classify', comparison).tags.map((t) => [t.tag, t]));
     expect(Object.keys(tags)).toEqual(['billing', 'general', 'refund', 'regression']);
     const { billing, general, refund, regression } = tags;
     expect(billing?.trials).toEqual({
@@ -568,7 +298,7 @@ describe('compareRuns', () => {
       head: rate(1, 3),
       change: change([1, 3], [3, 3]),
     });
-    expect(evalOf('extract').tags).toEqual([]);
+    expect(evalOf('extract', comparison).tags).toEqual([]);
   });
 
   it('leaves out a rate that a side cannot compute, and does not throw', () => {
@@ -604,7 +334,7 @@ describe('compareRuns', () => {
   });
 
   it('lists what differs: the dataset, the scorers, the judge and the labels', () => {
-    const { differences } = evalOf('classify');
+    const { differences } = evalOf('classify', comparison);
     expect(differences.filter(({ kind }) => kind !== 'label')).toEqual([
       {
         kind: 'dataset',
@@ -777,7 +507,7 @@ describe('compareRuns', () => {
   });
 
   it('lists a change of the trial policy', () => {
-    expect(evalOf('extract').differences).toEqual([
+    expect(evalOf('extract', comparison).differences).toEqual([
       { kind: 'policy', name: 'errorRetries', base: '0', head: '1' },
     ]);
     const run = runOf(base, scenario.ids.stableBase);
@@ -792,7 +522,7 @@ describe('compareRuns', () => {
   });
 
   it('has no difference for two equal runs', () => {
-    const stable = evalOf('stable');
+    const stable = evalOf('stable', comparison);
     expect(stable.differences).toEqual([]);
     expect(stable.flips).toEqual([]);
     expect(stable.regression).toBeNull();
@@ -800,7 +530,7 @@ describe('compareRuns', () => {
   });
 
   it('marks a regression when the trial pass rate falls and its 95% interval is below 0', () => {
-    const extract = evalOf('extract');
+    const extract = evalOf('extract', comparison);
     // Every case still passes, because one pass in three is enough. Only the trial rate shows it.
     expect(extract.flips).toEqual([]);
     expect(extract.rates.cases.change?.difference).toBe(0);
@@ -818,7 +548,7 @@ describe('compareRuns', () => {
       stoppedEarly: false,
     });
     // A fall whose interval includes 0 is not a regression.
-    expect(evalOf('classify').rates.trials.change?.high).toBeGreaterThan(0);
+    expect(evalOf('classify', comparison).rates.trials.change?.high).toBeGreaterThan(0);
   });
 });
 
@@ -1012,13 +742,6 @@ describe('a case whose input changed', () => {
     editedBase = await readHistory([edited.base]);
     editedHead = await readHistory([edited.head]);
   }, FIXTURE_LIMIT_MS);
-
-  /** The run of the eval that `writeEdited` recorded. */
-  function runOfEval(history: History, evalName: string): HistoryRun {
-    const found = history.runs.find((candidate) => candidate.evalName === evalName);
-    if (!found) throw new Error(`no run of ${evalName}`);
-    return found;
-  }
 
   /** The run without the input hash of the listed cases, or of every case. */
   function withoutInputHash(run: HistoryRun, caseIds?: readonly string[]): HistoryRun {
@@ -1420,162 +1143,5 @@ describe('several completed runs that no label tells apart', () => {
     expect(
       compareRuns([cutOff, { ...run3, completed: false, ok: null }], [run1]).notCompared,
     ).toEqual([{ name: 'stable', key: ['-'], base: 'incomplete', head: 'completed' }]);
-  });
-});
-
-describe('renderComparison', () => {
-  it('writes Markdown headings and ordered tables for a pull request', () => {
-    const text = renderComparison(comparison, 'markdown');
-    expect(text.startsWith('## trialkit compare\n')).toBe(true);
-    const headings = [...text.matchAll(/^### (.+)$/gm)].map((match) => match[1]);
-    expect(headings).toEqual([
-      'classify · openai:gpt-5.2',
-      'extract · m',
-      'stable · m',
-      'Not compared',
-    ]);
-    expect(text).toContain('| Case | Base | Head | Kind |\n| :-- | :-- | :-- | :-- |');
-    const rows = text.split('\n').filter((line) => /^\| [bcd] \|/.test(line));
-    expect(rows.map((line) => line.split('|')[1]?.trim())).toEqual(['b', 'c', 'd']);
-    expect(rows.map((line) => line.split('|')[4]?.trim())).toEqual([
-      'regression',
-      'errored',
-      'improvement',
-    ]);
-    expect(text).toContain('| Scope | Base | Head | Change (95% CI) |');
-    expect(text).toContain(scenario.ids.classifyBase);
-    expect(text).toContain(scenario.ids.classifyHead);
-    expect(comparison.evals.map(({ name, regression }) => [name, regression !== null])).toEqual([
-      ['classify', true],
-      ['extract', true],
-      ['stable', false],
-    ]);
-    expect(comparison.notCompared.map(({ name, head: state }) => [name, state])).toEqual([
-      ['broken', 'incomplete'],
-      ['summarize', 'none'],
-      ['triage', 'completed'],
-    ]);
-  });
-
-  it('writes plain text with aligned columns and no Markdown', () => {
-    const text = renderComparison(comparison);
-    expect(renderComparison(comparison, 'text')).toBe(text);
-    expect(text.startsWith('trialkit compare\n================\n')).toBe(true);
-    expect(text).toContain('\nclassify · openai:gpt-5.2\n');
-    expect(text).toContain(
-      'Regression: 1 case tagged regression changed from pass to fail or error (b); 1 case ended in error in head (c).',
-    );
-    expect(text).toMatch(/^b\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression$/m);
-    expect(text).toMatch(/^c\s+pass \(2\/3\)\s+error \(0\/0, 1 error\)\s+errored$/m);
-    expect(text).toMatch(/^Tag billing\s+100\.0% \(6\/6\)\s+66\.7% \(4\/6\)\s+-33\.3 pp /m);
-    expect(text).toContain('- triage · m: no run in base');
-    expect(text).not.toMatch(/[|\\#]/);
-    expect(text.endsWith('\n')).toBe(true);
-  });
-
-  it('writes the series of an eval without a `by` label as the eval alone', () => {
-    const text = renderComparison(compareRuns(base.runs, head.runs, { by: [] }), 'markdown');
-    expect(text).toContain('\n### classify\n');
-    expect(text).toContain('Runs are paired by eval name.');
-    expect(text).toContain('- summarize: no run in head\n');
-    const two = renderComparison(
-      compareRuns(base.runs, head.runs, { by: ['model', 'prompt'] }),
-      'markdown',
-    );
-    expect(two).toContain('Runs are paired by eval name and by the labels model, prompt.');
-  });
-
-  it('escapes case ids, tags and eval names in Markdown', async () => {
-    const steps = {
-      'case_<1>': ['pass', 'pass', 'pass'],
-      'x|y': ['pass', 'pass', 'pass'],
-    } as const;
-    const tags = { 'case_<1>': ['v_1|x'], 'x|y': ['v_1|x'] };
-    const evalName = 'esc_eval <1>';
-    const [from, to] = await withClock(async () => [
-      await record(join(dir, 'esc-base'), {
-        time: '2026-10-02T10:00:00.000Z',
-        labels: {},
-        script: steps,
-        tags,
-        evalName,
-      }),
-      await record(join(dir, 'esc-head'), {
-        time: '2026-10-03T10:00:00.000Z',
-        labels: {},
-        script: { ...steps, 'case_<1>': ['fail', 'fail', 'fail'] },
-        tags,
-        evalName,
-      }),
-    ]);
-    expect(from).not.toBe(to);
-    // The tag that the rule covers has characters that Markdown reads as syntax.
-    const result = compareRuns(
-      (await readHistory([join(dir, 'esc-base')])).runs,
-      (await readHistory([join(dir, 'esc-head')])).runs,
-      { gateFlips: ['v_1|x'] },
-    );
-    const text = renderComparison(result, 'markdown');
-    expect(text).toContain('### esc\\_eval \\<1\\>');
-    expect(text).toContain('| case\\_\\<1\\> | pass (3/3) | fail (0/3) | regression |');
-    expect(text).toContain(
-      'Regression: 1 case tagged v\\_1\\|x changed from pass to fail or error (case\\_\\<1\\>)',
-    );
-    const tagRow = text.split('\n').find((line) => line.startsWith('| Tag '));
-    expect(tagRow).toMatch(/^\| Tag v\\_1\\\|x \|/);
-    // Every row of a table has the same number of cells, so no cell added a column.
-    const cells = (line: string) => line.replace(/\\\|/g, '').split('|').length;
-    expect(cells(tagRow ?? '')).toBe(cells('| Scope | Base | Head | Change (95% CI) |'));
-    expect(renderComparison(result)).toContain('Tag v_1|x');
-  });
-
-  it('shows at most 20 flips and 5 case ids, and counts the rest', async () => {
-    const many = (prefix: string, count: number, step: 'pass' | 'fail') =>
-      Object.fromEntries(
-        Array.from({ length: count }, (_, i) => [
-          `${prefix}${String(i + 1).padStart(2, '0')}`,
-          [step, step, step],
-        ]),
-      );
-    await withClock(async () => {
-      await record(join(dir, 'many-base'), {
-        time: '2026-10-02T10:00:00.000Z',
-        labels: {},
-        script: many('m', 25, 'pass'),
-        evalName: 'many',
-      });
-      await record(join(dir, 'many-head'), {
-        time: '2026-10-03T10:00:00.000Z',
-        labels: {},
-        script: { ...many('m', 25, 'fail'), ...many('n', 8, 'pass') },
-        evalName: 'many',
-      });
-    });
-    const result = compareRuns(
-      (await readHistory([join(dir, 'many-base')])).runs,
-      (await readHistory([join(dir, 'many-head')])).runs,
-      { gateFlips: 'all' },
-    );
-    expect(evalOf('many', result).flips).toHaveLength(25);
-    const text = renderComparison(result, 'markdown');
-    expect(text).toContain('25 cases changed outcome');
-    expect(text).toContain('| m20 | pass (3/3) | fail (0/3) | regression |');
-    expect(text).not.toContain('| m21 |');
-    expect(text).toContain('| … 5 more |  |  |  |');
-    expect(text).toContain('Cases in the head run only: n01, n02, n03, n04, n05, … 3 more.');
-  });
-
-  it('says so when nothing can be compared', () => {
-    const empty = renderComparison(compareRuns([], head.runs), 'markdown');
-    expect(empty).toContain(
-      'Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.',
-    );
-    expect(empty).toContain('- triage · m: no run in base');
-  });
-
-  it('rejects a format that it cannot write', () => {
-    expect(() => renderComparison(comparison, 'json' as never)).toThrow(
-      'renderComparison: format must be "text" or "markdown", got "json"',
-    );
   });
 });

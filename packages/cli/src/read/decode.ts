@@ -18,14 +18,18 @@ import {
   type TrialScore,
 } from './types.js';
 
-const CASE_OUTCOMES: readonly unknown[] = [
-  'pass',
-  'fail',
-  'error',
-  'skip',
-  'xfail',
-  'xpass',
-] satisfies CaseOutcome[];
+/** Each case outcome once, in report order. Core adding an outcome makes this a type error. */
+const CASE_OUTCOME_SET: Record<CaseOutcome, true> = {
+  pass: true,
+  fail: true,
+  error: true,
+  skip: true,
+  xfail: true,
+  xpass: true,
+};
+
+/** The case outcomes, in the order that the reports count them. */
+export const CASE_OUTCOMES = Object.keys(CASE_OUTCOME_SET) as CaseOutcome[];
 
 const CHECK_OUTCOMES: readonly unknown[] = [
   'pass',
@@ -390,7 +394,8 @@ const isUnit = (value: unknown): value is number =>
 const isArray = (value: unknown): value is unknown[] => Array.isArray(value);
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isString);
-const isCaseOutcome = (value: unknown): value is CaseOutcome => CASE_OUTCOMES.includes(value);
+const isCaseOutcome = (value: unknown): value is CaseOutcome =>
+  isString(value) && Object.hasOwn(CASE_OUTCOME_SET, value);
 const isCheckOutcome = (value: unknown): value is CheckOutcome => CHECK_OUTCOMES.includes(value);
 const isTrialOutcome = (value: unknown): value is TrialOutcome => TRIAL_OUTCOMES.includes(value);
 // Any non-empty string: a newer writer may add a reason, and the report only shows it.

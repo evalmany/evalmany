@@ -1,43 +1,9 @@
 import { createHash } from 'node:crypto';
-import type {
-  CaseRecord,
-  HistorySummary,
-  LabelChange,
-  PolicyChange,
-  RateEstimate,
-  SeriesRun,
-} from './types.js';
+import type { CaseRecord, RateEstimate, RunPolicy } from './read/types.js';
 import { label, SEPARATOR } from './util.js';
 
-/** True when the run does not compare with the previous completed run: its dataset or policy changed. */
-export function breaksComparison(run: SeriesRun): boolean {
-  return run.datasetChanged || run.policyChanges.length > 0;
-}
-
-/** Why the run does not compare: `dataset changed`, `policy changed: trials 3 → 5`. */
-export function breakTexts(run: SeriesRun): string[] {
-  const policy = run.policyChanges.map(
-    ({ field, previous, value }) =>
-      `${field} ${policyValueText(previous)} → ${policyValueText(value)}`,
-  );
-  return [
-    ...(run.datasetChanged ? ['dataset changed'] : []),
-    ...(policy.length > 0 ? [`policy changed: ${policy.join(', ')}`] : []),
-  ];
-}
-
-/** The changes since the previous completed run: the breaks, then `prompt changed to p@2`. */
-export function changeTexts(run: SeriesRun): string[] {
-  return [...breakTexts(run), ...run.labelChanges.map(labelChangeText)];
-}
-
-/** `prompt changed to p@2`. */
-export function labelChangeText({ label: name, value }: LabelChange): string {
-  return `${name} changed to ${value}`;
-}
-
 /** A policy value as text; the verdict `{ atLeast: 2 }` is `at least 2`. */
-export function policyValueText(value: PolicyChange['value']): string {
+export function policyValueText(value: RunPolicy[keyof RunPolicy]): string {
   return typeof value === 'object' ? `at least ${value.atLeast}` : String(value);
 }
 
@@ -104,24 +70,4 @@ export function plural(count: number, noun: string): string {
 /** `classify · openai:gpt-5.2`: an eval and the values of the `by` labels of its series. Just the eval when `by` is empty. */
 export function evalText(name: string, key: readonly string[]): string {
   return key.length === 0 ? name : `${name}${SEPARATOR}${key.join(SEPARATOR)}`;
-}
-
-/** One sentence each: what the report covers, how runs make series, and the window. */
-export function overviewText({ evals, by, since, last }: HistorySummary): string[] {
-  const runs: SeriesRun[] = evals.flatMap((e) => e.series.flatMap((series) => series.runs));
-  const incomplete = runs.filter((run) => !run.completed).length;
-  const times = runs.map((run) => Date.parse(run.time));
-  const range =
-    times.length === 0
-      ? ''
-      : `, from ${timeText(new Date(Math.min(...times)).toISOString())} to ${timeText(new Date(Math.max(...times)).toISOString())} UTC`;
-  const window = [
-    since === null ? '' : `runs that started at or after ${timeText(since)} UTC`,
-    last === null ? '' : `the latest ${plural(last, 'run')} per series`,
-  ].filter(Boolean);
-  return [
-    `${plural(evals.length, 'eval')}, ${plural(runs.length, 'run')}${incomplete > 0 ? ` (${incomplete} incomplete)` : ''}${range}.`,
-    by.length === 0 ? 'One series per eval.' : `Series by ${by.join(' · ')}.`,
-    ...(window.length > 0 ? [`Window: ${window.join(', ')}.`] : []),
-  ];
 }

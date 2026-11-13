@@ -1,5 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   type EvalCase,
@@ -10,6 +9,7 @@ import {
 } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { vi } from 'vitest';
+import { withTempDir } from './helpers.js';
 
 type Step = 'pass' | 'fail' | 'error';
 
@@ -244,9 +244,8 @@ export async function writeHistory(dir: string): Promise<RunIds> {
 }
 
 /** Records a run in another directory, then writes its file cut off after the first case. */
-export async function recordCutOff(dir: string, recording: Recording): Promise<string> {
-  const scratch = await mkdtemp(join(tmpdir(), 'trialkit-cli-scratch-'));
-  try {
+export function recordCutOff(dir: string, recording: Recording): Promise<string> {
+  return withTempDir('trialkit-cli-scratch-', async (scratch) => {
     const runId = await record(scratch, recording);
     const name = `${recording.evalName ?? 'classify'}.${runId}.jsonl`;
     const lines = (await readFile(join(scratch, name), 'utf8')).split('\n');
@@ -255,7 +254,5 @@ export async function recordCutOff(dir: string, recording: Recording): Promise<s
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, name), kept.join('\n'));
     return runId;
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
+  });
 }

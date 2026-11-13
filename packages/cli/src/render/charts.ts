@@ -1,6 +1,8 @@
-import { breaksComparison, changeTexts, percent, rateText, timeText } from './format.js';
+import { percent, rateText, timeText } from '../format.js';
+import type { HistogramBin, SeriesRun, SeriesSummary } from '../model/types.js';
+import type { RateEstimate } from '../read/types.js';
 import { type Html, html } from './markup.js';
-import type { HistogramBin, RateEstimate, SeriesRun, SeriesSummary } from './types.js';
+import { breaksComparison, changeTexts } from './rows.js';
 
 /** The number of series colors in the style sheet (`.c0` to `.c9`). */
 export const PALETTE_SIZE = 10;

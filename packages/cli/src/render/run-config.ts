@@ -1,8 +1,8 @@
-import { shortHashes } from './format.js';
+import { shortHashes } from '../format.js';
+import type { HistoryRun } from '../read/types.js';
 import { type Html, html } from './markup.js';
 import { clipped, valueText } from './run-cases.js';
 import type { TraceBudget } from './trace.js';
-import type { HistoryRun } from './types.js';
 
 /**
  * The config of a run for its page, behind a click: its hash, and each field with its value. Each

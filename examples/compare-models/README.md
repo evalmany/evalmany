@@ -47,10 +47,10 @@ The output of `trialkit report examples/compare-models/history/compare-classify 
 
 #### compare-classify
 
-| Series                     | prompt | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
-| :------------------------- | :----- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
-| inclusionai/ling-3.0-flash | -      |    2 |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 | 2026-11-02 03:29 |
-| z-ai/glm-5.3-flash         | -      |    2 |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 | 2026-11-02 03:29 |
+| Series                     | prompt | Runs | Cases           | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :------------------------- | :----- | ---: | :-------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
+| inclusionai/ling-3.0-flash | -      |    2 | 12 pass         |    100.0% (75.8–100.0%) |       97.2% (85.8–99.5%) | `██`  |            0 |      5.1 s | 2026-11-02 03:29 |
+| z-ai/glm-5.3-flash         | -      |    2 | 11 pass, 1 fail |      91.7% (64.6–98.5%) |       94.4% (81.9–98.5%) | `▇█`  |            0 |      2.7 s | 2026-11-02 03:29 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 
@@ -111,10 +111,10 @@ The output of `trialkit report examples/compare-models/history/routing --by mode
 
 #### routing
 
-| Series              | prompt | Runs | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Latest run (UTC) |
-| :------------------ | :----- | ---: | ----------------------: | -----------------------: | :---- | -----------: | :--------------- |
-| typesafe/jev-router | -      |    2 |      90.0% (59.6–98.2%) |       90.0% (74.4–96.5%) | `▇▇`  |            0 | 2026-11-02 04:42 |
-| z-ai/glm-5.3-flash  | -      |    2 |    100.0% (72.2–100.0%) |       93.3% (78.7–98.2%) | `██`  |            0 | 2026-11-02 04:42 |
+| Series              | prompt | Runs | Cases          | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :------------------ | :----- | ---: | :------------- | ----------------------: | -----------------------: | :---- | -----------: | ---------: | :--------------- |
+| typesafe/jev-router | -      |    2 | 9 pass, 1 fail |      90.0% (59.6–98.2%) |       90.0% (74.4–96.5%) | `▇▇`  |            0 |      2.3 s | 2026-11-02 04:42 |
+| z-ai/glm-5.3-flash  | -      |    2 | 10 pass        |    100.0% (72.2–100.0%) |       93.3% (78.7–98.2%) | `██`  |            0 |      1.6 s | 2026-11-02 04:42 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 

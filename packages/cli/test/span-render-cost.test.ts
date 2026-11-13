@@ -1,7 +1,8 @@
 import { cpuUsage } from 'node:process';
 import { describe, expect, it } from 'vitest';
-import { renderReport } from '../src/report-render.js';
-import type { HistorySummary, SeriesRun, Trials } from '../src/types.js';
+import type { HistorySummary, SeriesRun } from '../src/model/types.js';
+import type { Trials } from '../src/read/types.js';
+import { renderReport } from '../src/render/report.js';
 
 const RATE = { passes: 1, n: 1, rate: 1, low: 1, high: 1 };
 

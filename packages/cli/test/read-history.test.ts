@@ -1,0 +1,288 @@
+import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { runEval, type Scorer } from '@trialkit/core';
+import { jsonlFile } from '@trialkit/core/node';
+import { describe, expect, it } from 'vitest';
+import { type History, readHistory } from '../src/index.js';
+import {
+  BASE_JUDGE,
+  type BudgetedIds,
+  NO_JUDGE,
+  promptHash,
+  type Scenario,
+  type Sides,
+  writeBudgeted,
+  writeScenario,
+} from './compare-history.js';
+import { runOf, useFixtures } from './helpers.js';
+import { COMPLETED_SUMMARY } from './history.js';
+
+let dir: string;
+let scenario: Scenario;
+let base: History;
+let head: History;
+let budgeted: Sides & { ids: BudgetedIds };
+let budgetedBase: History;
+let budgetedHead: History;
+
+useFixtures('trialkit-read-history-', async (made) => {
+  dir = made;
+  scenario = await writeScenario(dir);
+  base = await readHistory([scenario.base]);
+  head = await readHistory([scenario.head]);
+  budgeted = await writeBudgeted(join(dir, 'budgeted'));
+  budgetedBase = await readHistory([budgeted.base]);
+  budgetedHead = await readHistory([budgeted.head]);
+});
+
+/** Writes a run that has no case, with the given `summary` in its `RunCompleted` event. */
+async function writeRun(file: string, runId: string, summary: unknown): Promise<void> {
+  const event = { schemaVersion: 1, runId, time: '2026-10-01T00:00:00.000Z' };
+  const lines = [
+    {
+      ...event,
+      type: 'RunStarted',
+      evalName: 'e',
+      dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 0 },
+      library: { name: '@trialkit/core', version: '0.0.0' },
+      policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+      labels: {},
+    },
+    { ...event, type: 'RunCompleted', summary },
+  ];
+  await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
+}
+
+describe('readHistory', () => {
+  it('reads the tags of each case from CaseStarted', () => {
+    const classify = runOf(base, scenario.ids.classifyBase);
+    expect(classify.cases.map(({ caseId, tags }) => [caseId, tags])).toEqual([
+      ['a', ['billing']],
+      ['b', ['billing', 'regression']],
+      ['c', ['billing', 'refund']],
+      ['d', ['refund']],
+      ['e', ['general']],
+      ['f', ['general']],
+    ]);
+    expect(runOf(base, scenario.ids.stableBase).cases.map((c) => c.tags)).toEqual([[], [], [], []]);
+  });
+
+  it('reads the versions of each scorer, and the judge fields of its scores', () => {
+    expect(runOf(base, scenario.ids.classifyBase).scorers).toEqual([
+      { name: 'exact', versions: ['1'], judge: NO_JUDGE },
+      {
+        name: 'tone',
+        versions: ['classifier@1'],
+        judge: {
+          template: ['classifier@1'],
+          model: ['fake:judge-a'],
+          promptHash: [promptHash(BASE_JUDGE.rubric)],
+        },
+      },
+    ]);
+  });
+
+  it('reads the hash of the input of each case; a case that did not start has none', () => {
+    // The hash of the canonical JSON of the input, which `record` sets to the id of the case.
+    const hashOf = (input: string) =>
+      `sha256:${createHash('sha256').update(JSON.stringify(input), 'utf8').digest('hex')}`;
+    expect(runOf(base, scenario.ids.classifyBase).cases.map((c) => c.inputHash)).toEqual(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map(hashOf),
+    );
+    // The token budget stopped the head run of `budgeted` after its first case: the five cases
+    // that it skipped never started.
+    const stopped = runOf(budgetedHead, budgeted.ids.head);
+    expect(stopped.cases.map(({ outcome, inputHash }) => [outcome, inputHash])).toEqual([
+      ['pass', hashOf('a')],
+      ...Array.from({ length: 5 }, () => ['skip', undefined]),
+    ]);
+  });
+
+  it('skips a CaseCompleted event with an invalid inputHash, with a warning', async () => {
+    const file = join(dir, 'invalid-input-hash.jsonl');
+    const event = { schemaVersion: 1, runId: 'r3', time: '2026-10-01T00:00:00.000Z' };
+    const completed = (caseId: string, inputHash: unknown) => ({
+      ...event,
+      type: 'CaseCompleted',
+      caseId,
+      outcome: 'pass',
+      passes: 1,
+      failures: 0,
+      errors: 0,
+      inputHash,
+    });
+    const lines = [
+      {
+        ...event,
+        type: 'RunStarted',
+        evalName: 'e',
+        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 3 },
+        library: { name: '@trialkit/core', version: '0.0.0' },
+        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        labels: {},
+      },
+      completed('number', 5),
+      completed('empty', ''),
+      completed('good', 'sha256:abc'),
+      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
+    ];
+    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
+    const { runs, warnings } = await readHistory([file]);
+    expect(warnings).toEqual([
+      `${file}: line 2: CaseCompleted: invalid inputHash; skipped`,
+      `${file}: line 3: CaseCompleted: invalid inputHash; skipped`,
+    ]);
+    expect(runs[0]?.cases).toEqual([
+      {
+        caseId: 'good',
+        outcome: 'pass',
+        passes: 1,
+        failures: 0,
+        errors: 0,
+        tags: [],
+        inputHash: 'sha256:abc',
+      },
+    ]);
+  });
+
+  it('ignores score data that is not a judge record, and gives a skipped case no tags', async () => {
+    const scorer = (name: string, data: unknown): Scorer<string, string, unknown> => ({
+      name,
+      version: '1',
+      score: () => ({ value: 1, pass: true, data }),
+    });
+    const odd = join(dir, 'odd');
+    await runEval(
+      {
+        name: 'odd',
+        dataset: {
+          id: 'odd',
+          cases: [
+            { id: 'tagged', input: 'x', tags: ['t1', 't2'] },
+            { id: 'skipped', input: 'x', tags: ['t3'], skip: 'not now' },
+          ],
+        },
+        scorers: [
+          scorer('plain', 'a string'),
+          scorer('numbers', { judge: { template: 5, model: 'm', promptHash: null } }),
+          scorer('text', { judge: 'x' }),
+          scorer('none', undefined),
+        ],
+        task: async (input: string) => input,
+      },
+      { reporters: [jsonlFile({ dir: odd })] },
+    );
+    const [run] = (await readHistory([odd])).runs;
+    expect(run?.cases.map((c) => [c.caseId, c.outcome, c.tags])).toEqual([
+      ['tagged', 'pass', ['t1', 't2']],
+      ['skipped', 'skip', []],
+    ]);
+    expect(run?.scorers).toEqual([
+      { name: 'none', versions: ['1'], judge: NO_JUDGE },
+      { name: 'numbers', versions: ['1'], judge: { ...NO_JUDGE, model: ['m'] } },
+      { name: 'plain', versions: ['1'], judge: NO_JUDGE },
+      { name: 'text', versions: ['1'], judge: NO_JUDGE },
+    ]);
+  });
+
+  it('skips a CaseStarted event without valid tags, with a warning, and keeps the case', async () => {
+    const file = join(dir, 'invalid-tags.jsonl');
+    const event = { schemaVersion: 1, runId: 'r1', time: '2026-10-01T00:00:00.000Z' };
+    const lines = [
+      {
+        ...event,
+        type: 'RunStarted',
+        evalName: 'e',
+        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 1 },
+        library: { name: '@trialkit/core', version: '0.0.0' },
+        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        labels: {},
+      },
+      { ...event, type: 'CaseStarted', caseId: 'a', tags: 'billing' },
+      {
+        ...event,
+        type: 'CaseCompleted',
+        caseId: 'a',
+        outcome: 'pass',
+        passes: 1,
+        failures: 0,
+        errors: 0,
+      },
+      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
+    ];
+    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
+    const { runs, warnings } = await readHistory([file]);
+    expect(warnings).toEqual([`${file}: line 2: CaseStarted: invalid tags; skipped`]);
+    expect(runs[0]?.cases).toEqual([
+      { caseId: 'a', outcome: 'pass', passes: 1, failures: 0, errors: 0, tags: [] },
+    ]);
+  });
+
+  it('skips a run whose RunStarted event has invalid fields, and says why', async () => {
+    const file = join(dir, 'invalid-start.jsonl');
+    const event = { schemaVersion: 1, runId: 'r2', time: '2026-10-01T00:00:00.000Z' };
+    const lines = [
+      {
+        ...event,
+        type: 'RunStarted',
+        evalName: 'e',
+        dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: -1 },
+        library: { name: '@trialkit/core', version: '0.0.0' },
+        policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
+        labels: {},
+      },
+      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
+    ];
+    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
+    const { runs, warnings } = await readHistory([file]);
+    expect(runs).toEqual([]);
+    expect(warnings).toEqual([
+      `${file}: line 1: RunStarted: invalid dataset.size; skipped`,
+      `${file}: run r2 has no RunStarted event; skipped`,
+    ]);
+  });
+
+  it('reads ok and stoppedBy from RunCompleted; a run that did not complete has neither', () => {
+    // The token budget stopped the head run of `budgeted` after its first case.
+    const stopped = runOf(budgetedHead, budgeted.ids.head);
+    expect(stopped).toMatchObject({ completed: true, ok: false, stoppedBy: 'tokenBudget' });
+    expect(stopped.outcomes).toMatchObject({ pass: 1, skip: 5 });
+    const full = runOf(budgetedBase, budgeted.ids.base);
+    expect(full).toMatchObject({ completed: true, ok: true });
+    expect(full).not.toHaveProperty('stoppedBy');
+    // A run that failed a case is complete, but not ok.
+    expect(runOf(base, scenario.ids.classifyBase)).toMatchObject({ completed: true, ok: false });
+    const cutOff = runOf(head, scenario.ids.classifyCutOff);
+    expect(cutOff).toMatchObject({ completed: false, ok: null });
+    expect(cutOff).not.toHaveProperty('stoppedBy');
+  });
+
+  it('reads any stoppedBy reason, and skips a RunCompleted event without a valid summary', async () => {
+    for (const reason of ['signal', 'error', 'quota']) {
+      const file = join(dir, `stopped-${reason}.jsonl`);
+      await writeRun(file, `r-${reason}`, { ...COMPLETED_SUMMARY, ok: false, stoppedBy: reason });
+      // A reason a newer writer adds ('quota') is read, not rejected.
+      expect((await readHistory([file])).runs[0]).toMatchObject({
+        completed: true,
+        ok: false,
+        stoppedBy: reason,
+      });
+    }
+
+    const invalid = [
+      ['no-ok', {}, 'invalid summary.ok'],
+      ['ok-text', { ...COMPLETED_SUMMARY, ok: 'yes' }, 'invalid summary.ok'],
+      ['stopped-by', { ...COMPLETED_SUMMARY, stoppedBy: '' }, 'invalid summary.stoppedBy'],
+      ['summary-text', 'done', 'invalid summary: not an object'],
+    ] as const;
+    for (const [name, summary, problem] of invalid) {
+      const file = join(dir, `${name}.jsonl`);
+      await writeRun(file, `bad-${name}`, summary);
+      const { runs, warnings } = await readHistory([file]);
+      // The reader leaves the event out, so the run did not complete.
+      expect(warnings).toEqual([`${file}: line 2: RunCompleted: ${problem}; skipped`]);
+      expect(runs[0]).toMatchObject({ completed: false, ok: null });
+    }
+  });
+});

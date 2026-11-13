@@ -2,7 +2,6 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TrialkitEvent } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { main } from '../src/cli.js';
 import {
   compareRuns,
   readHistory,
@@ -10,8 +9,8 @@ import {
   renderReport,
   summarizeHistory,
 } from '../src/index.js';
-import type { CaseRecord, HistoryRun, RunPolicy } from '../src/types.js';
-import { useFixtures } from './fixtures.js';
+import type { CaseRecord, HistoryRun, RunPolicy } from '../src/read/types.js';
+import { cli, useFixtures } from './helpers.js';
 import { COMPLETED_SUMMARY } from './history.js';
 
 let dir: string;
@@ -56,20 +55,6 @@ async function history(
   ];
   await writeFile(file, events.map((value) => JSON.stringify(value)).join('\n'));
   return file;
-}
-
-async function cli(...args: string[]) {
-  let stdout = '';
-  let stderr = '';
-  const code = await main(args, {
-    stdout: (text) => {
-      stdout += text;
-    },
-    stderr: (text) => {
-      stderr += text;
-    },
-  });
-  return { code, stdout, stderr };
 }
 
 async function run(file: string): Promise<HistoryRun> {

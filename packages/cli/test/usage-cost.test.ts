@@ -1,16 +1,17 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { main } from '../src/cli.js';
 import {
   compareRuns,
   readHistory,
+  readTrials,
   renderComparison,
   renderReport,
   summarizeHistory,
 } from '../src/index.js';
-import { changes } from '../src/usage.js';
-import { useFixtures } from './fixtures.js';
+import { summaryRuns } from '../src/model/summary.js';
+import { changes } from '../src/model/usage.js';
+import { cli, useFixtures } from './helpers.js';
 
 let dir: string;
 useFixtures('trialkit-cost-', async (made) => {
@@ -92,20 +93,6 @@ async function history(
   return file;
 }
 
-async function cli(...args: string[]) {
-  let stdout = '';
-  let stderr = '';
-  const code = await main(args, {
-    stdout: (s) => {
-      stdout += s;
-    },
-    stderr: (s) => {
-      stderr += s;
-    },
-  });
-  return { code, stdout, stderr };
-}
-
 describe('usage reports and cost gate', () => {
   it('reports per-run usage, judge share and per-series metric means in Markdown and HTML', async () => {
     const file = await history('report', [0.01, 0.02], 4);
@@ -119,6 +106,20 @@ describe('usage reports and cost gate', () => {
       expect(text).toContain('0.03');
       expect(text).toMatch(/judge share/i);
     }
+  });
+
+  it('shows the usage totals of a series in one table, and the usage of a run on its page', async () => {
+    const file = await history('pages', [0.01, 0.02], 4);
+    const summary = summarizeHistory((await readHistory([file])).runs);
+    const page = renderReport(summary, 'html', await readTrials(summaryRuns(summary)));
+    const report = page.slice(0, page.indexOf('<section class="run-page"'));
+    expect(report).toContain(
+      '<th>Series</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cached</th><th class="num">Reasoning</th><th class="num">Cost (USD)</th><th class="num">Judge share</th>',
+    );
+    expect(report).not.toContain('Tokens in / out / cached / reasoning');
+    expect(page.slice(page.indexOf('<section class="run-page"'))).toContain(
+      'Tokens in / out / cached / reasoning: 200 / 40 / 80 / 10; cost (USD): 0.03; judge share: 25% tokens, 50% cost',
+    );
   });
 
   it('compares metric, token and cost deltas and fails an over-budget head', async () => {

@@ -1,40 +1,47 @@
+import { commitText, intervalText, percent, plural, timeText } from '../format.js';
+import { summaryRuns } from '../model/summary.js';
+import type { EvalSummary, HistorySummary, SeriesRun } from '../model/types.js';
+import { usageText } from '../model/usage.js';
+import type { RateEstimate, Trials } from '../read/types.js';
+import { compareNames, label } from '../util.js';
 import { type ChartSeries, histogram, maxShare, seriesKey, trendChart } from './charts.js';
+import { type Inline, type Span, spans, type Table } from './document.js';
+import { HTML_BYTES } from './limits.js';
+import { type Html, html, raw } from './markup.js';
 import {
   breakTexts,
-  caseText,
-  changeTexts,
-  commitText,
-  intervalText,
+  type EvalRows,
+  evalRows,
   labelChangeText,
+  outcomesText,
   overviewText,
-  percent,
-  plural,
-  timeText,
-} from './format.js';
-import { type Html, html, raw } from './markup.js';
-import { seriesEarlyStopWarning } from './rates.js';
+  sourcePath,
+  TREND_NOTE,
+} from './rows.js';
 import { CASES_STYLE, caseList } from './run-cases.js';
 import { configDetails } from './run-config.js';
 import { TRACE_STYLE, type TraceBudget, traceBudget } from './trace.js';
-import type {
-  EvalSummary,
-  HistorySummary,
-  RateEstimate,
-  SeriesRun,
-  SeriesSummary,
-  Trials,
-} from './types.js';
-import { metricText, seriesUsageText, usageText } from './usage.js';
-import { compareNames, label } from './util.js';
 
 const CONSISTENCY_TICKS = ['0%', '≤25%', '≤50%', '≤75%', '<100%', '100%'];
 const SCORE_TICKS = ['0', '.1', '.2', '.3', '.4', '.5', '.6', '.7', '.8', '.9', '1'];
-const OUTCOMES = ['pass', 'fail', 'error', 'skip', 'xfail', 'xpass'] as const;
 /** Up to this many runs, the list of runs is open when the page loads. */
 const OPEN_RUN_LIST = 30;
 
-/** The anchor of the page of each run. */
-type Anchors = ReadonlyMap<SeriesRun, string>;
+/** The anchor of the page of each run, by run id. */
+type Anchors = ReadonlyMap<string, string>;
+
+/** What the page adds to the text of a cell: the page of each run, and the color of each series. */
+interface Context {
+  anchors: Anchors;
+  colors: ReadonlyMap<string, number>;
+}
+
+/** An eval, its rows, and its series with their colors. */
+interface EvalPart {
+  evalSummary: EvalSummary;
+  rows: EvalRows;
+  items: ChartSeries[];
+}
 
 /**
  * One self-contained HTML page: inline CSS and SVG, no script. Light and dark color schemes
@@ -48,14 +55,18 @@ export function renderHtml(summary: HistorySummary, trials?: Trials): string {
     ...new Set(summary.evals.flatMap((e) => e.series.map((series) => series.name))),
   ].sort(compareNames);
   const colors = new Map(names.map((name, index) => [name, index]));
-  const evals = summary.evals.map((evalSummary) => ({
-    evalSummary,
-    items: evalSummary.series.map((series) => ({
-      series,
-      colorIndex: colors.get(series.name) ?? 0,
-    })),
-  }));
+  const evals = summary.evals.map(
+    (evalSummary): EvalPart => ({
+      evalSummary,
+      rows: evalRows(evalSummary, summary.mark),
+      items: evalSummary.series.map((series) => ({
+        series,
+        colorIndex: colors.get(series.name) ?? 0,
+      })),
+    }),
+  );
   const anchors = pageAnchors(summary, trials);
+  const context: Context = { anchors, colors };
   const budget = traceBudget();
   const page = html`<!doctype html>
 <html lang="en">
@@ -78,15 +89,15 @@ ${
 }
 </header>
 ${summary.evals.length === 0 && html`<p>No runs to report.</p>`}
-${evals.map(({ evalSummary, items }, index) => evalSection(evalSummary, index, items, summary.mark, anchors))}
+${evals.map((part, index) => evalSection(part, index, summary.mark, context))}
 </div>
-${trials && evals.map(({ evalSummary, items }, index) => runPages(index, evalSummary.name, items, anchors, trials, budget))}
+${trials && evals.map(({ evalSummary, items }, index) => runPages(index, evalSummary.name, items, context, trials, budget))}
 ${(budget.omittedSpans > 0 || budget.omittedLogs > 0) && html`<p>${budget.omittedSpans} span(s) and ${budget.omittedLogs} log(s) omitted; see source JSONL.</p>`}
 </main>
 </body>
 </html>
 `;
-  if (new TextEncoder().encode(page.text).byteLength > 10 * 1024 * 1024) {
+  if (new TextEncoder().encode(page.text).byteLength > HTML_BYTES) {
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>trialkit report</title></head><body><h1>trialkit report</h1><p>Report exceeds 10 MiB and was omitted; use --last or --eval and see source JSONL.</p></body></html>\n';
   }
   return page.text;
@@ -97,48 +108,40 @@ ${(budget.omittedSpans > 0 || budget.omittedLogs > 0) && html`<p>${budget.omitte
  * when `trials` has its trials.
  */
 function pageAnchors(summary: HistorySummary, trials: Trials | undefined): Anchors {
-  const runs = summary.evals
-    .flatMap((e) => e.series.flatMap((series) => series.runs))
-    .filter((run) => trials?.has(run.runId));
-  return new Map(runs.map((run, index) => [run, `run-${index}`]));
+  const runs = summaryRuns(summary).filter((run) => trials?.has(run.runId));
+  return new Map(runs.map((run, index) => [run.runId, `run-${index}`]));
 }
 
 function evalSection(
-  evalSummary: EvalSummary,
+  { evalSummary, rows, items }: EvalPart,
   index: number,
-  items: ChartSeries[],
   mark: readonly string[],
-  anchors: Anchors,
+  context: Context,
 ): Html {
   return html`<section id="eval-${index}">
 <h2>${evalSummary.name}</h2>
 ${datasets(items)}
 <h3>Trial pass rate over time</h3>
-${items.map(({ series }) => {
-  const warning = seriesEarlyStopWarning(series.runs);
-  return warning ? html`<p class="flag">${series.name}: ${warning}</p>` : '';
-})}
+${rows.warnings.map((warning) => html`<p class="flag">${warning}</p>`)}
 <figure>
 ${trendChart(items, `Trial pass rate over time, eval ${evalSummary.name}`)}
 <ul class="legend">${items.map(
     ({ series, colorIndex }) =>
-      html`<li>${seriesLabel(series, colorIndex)} <span class="muted">(${plural(completedRuns(series).length, 'run')})</span></li>`,
+      html`<li>${seriesLabel(series.name, colorIndex)} <span class="muted">(${plural(series.runs.filter((run) => run.completed).length, 'run')})</span></li>`,
   )}</ul>
 <figcaption class="muted">X: start time of the run (UTC). Y: passed / (passed + failed) trials of the run. Whisker: 95% Wilson interval. Hollow diamond, dashed line and a break in the line: the dataset or the trial policy differs from the previous run of the series, so the rates do not compare.${mark.length > 0 && ` Dotted line with a value: the run where ${mark.join(' or ')} changed to that value.`}</figcaption>
 </figure>
 <h3>Latest completed run per series</h3>
-${anchors.size > 0 && html`<p class="muted">Select the start time of a run to see its cases and trials.</p>`}
-${latestTable(items, mark, anchors)}
-${runList(items, mark, anchors)}
-<h3>Usage and metric means</h3>
-${items.map(
-  ({ series }) => html`<section>
-<h4>${series.name}</h4>
-<p>Series total of completed runs: ${seriesUsageText(series.runs)}</p>
-<p>Metric means: ${metricText(completedRuns(series))}</p>
-<ul>${series.runs.map((run) => html`<li>Run <code>${run.runId}</code>: ${usageText(run)}</li>`)}</ul>
-</section>`,
-)}
+${context.anchors.size > 0 && html`<p class="muted">Select the start time of a run to see its cases and trials.</p>`}
+${tableHtml(rows.latest, context)}
+<p class="muted">${TREND_NOTE}</p>
+${runList(items, mark, context.anchors)}
+${
+  (rows.usage || rows.metrics) &&
+  html`<h3>Usage and metric means</h3>
+${rows.usage && tableHtml(rows.usage, context)}
+${rows.metrics && tableHtml(rows.metrics, context)}`
+}
 <h3>Case consistency</h3>
 <p class="muted">Per case, the trial pass rate over the completed runs in the window. At 0% and 100%, the task gives the same result each time; the bins between hold the cases where it is not consistent.</p>
 ${consistencyPanels(items)}
@@ -146,9 +149,55 @@ ${consistencyPanels(items)}
 <p class="muted">Per scorer, the score values of all trials of the completed runs in the window, in 10 bins from 0 to 1.</p>
 ${scorePanels(items)}
 <h3>Flips</h3>
-${flipsTable(items)}
-${incompleteTable(items, anchors)}
+${
+  typeof rows.flips === 'string'
+    ? html`<p class="muted">${rows.flips}</p>`
+    : html`<p class="muted">Cases whose outcome changed from the previous completed run of the series to the latest one. The outcome shows passed / counted trials.</p>
+${tableHtml(rows.flips, context)}`
+}
+${
+  rows.incomplete &&
+  html`<h3>Incomplete runs</h3>
+<p class="muted">These runs have no RunCompleted event: the process stopped, or the file is cut off. They are not in the trend, the histograms or the flips.</p>
+${tableHtml(rows.incomplete, context)}`
+}
 </section>`;
+}
+
+/** A table of the rows that the Markdown report has too. A right-aligned column holds numbers. */
+function tableHtml({ header, align, rows }: Table, context: Context): Html {
+  const num = (column: number) => align[column] === 'right' && raw(' class="num"');
+  return html`<div class="scroll"><table>
+<thead><tr>${header.map((cell, column) => html`<th${num(column)}>${cell}</th>`)}</tr></thead>
+<tbody>${rows.map((cells) => html`<tr>${cells.map((cell, column) => html`<td${num(column)}>${inlineHtml(cell, context)}</td>`)}</tr>\n`)}</tbody>
+</table></div>`;
+}
+
+function inlineHtml(text: Inline, context: Context): Html {
+  return html`${spans(text).map((part) => (typeof part === 'string' ? part : spanHtml(part, context)))}`;
+}
+
+function spanHtml({ text, mark }: Span, { anchors, colors }: Context): Html {
+  if (mark === 'strong') return html`<strong>${text}</strong>`;
+  if (mark === 'em') return html`<em>${text}</em>`;
+  if (mark === 'code') return html`<code>${text}</code>`;
+  if (mark === 'series') return seriesLabel(text, colors.get(text) ?? 0);
+  if ('run' in mark) return runLink(mark.run, text, anchors);
+  if ('rate' in mark) return rateCell(mark.rate, mark.unit);
+  return html`<span class="o-${mark.outcome}">${text}</span>`;
+}
+
+/** The start time of a run, a link to its page when it has one. */
+function runLink(runId: string, text: string, anchors: Anchors): Html {
+  const anchor = anchors.get(runId);
+  return html`<span title="run ${runId}">${anchor ? html`<a href="#${anchor}">${text}</a>` : text}</span>`;
+}
+
+/** The rate and the counts on one line, the interval below. */
+function rateCell(rate: RateEstimate | null, unit: string): Html {
+  return rate
+    ? html`${percent(rate.rate)} <span class="muted" title="${rate.passes} of ${rate.n} ${unit} passed">${rate.passes}/${rate.n}</span><br><span class="muted">${intervalText(rate)}</span>`
+    : html`–`;
 }
 
 /** A page for each run of the eval that has one: where it came from, and its cases with their trials. */
@@ -156,18 +205,18 @@ function runPages(
   evalIndex: number,
   evalName: string,
   items: readonly ChartSeries[],
-  anchors: Anchors,
+  context: Context,
   trials: Trials,
   budget: TraceBudget,
 ): Html {
   return html`${items.flatMap((item) =>
     item.series.runs.map((run) => {
-      const anchor = anchors.get(run);
+      const anchor = context.anchors.get(run.runId);
       return (
         anchor !== undefined &&
         html`<section class="run-page" id="${anchor}">
 <p><a href="#eval-${evalIndex}">← Back to the report</a></p>
-${runHeader(evalName, item, run, budget)}
+${runHeader(evalName, item, run, budget, context)}
 <h3>Cases</h3>
 ${caseList(run.cases, trials.get(run.runId), budget)}
 </section>`
@@ -176,32 +225,30 @@ ${caseList(run.cases, trials.get(run.runId), budget)}
   )}`;
 }
 
-/** What the page says about the run: eval, series, start, id, outcomes, flags, labels and config. */
+/** What the page says about the run: eval, series, start, id, outcomes, usage, flags, labels and config. */
 function runHeader(
   evalName: string,
   { series, colorIndex }: ChartSeries,
   run: SeriesRun,
   budget: TraceBudget,
+  context: Context,
 ): Html {
   const labels = Object.entries(run.labels);
   const flags = notes(run);
   return html`<h2>${evalName}</h2>
-<p>${seriesLabel(series, colorIndex)}</p>
+<p>${seriesLabel(series.name, colorIndex)}</p>
 <p class="muted">Started ${timeText(run.time)} UTC · run <code>${run.runId}</code></p>
-<p class="muted">Source JSONL: <code>${run.file}</code></p>
-<p>${outcomes(run)}</p>
+<p class="muted">Source JSONL: <code>${sourcePath(run.file)}</code></p>
+<p>${inlineHtml(outcomesText(run), context)}</p>
+<p class="muted">${usageText(run)}</p>
 ${flags.text !== '' && html`<p>${flags}</p>`}
 <p class="muted">${labels.length === 0 ? 'No labels.' : html`Labels: ${labels.map(([name, value], i) => html`${i > 0 && ' '}<code>${name}=${value}</code>`)}`}</p>
 ${configDetails(run, budget)}`;
 }
 
 /** The series' line key and name, kept on one line. */
-function seriesLabel(series: SeriesSummary, colorIndex: number): Html {
-  return html`<span class="series">${seriesKey(colorIndex)}<span>${series.name}</span></span>`;
-}
-
-function completedRuns(series: SeriesSummary): SeriesRun[] {
-  return series.runs.filter((run) => run.completed);
+function seriesLabel(name: string, colorIndex: number): Html {
+  return html`<span class="series">${seriesKey(colorIndex)}<span>${name}</span></span>`;
 }
 
 /** The datasets of the runs in the window: id, hash and size. */
@@ -217,35 +264,6 @@ function datasets(items: readonly ChartSeries[]): Html {
   return html`<p class="muted">${list.length === 1 ? 'Dataset' : 'Datasets'}: ${list.map((item, i) => html`${i > 0 && ', '}${item}`)}.</p>`;
 }
 
-function latestTable(
-  items: readonly ChartSeries[],
-  mark: readonly string[],
-  anchors: Anchors,
-): Html {
-  const rows = items.map(({ series, colorIndex }) => {
-    const name = seriesLabel(series, colorIndex);
-    const run = series.runs.findLast((r) => r.completed);
-    if (!run) {
-      return html`<tr><td>${name}</td><td colspan="${8 + mark.length}" class="muted">No completed run in the window.</td></tr>`;
-    }
-    // The changes go under the series name, the widest cell of the row.
-    return html`<tr><td>${name}${changeTexts(run).length > 0 && html`<br>${notes(run)}`}</td>${labelCells(run, mark)}
-<td>${timeCell(run, anchors.get(run))}</td>
-<td>${outcomes(run)}</td>
-<td class="num">${rateCell(run.casePassRate, 'cases')}</td>
-<td class="num">${rateCell(run.trialPassRate, 'trials')}</td>
-<td class="num">${run.errors}</td>
-<td class="num">${run.tokens ? `${count(run.tokens.input)} / ${count(run.tokens.output)}` : '–'}</td>
-<td class="num">${duration(run.meanTrialMs)}</td>
-<td>${commitCell(run)}</td>
-</tr>`;
-  });
-  return html`<div class="scroll"><table>
-<thead><tr><th>Series</th>${mark.map((name) => html`<th>${name}</th>`)}<th>Started (UTC)</th><th>Cases</th><th class="num">Case pass rate (95% CI)</th><th class="num">Trial pass rate (95% CI)</th><th class="num">Error trials</th><th class="num">Tokens in / out</th><th class="num">Mean trial</th><th>Commit</th></tr></thead>
-<tbody>${rows}</tbody>
-</table></div>`;
-}
-
 /** Each run in the window, per series and oldest first, with the values of the marked labels. */
 function runList(items: readonly ChartSeries[], mark: readonly string[], anchors: Anchors): Html {
   const total = items.reduce((sum, { series }) => sum + series.runs.length, 0);
@@ -254,8 +272,8 @@ function runList(items: readonly ChartSeries[], mark: readonly string[], anchors
       (
         run,
         index,
-      ) => html`<tr>${index === 0 && html`<td rowspan="${series.runs.length}">${seriesLabel(series, colorIndex)}</td>`}${labelCells(run, mark)}
-<td>${timeCell(run, anchors.get(run))}</td>
+      ) => html`<tr>${index === 0 && html`<td rowspan="${series.runs.length}">${seriesLabel(series.name, colorIndex)}</td>`}${labelCells(run, mark)}
+<td>${runLink(run.runId, timeText(run.time), anchors)}</td>
 <td class="num">${rateCell(run.trialPassRate, 'trials')}</td>
 <td class="num">${rateCell(run.casePassRate, 'cases')}</td>
 <td class="num">${run.errors}</td>
@@ -290,36 +308,13 @@ function commitCell(run: SeriesRun): Html {
   return commit ? html`<code title="${commit}">${commitText(run.labels)}</code>` : html`–`;
 }
 
-function outcomes(run: SeriesRun): Html {
-  const counts = OUTCOMES.filter((outcome) => run.outcomes[outcome] > 0).map(
-    (outcome) => html`<span class="o-${outcome} nowrap">${run.outcomes[outcome]} ${outcome}</span>`,
-  );
-  return counts.length === 0
-    ? html`<span class="muted">no cases</span>`
-    : html`${counts.map((item, i) => html`${i > 0 && ', '}${item}`)}`;
-}
-
-/** The rate and the counts on one line, the interval below. */
-function rateCell(rate: RateEstimate | null, unit: string): Html {
-  return rate
-    ? html`${percent(rate.rate)} <span class="muted" title="${rate.passes} of ${rate.n} ${unit} passed">${rate.passes}/${rate.n}</span><br><span class="muted">${intervalText(rate)}</span>`
-    : html`–`;
-}
-
-/** The start time of the run, a link to its page when it has one. The line breaks only between the date and the time. */
-function timeCell(run: SeriesRun, anchor: string | undefined): Html {
-  const [date, time] = timeText(run.time).split(' ');
-  const text = html`<span class="nowrap">${date}</span> ${time}`;
-  return html`<span title="run ${run.runId}">${anchor ? html`<a href="#${anchor}">${text}</a>` : text}</span>`;
-}
-
 function consistencyPanels(items: readonly ChartSeries[]): Html {
   const scale = Math.max(0, ...items.map(({ series }) => maxShare(series.caseConsistency)));
   return html`<div class="panels">${items.map(({ series, colorIndex }) => {
     const cases = series.caseConsistency.reduce((sum, bin) => sum + bin.count, 0);
-    const runs = completedRuns(series).length;
+    const runs = series.runs.filter((run) => run.completed).length;
     return panel(
-      seriesLabel(series, colorIndex),
+      seriesLabel(series.name, colorIndex),
       `${plural(cases, 'case')}, ${plural(runs, 'run')}`,
       histogram({
         bins: series.caseConsistency,
@@ -349,7 +344,7 @@ function scorePanels(items: readonly ChartSeries[]): Html {
     return html`<h4><code>${scorer}</code></h4>
 <div class="panels">${charts.map(({ series, colorIndex, bins }) =>
       panel(
-        seriesLabel(series, colorIndex),
+        seriesLabel(series.name, colorIndex),
         plural(
           bins.reduce((sum, bin) => sum + bin.count, 0),
           'score',
@@ -369,63 +364,6 @@ function scorePanels(items: readonly ChartSeries[]): Html {
 
 function panel(title: Html, note: string, chart: Html): Html {
   return html`<div class="panel"><div class="panel-title">${title}</div><div class="muted">${note}</div>${chart}</div>`;
-}
-
-function flipsTable(items: readonly ChartSeries[]): Html {
-  const compared = items.filter(({ series }) => series.flips !== null);
-  if (compared.length === 0) {
-    return html`<p class="muted">No series has two completed runs to compare.</p>`;
-  }
-  const rows = compared.flatMap(({ series, colorIndex }) => {
-    const flips = series.flips?.cases ?? [];
-    const previous = series.runs.find((run) => run.runId === series.flips?.previousRunId);
-    const latest = series.runs.find((run) => run.runId === series.flips?.latestRunId);
-    const runs = `${previous ? timeText(previous.time) : 'before the window'} → ${latest ? timeText(latest.time) : ''}`;
-    return flips.map(
-      (flip, index) =>
-        html`<tr>${
-          index === 0 &&
-          html`<td rowspan="${flips.length}">${seriesLabel(series, colorIndex)}<br><span class="muted">${runs}</span></td>`
-        }<td><code>${flip.caseId}</code></td><td class="o-${flip.previous.outcome}">${caseText(flip.previous)}</td><td class="o-${flip.latest.outcome}">${caseText(flip.latest)}</td><td class="muted">${flip.latest.reason ?? ''}</td></tr>`,
-    );
-  });
-  if (rows.length === 0) {
-    return html`<p class="muted">No flips: each case has the same outcome in the latest two completed runs of its series.</p>`;
-  }
-  return html`<p class="muted">Cases whose outcome changed from the previous completed run of the series to the latest one. The outcome shows passed / counted trials.</p>
-<div class="scroll"><table>
-<thead><tr><th>Series (UTC)</th><th>Case</th><th>Previous</th><th>Latest</th><th>Reason (latest)</th></tr></thead>
-<tbody>${rows}</tbody>
-</table></div>`;
-}
-
-function incompleteTable(items: readonly ChartSeries[], anchors: Anchors): Html {
-  const rows = items.flatMap(({ series, colorIndex }) =>
-    series.runs
-      .filter((run) => !run.completed)
-      .map(
-        (run) =>
-          html`<tr><td>${seriesLabel(series, colorIndex)}</td><td>${timeCell(run, anchors.get(run))}</td><td><code>${run.runId}</code></td><td class="num">${run.cases.length} of ${run.dataset.size}</td><td><code>${run.file}</code></td></tr>`,
-      ),
-  );
-  if (rows.length === 0) return html``;
-  return html`<h3>Incomplete runs</h3>
-<p class="muted">These runs have no RunCompleted event: the process stopped, or the file is cut off. They are not in the trend, the histograms or the flips.</p>
-<div class="scroll"><table>
-<thead><tr><th>Series</th><th>Started (UTC)</th><th>Run</th><th class="num">Completed cases</th><th>File</th></tr></thead>
-<tbody>${rows}</tbody>
-</table></div>`;
-}
-
-function count(value: number): string {
-  if (value < 1000) return String(value);
-  return value < 1_000_000 ? `${(value / 1000).toFixed(1)}k` : `${(value / 1_000_000).toFixed(1)}M`;
-}
-
-function duration(ms: number | null): string {
-  if (ms === null) return '–';
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  return ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${(ms / 60_000).toFixed(1)} min`;
 }
 
 // Series colors: Tableau 10, with lighter tones for the dark scheme.
@@ -460,7 +398,6 @@ figure { margin: 0; }
 figcaption { margin-top: 4px; }
 .muted { color: var(--muted); }
 .flag { color: var(--warn); font-weight: 600; }
-.nowrap { white-space: nowrap; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }

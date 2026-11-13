@@ -1,13 +1,9 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { rate } from '@trialkit/core';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { main } from '../src/cli.js';
 import { compareRuns, type EvalComparison, type HistoryRun, readHistory } from '../src/index.js';
 import { withClock } from './compare-history.js';
-import { FIXTURE_LIMIT_MS } from './fixtures.js';
+import { cli, FIXTURE_LIMIT_MS, withTempDir } from './helpers.js';
 import { type Recording, record } from './history.js';
 
 // A history compared with itself has no regression, whatever its runs hold. The runs are generated:
@@ -110,9 +106,8 @@ describe('a history and independent runs with the same results', () => {
     timeout: FIXTURE_LIMIT_MS,
   }, async () => {
     await fc.assert(
-      fc.asyncProperty(fc.array(runSpec, { minLength: 1, maxLength: 5 }), async (specs) => {
-        const dir = await mkdtemp(join(tmpdir(), 'trialkit-self-compare-'));
-        try {
+      fc.asyncProperty(fc.array(runSpec, { minLength: 1, maxLength: 5 }), (specs) =>
+        withTempDir('trialkit-self-compare-', async (dir) => {
           await writeRuns(dir, specs);
           const { runs, warnings } = await readHistory([dir]);
           expect(warnings).toEqual([]);
@@ -130,13 +125,9 @@ describe('a history and independent runs with the same results', () => {
           expect(comparison.regressed).toBe(stopped);
 
           // A history compared with itself is not evidence, whatever its verdicts.
-          const io = { stdout: () => undefined, stderr: () => undefined };
-          const code = await main(['compare', dir, dir, '--fail-on-regression'], io);
-          expect(code).toBe(1);
-        } finally {
-          await rm(dir, { recursive: true, force: true });
-        }
-      }),
+          expect((await cli('compare', dir, dir, '--fail-on-regression')).code).toBe(1);
+        }),
+      ),
       { seed: SEED, numRuns: RUNS },
     );
   });

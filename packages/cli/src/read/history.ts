@@ -7,7 +7,10 @@ import {
   MAX_LOG_BYTES,
   validateSpans,
 } from '@trialkit/core/util';
+import { estimates } from '../rates.js';
+import { compareNames, sum } from '../util.js';
 import {
+  CASE_OUTCOMES,
   type CompletedEvent,
   type DecodedEvent,
   decodeEvent,
@@ -17,20 +20,17 @@ import {
   type StartedEvent,
   type TrialEvent,
 } from './decode.js';
-import { estimates } from './rates.js';
 import {
   type CaseRecord,
   type CheckRecord,
   type History,
   type HistoryRun,
-  type HistorySummary,
   JUDGE_FIELDS,
   type ScorerRecord,
   type TrialRecord,
   type TrialScore,
   type Trials,
 } from './types.js';
-import { compareNames, sum } from './util.js';
 
 /** Per file, the invalid lines that get their own warning; one more warning counts the rest. */
 const MAX_LINE_WARNINGS = 3;
@@ -84,14 +84,13 @@ export async function readHistory(paths: readonly string[]): Promise<History> {
 }
 
 /**
- * Reads trials of the selected runs, including full spans and log attachments.
- * Reports log-evidence warnings through `onWarning` when supplied.
+ * Reads the trials of the runs, for example the runs of the series of a summary: the task calls,
+ * the valid spans and the log attachments. Reports log-evidence warnings through `onWarning`.
  */
 export async function readTrials(
-  { evals }: HistorySummary,
+  runs: readonly { runId: string; file: string }[],
   onWarning?: (warning: string) => void,
 ): Promise<Trials> {
-  const runs = evals.flatMap((evalSummary) => evalSummary.series.flatMap((series) => series.runs));
   const runIds = [...new Set(runs.map((run) => run.runId))];
   const files = [...new Set(runs.map((run) => run.file))];
   const trials = new Map<string, Map<string, TrialRecord[]>>();
@@ -483,7 +482,8 @@ function runTokens(builder: RunBuilder, completeTrials: boolean): HistoryRun['to
 }
 
 function countOutcomes(cases: readonly CaseRecord[]): Record<CaseOutcome, number> {
-  const outcomes = { pass: 0, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 };
+  const zero = Object.fromEntries(CASE_OUTCOMES.map((outcome) => [outcome, 0]));
+  const outcomes = zero as Record<CaseOutcome, number>;
   for (const { outcome } of cases) outcomes[outcome]++;
   return outcomes;
 }

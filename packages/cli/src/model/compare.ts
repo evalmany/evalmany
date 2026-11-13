@@ -1,7 +1,17 @@
 import { rateDifference } from '@trialkit/core';
+import { plural, policyValueText } from '../format.js';
+import { estimates } from '../rates.js';
+import {
+  type CaseRecord,
+  type HistoryRun,
+  JUDGE_FIELDS,
+  JUDGE_NAMES,
+  type RateEstimate,
+  type ScorerRecord,
+} from '../read/types.js';
+import { byStartTime, compareNames, SEPARATOR } from '../util.js';
 import { labelChanges, policyChanges } from './changes.js';
 import { byText, configDifferences } from './config.js';
-import { plural, policyValueText } from './format.js';
 import {
   caseFlipKind,
   changeKind,
@@ -14,33 +24,25 @@ import {
   resolveGate,
   unpairedRegression,
 } from './gate.js';
-import { estimates } from './rates.js';
 import { groupSeries } from './series.js';
-import {
-  type CaseFlip,
-  type CaseRecord,
-  type CheckFlip,
-  type CompareOptions,
-  type Comparison,
-  type Difference,
-  type DifferenceKind,
-  type EvalComparison,
-  type FlipKind,
-  type GateRule,
-  type HistoryRun,
-  JUDGE_FIELDS,
-  JUDGE_NAMES,
-  type NotCompared,
-  type PassRates,
-  type RateChange,
-  type RateEstimate,
-  type RunRef,
-  type ScorerRecord,
-  type SideState,
-  type TagRates,
+import type {
+  CaseFlip,
+  CheckFlip,
+  CompareOptions,
+  Comparison,
+  Difference,
+  DifferenceKind,
+  EvalComparison,
+  FlipKind,
+  GateRule,
+  NotCompared,
+  PassRates,
+  RateChange,
+  RunRef,
+  SideState,
+  TagRates,
 } from './types.js';
 import { changes, metricMeans, usageValues } from './usage.js';
-import { byStartTime, compareNames, SEPARATOR } from './util.js';
 import { ABSENT, difference, type Value } from './value.js';
 
 /** The runs of one eval that are in one series (see `groupSeries`), on each side. */

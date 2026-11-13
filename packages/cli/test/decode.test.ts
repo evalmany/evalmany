@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeEvent, InvalidEvent } from '../src/decode.js';
+import { decodeEvent, InvalidEvent } from '../src/read/decode.js';
 
 const common = { schemaVersion: 1, runId: 'r1', time: '2026-10-01T10:00:00.000Z' };
 const dataset = { id: 'tickets', hash: 'sha256:abc', size: 3 };

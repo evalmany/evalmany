@@ -1,6 +1,7 @@
 import { canonicalJson, isPlainObject } from '@trialkit/core/util';
-import { SHORT_HASH } from './format.js';
-import type { Difference, HistoryRun } from './types.js';
+import { SHORT_HASH } from '../format.js';
+import type { HistoryRun } from '../read/types.js';
+import type { Difference } from './types.js';
 import { difference, fieldValue, hashValue, longHash } from './value.js';
 
 /** The name in `by` for the hash of the whole config. A name `config.<path>` is a field of the config. */

@@ -1,7 +1,8 @@
 import { describeValue } from '@trialkit/core/util';
+import type { HistorySummary } from '../model/types.js';
+import type { Trials } from '../read/types.js';
 import { renderHtml } from './html.js';
 import { renderMarkdown } from './markdown.js';
-import type { HistorySummary, Trials } from './types.js';
 
 /**
  * Writes a summary as one self-contained HTML page (the default) or as GitHub-flavored Markdown.

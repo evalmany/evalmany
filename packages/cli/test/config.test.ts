@@ -19,7 +19,8 @@ import {
   renderReport,
   summarizeHistory,
 } from '../src/index.js';
-import { fieldText } from '../src/value.js';
+import { summaryRuns } from '../src/model/summary.js';
+import { fieldText } from '../src/model/value.js';
 import { type Sides, withClock } from './compare-history.js';
 import {
   CANDIDATE,
@@ -36,7 +37,7 @@ import {
   writeConfigSides,
   writeStarted,
 } from './config-history.js';
-import { useFixtures } from './fixtures.js';
+import { runOf, useFixtures } from './helpers.js';
 import { record } from './history.js';
 
 /** The rows of `spec/fixtures/config-hash.json`: the configs that every writer records, with their hashes. */
@@ -92,12 +93,6 @@ useFixtures('trialkit-config-', async (made) => {
   );
   hashOnly = await readHistory([redacted]);
 });
-
-function runOf(from: History, runId: string): HistoryRun {
-  const found = from.runs.find((run) => run.runId === runId);
-  if (!found) throw new Error(`run ${runId} was not read`);
-  return found;
-}
 
 /** `sha256:` and 12 hex digits of the hash of the config, then `…`: the label of a series by config. */
 const short = (config: Record<string, unknown>) => `${configHashOf(config).slice(0, 19)}…`;
@@ -642,7 +637,7 @@ describe('compareRuns: pairing by config names', () => {
 describe('the run pages of the HTML report', () => {
   /** The markup of the page of a run: the pages are in the order of the runs of the summary. */
   const pageOf = (page: string, summary: HistorySummary, runId: string): string => {
-    const runs = summary.evals.flatMap((e) => e.series.flatMap((s) => s.runs));
+    const runs = summaryRuns(summary);
     const anchor = `run-${runs.findIndex((run) => run.runId === runId)}`;
     const start = page.indexOf(`<section class="run-page" id="${anchor}">`);
     if (start < 0) throw new Error(`the report has no page ${anchor}`);
@@ -651,7 +646,7 @@ describe('the run pages of the HTML report', () => {
 
   async function report(from: History): Promise<{ page: string; summary: HistorySummary }> {
     const summary = summarizeHistory(from.runs, { by: ['env'] });
-    return { page: renderReport(summary, 'html', await readTrials(summary)), summary };
+    return { page: renderReport(summary, 'html', await readTrials(summaryRuns(summary))), summary };
   }
 
   it('shows the config of a run behind a click, with its hash and each field', async () => {

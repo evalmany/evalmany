@@ -1,6 +1,7 @@
 import { canonicalJson } from '@trialkit/core/util';
-import type { LabelChange, PolicyChange, RunPolicy } from './types.js';
-import { label } from './util.js';
+import type { RunPolicy } from '../read/types.js';
+import { label } from '../util.js';
+import type { LabelChange, PolicyChange } from './types.js';
 import { apart, labelValue } from './value.js';
 
 const POLICY_FIELDS = ['trials', 'verdict', 'earlyStop', 'errorRetries'] as const;

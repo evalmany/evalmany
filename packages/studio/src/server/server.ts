@@ -846,7 +846,7 @@ export async function startStudio(
       response,
       200,
       'text/html; charset=utf-8',
-      renderReport(summary, 'html', await readTrials(summary)),
+      renderReport(summary, 'html', await readTrials([found])),
     );
     return true;
   }

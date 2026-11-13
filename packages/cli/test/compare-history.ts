@@ -39,6 +39,9 @@ interface Judge {
 export const BASE_JUDGE: Judge = { template: 'classifier@1', model: 'fake:judge-a', rubric: 'v1' };
 export const HEAD_JUDGE: Judge = { template: 'classifier@2', model: 'fake:judge-b', rubric: 'v2' };
 
+/** The judge fields of a scorer whose scores recorded no judge. */
+export const NO_JUDGE = { template: [], model: [], promptHash: [] };
+
 /** The `sha256:` hash of a rubric, as a judge records it in `data.judge.promptHash`. */
 export function promptHash(rubric: string): string {
   return `sha256:${createHash('sha256').update(rubric, 'utf8').digest('hex')}`;

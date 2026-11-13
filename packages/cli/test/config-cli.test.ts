@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { main, USAGE } from '../src/cli.js';
+import { USAGE } from '../src/commands/args.js';
 import { compareRuns, type History, readHistory, renderComparison } from '../src/index.js';
 import { type Sides, withClock } from './compare-history.js';
 import {
@@ -17,7 +17,7 @@ import {
   writeConfigSides,
   writeStarted,
 } from './config-history.js';
-import { FIXTURE_LIMIT_MS, useFixtures } from './fixtures.js';
+import { cli, FIXTURE_LIMIT_MS, useFixtures } from './helpers.js';
 import { record, recordCutOff } from './history.js';
 
 let dir: string;
@@ -92,20 +92,6 @@ function valueId(name: string): string {
   const found = valueIds[name];
   if (found === undefined) throw new Error(`the fixture has no run of the value ${name}`);
   return found;
-}
-
-/** Runs `main` and keeps what it writes. */
-async function cli(...argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  const output = { stdout: '', stderr: '' };
-  const code = await main(argv, {
-    stdout: (text) => {
-      output.stdout += text;
-    },
-    stderr: (text) => {
-      output.stderr += text;
-    },
-  });
-  return { code, ...output };
 }
 
 /** `sha256:` and 12 hex digits of a hash, then `…`: how the reports show it. */

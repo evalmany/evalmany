@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { main, USAGE } from '../src/cli.js';
+import { main } from '../src/cli.js';
+import { USAGE } from '../src/commands/args.js';
 import { compareRuns, readHistory, renderComparison, summarizeHistory } from '../src/index.js';
+import { summaryRuns } from '../src/model/summary.js';
 import {
   type BudgetedIds,
   type MatrixIds,
@@ -23,7 +25,7 @@ import {
   writeScenario,
   writeUnlabeled,
 } from './compare-history.js';
-import { useFixtures } from './fixtures.js';
+import { builtBin, cli, useFixtures } from './helpers.js';
 import { record, recordCutOff, writeHistory } from './history.js';
 
 let dir: string;
@@ -48,20 +50,6 @@ useFixtures('trialkit-cli-', async (made) => {
   errors = await writeErrored(join(dir, 'errored'));
   unlabeled = await writeUnlabeled(join(dir, 'unlabeled'));
 });
-
-/** Runs `main` and keeps what it writes. */
-async function cli(...argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  const output = { stdout: '', stderr: '' };
-  const code = await main(argv, {
-    stdout: (text) => {
-      output.stdout += text;
-    },
-    stderr: (text) => {
-      output.stderr += text;
-    },
-  });
-  return { code, ...output };
-}
 
 describe('trialkit', () => {
   it('prints the usage for --help', async () => {
@@ -234,8 +222,7 @@ describe('trialkit', () => {
     const pages = (page: string) => page.match(/<section class="run-page"/g)?.length ?? 0;
     const { runs } = await readHistory([join(dir, 'history')]);
     const all = summarizeHistory(runs, { by: ['model'] });
-    const inWindow = (summary: typeof all) =>
-      summary.evals.flatMap((e) => e.series.flatMap((series) => series.runs)).length;
+    const inWindow = (summary: typeof all) => summaryRuns(summary).length;
 
     const html = (...flags: string[]) =>
       cli('report', join(dir, 'history'), '--by', 'model', ...flags).then(({ stdout }) => stdout);
@@ -293,7 +280,7 @@ describe('trialkit', () => {
   });
 
   it('runs as the built bin, and writes trialkit-report.html to the working directory', () => {
-    const bin = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
+    const bin = builtBin();
     const result = spawnSync(process.execPath, [bin, 'report', join(dir, 'history')], {
       cwd: dir,
       encoding: 'utf8',
@@ -328,7 +315,7 @@ describe('trialkit', () => {
       '2026-10-02T09:00:00.000Z',
     ],
   ])('reads --since as the README says: %s', (_name, since, zone, expected) => {
-    const bin = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
+    const bin = builtBin();
     const result = spawnSync(
       process.execPath,
       [bin, 'report', join(dir, 'history'), '--format=json', '--since', since],
@@ -670,7 +657,7 @@ describe('trialkit compare', () => {
   });
 
   it('runs as the built bin, and exits 1 for a regression', () => {
-    const bin = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
+    const bin = builtBin();
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [bin, 'compare', scenario.base, scenario.head, ...args], {
         encoding: 'utf8',
@@ -918,7 +905,7 @@ describe('trialkit --version', () => {
   });
 
   it('runs as the built bin', async () => {
-    const bin = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
+    const bin = builtBin();
     const result = spawnSync(process.execPath, [bin, '--version'], { encoding: 'utf8' });
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(`${await versionOfPackage()}\n`);

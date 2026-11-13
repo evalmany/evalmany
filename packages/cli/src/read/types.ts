@@ -1,0 +1,182 @@
+import type {
+  CaseOutcome,
+  CheckOutcome,
+  RunSummary,
+  Span,
+  TrialOutcome,
+  TrialPolicy,
+} from '@trialkit/core';
+import type { LogEntry } from '@trialkit/core/util';
+
+/** The trial policy of a run, as `RunStarted` records it: every field is set. */
+export type RunPolicy = Required<TrialPolicy>;
+
+/** Why a run stopped early: core writes `tokenBudget`, `signal` or `error`; a newer writer may add others. */
+export type StoppedBy = NonNullable<RunSummary['stoppedBy']> | (string & {});
+
+/** A pass rate with its 95% Wilson interval. */
+export interface RateEstimate {
+  passes: number;
+  n: number;
+  /** `passes / n`. */
+  rate: number;
+  low: number;
+  high: number;
+}
+
+/** One case of a run, from its `CaseStarted` and `CaseCompleted` events. */
+export interface CaseRecord {
+  caseId: string;
+  /** The tags of the case. Empty for a case that was skipped before it started. */
+  tags: string[];
+  outcome: CaseOutcome;
+  passes: number;
+  failures: number;
+  errors: number;
+  reason?: string;
+  /**
+   * `inputHash` of `CaseCompleted`: `sha256:` and the hash of the input of the case. Absent for a
+   * case that did not start, for a test body that never called `run`, and in a run that an earlier
+   * writer made.
+   */
+  inputHash?: string;
+}
+
+/** One set check of a run, from its `CheckCompleted` event. */
+export interface CheckRecord {
+  name: string;
+  outcome: CheckOutcome;
+  reason?: string;
+}
+
+/** The fields of `data.judge` that decide whether two judges compare. */
+export type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash';
+
+export const JUDGE_FIELDS: readonly JudgeField[] = [
+  'template',
+  'model',
+  'promptHash',
+  'settingsHash',
+];
+export const JUDGE_NAMES: Record<JudgeField, string> = {
+  template: 'template',
+  model: 'model',
+  promptHash: 'prompt hash',
+  settingsHash: 'settings hash',
+};
+
+/** The values of `data.judge` that a score carries. A field is set only when it is a string. */
+export type JudgeFields = Partial<Record<JudgeField, string>>;
+
+/** One score of a trial, from its `TrialCompleted` event. */
+export interface TrialScore {
+  name: string;
+  version: string;
+  value: number;
+  pass: boolean;
+  reason?: string;
+  judge: JudgeFields;
+}
+
+/** A completed trial, or a started trial with logs and no completion. */
+export interface TrialRecord {
+  /** The number of the trial in its case, from 1. */
+  trial: number;
+  /** Absent when no trial completion was recorded. */
+  outcome?: TrialOutcome;
+  /** Empty when no trial completion was recorded. */
+  scores: TrialScore[];
+  /** `<name>: <message>` of the error that ended the trial. In a `fail`: of what the task threw. */
+  error?: string;
+  /**
+   * The `run` attachment: the input of the task call and, when the task returned, its output. Absent
+   * when the trial has none: it ended before the call settled, or its writer did not record it.
+   */
+  run?: { input: unknown; output?: unknown };
+  /** Valid recorded spans in record order, or absent when not recorded. */
+  spans?: readonly Span[];
+  /** Valid log entries in sequence order. */
+  logs?: LogEntry[];
+}
+
+/** The trials of the runs, per run id and then per case id, in trial order. `readTrials` makes it. */
+export type Trials = ReadonlyMap<string, ReadonlyMap<string, readonly TrialRecord[]>>;
+
+/**
+ * What a run recorded about one scorer: the values that the scores of its trials carry. A list has
+ * one value, unless the run mixed values. Each list is sorted.
+ */
+export interface ScorerRecord {
+  name: string;
+  versions: string[];
+  /**
+   * The values of `data.judge` in the scores. A list is empty when no score has the field, except
+   * `settingsHash`: it is absent when no score carried one.
+   */
+  judge: Record<Exclude<JudgeField, 'settingsHash'>, string[]> & { settingsHash?: string[] };
+}
+
+/** One run, read from its events. */
+export interface HistoryRun {
+  runId: string;
+  evalName: string;
+  /** The time of `RunStarted`, ISO 8601. */
+  time: string;
+  labels: Record<string, string>;
+  /**
+   * The `config` of `RunStarted`: what the run was configured with (a JSON object). Absent when the
+   * run recorded none.
+   */
+  config?: Record<string, unknown>;
+  /** The `configHash` of `RunStarted`: `sha256:` and the hash of the canonical JSON of `config`. Absent when the run recorded none. */
+  configHash?: string;
+  dataset: { id: string; hash: string; size: number };
+  policy: RunPolicy;
+  /** True when the run has `RunCompleted`. A run without it stopped before the end. */
+  completed: boolean;
+  /**
+   * `summary.ok` of `RunCompleted`: false when a case or a set check failed or errored, or the run
+   * stopped early. Null for a run without `RunCompleted`.
+   */
+  ok: boolean | null;
+  /** `summary.stoppedBy` of `RunCompleted`. Absent when the run did not stop early, and for a run without `RunCompleted`. */
+  stoppedBy?: StoppedBy;
+  /** The file that holds the run. */
+  file: string;
+  /** The completed cases, in event order. */
+  cases: CaseRecord[];
+  /** The completed set checks, in event order. */
+  checks: CheckRecord[];
+  /** The number of completed cases per outcome. */
+  outcomes: Record<CaseOutcome, number>;
+  /** `pass / (pass + fail)` over the cases. Null when no case passed or failed. */
+  casePassRate: RateEstimate | null;
+  /** `Σ passes / Σ (passes + failures)` over the cases that passed or failed. Null when there is none. */
+  trialPassRate: RateEstimate | null;
+  /** The trials that ended in `error` (`Σ errors` over the cases). */
+  errors: number;
+  /** The number of `TrialCompleted` events. */
+  trials: number;
+  /** Token usage, summed over the trials. Null when no trial recorded usage. */
+  tokens: { input: number; output: number; cached?: number; reasoning?: number } | null;
+  /** Complete cost in USD, or null when any trial's cost is unknown. */
+  cost?: number | null;
+  /** Usage attributed to scorers, when recorded. */
+  scorerTokens?: number | null;
+  scorerCost?: number | null;
+  /** Recorded trial metric values, grouped by their unit-less names. */
+  metrics?: Record<string, number[]>;
+  /** The mean trial duration in ms. Null when the run has no trials. */
+  meanTrialMs: number | null;
+  /** The score values per scorer, keyed by `<name>@<version>`, in event order. */
+  scores: Record<string, number[]>;
+  /** The scorers of the run, sorted by name. */
+  scorers: ScorerRecord[];
+}
+
+/** The runs read from JSON Lines files. */
+export interface History {
+  runs: HistoryRun[];
+  /** The files and lines that were skipped, and why. */
+  warnings: string[];
+}

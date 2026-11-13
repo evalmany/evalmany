@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { type EvalCase, type EvalDefinition, runEval, type Scorer } from '@trialkit/core';
 import { jsonlFile } from '@trialkit/core/node';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { decodeRunAttachment } from '../src/decode.js';
 import {
   type CaseRecord,
   type History,
@@ -14,9 +13,11 @@ import {
   type TrialRecord,
   type Trials,
 } from '../src/index.js';
-import { caseList } from '../src/run-cases.js';
+import { summaryRuns } from '../src/model/summary.js';
+import { decodeRunAttachment } from '../src/read/decode.js';
+import { caseList } from '../src/render/run-cases.js';
 import { withClock } from './compare-history.js';
-import { FIXTURE_LIMIT_MS, useFixtures } from './fixtures.js';
+import { FIXTURE_LIMIT_MS, useFixtures } from './helpers.js';
 import { COMPLETED_SUMMARY, recordCutOff } from './history.js';
 
 const TONE_HASH = `sha256:${'ab'.repeat(32)}`;
@@ -178,7 +179,7 @@ it('replaces an oversized HTML summary with a bounded notice', () => {
 
 describe('readTrials', () => {
   it('reads each trial of a case: outcome, scores with reasons and judge, and the call of the task', async () => {
-    const trials = await readTrials(summary());
+    const trials = await readTrials(summaryRuns(summary()));
 
     const flaky = trials.get(newer)?.get('flaky');
     const score = (value: 0 | 1, got: string) => ({
@@ -216,7 +217,7 @@ describe('readTrials', () => {
   });
 
   it('keeps the error of a trial, and no output when the task threw', async () => {
-    const trials = (await readTrials(summary())).get(newer);
+    const trials = (await readTrials(summaryRuns(summary()))).get(newer);
 
     // A failure that the task threw: no score ran, and the trial has the error and the input only.
     expect(trials?.get('threw')).toStrictEqual([
@@ -248,7 +249,7 @@ describe('readTrials', () => {
   });
 
   it('has no trial for a case that did not run', async () => {
-    const trials = (await readTrials(summary())).get(newer);
+    const trials = (await readTrials(summaryRuns(summary()))).get(newer);
 
     expect(trials?.has('skip')).toBe(false);
     expect([...(trials?.keys() ?? [])].sort()).toEqual([
@@ -263,15 +264,15 @@ describe('readTrials', () => {
   });
 
   it('reads the runs in the window only', async () => {
-    const all = await readTrials(summary());
+    const all = await readTrials(summaryRuns(summary()));
     expect([...all.keys()].sort()).toEqual([newer, older].sort());
 
-    const latest = await readTrials(summary({ last: 1 }));
+    const latest = await readTrials(summaryRuns(summary({ last: 1 })));
     expect([...latest.keys()]).toEqual([newer]);
   });
 
   it('reads nothing for a summary without runs', async () => {
-    expect((await readTrials(summarizeHistory([]))).size).toBe(0);
+    expect((await readTrials(summaryRuns(summarizeHistory([])))).size).toBe(0);
   });
 
   it('leaves out the call of a trial whose attachment is missing or not valid', async () => {
@@ -293,7 +294,9 @@ describe('readTrials', () => {
     await writeFile(join(odd, `triage.${newer}.jsonl`), `${edited.join('\n')}\n`);
 
     const read = await readHistory([odd]);
-    const trials = (await readTrials(summarizeHistory(read.runs, { by: ['model'] }))).get(newer);
+    const trials = (
+      await readTrials(summaryRuns(summarizeHistory(read.runs, { by: ['model'] })))
+    ).get(newer);
 
     expect(read.warnings).toEqual([]);
     const flaky = trials?.get('flaky') ?? [];
@@ -322,7 +325,7 @@ describe('readTrials', () => {
     await writeFile(join(broken, `triage.${older}.jsonl`), `${damaged.join('\n')}\n`);
 
     const read = await readHistory([broken]);
-    const trials = await readTrials(summarizeHistory(read.runs, { by: ['model'] }));
+    const trials = await readTrials(summaryRuns(summarizeHistory(read.runs, { by: ['model'] })));
 
     expect(read.warnings).toHaveLength(1);
     expect(read.warnings[0]).toContain(`line ${at + 1}: TrialCompleted: invalid outcome; skipped`);
@@ -459,7 +462,7 @@ describe('the pages of the HTML report', () => {
   let page: string;
 
   beforeAll(async () => {
-    trials = await readTrials(summary());
+    trials = await readTrials(summaryRuns(summary()));
     page = renderReport(summary(), 'html', trials);
   }, FIXTURE_LIMIT_MS);
 
@@ -548,7 +551,7 @@ describe('the pages of the HTML report', () => {
   it('writes a page for each run of the window only', async () => {
     const latest = summary({ last: 1 });
 
-    const window = renderReport(latest, 'html', await readTrials(latest));
+    const window = renderReport(latest, 'html', await readTrials(summaryRuns(latest)));
 
     expect(pageIds(window)).toEqual(['run-0']);
     expect(pageOf(window, 'run-0')).toContain(newer);
@@ -567,7 +570,7 @@ describe('the pages of the HTML report', () => {
     const read = await readHistory([cutOff]);
     const incomplete = summarizeHistory(read.runs, { by: ['model'] });
 
-    const html = renderReport(incomplete, 'html', await readTrials(incomplete));
+    const html = renderReport(incomplete, 'html', await readTrials(summaryRuns(incomplete)));
 
     const text = visibleText(pageOf(html, 'run-0'));
     expect(text).toContain('incomplete');
@@ -657,7 +660,7 @@ describe('escaping', () => {
     const read = await readHistory([nasty]);
     const nastySummary = summarizeHistory(read.runs);
 
-    const html = renderReport(nastySummary, 'html', await readTrials(nastySummary));
+    const html = renderReport(nastySummary, 'html', await readTrials(summaryRuns(nastySummary)));
 
     expect(html).not.toMatch(/<img/);
     expect(html).not.toMatch(/<script/);

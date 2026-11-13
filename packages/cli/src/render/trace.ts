@@ -1,11 +1,17 @@
 import type { Span } from '@trialkit/core';
 import type { LogEntry } from '@trialkit/core/util';
+import type { TrialRecord } from '../read/types.js';
+import { escapeMarkdown } from './document.js';
+import {
+  clip,
+  HTML_BYTES,
+  MARKDOWN_BYTES,
+  MARKDOWN_TRACE_ROWS,
+  shortText,
+  TRIAL_BYTES,
+} from './limits.js';
 import { type Html, html } from './markup.js';
-import type { TrialRecord } from './types.js';
 
-const TRIAL_BYTES = 256 * 1024;
-const REPORT_BYTES = 10 * 1024 * 1024;
-const MARKDOWN_BYTES = 64 * 1024;
 const encoder = new TextEncoder();
 
 export interface TraceBudget {
@@ -16,7 +22,7 @@ export interface TraceBudget {
 }
 
 export function traceBudget(): TraceBudget {
-  return { remaining: REPORT_BYTES - 256, ordinal: 0, omittedSpans: 0, omittedLogs: 0 };
+  return { remaining: HTML_BYTES - 256, ordinal: 0, omittedSpans: 0, omittedLogs: 0 };
 }
 
 interface Row {
@@ -71,57 +77,11 @@ function selected(span: Span): string[] {
 function valueText(value: unknown): string {
   return typeof value === 'string' ? value : (JSON.stringify(value) ?? 'null');
 }
-const ESCAPED_BYTES: Record<string, number> = { '&': 5, '<': 4, '>': 4, '"': 6, "'": 5 };
-
-function utf8Size(char: string): number {
-  const point = char.codePointAt(0) ?? 0;
-  if (point <= 0x7f) return 1;
-  if (point <= 0x7ff) return 2;
-  return point <= 0xffff ? 3 : 4;
-}
-
-export function preview(text: string, limit: number): { text: string; clipped: boolean } {
-  let end = 0;
-  let count = 0;
-  for (const char of text) {
-    if (count === limit) return { text: text.slice(0, end), clipped: true };
-    end += char.length;
-    count++;
-  }
-  return { text, clipped: false };
-}
-
-/** Limit escaped value bytes, so markup expansion cannot evade the value limit. */
-export function bounded(text: string, maxBytes: number): { text: string; omitted: number } {
-  let used = 0;
-  let end = 0;
-  let omitted = 0;
-  let clipped = false;
-  for (const char of text) {
-    if (clipped) {
-      omitted++;
-      continue;
-    }
-    const size = ESCAPED_BYTES[char] ?? utf8Size(char);
-    if (used + size > maxBytes) {
-      omitted++;
-      clipped = true;
-      continue;
-    }
-    used += size;
-    end += char.length;
-  }
-  return { text: text.slice(0, end), omitted };
-}
-
+/** A recorded value: its preview with the whole value behind a click when it is long (see `clip`). */
 function renderValue(value: unknown): Html {
-  const text = valueText(value);
-  const limited = bounded(text, 4096);
-  const part = preview(limited.text, 300);
-  const suffix =
-    limited.omitted > 0 ? ` (${limited.omitted} characters omitted; see source JSONL)` : '';
-  if (!part.clipped) return html`<span class="trace-value">${limited.text}${suffix}</span>`;
-  return html`<details class="trace-value"><summary>${part.text}…</summary><span>${limited.text}${suffix}</span></details>`;
+  const { whole, preview } = clip(valueText(value));
+  if (preview === undefined) return html`<span class="trace-value">${whole}</span>`;
+  return html`<details class="trace-value"><summary>${preview}</summary><span>${whole}</span></details>`;
 }
 
 function times(span: Span): string {
@@ -136,8 +96,7 @@ function times(span: Span): string {
 function spanRow({ span, depth }: Row, ordinal: number): Html {
   const keys = selected(span);
   const remaining = Object.keys(span.attributes).filter((key) => !keys.includes(key));
-  const name = preview(span.name, 300);
-  return html`<details class="trace-step" id="trace-${ordinal}" style="margin-left:${Math.min(depth, 20) * 12}px"><summary>${kind(span)} ${name.text}${name.clipped ? '…' : ''} · ${span.status}</summary>
+  return html`<details class="trace-step" id="trace-${ordinal}" style="margin-left:${Math.min(depth, 20) * 12}px"><summary>${kind(span)} ${shortText(span.name)} · ${span.status}</summary>
 <div>Name: ${renderValue(span.name)}</div><div>Span id: ${renderValue(span.spanId)} · Parent: ${span.parentSpanId === undefined ? 'none' : renderValue(span.parentSpanId)}</div><div>${times(span)}</div>
 ${keys.map((key) => html`<div>${key}: ${Object.hasOwn(span.attributes, key) ? renderValue(span.attributes[key]) : 'Not recorded'}</div>`)}
 ${remaining.length > 0 && html`<details><summary>Other attributes</summary>${remaining.map((key) => html`<div>${renderValue(key)}: ${renderValue(span.attributes[key])}</div>`)}</details>`}</details>`;
@@ -194,14 +153,8 @@ export function traceHtml(trial: TrialRecord, budget: TraceBudget): Html {
   return wrapper;
 }
 
-/** Escapes Markdown syntax and flattens line breaks. */
-export function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_[\]<>|#~&]/g, '\\$&').replace(/\s*[\r\n]+\s*/g, ' ');
-}
-
 function short(value: unknown): string {
-  const part = preview(valueText(value), 300);
-  return escapeMarkdown(part.clipped ? `${part.text}…` : part.text);
+  return escapeMarkdown(shortText(valueText(value)));
 }
 
 export interface MarkdownTraceBudget {
@@ -224,8 +177,11 @@ export function traceMarkdown(trial: TrialRecord, budget: MarkdownTraceBudget): 
     lines.push(line);
     return true;
   };
-  const shownSpans = appendMarkdown(spanRows.slice(0, 20).map(spanMarkdownRow), add);
-  const shownLogs = appendMarkdown(logs.slice(0, 20).map(logMarkdownRow), add);
+  const shownSpans = appendMarkdown(
+    spanRows.slice(0, MARKDOWN_TRACE_ROWS).map(spanMarkdownRow),
+    add,
+  );
+  const shownLogs = appendMarkdown(logs.slice(0, MARKDOWN_TRACE_ROWS).map(logMarkdownRow), add);
   if (
     spanRows.length > shownSpans &&
     !add(`- ${spanRows.length - shownSpans} span(s) omitted; see source JSONL.`, 0)

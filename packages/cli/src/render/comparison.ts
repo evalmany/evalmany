@@ -1,6 +1,4 @@
 import { describeValue } from '@trialkit/core/util';
-import { byText } from './config.js';
-import { type Block, writeMarkdown, writeText } from './document.js';
 import {
   caseText,
   evalText,
@@ -10,9 +8,9 @@ import {
   shortHashes,
   signedPoints,
   timeText,
-} from './format.js';
-import { unpairedRegression } from './gate.js';
-import { earlyStopWarning, trialRateFell } from './rates.js';
+} from '../format.js';
+import { byText } from '../model/config.js';
+import { trialRateFell, unpairedRegression } from '../model/gate.js';
 import type {
   CaseFlip,
   CheckFlip,
@@ -22,13 +20,14 @@ import type {
   GateRule,
   NotCompared,
   PassRates,
-  RateEstimate,
   RunRef,
-} from './types.js';
-import { numberText } from './usage.js';
+} from '../model/types.js';
+import { numberText } from '../model/usage.js';
+import { earlyStopWarning } from '../rates.js';
+import type { RateEstimate } from '../read/types.js';
+import { type Block, writeMarkdown, writeText } from './document.js';
+import { MAX_FLIP_ROWS } from './limits.js';
 
-/** Per eval, the flips that get a table row; one more row counts the rest. */
-const MAX_FLIP_ROWS = 20;
 /** The case ids that a sentence lists; one more word counts the rest. */
 const MAX_LISTED_IDS = 5;
 

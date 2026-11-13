@@ -1,6 +1,7 @@
-export { compareRuns } from './compare.js';
-export { renderComparison } from './compare-render.js';
-export { readHistory, readTrials } from './history.js';
-export { renderReport } from './report-render.js';
-export { summarizeHistory } from './summary.js';
-export type * from './types.js';
+export { compareRuns } from './model/compare.js';
+export { summarizeHistory } from './model/summary.js';
+export type * from './model/types.js';
+export { readHistory, readTrials } from './read/history.js';
+export type * from './read/types.js';
+export { renderComparison } from './render/comparison.js';
+export { renderReport } from './render/report.js';

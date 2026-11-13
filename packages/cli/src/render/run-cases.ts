@@ -1,17 +1,15 @@
-import { caseText, plural, shortHashes } from './format.js';
-import { type Html, html } from './markup.js';
-import { bounded, preview, type TraceBudget, traceBudget, traceHtml } from './trace.js';
+import { caseText, plural, shortHashes } from '../format.js';
 import {
   type CaseRecord,
   JUDGE_FIELDS,
   JUDGE_NAMES,
   type TrialRecord,
   type TrialScore,
-} from './types.js';
-import { compareNames } from './util.js';
-
-/** A text with more characters than this shows its start behind a click. */
-const PREVIEW_CHARS = 300;
+} from '../read/types.js';
+import { compareNames } from '../util.js';
+import { clip } from './limits.js';
+import { type Html, html } from './markup.js';
+import { type TraceBudget, traceBudget, traceHtml } from './trace.js';
 
 /**
  * The cases of a run, by case id, each with its trials: the input and output of the task call, the
@@ -94,23 +92,21 @@ export function valueText(value: unknown): string {
 }
 
 /**
- * A text from the history. A short one shows as it is. A long one shows a bounded preview behind
- * a click, with a pointer to JSONL when the value was clipped.
+ * A text from the history. A short one shows as it is. A long one shows its preview, and the
+ * whole text (cut as `clip` cuts it) behind a click.
  */
 export function clipped(text: string, budget?: TraceBudget): Html {
   if (budget && budget.remaining < 128) return html`<span>Value omitted; see source JSONL.</span>`;
   if (text === '') return html`<span class="muted">(empty)</span>`;
-  const limited = bounded(text, 4096);
-  const part = preview(limited.text, PREVIEW_CHARS);
-  const suffix =
-    limited.omitted > 0 ? ` (${limited.omitted} characters omitted; see source JSONL)` : '';
-  const disclosure = limited.omitted > 0 ? 'preview of' : 'all';
-  const result = part.clipped
-    ? html`<details class="clip">
-<summary><span class="preview text">${part.text}…</span><span class="more">Show ${disclosure} ${plural(text.length, 'character')}</span><span class="less">Show less</span></summary>
-<div class="text">${limited.text}${suffix}</div>
-</details>`
-    : html`<div class="text">${limited.text}${suffix}</div>`;
+  const { whole, preview, omitted } = clip(text);
+  const disclosure = omitted > 0 ? 'preview of' : 'all';
+  const result =
+    preview === undefined
+      ? html`<div class="text">${whole}</div>`
+      : html`<details class="clip">
+<summary><span class="preview text">${preview}</span><span class="more">Show ${disclosure} ${plural(text.length, 'character')}</span><span class="less">Show less</span></summary>
+<div class="text">${whole}</div>
+</details>`;
   if (budget) {
     const bytes = new TextEncoder().encode(result.text).byteLength;
     if (bytes > budget.remaining) return html`<span>Value omitted; see source JSONL.</span>`;

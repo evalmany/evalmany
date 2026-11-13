@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import {
+  type CaseRecord,
   type History,
   type HistoryRun,
   type HistorySummary,
@@ -10,7 +11,7 @@ import {
   type SeriesSummary,
   summarizeHistory,
 } from '../src/index.js';
-import { useFixtures } from './fixtures.js';
+import { runOf, useFixtures } from './helpers.js';
 import { OTHER_EVAL, type RunIds, writeHistory } from './history.js';
 
 let dir: string;
@@ -29,16 +30,10 @@ function seriesOf(summary: HistorySummary): Record<string, SeriesSummary> {
   return Object.fromEntries((classify?.series ?? []).map((series) => [series.name, series]));
 }
 
-function run(runId: string) {
-  const found = history.runs.find((r) => r.runId === runId);
-  if (!found) throw new Error(`run ${runId} was not read`);
-  return found;
-}
-
 const counts = (bins: readonly { count: number }[]) => bins.map((bin) => bin.count);
 describe('bounded Markdown reports', () => {
   it('keeps every eval table before source and trace evidence', () => {
-    const template = run(ids.a1);
+    const template = runOf(history, ids.a1);
     const many = Array.from({ length: 450 }, (_, index) => ({
       ...template,
       evalName: 'a-many',
@@ -59,7 +54,7 @@ describe('bounded Markdown reports', () => {
     expect(markdown.slice(markdown.indexOf('### c-plain'))).toContain('| Series |');
   });
   it('reserves table space for later evals when the first has many series', () => {
-    const template = run(ids.a1);
+    const template = runOf(history, ids.a1);
     const many = Array.from({ length: 700 }, (_, index) => ({
       ...template,
       evalName: 'a-wide',
@@ -77,7 +72,7 @@ describe('bounded Markdown reports', () => {
     expect(markdown).toContain('omitted');
   });
   it('keeps a table when an eval name alone exceeds its share', () => {
-    const template = run(ids.a1);
+    const template = runOf(history, ids.a1);
     const summary = summarizeHistory([
       { ...template, evalName: 'a'.repeat(80_000), runId: 'huge-name' },
       { ...template, evalName: 'z-later', runId: 'later-name' },
@@ -91,7 +86,7 @@ describe('bounded Markdown reports', () => {
 
   it('keeps the sole table when its eval name exceeds the report limit', () => {
     const summary = summarizeHistory([
-      { ...run(ids.a1), evalName: 'a'.repeat(80_000), runId: 'huge-name' },
+      { ...runOf(history, ids.a1), evalName: 'a'.repeat(80_000), runId: 'huge-name' },
     ]);
     const markdown = renderReport(summary, 'markdown');
     expect(new TextEncoder().encode(markdown).byteLength).toBeLessThanOrEqual(64 * 1024);
@@ -101,7 +96,7 @@ describe('bounded Markdown reports', () => {
 
   it('escapes an incomplete run id instead of allowing Markdown links', () => {
     const dangerous = 'id` [link](https://example.invalid)\nnext';
-    const summary = summarizeHistory([{ ...run(ids.b3), runId: dangerous }]);
+    const summary = summarizeHistory([{ ...runOf(history, ids.b3), runId: dangerous }]);
     const markdown = renderReport(summary, 'markdown');
     expect(markdown).not.toContain('` [link](https://example.invalid)');
     expect(markdown).toContain('\\[link\\]');
@@ -112,9 +107,9 @@ describe('bounded Markdown reports', () => {
 describe('readHistory', () => {
   it('reads each run once, also from nested directories, and skips other files', () => {
     expect(history.runs.map((r) => r.runId).sort()).toEqual(Object.values(ids).sort());
-    expect(run(ids.a1).file).toBe(join(dir, `classify.${ids.a1}.jsonl`));
+    expect(runOf(history, ids.a1).file).toBe(join(dir, `classify.${ids.a1}.jsonl`));
     // The file holds the run twice; the second copy is skipped.
-    expect(run(ids.other)).toMatchObject({
+    expect(runOf(history, ids.other)).toMatchObject({
       evalName: OTHER_EVAL,
       cases: [{ caseId: 'only' }],
       trials: 3,
@@ -123,7 +118,7 @@ describe('readHistory', () => {
 
   it('warns about invalid lines and files, a cut-off last line, orphan events and copies', () => {
     const at = (name: string) => join(dir, name);
-    const otherFile = run(ids.other).file;
+    const otherFile = runOf(history, ids.other).file;
     const second = (line: number) =>
       `${otherFile}: line ${line}: an event after RunCompleted of run ${ids.other}; skipped`;
     expect(history.warnings).toHaveLength(10);
@@ -151,7 +146,7 @@ describe('readHistory', () => {
   });
 
   it('computes the rates with Wilson intervals, errors, tokens and scores of a run', () => {
-    const a2 = run(ids.a2);
+    const a2 = runOf(history, ids.a2);
     expect(a2).toMatchObject({
       evalName: 'classify',
       time: '2026-10-02T10:00:00.000Z',
@@ -189,7 +184,7 @@ describe('readHistory', () => {
   });
 
   it('keeps the cases of a run whose file is cut off, and flags it as incomplete', () => {
-    expect(run(ids.b3)).toMatchObject({
+    expect(runOf(history, ids.b3)).toMatchObject({
       completed: false,
       ok: null,
       cases: [{ caseId: 'a', outcome: 'pass' }],
@@ -198,8 +193,8 @@ describe('readHistory', () => {
 
   it('reads ok from the summary of RunCompleted; no run of the history stopped early', () => {
     // C1 passes its only case. A2 has cases that failed or errored.
-    expect(run(ids.c1).ok).toBe(true);
-    expect(run(ids.a2).ok).toBe(false);
+    expect(runOf(history, ids.c1).ok).toBe(true);
+    expect(runOf(history, ids.a2).ok).toBe(false);
     for (const { stoppedBy } of history.runs) expect(stoppedBy).toBeUndefined();
   });
 
@@ -240,7 +235,7 @@ describe('summarizeHistory', () => {
   });
 
   it('marks a change between no label, the label "-" and an empty label', () => {
-    const before = run(ids.a1);
+    const before = runOf(history, ids.a1);
     const summaryOf = (labels: Record<string, string>[]) =>
       summarizeHistory(
         labels.map((own, index) => ({
@@ -279,7 +274,7 @@ describe('summarizeHistory', () => {
   // A run whose file is cut off can hold a half-written state, so it is no base for a change. The
   // run after it is compared with the run before it.
   it('compares a run with the previous completed run, and skips an incomplete run between them', () => {
-    const before = run(ids.a1);
+    const before = runOf(history, ids.a1);
     const at = (runId: string, hour: number, fields: Partial<HistoryRun>): HistoryRun => ({
       ...before,
       runId,
@@ -335,7 +330,7 @@ describe('summarizeHistory', () => {
       errorRetries: 0,
     });
     // The same policy with its keys in another order, and an equal verdict object, is no change.
-    const c2 = run(ids.c2);
+    const c2 = runOf(history, ids.c2);
     const same = {
       ...c2,
       runId: 'same-policy',
@@ -453,14 +448,14 @@ describe('renderReport as Markdown', () => {
     const text = renderReport(summarizeHistory(history.runs, { by: ['model'] }), 'markdown');
     expect(text).toContain('### classify');
     expect(text).toContain('### \\<other \\& "eval"\\>');
-    // Trial pass rates: A1 8/12, A2 5/9, A3 11/15; B1 and B2 10/12.
+    // Trial pass rates: A1 8/12, A2 5/9, A3 11/15; B1 and B2 10/12. The fake clock makes every trial 0 ms.
     expect(text).toContain(
-      `| model-a | p@2 | 3 | 80.0% (${interval(4, 5)}) | 73.3% (${interval(11, 15)}) | \`▆▅▆\` | 0 | 2026-10-03 10:00 · 0123456 · ⚠ dataset changed | dataset changed at 2026-10-03 10:00; prompt changed to p@2 at 2026-10-03 10:00 |`,
+      `| model-a | p@2 | 3 | 4 pass, 1 fail | 80.0% (${interval(4, 5)}) | 73.3% (${interval(11, 15)}) | \`▆▅▆\` | 0 | 0 ms | 2026-10-03 10:00 · 0123456 · ⚠ dataset changed | dataset changed at 2026-10-03 10:00; prompt changed to p@2 at 2026-10-03 10:00 |`,
     );
     // C2 has 5 trials and needs 4 passes; C1 had 3 trials and a majority verdict.
     const policy = 'policy changed: trials 3 → 5, verdict majority → at least 4';
     expect(text).toContain(
-      `| model-c | p@1 | 2 | 100.0% (${interval(1, 1)}) | 80.0% (${interval(4, 5)}) | \`█▇\` | 0 | 2026-10-02 12:00 · ⚠ ${policy} | ${policy} at 2026-10-02 12:00 |`,
+      `| model-c | p@1 | 2 | 1 pass | 100.0% (${interval(1, 1)}) | 80.0% (${interval(4, 5)}) | \`█▇\` | 0 | 0 ms | 2026-10-02 12:00 · ⚠ ${policy} | ${policy} at 2026-10-02 12:00 |`,
     );
     expect(text).toMatch(/\| model-b \| p@1 \| 2 \(\+1 incomplete\) \|.*\| `▇▇` \|/);
     expect(text).toContain('| model-a | b | fail (1/3) | pass (3/3) |');
@@ -487,7 +482,7 @@ describe('renderReport as Markdown', () => {
   });
 
   it('shows only known usage columns and keeps missing values unknown', () => {
-    const source = run(ids.a1);
+    const source = runOf(history, ids.a1);
     const text = renderReport(
       summarizeHistory(
         [
@@ -523,7 +518,7 @@ describe('renderReport as Markdown', () => {
   });
 
   it('lists metric means only for series that recorded metrics', () => {
-    const source = run(ids.a1);
+    const source = runOf(history, ids.a1);
     const { metrics: _metrics, ...withoutMetrics } = source;
     const text = renderReport(
       summarizeHistory(
@@ -550,6 +545,116 @@ describe('renderReport as Markdown', () => {
   });
 });
 
+describe('renderReport: the same facts in HTML and Markdown', () => {
+  const sortedTables = (tables: string[][][]) => tables.map((t) => JSON.stringify(t)).sort();
+
+  it('shows the same tables in both: latest runs, usage, flips and incomplete runs', () => {
+    const summary = summarizeHistory(history.runs, { by: ['model'] });
+    const markdown = renderReport(summary, 'markdown');
+    const page = renderReport(summary, 'html');
+    const tables = markdownTables(markdown);
+    // The latest runs of each eval come first. Then the other eval has usage, and classify has
+    // usage, flips and incomplete runs. The last column of each table tells it.
+    expect(tables.map(([header]) => header?.at(-1))).toEqual([
+      'Latest run (UTC)',
+      'Changes in the window',
+      'Tokens out',
+      'Tokens out',
+      'Reason (latest)',
+      'Completed cases',
+    ]);
+    expect(sortedTables(htmlTables(page))).toEqual(sortedTables(tables));
+    // HTML adds the counts of each rate to the same cells: the latest run of model-a passed 4 of 5
+    // cases and 11 of 15 trials.
+    const shared = htmlTableCells(page).flat(2).join('\n');
+    expect(shared).toContain('<span class="muted" title="4 of 5 cases passed">4/5</span>');
+    expect(shared).toContain('<span class="muted" title="11 of 15 trials passed">11/15</span>');
+    for (const text of [markdown, page]) {
+      // The other eval has one run, so no series of it has flips.
+      expect(text).toContain('No series has two completed runs to compare.');
+      expect(text).toContain('Trend: the trial pass rate of each completed run in the window');
+    }
+  });
+
+  it('colors each series as in the legend, and shows the counts of each rate in the run list', () => {
+    const page = renderReport(
+      summarizeHistory(
+        history.runs.filter(
+          ({ evalName, labels: { model } }) =>
+            evalName === 'classify' && (model === 'model-a' || model === 'model-b'),
+        ),
+        { by: ['model'] },
+      ),
+      'html',
+    );
+    const keyed =
+      /<span class="series"><svg class="key ([^"]+)"[^>]*>[\s\S]*?<\/svg><span>([^<]*)<\/span><\/span>/g;
+    const keys = (markup: string) =>
+      [...markup.matchAll(keyed)].map(([, key = '', name = '']): [string, string] => [name, key]);
+    const legendStart = page.indexOf('<ul class="legend">');
+    const legend = new Map(keys(page.slice(legendStart, page.indexOf('</ul>', legendStart))));
+    expect([...legend.keys()]).toEqual(['model-a', 'model-b']);
+    expect(new Set(legend.values()).size).toBe(2);
+    // Each row of the tables that Markdown has too: 2 latest runs, 2 usage rows, 3 flips and 1
+    // incomplete run.
+    const rows = htmlTableCells(page).flatMap((table) =>
+      table.slice(1).map(([series = '']) => series),
+    );
+    expect(rows).toHaveLength(8);
+    for (const cell of rows) {
+      const [name = '', key] = keys(cell)[0] ?? [];
+      expect(key).toBeDefined();
+      expect(key).toBe(legend.get(name));
+    }
+    // The list of all runs: A3 of model-a passed 11 of 15 trials.
+    const listStart = page.indexOf('<summary>All ');
+    const runList = page.slice(listStart, page.indexOf('</details>', listStart));
+    expect(runList).toContain(
+      `title="11 of 15 trials passed">11/15</span><br><span class="muted">${interval(11, 15)}</span>`,
+    );
+  });
+
+  it('shows at most 20 flips of a series in both, with the reason cut at 300 characters', () => {
+    const template = runOf(history, ids.c1);
+    const ids25 = Array.from({ length: 25 }, (_, i) => `case-${String(i + 1).padStart(2, '0')}`);
+    const verdict = (caseId: string, passed: boolean, reason?: string): CaseRecord => ({
+      caseId,
+      tags: [],
+      outcome: passed ? 'pass' : 'fail',
+      passes: passed ? 3 : 0,
+      failures: passed ? 0 : 3,
+      errors: 0,
+      ...(reason !== undefined && { reason }),
+    });
+    const before: HistoryRun = {
+      ...template,
+      runId: 'before',
+      time: '2026-10-05T01:00:00.000Z',
+      cases: ids25.map((id) => verdict(id, true)),
+      outcomes: { pass: 25, fail: 0, error: 0, skip: 0, xfail: 0, xpass: 0 },
+    };
+    const after: HistoryRun = {
+      ...before,
+      runId: 'after',
+      time: '2026-10-05T02:00:00.000Z',
+      cases: ids25.map((id, i) => verdict(id, false, i === 0 ? 'x'.repeat(400) : `wrong ${i}`)),
+      outcomes: { pass: 0, fail: 25, error: 0, skip: 0, xfail: 0, xpass: 0 },
+      metrics: { quality: [0.5, 1] },
+    };
+    const summary = summarizeHistory([before, after], { by: [] });
+    const tables = markdownTables(renderReport(summary, 'markdown'));
+    expect(sortedTables(htmlTables(renderReport(summary, 'html')))).toEqual(sortedTables(tables));
+    const flips = tables.find(([header]) => header?.includes('Reason (latest)')) ?? [];
+    expect(flips).toHaveLength(22);
+    expect(flips[1]).toEqual(['all', 'case-01', 'pass (3/3)', 'fail (0/3)', `${'x'.repeat(300)}…`]);
+    expect(flips.at(-1)).toEqual(['all', '… 5 more', '', '', '']);
+    expect(tables).toContainEqual([
+      ['Series', 'Metric means'],
+      ['all', 'quality: 0.75'],
+    ]);
+  });
+});
+
 describe('renderReport', () => {
   it('writes HTML by default, and rejects a format that it cannot write', () => {
     const summary = summarizeHistory(history.runs, { by: ['model'] });
@@ -564,4 +669,58 @@ describe('renderReport', () => {
 function interval(passes: number, n: number): string {
   const { low, high } = wilson(passes, n);
   return `${(low * 100).toFixed(1)}–${(high * 100).toFixed(1)}%`;
+}
+
+/** Each table of a Markdown text: its header and its rows, each cell as the text that it shows. */
+function markdownTables(text: string): string[][][] {
+  const tables: string[][][] = [];
+  let table: string[][] | undefined;
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('| ')) {
+      table = undefined;
+      continue;
+    }
+    if (/^\| (:--|--:)( \| (:--|--:))* \|$/.test(line)) continue;
+    if (!table) {
+      table = [];
+      tables.push(table);
+    }
+    table.push(
+      line
+        .slice(2, -2)
+        .split(/(?<!\\) \| /)
+        .map((cell) => cell.replace(/^`(.*)`$/, '$1').replace(/\\(.)/g, '$1')),
+    );
+  }
+  return tables;
+}
+
+/** The markup of each cell of each table of the report part of an HTML page, except the list of all runs. */
+function htmlTableCells(page: string): string[][][] {
+  const end = page.indexOf('<section class="run-page"');
+  const report = (end < 0 ? page : page.slice(0, end)).replace(/<details[\s\S]*?<\/details>/g, '');
+  return [...report.matchAll(/<table>([\s\S]*?)<\/table>/g)].map(([, table]) =>
+    [...(table ?? '').matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row]) =>
+      [...(row ?? '').matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map(([, cell]) => cell ?? ''),
+    ),
+  );
+}
+
+/**
+ * The cells of `htmlTableCells` as `markdownTables` gives them: the text, and a rate without the
+ * counts that HTML adds (`80.0% 4/5`, then the interval) as Markdown writes it (`80.0% (interval)`).
+ */
+function htmlTables(page: string): string[][][] {
+  const rateCounts =
+    / <span class="muted" title="\d+ of \d+ (?:cases|trials) passed">\d+\/\d+<\/span><br><span class="muted">([^<]*)<\/span>/;
+  const text = (markup: string) =>
+    markup
+      .replace(rateCounts, ' ($1)')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, '&');
+  return htmlTableCells(page).map((table) => table.map((row) => row.map(text)));
 }
