@@ -482,6 +482,7 @@ Each judge is a core `Scorer`, and `reason` always comes from the reply.
 - Use a judge for free text only. For a class, extracted fields or numbers, use deterministic scorers.
 - In the test form (section 6), `await score(judge, output, expected?)` runs a judge. Its pickers see the latest `run` input and the `expected` argument. A judge decides `pass` itself, so there is no threshold argument.
 - Python: `pass_label` is the classifier callback. `calibrate` takes `trial_timeout_ms` and has no `signal`: cancel the awaiting asyncio task.
+- Classifier labels keep insertion order; canonical unsigned decimal labels are refused in both languages, and so is a label that core cannot write as JSON (for example a lone surrogate). A classifier checks all other options first. Then it resolves the pass callback once per label at creation and rejects a thrown error or non-boolean result.
 
 ### Prompt templates
 
@@ -490,7 +491,7 @@ A prompt is versioned data that both languages load. The [template contract](../
 - **Files.** `spec/judge-templates/<id>.v<version>.json`: generic rubric, classifier and trajectory templates, plus the twenty-three version 1 [metric templates](#metric-recipes).
 - **Versions.** A released version never changes; new text is a new version. **Why:** a changed prompt changes verdicts, so runs that used the old text must stay comparable.
 - **Copies.** `@trialkit/judge` ships the files as code, because an installed package cannot read `spec/`; `trialkit-judge` ships the JSON in its wheel. In each language, a test fails when a copy differs from `spec/`, and another checks the assembled prompts against `spec/fixtures/judge-prompts/`.
-- **Fields.** `output` is `verdict` (a pass or fail reply) or `choice` (a label reply), and `schema` is the JSON Schema of the reply. `system` holds the rubric and the labels, so the prompt hash covers them; `user` holds the case input, the output and the reference answer.
+- **Fields.** `output` is `verdict` (a pass or fail reply) or `choice` (a label reply), and `schema` describes exactly that reply. Optional `requires: ["expected"]` requires a nonblank reference; optional `labels` fixes classifier labels and order. `system` holds the rubric and labels; `user` holds case evidence. Built-in templates are deeply immutable.
 - **Placeholders.** `{{input}}`, `{{output}}`, `{{expected}}`, `{{rubric}}`, `{{context}}` and, in a `choice` template, `{{choices}}`. Rendering is one pass of text replacement, with no logic.
 - **Your own template.** `loadTemplate(data)` (`load_template`) checks parsed JSON and returns the template. It throws a `TypeError` for a bad field or an unknown placeholder, and a judge throws for a template whose `output` kind does not fit it.
 - Not built: a template that matches promptfoo's llm-rubric prompt and verdict rules, for teams that leave promptfoo. It waits for the license question (section 14): a template that copies another tool's prompt keeps the source's license notice.
@@ -499,8 +500,8 @@ A prompt is versioned data that both languages load. The [template contract](../
 
 A judge sends only what you name, because it calls a paid model.
 
-- **Pickers.** The `input`, `output` and `expected` pickers each take one value, not the case; the `context` picker takes the case and the output. A picker returns text; without one, a non-string `input` or `output` becomes JSON. `@trialkit/scorers` uses the same picker words.
-- **Reference answer.** `expected` is a fixed string for every case, or a picker that is not called for a case without `expected`. By default the judge sends the case's expected value only when it is a string. Any other value (a number, an object, a list) shows as `(none)`. To send one, give a picker that returns text.
+- **Pickers.** The `input`, `output` and `expected` pickers each take one value, not the case; the `context` picker takes the case and the output. A picker returns text; without one, a non-string `input` or `output` becomes canonical JSON. Null, undefined or an unrenderable value is misuse and requires an explicit picker. `@trialkit/scorers` uses the same picker words.
+- **Reference answer.** `expected` is a fixed string for every case, or a picker that is not called for a case without `expected` (`null` included). By default the judge sends only a string case reference; other values show as `(none)`. Templates that declare `requires: ["expected"]` refuse a blank fixed reference at creation and a missing or blank per-case reference before a model call. An `expected` option without its placeholder is refused at creation.
 - **Context.** The `context` picker puts text, such as retrieved sources, in a `<context>` tag of the user prompt, apart from the output, so the judge does not grade it. It selects version 2 of the default template (`rubric.v2`, `classifier.v2`: version 1 plus `<context>` and `{{context}}`); without it, the judge uses version 1, with the same prompt and hash as before. The score records `rubric@2`, and the version 2 system prompt names the context, so its hash differs. `context` and a template with `{{context}}` must go together, or creating the judge throws a `TypeError`.
 - **Temperature.** The default is none: the request has no `temperature` field, and the model uses its own. A number from 0 to 2 sets one; any other value, `null` included, throws a `RangeError` when you create the judge. **Why:** a fixed temperature lowers the variance of verdicts, but some models reject one (the OpenAI gpt-5 models answer `temperature: 0` with HTTP 400). Set it only for a model that accepts it, and calibrate and compare with the same setting.
 
@@ -514,8 +515,8 @@ A judge accepts only a reply that matches the template exactly, and it never tur
 | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Prose around the JSON, another fence, a missing or extra field, `"true"` for `pass`, an unlisted label, or JSON that is not an object | `infrastructureError('judge reply unreadable: ...')`: the trial ends in `error`, never in `pass` or `fail`. `errorRetries` retries it.       |
 | A rejected model call: an HTTP error, an abort, or a plain `Error` from a custom `ModelClient`                                        | `infrastructureError('judge model call failed: <message>', { cause })`: `error`, whatever the shape of the error. `errorRetries` retries it. |
-| A picker or a `pass` callback that throws                                                                                             | A failed score (section 6): it is the user's code, not a model call.                                                                         |
-| A picker that returns `undefined`                                                                                                     | Misuse: the trial ends in `error`.                                                                                                           |
+| A picker that throws                                                                                                                  | A failed score (section 6): it is the user's code, not a model call.                                                                         |
+| A picker that returns a non-string, or default evidence that cannot be rendered                                                       | Misuse: the trial ends in `error` before the model call.                                                                                     |
 
 - **Why:** a lenient parser can turn an unreadable reply into a pass, and a model that is down must never lower a pass rate (core would count a plain `Error` as a `fail`).
 - **Usage.** Each call adds the token usage of the reply to the trial (`ctx.addUsage`), also when the reply is unreadable, so `usage` and `tokenBudget` count it.
@@ -525,23 +526,27 @@ A judge accepts only a reply that matches the template exactly, and it never tur
 
 A score records which judge made it, so a changed judge cannot pass as the same measurement.
 
-| Field                            | Meaning                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------- |
-| `version`, `data.judge.template` | `<template id>@<template version>`, for example `rubric@1`.               |
-| `data.judge.model`               | The `id` of the `ModelClient`.                                            |
-| `data.judge.replyModel`          | The model that answered.                                                  |
-| `data.judge.promptHash`          | `sha256:` plus the lowercase hex SHA-256 of the rendered `system` prompt. |
-| `data.label`                     | The label that a classifier chose.                                        |
+| Field                                          | Meaning                                                                                            |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `version`, `data.judge.template`               | `<template id>@<template version>`, for example `rubric@1`.                                        |
+| `data.judge.model`                             | The `id` of the `ModelClient`.                                                                     |
+| `data.judge.replyModel`                        | The model that answered.                                                                           |
+| `data.judge.promptHash`                        | `sha256:` plus the lowercase hex SHA-256 of the rendered `system` prompt.                          |
+| `data.judge.temperature`                       | Supplied number, or null when unset.                                                               |
+| `data.judge.evidence`                          | How a non-string input or output becomes text when there is no picker: `canonical-json`.           |
+| `data.judge.choices`, `data.judge.passByLabel` | Classifier scores, and whether each label passes (resolved once, at creation).                     |
+| `data.judge.settingsHash`                      | SHA-256 of canonical JSON of temperature, evidence and, for a classifier, choices and passByLabel. |
+| `data.label`                                   | The label that a classifier chose.                                                                 |
 
-A change of `template`, `model` or `promptHash` makes verdicts not comparable, and `trialkit compare` warns about it (section 11).
+A change of `template`, `model`, `promptHash` or `settingsHash` makes verdicts not comparable, and `trialkit compare` warns about it (section 11). Runs recorded before the `evidence` setting existed are not comparable with later runs: they wrote a non-string input or output as JSON in insertion order, and their `settingsHash` is missing or does not cover `evidence`. Treat the first run after the change as a new baseline.
 
 ### Trajectory judge
 
 The trajectory judge grades the spans that a trial recorded, not the task's output.
 
-- `trajectoryJudge({ model, rubric, name?, template?, expected?, temperature? })` and `trajectory_judge(...)` take only these options. The default name is `trajectory`; `template` defaults to `trajectoryV1` / `trajectory_v1`, with scorer version `trajectory@1`. A selected template must have verdict output and no context placeholder. There is no input, output or context picker. It reuses the rubric judge's reply parser, model-call errors and usage attribution.
+- `trajectoryJudge({ model, rubric, name?, template?, input?, expected?, temperature? })` and `trajectory_judge(...)` take only these options. The default name is `trajectory`; `template` defaults to `trajectoryV1` / `trajectory_v1`, with scorer version `trajectory@1`. A selected template must have verdict output and no context placeholder. `input` can narrow the case input; there is no output or context picker. It reuses the rubric judge's reply parser, model-call errors and usage attribution.
 - The judge sends canonical JSON in record order: each span's name, ids and status, and selected GenAI operation, model, message and tool-call attributes ([the list](../python/judge/README.md#trajectory-judge)). It omits times and other attributes. The template treats the transcript as untrusted data.
-- Missing or empty spans are misuse: the trial ends in `error` before any model call.
+- Missing, empty or unrenderable spans are misuse: the trial ends in `error` before any model call.
 - **Privacy:** captured messages, tool arguments and tool results go to the judge model. Redact before recording spans.
 
 ### Case generation
@@ -635,7 +640,7 @@ export function fromFunction(id: string, generate: ModelClient['generate']): Mod
 - With a `jsonSchema`, an adapter asks the provider for structured output and sets `json` when the reply text parses. When the text is not JSON, `json` stays unset and `text` keeps the raw reply: the judge decides what an unreadable reply means.
 - Only judges and model-based scorers use the port. The task calls the app's own client, so the eval tests the app's real call path.
 - A reply's `usage` goes to the trial: a judge calls `ctx.addUsage`, so a reporter can add up the cost, and the token budget (`tokenBudget`, section 6) can stop a run.
-- Python's `openai_model` calls OpenAI-compatible Chat Completions with `urllib`. It takes `base_url`, `api_key` and `model`, with a finite request deadline of 120 seconds by default, and follows no redirects. It hides the key in `repr`. Cancellation propagates through asyncio; Python cannot force-stop a blocked daemon worker, and the socket timeout limits inactivity rather than the lifetime of that thread.
+- Python's `openai_model` calls OpenAI-compatible Chat Completions with `urllib`. It takes `base_url`, `api_key` and `model`, with a finite total request deadline of 120 seconds by default, and follows no redirects. It retries connection errors and HTTP 408, 409, 429 and 5xx twice, honoring `Retry-After` up to 60 seconds, otherwise using bounded exponential backoff. It does not retry reply parsing or quality verdicts. Cancellation stops backoff and new attempts. It hides the key in `repr`. Python cannot force-stop a blocked daemon worker; the socket timeout limits inactivity rather than that thread's lifetime.
 
 **Databricks Unity Gateway.** A judge can call a governed model service, so judge calls get the gateway's permissions, rate limits, guardrails and usage tracking. The gateway speaks the OpenAI-compatible Chat Completions API. `openaiModel` reaches it with an `openai` client whose `baseURL` is the gateway:
 
@@ -818,7 +823,7 @@ Comparison pairs runs and cases by identity before it computes changes.
 - Compare cases present on both sides. List cases present on one side only. If both input hashes exist and differ, list the changed input and exclude that case from flips, rates and gates; a missing hash does not prevent comparison.
 - Case and trial pass rates, overall and per tag, include only cases that passed or failed on both sides (section 7). List excluded cases and show the head-minus-base change with its 95% Newcombe interval. This keeps both rates on the same case set.
 - List outcome and set-check changes. A gated `pass` to `fail` or `error` is a `regression`; another `pass` or `fail` to `error` is `errored`, and an ungated `pass` to `fail` is `flipped`. A `fail` or `error` to `pass` is an `improvement`; other changes are `change`.
-- List differences in dataset hash, policy, scorer version, judge template, prompt hash and model, config fields and labels. Warn for dataset, policy, scorer and judge changes; config and label changes are information. Still compute the comparison. Long or multiline config text displays as a short hash, unless full values are needed to distinguish them. Show token, cost and metric-mean deltas too.
+- List differences in dataset hash, policy, scorer version, judge template, prompt hash, settings hash and model, config fields and labels. Warn for dataset, policy, scorer and judge changes; config and label changes are information. Still compute the comparison. Long or multiline config text displays as a short hash, unless full values are needed to distinguish them. Show token, cost and metric-mean deltas too.
 - A series is `notCompared` when a side has no completed run, or when the completed runs have no input-matched cases that both passed or failed and no gate condition applies. A head series with runs but no completion fails the regression gate. A series absent from one side does not fail by itself. The [regression rule](../packages/cli/README.md#the-regression-rule) specifies all gate conditions.
 
 ### Regression gate

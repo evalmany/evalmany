@@ -1,5 +1,5 @@
 import type { Span } from '@trialkit/core';
-import { canonicalJson, misuseError } from '@trialkit/core/util';
+import { canonicalJson, errorMessage, misuseError } from '@trialkit/core/util';
 
 const ATTRIBUTES = [
   'gen_ai.operation.name',
@@ -19,7 +19,13 @@ export function trajectoryText(name: string, spans: readonly Span[] | undefined)
   if (spans === undefined || spans.length === 0) {
     throw misuseError(`${name}: recorded spans are required`);
   }
-  return canonicalJson(spans.map(transcriptSpan));
+  try {
+    return canonicalJson(spans.map(transcriptSpan));
+  } catch (cause) {
+    throw misuseError(`${name}: recorded spans cannot be rendered: ${errorMessage(cause)}`, {
+      cause,
+    });
+  }
 }
 
 function transcriptSpan({ name, spanId, parentSpanId, status, attributes }: Span): Span {

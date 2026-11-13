@@ -50,9 +50,21 @@ __all__ = [
     "js_number",
     "json_levels",
     "sha256_hex",
+    "trim_text",
     "validate_spans",
     "whole_number",
 ]
+
+
+_TEXT_WHITESPACE = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+
+
+def trim_text(value: str) -> str:
+    """Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C-U+001F."""
+    return value.strip(_TEXT_WHITESPACE)
 
 
 def validate_spans(value: object) -> tuple[Span, ...]:

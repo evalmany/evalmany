@@ -2,7 +2,7 @@ import { defineEval, type EvalCase, type EvalDefinition, runEval } from '@trialk
 import type { LanguageModelUsage as Usage7 } from 'ai';
 import type { LanguageModelUsage as Usage6 } from 'ai6';
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { calibrate, classifierJudge, rubricJudge } from '../src/index.js';
+import { calibrate, classifierJudge, rubricJudge, trajectoryJudge } from '../src/index.js';
 import { choiceText, fakeContext, fakeModel, verdictText } from './helpers.js';
 
 // These tests are checked by tsc (`pnpm --filter @trialkit/judge typecheck`): a type error fails
@@ -183,6 +183,20 @@ describe('judges in defineEval, without generic arguments', () => {
         }),
       ],
     };
+    expect((await runEval(definition)).summary.ok).toBe(true);
+  });
+
+  it('infers the trajectory input picker without generic arguments', async () => {
+    const definition = defineEval({
+      name: 'process',
+      dataset: tickets,
+      task: async (ticket, ctx) => {
+        ctx.span({ name: 'chat', spanId: 'model', status: 'ok', attributes: {} });
+        return triage(ticket);
+      },
+      scorers: [trajectoryJudge({ model, rubric: RUBRIC, input: (ticket: Ticket) => ticket.text })],
+    });
+    expectTypeOf(definition).toEqualTypeOf<EvalDefinition<Ticket, Triage, Expected>>();
     expect((await runEval(definition)).summary.ok).toBe(true);
   });
 

@@ -25,7 +25,13 @@ from trialkit.core.util import (
 )
 
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
-from ._reply import fields_problem, is_model_client, read_object, reply_unreadable
+from ._reply import (
+    check_temperature,
+    fields_problem,
+    is_model_client,
+    read_object,
+    reply_unreadable,
+)
 from ._templates import cases_v1, render
 
 __all__ = ["GeneratedCases", "generate_cases"]
@@ -37,7 +43,6 @@ _MAX_COUNT = 100
 _MAX_SEED = 2**32 - 1
 _DEFAULT_MAX_OUTPUT_TOKENS = 4096
 _MAX_OUTPUT_TOKENS = 32_768
-_MAX_TEMPERATURE = 2
 _DEFAULT_TIMEOUT_MS = 120_000
 # The longest delay that a timer of JavaScript takes. The TypeScript twin cannot take a longer one.
 _MAX_TIMER_MS = 2**31 - 1
@@ -165,7 +170,7 @@ def _check(options: _Options) -> _Settings:
     max_output_tokens = _integer(
         "max_output_tokens", options.max_output_tokens, 1, _MAX_OUTPUT_TOKENS
     )
-    temperature = _temperature(options.temperature)
+    temperature = check_temperature(_WHO, options.temperature)
     timeout = _timeout(options.request_timeout_ms)
     taken = [*existing, *seeds]
     return _Settings(
@@ -252,18 +257,6 @@ def _integer(name: str, value: object, low: int, high: int) -> int:
             f"{_WHO}: {name} must be an integer from {low} to {high}, got {describe_value(value)}"
         )
     return number
-
-
-def _temperature(value: float | None) -> float | None:
-    """A number from 0 to 2, or nothing: the request then has no temperature."""
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 2:
-        raise ValueError(
-            f"{_WHO}: temperature must be a number from 0 to {_MAX_TEMPERATURE}, "
-            f"got {describe_value(value)}"
-        )
-    return value
 
 
 def _timeout(value: float) -> float:

@@ -161,7 +161,7 @@ function expectSelectedEvidence(
   } else if (fixture.id.startsWith('agent-')) {
     if (item.output.answer !== undefined) expect(user).not.toContain(item.output.answer);
     for (const span of item.spans ?? []) expect(user).toContain(`"spanId":"${span.spanId}"`);
-    expect(user).toContain(JSON.stringify(item.evalCase.input).slice(1, -1));
+    expect(user).toContain(`<input>\n${canonicalJson(item.evalCase.input)}\n</input>`);
   } else if (item.output.conversation !== undefined) {
     expectConversationEvidence(item.output.conversation, user);
   } else if (fixture.id === 'summary-quality' || fixture.id === 'instruction-following') {
@@ -942,7 +942,7 @@ describe('metric recipe fixtures and fake calibration (not judge accuracy)', () 
       'needs "verdict"',
     );
     expect(() => trajectoryJudge({ ...common, template: rubricV2 })).toThrow(
-      'set the context option',
+      'Use a verdict template without {{context}}',
     );
     expect(
       trajectoryJudge({ ...common, template: undefined } as unknown as Parameters<

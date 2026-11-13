@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { defineEval, isInfrastructureError, runEval, type Span } from '@trialkit/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { type TrajectoryJudgeOptions, trajectoryJudge, trajectoryV1 } from '../src/index.js';
 import { aCase, fakeContext, fakeModel, promptHashOf, rejection, verdictText } from './helpers.js';
 
@@ -198,9 +198,6 @@ describe('trajectoryJudge', () => {
       context: () => {
         throw new Error('not a trajectory option');
       },
-      input: () => {
-        throw new Error('not a trajectory option');
-      },
     };
     const judge = trajectoryJudge({
       model,
@@ -344,4 +341,15 @@ describe('trajectoryJudge', () => {
     expect(result.cases[1]?.reason).toContain('judge model call failed: model unavailable');
     expect(model.requests).toHaveLength(1);
   });
+});
+
+// tsc checks this test (`pnpm --filter @trialkit/judge typecheck`). `TrajectoryJudgeOptions<E>` had
+// one parameter, the `expected` type, before `input` joined it: a caller's first argument stays that.
+it('takes the expected type first and the input type second', () => {
+  expectTypeOf<TrajectoryJudgeOptions<number>['expected']>().toEqualTypeOf<
+    string | ((expected: number) => string | undefined) | undefined
+  >();
+  expectTypeOf<TrajectoryJudgeOptions<number, boolean>['input']>().toEqualTypeOf<
+    ((input: boolean) => string | undefined) | undefined
+  >();
 });

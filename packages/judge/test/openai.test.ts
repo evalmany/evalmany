@@ -184,14 +184,13 @@ describe.each(sdks)('openaiModel with %s', (_name, connect) => {
     expect(reply).not.toHaveProperty('json');
   });
 
-  it('returns empty text for a reply with null content, for example a refusal', async () => {
+  it('rejects an empty reply with a diagnostic instead of returning empty text', async () => {
     const { fetch } = fakeFetch(() => jsonResponse(completionWithContent(null)));
     const model = openaiModel({ client: connect({ fetch }), model: 'gpt-5-mini' });
 
-    const reply = await model.generate({ messages, jsonSchema: verdictSchema });
-
-    expect(reply.text).toBe('');
-    expect(reply).not.toHaveProperty('json');
+    await expect(model.generate({ messages, jsonSchema: verdictSchema })).rejects.toThrow(
+      'the reply has no text content',
+    );
   });
 
   it('reports the model that answered, as the server names it', async () => {

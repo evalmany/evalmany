@@ -231,6 +231,7 @@ Import these from `trialkit.core.util`, not from the package root. Their shared 
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `canonical_json(value)`          | Canonical JSON with UTF-16 key ordering and ECMAScript numbers; rejects non-JSON, lone surrogates and depth over 500. |
 | `sha256_hex(text)`               | SHA-256 of UTF-8 text as 64 lowercase hex digits; rejects lone surrogates.                                            |
+| `trim_text(text)`                | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                       |
 | `json_levels(value)`             | The levels of lists and dicts in a JSON value: none for a scalar, one for `[]`, two for `[[]]`; it does not recurse.  |
 | `describe_value(value)`          | Total value description for messages, clipped to 200 characters.                                                      |
 | `error_message(error)`           | Total error message; uses the class name for an empty exception message.                                              |

@@ -1,0 +1,128 @@
+{
+  "verdict": [
+    { "id": "plain", "text": "{\"reason\":\"r\",\"pass\":true}", "pass": true },
+    { "id": "false", "text": "{\"reason\":\"r\",\"pass\":false}", "pass": false },
+    { "id": "bom", "text": "\ufeff{\"reason\":\"r\",\"pass\":true}\ufeff", "pass": true },
+    {
+      "id": "ecmascript-space",
+      "text": "\u00a0\u1680\u2000\u2028\u2029\u202f\u205f\u3000{\"reason\":\"r\",\"pass\":true}\t\r\n",
+      "pass": true
+    },
+    {
+      "id": "nel",
+      "text": "{\"reason\":\"r\",\"pass\":true}\u0085",
+      "error": "the reply is not valid JSON"
+    },
+    {
+      "id": "unit-separator",
+      "text": "\u001f{\"reason\":\"r\",\"pass\":true}",
+      "error": "the reply is not valid JSON"
+    },
+    { "id": "fence", "text": "```json\r\n{\"reason\":\"r\",\"pass\":true}\r\n```", "pass": true },
+    {
+      "id": "wrong-fence",
+      "text": "```js\n{\"reason\":\"r\",\"pass\":true}\n```",
+      "error": "the reply is not valid JSON"
+    },
+    {
+      "id": "prose",
+      "text": "Answer: {\"reason\":\"r\",\"pass\":true}",
+      "error": "the reply is not valid JSON"
+    },
+    {
+      "id": "structured-precedence",
+      "text": "bad",
+      "json": { "reason": "r", "pass": true },
+      "pass": true
+    },
+    {
+      "id": "nonobject-falls-back",
+      "text": "{\"reason\":\"r\",\"pass\":true}",
+      "json": [],
+      "pass": true
+    },
+    { "id": "array", "text": "[]", "error": "the reply is not a JSON object" },
+    { "id": "null", "text": "null", "error": "the reply is not a JSON object" },
+    { "id": "missing", "json": { "reason": "r" }, "error": "missing field \"pass\"" },
+    {
+      "id": "extra",
+      "json": { "reason": "r", "pass": true, "extra": 1 },
+      "error": "unexpected field \"extra\""
+    },
+    {
+      "id": "reason-type",
+      "json": { "reason": 1, "pass": true },
+      "error": "\"reason\" must be a string"
+    },
+    {
+      "id": "pass-type",
+      "json": { "reason": "r", "pass": 1 },
+      "error": "\"pass\" must be a boolean"
+    }
+  ],
+  "choice": [
+    {
+      "id": "choice",
+      "text": "{\"reason\":\"r\",\"label\":\"neutral\"}",
+      "label": "neutral",
+      "value": 0.5
+    },
+    {
+      "id": "bom",
+      "text": "\ufeff{\"reason\":\"r\",\"label\":\"neutral\"}",
+      "label": "neutral",
+      "value": 0.5
+    },
+    {
+      "id": "unknown",
+      "json": { "reason": "r", "label": "other" },
+      "error": "\"label\" must be one of"
+    },
+    {
+      "id": "label-type",
+      "json": { "reason": "r", "label": 1 },
+      "error": "\"label\" must be one of"
+    },
+    {
+      "id": "case-sensitive",
+      "json": { "reason": "r", "label": "Neutral" },
+      "error": "\"label\" must be one of"
+    },
+    { "id": "missing", "json": { "reason": "r" }, "error": "missing field \"label\"" }
+  ],
+  "openai": [
+    {
+      "id": "missing-model",
+      "body": { "choices": [{ "message": { "content": "ok" } }] },
+      "error": "the reply has no model"
+    },
+    {
+      "id": "missing-message",
+      "body": { "model": "m", "choices": [{}] },
+      "error": "the reply has no message"
+    },
+    {
+      "id": "refusal",
+      "body": {
+        "model": "m",
+        "choices": [
+          { "message": { "content": null, "refusal": "safety refusal" }, "finish_reason": "stop" }
+        ]
+      },
+      "error": "safety refusal"
+    },
+    {
+      "id": "length",
+      "body": {
+        "model": "m",
+        "choices": [{ "message": { "content": "" }, "finish_reason": "length" }]
+      },
+      "error": "length"
+    },
+    {
+      "id": "empty",
+      "body": { "model": "m", "choices": [{ "message": { "content": null } }] },
+      "error": "the reply has no text content"
+    }
+  ]
+}

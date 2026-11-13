@@ -5,18 +5,23 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
+import ipaddress
 import json
 import math
+import random
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 from typing import IO, Any, Literal, Protocol
 
 from trialkit.core import InfrastructureError
-from trialkit.core.util import call_in_thread, describe_value
+from trialkit.core.util import call_in_thread, describe_value, trim_text
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +86,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _provider(host: str) -> str:
+def _provider(host: str, port: int | None) -> str:
     for domain, name in (
         ("api.openai.com", "openai"),
         ("openrouter.ai", "openrouter"),
@@ -90,7 +95,12 @@ def _provider(host: str) -> str:
     ):
         if host == domain or host.endswith("." + domain):
             return name
-    return host.split(".")[0]
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host.split(".")[0]
+    name = f"[{host}]" if address.version == 6 else host
+    return f"{name}:{port}" if port is not None else name
 
 
 def _usage(value: Any) -> dict[str, float] | None:
@@ -126,9 +136,9 @@ def _reply(id: str, data: Any, *, wants_json: bool) -> ModelReply:
     if not isinstance(choice, dict) or not isinstance(choice.get("message"), dict):
         raise InfrastructureError(f"{id}: the reply has no message")
     model = data.get("model")
-    if not isinstance(model, str):
+    if not isinstance(model, str) or not model:
         raise InfrastructureError(f"{id}: the reply has no model")
-    text = choice["message"].get("content") or ""
+    text = _reply_text(id, choice)
     parsed = None
     if wants_json:
         with contextlib.suppress(ValueError, TypeError):
@@ -163,12 +173,24 @@ class _OpenAIModel:
             }
         cancelled = threading.Event()
         try:
-            data = await asyncio.wait_for(
-                call_in_thread(lambda: self._post(body, cancelled)), timeout=self.timeout
-            )
+            data = await asyncio.wait_for(self._request(body, cancelled), timeout=self.timeout)
         finally:
             cancelled.set()
         return _reply(self.id, data, wants_json=request.json_schema is not None)
+
+    async def _request(self, body: Mapping[str, Any], cancelled: threading.Event) -> Any:
+        attempt = 0
+        while True:
+            try:
+                return await call_in_thread(lambda: self._post(body, cancelled))
+            except OSError as error:
+                if attempt >= 2 or cancelled.is_set() or not _retryable(error):
+                    raise
+                delay = _retry_delay(error, attempt)
+                if isinstance(error, urllib.error.HTTPError):
+                    error.close()
+                await asyncio.sleep(delay)
+                attempt += 1
 
     def _post(self, body: Mapping[str, Any], cancelled: threading.Event) -> Any:
         request = urllib.request.Request(
@@ -226,7 +248,10 @@ def openai_model(  # noqa: PLR0913 - documented options
         )
     if not isinstance(api_key, str) or not api_key:
         raise TypeError("openai_model: api_key must be a non-empty string")
-    selected_id = id if id is not None else f"{_provider(parsed.hostname)}:{model}"
+    port = parsed.port
+    if (parsed.scheme, port) in (("http", 80), ("https", 443)):
+        port = None
+    selected_id = id if id is not None else f"{_provider(parsed.hostname, port)}:{model}"
     if not isinstance(selected_id, str) or not selected_id:
         raise TypeError(
             f"openai_model: id must be a non-empty string, got {describe_value(selected_id)}"
@@ -249,3 +274,58 @@ def openai_model(  # noqa: PLR0913 - documented options
     return _OpenAIModel(
         selected_id, base_url, api_key, model, request_timeout_ms / 1000, max_output_tokens_param
     )
+
+
+def _reply_text(id: str, choice: Mapping[str, Any]) -> str:
+    message = choice["message"]
+    text = message.get("content")
+    if isinstance(text, str) and trim_text(text):
+        return text
+    details: list[str] = []
+    refusal = message.get("refusal")
+    if isinstance(refusal, str) and refusal:
+        details.append(f"refusal: {describe_value(refusal)}")
+    reason = choice.get("finish_reason")
+    if isinstance(reason, str):
+        details.append(f"finish_reason: {describe_value(reason)}")
+    suffix = f" ({'; '.join(details)})" if details else ""
+    raise InfrastructureError(f"{id}: the reply has no text content{suffix}")
+
+
+def _retryable(error: OSError) -> bool:
+    if isinstance(error, urllib.error.HTTPError):
+        hint = error.headers.get("x-should-retry")
+        if hint == "false":
+            return False
+        return hint == "true" or error.code in (408, 409, 429) or error.code >= 500
+    return True
+
+
+def _retry_delay(error: OSError, attempt: int) -> float:
+    if isinstance(error, urllib.error.HTTPError):
+        milliseconds = error.headers.get("retry-after-ms")
+        seconds = error.headers.get("Retry-After")
+        delay = _retry_after(milliseconds, seconds)
+        if delay is not None and math.isfinite(delay) and 0 < delay <= 60:
+            return delay
+    return min(0.5 * math.pow(2, attempt), 8) * (1 - 0.25 * random.random())
+
+
+def _retry_after(milliseconds: str | None, seconds: str | None) -> float | None:
+    if milliseconds is not None:
+        with contextlib.suppress(ValueError):
+            value = float(milliseconds) / 1000
+            if math.isfinite(value):
+                return value
+    if seconds is None:
+        return None
+    try:
+        return float(seconds)
+    except ValueError:
+        try:
+            date = parsedate_to_datetime(seconds)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=UTC)
+            return date.timestamp() - time.time()
+        except (ValueError, TypeError, OverflowError):
+            return None

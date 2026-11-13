@@ -387,8 +387,12 @@ function addScorer(run: RunBuilder, { name, version, judge }: TrialScore): void 
   if (!scorer.versions.includes(version)) scorer.versions.push(version);
   for (const field of JUDGE_FIELDS) {
     const value = judge[field];
-    if (value !== undefined && !scorer.judge[field].includes(value))
-      scorer.judge[field].push(value);
+    if (value === undefined) continue;
+    const values = scorer.judge[field] ?? [];
+    if (!values.includes(value)) {
+      values.push(value);
+      scorer.judge[field] = values;
+    }
   }
 }
 
@@ -492,6 +496,9 @@ function sortedScorer({ name, versions, judge }: ScorerRecord): ScorerRecord {
       template: judge.template.sort(compareNames),
       model: judge.model.sort(compareNames),
       promptHash: judge.promptHash.sort(compareNames),
+      ...(judge.settingsHash !== undefined && {
+        settingsHash: judge.settingsHash.sort(compareNames),
+      }),
     },
   };
 }

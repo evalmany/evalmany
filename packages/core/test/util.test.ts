@@ -11,6 +11,7 @@ import {
   jsonLevels,
   misuseError,
   sha256Hex,
+  trimText,
 } from '../src/util.js';
 
 /**
@@ -34,8 +35,19 @@ describe('@trialkit/core/util', () => {
       'jsonLevels',
       'misuseError',
       'sha256Hex',
+      'trimText',
       'validateSpans',
     ]);
+  });
+});
+
+describe('trimText', () => {
+  it.each([
+    ['\ufeff \tanswer\r\n\ufeff', 'answer'],
+    ['\u0085answer\u0085', '\u0085answer\u0085'],
+    ['\u001fanswer\u001f', '\u001fanswer\u001f'],
+  ])('uses ECMAScript whitespace for %j', (value, expected) => {
+    expect(trimText(value)).toBe(expected);
   });
 });
 

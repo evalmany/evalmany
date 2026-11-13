@@ -5,21 +5,26 @@ from __future__ import annotations
 import asyncio
 import inspect
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from typing import Any
 
 from trialkit.core import EvalCase, InfrastructureError, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.errors import misuse
-from trialkit.core.jsontext import json_text
-from trialkit.core.util import describe_value, error_message, sha256_hex
+from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex, trim_text
 
+from ._frozen import freeze
+from ._judge_options import (
+    Options,
+    check_contract,
+    check_options,
+    read_choices,
+    resolve_pass_by_label,
+)
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
-from ._reply import fields_problem, is_model_client, read_object, reply_unreadable
+from ._reply import fields_problem, read_object, reply_unreadable
 from ._templates import (
     JudgeTemplate,
     classifier_v1,
     classifier_v2,
-    has_context,
     load_template,
     render,
     rubric_v1,
@@ -27,6 +32,10 @@ from ._templates import (
     trajectory_v1,
 )
 from ._trajectory import trajectory_text
+
+# How the text of a non-string input or output comes about when the judge has no picker for it. The
+# judge records it in its settings, so that a change of the rule shows in `settingsHash`.
+_EVIDENCE = "canonical-json"
 
 
 def _fields(reply: ModelReply, names: tuple[str, str]) -> dict[str, Any]:
@@ -43,7 +52,9 @@ def _fields(reply: ModelReply, names: tuple[str, str]) -> dict[str, Any]:
 
 
 def _read(
-    reply: ModelReply, choices: Mapping[str, float] | None, pass_label: Callable[[str], bool] | None
+    reply: ModelReply,
+    choices: Mapping[str, float] | None,
+    pass_by_label: Mapping[str, bool] | None,
 ) -> tuple[float, bool, str, str | None]:
     if choices is None:
         data = _fields(reply, ("reason", "pass"))
@@ -61,17 +72,23 @@ def _read(
             f'judge reply unreadable: "label" must be one of {labels}, got {describe_value(label)}'
         )
     value = choices[label]
-    passed = pass_label(label) if pass_label is not None else value >= 0.5
+    passed = pass_by_label[label] if pass_by_label is not None else value >= 0.5
     return value, passed, data["reason"], label
 
 
-def _as_text(value: Any) -> str:
+def _default_text(name: str, key: str, value: Any, case_id: str) -> str:
     if isinstance(value, str):
         return value
     try:
-        return json_text(value)
-    except (ValueError, TypeError):
-        return str(value)
+        if value is None:
+            raise TypeError("the value is absent")
+        return canonical_json(value)
+    except (ValueError, TypeError, RecursionError) as error:
+        raise misuse(
+            TypeError(
+                f"{name}: cannot render the {key} for case {case_id}; add an explicit {key} picker"
+            )
+        ) from error
 
 
 def _picked(name: str, key: str, value: Any, case_id: str) -> str:
@@ -87,124 +104,106 @@ def _picked(name: str, key: str, value: Any, case_id: str) -> str:
     return value
 
 
-@dataclass(frozen=True, slots=True)
-class _Options:
-    judge: str
-    name: str
-    model: ModelClient
-    rubric: str
-    template: JudgeTemplate
-    input: Callable[[Any], str] | None
-    output: Callable[[Any], str] | None
-    context: Callable[[EvalCase[Any, Any], Any], str] | None
-    expected: str | Callable[[Any], str] | None
-    temperature: float | None
-    choices: Mapping[str, float] | None
-    pass_label: Callable[[str], bool] | None
+def _reference(options: Options, template: JudgeTemplate, case: EvalCase[Any, Any]) -> str | None:
+    reference = options.expected
+    if callable(reference):
+        value = (
+            _picked(options.judge, "expected", reference(case.expected), case.id)
+            if case.expected is not None
+            else None
+        )
+    elif reference is None:
+        value = case.expected if isinstance(case.expected, str) else None
+    else:
+        value = reference
+    if "expected" in template.requires and (value is None or not trim_text(value)):
+        raise misuse(
+            TypeError(
+                f"{options.judge}: template {template.id}@{template.version} "
+                f"requires a nonblank expected reference for case {case.id}"
+            )
+        )
+    return value
 
 
-def _make(options: _Options) -> Scorer[Any, Any, Any]:
-    name, template = options.judge, load_template(options.template)
-    if not isinstance(options.rubric, str) or not options.rubric.strip():
-        raise TypeError(
-            f"{name}: rubric must be a non-empty string, got {describe_value(options.rubric)}"
-        )
-    if not isinstance(options.name, str):
-        raise TypeError(f"{name}: name must be a string")
-    if not is_model_client(options.model):
-        raise TypeError(f"{name}: model must be a ModelClient")
-    for key in ("input", "output", "context", "pass_label"):
-        value = getattr(options, key)
-        if value is not None and not callable(value):
-            raise TypeError(f"{name}: {key} must be a function, got {describe_value(value)}")
-    if (
-        options.expected is not None
-        and not isinstance(options.expected, str)
-        and not callable(options.expected)
+def _prompt(
+    options: Options, template: JudgeTemplate, case: EvalCase[Any, Any], raw: Any
+) -> tuple[str, str]:
+    reference = _reference(options, template, case)
+    values = {
+        "rubric": options.rubric,
+        "expected": reference if reference is not None else "(none)",
+    }
+    for key, value, picker in (
+        ("input", case.input, options.input),
+        ("output", raw, options.output),
     ):
-        raise TypeError(f"{name}: expected must be a string or a function")
-    temperature = options.temperature
-    if temperature is not None and (
-        isinstance(temperature, bool)
-        or not isinstance(temperature, int | float)
-        or not 0 <= temperature <= 2
-    ):
-        raise ValueError(
-            f"{name}: temperature must be a number from 0 to 2, got {describe_value(temperature)}"
+        values[key] = (
+            _picked(options.judge, key, picker(value), case.id)
+            if picker is not None
+            else _default_text(options.judge, key, value, case.id)
         )
-    if has_context(template) != (options.context is not None):
-        raise TypeError(
-            f"{name}: template {template.id}@{template.version} and context option "
-            "must both have {{context}}"
-        )
-    kind = "verdict" if options.choices is None else "choice"
-    if template.output != kind:
-        raise TypeError(
-            f'{name}: template {template.id}@{template.version} has output "{template.output}", '
-            f'but {name} needs "{kind}"'
-        )
+    if options.context is not None:
+        values["context"] = _picked(options.judge, "context", options.context(case, raw), case.id)
+    if options.choices is not None:
+        values["choices"] = "\n".join(f"- {canonical_json(label)}" for label in options.choices)
+    return render(template, values)
+
+
+async def _ask(model: ModelClient, request: ModelRequest) -> ModelReply:
+    try:
+        return await model.generate(request)
+    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as error:
+        raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
+
+
+def _settings(options: Options, pass_by_label: Mapping[str, bool] | None) -> dict[str, Any]:
+    settings: dict[str, Any] = {"temperature": options.temperature, "evidence": _EVIDENCE}
+    if options.choices is not None:
+        settings["choices"] = dict(options.choices)
+        settings["passByLabel"] = pass_by_label
+    return freeze(settings)
+
+
+def _make(options: Options) -> Scorer[Any, Any, Any]:
+    template = load_template(options.template)
+    check_options(options)
+    check_contract(options, template)
+    pass_by_label = resolve_pass_by_label(options)
+    settings = _settings(options, pass_by_label)
+    settings_hash = "sha256:" + sha256_hex(canonical_json(settings))
     version = f"{template.id}@{template.version}"
-    # A judge grades many cases with the same system prompt, so one slot is enough.
     last_system: str | None = None
     last_hash = ""
 
     @scorer(name=options.name, version=version)
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         nonlocal last_system, last_hash
-        reference: Any = options.expected
-        if callable(reference):
-            reference = (
-                _picked(name, "expected", reference(case.expected), case.id)
-                if case.expected is not None
-                else None
-            )
-        elif reference is None:
-            reference = case.expected if isinstance(case.expected, str) else None
-        input_text = (
-            _picked(name, "input", options.input(case.input), case.id)
-            if options.input
-            else _as_text(case.input)
+        system, user = _prompt(options, template, case, raw)
+        reply = await _ask(
+            options.model,
+            ModelRequest(
+                messages=(ModelMessage("system", system), ModelMessage("user", user)),
+                json_schema={"name": template.id, "schema": template.schema},
+                temperature=options.temperature,
+            ),
         )
-        output_text = (
-            _picked(name, "output", options.output(raw), case.id)
-            if options.output
-            else _as_text(raw)
-        )
-        values = {
-            "rubric": options.rubric,
-            "input": input_text,
-            "output": output_text,
-            "expected": reference if reference is not None else "(none)",
-        }
-        if options.context:
-            values["context"] = _picked(name, "context", options.context(case, raw), case.id)
-        if options.choices is not None:
-            values["choices"] = "\n".join(f"- {json_text(label)}" for label in options.choices)
-        system, user = render(template, values)
-        request = ModelRequest(
-            messages=(ModelMessage("system", system), ModelMessage("user", user)),
-            json_schema={"name": template.id, "schema": template.schema},
-            temperature=temperature,
-        )
-        try:
-            reply = await options.model.generate(request)
-        except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
-            raise
-        except BaseException as error:
-            raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
         if reply.usage is not None:
             ctx.add_usage(**reply.usage)
-        value, passed, reason, label = _read(reply, options.choices, options.pass_label)
+        value, passed, reason, label = _read(reply, options.choices, pass_by_label)
         if system != last_system:
             last_hash = "sha256:" + sha256_hex(system)
             last_system = system
-        prompt_hash = last_hash
         data: dict[str, Any] = {
             "judge": {
+                **settings,
                 "model": options.model.id,
                 "replyModel": reply.model,
                 "template": version,
-                "promptHash": prompt_hash,
+                "promptHash": last_hash,
+                "settingsHash": settings_hash,
             }
         }
         if label is not None:
@@ -220,27 +219,25 @@ def rubric_judge(  # noqa: PLR0913 - documented options
     rubric: str,
     name: str = "rubric",
     template: JudgeTemplate | None = None,
-    input: Callable[[Any], str] | None = None,
-    output: Callable[[Any], str] | None = None,
-    context: Callable[[EvalCase[Any, Any], Any], str] | None = None,
-    expected: str | Callable[[Any], str] | None = None,
+    input: Callable[[Any], str | None] | None = None,
+    output: Callable[[Any], str | None] | None = None,
+    context: Callable[[EvalCase[Any, Any], Any], str | None] | None = None,
+    expected: str | Callable[[Any], str | None] | None = None,
     temperature: float | None = None,
 ) -> Scorer[Any, Any, Any]:
-    selected = template or (rubric_v2 if context is not None else rubric_v1)
+    selected = (rubric_v2 if context is not None else rubric_v1) if template is None else template
     return _make(
-        _Options(
-            "rubric_judge",
-            name,
-            model,
-            rubric,
-            selected,
-            input,
-            output,
-            context,
-            expected,
-            temperature,
-            None,
-            None,
+        Options(
+            judge="rubric_judge",
+            name=name,
+            model=model,
+            rubric=rubric,
+            template=selected,
+            input=input,
+            output=output,
+            context=context,
+            expected=expected,
+            temperature=temperature,
         )
     )
 
@@ -251,28 +248,21 @@ def trajectory_judge(  # noqa: PLR0913 - documented options
     rubric: str,
     name: str = "trajectory",
     template: JudgeTemplate | None = None,
-    expected: str | Callable[[Any], str] | None = None,
+    input: Callable[[Any], str | None] | None = None,
+    expected: str | Callable[[Any], str | None] | None = None,
     temperature: float | None = None,
 ) -> Scorer[Any, Any, Any]:
     """Grade the ordered recorded trajectory through the strict rubric verdict pipeline."""
-    if not isinstance(name, str) or name == "":
-        raise TypeError(
-            f"trajectory_judge: name must be a non-empty string, got {describe_value(name)}"
-        )
     judge = _make(
-        _Options(
-            "trajectory_judge",
-            name,
-            model,
-            rubric,
-            trajectory_v1 if template is None else template,
-            None,
-            None,
-            None,
-            expected,
-            temperature,
-            None,
-            None,
+        Options(
+            judge="trajectory_judge",
+            name=name,
+            model=model,
+            rubric=rubric,
+            template=trajectory_v1 if template is None else template,
+            input=input,
+            expected=expected,
+            temperature=temperature,
         )
     )
 
@@ -291,40 +281,29 @@ def classifier_judge(  # noqa: PLR0913 - documented options
     choices: Mapping[str, float],
     name: str = "classifier",
     template: JudgeTemplate | None = None,
-    input: Callable[[Any], str] | None = None,
-    output: Callable[[Any], str] | None = None,
-    context: Callable[[EvalCase[Any, Any], Any], str] | None = None,
-    expected: str | Callable[[Any], str] | None = None,
+    input: Callable[[Any], str | None] | None = None,
+    output: Callable[[Any], str | None] | None = None,
+    context: Callable[[EvalCase[Any, Any], Any], str | None] | None = None,
+    expected: str | Callable[[Any], str | None] | None = None,
     temperature: float | None = None,
     pass_label: Callable[[str], bool] | None = None,
 ) -> Scorer[Any, Any, Any]:
-    if not isinstance(choices, Mapping) or not choices:
-        raise TypeError("classifier_judge: choices needs at least one label")
-    for label, value in choices.items():
-        if (
-            not isinstance(label, str)
-            or isinstance(value, bool)
-            or not isinstance(value, int | float)
-            or not 0 <= value <= 1
-        ):
-            raise ValueError(
-                f"classifier_judge: the score of {describe_value(label)} must be from 0 to 1, "
-                f"got {describe_value(value)}"
-            )
-    selected = template or (classifier_v2 if context is not None else classifier_v1)
+    selected = (
+        (classifier_v2 if context is not None else classifier_v1) if template is None else template
+    )
     return _make(
-        _Options(
-            "classifier_judge",
-            name,
-            model,
-            rubric,
-            selected,
-            input,
-            output,
-            context,
-            expected,
-            temperature,
-            dict(choices),
-            pass_label,
+        Options(
+            judge="classifier_judge",
+            name=name,
+            model=model,
+            rubric=rubric,
+            template=selected,
+            input=input,
+            output=output,
+            context=context,
+            expected=expected,
+            temperature=temperature,
+            choices=read_choices(choices),
+            pass_label=pass_label,
         )
     )

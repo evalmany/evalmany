@@ -51,13 +51,19 @@ export interface CheckRecord {
 }
 
 /** The fields of `data.judge` that decide whether two judges compare. */
-export type JudgeField = 'template' | 'model' | 'promptHash';
+export type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash';
 
-export const JUDGE_FIELDS: readonly JudgeField[] = ['template', 'model', 'promptHash'];
+export const JUDGE_FIELDS: readonly JudgeField[] = [
+  'template',
+  'model',
+  'promptHash',
+  'settingsHash',
+];
 export const JUDGE_NAMES: Record<JudgeField, string> = {
   template: 'template',
   model: 'model',
   promptHash: 'prompt hash',
+  settingsHash: 'settings hash',
 };
 
 /** The values of `data.judge` that a score carries. A field is set only when it is a string. */
@@ -104,8 +110,11 @@ export type Trials = ReadonlyMap<string, ReadonlyMap<string, readonly TrialRecor
 export interface ScorerRecord {
   name: string;
   versions: string[];
-  /** The values of `data.judge` in the scores. A list is empty when no score has the field. */
-  judge: Record<JudgeField, string[]>;
+  /**
+   * The values of `data.judge` in the scores. A list is empty when no score has the field, except
+   * `settingsHash`: it is absent when no score carried one.
+   */
+  judge: Record<Exclude<JudgeField, 'settingsHash'>, string[]> & { settingsHash?: string[] };
 }
 
 /** One run, read from its events. */
@@ -370,7 +379,7 @@ export interface Difference {
   /**
    * What differs: `hash`, a policy field, a label, a field of the config (`model`, or `hash` when
    * a run has no config to compare field by field), `<scorer> version`, `<scorer> template`,
-   * `<scorer> model` or `<scorer> prompt hash`.
+   * `<scorer> model`, `<scorer> prompt hash` or `<scorer> settings hash`.
    */
   name: string;
   /**

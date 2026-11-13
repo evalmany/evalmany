@@ -333,6 +333,7 @@ The runtime-neutral `@trialkit/core/util` subpath exports these helpers; the roo
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `canonicalJson(value)`                            | Canonical JSON with UTF-16-sorted keys and ECMAScript number formatting; rejects non-canonical JSON values.                   |
 | `sha256Hex(text)`                                 | SHA-256 of UTF-8 text as 64 lowercase hexadecimal characters.                                                                 |
+| `trimText(text)`                                  | Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F.                                               |
 | `jsonLevels(value)`                               | The levels of arrays and objects in a JSON value: none for a scalar, one for `[]`, two for `[[]]`; it does not recurse.       |
 | `describeValue(value)`                            | Total, JSON-like error text clipped to 200 characters.                                                                        |
 | `errorMessage(value)`                             | A thrown value’s string `message`, or `describeValue(value)`; safe across realms.                                             |

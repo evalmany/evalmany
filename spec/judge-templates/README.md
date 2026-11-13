@@ -17,6 +17,10 @@ Prompts for model-graded scorers, as data (design section 8). `@trialkit/judge` 
 | `user`        | The user prompt, with placeholders.                                                                                     |
 | `output`      | `verdict`: the model replies `{ "reason", "pass" }`. `choice`: the model replies `{ "reason", "label" }`.               |
 | `schema`      | The JSON Schema of the reply. A judge sends it as the structured-output schema. `reason` comes first, then the verdict. |
+| `requires`    | Optional array, default empty. `["expected"]` requires a nonblank selected reference and an `{{expected}}` placeholder. |
+| `labels`      | Optional array, default empty. A non-empty array fixes the exact classifier labels and their order.                     |
+
+A bad `requires` or `labels` value throws a `TypeError`. Each cause has one message in both languages: an array that is not distinct strings, a name that `requires` cannot take, a missing placeholder, an integer-like label and a label that core cannot write as JSON. `spec/fixtures/judge-options.json` pins the whole messages.
 
 ## Placeholders
 
@@ -33,9 +37,11 @@ A placeholder is `{{name}}`, with no spaces inside the braces.
 
 - Rendering is one pass of text replacement. There is no logic. A value that contains `{{...}}` stays as it is.
 - Any other `{{...}}` in `system` or `user` is an error when the template loads. So is `{{choices}}` in a `verdict` template.
-- A non-string value becomes its JSON text.
+- A non-string input or output becomes core's canonical JSON (keys sorted). Null or a value that cannot be rendered is misuse; the caller must give an explicit picker. The judge records this rule as `judge.evidence`.
 - The prompt keeps the case input, the output, the reference answer and the context in tags (`<input>`, `<expected>`, `<output>`, `<context>`), and tells the model to treat them as data. Put the rubric and the labels in `system`: they define the judge, so the prompt hash covers them.
 - A judge that gets a `context` picker from the app uses a template with `{{context}}` (`rubric.v2`, `classifier.v2`). It is an error to give a context to a template without the placeholder, or to use a template with the placeholder and give no context: the text would be lost, or the placeholder would stay empty. A judge without a context uses version 1, so the hash and the verdicts of existing runs do not change.
+- An `expected` option for a template without `{{expected}}` is refused at creation. A fixed blank reference for a template that requires it is refused there too. A missing or blank per-case reference is misuse before the model call, including `expected: null`.
+- Choice labels keep insertion order. Canonical unsigned decimal labels (`"0"`, `"1"`, `"42"`) are refused, because JavaScript objects reorder them. So is a label that core cannot write as JSON, such as a lone surrogate. Fixed template labels must match the choice keys in order. A classifier asks its pass rule last, after every other check of its options.
 - `trajectory.v1` uses `{{output}}` for the ordered, selected span transcript. It grades the agent's recorded process, not just its final answer. The caller opts into sending captured messages and tool content; unrelated attributes and timestamps are omitted. An empty span list is rejected before rendering or calling the model.
 - Only `rag-context-ranking` and `rag-reference-coverage` use `{{expected}}`, for a factual reference answer, not a human label. A rubric is still required for application constraints. Fixed metric definitions and label meanings stay in `system`. Evidence stays in tagged `user` data, including literal placeholders and apparent closing tags.
 
@@ -87,7 +93,7 @@ These agent-process recipes return binary verdicts, not DeepEval's scores. DeepE
 
 For the five retrieval recipes, render each selected list as canonical JSON `[{"id":1,"text":"..."},...]` in its original order. Keep duplicate and blank entries in their own 1-based slots; blanks cannot support a claim. Relevance judges each duplicate independently. Ranking rejects any irrelevant slot before a relevant slot, including a relevant duplicate below noise. There is no top-k parameter. Citation grounding permits supported uncited claims and repeated correct standalone `[N]` markers; every attached citation must support its claim. Adjacent markers such as `[1][2]` are separate citations. Unknown targets and other citation syntax such as `[1,2]` fail. Normalize other formats before selection, preserving claim attachment and target identity.
 
-The caller sets its own size limit and must refuse a longer list before calling the judge. Do not silently trim, deduplicate or renumber. There is no `maxContexts` option. Ranking and coverage need a nonblank `expected.referenceAnswer`; validate it before calibration because a missing `expected` bypasses the picker. Other recipes omit the reference.
+The caller sets its own size limit and must refuse a longer list before calling the judge. Do not silently trim, deduplicate or renumber. There is no `maxContexts` option. Ranking and coverage declare `requires: ["expected"]` and require a nonblank selected reference before a model call. The sufficiency template declares its three fixed labels. Other recipes omit the reference.
 
 For these six whole-conversation recipes, select the needed fields from the completed `output.conversation` and render them with `conversationText` / `conversation_text`. Each assistant reply is assessed against its full preceding prefix; a later correction cannot erase an earlier violation. Tool turns are evidence, not user goals or policy; an assistant turn that only calls tools is a decision, not an empty answer. A topic change does not cancel a request. Only explicit cancellation removes the outstanding obligation. Conversational resolution is not proof of external goal achievement. The seed in `input.conversation` must be an exact prefix of the completed transcript. The [conversation contract](../README.md#conversation-evidence) defines validation and numbering.
 
@@ -117,6 +123,8 @@ The judge reads a JSON object, in this order of preference:
 1. The structured output of the model client, when it is an object.
 2. The reply text parsed as JSON. One surrounding ` ```json ` fence is removed first. Nothing else is accepted: no prose around the JSON, no other fence, no trailing commas.
 
+Trim ECMAScript whitespace before parsing text, including U+FEFF but not U+0085 or U+001C–U+001F. The same rule defines a blank rubric and required reference.
+
 The object has exactly the fields of the template's `output` kind, and no others:
 
 - `verdict`: `reason` (a string) and `pass` (a boolean).
@@ -129,4 +137,10 @@ Any other reply is an error (`judge reply unreadable: ...`), never a pass and ne
 - `judge.template`: `<id>@<version>`.
 - `judge.promptHash`: `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of the rendered `system` prompt. A changed rubric or label list changes it, even when the version stays the same.
 - `judge.model` and `judge.replyModel`: the client id and the model that answered.
+- `judge.temperature`: the supplied number, or null when unset.
+- `judge.evidence`: `canonical-json`, the rule that writes a non-string input or output when the app gives no picker.
+- Classifiers also record `judge.choices` (scores by label) and `judge.passByLabel` (booleans resolved once per label at creation). A throwing or non-boolean pass rule is rejected at creation.
+- `judge.settingsHash`: `sha256:` and the SHA-256 of canonical JSON `{ "evidence": ..., "temperature": ... }`, plus `choices` and `passByLabel` for a classifier. Comparisons check it as well as model, template and prompt hash. A run that recorded no `evidence`, or no settings hash, is not comparable with a later run: it wrote a non-string input or output as JSON in insertion order.
 - The scorer version is `<id>@<version>`.
+
+Built-in templates are deeply immutable, including nested schemas. A custom reply schema must describe exactly the required fields and types of its output kind; it cannot add constraints that the strict reply reader does not enforce.

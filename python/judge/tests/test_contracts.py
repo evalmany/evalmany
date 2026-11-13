@@ -1,0 +1,436 @@
+"""Shared judge reply, option and template contracts; no provider calls."""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    Scorer,
+    ScoreValue,
+    TrialContext,
+    run_eval,
+)
+from trialkit.core.errors import error_class
+from trialkit.core.util import canonical_json, sha256_hex
+from trialkit.judge import (
+    ModelClient,
+    ModelReply,
+    ModelRequest,
+    _templates,
+    classifier_judge,
+    from_function,
+    load_template,
+    rag_context_ranking_v1,
+    rag_context_relevance_v1,
+    rag_context_sufficiency_v1,
+    rubric_judge,
+    trajectory_judge,
+)
+from trialkit.judge._judge import _read
+from trialkit.judge._model import _reply
+
+ROOT = Path(__file__).resolve().parents[3]
+REPLIES = json.loads((ROOT / "spec/fixtures/judge-replies.json").read_text(encoding="utf-8"))
+OPTIONS = json.loads((ROOT / "spec/fixtures/judge-options.json").read_text(encoding="utf-8"))
+
+
+def _model(*, label: str | None = None) -> tuple[ModelClient, list[ModelRequest]]:
+    requests: list[ModelRequest] = []
+
+    def reply(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        fields = {"reason": "r", "pass": True} if label is None else {"reason": "r", "label": label}
+        return ModelReply(text=json.dumps(fields), model="fake")
+
+    return from_function("fake:judge", reply), requests
+
+
+def _score(
+    judge: Any,
+    *,
+    expected: Any = None,
+    output: Any = "a",
+    input: Any = "q",
+    ctx: TrialContext | None = None,
+) -> ScoreValue:
+    return cast(
+        "ScoreValue",
+        asyncio.run(
+            judge.score(
+                EvalCase("c", input, expected), output, ctx or TrialContext("c", 1, lambda *_: None)
+            )
+        ),
+    )
+
+
+@pytest.mark.parametrize("kind", ["verdict", "choice"])
+def test_shared_replies(kind: str) -> None:
+    for row in REPLIES[kind]:
+        reply = ModelReply(text=row.get("text", ""), model="fake", json=row.get("json"))
+        choices = {"neutral": 0.5} if kind == "choice" else None
+        if "error" in row:
+            with pytest.raises(InfrastructureError) as caught:
+                _read(reply, choices, None)
+            assert row["error"] in str(caught.value), row["id"]
+        else:
+            value, passed, reason, label = _read(reply, choices, None)
+            assert reason == "r", row["id"]
+            if kind == "verdict":
+                assert passed is row["pass"], row["id"]
+            else:
+                assert (value, label) == (row["value"], row["label"]), row["id"]
+
+
+@pytest.mark.parametrize("row", REPLIES["openai"], ids=lambda row: row["id"])
+def test_shared_openai_replies(row: dict[str, Any]) -> None:
+    with pytest.raises(InfrastructureError) as caught:
+        _reply("fake", row["body"], wants_json=False)
+    assert row["error"] in str(caught.value)
+
+
+@pytest.mark.parametrize("key", ["rubrics", "temperatures"])
+def test_shared_scalar_options(key: str) -> None:
+    for row in OPTIONS[key]:
+        model, requests = _model()
+        options: dict[str, Any] = {"model": model, "rubric": "r"}
+        options["rubric" if key == "rubrics" else "temperature"] = row["value"]
+        if "error" in row:
+            with pytest.raises((TypeError, ValueError)) as caught:
+                rubric_judge(**options)
+            assert row["error"] in str(caught.value), row["id"]
+        else:
+            rubric_judge(**options)
+        assert not requests
+
+
+@pytest.mark.parametrize("row", OPTIONS["choices"], ids=lambda row: row["id"])
+def test_shared_choices(row: dict[str, Any]) -> None:
+    model, requests = _model(label=row.get("labels", ["unused"])[0])
+    if "error" in row:
+        with pytest.raises((TypeError, ValueError)) as caught:
+            classifier_judge(model=model, rubric="r", choices=row["value"])
+        assert row["error"] in str(caught.value)
+        if "cause" in row:
+            assert isinstance(caught.value.__cause__, TypeError)
+            assert row["cause"] in str(caught.value.__cause__)
+        assert not requests
+    else:
+        _score(classifier_judge(model=model, rubric="r", choices=row["value"]))
+        assert (
+            "\n".join(f"- {json.dumps(label)}" for label in row["labels"])
+            in requests[0].messages[0].content
+        )
+
+
+@pytest.mark.parametrize("row", OPTIONS["references"], ids=lambda row: row["id"])
+def test_shared_references(row: dict[str, Any]) -> None:
+    model, requests = _model()
+    picks: list[Any] = []
+
+    def pick(value: Any) -> str:
+        picks.append(value)
+        return str(value["answer"])
+
+    options: dict[str, Any] = {"model": model, "rubric": "r"}
+    if row.get("picked"):
+        options["expected"] = pick
+    if "fixed" in row:
+        options["expected"] = row["fixed"]
+    _score(rubric_judge(**options), expected=row.get("value"))
+    assert len(picks) == row["calls"]
+    assert f"<expected>\n{row['text']}\n</expected>" in requests[0].messages[1].content
+
+
+@pytest.mark.parametrize("row", OPTIONS["defaultText"], ids=lambda row: row["id"])
+def test_shared_default_text(row: dict[str, Any]) -> None:
+    model, requests = _model()
+    judge = rubric_judge(model=model, rubric="r")
+    if "error" in row:
+        with pytest.raises(TypeError) as caught:
+            _score(judge, output=row["value"])
+        assert row["error"] in str(caught.value)
+        assert error_class(caught.value) == "error"
+        assert not requests
+    else:
+        _score(judge, output=row["value"])
+        assert f"<output>\n{row['text']}\n</output>" in requests[0].messages[1].content
+
+
+@pytest.mark.parametrize("row", OPTIONS["contracts"], ids=lambda row: row["id"])
+def test_shared_template_contracts(row: dict[str, Any]) -> None:
+    model, requests = _model()
+    options: dict[str, Any] = {"model": model, "rubric": "r"}
+    if "fixed" in row:
+        options["expected"] = row["fixed"]
+    make: Callable[..., Scorer[Any, Any, Any]]
+    if row["template"] == "sufficiency":
+        options.update(template=rag_context_sufficiency_v1, choices=row["choices"])
+        make = classifier_judge
+    else:
+        options["template"] = (
+            rag_context_ranking_v1 if row["template"] == "ranking" else rag_context_relevance_v1
+        )
+        make = rubric_judge
+    if "creationError" in row:
+        with pytest.raises((TypeError, ValueError)) as caught:
+            make(**options)
+        assert row["creationError"] in str(caught.value)
+        assert not requests
+        return
+    judge = make(**options)
+    if row["template"] == "sufficiency":
+        return
+    if "error" in row:
+        with pytest.raises(TypeError) as caught:
+            _score(judge, expected=row.get("expected"))
+        assert row["error"] in str(caught.value)
+        assert error_class(caught.value) == "error"
+        assert not requests
+    else:
+        assert _score(judge, expected=row.get("expected")).passed
+
+
+@pytest.mark.parametrize("row", OPTIONS["passRuleLast"], ids=lambda row: row["id"])
+def test_shared_pass_rule_runs_last(row: dict[str, Any]) -> None:
+    model, requests = _model()
+    asked: list[str] = []
+
+    def pass_label(label: str) -> bool:
+        asked.append(label)
+        raise RuntimeError("the pass rule ran")
+
+    options: dict[str, Any] = {
+        "model": model,
+        "rubric": "r",
+        "choices": {"yes": 1, "no": 0},
+        "pass_label": pass_label,
+        **row.get("options", {}),
+    }
+    if "template" in row:
+        options["template"] = rag_context_sufficiency_v1
+    with pytest.raises((TypeError, ValueError)) as caught:
+        classifier_judge(**options)
+    assert row["error"] in str(caught.value)
+    assert not asked
+    assert not requests
+
+
+@pytest.mark.parametrize("row", OPTIONS["settings"], ids=lambda row: row["id"])
+def test_shared_settings_provenance(row: dict[str, Any]) -> None:
+    settings = row["settings"]
+    kind = row.get("judge", "classifier")
+    model, _requests = _model(label="ok" if kind == "classifier" else None)
+    picks: list[str] = []
+
+    def passed(label: str) -> bool:
+        picks.append(label)
+        return bool(settings["passByLabel"][label])
+
+    options: dict[str, Any] = {
+        "model": model,
+        "rubric": "r",
+        "temperature": settings["temperature"],
+    }
+    ctx = TrialContext("c", 1, lambda *_: None)
+    judge: Scorer[Any, Any, Any]
+    if kind == "classifier":
+        if row.get("custom"):
+            options["pass_label"] = passed
+        judge = classifier_judge(**options, choices=settings["choices"])
+    elif kind == "trajectory":
+        judge = trajectory_judge(**options)
+        ctx.span({"name": "chat", "spanId": "s", "status": "ok", "attributes": {}})
+    else:
+        judge = rubric_judge(**options)
+    if row.get("custom"):
+        assert picks == list(settings["choices"])
+    result = _score(judge, ctx=ctx)
+    for key, value in settings.items():
+        assert result.data["judge"][key] == value
+    assert "sha256:" + sha256_hex(canonical_json(settings)) == row["settingsHash"]
+    assert result.data["judge"]["settingsHash"] == row["settingsHash"]
+    if row.get("custom"):
+        assert picks == list(settings["choices"])
+
+
+@pytest.mark.parametrize("key", ["input", "output", "expected", "context"])
+@pytest.mark.parametrize("value", [None, 42])
+def test_picker_results_fail_before_call(key: str, value: Any) -> None:
+    model, requests = _model()
+
+    def pick(*_args: Any) -> Any:
+        return value
+
+    options: dict[str, Any] = {"model": model, "rubric": "r", key: pick}
+    judge = rubric_judge(**options)
+    with pytest.raises(TypeError) as caught:
+        _score(judge, expected="reference")
+    assert key in str(caught.value)
+    assert error_class(caught.value) == "error"
+    assert not requests
+
+
+def test_empty_template_and_unsatisfiable_schema_fail_early() -> None:
+    model, _requests = _model()
+    with pytest.raises(TypeError, match="output"):
+        rubric_judge(model=model, rubric="r", template=cast("Any", {}))
+    with pytest.raises(TypeError, match="schema"):
+        load_template(
+            {
+                "id": "custom",
+                "version": "1",
+                "description": "custom",
+                "system": "{{rubric}}",
+                "user": "{{output}}",
+                "output": "verdict",
+                "schema": {"type": "object", "required": ["score"]},
+            }
+        )
+
+
+def test_empty_name_fails_at_creation() -> None:
+    model, _requests = _model()
+    with pytest.raises(TypeError, match="name must be a non-empty string"):
+        rubric_judge(model=model, rubric="r", name="")
+
+
+def test_builtin_templates_are_deeply_frozen_but_copyable() -> None:
+    for template in vars(_templates).values():
+        if not isinstance(template, _templates.JudgeTemplate):
+            continue
+        with pytest.raises(TypeError):
+            template.schema["properties"]["reason"]["description"] = "changed"
+        with pytest.raises(TypeError):
+            template.schema["required"].append("extra")
+        assert copy.deepcopy(template).schema == template.schema
+        path = ROOT / "spec/judge-templates" / f"{template.id}.v{template.version}.json"
+        assert canonical_json(asdict(template)) == canonical_json(
+            json.loads(path.read_text(encoding="utf-8"))
+        )
+
+
+def test_trajectory_input_picker_keeps_private_fields_out() -> None:
+    model, requests = _model()
+    judge: Any = trajectory_judge(model=model, rubric="r", input=lambda value: value["task"])
+    ctx = TrialContext("c", 1, lambda *_: None)
+    ctx.span({"name": "chat", "spanId": "s", "status": "ok", "attributes": {}})
+    asyncio.run(
+        judge.score(EvalCase("c", {"task": "public task", "private": "secret"}), "ignored", ctx)
+    )
+    assert "<input>\npublic task\n</input>" in requests[0].messages[1].content
+    assert "secret" not in requests[0].messages[1].content
+
+
+def test_unrenderable_trajectory_is_misuse() -> None:
+    model, requests = _model()
+
+    def task(_input: str, ctx: TrialContext) -> str:
+        ctx.span(
+            {
+                "name": "chat",
+                "spanId": "s",
+                "status": "ok",
+                "attributes": {"gen_ai.output.messages": "\ud83d"},
+            }
+        )
+        return "a"
+
+    definition = EvalDefinition(
+        name="trajectory",
+        dataset=Dataset(cases=[EvalCase("c", "q")]),
+        task=task,
+        scorers=[trajectory_judge(model=model, rubric="r")],
+    )
+    result = asyncio.run(run_eval(definition))
+    assert result.cases[0].outcome == "error"
+    assert "trajectory" in (result.cases[0].reason or "")
+    assert not requests
+
+
+@dataclass
+class _NotJson:
+    text: str = "private"
+
+
+_CYCLE: dict[str, Any] = {}
+_CYCLE["self"] = _CYCLE
+
+
+@pytest.mark.parametrize("value", [None, {1, 2}, _NotJson(), float("nan"), b"bytes", _CYCLE])
+def test_non_json_default_text_is_misuse(value: Any) -> None:
+    model, requests = _model()
+    judge = rubric_judge(model=model, rubric="r")
+    with pytest.raises(TypeError, match="add an explicit output picker") as caught:
+        _score(judge, output=value)
+    assert error_class(caught.value) == "error"
+    assert not requests
+
+
+@pytest.mark.parametrize(
+    ("url", "id"),
+    [
+        ("http://127.0.0.1:8000/v1", "127.0.0.1:8000:m"),
+        ("http://127.0.0.1/v1", "127.0.0.1:m"),
+        ("http://[::1]:8000/v1", "[::1]:8000:m"),
+    ],
+)
+def test_ip_literal_server_ids(url: str, id: str) -> None:
+    from trialkit.judge import openai_model
+
+    assert openai_model(base_url=url, api_key="fake", model="m").id == id
+
+
+@pytest.mark.parametrize("row", OPTIONS["templates"], ids=lambda row: row["id"])
+def test_shared_template_metadata(row: dict[str, Any]) -> None:
+    base = _templates.rubric_v1 if row["base"] == "verdict" else _templates.classifier_v1
+    data = {
+        name: getattr(base, name)
+        for name in ("id", "version", "description", "system", "user", "output", "schema")
+    }
+    data.update(row["patch"])
+    if "schema" in row["patch"]:
+        data["schema"] = {**base.schema, **row["patch"]["schema"]}
+    with pytest.raises(TypeError) as caught:
+        load_template(data)
+    assert str(caught.value) == row["error"]
+
+
+def test_custom_template_metadata_drives_contracts() -> None:
+    model, requests = _model()
+    template = replace(_templates.rubric_v1, id="custom-reference", requires=("expected",))
+    judge = rubric_judge(model=model, rubric="r", template=template)
+    with pytest.raises(TypeError, match="requires a nonblank expected"):
+        _score(judge)
+    assert not requests
+    assert _score(judge, expected="reference").passed
+    labeled = replace(_templates.classifier_v1, id="custom-labels", labels=("a", "b"))
+    with pytest.raises(TypeError, match="requires labels"):
+        classifier_judge(model=model, rubric="r", template=labeled, choices={"yes": 1})
+
+
+def test_loaded_template_owns_its_metadata() -> None:
+    base = _templates.classifier_v1
+    data: dict[str, Any] = {
+        name: getattr(base, name)
+        for name in ("id", "version", "description", "system", "user", "output", "schema")
+    }
+    data.update(id="own", requires=["expected"], labels=["a", "b"])
+    before = copy.deepcopy(data)
+    template = load_template(data)
+    assert data == before
+    data["requires"].append("other")
+    data["labels"].append("c")
+    assert list(template.requires) == ["expected"]
+    assert list(template.labels) == ["a", "b"]

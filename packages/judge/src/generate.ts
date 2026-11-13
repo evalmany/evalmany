@@ -23,6 +23,7 @@ import {
   modelCallFailed,
   readObject,
   replyUnreadable,
+  temperatureOption,
 } from './reply.js';
 import { renderTemplate } from './template.js';
 
@@ -104,7 +105,6 @@ const MAX_COUNT = 100;
 const MAX_SEED = 2 ** 32 - 1;
 const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 const MAX_OUTPUT_TOKENS = 32_768;
-const MAX_TEMPERATURE = 2;
 const DEFAULT_TIMEOUT_MS = 120_000;
 // The longest delay that `setTimeout` takes: a longer one fires at once.
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -189,7 +189,7 @@ function checkOptions(options: unknown): Settings {
     taken: takenBy([...existingCases(existing), ...seeds]),
     seed: integerOption('seed', seed, 0, MAX_SEED),
     maxOutputTokens: integerOption('maxOutputTokens', maxOutputTokens, 1, MAX_OUTPUT_TOKENS),
-    temperature: temperatureOption(temperature),
+    temperature: temperatureOption(WHO, temperature),
     requestTimeoutMs: timeoutOption(requestTimeoutMs),
   };
 }
@@ -267,15 +267,6 @@ function integerOption(name: string, value: unknown, min: number, max: number): 
   }
   throw new RangeError(
     `${WHO}: ${name} must be an integer from ${min} to ${max}, got ${describeValue(value)}`,
-  );
-}
-
-/** A number from 0 to 2, or nothing: the request then has no `temperature`. */
-function temperatureOption(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value === 'number' && value >= 0 && value <= MAX_TEMPERATURE) return value;
-  throw new RangeError(
-    `${WHO}: temperature must be a number from 0 to ${MAX_TEMPERATURE}, got ${describeValue(value)}`,
   );
 }
 

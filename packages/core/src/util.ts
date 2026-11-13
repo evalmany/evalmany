@@ -17,6 +17,11 @@ export {
 } from './logs.js';
 export { validateSpans } from './spans.js';
 
+/** Remove ECMAScript whitespace, including U+FEFF but not U+0085 or U+001C–U+001F. */
+export function trimText(value: string): string {
+  return value.trim();
+}
+
 /**
  * JSON with object keys sorted by UTF-16 code units and ECMAScript number formatting, as in
  * RFC 8785 (JCS). Every implementation must give the same bytes, so dataset hashes compare.

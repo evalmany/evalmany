@@ -471,7 +471,7 @@ describe('option types', () => {
       /^rubricJudge: model must be a ModelClient/,
     );
     expect(() => rubricJudge({ model, rubric: RUBRIC, name: 3 as never })).toThrow(
-      /^rubricJudge: name must be a string/,
+      /^rubricJudge: name must be a non-empty string/,
     );
     expect(() => rubricJudge({ model, rubric: RUBRIC, input: 'q' as never })).toThrow(
       /^rubricJudge: input must be a function/,

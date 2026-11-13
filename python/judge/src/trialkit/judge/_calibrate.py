@@ -9,9 +9,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from trialkit.core import (
+    CaseResult,
     Dataset,
     EvalCase,
     EvalDefinition,
+    Score,
     Scorer,
     ScoreValue,
     Span,
@@ -104,31 +106,56 @@ async def calibrate(
     pairs: list[Disagreement] = []
     errors: list[CalibrationError] = []
     for item in labeled:
-        case_result = results.get(item.eval_case.id)
-        trial = case_result.trials[0] if case_result and case_result.trials else None
-        score = trial.scores[0] if trial and trial.scores else None
-        if score is None or item.eval_case.id in threw:
-            message = (
-                (score.reason if score and item.eval_case.id in threw else None)
-                or (trial.error.message if trial and trial.error else None)
-                or (case_result.reason if case_result else None)
-                or "the judge gave no score"
-            )
-            errors.append(CalibrationError(item.eval_case.id, message))
-            continue
-        label: Any = score.passed
-        if not isinstance(item.label, bool):
-            label = score.data.get("label") if isinstance(score.data, dict) else None
-        if not isinstance(item.label, bool) and not isinstance(label, str):
-            errors.append(
-                CalibrationError(
-                    item.eval_case.id,
-                    "the score has no data.label, but the human label is a string: "
-                    f"{describe_value(item.label)}. Use a classifier judge for string labels",
-                )
-            )
-            continue
-        pairs.append(Disagreement(item.eval_case.id, item.label, label, score.reason))
+        compared = _compare(item, results.get(item.eval_case.id), threw=item.eval_case.id in threw)
+        if isinstance(compared, CalibrationError):
+            errors.append(compared)
+        else:
+            pairs.append(compared)
+    n, agreement, kappa, confusion = _agreement_stats(pairs)
+    return CalibrationReport(
+        n=n,
+        agreement=agreement,
+        kappa=kappa,
+        confusion=confusion,
+        disagreements=[pair for pair in pairs if pair.human != pair.judge],
+        errors=errors,
+        usage=run.summary.usage,
+    )
+
+
+def _compare(
+    item: LabeledOutput, result: CaseResult | None, *, threw: bool
+) -> Disagreement | CalibrationError:
+    trial = result.trials[0] if result and result.trials else None
+    score = trial.scores[0] if trial and trial.scores else None
+    if score is None or threw:
+        message = (
+            (score.reason if score and threw else None)
+            or (trial.error.message if trial and trial.error else None)
+            or (result.reason if result else None)
+            or "the judge gave no score"
+        )
+        return CalibrationError(item.eval_case.id, message)
+    label = _judge_label(score, item.label)
+    if label is None:
+        return CalibrationError(
+            item.eval_case.id,
+            "the score has no data.label, but the human label is a string: "
+            f"{describe_value(item.label)}. Use a classifier judge for string labels",
+        )
+    return Disagreement(item.eval_case.id, item.label, label, score.reason)
+
+
+def _judge_label(score: Score, human: Label) -> Label | None:
+    if isinstance(human, bool):
+        return score.passed
+    label = score.data.get("label") if isinstance(score.data, dict) else None
+    return label if isinstance(label, str) else None
+
+
+def _agreement_stats(
+    pairs: Sequence[Disagreement],
+) -> tuple[int, float, float, dict[str, dict[str, int]]]:
     labels = sorted(
         {_key(pair.human) for pair in pairs} | {_key(pair.judge) for pair in pairs},
         key=utf16_order,
@@ -143,12 +170,9 @@ async def calibrate(
         for label in labels
     )
     denominator = n * n - chance
-    return CalibrationReport(
+    return (
         n,
         agreed / n if n else math.nan,
         (n * agreed - chance) / denominator if denominator else math.nan,
         confusion,
-        [pair for pair in pairs if pair.human != pair.judge],
-        errors,
-        run.summary.usage,
     )

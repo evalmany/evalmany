@@ -6,7 +6,7 @@ import {
   type ModelRequest,
   type TokenUsage,
 } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 
 /**
  * The request body that `openaiModel` sends. It is a local type, so the declarations of this module
@@ -28,7 +28,12 @@ export interface OpenAIChatBody {
 export interface OpenAIChatReply {
   model: string;
   /** A compatible server can omit `choices`, for example in an error reply with status 200. */
-  choices?: { message: { content?: string | null } }[] | null;
+  choices?:
+    | {
+        message?: { content?: string | null; refusal?: string | null } | null;
+        finish_reason?: string | null;
+      }[]
+    | null;
   usage?: {
     prompt_tokens?: number | null;
     completion_tokens?: number | null;
@@ -119,12 +124,14 @@ export function openaiModel(options: OpenAIModelOptions): ModelClient {
 /** The name of the server in an id, from the host of the `baseURL` of the client. */
 function serverName(baseURL: string | undefined): string {
   if (baseURL === undefined) return 'openai';
-  const host = URL.canParse(baseURL) ? new URL(baseURL).hostname : '';
-  if (host === '') {
+  const parsed = URL.canParse(baseURL) ? new URL(baseURL) : undefined;
+  const host = parsed?.hostname ?? '';
+  if (host === '' || parsed === undefined) {
     throw new TypeError(
       `openaiModel: the baseURL of the client must be a URL with a host, got ${describeValue(baseURL)}. Fix it, or set id`,
     );
   }
+  if (host.startsWith('[') || /^(?:[0-9]+\.){3}[0-9]+$/.test(host)) return parsed.host;
   const known = SERVERS.find(([domain]) => host === domain || host.endsWith(`.${domain}`));
   const [firstLabel = host] = host.split('.');
   return known ? known[1] : firstLabel;
@@ -155,9 +162,13 @@ function toReply(id: string, completion: OpenAIChatReply, wantsJson: boolean): M
   // The SDK returns a body that is not JSON (a proxy's error page) as a string, so the shape is not
   // guaranteed, whatever the types say. Such a reply is no answer of the model: it is about
   // infrastructure, so a trial that ends with it is in `error`, not in `fail`.
-  const choice = completion?.choices?.[0];
+  const choice = Array.isArray(completion?.choices) ? completion.choices[0] : undefined;
   if (!choice) throw infrastructureError(`${id}: the reply has no choices`);
-  const text = choice.message.content ?? '';
+  if (!isPlainObject(choice.message)) throw infrastructureError(`${id}: the reply has no message`);
+  if (typeof completion.model !== 'string' || completion.model === '') {
+    throw infrastructureError(`${id}: the reply has no model`);
+  }
+  const text = replyText(id, choice.message, choice.finish_reason);
   const reply: ModelReply = { text, model: completion.model };
   if (wantsJson) {
     const parsed = parseJson(text);
@@ -166,6 +177,19 @@ function toReply(id: string, completion: OpenAIChatReply, wantsJson: boolean): M
   const usage = toUsage(completion.usage);
   if (usage) reply.usage = usage;
   return reply;
+}
+
+function replyText(id: string, message: Record<string, unknown>, finishReason: unknown): string {
+  const { content, refusal } = message;
+  const text = typeof content === 'string' ? content : '';
+  if (trimText(text) !== '') return text;
+  let detail = '';
+  if (typeof refusal === 'string' && refusal !== '') detail = `refusal: ${describeValue(refusal)}`;
+  if (typeof finishReason === 'string') {
+    detail += `${detail === '' ? '' : '; '}finish_reason: ${describeValue(finishReason)}`;
+  }
+  const suffix = detail === '' ? '' : ` (${detail})`;
+  throw infrastructureError(`${id}: the reply has no text content${suffix}`);
 }
 
 /** Parses strictly. Returns nothing when the text is not JSON; the judge decides what that means. */

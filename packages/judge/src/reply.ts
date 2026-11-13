@@ -1,5 +1,5 @@
 import { infrastructureError, type ModelClient, type ModelReply } from '@trialkit/core';
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { describeValue, errorMessage, isPlainObject, trimText } from '@trialkit/core/util';
 
 export interface Verdict {
   reason: string;
@@ -55,7 +55,7 @@ function readFields(reply: ModelReply, names: readonly string[]): Record<string,
  */
 export function readObject(reply: ModelReply, subject: string): Record<string, unknown> {
   if (isPlainObject(reply.json)) return reply.json;
-  const text = typeof reply.text === 'string' ? reply.text.trim() : '';
+  const text = typeof reply.text === 'string' ? trimText(reply.text) : '';
   let value: unknown;
   try {
     value = JSON.parse(JSON_FENCE.exec(text)?.[1] ?? text);
@@ -119,5 +119,14 @@ export function isModelClient(value: unknown): value is ModelClient {
     typeof value.id === 'string' &&
     'generate' in value &&
     typeof value.generate === 'function'
+  );
+}
+
+/** Shared judge/generation temperature rule; unset means no request field. */
+export function temperatureOption(subject: string, value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'number' && value >= 0 && value <= 2) return value;
+  throw new RangeError(
+    `${subject}: temperature must be a number from 0 to 2, got ${describeValue(value)}`,
   );
 }

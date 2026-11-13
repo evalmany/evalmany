@@ -888,10 +888,7 @@ def test_all_labels_selected_evidence_and_usage(fixture: dict[str, Any]) -> None
                 assert row["output"]["answer"] not in user
             for span in row["spans"]:
                 assert f'"spanId":"{span["spanId"]}"' in user
-            assert (
-                json.dumps(row["evalCase"]["input"], separators=(",", ":"), ensure_ascii=False)
-                in user
-            )
+            assert f"<input>\n{canonical_json(row['evalCase']['input'])}\n</input>" in user
         elif "conversation" in row["output"]:
             keys = ("id", "role", "content", "toolCalls", "callId", "status")
             turns = [

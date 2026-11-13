@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from trialkit.core import InfrastructureError
-from trialkit.core.util import describe_value
+from trialkit.core.util import describe_value, trim_text
 
 from ._model import ModelReply
 
@@ -43,7 +43,7 @@ def read_object(reply: ModelReply, subject: str) -> dict[str, Any]:
     """
     if isinstance(reply.json, dict):
         return reply.json
-    text = reply.text.strip() if isinstance(reply.text, str) else ""
+    text = trim_text(reply.text) if isinstance(reply.text, str) else ""
     match = _FENCE.fullmatch(text)
     try:
         data = json.loads(match.group(1) if match else text, parse_constant=_bad_constant)
@@ -72,3 +72,14 @@ def fields_problem(data: Mapping[str, Any], names: Sequence[str]) -> str | None:
 def _fields(names: Sequence[str]) -> str:
     noun = "field" if len(names) == 1 else "fields"
     return f"{noun} {', '.join(describe_value(name) for name in names)}"
+
+
+def check_temperature(subject: str, value: float | None) -> float | None:
+    """Shared judge/generation rule; None means no temperature request field."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 2:
+        raise ValueError(
+            f"{subject}: temperature must be a number from 0 to 2, got {describe_value(value)}"
+        )
+    return value

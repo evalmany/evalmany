@@ -200,6 +200,9 @@ describe('rubricJudge: the score', () => {
           replyModel: 'fake-model-1',
           template: 'rubric@1',
           promptHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+          temperature: null,
+          evidence: 'canonical-json',
+          settingsHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
         },
       },
     });

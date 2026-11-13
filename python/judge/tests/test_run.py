@@ -50,7 +50,7 @@ def test_bad_reply_usage_is_attributed_to_scorers() -> None:
     assert trial.usage_by.scorers.cost == 0.01
 
 
-def test_classifier_result_uses_the_core_validator() -> None:
+def test_classifier_pass_rule_is_checked_at_creation() -> None:
     model = from_function(
         "fake:judge", lambda _: ModelReply(text='{"reason":"r","label":"good"}', model="fake")
     )
@@ -58,14 +58,8 @@ def test_classifier_result_uses_the_core_validator() -> None:
     def invalid(_label: str) -> Any:
         return "not a boolean"
 
-    judge = classifier_judge(model=model, rubric="r", choices={"good": 1}, pass_label=invalid)
-    definition = EvalDefinition(
-        name="e", dataset=Dataset(cases=[EvalCase("c", "q")]), task=lambda _: "a", scorers=[judge]
-    )
-    trial = asyncio.run(run_eval(definition)).cases[0].trials[0]
-    assert trial.outcome == "error"
-    assert trial.error is not None
-    assert "passed" in trial.error.message
+    with pytest.raises(TypeError, match="pass_label must return a boolean"):
+        classifier_judge(model=model, rubric="r", choices={"good": 1}, pass_label=invalid)
 
 
 def test_structured_output_precedes_text_and_one_fence_is_accepted() -> None:

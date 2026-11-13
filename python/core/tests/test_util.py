@@ -42,6 +42,7 @@ from trialkit.core.util import (
     js_number,
     json_levels,
     sha256_hex,
+    trim_text,
     whole_number,
 )
 
@@ -59,6 +60,7 @@ class TestModule:
             "js_number",
             "json_levels",
             "sha256_hex",
+            "trim_text",
             "validate_spans",
             "whole_number",
         ]
@@ -70,6 +72,19 @@ class TestModule:
         # The root has the API of core. The helpers are in the submodule, as in TypeScript.
         for name in util.__all__:
             assert name not in trialkit.core.__all__
+
+
+class TestTrimText:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("\ufeff \tanswer\r\n\ufeff", "answer"),
+            ("\u0085answer\u0085", "\u0085answer\u0085"),
+            ("\u001fanswer\u001f", "\u001fanswer\u001f"),
+        ],
+    )
+    def test_uses_ecmascript_whitespace(self, value: str, expected: str) -> None:
+        assert trim_text(value) == expected
 
 
 class TestJsonLevels:

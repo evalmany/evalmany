@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal, NoReturn, NotRequired, TypedDict
 
 from trialkit.core.errors import misuse
-from trialkit.core.util import canonical_json
+from trialkit.core.util import canonical_json, trim_text
 
 
 class _ToolCall(TypedDict):
@@ -38,12 +38,6 @@ class Conversation(TypedDict):
     """An ordered complete conversation."""
 
     turns: list[ConversationTurn]
-
-
-_WHITESPACE = (
-    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
-    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-)
 
 
 def _invalid(message: str) -> NoReturn:
@@ -79,7 +73,7 @@ def _object(value: object, keys: set[str], label: str) -> dict[str, Any]:
 
 
 def _nonblank(value: object, label: str) -> str:
-    if not isinstance(value, str) or not value.strip(_WHITESPACE):
+    if not isinstance(value, str) or not trim_text(value):
         _invalid(f"{label} must be nonblank")
     return value
 
@@ -88,7 +82,7 @@ def _strings(value: object, label: str, *, nonempty: bool) -> None:
     if not isinstance(value, list):
         _invalid(f"{label} must be an array")
     for entry in value:
-        if not isinstance(entry, str) or (nonempty and not entry.strip(_WHITESPACE)):
+        if not isinstance(entry, str) or (nonempty and not trim_text(entry)):
             _invalid(f"{label} must contain {'nonblank ' if nonempty else ''}strings")
 
 

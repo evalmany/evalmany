@@ -1,0 +1,301 @@
+{
+  "rubrics": [
+    { "id": "empty", "value": "", "error": "rubric must be a non-empty string" },
+    { "id": "space", "value": " \t\r\n", "error": "rubric must be a non-empty string" },
+    { "id": "bom", "value": "\ufeff", "error": "rubric must be a non-empty string" },
+    { "id": "nel", "value": "\u0085" },
+    { "id": "unit-separator", "value": "\u001f" },
+    { "id": "number", "value": 1, "error": "rubric must be a non-empty string" }
+  ],
+  "temperatures": [
+    { "id": "zero", "value": 0 },
+    { "id": "two", "value": 2 },
+    { "id": "fraction", "value": 0.3 },
+    { "id": "negative", "value": -1, "error": "temperature must be a number from 0 to 2" },
+    { "id": "high", "value": 3, "error": "temperature must be a number from 0 to 2" },
+    { "id": "string", "value": "1", "error": "temperature must be a number from 0 to 2" },
+    { "id": "boolean", "value": true, "error": "temperature must be a number from 0 to 2" }
+  ],
+  "choices": [
+    { "id": "ordered", "value": { "b": 1, "a": 0 }, "labels": ["b", "a"] },
+    { "id": "leading-zero", "value": { "05": 1, "04": 0 }, "labels": ["05", "04"] },
+    { "id": "integer-zero", "value": { "0": 1, "no": 0 }, "error": "integer-like label" },
+    {
+      "id": "integer-order",
+      "value": { "5": 1, "4": 0.75, "3": 0.5, "b": 0, "a": 0 },
+      "error": "integer-like label"
+    },
+    { "id": "integer-large", "value": { "4294967294": 1 }, "error": "integer-like label" },
+    { "id": "empty", "value": {}, "error": "choices needs at least one label" },
+    { "id": "high-score", "value": { "yes": 2 }, "error": "must be from 0 to 1" },
+    { "id": "boolean-score", "value": { "yes": true }, "error": "must be from 0 to 1" },
+    { "id": "string-score", "value": { "yes": "1" }, "error": "must be from 0 to 1" },
+    {
+      "id": "label-lone-surrogate",
+      "value": { "ok": 1, "\ud83d": 0 },
+      "error": "the label \"\\ud83d\" cannot be written as JSON",
+      "cause": "a string has a lone surrogate"
+    },
+    {
+      "id": "label-first-in-insertion-order",
+      "value": { "\ud83e": 1, "\ud83d": 0 },
+      "error": "the label \"\\ud83e\" cannot be written as JSON"
+    },
+    {
+      "id": "label-before-score",
+      "value": { "\ud83d": 2 },
+      "error": "the label \"\\ud83d\" cannot be written as JSON"
+    },
+    {
+      "id": "score-before-later-label",
+      "value": { "yes": 2, "\ud83d": 0 },
+      "error": "must be from 0 to 1"
+    }
+  ],
+  "references": [
+    { "id": "absent", "picked": true, "text": "(none)", "calls": 0 },
+    { "id": "null", "value": null, "picked": true, "text": "(none)", "calls": 0 },
+    { "id": "string-default", "value": "reference", "text": "reference", "calls": 0 },
+    { "id": "object-default", "value": { "answer": "private" }, "text": "(none)", "calls": 0 },
+    {
+      "id": "object-picked",
+      "value": { "answer": "selected" },
+      "picked": true,
+      "text": "selected",
+      "calls": 1
+    },
+    { "id": "fixed-without-case", "fixed": "fixed", "text": "fixed", "calls": 0 }
+  ],
+  "defaultText": [
+    { "id": "string", "value": "plain", "text": "plain" },
+    { "id": "object", "value": { "z": 1, "a": true }, "text": "{\"a\":true,\"z\":1}" },
+    { "id": "array", "value": [1, null, "text"], "text": "[1,null,\"text\"]" },
+    { "id": "null", "value": null, "error": "add an explicit" }
+  ],
+  "contracts": [
+    { "id": "required-missing", "template": "ranking", "error": "requires a nonblank expected" },
+    {
+      "id": "required-null",
+      "template": "ranking",
+      "expected": null,
+      "error": "requires a nonblank expected"
+    },
+    {
+      "id": "required-object",
+      "template": "ranking",
+      "expected": { "answer": "not selected" },
+      "error": "requires a nonblank expected"
+    },
+    {
+      "id": "required-blank",
+      "template": "ranking",
+      "expected": "\ufeff \n",
+      "error": "requires a nonblank expected"
+    },
+    { "id": "required-string", "template": "ranking", "expected": "reference" },
+    {
+      "id": "required-fixed-blank",
+      "template": "ranking",
+      "fixed": " ",
+      "creationError": "requires a nonblank expected"
+    },
+    {
+      "id": "unused-reference",
+      "template": "relevance",
+      "fixed": "reference",
+      "creationError": "has no {{expected}}"
+    },
+    {
+      "id": "fixed-labels",
+      "template": "sufficiency",
+      "choices": { "yes": 1, "no": 0 },
+      "creationError": "requires labels"
+    },
+    {
+      "id": "fixed-label-order",
+      "template": "sufficiency",
+      "choices": { "insufficient": 0, "sufficient": 1, "conflicting": 0 },
+      "creationError": "requires labels"
+    },
+    {
+      "id": "fixed-label-match",
+      "template": "sufficiency",
+      "choices": { "sufficient": 1, "insufficient": 0, "conflicting": 0 }
+    }
+  ],
+  "passRuleLast": [
+    {
+      "id": "model",
+      "options": { "model": "not a model" },
+      "error": "model must be a ModelClient"
+    },
+    { "id": "rubric", "options": { "rubric": " " }, "error": "rubric must be a non-empty string" },
+    { "id": "name", "options": { "name": "" }, "error": "name must be a non-empty string" },
+    {
+      "id": "temperature",
+      "options": { "temperature": 3 },
+      "error": "temperature must be a number from 0 to 2"
+    },
+    {
+      "id": "expected-type",
+      "options": { "expected": 7 },
+      "error": "expected must be a string or a function"
+    },
+    { "id": "fixed-labels", "template": "sufficiency", "error": "requires labels" }
+  ],
+  "templates": [
+    {
+      "id": "requires-type",
+      "base": "verdict",
+      "patch": { "requires": "expected" },
+      "error": "judge template \"requires\" must be an array of distinct strings, got \"expected\""
+    },
+    {
+      "id": "requires-duplicate",
+      "base": "verdict",
+      "patch": { "requires": ["expected", "expected"] },
+      "error": "judge template \"requires\" must be an array of distinct strings, got [\"expected\",\"expected\"]"
+    },
+    {
+      "id": "requires-member-type",
+      "base": "verdict",
+      "patch": { "requires": [1] },
+      "error": "judge template \"requires\" must be an array of distinct strings, got [1]"
+    },
+    {
+      "id": "requires-duplicate-unknown",
+      "base": "verdict",
+      "patch": { "requires": ["other", "other"] },
+      "error": "judge template \"requires\" must be an array of distinct strings, got [\"other\",\"other\"]"
+    },
+    {
+      "id": "requires-unknown",
+      "base": "verdict",
+      "patch": { "requires": ["other"] },
+      "error": "judge template \"requires\" can only name expected, got \"other\""
+    },
+    {
+      "id": "requires-unknown-after-expected",
+      "base": "verdict",
+      "patch": { "requires": ["expected", "other"] },
+      "error": "judge template \"requires\" can only name expected, got \"other\""
+    },
+    {
+      "id": "requires-without-slot",
+      "base": "verdict",
+      "patch": { "requires": ["expected"], "user": "{{output}}" },
+      "error": "judge template \"requires\" names expected, but has no {{expected}} placeholder"
+    },
+    {
+      "id": "labels-kind",
+      "base": "verdict",
+      "patch": { "labels": ["ok"] },
+      "error": "judge template \"labels\" needs a choice template with {{choices}}"
+    },
+    {
+      "id": "labels-null",
+      "base": "choice",
+      "patch": { "labels": null },
+      "error": "judge template \"labels\" must be an array of distinct strings, got null"
+    },
+    {
+      "id": "labels-duplicate",
+      "base": "choice",
+      "patch": { "labels": ["ok", "ok"] },
+      "error": "judge template \"labels\" must be an array of distinct strings, got [\"ok\",\"ok\"]"
+    },
+    {
+      "id": "labels-type",
+      "base": "choice",
+      "patch": { "labels": [1] },
+      "error": "judge template \"labels\" must be an array of distinct strings, got [1]"
+    },
+    {
+      "id": "labels-type-before-kind",
+      "base": "verdict",
+      "patch": { "labels": [1] },
+      "error": "judge template \"labels\" must be an array of distinct strings, got [1]"
+    },
+    {
+      "id": "labels-integer",
+      "base": "choice",
+      "patch": { "labels": ["1"] },
+      "error": "judge template \"labels\": integer-like label \"1\" is not supported; use a text label"
+    },
+    {
+      "id": "labels-lone-surrogate",
+      "base": "choice",
+      "patch": { "labels": ["\ud83d"] },
+      "error": "judge template \"labels\": the label \"\\ud83d\" cannot be written as JSON"
+    },
+    {
+      "id": "schema-fields",
+      "base": "verdict",
+      "patch": { "schema": { "required": ["score"] } },
+      "error": "judge template \"schema\" must describe exactly { reason: string, pass: boolean }"
+    },
+    {
+      "id": "schema-constraint",
+      "base": "verdict",
+      "patch": { "schema": { "enum": [] } },
+      "error": "judge template \"schema\" must describe exactly { reason: string, pass: boolean }"
+    }
+  ],
+  "settings": [
+    {
+      "id": "default",
+      "settings": {
+        "choices": { "ok": 0.4, "bad": 0 },
+        "evidence": "canonical-json",
+        "passByLabel": { "ok": false, "bad": false },
+        "temperature": null
+      },
+      "settingsHash": "sha256:802116ee92bebffd31d87e2f45d39ab3fd15932a3c14c4b912d1e2abd4e7fff0"
+    },
+    {
+      "id": "changed-score",
+      "settings": {
+        "choices": { "ok": 0.6, "bad": 0 },
+        "evidence": "canonical-json",
+        "passByLabel": { "ok": true, "bad": false },
+        "temperature": null
+      },
+      "settingsHash": "sha256:9f737df29a4364a79c233ccdae6d51d7429a3d187b0f75dcc9064483d4abfc94"
+    },
+    {
+      "id": "custom-pass",
+      "custom": true,
+      "settings": {
+        "choices": { "ok": 0.4, "bad": 0 },
+        "evidence": "canonical-json",
+        "passByLabel": { "ok": true, "bad": false },
+        "temperature": 0
+      },
+      "settingsHash": "sha256:d22fbcafdc6a38e191bab8546b4e5d89e35801ab97419a14a874720157b3648c"
+    },
+    {
+      "id": "rubric-default",
+      "judge": "rubric",
+      "settings": { "evidence": "canonical-json", "temperature": null },
+      "settingsHash": "sha256:cf590be0cabce2a8455706adef24a338420f05957f2d8b2974a8779732106aea"
+    },
+    {
+      "id": "rubric-fraction",
+      "judge": "rubric",
+      "settings": { "evidence": "canonical-json", "temperature": 0.3 },
+      "settingsHash": "sha256:d306e2b6e293357172ffa030931339385027ba7807c7b17c4c9087fe7a3bc6ab"
+    },
+    {
+      "id": "trajectory-default",
+      "judge": "trajectory",
+      "settings": { "evidence": "canonical-json", "temperature": null },
+      "settingsHash": "sha256:cf590be0cabce2a8455706adef24a338420f05957f2d8b2974a8779732106aea"
+    },
+    {
+      "id": "trajectory-zero",
+      "judge": "trajectory",
+      "settings": { "evidence": "canonical-json", "temperature": 0 },
+      "settingsHash": "sha256:092721d6d2b6118980e41af34e5e76c9c721d2fa7a58ecf3f4231d6c585579c7"
+    }
+  ]
+}
