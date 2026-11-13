@@ -4,6 +4,21 @@ import { expectedFrom, pickOutput } from './common.js';
 
 const SPAN_ERROR = Symbol('tool span error');
 
+/**
+ * The most calls in each list. With `any`, the scorer searches for the best assignment of the calls
+ * of the output to the expected calls: one call may match several, and the work grows with the
+ * cube of the lists. The other orders compare every pair of calls, and the scorer blocks until the
+ * matching ends: about 0.5 s in TypeScript and 2 s in Python for two lists of 2000 calls.
+ */
+const MAX_CALLS = 2_000;
+const MAX_ANY_CALLS = 256;
+
+/** The most calls in a list, and what the message says about the order that sets it. */
+interface CallLimit {
+  max: number;
+  note: string;
+}
+
 /** One call of a tool by an agent: its name, JSON arguments and optional JSON result. */
 export interface ToolCall {
   name: string;
@@ -113,7 +128,8 @@ const COMPARE: Record<ToolCallOrder, Compare> = {
  * calls that both lists have in the same order, over the longer list, so that a skipped or an extra
  * call costs one call and not the rest; with `inOrder` and `any`, the expected calls that were
  * found, over the expected calls. The reason names the first difference. Arguments must be JSON
- * objects. Compared results must be JSON; missing or failed recorded results never match.
+ * objects. Compared results must be JSON; missing or failed recorded results never match. Each list
+ * may have at most 2000 calls, and at most 256 with the order `any`.
  */
 export function toolCalls<O = unknown, E = unknown>(
   options: ToolCallsOptions<O, E> = {},
@@ -142,9 +158,13 @@ export function toolCalls<O = unknown, E = unknown>(
     );
   }
   const modes = { args, results };
+  const limit: CallLimit =
+    order === 'any'
+      ? { max: MAX_ANY_CALLS, note: ' for the order "any"' }
+      : { max: MAX_CALLS, note: '' };
   const matcher = matcherFor(modes);
   const wanted = expectedFrom(name, expected, (value) => {
-    const calls = toCalls(name, 'expected', value, modes);
+    const calls = toCalls(name, 'expected', value, modes, limit);
     if (calls.length === 0 && order !== 'exact') {
       throw new TypeError(`${name}: expected needs at least one call for the order "${order}"`);
     }
@@ -152,11 +172,11 @@ export function toolCalls<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '2',
+    version: '3',
     score({ evalCase, output: raw, spans }) {
       const want = wanted(evalCase);
       const calls = spans?.length ? projectedCalls(spans) : pickOutput(raw, output);
-      const actual = toCalls(name, 'output', calls, modes);
+      const actual = toCalls(name, 'output', calls, modes, limit);
       const { hits, total, mismatch } = COMPARE[order](want, actual, matcher);
       const tally = `matched ${hits} of ${total} calls`;
       return {
@@ -216,10 +236,21 @@ function projectedCalls(spans: readonly Span[]): unknown[] {
   });
 }
 
-function toCalls(name: string, label: string, value: unknown, modes: CallModes): Call[] {
+function toCalls(
+  name: string,
+  label: string,
+  value: unknown,
+  modes: CallModes,
+  limit: CallLimit,
+): Call[] {
   if (!Array.isArray(value)) {
     throw new TypeError(
       `${name}: ${label} must be an array of tool calls, got ${describeValue(value)}`,
+    );
+  }
+  if (value.length > limit.max) {
+    throw new RangeError(
+      `${name}: ${label} must have at most ${limit.max} calls${limit.note}, got ${value.length}`,
     );
   }
   return value.map((call, index) =>
@@ -280,17 +311,39 @@ function toResult(where: string, call: object, required: boolean): unknown {
 
 /** Plain JSON values are equal, or the first holds in the second when `subset` is true. */
 function jsonMatches(want: unknown, got: unknown, subset: boolean): boolean {
+  const pending = [[want, got]];
+  while (pending.length > 0) {
+    const pair = pending.pop();
+    if (pair !== undefined && !enqueueMatch(pair[0], pair[1], subset, pending)) return false;
+  }
+  return true;
+}
+
+function enqueueMatch(want: unknown, got: unknown, subset: boolean, pending: unknown[][]): boolean {
   if (isPlainObject(want) && isPlainObject(got)) {
-    const keys = Object.keys(want);
-    return (
-      (subset || keys.length === Object.keys(got).length) &&
-      keys.every((key) => Object.hasOwn(got, key) && jsonMatches(want[key], got[key], subset))
-    );
+    return enqueueObjectMatch(want, got, subset, pending);
   }
   if (Array.isArray(want) && Array.isArray(got)) {
-    return want.length === got.length && want.every((item, i) => jsonMatches(item, got[i], subset));
+    if (want.length !== got.length) return false;
+    for (let index = 0; index < want.length; index++) pending.push([want[index], got[index]]);
+    return true;
   }
   return want === got;
+}
+
+function enqueueObjectMatch(
+  want: Record<string, unknown>,
+  got: Record<string, unknown>,
+  subset: boolean,
+  pending: unknown[][],
+): boolean {
+  const keys = Object.keys(want);
+  if (!subset && keys.length !== Object.keys(got).length) return false;
+  for (const key of keys) {
+    if (!Object.hasOwn(got, key)) return false;
+    pending.push([want[key], got[key]]);
+  }
+  return true;
 }
 
 /** The length of the longest list of calls that both lists have in the same order. */
@@ -316,22 +369,44 @@ function longestCommon(wanted: Call[], actual: Call[], { same }: Matcher): numbe
  * greedy pass is not enough: with `subset`, one call may match several expected calls.
  */
 function assignCalls(wanted: Call[], actual: Call[], { same }: Matcher): number[] {
-  const owners: number[] = new Array<number>(actual.length).fill(-1);
-  const claim = (index: number, seen: Set<number>): boolean => {
-    const want = wanted[index] as Call;
-    for (const [at, got] of actual.entries()) {
-      if (seen.has(at) || !same(want, got)) continue;
-      seen.add(at);
-      const owner = owners[at] as number;
-      if (owner < 0 || claim(owner, seen)) {
-        owners[at] = index;
-        return true;
-      }
+  const owners = new Array<number>(actual.length).fill(-1);
+  const matched = new Array<number>(wanted.length).fill(-1);
+  for (let start = 0; start < wanted.length; start++) {
+    const { parents, free: unmatched } = findFreeCall(start, wanted, actual, same, owners);
+    let free = unmatched;
+    // Follow the augmenting path backwards. No call or user value uses the language stack.
+    while (free >= 0) {
+      const index = parents[free] as number;
+      const previous = matched[index] as number;
+      owners[free] = index;
+      matched[index] = free;
+      free = previous;
     }
-    return false;
-  };
-  for (let index = 0; index < wanted.length; index++) claim(index, new Set());
+  }
   return owners;
+}
+
+function findFreeCall(
+  start: number,
+  wanted: Call[],
+  actual: Call[],
+  same: Matcher['same'],
+  owners: number[],
+): { parents: number[]; free: number } {
+  const parents = new Array<number>(actual.length).fill(-1);
+  const queue = [start];
+  // Array iteration also visits owners appended while searching this augmenting path.
+  for (const index of queue) {
+    for (let at = 0; at < actual.length; at++) {
+      if ((parents[at] as number) >= 0 || !same(wanted[index] as Call, actual[at] as Call))
+        continue;
+      parents[at] = index;
+      const owner = owners[at] as number;
+      if (owner < 0) return { parents, free: at };
+      queue.push(owner);
+    }
+  }
+  return { parents, free: -1 };
 }
 
 function firstPositionMismatch(

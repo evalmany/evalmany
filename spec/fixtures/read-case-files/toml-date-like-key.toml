@@ -1,0 +1,13 @@
+# 2024-05-01 07:32:00 is only a comment here.
+[[cases]]
+id = "date-like-key"
+tags = ["1979-05-27 07:32:00"] # A string holds a date; it is text.
+metadata = { 2024-05-01 = "release" }
+
+[cases.input]
+2024-05-02 = "note"
+time = "07:32"
+nested = { 2024-05-04 = 1 }
+
+[cases.input.2024-05-03]
+kind = "header"

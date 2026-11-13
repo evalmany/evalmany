@@ -41,7 +41,7 @@ export function numeric<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => finite(name, 'expected', value));
   return {
     name,
-    version: '1',
+    version: '2',
     score({ evalCase, output: raw }) {
       const actual = finite(name, 'output', pickOutput(raw, output));
       const want = wanted(evalCase);

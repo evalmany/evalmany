@@ -1,4 +1,4 @@
-import { defineEval, runEval, type Span, type SpanAttributes } from '@trialkit/core';
+import { defineEval, runEval, type Scorer, type Span, type SpanAttributes } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { toolCalls } from '../src/index.js';
 import { caseOf, ctx } from './helpers.js';
@@ -138,6 +138,23 @@ describe('toolCalls with recorded spans', () => {
     expect(wrongOrder.pass).toBe(false);
   });
 
+  it('scores a recorded trajectory of 300 calls in order, and refuses it with the order any', async () => {
+    const spans = Array.from({ length: 300 }, (_, index) => ({
+      ...tool(),
+      spanId: `tool-${index}`,
+    }));
+    const expected = Array.from({ length: 300 }, () => ({ name: 'lookup' }));
+    const score = (scorer: Scorer<unknown, unknown, unknown>) =>
+      scorer.score({ evalCase: caseOf(), output: 1, ctx, spans });
+    expect(await score(toolCalls({ expected }))).toEqual({
+      value: 1,
+      pass: true,
+      reason: 'matched 300 of 300 calls',
+    });
+    const search = toolCalls({ order: 'any', expected: [{ name: 'lookup' }] });
+    expect(() => score(search)).toThrow('at most 256 calls');
+  });
+
   it('receives spans from core while the task still returns a primitive', async () => {
     const result = await runEval(
       defineEval({
@@ -157,7 +174,7 @@ describe('toolCalls with recorded spans', () => {
     expect(result.summary.ok).toBe(true);
     expect(result.cases[0]?.trials[0]?.scores[0]).toMatchObject({
       name: 'tool-calls',
-      version: '2',
+      version: '3',
       pass: true,
       value: 1,
     });

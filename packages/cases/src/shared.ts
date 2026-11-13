@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
 import { casesFromRows, type EvalCase } from '@trialkit/core';
 import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { requireFromModule } from './parser.cjs';
 
 export const MAX_CASE_FILE_DEPTH = 64;
 export const CASE_FILE_TOO_DEEP = `nested deeper than ${MAX_CASE_FILE_DEPTH} levels`;
@@ -39,9 +38,7 @@ export function casesFromDocument(
 
 export function optionalParser<T>(reader: string, name: string, install: string): T {
   try {
-    const modulePath =
-      typeof __filename === 'string' ? __filename : join(process.cwd(), 'package.json');
-    return createRequire(modulePath)(name) as T;
+    return requireFromModule(name) as T;
   } catch (error) {
     if (
       typeof error === 'object' &&

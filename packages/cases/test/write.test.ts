@@ -11,6 +11,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { writeCases } from '../src/node.js';
 import { readYamlCases } from '../src/yaml.js';
 
+// Vitest does not transform .cts. Built-entry tests exercise the real CJS resolver.
+vi.mock('../src/parser.cjs', async () => {
+  const runtime = await vi.importActual<{ createRequire: typeof createRequire }>('node:module');
+  return { requireFromModule: runtime.createRequire(import.meta.url) };
+});
+
 // The fixtures are shared with the Python tests: python/cases/tests/test_write.py.
 const fixture = JSON.parse(
   readFileSync(
@@ -53,7 +59,7 @@ afterAll(() => {
 });
 
 afterEach(() => {
-  vi.doUnmock('node:module');
+  vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));
   vi.doUnmock('node:fs/promises');
   vi.resetModules();
 });
@@ -166,8 +172,8 @@ describe('JSON Lines', () => {
   it('needs no YAML parser', async () => {
     // A fresh module graph is required to simulate an absent optional peer.
     vi.resetModules();
-    vi.doMock('node:module', () => ({
-      createRequire: () => () => {
+    vi.doMock('../src/parser.cjs', () => ({
+      requireFromModule: () => {
         throw Object.assign(new Error("Cannot find module 'yaml'"), { code: 'MODULE_NOT_FOUND' });
       },
     }));
@@ -569,8 +575,8 @@ describe('YAML', () => {
   it('names the parser that is missing, and leaves no file', async () => {
     // A fresh module graph is required to simulate an absent optional peer.
     vi.resetModules();
-    vi.doMock('node:module', () => ({
-      createRequire: () => (name: string) => {
+    vi.doMock('../src/parser.cjs', () => ({
+      requireFromModule: (name: string) => {
         throw Object.assign(new Error(`Cannot find module '${name}'`), {
           code: 'MODULE_NOT_FOUND',
         });
@@ -654,14 +660,14 @@ describe('YAML with the oldest supported parser', () => {
   beforeAll(async () => {
     // Redirect only the peer lookup. The modules still load and use the real parser.
     vi.resetModules();
-    vi.doMock('node:module', () => ({
-      createRequire: () => (name: string) => requireFromTest(name === 'yaml' ? 'yaml-min' : name),
+    vi.doMock('../src/parser.cjs', () => ({
+      requireFromModule: (name: string) => requireFromTest(name === 'yaml' ? 'yaml-min' : name),
     }));
     try {
       ({ writeCases: writeWithOldest } = await import('../src/node.js'));
       ({ readYamlCases: readWithOldest } = await import('../src/yaml.js'));
     } finally {
-      vi.doUnmock('node:module');
+      vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));
       vi.resetModules();
     }
   });

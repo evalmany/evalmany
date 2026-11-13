@@ -22,7 +22,7 @@ toml_cases = read_toml_cases("cases.toml")
 dataset = Dataset(id="support-v1", cases=yaml_cases)
 ```
 
-Both functions read UTF-8 files synchronously and return ordered `EvalCase` values. `read_yaml_cases(path)` reads one YAML 1.2 document; `read_toml_cases(path)` reads a TOML document. The path can be a string or a path-like object. The YAML parser is loaded only when `read_yaml_cases` is called.
+Both functions read UTF-8 files synchronously and return ordered `EvalCase` values. `read_yaml_cases(path)` reads one YAML 1.2 document; `read_toml_cases(path)` reads a TOML 1.0 document. The path can be a string or a path-like object. The YAML parser is loaded only when `read_yaml_cases` is called.
 
 Each file has a top-level `cases` array and no other top-level keys. For example, `cases.yaml` can contain:
 
@@ -50,6 +50,8 @@ tags = ["support"]
 ```
 
 Case fields and their validation match [`read_cases`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#cases-from-a-file). Inputs and expected values must be JSON values. Quote dates when they are text: YAML timestamps, TOML dates and times, binary values, sets, non-string keys, non-finite numbers and integers that a double cannot represent exactly are rejected. YAML aliases, explicit tags, duplicate keys and multiple YAML documents are rejected. A document permits at most 64 nested arrays and mappings, counting the top-level mapping as level 1.
+
+Only `%YAML 1.2` is accepted. A plain scalar with a `YYYY-M-D` date prefix followed by its end, `T`, `t` or a space is a bare timestamp; quote it to keep text. LF and CRLF read as LF; lone CR, raw tabs, raw control characters (including DEL/C1), U+2028/U+2029 and U+FFFE/U+FFFF fail. Use quoted escapes for those characters. Paired `\u` surrogate escapes read as one Unicode character. TOML 1.1 escapes, newlines or trailing commas in inline tables, and times without seconds are refused.
 
 Invalid documents or cases raise `TypeError` with the path and reason. Parser errors include a location when available. A problem in a case of a TOML file names the row: `<path>: row <n>: <reason>`. A missing YAML parser raises `ImportError` with the install command. The [case document schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) supports YAML language servers and Taplo.
 

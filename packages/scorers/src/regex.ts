@@ -21,7 +21,7 @@ export function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O,
   const pattern = new RegExp(source);
   return {
     name,
-    version: '1',
+    version: '2',
     score({ output: raw }) {
       const text = requireString(name, 'output', pickOutput(raw, output));
       pattern.lastIndex = 0;

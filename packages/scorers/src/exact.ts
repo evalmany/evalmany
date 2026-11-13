@@ -1,5 +1,5 @@
 import type { Scorer } from '@trialkit/core';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 import { expectedFrom, pickOutput } from './common.js';
 
 export interface ExactOptions<O, E, X> {
@@ -22,20 +22,20 @@ export interface ExactOptions<O, E, X> {
 /**
  * Passes when the picked output deep-equals the expected value. Both must be plain JSON values:
  * strings, numbers, booleans, null, arrays and plain objects. `ignoreCase` and `trim` apply to
- * every string at any depth. Any other object throws a TypeError.
+ * every string value at any depth; object keys compare as written. Any other object throws a TypeError.
  */
 export function exact<O = unknown, E = unknown, X = unknown>(
   options: ExactOptions<O, E, X> = {},
 ): Scorer<unknown, O, E> {
   const { name = 'exact', ignoreCase = false, trim = false, output, expected } = options;
   const fold = (text: string): string => {
-    const trimmed = trim ? text.trim() : text;
+    const trimmed = trim ? trimText(text) : text;
     return ignoreCase ? trimmed.toLowerCase() : trimmed;
   };
   const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
-    version: '1',
+    version: '2',
     score({ evalCase, output: raw }) {
       const actual = pickOutput(raw, output);
       const want = wanted(evalCase);
@@ -49,21 +49,66 @@ export function exact<O = unknown, E = unknown, X = unknown>(
   };
 }
 
+interface JsonPair {
+  a: unknown;
+  b: unknown;
+  depth: number;
+}
+
 function sameJson(a: unknown, b: unknown, fold: (text: string) => string, name: string): boolean {
+  const pending = [{ a, b, depth: 0 }];
+  while (pending.length > 0) {
+    const pair = pending.pop();
+    if (pair !== undefined && !samePair(pair, pending, fold, name)) return false;
+  }
+  return true;
+}
+
+function samePair(
+  { a, b, depth }: JsonPair,
+  pending: JsonPair[],
+  fold: (text: string) => string,
+  name: string,
+): boolean {
   if (typeof a === 'string' && typeof b === 'string') return fold(a) === fold(b);
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((item, i) => sameJson(item, b[i], fold, name));
+    assertDepth(name, depth);
+    return enqueueArray(a, b, depth + 1, pending);
   }
   if (isPlainObject(a) && isPlainObject(b)) {
-    const keys = Object.keys(a);
-    return (
-      keys.length === Object.keys(b).length &&
-      keys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key], fold, name))
-    );
+    assertDepth(name, depth);
+    return enqueueObject(a, b, depth + 1, pending);
   }
   assertJson(a, name);
   assertJson(b, name);
   return a === b;
+}
+
+function enqueueArray(a: unknown[], b: unknown[], depth: number, pending: JsonPair[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = a.length - 1; index >= 0; index--) {
+    pending.push({ a: a[index], b: b[index], depth });
+  }
+  return true;
+}
+
+function enqueueObject(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  depth: number,
+  pending: JsonPair[],
+): boolean {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  for (const key of keys.toReversed()) {
+    if (!Object.hasOwn(b, key)) return false;
+    pending.push({ a: a[key], b: b[key], depth });
+  }
+  return true;
+}
+
+function assertDepth(name: string, depth: number): void {
+  if (depth >= 500) throw new RangeError(`${name}: exact compares at most 500 levels`);
 }
 
 function assertJson(value: unknown, name: string): void {

@@ -1,0 +1,209 @@
+// Scorer results, reasons and caller errors must agree, not just core outcomes.
+import { readFileSync } from 'node:fs';
+import fc from 'fast-check';
+import { isMisuse } from '../../packages/core/dist/esm/errors.js';
+import {
+  editDistance,
+  exact,
+  includes,
+  numeric,
+  regex,
+  schema,
+  setMatch,
+  toolCalls,
+  toolPolicy,
+} from '../../packages/scorers/dist/esm/index.js';
+import { expectSame } from './check.mjs';
+import { wellFormedText } from './wire.mjs';
+
+const scorers = {
+  editDistance,
+  exact,
+  includes,
+  numeric,
+  regex,
+  schema,
+  setMatch,
+  toolCalls,
+  toolPolicy,
+};
+
+const scorerFixture = JSON.parse(
+  readFileSync(new URL('../../spec/fixtures/scorers.json', import.meta.url), 'utf8'),
+);
+const fixtures = scorerFixture.cases;
+const { toolCallLimits } = scorerFixture;
+const context = { caseId: 'c', trial: 1, signal: new AbortController().signal, spans: [] };
+const text = wellFormedText;
+const scalar = fc.oneof(text, fc.integer(), fc.constantFrom(null, true, false));
+const options = fc.record({ threshold: fc.constantFrom(0, 1, 0.8, 1e-7, null, '', true) });
+const calls = fc.array(
+  fc.record({
+    name: fc.constantFrom('lookup', 'fetch'),
+    args: fc.dictionary(fc.constantFrom('x', 'y'), scalar),
+  }),
+  { maxLength: 5 },
+);
+
+const spans = calls.map((items) => [
+  { name: 'chat', spanId: 'model', attributes: { 'gen_ai.operation.name': 'chat' }, status: 'ok' },
+  ...items.map((call, index) => ({
+    name: call.name,
+    spanId: `tool-${index}`,
+    attributes: {
+      'gen_ai.operation.name': 'execute_tool',
+      'gen_ai.tool.name': call.name,
+      'gen_ai.tool.call.arguments': call.args,
+    },
+    status: 'ok',
+  })),
+]);
+const generated = fc.oneof(
+  fc.record({
+    scorer: fc.constant('exact'),
+    output: fc.jsonValue({ maxDepth: 3 }),
+    expected: fc.jsonValue({ maxDepth: 3 }),
+    options: fc.record({ trim: fc.boolean(), ignoreCase: fc.boolean() }),
+  }),
+  fc.record({
+    scorer: fc.constant('includes'),
+    output: text,
+    expected: fc.array(text, { minLength: 1, maxLength: 4 }),
+    options: fc.record({ mode: fc.constantFrom('all', 'any'), ignoreCase: fc.boolean() }),
+  }),
+  fc.record({ scorer: fc.constant('editDistance'), output: text, expected: text, options }),
+  fc.record({
+    scorer: fc.constant('numeric'),
+    output: fc.oneof(fc.integer(), fc.constantFrom(1e20, 2 ** 53)),
+    expected: fc.oneof(fc.integer(), fc.constantFrom(1e20, 2 ** 53)),
+    options: fc.record({ tolerance: fc.constantFrom(0, 0.1, 1) }),
+  }),
+  fc.record({
+    scorer: fc.constant('setMatch'),
+    output: fc.array(scalar, { maxLength: 20 }),
+    expected: fc.array(scalar, { maxLength: 20 }),
+    options: fc.record({ metric: fc.constantFrom('f1', 'jaccard', 'precision', 'recall') }),
+  }),
+  fc.record({
+    scorer: fc.constant('toolCalls'),
+    output: calls,
+    expected: calls,
+    options: fc.record({
+      order: fc.constantFrom('exact', 'inOrder', 'any'),
+      args: fc.constantFrom('equal', 'subset', 'ignore'),
+    }),
+  }),
+  fc.record({
+    scorer: fc.constant('toolPolicy'),
+    spans,
+    options: fc.record({
+      allowed: fc.array(fc.constantFrom('lookup', 'fetch'), { maxLength: 2 }),
+      forbidden: fc.constant(['delete']),
+      maxCalls: fc.integer({ min: 0, max: 5 }),
+      allowRepeated: fc.boolean(),
+    }),
+  }),
+  fc.record({
+    scorer: fc.constant('regex'),
+    output: text,
+    options: fc.record({
+      pattern: fc.constantFrom('a', '😀', '[a-z]+'),
+      flags: fc.constantFrom('', 'i', 'im', 's'),
+    }),
+  }),
+  fc.record({
+    scorer: fc.constant('schema'),
+    output: scalar,
+    validatorResult: fc.oneof(
+      scalar,
+      fc.constantFrom(
+        [],
+        {},
+        { value: 1 },
+        { issues: null },
+        { issues: [{ message: 'bad', path: ['field', 0] }] },
+        { issues: [{ message: 'bad', path: [{ key: 'field' }] }] },
+        { issues: [{ message: 'bad', path: [{ key: {} }] }] },
+      ),
+    ),
+  }),
+);
+
+// The limits of the shared fixture, for each order: the limit itself is scored, and one call more is
+// refused, in the output and in the expected list. One expected call keeps the work of the cheap
+// orders small.
+function tools(count) {
+  return Array.from({ length: count }, (_, index) => ({
+    name: 'tool',
+    args: { index },
+    result: index,
+  }));
+}
+const limitRows = toolCallLimits.flatMap(({ options: mode, limit }) =>
+  [
+    { output: tools(limit), expected: tools(1) },
+    { output: tools(limit + 1), expected: tools(1) },
+    { output: tools(1), expected: tools(limit + 1) },
+  ].map((lists) => ({
+    scorer: 'toolCalls',
+    options: { results: 'ignore', ...mode },
+    ...lists,
+  })),
+);
+
+export async function scorerAnswer(row) {
+  try {
+    const settings = { ...row.options };
+    if (row.scorer === 'regex') {
+      settings.pattern = new RegExp(settings.pattern, settings.flags);
+      delete settings.flags;
+    }
+    if (row.scorer === 'schema')
+      settings.schema = { '~standard': { validate: () => row.validatorResult } };
+    const scorer = scorers[row.scorer](settings);
+    const result = await scorer.score({
+      evalCase: { id: 'c', input: 'q', expected: row.expected },
+      output: row.output,
+      ctx: { ...context, spans: row.spans ?? [] },
+      spans: row.spans,
+    });
+    return { ok: { value: result.value, pass: result.pass, reason: result.reason } };
+  } catch (error) {
+    return { error: { kind: isMisuse(error) ? 'misuse' : 'invalid', reason: error.message } };
+  }
+}
+
+export function scorerProperties(oracle) {
+  async function compare(row) {
+    const ts = await scorerAnswer(row);
+    const py = (await oracle.ask({ op: 'scorer', row })).ok;
+    expectSame(ts, py, JSON.stringify(row));
+  }
+  return [
+    {
+      name: 'scorers: shared verdict and reason corpus',
+      runs: 1,
+      seed: 91,
+      arbitrary: fc.constant(null),
+      async predicate() {
+        for (const row of fixtures) await compare(row);
+      },
+    },
+    {
+      name: 'scorers: generated values, options and reasons',
+      runs: 350,
+      seed: 92,
+      arbitrary: generated,
+      predicate: compare,
+    },
+    {
+      name: 'scorers: the tool call limits of the shared fixture',
+      runs: 1,
+      seed: 95,
+      arbitrary: fc.constant(null),
+      async predicate() {
+        for (const row of limitRows) await compare(row);
+      },
+    },
+  ];
+}

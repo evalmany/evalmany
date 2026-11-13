@@ -36,7 +36,7 @@ def score(scorer: Any, output: Any, expected: Any = None, ctx: TrialContext | No
 @pytest.mark.parametrize(
     "case",
     [
-        ("exact", {}, {"a": [1, "x", None]}, {"a": [1, "x", None]}, 1, True, "1"),
+        ("exact", {}, {"a": [1, "x", None]}, {"a": [1, "x", None]}, 1, True, "2"),
         (
             "exact",
             {"ignore_case": True, "trim": True},
@@ -44,15 +44,15 @@ def score(scorer: Any, output: Any, expected: Any = None, ctx: TrialContext | No
             {"a": ["hi"]},
             1,
             True,
-            "1",
+            "2",
         ),
-        ("exact", {}, True, 1, 0, False, "1"),
-        ("includes", {}, "red blue", ["red", "blue", "green", "gold"], 0.5, False, "1"),
-        ("includes", {"mode": "any"}, "dog", ["cat", "dog"], 1, True, "1"),
-        ("regex", {"pattern": re.compile(r"^\d{3}$")}, "123", None, 1, True, "1"),
-        ("numeric", {"tolerance": 0.5}, 10.5, 10, 1, True, "1"),
-        ("numeric", {"scale": 10}, 7, 10, 0.7, False, "1"),
-        ("set_match", {}, ["a", "b", "x"], ["a", "b"], 0.8, False, "1"),
+        ("exact", {}, True, 1, 0, False, "2"),
+        ("includes", {}, "red blue", ["red", "blue", "green", "gold"], 0.5, False, "2"),
+        ("includes", {"mode": "any"}, "dog", ["cat", "dog"], 1, True, "2"),
+        ("regex", {"pattern": re.compile(r"^\d{3}$")}, "123", None, 1, True, "2"),
+        ("numeric", {"tolerance": 0.5}, 10.5, 10, 1, True, "2"),
+        ("numeric", {"scale": 10}, 7, 10, 0.7, False, "2"),
+        ("set_match", {}, ["a", "b", "x"], ["a", "b"], 0.8, False, "2"),
         (
             "set_match",
             {"metric": "jaccard"},
@@ -60,10 +60,10 @@ def score(scorer: Any, output: Any, expected: Any = None, ctx: TrialContext | No
             ["a", "b", "c", "d"],
             0.4,
             False,
-            "1",
+            "2",
         ),
-        ("edit_distance", {"threshold": 0.5}, "a😀", "a😃", 0.5, True, "1"),
-        ("edit_distance", {}, "", "", 1, True, "1"),
+        ("edit_distance", {"threshold": 0.5}, "a😀", "a😃", 0.5, True, "2"),
+        ("edit_distance", {}, "", "", 1, True, "2"),
         (
             "tool_calls",
             {},
@@ -71,7 +71,7 @@ def score(scorer: Any, output: Any, expected: Any = None, ctx: TrialContext | No
             [{"name": "a"}, {"name": "b"}, {"name": "c"}],
             2 / 3,
             False,
-            "2",
+            "3",
         ),
         (
             "tool_calls",
@@ -80,7 +80,7 @@ def score(scorer: Any, output: Any, expected: Any = None, ctx: TrialContext | No
             [{"name": "f", "args": {"a": 1}}, {"name": "f", "args": {"a": 1, "b": 2}}],
             1,
             True,
-            "2",
+            "3",
         ),
     ],
 )
@@ -96,9 +96,7 @@ def test_scorer_cases(case: tuple[Any, ...]) -> None:
 def test_schema_validates_issues() -> None:
     scorer = make(
         "schema",
-        schema={
-            "~standard": {"validate": lambda _: {"issues": [{"path": ["age"], "message": "bad"}]}}
-        },
+        schema=lambda _: {"issues": [{"path": ["age"], "message": "bad"}]},
     )
     result = score(scorer, {})
     assert not result.passed

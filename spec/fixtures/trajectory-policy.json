@@ -1,5 +1,5 @@
 {
-  "version": "1",
+  "version": "2",
   "cases": [
     {
       "name": "missing evidence",
@@ -228,7 +228,7 @@
         }
       ],
       "pass": false,
-      "reason": "tool calls 2 exceed maxCalls 1"
+      "reason": "tool calls 2 exceed maximum 1"
     },
     {
       "name": "repeat prevention remains active with an allowlist",
@@ -304,7 +304,7 @@
         }
       ],
       "pass": false,
-      "reason": "tool calls 1 exceed maxCalls 0"
+      "reason": "tool calls 1 exceed maximum 0"
     },
     {
       "name": "forbidden error still counts",
@@ -332,7 +332,7 @@
         }
       ],
       "pass": false,
-      "reason": "tool calls 1 exceed maxCalls 0"
+      "reason": "tool calls 1 exceed maximum 0"
     },
     {
       "name": "allowed name is case sensitive",

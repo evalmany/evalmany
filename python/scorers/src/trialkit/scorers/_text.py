@@ -4,33 +4,47 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
-from trialkit.core.util import describe_value, is_plain_object
+from trialkit.core.util import describe_value, is_plain_object, js_number, trim_text
 
-from ._common import UNSET, expected_from, pick, string, unit
-
-# ECMAScript String.trim: Python str.strip also removes U+0085 and U+001C-U+001F,
-# but does not remove U+FEFF.
-_TRIM = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
-_TRIM += "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+from ._common import UNSET, expected_from, fixed_three, pick, string, unit
 
 
 def _same(a: Any, b: Any, *, trim: bool, ignore_case: bool, name: str) -> bool:
-    if isinstance(a, str) and isinstance(b, str):
-        left = a.strip(_TRIM) if trim else a
-        right = b.strip(_TRIM) if trim else b
-        return left.lower() == right.lower() if ignore_case else left == right
-    if isinstance(a, list | tuple) and isinstance(b, list | tuple):
-        return len(a) == len(b) and all(
-            _same(x, y, trim=trim, ignore_case=ignore_case, name=name)
-            for x, y in zip(a, b, strict=True)
-        )
-    if is_plain_object(a) and is_plain_object(b):
-        return a.keys() == b.keys() and all(
-            _same(a[key], b[key], trim=trim, ignore_case=ignore_case, name=name) for key in a
-        )
+    # The stack pops the last item first, so children go on it in reverse: the first member in the
+    # order of the text is read first, and a difference there ends the comparison.
+    pending = [(a, b, 0)]
+    while pending:
+        left, right, depth = pending.pop()
+        if isinstance(left, str) and isinstance(right, str):
+            left = trim_text(left) if trim else left
+            right = trim_text(right) if trim else right
+            if (left.lower() if ignore_case else left) != (right.lower() if ignore_case else right):
+                return False
+        elif isinstance(left, list | tuple) and isinstance(right, list | tuple):
+            _depth(name, depth)
+            if len(left) != len(right):
+                return False
+            pairs = zip(reversed(left), reversed(right), strict=True)
+            pending.extend((x, y, depth + 1) for x, y in pairs)
+        elif is_plain_object(left) and is_plain_object(right):
+            _depth(name, depth)
+            if left.keys() != right.keys():
+                return False
+            pending.extend((left[key], right[key], depth + 1) for key in reversed(list(left)))
+        elif not _same_atom(left, right, name):
+            return False
+    return True
+
+
+def _depth(name: str, depth: int) -> None:
+    if depth >= 500:
+        raise ValueError(f"{name}: exact compares at most 500 levels")
+
+
+def _same_atom(a: Any, b: Any, name: str) -> bool:
     for value in (a, b):
         if not (
             value is None
@@ -39,6 +53,9 @@ def _same(a: Any, b: Any, *, trim: bool, ignore_case: bool, name: str) -> bool:
         ):
             raise TypeError(f"{name}: exact compares plain JSON values, got {type(value).__name__}")
     if isinstance(a, bool) != isinstance(b, bool):
+        return False
+    # Containers of different kinds cannot match. Do not invoke recursive list/dict equality.
+    if isinstance(a, list | tuple | dict) or isinstance(b, list | tuple | dict):
         return False
     return bool(a == b)
 
@@ -53,7 +70,7 @@ def exact(
 ) -> Scorer[Any, Any, Any]:
     wanted = expected_from(name, expected, lambda value: value)
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         actual, want = pick(raw, output), wanted(case)
         passed = _same(actual, want, trim=trim, ignore_case=ignore_case, name=name)
@@ -81,7 +98,7 @@ def includes(
     *,
     name: str = "includes",
     expected: Any = UNSET,
-    mode: str = "all",
+    mode: Literal["all", "any"] = "all",
     ignore_case: bool = False,
     output: Callable[[Any], Any] | None = None,
 ) -> Scorer[Any, Any, Any]:
@@ -89,7 +106,7 @@ def includes(
         raise TypeError(f'{name}: mode must be "all" or "any", got {describe_value(mode)}')
     wanted = expected_from(name, expected, lambda value: _needles(name, value))
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         text = string(name, "output", pick(raw, output))
         needles = wanted(case)
@@ -115,27 +132,57 @@ def regex(
             f"{name}: pattern must be a compiled regular expression, got {describe_value(pattern)}"
         )
 
-    @scorer(name=name, version="1")
+    flags = "".join(
+        flag for flag, bit in (("i", re.I), ("m", re.M), ("s", re.S)) if pattern.flags & bit
+    )
+    source = pattern.pattern or "(?:)"
+    for character, escape in (
+        ("/", r"\/"),
+        ("\n", r"\n"),
+        ("\r", r"\r"),
+        ("\u2028", r"\u2028"),
+        ("\u2029", r"\u2029"),
+    ):
+        source = source.replace(character, escape)
+
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         text = string(name, "output", pick(raw, output))
         passed = pattern.search(text) is not None
         status = "matched" if passed else "no match"
-        reason = f"expected a match for /{pattern.pattern}/, got {describe_value(text)}: {status}"
+        reason = f"expected a match for /{source}/{flags}, got {describe_value(text)}: {status}"
         return ScoreValue(int(passed), passed, reason)
 
     return compare
 
 
 def _distance(a: str, b: str) -> int:
-    if len(a) < len(b):
+    """Myers' bit-parallel Levenshtein algorithm over Python integer bit vectors."""
+    if len(a) > len(b):
         a, b = b, a
-    previous = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        row = [i]
-        for j, cb in enumerate(b, 1):
-            row.append(min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (ca != cb)))
-        previous = row
-    return previous[-1]
+    if not a:
+        return len(b)
+    masks: dict[str, int] = {}
+    for index, character in enumerate(a):
+        masks[character] = masks.get(character, 0) | (1 << index)
+    positive = (1 << len(a)) - 1
+    negative = 0
+    last = 1 << (len(a) - 1)
+    distance = len(a)
+    for character in b:
+        equal = masks.get(character, 0)
+        different = equal | negative
+        horizontal = (((equal & positive) + positive) ^ positive) | equal
+        plus = negative | ~(horizontal | positive)
+        minus = positive & horizontal
+        if plus & last:
+            distance += 1
+        elif minus & last:
+            distance -= 1
+        plus = (plus << 1) | 1
+        positive = (minus << 1) | ~(different | plus)
+        negative = plus & different
+    return distance
 
 
 def edit_distance(
@@ -149,7 +196,7 @@ def edit_distance(
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: string(name, "expected", value))
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         actual = string(name, "output", pick(raw, output))
         want = wanted(case)
@@ -163,8 +210,8 @@ def edit_distance(
         distance = _distance(a, b)
         value = 1 - distance / longest if longest else 1
         reason = (
-            f"expected {describe_value(want)} (similarity at least {threshold:g}), "
-            f"got {describe_value(actual)}; similarity {value:.3f}, distance {distance}"
+            f"expected {describe_value(want)} (similarity at least {js_number(threshold)}), "
+            f"got {describe_value(actual)}; similarity {fixed_three(value)}, distance {distance}"
         )
         return ScoreValue(value, value >= threshold, reason)
 

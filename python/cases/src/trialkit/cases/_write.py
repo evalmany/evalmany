@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import io
 import os
-import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from trialkit.cases._common import MAX_DEPTH, NESTING_ERROR, exact_integer
+from trialkit.cases._common import MAX_DEPTH, NESTING_ERROR
 from trialkit.core import EvalCase, cases_from_rows
 from trialkit.core.util import canonical_json, case_row, describe_value, error_message, json_levels
 
@@ -19,15 +17,6 @@ _WHO = "write_cases"
 _FORMATS = {".jsonl": "jsonl", ".yaml": "yaml", ".yml": "yaml"}
 # A case file is a mapping (level 1) that holds the `cases` array (level 2) of the case objects.
 _LEVELS_ABOVE_ROW = 2
-# A plain scalar that a reader could take for another type, which the YAML library may not quote:
-# a number, a date or a timestamp (which our readers refuse), and the words that YAML 1.1 reads as
-# booleans. ASCII only, as in the TypeScript twin.
-_AMBIGUOUS = re.compile(
-    r"(?:[-+]?[.0-9][^\n]*|y|n|yes|no|on|off|true|false|null|~|<<|=)", re.IGNORECASE | re.ASCII
-)
-# Text that a plain or a block scalar cannot hold safely: control characters, the line breaks of
-# YAML 1.1 (NEL, LS, PS) and the byte order mark. A double-quoted scalar escapes them.
-_UNSAFE = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]")
 
 
 def write_cases(path: str | os.PathLike[str], rows: Sequence[Any]) -> None:
@@ -87,88 +76,15 @@ def _json_lines(cases: Sequence[dict[str, Any]]) -> str:
 
 
 def _yaml_document(cases: Sequence[dict[str, Any]]) -> str:
-    """A YAML 1.2 document with one `cases` array.
-
-    An object that appears twice is written twice, never as an alias, and a line is never folded.
-    The scalars that the library would leave plain, and that a reader could take for another type
-    or cannot hold, are double-quoted. Text with several lines is a literal block, unless it starts
-    with a space or a line break: such a block needs an indentation indicator, which ruamel.yaml
-    0.17.11 writes in a form that it cannot read, so that text is double-quoted too. A whole number
-    that no double holds is written as the float that it rounds to: the readers refuse an integer
-    that is not exactly a double.
-    """
     try:
-        from ruamel.yaml import YAML
-        from ruamel.yaml.nodes import MappingNode
-        from ruamel.yaml.representer import SafeRepresenter
+        from ._yaml_write import yaml_document
     except ModuleNotFoundError as error:
         if error.name not in {"ruamel", "ruamel.yaml"}:
             raise
         raise ImportError(
             f"{_WHO} requires ruamel.yaml; pip install trialkit-cases[yaml]"
         ) from error
-
-    class Quoted(str):
-        """Text that is written in double quotes."""
-
-    class Block(str):
-        """Text with several lines that is written as a literal block."""
-
-    class Row(dict[str, Any]):
-        """A mapping that is written with its keys in the order of the row: id, input, expected."""
-
-    class Representer(SafeRepresenter):
-        def ignore_aliases(self, data: Any) -> bool:
-            return True
-
-    def quoted(dumper: Any, data: Quoted) -> Any:
-        return dumper.represent_scalar("tag:yaml.org,2002:str", str(data), style='"')
-
-    def block(dumper: Any, data: Block) -> Any:
-        return dumper.represent_scalar("tag:yaml.org,2002:str", str(data), style="|")
-
-    def ordered(dumper: Any, data: Row) -> Any:
-        pairs = [
-            (dumper.represent_data(key), dumper.represent_data(item)) for key, item in data.items()
-        ]
-        return MappingNode("tag:yaml.org,2002:map", pairs, flow_style=False)
-
-    Representer.add_representer(Row, ordered)
-    Representer.add_representer(Quoted, quoted)
-    Representer.add_representer(Block, block)
-
-    def needs_quotes(text: str) -> bool:
-        return bool(_AMBIGUOUS.fullmatch(text) or _UNSAFE.search(text))
-
-    def needs_indicator(text: str) -> bool:
-        """True for text with several lines that starts with a space or a line break."""
-        return "\n" in text and text.startswith((" ", "\n"))
-
-    def styled(value: Any) -> Any:
-        if isinstance(value, dict):
-            return Row({styled_key(key): styled(item) for key, item in value.items()})
-        if isinstance(value, list | tuple):
-            return [styled(item) for item in value]
-        if isinstance(value, str):
-            if needs_quotes(value) or needs_indicator(value):
-                return Quoted(value)
-            return Block(value) if "\n" in value else value
-        if isinstance(value, int) and not isinstance(value, bool) and not exact_integer(value):
-            return float(value)
-        return value
-
-    def styled_key(text: str) -> str:
-        return Quoted(text) if needs_quotes(text) or "\n" in text else text
-
-    yaml = YAML(typ="safe", pure=True)
-    yaml.Representer = Representer
-    yaml.default_flow_style = False
-    yaml.allow_unicode = True
-    yaml.width = 2**31 - 1
-    yaml.indent(mapping=2, sequence=4, offset=2)
-    out = io.StringIO()
-    yaml.dump({"cases": styled(list(cases))}, out)
-    return out.getvalue()
+    return yaml_document(cases)
 
 
 def _create_with(file: str, text: str) -> None:

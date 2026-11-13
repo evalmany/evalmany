@@ -182,7 +182,7 @@ async function streamRecord(response: Response): Promise<CassetteResponse> {
   }
   return {
     status: response.status,
-    headers: Object.fromEntries(response.headers),
+    headers: { 'content-type': response.headers.get('content-type') ?? '' },
     chunks,
   };
 }

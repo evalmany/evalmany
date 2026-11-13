@@ -160,7 +160,7 @@ def test_inferred_run_classifies_allowlist_violations_as_failures() -> None:
     score = result.cases[2].trials[0].scores[0]
     assert (score.name, score.version, score.value, score.passed, score.reason) == (
         "tool-policy",
-        "1",
+        "2",
         0,
         False,
         'call 1: tool "lookup" is not allowed',
@@ -201,5 +201,5 @@ def test_inferred_run_distinguishes_missing_evidence_and_policy_failure() -> Non
     assert result.cases[0].trials[0].scores == ()
     assert result.cases[3].trials[0].scores == ()
     score = result.cases[2].trials[0].scores[0]
-    assert (score.name, score.version, score.value, score.passed) == ("tool-policy", "1", 0, False)
+    assert (score.name, score.version, score.value, score.passed) == ("tool-policy", "2", 0, False)
     assert result.summary.ok is False

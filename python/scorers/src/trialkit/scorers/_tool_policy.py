@@ -7,7 +7,7 @@ from typing import Any
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, Span, ToolCall, TrialContext, scorer
 from trialkit.core import tool_calls as recorded_tool_calls
-from trialkit.core.errors import misuse
+from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value
 
 from ._common import finite
@@ -73,7 +73,7 @@ def _violation(
     allow_repeated: bool,
 ) -> str | None:
     if max_calls is not None and len(calls) > max_calls:
-        return f"tool calls {len(calls)} exceed maxCalls {max_calls}"
+        return f"tool calls {len(calls)} exceed maximum {max_calls}"
     seen: set[str] | None = None if allow_repeated else set()
     for index, call in enumerate(calls, 1):
         tool_name = call["name"]
@@ -122,7 +122,7 @@ def tool_policy(
     if permitted is None and not blocked and maximum is None and allow_repeated:
         raise TypeError(f"{name}: set at least one restriction")
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         spans = ctx.spans
         calls = _policy_calls(name, spans)

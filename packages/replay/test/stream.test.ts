@@ -22,7 +22,13 @@ async function startStreamServer(
   let gate = Promise.withResolvers<void>();
   let closing: Promise<void> | undefined;
   const server = createServer(async (_request, response) => {
-    response.writeHead(202, { 'content-type': contentType, 'x-replay-id': 'stream-1' });
+    response.writeHead(202, {
+      'content-type': contentType,
+      'x-replay-id': 'stream-1',
+      authorization: 'response-credential',
+      'set-cookie': 'session=private',
+      'openai-organization': 'private-organization',
+    });
     for (const [position, chunk] of chunks.entries()) {
       response.write(chunk);
       if (position < chunks.length - 1) {
@@ -132,7 +138,7 @@ async function recordedStream(contentType: string, chunks: readonly string[]) {
 }
 
 describe('streaming responses', () => {
-  it('records SSE chunks and headers from a local server, then replays them for an SSE consumer', async () => {
+  it('records SSE chunks with only content-type, then replays them for an SSE consumer', async () => {
     const chunks = [
       'data: {"type":"text-delta","text":"one"}\n\n',
       'data: {"type":"text-delta","text":"two"}\n\n',
@@ -150,17 +156,21 @@ describe('streaming responses', () => {
         responses: [
           {
             status: 202,
-            headers: { 'content-type': 'text/event-stream', 'x-replay-id': 'stream-1' },
+            headers: { 'content-type': 'text/event-stream' },
             chunks,
           },
         ],
       },
     ]);
     expect(JSON.parse(JSON.stringify(cassette))).toEqual(cassette);
+    const recording = cassette[0]?.responses[0];
+    expect(recording && 'headers' in recording ? recording.headers : undefined).toEqual({
+      'content-type': 'text/event-stream',
+    });
     expect(saves).toBe(1);
     expect(replayed.status).toBe(202);
     expect(replayed.headers.get('content-type')).toBe('text/event-stream');
-    expect(replayed.headers.get('x-replay-id')).toBe('stream-1');
+    expect(replayed.headers.get('x-replay-id')).toBeNull();
     expect(await consumeSse(replayed)).toEqual({
       chunks,
       events: [

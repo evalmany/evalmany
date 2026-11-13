@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -56,7 +56,9 @@ def test_exact_shared_trim_boundaries(case: dict[str, Any]) -> None:
         ("any", "none", 0, False),
     ],
 )
-def test_includes_modes(mode: str, output: str, value: float, *, passed: bool) -> None:
+def test_includes_modes(
+    mode: Literal["all", "any"], output: str, value: float, *, passed: bool
+) -> None:
     result = score(includes(mode=mode), output, ["red", "blue", "green", "gold"])
     assert result.value == value
     assert result.passed is passed
@@ -101,7 +103,9 @@ def test_numeric_bounds_and_partial_credit() -> None:
 
 @pytest.mark.parametrize("order", ["exact", "in_order", "any"])
 @pytest.mark.parametrize("args", ["equal", "subset", "ignore"])
-def test_tool_argument_modes_across_orders(order: str, args: str) -> None:
+def test_tool_argument_modes_across_orders(
+    order: Literal["exact", "in_order", "any"], args: Literal["equal", "subset", "ignore"]
+) -> None:
     wanted = [{"name": "find", "args": {"filter": {"status": "paid"}}}]
     actual = [{"name": "find", "args": {"filter": {"status": "paid", "since": "2024"}}}]
     result = score(tool_calls(order=order, args=args), actual, wanted)

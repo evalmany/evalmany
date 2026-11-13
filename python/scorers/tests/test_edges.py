@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import re
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import pytest
 
@@ -61,18 +61,18 @@ def test_picker_options_and_fixed_expected_null() -> None:
 @pytest.mark.parametrize(
     "factory",
     [
-        lambda: includes(mode="none"),
+        lambda: includes(mode=cast(Any, "none")),
         lambda: numeric(tolerance=-1),
         lambda: numeric(scale=0),
         lambda: numeric(scale=math.inf),
-        lambda: set_match(metric="constructor"),
+        lambda: set_match(metric=cast(Any, "constructor")),
         lambda: set_match(threshold=1.1),
         lambda: edit_distance(threshold=math.nan),
-        lambda: tool_calls(order="bad"),
-        lambda: tool_calls(args="bad"),
+        lambda: tool_calls(order=cast(Any, "bad")),
+        lambda: tool_calls(args=cast(Any, "bad")),
         lambda: tool_calls(order="any", expected=[]),
         lambda: regex(pattern=cast(Any, "x")),
-        lambda: schema(schema={}),
+        lambda: schema(schema=cast(Any, {})),
     ],
 )
 def test_bad_options_fail_at_creation(factory: Any) -> None:
@@ -83,7 +83,7 @@ def test_bad_options_fail_at_creation(factory: Any) -> None:
 @pytest.mark.parametrize(
     ("metric", "value"), [("precision", 2 / 3), ("recall", 0.5), ("f1", 4 / 7), ("jaccard", 0.4)]
 )
-def test_set_metrics(metric: str, value: float) -> None:
+def test_set_metrics(metric: Literal["f1", "jaccard", "precision", "recall"], value: float) -> None:
     result = score(
         set_match(metric=metric),
         EvalCase("c", "q", ["a", "b", "c", "d"]),
@@ -132,7 +132,7 @@ def test_async_schema_validator() -> None:
     async def validate(value: Any) -> dict[str, Any]:
         return {"value": value} if value else {"issues": [{"message": "empty"}]}
 
-    scorer = schema(schema={"~standard": {"validate": validate}})
+    scorer = schema(schema=validate)
     result = asyncio.run(score(scorer, EvalCase("c", "q"), "", context()))
     assert not result.passed
     assert "empty" in result.reason

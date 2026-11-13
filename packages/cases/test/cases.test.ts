@@ -7,6 +7,12 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTomlCases } from '../src/toml.js';
 import { readYamlCases } from '../src/yaml.js';
 
+// Vitest does not transform .cts. Built-entry tests exercise the real CJS resolver.
+vi.mock('../src/parser.cjs', async () => {
+  const runtime = await vi.importActual<{ createRequire: typeof createRequire }>('node:module');
+  return { requireFromModule: runtime.createRequire(import.meta.url) };
+});
+
 const folder = fileURLToPath(new URL('../../../spec/fixtures/read-case-files/', import.meta.url));
 const packageFolder = fileURLToPath(new URL('../', import.meta.url));
 const requireFromTest = createRequire(import.meta.url);
@@ -79,8 +85,8 @@ describe('YAML and TOML case-file corpus', () => {
   it('names each missing optional parser and its install command', async () => {
     // A fresh module graph is required to simulate an absent optional peer.
     vi.resetModules();
-    vi.doMock('node:module', () => ({
-      createRequire: () => (name: string) => {
+    vi.doMock('../src/parser.cjs', () => ({
+      requireFromModule: (name: string) => {
         const error = Object.assign(new Error(`Cannot find module '${name}'`), {
           code: 'MODULE_NOT_FOUND',
         });
@@ -102,7 +108,7 @@ describe('YAML and TOML case-file corpus', () => {
         'readTomlCases: optional peer "smol-toml" is required; install it with npm i smol-toml',
       );
     } finally {
-      vi.doUnmock('node:module');
+      vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));
       vi.resetModules();
     }
   });
@@ -117,8 +123,8 @@ describe('YAML and TOML case-file corpus with minimum parsers', () => {
     // Redirect only the peer lookup. The readers still load and use the real parser modules.
     const aliases: Record<string, string> = { yaml: 'yaml-min', 'smol-toml': 'smol-toml-min' };
     vi.resetModules();
-    vi.doMock('node:module', () => ({
-      createRequire: () => (name: string) => {
+    vi.doMock('../src/parser.cjs', () => ({
+      requireFromModule: (name: string) => {
         const parser = aliases[name] ?? name;
         loaded.push(parser);
         return requireFromTest(parser);
@@ -129,7 +135,7 @@ describe('YAML and TOML case-file corpus with minimum parsers', () => {
       ({ readYamlCases: readMinimumYaml } = await import('../src/yaml.js'));
       ({ readTomlCases: readMinimumToml } = await import('../src/toml.js'));
     } finally {
-      vi.doUnmock('node:module');
+      vi.doMock('../src/parser.cjs', () => ({ requireFromModule: requireFromTest }));
       vi.resetModules();
     }
   });

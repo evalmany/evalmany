@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from typing import Any
+from typing import Any, Literal
 
 from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.util import describe_value, js_number
 
-from ._common import UNSET, expected_from, finite, pick, unit
+from ._common import UNSET, expected_from, finite, fixed_three, pick, unit
 
 
 def numeric(
@@ -39,7 +39,7 @@ def numeric(
             )
     wanted = expected_from(name, expected, lambda value: finite(name, "expected", value))
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         actual = finite(name, "output", pick(raw, output))
         want = wanted(case)
@@ -65,7 +65,7 @@ def _to_set(name: str, label: str, value: Any) -> dict[str | int | float, None]:
     for item in value:
         if not isinstance(item, str):
             try:
-                finite(name, label, item)
+                item = finite(name, label, item)
             except (TypeError, OverflowError):
                 raise TypeError(
                     f"{name}: {label} items must be strings or finite numbers, "
@@ -85,7 +85,7 @@ def _listed(items: list[str | int | float]) -> str:
 def set_match(
     *,
     name: str = "set-match",
-    metric: str = "f1",
+    metric: Literal["f1", "jaccard", "precision", "recall"] = "f1",
     threshold: float = 1,
     output: Callable[[Any], Any] | None = None,
     expected: Any = UNSET,
@@ -98,7 +98,7 @@ def set_match(
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _to_set(name, "expected", value))
 
-    @scorer(name=name, version="1")
+    @scorer(name=name, version="2")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         actual = _to_set(name, "output", pick(raw, output))
         want = wanted(case)
@@ -118,7 +118,7 @@ def set_match(
             }
             value = (2 * hits if metric == "f1" else hits) / denominators[metric]
         reason = (
-            f"{metric} {value:.3f}; expected {len(want)} items, got {len(actual)}; "
+            f"{metric} {fixed_three(value)}; expected {len(want)} items, got {len(actual)}; "
             f"missing {_listed(missing)}; extra {_listed(extra)}"
         )
         return ScoreValue(value, value >= threshold, reason)

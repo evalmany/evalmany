@@ -1,0 +1,175 @@
+import { readFileSync } from 'node:fs';
+import type { Scorer } from '@trialkit/core';
+import { describe, expect, it } from 'vitest';
+import { isMisuse } from '../../core/src/errors.js';
+import { editDistance, exact, numeric, schema, setMatch, toolCalls } from '../src/index.js';
+import { caseOf, scoreCase, scoreOf } from './helpers.js';
+
+const fixture = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/scorers.json', import.meta.url), 'utf8'),
+) as {
+  cases: {
+    why: string;
+    scorer: string;
+    options?: Record<string, unknown>;
+    output: unknown;
+    expected?: unknown;
+    error?: string;
+    value?: number;
+    pass?: boolean;
+    reason?: string;
+  }[];
+  toolCallLimits: {
+    why: string;
+    options: Record<string, unknown>;
+    limit: number;
+    message: string;
+  }[];
+};
+const factories: Record<
+  'exact' | 'numeric' | 'setMatch' | 'editDistance',
+  (options?: Record<string, unknown>) => Scorer<unknown, unknown, unknown>
+> = { exact, numeric, setMatch, editDistance };
+
+describe('shared scorer contract', () => {
+  for (const row of fixture.cases) {
+    it(row.why, async () => {
+      const factory = factories[row.scorer as keyof typeof factories];
+      const result = scoreCase(factory(row.options), row.output, caseOf(row.expected, 'c'));
+      if (row.error !== undefined) {
+        await expect(result).rejects.toThrow(row.error);
+      } else {
+        expect(await result).toEqual({ value: row.value, pass: row.pass, reason: row.reason });
+      }
+    });
+  }
+});
+
+describe('scorer misuse and bounded work', () => {
+  for (const threshold of [null, '', '0.5', true, [], [0.5], {}]) {
+    it(`refuses a non-number threshold ${JSON.stringify(threshold)}`, () => {
+      expect(() => editDistance({ threshold } as never)).toThrow(/threshold must be from 0 to 1/);
+      expect(() => setMatch({ threshold } as never)).toThrow(/threshold must be from 0 to 1/);
+    });
+  }
+
+  for (const result of [
+    false,
+    0,
+    '',
+    null,
+    [],
+    [{ message: 'bad' }],
+    {},
+    { issues: 'bad' },
+    { issues: [null] },
+    { issues: [{ message: 1 }] },
+    { issues: [{ message: 'bad', path: [null] }] },
+    { issues: [{ message: 'bad', path: [{ key: {} }] }] },
+  ]) {
+    it(`classifies a malformed validator result as misuse: ${JSON.stringify(result)}`, async () => {
+      const scorer = schema({ schema: { '~standard': { validate: () => result } } } as never);
+      try {
+        await scoreOf(scorer, 1);
+        expect.fail('malformed schema result passed');
+      } catch (error) {
+        expect(isMisuse(error)).toBe(true);
+        expect((error as Error).message).toContain('schema: validator returned');
+      }
+    });
+  }
+
+  it('does not call the expected picker for a null case reference', async () => {
+    let calls = 0;
+    const scorer = exact({ expected: () => ++calls });
+    await expect(scoreOf(scorer, null, null)).rejects.toThrow('has no expected value');
+    expect(calls).toBe(0);
+  });
+
+  it('folds case at every depth of a nested value', async () => {
+    let a: unknown = 'VALUE';
+    let b: unknown = 'value';
+    for (let index = 0; index < 200; index++) {
+      a = { child: [a] };
+      b = { child: [b] };
+    }
+    expect((await scoreOf(exact({ ignoreCase: true }), a, b)).pass).toBe(true);
+  });
+
+  it('refuses exact values deeper than the shared 500-level bound', async () => {
+    let value: unknown = null;
+    for (let index = 0; index < 501; index++) value = [value];
+    await expect(scoreOf(exact(), value, value)).rejects.toThrow('at most 500 levels');
+  });
+
+  // `exact` and `inOrder` compare each pair of calls once. With `any`, the scorer searches for the
+  // best assignment of the calls of the output to the expected calls, and the work grows with the
+  // cube of the lists. The shared fixture pins both limits and the messages.
+  it.each(fixture.toolCallLimits)('refuses one call more than the limit: $why', async (row) => {
+    const options = row.options as never;
+    const call = { name: 'tool', args: {}, result: {} };
+    const over = Array.from({ length: row.limit + 1 }, () => call);
+    const expectedMessage = row.message.replace('output', 'expected');
+    expect(() => toolCalls({ ...row.options, expected: over } as never)).toThrow(expectedMessage);
+    await expect(scoreOf(toolCalls(options), over, [call])).rejects.toThrow(row.message);
+    await expect(scoreOf(toolCalls(options), [call], over)).rejects.toThrow(expectedMessage);
+    // The limit itself is accepted. One expected call keeps the work of the cheap orders small.
+    const result = await scoreOf(toolCalls(options), over.slice(1), [call]);
+    expect(result.value).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { order: 'exact', results: 'equal' },
+    { order: 'inOrder', results: 'equal' },
+    { order: 'exact', args: 'subset', results: 'subset' },
+    { order: 'inOrder', args: 'subset', results: 'subset' },
+  ] as const)('scores 300 calls with the cheap order %j', async (options) => {
+    const calls = Array.from({ length: 300 }, (_, index) => ({
+      name: 'tool',
+      args: { index },
+      result: { index },
+    }));
+    expect(await scoreOf(toolCalls(options), calls, calls)).toEqual({
+      value: 1,
+      pass: true,
+      reason: 'matched 300 of 300 calls',
+    });
+  });
+
+  it('compares two lists of 2000 calls each once, as the limit allows', async () => {
+    // Every pair of calls is compared: 4 million pairs, about 0.5 s. The test has no time bound.
+    const calls = Array.from({ length: 2000 }, (_, index) => ({ name: 'tool', args: { index } }));
+    expect(await scoreOf(toolCalls(), calls, calls)).toEqual({
+      value: 1,
+      pass: true,
+      reason: 'matched 2000 of 2000 calls',
+    });
+  });
+
+  it('assigns overlapping subsets without recursion or greedy mismatches', async () => {
+    const wanted = [
+      { name: 'tool', args: {} },
+      { name: 'tool', args: { x: 1 } },
+    ];
+    const actual = [
+      { name: 'tool', args: { x: 1 } },
+      { name: 'tool', args: { y: 2 } },
+    ];
+    expect((await scoreOf(toolCalls({ order: 'any', args: 'subset' }), actual, wanted)).pass).toBe(
+      true,
+    );
+    const repeated = Array.from({ length: 256 }, () => ({ name: 'tool', args: {} }));
+    expect(
+      (await scoreOf(toolCalls({ order: 'any', args: 'subset' }), repeated, repeated)).pass,
+    ).toBe(true);
+  });
+
+  it('treats omitted and null schema issues as a successful object result', async () => {
+    for (const result of [{ value: 1 }, { issues: null }]) {
+      const scorer = schema({ schema: { '~standard': { validate: () => result } } } as never);
+      expect((await scorer.score({ evalCase: caseOf(), output: 1, ctx: {} as never })).pass).toBe(
+        true,
+      );
+    }
+  });
+});

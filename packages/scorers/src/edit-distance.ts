@@ -41,7 +41,7 @@ export function editDistance<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => requireString(name, 'expected', value));
   return {
     name,
-    version: '1',
+    version: '2',
     score({ evalCase, output: raw }) {
       const actual = requireString(name, 'output', pickOutput(raw, output));
       const want = wanted(evalCase);

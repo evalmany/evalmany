@@ -1,6 +1,15 @@
 // The part of the package that needs Node.js: cassette files. It is a separate entry
 // (`@trialkit/replay/node`) so that the root entry runs in every runtime.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 import { describeValue, errorMessage } from '@trialkit/core/util';
 import { type Cassette, indexCassette } from '../cassette.js';
@@ -35,8 +44,8 @@ export function loadCassette(path: string): Cassette {
 
 /**
  * Writes a cassette to a JSON file: two spaces of indent and a line feed at the end, so that a
- * file in a repository gives clear diffs. It makes the missing folders, and replaces the file. It
- * checks the cassette first, so it never writes a file that `loadCassette` refuses.
+ * file in a repository gives clear diffs. It makes the missing folders, then atomically replaces
+ * the file. Validation or a failed write leaves the previous cassette intact.
  *
  * It is synchronous, so that two responses that arrive together never write the file at the same
  * time, and so that a recording is on disk before `recordingFetch` gives its response to the app.
@@ -47,7 +56,35 @@ export function saveCassette(path: string, cassette: Cassette): void {
   indexCassette(cassette, who);
   const text = `${JSON.stringify(cassette, null, 2)}\n`;
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  const file = openSync(temporary, 'wx');
+  try {
+    try {
+      writeFileSync(file, text);
+    } finally {
+      closeSync(file);
+    }
+    renameSync(temporary, path);
+  } catch (error) {
+    try {
+      unlinkSync(temporary);
+    } catch (cleanup) {
+      if (
+        !(
+          typeof cleanup === 'object' &&
+          cleanup !== null &&
+          'code' in cleanup &&
+          cleanup.code === 'ENOENT'
+        )
+      ) {
+        throw new Error(
+          `saveCassette: cannot remove temporary cassette ${temporary}: ${errorMessage(cleanup)}`,
+          { cause: error },
+        );
+      }
+    }
+    throw error;
+  }
 }
 
 function checkPath(path: unknown, who: string): void {

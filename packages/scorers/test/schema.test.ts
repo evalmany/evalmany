@@ -128,3 +128,117 @@ describe('schema', () => {
     );
   });
 });
+
+/**
+ * ArkType returns its failure as one class instance: an array of errors that is its own `issues`.
+ * An error is a class instance, and a path is an array class that fills itself in its
+ * constructor. Standard Schema describes the shape of a result, not its prototype. `map` on such a
+ * path makes `[0]` of an empty one, so the scorer writes a path with `Array.from`; the error
+ * without a path below fails with `map`.
+ */
+class ArkLikePath extends Array<PropertyKey> {
+  constructor(...keys: PropertyKey[]) {
+    super();
+    this.push(...keys);
+  }
+}
+
+class ArkLikeError {
+  readonly path: ArkLikePath;
+  readonly #message: string;
+
+  constructor(message: string, ...keys: PropertyKey[]) {
+    this.#message = message;
+    this.path = new ArkLikePath(...keys);
+  }
+
+  get message(): string {
+    return this.#message;
+  }
+}
+
+class ArkLikeFailure extends Array<ArkLikeError> {
+  get issues(): this {
+    return this;
+  }
+}
+
+function arkLikeFailure(...errors: ArkLikeError[]): ArkLikeFailure {
+  const failure = new ArkLikeFailure();
+  failure.push(...errors);
+  return failure;
+}
+
+/** A schema whose validator returns `result`, whatever its class. */
+function returning(result: unknown): StandardSchemaV1 {
+  return { '~standard': { validate: () => result as never } };
+}
+
+describe('schema with a result that is a class instance', () => {
+  it('fails with the messages of a failure that is its own `issues`', async () => {
+    const failure = arkLikeFailure(
+      new ArkLikeError('must be a string', 'name'),
+      new ArkLikeError('must be a number', 'items', 0),
+      new ArkLikeError('must be an object'),
+    );
+    expect(await scoreOf(schema({ schema: returning(failure) }), {})).toEqual({
+      value: 0,
+      pass: false,
+      reason:
+        'expected output to match the schema; 3 issues: name: must be a string; items.0: must be a number; must be an object',
+    });
+  });
+
+  it('lists at most five issues of a class-based failure', async () => {
+    const errors = Array.from({ length: 7 }, (_, index) => new ArkLikeError(`bad ${index}`, index));
+    const { reason } = await scoreOf(schema({ schema: returning(arkLikeFailure(...errors)) }), {});
+    expect(reason).toContain('7 issues: 0: bad 0; 1: bad 1');
+    expect(reason).toContain('4: bad 4; and 2 more');
+    expect(reason).not.toContain('bad 5');
+  });
+
+  it('passes a success that has a `value` getter and no `issues`', async () => {
+    class Success {
+      get value(): number {
+        return 42;
+      }
+    }
+    expect(await scoreOf(schema({ schema: returning(new Success()) }), {})).toMatchObject({
+      value: 1,
+      pass: true,
+    });
+  });
+});
+
+/**
+ * A failure whose class has a strict constructor: it refuses a number, and `slice` and `map` give
+ * it one to make their result. The scorer copies the issues into a plain array before it uses them.
+ */
+class StrictFailure extends Array<ArkLikeError> {
+  constructor(...errors: ArkLikeError[]) {
+    super();
+    for (const error of errors) {
+      if (!(error instanceof ArkLikeError)) throw new TypeError('a failure holds errors only');
+      this.push(error);
+    }
+  }
+
+  get issues(): this {
+    return this;
+  }
+}
+
+describe('schema with an issues container that has a strict constructor', () => {
+  it('reports the issues', async () => {
+    const failure = new StrictFailure(
+      new ArkLikeError('must be a string', 'name'),
+      new ArkLikeError('must be a number', 'age'),
+    );
+    expect(await scoreOf(schema({ schema: returning(failure) }), {})).toEqual({
+      value: 0,
+      pass: false,
+      reason:
+        'expected output to match the schema; 2 issues: name: must be a string; age: must be a number',
+    });
+  });
+});

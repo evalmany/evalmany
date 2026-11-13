@@ -109,7 +109,7 @@ describe('README recipes', () => {
       }
       expect(parseMessage).not.toBe('');
       expect(invalid?.trials[0]?.scores).toEqual([
-        { name: 'schema', version: '1', value: 0, pass: false, reason: parseMessage },
+        { name: 'schema', version: '2', value: 0, pass: false, reason: parseMessage },
       ]);
     });
 

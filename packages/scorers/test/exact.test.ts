@@ -89,7 +89,7 @@ describe('exact', () => {
       [null, 0],
       [true, 1],
     ] as const) {
-      expect((await scoreOf(exact(), output, expected)).pass).toBe(false);
+      expect((await scoreOf(exact({ expected }), output)).pass).toBe(false);
     }
     // The folding options change strings only.
     const folding = exact({ trim: true, ignoreCase: true });
@@ -180,6 +180,32 @@ describe('exact', () => {
     );
   });
 
+  // The first problem in the order of the text decides; Python reports the same member.
+  it('reports the first member that is not plain JSON and stops at an earlier difference', async () => {
+    const messageOf = async (output: unknown, expected: unknown) => {
+      const error = await scoreOf(exact(), output, expected).catch((caught: unknown) => caught);
+      return (error as TypeError).message;
+    };
+    expect(await messageOf({ a: new Set(), b: new Date(0) }, { a: 1, b: 1 })).toBe(
+      'exact: exact compares plain JSON values, got [object Set]',
+    );
+    expect(await messageOf([new Date(0), new Map()], [1, 1])).toBe(
+      'exact: exact compares plain JSON values, got [object Date]',
+    );
+    for (const [output, expected] of [
+      [
+        [1, new Set()],
+        [2, new Set()],
+      ],
+      [
+        { a: 1, b: new Set() },
+        { a: 2, b: new Set() },
+      ],
+    ] as const) {
+      expect(await scoreOf(exact(), output, expected)).toMatchObject({ pass: false });
+    }
+  });
+
   it('describes a value that JSON cannot write, instead of throwing while it describes it', async () => {
     const result = await scoreOf(exact(), { n: 2n }, { n: 3n });
     expect(result).toMatchObject({ pass: false });
@@ -188,6 +214,6 @@ describe('exact', () => {
   });
 
   it('has the name and version', () => {
-    expect(exact()).toMatchObject({ name: 'exact', version: '1' });
+    expect(exact()).toMatchObject({ name: 'exact', version: '2' });
   });
 });

@@ -601,14 +601,21 @@ The [core run options](../packages/core/README.md#running-and-options) and [CONT
 Use replay when required CI must exercise the real request builder, SDK and parser without a model call.
 
 ```ts
-import { recordingFetch, replayFetch } from '@trialkit/replay';
+import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
 import { loadCassette, saveCassette } from '@trialkit/replay/node';
 
-const cassette = loadCassette('cassettes/triage.json');
-const record = recordingFetch(fetch, cassette, {
-  save: () => saveCassette('cassettes/triage.json', cassette),
-});
-const replay = replayFetch(cassette, { hint: 'Record this request again.' });
+function recorder(): typeof fetch {
+  const cassette: Cassette = []; // A fresh recording needs no existing file.
+  return recordingFetch(fetch, cassette, {
+    save: () => saveCassette('cassettes/triage.json', cassette),
+  });
+}
+
+function replayer(): typeof fetch {
+  return replayFetch(loadCassette('cassettes/triage.json'), {
+    hint: 'Record this request again.',
+  });
+}
 ```
 
 - Give either wrapper to the app client's `fetch` option. A replay matches the recorded request exactly; headers count only when `matchHeaders` names them, and credentials must be redacted.

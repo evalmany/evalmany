@@ -25,6 +25,8 @@ const cases = readYamlCases('evals/cases.yaml');
 
 A YAML file has exactly one `cases` key. Its value is an array of the same `id`, `input`, `expected`, `tags`, `metadata`, `skip`, and `xfail` case fields that [`@trialkit/core`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md) accepts. YAML uses the 1.2 core schema. Aliases, bare timestamps, tags, binary values, sets, non-string keys, non-finite numbers, duplicate keys, and multiple documents fail.
 
+Only `%YAML 1.2` is accepted. A plain scalar with a `YYYY-M-D` date prefix followed by its end, `T`, `t` or a space is a bare timestamp; quote it to keep text. LF and CRLF read as LF; lone CR, raw tabs, raw control characters (including DEL/C1), U+2028/U+2029 and U+FFFE/U+FFFF fail. Use quoted escapes for those characters. Paired `\u` surrogate escapes read as one Unicode character.
+
 Use [`cases.schema.json`](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json) with YAML Language Server:
 
 ```yaml
@@ -45,7 +47,7 @@ import { readTomlCases } from '@trialkit/cases/toml';
 const cases = readTomlCases('evals/cases.toml');
 ```
 
-TOML uses `[[cases]]` tables and supports multi-line strings. It has the same case fields and JSON-value rules as YAML. Date and time values, non-finite numbers, and integers that are not exactly representable as an ECMAScript double fail. Taplo can use the same [`cases.schema.json`](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json).
+TOML 1.0 uses `[[cases]]` tables and supports multi-line strings; CRLF reads as LF. TOML 1.1 escapes, newlines or trailing commas in inline tables, and times without seconds are refused. It has the same case fields and JSON-value rules as YAML. Date and time values, non-finite numbers, and integers that are not exactly representable as an ECMAScript double fail. Taplo can use the same [`cases.schema.json`](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/cases.schema.json).
 
 ## Write a draft
 
@@ -59,7 +61,7 @@ await writeCases('draft.yaml', result.rows); // rows from generateCases in @tria
 
 - The rows pass `casesFromRows`, so a problem names `writeCases rows: row <n>`. A YAML draft must also fit in 64 levels. A row has only the fields that have a value: `null` fields, empty `tags` and empty `metadata` are left out.
 - The whole text is made before the file is, and the file is created exclusively: an existing file is never overwritten or extended, and the call throws. A failed write deletes the file that it created, and no other. A draft that is gone already is no failure, and the write error is thrown as it is. When the delete fails for another reason, the call throws an `Error` that names the draft that stays, with the write error as its `cause`. The directory must exist.
-- YAML has no alias and no folded line. Text with several lines is a block, unless it starts with a space or a line break: a block of it would need an indentation indicator, which readers do not agree on, so it is double-quoted. A scalar that a reader could take for another type (a date, a number, `yes`) is double-quoted, and so is text with control characters. A whole number above 2^53 is a float, because the readers refuse an integer that no double holds.
+- YAML has no alias and no folded line. Text with several lines is a block, unless it starts with a space or a line break: a block of it would need an indentation indicator, which readers do not agree on, so it is double-quoted. A scalar that a reader could take for another type (a date, a number, `yes`) is double-quoted, and so is text with control characters. Numbers follow ECMAScript doubles; a whole number may use floating-point notation. Both readers recover the same numeric value.
 - `readYamlCases` and `readCases` read the file back. Review and edit it, then copy the approved rows into your dataset.
 
 ## Reference

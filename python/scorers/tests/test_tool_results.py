@@ -8,7 +8,7 @@ import math
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -19,6 +19,13 @@ from trialkit.scorers import tool_calls
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/tool-results.json").read_text(encoding="utf-8"))
 LOOKUP = {"name": "lookup", "result": 42}
+
+
+def _options(raw: dict[str, Any]) -> dict[str, Any]:
+    options = dict(raw)
+    if options.get("order") == "inOrder":
+        options["order"] = "in_order"
+    return options
 
 
 def _context() -> TrialContext:
@@ -38,7 +45,8 @@ def _score(judge: Any, output: Any, expected: Any = None) -> Any:
 
 @pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row["name"])
 def test_shared_result_verdicts(row: dict[str, Any]) -> None:
-    judge: Any = tool_calls(**row["options"])
+    options = _options(row["options"])
+    judge: Any = tool_calls(**options)
     assert judge.version == FIXTURE["version"]
     ctx = _context()
     for span in row.get("spans", []):
@@ -49,7 +57,7 @@ def test_shared_result_verdicts(row: dict[str, Any]) -> None:
             judge.score(case, row.get("output"), ctx)
         assert is_misuse(caught.value)
         with pytest.raises(TypeError, match=re.escape(row["error"])):
-            tool_calls(**row["options"], expected=row["expected"])
+            tool_calls(**options, expected=row["expected"])
     else:
         result = judge.score(case, row.get("output"), ctx)
         assert result.value == row["value"]
@@ -68,7 +76,7 @@ def test_shared_mixed_fault_outcomes(row: dict[str, Any]) -> None:
                 name="mixed-tool-result-faults",
                 dataset=Dataset(cases=[EvalCase("mixed", "question", row["expected"])]),
                 task=lambda _: row["output"],
-                scorers=[tool_calls(**row["options"])],
+                scorers=[tool_calls(**_options(row["options"]))],
             )
         )
     )
@@ -167,7 +175,7 @@ def test_default_ignores_non_json_results() -> None:
 @pytest.mark.parametrize("field", ["args", "result"])
 @pytest.mark.parametrize("mode", ["equal", "subset"])
 @pytest.mark.parametrize("kind", ["objects", "arrays"])
-def test_compares_500_levels(field: str, mode: str, kind: str) -> None:
+def test_compares_500_levels(field: str, mode: Literal["equal", "subset"], kind: str) -> None:
     actual_leaf: dict[str, Any] = {"value": True}
     if mode == "subset":
         actual_leaf["extra"] = 1

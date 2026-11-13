@@ -1,0 +1,131 @@
+// Generated source bytes cover the boundaries that parser upgrades can change.
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import fc from 'fast-check';
+import { readTomlCases } from '../../packages/cases/dist/esm/toml.js';
+import { readYamlCases } from '../../packages/cases/dist/esm/yaml.js';
+import { datasetHash, hashedCases } from '../../packages/core/dist/esm/hash.js';
+import { expectSame } from './check.mjs';
+
+const corpus = resolve('spec/fixtures/read-case-files');
+const names = Object.keys(JSON.parse(readFileSync(join(corpus, 'expected.json'), 'utf8')).files);
+const text = fc
+  .array(
+    fc.constantFrom('a', 'Z', ' ', '😀', 'é', '\t', '\n', '\r', '\u0085', '\u2028', '\\', '"'),
+    { maxLength: 20 },
+  )
+  .map((parts) => parts.join(''));
+const yamlScalar = fc.oneof(
+  text.map(JSON.stringify),
+  fc.constantFrom(
+    'no',
+    'on',
+    '010',
+    '1e3',
+    '2024-05-01 9:30:00',
+    '2001-12-14T21:59:43+0500',
+    '"\\uD83D\\uDE00"',
+    '"\\N\\L\\P"',
+    'x\ty',
+    '"x\u0085y"',
+    '"x\u2028y"',
+    '9007199254740993',
+  ),
+);
+const tomlScalar = fc.oneof(
+  text.map(JSON.stringify),
+  fc.constantFrom(
+    '0',
+    '1e3',
+    '9007199254740993',
+    '"\\x41"',
+    '"\\e"',
+    '{ a = 1, }',
+    '{\na = 1\n}',
+    '07:32',
+    '1979-05-27T07:32Z',
+    '1979-05-27T07:32:00-07:00',
+    '1979-02-31',
+    '1979-13-27',
+    '25:61:00',
+    '[1979-05-27]',
+    '{ a = 07:32 }',
+  ),
+);
+const document = fc.oneof(
+  fc
+    .tuple(
+      yamlScalar,
+      fc.constantFrom('\n', '\r\n', '\r'),
+      fc.constantFrom('', '%YAML 1.2\n---\n', '%YAML 1.1\n---\n', '%YAML 1.3\n---\n'),
+      fc.constantFrom('', 'title: extra\n', 'title: extra\ntitle: again\n', 'cases: []\n'),
+      fc.constantFrom('', '    input: 2\n'),
+    )
+    .map(([scalar, ending, prefix, suffix, repeat]) => ({
+      extension: 'yaml',
+      text: `${prefix}cases:\n  - id: c\n    input: ${scalar}\n${repeat}${suffix}`.replaceAll(
+        '\n',
+        ending,
+      ),
+    })),
+  fc.tuple(tomlScalar, fc.constantFrom('\n', '\r\n')).map(([scalar, ending]) => ({
+    extension: 'toml',
+    text: `[[cases]]\nid = "c"\ninput = ${scalar}\n`.replaceAll('\n', ending),
+  })),
+  fc
+    .tuple(
+      text.filter(
+        (value) => !(value.includes('"') || value.includes('\\') || value.includes('\r')),
+      ),
+      fc.constantFrom('\n', '\r\n'),
+    )
+    .map(([value, ending]) => ({
+      extension: 'toml',
+      text: `[[cases]]\nid = "c"\ninput = """\n${value}\n"""\n`.replaceAll('\n', ending),
+    })),
+);
+
+export function caseFileProperties(oracle, { directory }) {
+  let counter = 0;
+  async function compare(path) {
+    let ts;
+    try {
+      const cases = path.endsWith('.yaml') ? readYamlCases(path) : readTomlCases(path);
+      ts = {
+        ok: {
+          cases: JSON.parse(JSON.stringify(hashedCases({ cases }))),
+          hash: await datasetHash({ cases }),
+        },
+      };
+    } catch (error) {
+      ts = { err: `${error.name}: ${error.message}` };
+    }
+    expectSame(ts, await oracle.ask({ op: 'caseFile', path }), path);
+  }
+  return [
+    {
+      name: 'case-files: shared YAML TOML corpus and hashes',
+      runs: 1,
+      seed: 93,
+      arbitrary: fc.constant(null),
+      async predicate() {
+        for (const name of names) await compare(join(corpus, name));
+      },
+    },
+    {
+      name: 'case-files: generated YAML TOML source bytes',
+      runs: 300,
+      seed: 94,
+      arbitrary: document,
+      async predicate(row) {
+        const path = join(directory, `document-${counter++}.${row.extension}`);
+        writeFileSync(path, row.text);
+        try {
+          await compare(path);
+        } finally {
+          rmSync(path);
+        }
+      },
+    },
+  ];
+}

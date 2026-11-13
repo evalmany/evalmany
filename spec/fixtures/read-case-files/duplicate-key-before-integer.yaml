@@ -1,0 +1,4 @@
+cases:
+  - id: c
+    input: 9007199254740993
+    input: 2

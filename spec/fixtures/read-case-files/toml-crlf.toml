@@ -1,0 +1,10 @@
+[[cases]]
+id = "crlf"
+input = """
+one
+two
+"""
+expected = '''
+three
+four
+'''

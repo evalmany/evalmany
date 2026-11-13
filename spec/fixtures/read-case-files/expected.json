@@ -1,6 +1,146 @@
 {
   "description": "Each YAML or TOML file yields these cases or throws a TypeError with this reason. The message is the path, then `:<line>` for an error with a line, `: row <row>` for an error with a row (a TOML parser gives no line for a case), or nothing for an error with neither, then `: ` and the reason. {file} stands for the path of the file. YAML uses 1.2 core scalars, rejects aliases, and accepts only JSON values.",
   "files": {
+    "huge-integer.yaml": { "error": { "line": 3, "reason": "integer is not exactly a double" } },
+    "toml-huge-integer.toml": {
+      "error": { "line": 1, "reason": "integer is not exactly a double" }
+    },
+    "unknown-key-later.yaml": {
+      "error": { "line": 4, "reason": "the document has unknown key \"title\"" }
+    },
+    "unknown-key-duplicate.yaml": {
+      "error": { "line": 5, "reason": "YAML mapping keys must be unique" }
+    },
+    "duplicate-key-before-integer.yaml": {
+      "error": { "line": 4, "reason": "YAML mapping keys must be unique" }
+    },
+    "invalid-code-point.yaml": { "error": { "line": 1, "reason": "invalid YAML document" } },
+    "directive-1.1.yaml": { "error": { "line": 1, "reason": "only YAML 1.2 is supported" } },
+    "directive-1.3.yaml": { "error": { "line": 1, "reason": "only YAML 1.2 is supported" } },
+    "directive-1.2.yaml": { "cases": [{ "id": "c", "input": "ok" }] },
+    "timestamp-0.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-1.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-2.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-3.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-4.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-5.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-6.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-7.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-8.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-9.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-10.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "timestamp-11.yaml": { "error": { "line": 3, "reason": "YAML timestamps are not supported" } },
+    "quoted-timestamp.yaml": { "cases": [{ "id": "c", "input": "2024-05-01 9:30:00" }] },
+    "escaped-surrogate-pair.yaml": { "cases": [{ "id": "c", "input": "😀" }] },
+    "escaped-controls.yaml": {
+      "cases": [{ "id": "c", "input": "\u0000\t\u0085\u2028\u2029\u0090" }]
+    },
+    "raw-nul.yaml": {
+      "error": {
+        "line": 3,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    },
+    "raw-del.yaml": {
+      "error": {
+        "line": 3,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    },
+    "raw-c1.yaml": {
+      "error": {
+        "line": 3,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    },
+    "raw-nel.yaml": {
+      "error": {
+        "line": 3,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    },
+    "raw-ls.yaml": {
+      "error": {
+        "line": 3,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    },
+    "raw-ps.yaml": {
+      "error": {
+        "line": 3,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    },
+    "raw-noncharacter.yaml": {
+      "error": {
+        "line": 3,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    },
+    "raw-tab.yaml": {
+      "error": {
+        "line": 3,
+        "reason": "YAML raw control and Unicode line-break characters are not supported"
+      }
+    },
+    "yaml-cr-only.yaml": {
+      "error": { "line": 1, "reason": "YAML CR-only line breaks are not supported" }
+    },
+    "toml-crlf.toml": {
+      "cases": [{ "id": "crlf", "input": "one\ntwo\n", "expected": "three\nfour\n" }]
+    },
+    "toml-escape-x.toml": { "error": { "line": 3, "reason": "invalid TOML document" } },
+    "toml-escape-e.toml": { "error": { "line": 3, "reason": "invalid TOML document" } },
+    "toml-inline-trailing-comma.toml": {
+      "error": { "line": 3, "reason": "invalid TOML document" }
+    },
+    "toml-inline-newline.toml": { "error": { "line": 3, "reason": "invalid TOML document" } },
+    "toml-time-without-seconds.toml": { "error": { "line": 3, "reason": "invalid TOML document" } },
+    "toml-datetime-without-seconds.toml": {
+      "error": { "line": 3, "reason": "invalid TOML document" }
+    },
+    "toml-time-without-seconds-in-array.toml": {
+      "error": { "line": 3, "reason": "invalid TOML document" }
+    },
+    "toml-datetime-offset.toml": {
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-datetime-offset-positive.toml": {
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-date-out-of-range.toml": {
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-date-month-out-of-range.toml": {
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-time-out-of-range.toml": {
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-date-in-array.toml": {
+      "error": { "line": 5, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-date-in-inline-table.toml": {
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
+    },
+    "toml-date-like-key.toml": {
+      "cases": [
+        {
+          "id": "date-like-key",
+          "input": {
+            "2024-05-02": "note",
+            "time": "07:32",
+            "nested": { "2024-05-04": 1 },
+            "2024-05-03": { "kind": "header" }
+          },
+          "tags": ["1979-05-27 07:32:00"],
+          "metadata": { "2024-05-01": "release" }
+        }
+      ]
+    },
+    "toml-quoted-new-syntax.toml": {
+      "cases": [{ "id": "c", "input": "literal \\x41 \\e { a = 1, }" }]
+    },
     "aliases.yaml": {
       "error": { "line": 6, "reason": "YAML aliases are not supported" }
     },
@@ -83,10 +223,10 @@
       "error": { "reason": "cases must be an array" }
     },
     "toml-date.toml": {
-      "error": { "line": 1, "reason": "TOML date and time values are not supported" }
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
     },
     "toml-datetime.toml": {
-      "error": { "line": 1, "reason": "TOML date and time values are not supported" }
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
     },
     "toml-duplicate-id.toml": {
       "error": {
@@ -122,7 +262,7 @@
       "error": { "line": 1, "reason": "TOML non-finite numbers are not supported" }
     },
     "toml-time.toml": {
-      "error": { "line": 1, "reason": "TOML date and time values are not supported" }
+      "error": { "line": 3, "reason": "TOML date and time values are not supported" }
     },
     "toml-unknown-top-level.toml": {
       "error": { "line": 1, "reason": "the document has unknown key \"title\"" }

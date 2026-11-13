@@ -29,6 +29,9 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from scorer_ops import score_request
+
+from trialkit.cases import read_toml_cases, read_yaml_cases
 from trialkit.core import (
     AtLeast,
     Dataset,
@@ -180,6 +183,17 @@ def op_cases(request: dict[str, Any]) -> dict[str, Any]:
     cases = read_cases(request["path"])
     dataset = Dataset(cases=cases)
     return {"cases": hashed_cases(dataset), "hash": dataset_hash(dataset)}
+
+
+def op_case_file(request: dict[str, Any]) -> dict[str, Any]:
+    path = request["path"]
+    reader = read_yaml_cases if path.endswith(".yaml") else read_toml_cases
+    dataset = Dataset(cases=reader(path))
+    return {"cases": hashed_cases(dataset), "hash": dataset_hash(dataset)}
+
+
+def op_scorer(request: dict[str, Any]) -> dict[str, Any]:
+    return LOOP.run(score_request(request["row"]))
 
 
 # --- scenarios ---------------------------------------------------------------------------------
@@ -380,6 +394,8 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "dataset": op_dataset,
     "cases": op_cases,
     "read": op_read,
+    "caseFile": op_case_file,
+    "scorer": op_scorer,
     "scenario": op_scenario,
 }
 

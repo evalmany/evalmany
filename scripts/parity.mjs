@@ -15,12 +15,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fc from 'fast-check';
+import { caseFileProperties } from './parity/case-files.mjs';
 import { casesProperties } from './parity/cases.mjs';
 import { datasetProperties } from './parity/dataset.mjs';
 import { errorProperties } from './parity/errors.mjs';
 import { startOracle } from './parity/oracle.mjs';
 import { readerProperties } from './parity/reader.mjs';
 import { scenarioProperties } from './parity/scenarios.mjs';
+import { scorerProperties } from './parity/scorers.mjs';
 import { valueProperties } from './parity/values.mjs';
 import { show } from './parity/wire.mjs';
 
@@ -54,6 +56,8 @@ try {
     ...datasetProperties(oracle),
     ...readerProperties(oracle, { directory }),
     ...casesProperties(oracle, { directory }),
+    ...caseFileProperties(oracle, { directory }),
+    ...scorerProperties(oracle),
     ...scenarioProperties(oracle),
   ].filter(({ name }) => parts.length === 0 || parts.some((part) => name.includes(part)));
   // A run that selected nothing, or never started a property, must not pass.

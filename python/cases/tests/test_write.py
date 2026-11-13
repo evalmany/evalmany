@@ -7,6 +7,7 @@ import functools
 import json
 import os
 import re
+import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -535,6 +536,8 @@ def test_names_the_parser_that_is_missing_and_leaves_no_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _hide_ruamel(monkeypatch)
+    # The YAML-only module is lazy; start its import again with the peer absent.
+    monkeypatch.delitem(sys.modules, "trialkit.cases._yaml_write", raising=False)
     path = tmp_path / "draft.yaml"
 
     with pytest.raises(ImportError, match=r"pip install trialkit-cases\[yaml\]"):

@@ -1,0 +1,107 @@
+{
+  "description": "Scorer verdicts and reason text are identical in both languages. A null case expected is absent; a fixed null expected option is still a value. Numbers are ECMAScript doubles. Similarities use toFixed(3) rounding. `toolCallLimits` gives the most calls that `toolCalls` takes in each list for an order and its options, and the message for one call more: it names `output`, and `expected` for the expected list.",
+  "cases": [
+    {
+      "why": "null case reference is absent",
+      "scorer": "exact",
+      "output": null,
+      "expected": null,
+      "error": "exact: case c has no expected value"
+    },
+    {
+      "why": "fixed null is a reference",
+      "scorer": "exact",
+      "options": { "expected": null },
+      "output": null,
+      "value": 1,
+      "pass": true,
+      "reason": "expected null, got null"
+    },
+    {
+      "why": "numeric inputs round to doubles",
+      "scorer": "numeric",
+      "output": 100000000000000000000,
+      "expected": 100000000000000000001,
+      "value": 1,
+      "pass": true,
+      "reason": "expected 100000000000000000000 (tolerance 0), got 100000000000000000000; off by 0"
+    },
+    {
+      "why": "set values round to doubles",
+      "scorer": "setMatch",
+      "output": [9007199254740992, 9007199254740993],
+      "expected": [9007199254740992],
+      "value": 1,
+      "pass": true,
+      "reason": "f1 1.000; expected 1 items, got 1; missing none; extra none"
+    },
+    {
+      "why": "decimal ties round up",
+      "scorer": "setMatch",
+      "options": { "metric": "precision" },
+      "output": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+      "expected": [0],
+      "value": 0.0625,
+      "pass": false,
+      "reason": "precision 0.063; expected 1 items, got 16; missing none; extra 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, and 5 more"
+    },
+    {
+      "why": "distance ties round up and threshold uses ECMAScript text",
+      "scorer": "editDistance",
+      "options": { "threshold": 1e-7 },
+      "output": "axxxxxxxxxxxxxxx",
+      "expected": "abcdefghijklmnop",
+      "value": 0.0625,
+      "pass": true,
+      "reason": "expected \"abcdefghijklmnop\" (similarity at least 1e-7), got \"axxxxxxxxxxxxxxx\"; similarity 0.063, distance 15"
+    },
+    {
+      "why": "object keys are not folded",
+      "scorer": "exact",
+      "options": { "ignoreCase": true, "trim": true },
+      "output": { " A ": "hello" },
+      "expected": { "a": " HELLO " },
+      "value": 0,
+      "pass": false,
+      "reason": "expected {\"a\":\" HELLO \"}, got {\" A \":\"hello\"}"
+    }
+  ],
+  "toolCallLimits": [
+    {
+      "why": "exact compares every pair of calls",
+      "options": { "order": "exact" },
+      "limit": 2000,
+      "message": "tool-calls: output must have at most 2000 calls, got 2001"
+    },
+    {
+      "why": "inOrder has the same limit, with subset args and results",
+      "options": { "order": "inOrder", "args": "subset", "results": "subset" },
+      "limit": 2000,
+      "message": "tool-calls: output must have at most 2000 calls, got 2001"
+    },
+    {
+      "why": "any searches for an assignment, with the default args and results",
+      "options": { "order": "any" },
+      "limit": 256,
+      "message": "tool-calls: output must have at most 256 calls for the order \"any\", got 257"
+    },
+    {
+      "why": "any with equal args and results",
+      "options": { "order": "any", "args": "equal", "results": "equal" },
+      "limit": 256,
+      "message": "tool-calls: output must have at most 256 calls for the order \"any\", got 257"
+    },
+    {
+      "why": "any with subset args",
+      "options": { "order": "any", "args": "subset" },
+      "limit": 256,
+      "message": "tool-calls: output must have at most 256 calls for the order \"any\", got 257"
+    },
+    {
+      "why": "any with subset results",
+      "options": { "order": "any", "args": "ignore", "results": "subset" },
+      "limit": 256,
+      "message": "tool-calls: output must have at most 256 calls for the order \"any\", got 257"
+    }
+  ]
+}

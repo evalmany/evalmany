@@ -11,22 +11,30 @@ import {
 
 type YamlModule = typeof YAML;
 
-const TIMESTAMP =
-  /^\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?: ?(?:Z|[+-]\d{2}(?::?\d{2})?))?)?$/;
+interface YamlContext {
+  yaml: YamlModule;
+  lineCounter: YAML.LineCounter;
+  path: string;
+  text: string;
+}
+
+const TIMESTAMP = /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \t])/;
 const INTEGER = /^[+-]?(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|[0-9]+)$/;
 
 /** Reads one YAML case file with the YAML 1.2 core schema. */
 export function readYamlCases(path: string): EvalCase<unknown, unknown>[] {
-  const text = readCaseText('readYamlCases', path);
+  const raw = readCaseText('readYamlCases', path);
   const yaml = optionalParser<YamlModule>('readYamlCases', 'yaml', 'npm i yaml');
+  const text = yamlSource(raw, path);
   const lineCounter = new yaml.LineCounter();
-  const documents = parseYamlDocuments(text, yaml, lineCounter, path);
-  const document = yamlSingleDocument(documents, path, lineCounter);
-  const root = yamlRoot(document, yaml, path);
+  const context = { yaml, lineCounter, path, text };
+  const documents = parseYamlDocuments(text, context);
+  const document = yamlSingleDocument(documents, context);
+  const root = yamlRoot(document, context);
 
   // Check parsed nodes before YAML's recursive `toJS` reaches an over-deep document.
-  validateYamlNode(root, yaml, lineCounter, path);
-  const { value } = yamlCasesPair(root, yaml, lineCounter, path);
+  validateYamlNode(root, context);
+  const { value } = yamlCasesPair(root, context);
   // A `cases` value that is not a sequence has no row lines: `casesFromRows` refuses it.
   const lines = yaml.isSeq(value)
     ? value.items.map((row) => nodeLine(row as YAML.Node, lineCounter))
@@ -34,12 +42,45 @@ export function readYamlCases(path: string): EvalCase<unknown, unknown>[] {
   return casesFromDocument(document.toJS(), path, lines);
 }
 
+function yamlSource(raw: string, path: string): string {
+  const text = raw.replaceAll('\r\n', '\n');
+  let sourceLine = 1;
+  for (const character of text) {
+    assertYamlCharacter(character.codePointAt(0) as number, sourceLine, path);
+    if (character === '\n') sourceLine++;
+  }
+  for (const [index, line] of text.split('\n').entries()) {
+    const directive = /^%YAML[ \t]+([^ #]+)/.exec(line);
+    if (directive !== null && directive[1] !== '1.2') {
+      throw problem(path, index + 1, 'only YAML 1.2 is supported');
+    }
+  }
+  return text;
+}
+
+function assertYamlCharacter(code: number, line: number, path: string): void {
+  if (code === 13) throw problem(path, line, 'YAML CR-only line breaks are not supported');
+  if (
+    (code < 32 && code !== 10) ||
+    (code >= 127 && code <= 159) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0xfffe ||
+    code === 0xffff
+  ) {
+    throw problem(
+      path,
+      line,
+      'YAML raw control and Unicode line-break characters are not supported',
+    );
+  }
+}
+
 function parseYamlDocuments(
   text: string,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
+  context: YamlContext,
 ): YAML.Document.Parsed[] | YAML.EmptyStream {
+  const { yaml, lineCounter, path } = context;
   try {
     return yaml.parseAllDocuments(text, {
       lineCounter,
@@ -54,15 +95,17 @@ function parseYamlDocuments(
 }
 
 function yamlThrownReason(error: unknown): string {
-  return error instanceof RangeError ? CASE_FILE_TOO_DEEP : 'invalid YAML document';
+  return error instanceof RangeError && /(?:call stack|recursion)/i.test(error.message)
+    ? CASE_FILE_TOO_DEEP
+    : 'invalid YAML document';
 }
 
 function yamlSingleDocument(
   documents: YAML.Document.Parsed[] | YAML.EmptyStream,
-  path: string,
-  lineCounter: YAML.LineCounter,
+  context: YamlContext,
 ): YAML.Document.Parsed {
-  for (const document of documents) assertYamlDocument(document, path);
+  const { path, lineCounter } = context;
+  for (const document of documents) assertYamlDocument(document, context);
   if (documents.length > 1) {
     throw problem(path, nodeLine(documents[1], lineCounter), 'YAML file must contain one document');
   }
@@ -73,10 +116,14 @@ function yamlSingleDocument(
   return document;
 }
 
-function assertYamlDocument(document: YAML.Document.Parsed, path: string): void {
+function assertYamlDocument(
+  document: YAML.Document.Parsed,
+  { path, yaml, text }: YamlContext,
+): void {
   const parseError = document.errors[0];
   if (parseError !== undefined) {
-    throw problem(path, parserLine(parseError), yamlParseErrorReason(parseError.code));
+    if (invalidCodePoint(yaml, text)) throw problem(path, 1, 'invalid YAML document');
+    throw problem(path, parserLine(parseError), yamlParseErrorReason(parseError));
   }
   const warning = document.warnings[0];
   if (warning !== undefined) {
@@ -84,17 +131,30 @@ function assertYamlDocument(document: YAML.Document.Parsed, path: string): void 
   }
 }
 
-function yamlParseErrorReason(code: string): string {
+function yamlParseErrorReason({ code, message }: { code: string; message: string }): string {
   if (code === 'DUPLICATE_KEY') return 'YAML mapping keys must be unique';
-  if (code === 'RESOURCE_EXHAUSTION') return CASE_FILE_TOO_DEEP;
+  if (code === 'RESOURCE_EXHAUSTION' && /(?:call stack|recursion)/i.test(message))
+    return CASE_FILE_TOO_DEEP;
   return 'invalid YAML document';
+}
+
+/** Older parsers report out-of-range escapes as resource exhaustion at a different token. */
+function invalidCodePoint(yaml: YamlModule, text: string): boolean {
+  for (const token of new yaml.Lexer().lex(text)) {
+    if (!token.startsWith('"')) continue;
+    for (const escapeMatch of token.matchAll(/\\(?:U([0-9a-fA-F]{8})|[\s\S])/g)) {
+      const digits = escapeMatch[1];
+      if (digits !== undefined && Number.parseInt(digits, 16) > 0x10ffff) return true;
+    }
+  }
+  return false;
 }
 
 function yamlWarningReason(code: string): string {
   return code === 'TAG_RESOLVE_FAILED' ? 'YAML tags are not supported' : 'invalid YAML document';
 }
 
-function yamlRoot(document: YAML.Document.Parsed, yaml: YamlModule, path: string): YAML.YAMLMap {
+function yamlRoot(document: YAML.Document.Parsed, { yaml, path }: YamlContext): YAML.YAMLMap {
   const root = document.contents;
   if (!yaml.isMap(root)) {
     throw problem(path, 1, 'the document must be a mapping with a cases array');
@@ -107,16 +167,12 @@ interface UnknownYamlKey {
   name: string;
 }
 
-function yamlCasesPair(
-  root: YAML.YAMLMap,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
-): YAML.Pair {
+function yamlCasesPair(root: YAML.YAMLMap, context: YamlContext): YAML.Pair {
+  const { path, lineCounter } = context;
   let casesPair: YAML.Pair | undefined;
   let unknownKey: UnknownYamlKey | undefined;
   for (const pair of root.items) {
-    const key = yamlMappingKey(pair.key, yaml, lineCounter, path);
+    const key = yamlMappingKey(pair.key, context);
     if (key === 'cases') {
       casesPair = pair;
     } else if (unknownKey === undefined) {
@@ -136,12 +192,8 @@ function yamlCasesPair(
   return casesPair;
 }
 
-function yamlMappingKey(
-  key: unknown,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
-): string {
+function yamlMappingKey(key: unknown, context: YamlContext): string {
+  const { yaml, lineCounter, path } = context;
   if (!yaml.isScalar(key) || typeof key.value !== 'string') {
     throw problem(path, nodeLine(key, lineCounter), 'YAML mapping keys must be strings');
   }
@@ -154,62 +206,48 @@ interface PendingYamlNode {
   node: YAML.Node | null | undefined;
 }
 
-function validateYamlNode(
-  node: YAML.Node | null | undefined,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
-): void {
+function validateYamlNode(node: YAML.Node | null | undefined, context: YamlContext): void {
   const pending: PendingYamlNode[] = [{ depth: 1, mappingKey: false, node }];
   while (pending.length > 0) {
     const item = pending.pop();
     if (item === undefined) continue;
     const current = item.node;
     if (current === null || current === undefined) continue;
-    validateYamlItem(item, current, yaml, lineCounter, path, pending);
+    validateYamlItem(item, current, context, pending);
   }
 }
 
 function validateYamlItem(
   item: PendingYamlNode,
   node: YAML.Node,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
+  context: YamlContext,
   pending: PendingYamlNode[],
 ): void {
-  if (item.mappingKey) assertYamlMappingKey(node, yaml, lineCounter, path);
-  assertAllowedYamlNode(node, yaml, lineCounter, path);
+  const { yaml } = context;
+  if (item.mappingKey) assertYamlMappingKey(node, context);
+  assertAllowedYamlNode(node, context);
   if (yaml.isMap(node)) {
-    assertYamlDepth(node, item.depth, lineCounter, path);
+    assertYamlDepth(node, item.depth, context);
     enqueueYamlMap(node, item.depth + 1, pending);
     return;
   }
   if (yaml.isSeq(node)) {
-    assertYamlDepth(node, item.depth, lineCounter, path);
+    assertYamlDepth(node, item.depth, context);
     enqueueYamlSequence(node, item.depth + 1, pending);
     return;
   }
-  assertYamlScalar(node, yaml, lineCounter, path);
+  assertYamlScalar(node, context);
 }
 
-function assertYamlMappingKey(
-  node: YAML.Node,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
-): void {
+function assertYamlMappingKey(node: YAML.Node, context: YamlContext): void {
+  const { yaml, lineCounter, path } = context;
   if (!yaml.isScalar(node) || typeof node.value !== 'string') {
     throw problem(path, nodeLine(node, lineCounter), 'YAML mapping keys must be strings');
   }
 }
 
-function assertAllowedYamlNode(
-  node: YAML.Node,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
-): void {
+function assertAllowedYamlNode(node: YAML.Node, context: YamlContext): void {
+  const { yaml, lineCounter, path } = context;
   if (yaml.isAlias(node)) {
     throw problem(path, nodeLine(node, lineCounter), 'YAML aliases are not supported');
   }
@@ -225,12 +263,7 @@ function yamlTagProblem(tag: string): string {
   return 'YAML tags are not supported';
 }
 
-function assertYamlDepth(
-  node: YAML.Node,
-  depth: number,
-  lineCounter: YAML.LineCounter,
-  path: string,
-): void {
+function assertYamlDepth(node: YAML.Node, depth: number, { lineCounter, path }: YamlContext): void {
   if (depth > MAX_CASE_FILE_DEPTH) {
     throw problem(path, nodeLine(node, lineCounter), CASE_FILE_TOO_DEEP);
   }
@@ -255,38 +288,34 @@ function enqueueYamlSequence(node: YAML.YAMLSeq, depth: number, pending: Pending
   }
 }
 
-function assertYamlScalar(
-  node: YAML.Node,
-  yaml: YamlModule,
-  lineCounter: YAML.LineCounter,
-  path: string,
-): void {
+function assertYamlScalar(node: YAML.Node, context: YamlContext): void {
+  const { yaml, lineCounter, path } = context;
   if (!yaml.isScalar(node)) return;
   const reason = yamlScalarProblem(node);
   if (reason !== undefined) throw problem(path, nodeLine(node, lineCounter), reason);
 }
 
 function yamlScalarProblem(node: YAML.Scalar): string | undefined {
+  if (inexactInteger(node)) return 'integer is not exactly a double';
   if (typeof node.value === 'number' && !Number.isFinite(node.value)) {
     return 'YAML non-finite numbers are not supported';
   }
   if (typeof node.value === 'string' && node.type === 'PLAIN' && TIMESTAMP.test(node.value)) {
     return 'YAML timestamps are not supported';
   }
-  if (inexactInteger(node)) return 'integer is not exactly a double';
   return undefined;
 }
 
 function inexactInteger(node: { source?: string; value: unknown }): boolean {
   if (
     typeof node.value !== 'number' ||
-    !Number.isFinite(node.value) ||
-    !Number.isInteger(node.value)
+    (Number.isFinite(node.value) && !Number.isInteger(node.value))
   ) {
     return false;
   }
   const source = node.source;
   if (source === undefined || !INTEGER.test(source)) return false;
+  if (!Number.isFinite(node.value)) return true;
   const negative = source.startsWith('-');
   const digits = source.replace(/^[+-]/, '');
   const integer = BigInt(digits);

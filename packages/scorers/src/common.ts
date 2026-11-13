@@ -14,10 +14,12 @@ function isPicker(option: unknown): option is ExpectedPicker {
 
 /**
  * Reads the `expected` option of a scorer: a value, or a function of the `expected` of the case.
- * Without the option, the value is the `expected` of the case. A case that has no `expected` value
- * throws, and the function is not called for it; so does a function that returns `undefined`, and
- * so does a value that `check` refuses. Each is a mistake in the dataset or in the option, not a
- * wrong answer, so it throws `misuseError`: the trial ends in `error`, not in `fail`.
+ * Without the option, the value is the `expected` of the case. `null` and `undefined` both count as
+ * absent, for the `expected` of the case and for the result of the function. A case that has no
+ * `expected` value throws, and the function is not called for it; so does a function that returns
+ * no value, and so does a value that `check` refuses. Each is a mistake in the dataset or in the
+ * option, not a wrong answer, so it throws `misuseError`: the trial ends in `error`, not in `fail`.
+ * An option that is `null` itself is a value, not an absent one.
  *
  * `check` validates a value and turns it into what the scorer uses. It runs on a value from the
  * option when the scorer is made, so that a bad option fails at once, and on the value of each
@@ -34,8 +36,8 @@ export function expectedFrom<T>(
   }
   return (evalCase) => {
     const { expected } = evalCase;
-    const value = isPicker(option) && expected !== undefined ? option(expected) : expected;
-    if (value === undefined) {
+    const value = isPicker(option) && expected != null ? option(expected) : expected;
+    if (value == null) {
       throw misuseError(`${name}: case ${evalCase.id} has no expected value`);
     }
     try {
@@ -56,7 +58,7 @@ export function requireString(name: string, label: string, value: unknown): stri
 
 /** Throws a RangeError unless the option is a number from 0 to 1. */
 export function assertUnit(name: string, option: string, value: number): void {
-  if (!(value >= 0 && value <= 1)) {
+  if (typeof value !== 'number' || !(value >= 0 && value <= 1)) {
     throw new RangeError(`${name}: ${option} must be from 0 to 1, got ${describeValue(value)}`);
   }
 }

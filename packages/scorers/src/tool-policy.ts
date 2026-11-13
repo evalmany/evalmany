@@ -46,7 +46,7 @@ export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unk
   }
   return {
     name,
-    version: '1',
+    version: '2',
     score({ spans }) {
       if (spans === undefined || spans.length === 0) {
         throw misuseError(`${name}: recorded spans are required`);
@@ -116,7 +116,7 @@ function violation(
   allowRepeated: boolean,
 ): string | undefined {
   if (maxCalls !== undefined && calls.length > maxCalls) {
-    return `tool calls ${calls.length} exceed maxCalls ${maxCalls}`;
+    return `tool calls ${calls.length} exceed maximum ${maxCalls}`;
   }
   const seen = allowRepeated ? undefined : new Set<string>();
   for (const [index, call] of calls.entries()) {

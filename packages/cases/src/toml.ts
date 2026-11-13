@@ -9,13 +9,15 @@ import {
   problem,
   readCaseText,
 } from './shared.js';
+import { assertToml10 } from './toml10.js';
 
 type TomlModule = typeof TOML;
 
-/** Reads one TOML case file. */
+/** Reads one TOML 1.0 case file, normalizing CRLF in multiline strings. */
 export function readTomlCases(path: string): EvalCase<unknown, unknown>[] {
-  const text = readCaseText('readTomlCases', path);
+  const text = readCaseText('readTomlCases', path).replaceAll('\r\n', '\n');
   const toml = optionalParser<TomlModule>('readTomlCases', 'smol-toml', 'npm i smol-toml');
+  assertToml10(text, path);
   let document: TOML.TomlTable;
   try {
     document = toml.parse(text, {
@@ -27,12 +29,8 @@ export function readTomlCases(path: string): EvalCase<unknown, unknown>[] {
   } catch (error) {
     const message = errorMessage(error);
     let reason = 'invalid TOML document';
-    if (message.includes('integer value cannot be represented losslessly')) {
-      reason = 'integer is not exactly a double';
-    } else if (message.includes('excessively nested structures')) {
-      reason = CASE_FILE_TOO_DEEP;
-    }
-    throw problem(path, tomlErrorLine(error, reason), reason);
+    if (message.includes('excessively nested structures')) reason = CASE_FILE_TOO_DEEP;
+    throw problem(path, tomlErrorLine(error), reason);
   }
   const reason = tomlValueProblem(document, toml);
   if (reason !== undefined) throw problem(path, 1, reason);
@@ -135,8 +133,7 @@ function enqueueTomlTable(value: TOML.TomlTable, depth: number, pending: Pending
   }
 }
 
-function tomlErrorLine(error: unknown, reason: string): number {
-  if (reason === 'integer is not exactly a double') return 1;
+function tomlErrorLine(error: unknown): number {
   if (typeof error !== 'object' || error === null || !('line' in error)) return 1;
   return typeof error.line === 'number' && error.line > 0 ? error.line : 1;
 }

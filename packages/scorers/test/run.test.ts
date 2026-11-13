@@ -47,8 +47,8 @@ describe('scorers under runEval', () => {
     const close = result.cases.find((c) => c.caseId === 'close');
     const trial = close?.trials[0];
     expect(trial?.scores.map((s) => [s.name, s.version])).toEqual([
-      ['numeric', '1'],
-      ['set-match', '1'],
+      ['numeric', '2'],
+      ['set-match', '2'],
     ]);
     expect(trial?.scores[0]).toMatchObject({ value: 1, pass: true });
     // jaccard of [2,3,7] and [2,3,5]: intersection 2, union 4.
@@ -177,7 +177,7 @@ describe('scorers under runEval', () => {
     const crashed = await runEval({ ...base, scorers: [throwing(new Error('validator crashed'))] });
     expect(crashed.cases[0]).toMatchObject({ outcome: 'fail', failures: 1, errors: 0 });
     expect(crashed.cases[0]?.trials[0]?.scores).toEqual([
-      { name: 'schema', version: '1', value: 0, pass: false, reason: 'validator crashed' },
+      { name: 'schema', version: '2', value: 0, pass: false, reason: 'validator crashed' },
     ]);
 
     const outage = await runEval({
